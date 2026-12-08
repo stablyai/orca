@@ -289,7 +289,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         }
       }
       windowGraphLeaves.settleInstalledWindowGraphLeaves({
-        leaves: this.leaves,
+        leavesByPtyId: this.leavesByPtyId,
+        getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
         previousLeaves,
         graphWasReady,
         hasOrchestrationDb: Boolean(this._orchestrationDb),

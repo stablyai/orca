@@ -77,6 +77,21 @@ export type IncrementalSurfaceState = {
   assembledFrom: readonly WorkspaceSurfaces[]
   shareIndexByKey: ReadonlyMap<string, number>
   tabOwnerByTabId: Map<string, string>
+  hasRuntimeSpillCandidates: boolean
+}
+
+function removedHeldTabOrPty(oldShare: WorkspaceSurfaces, newShare: WorkspaceSurfaces): boolean {
+  const nextTabIds = new Set(newShare.tabs.map((tab) => tab.tabId))
+  if (oldShare.tabs.some((tab) => !nextTabIds.has(tab.tabId))) {
+    return true
+  }
+  const nextPtyIds = new Set<string>()
+  for (const leaf of newShare.leaves) {
+    if (leaf.ptyId !== null) {
+      nextPtyIds.add(leaf.ptyId)
+    }
+  }
+  return oldShare.leaves.some((leaf) => leaf.ptyId !== null && !nextPtyIds.has(leaf.ptyId))
 }
 
 export type IncrementalSurfaceUpdateArgs = {
@@ -110,7 +125,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     projectedWorkspaces,
     projectedPartitionByWorktree,
     workspaceSurfaces,
-    state: { assembledFrom, shareIndexByKey, tabOwnerByTabId },
+    state: { assembledFrom, shareIndexByKey, tabOwnerByTabId, hasRuntimeSpillCandidates },
     current,
     homeOf
   } = args
@@ -192,6 +207,10 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
       titles
     )
     if (newShare !== change.oldShare) {
+      if (hasRuntimeSpillCandidates && removedHeldTabOrPty(change.oldShare, newShare)) {
+        // Dropping a local tab or pty can unmask a previously shadowed spilled copy in a runtime partition.
+        return null
+      }
       for (const tab of newShare.tabs) {
         const existingOwner = tabOwnerByTabId.get(tab.tabId)
         if (

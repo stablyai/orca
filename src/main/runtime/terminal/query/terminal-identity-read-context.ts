@@ -22,6 +22,8 @@ type IdentitySources = {
   ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   sshTerminals: ReadonlyMap<string, OrchestrationCompatibilitySshTerminal>
   capturePaneOf: () => PtyPaneOf
+  leavesForId?: (leafId: string) => Iterable<string>
+  capturePtysForPane?: () => (paneKey: string) => Iterable<string> | null
 }
 
 type OrderedKeys = ReadonlyMap<string, number>
@@ -55,6 +57,7 @@ export class TerminalIdentityRawInputs {
   private leafPtys: IndexedKeys | undefined
   private ssh: Map<string, string[]> | undefined
   private paneReader: PtyPaneOf | undefined
+  private ptyReader: ((paneKey: string) => Iterable<string> | null) | undefined
   private readonly reverseFacts = new Map<string, { handle: string; order: number }>()
   private handleCount = 0
   private readonly handleFacts = new Map<string, { ptyId: string; order: number }>()
@@ -114,6 +117,9 @@ export class TerminalIdentityRawInputs {
   }
 
   leavesForId(leafId: string): Iterable<string> {
+    if (this.source.leavesForId) {
+      return this.source.leavesForId(leafId)
+    }
     if (!this.leafKeys) {
       this.leafKeys = new Map()
       for (const [key, leaf] of this.source.leaves) {
@@ -126,6 +132,13 @@ export class TerminalIdentityRawInputs {
   }
 
   ptysForPane(paneKey: string): Iterable<string> {
+    if (this.source.capturePtysForPane) {
+      this.ptyReader ??= this.source.capturePtysForPane()
+      const indexed = this.ptyReader(paneKey)
+      if (indexed !== null) {
+        return indexed
+      }
+    }
     if (!this.panePtys) {
       this.panePtys = new Map()
       this.leafPtys = new Map()

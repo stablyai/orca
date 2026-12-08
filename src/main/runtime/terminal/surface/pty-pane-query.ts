@@ -3,18 +3,22 @@ import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
-  pairedRuntimeHostOfBinding,
   terminalHoldsPane,
   type MainTerminalSurfaces,
   type BoundTerminal
 } from './terminal-surface-index'
+import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
 // Read pane copies only in the window-owned branch; main-owned builds use layout alone. Delete these copies with the legacy branch (L80).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isTerminalLeafId,
+  makePaneKey,
+  parsePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { verifyLeavesBindingPty } from './terminal-surface-oracle'
+import { verifyLeavesBindingPty, verifyMainPtysForPane } from './terminal-surface-oracle'
 
 export type PtyPane = {
   tabId: string | null
@@ -98,6 +102,44 @@ export function mainLeavesBindingPty(
     verifyLeavesBindingPty(surfaces, ptyId, leaves)
   }
   return leaves
+}
+
+/** Main's surfaces → bound PTY ids by stable leafId; surfaces are replaced, never edited. */
+const ptysByLeafIdOf = new WeakMap<MainTerminalSurfaces, ReadonlyMap<string, readonly string[]>>()
+
+/** PTY ids bound to panes matching `paneKey`'s stable leafId in main's surfaces. */
+export function mainPtysForPane(
+  surfaces: MainTerminalSurfaces,
+  paneKey: string
+): readonly string[] {
+  const parsed = parsePaneKey(paneKey)
+  if (!parsed) {
+    return []
+  }
+  let byLeafId = ptysByLeafIdOf.get(surfaces)
+  if (!byLeafId) {
+    const index = new Map<string, string[]>()
+    for (const leaf of surfaces.leaves) {
+      if (!leaf.ptyId) {
+        continue
+      }
+      const bucket = index.get(leaf.leafId)
+      if (bucket) {
+        if (!bucket.includes(leaf.ptyId)) {
+          bucket.push(leaf.ptyId)
+        }
+      } else {
+        index.set(leaf.leafId, [leaf.ptyId])
+      }
+    }
+    byLeafId = index
+    ptysByLeafIdOf.set(surfaces, byLeafId)
+  }
+  const ptys = byLeafId.get(parsed.leafId) ?? []
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyMainPtysForPane(surfaces, parsed.leafId, ptys)
+  }
+  return ptys
 }
 
 export function captureMainTerminalPaneLookup(

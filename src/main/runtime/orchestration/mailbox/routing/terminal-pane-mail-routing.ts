@@ -1,6 +1,10 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
+import {
+  captureMainSurfacesPtysForPane,
+  mainSurfacesPtysForPane
+} from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
 import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -40,7 +44,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,
-    capturePaneOf: () => this.captureTerminalPaneReader()
+    capturePaneOf: () => this.captureTerminalPaneReader(),
+    leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
+    capturePtysForPane: ORCA_LAYOUT_OWNER_IS_MAIN
+      ? () => captureMainSurfacesPtysForPane(this)
+      : () => (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
   })
 
   protected getPtyRecordForPaneKey(
@@ -54,13 +62,15 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         ptys: this.ptysById,
         leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
         capturePaneOf: () => this.captureTerminalPaneReader(),
-        ...(!ORCA_LAYOUT_OWNER_IS_MAIN
+        leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN
           ? {
-              paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
-              leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
-              ptysForPane: (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
+              ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
             }
-          : {})
+          : {
+              paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
+              ptysForPane: (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
+            })
       },
       context
     )

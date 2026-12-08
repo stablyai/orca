@@ -1,3 +1,16 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type {
+  LayoutTab,
+  WorkspaceLayout
+} from '../../../../shared/workspace-layout/workspace-layout-model'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -128,4 +141,72 @@ export function worktreeRoutingChanged(args: {
     }
   }
   return !checkedAny
+}
+
+/** A local workspace's terminal tab left in a server's partition that no owner partition holds. */
+export function spilledTerminalTab(
+  workspace: WorkspaceLayout,
+  tab: LayoutTab,
+  held: { tabIds: ReadonlySet<string>; ptyIds: ReadonlySet<string> },
+  isForeignBinding: (ptyId: string) => boolean
+): boolean {
+  return (
+    tab.kind === 'terminal' &&
+    !held.tabIds.has(tab.entityId) &&
+    !collectLayoutLeafIdsInOrder(tab.panes.root).some((leafId) => {
+      const ptyId = workspace.leaves?.[leafId]?.ptyId
+      // A terminal a paired server runs is that server's, not a local tab an older build spilled.
+      return ptyId !== undefined && (held.ptyIds.has(ptyId) || isForeignBinding(ptyId))
+    })
+  )
+}
+
+/** Paired-runtime ids name a foreign host whose terminals never register here; their saved binding stands without a local record. */
+export function pairedRuntimeHostOfBinding(ptyId: string): ExecutionHostId | 'foreign' | null {
+  return isRemoteRuntimePtyId(ptyId) ? getPtyExecutionHost(ptyId) : null
+}
+
+/** Local workspaces with terminal tabs present in runtime:* partitions that might hold spilled tabs. */
+export function collectRuntimeSpillCandidates(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
+): WorkspaceLayout[] {
+  const candidates: WorkspaceLayout[] = []
+  for (const [at, hostId] of hostIds.entries()) {
+    if (parseExecutionHostId(hostId)?.kind !== 'runtime') {
+      continue
+    }
+    for (const [key, workspace] of Object.entries(loaded[at]?.layout.workspaces ?? {})) {
+      if (
+        routes.get(key) === LOCAL_EXECUTION_HOST_ID &&
+        workspace.tabs.some((tab) => tab.kind === 'terminal')
+      ) {
+        candidates.push(workspace)
+      }
+    }
+  }
+  return candidates
+}
+
+/** True only when a runtime:* partition holds a spilled local terminal tab not already owned by a local partition. */
+export function hasActualRuntimeSpill(
+  candidates: readonly WorkspaceLayout[],
+  tabOwnerByTabId: ReadonlyMap<string, string>,
+  heldPtyIds: ReadonlySet<string>
+): boolean {
+  if (candidates.length === 0) {
+    return false
+  }
+  const held = { tabIds: new Set(tabOwnerByTabId.keys()), ptyIds: heldPtyIds }
+  return candidates.some((workspace) =>
+    workspace.tabs.some((tab) =>
+      spilledTerminalTab(
+        workspace,
+        tab,
+        held,
+        (ptyId) => pairedRuntimeHostOfBinding(ptyId) !== null
+      )
+    )
+  )
 }

@@ -14,11 +14,10 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import {
   collectWorkspacePaneFacts,
-  pairedRuntimeHostOfBinding,
-  spilledTerminalTab,
   toRuntimeSyncedLeaves,
   type MainPaneFacts
 } from './terminal-surface-workspaces'
+import { pairedRuntimeHostOfBinding, spilledTerminalTab } from './terminal-surface-routing'
 
 export type WholePartitionSurfaces = {
   tabs: RuntimeSyncedTab[]

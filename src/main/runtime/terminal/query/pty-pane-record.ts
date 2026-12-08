@@ -15,7 +15,7 @@ export function ptyRecordForPaneKey(
     capturePaneOf: () => PtyPaneOf
     paneOf?: PtyPaneOf
     leavesForId?: (id: string) => Iterable<string>
-    ptysForPane?: (pane: string) => Iterable<string>
+    ptysForPane?: (pane: string) => Iterable<string> | null
   },
   context?: TerminalIdentityReadContext
 ): RuntimePtyWorktreeRecord | null {

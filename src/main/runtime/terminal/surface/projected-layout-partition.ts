@@ -198,7 +198,7 @@ export class ProjectedPartition {
   }
 }
 
-/** True when every workspace in `keys` still has the same ownership as currently published on the sole routed host. */
+/** True when every workspace in `keys` still has the same owning partition and published layout across all routed hosts. */
 export function scopedRoutesMatchPublished(
   routedHostIds: readonly WorkspaceSessionPartitionId[],
   partitions: ReadonlyMap<WorkspaceSessionPartitionId, ProjectedPartition>,
@@ -206,21 +206,28 @@ export function scopedRoutesMatchPublished(
   keys: Iterable<string> | undefined,
   homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null
 ): boolean {
-  if (!keys || routedHostIds.length !== 1) {
+  if (!keys || routedHostIds.length === 0) {
     return false
   }
-  const hostId = routedHostIds[0]!
-  const partitionPublished = partitions.get(hostId)?.cachedPublished()
-  if (!partitionPublished) {
-    return false
+  const publishedByHost = new Map<
+    WorkspaceSessionPartitionId,
+    ReadonlyMap<string, ProjectedLayout>
+  >()
+  for (const hostId of routedHostIds) {
+    const partitionPublished = partitions.get(hostId)?.cachedPublished()
+    if (!partitionPublished) {
+      return false
+    }
+    publishedByHost.set(hostId, partitionPublished)
   }
   const unroutable = new Set<string>()
   for (const key of keys) {
     const home = homeOf(key, unroutable)
-    if (
-      unroutable.has(key) ||
-      published.has(key) !== (home === hostId && partitionPublished.has(key))
-    ) {
+    if (unroutable.has(key)) {
+      return false
+    }
+    const expected = home ? publishedByHost.get(home)?.get(key) : undefined
+    if (published.get(key) !== expected) {
       return false
     }
   }

@@ -23,7 +23,6 @@ import {
 } from './projected-workspaces-by-worktree'
 import {
   assembleWorkspaceSurfaces,
-  pairedRuntimeHostOfBinding,
   sameItems,
   sessionRowInputs,
   sameRoutes,
@@ -50,7 +49,7 @@ import {
   type TerminalSurfaceIndexDeps
 } from './terminal-surface-routing'
 
-export { pairedRuntimeHostOfBinding, terminalHoldsPane, type BoundTerminal }
+export { terminalHoldsPane, type BoundTerminal }
 
 /** Main's terminal surfaces, in the window graph's shape so the graph's readers take them as is. */
 export type MainTerminalSurfaces = {
@@ -179,7 +178,17 @@ export class TerminalSurfaceIndex {
       loaded.every((partition, index) => partition === this.projectedFrom[index])
     // The titles setting changes tab titles with no write, so it keys the cache too.
     const titles = this.deps.generatedTitlesEnabled()
-    if (this.current && samePartitions && !this.routesStale && titles === this.projectedTitles) {
+    let routesRebuilt = false
+    let routesUnchanged = true
+    if (this.routesStale) {
+      // Routing is read per workspace only here, as the layout stream reads it per write.
+      this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
+      this.routesStale = false
+      this.projectedListingToken = listingToken
+      routesRebuilt = true
+      routesUnchanged = sameRoutes(this.routes, this.projectedHomes)
+    }
+    if (this.current && samePartitions && routesUnchanged && titles === this.projectedTitles) {
       return this.current
     }
     if (
@@ -187,7 +196,7 @@ export class TerminalSurfaceIndex {
       this.workspaceSurfaces &&
       this.current &&
       this.incremental &&
-      !this.routesStale &&
+      routesUnchanged &&
       titles === this.projectedTitles
     ) {
       const updated = applyIncrementalSurfaceUpdate({
@@ -206,6 +215,7 @@ export class TerminalSurfaceIndex {
       })
       if (updated) {
         this.projectedFrom = [...loaded]
+        this.projectedHomes = this.routes
         if (updated.current !== this.current) {
           this.current = updated.current
           this.incremental.assembledFrom = updated.assembledFrom
@@ -215,17 +225,9 @@ export class TerminalSurfaceIndex {
         return this.current
       }
     }
-    // Routing is read per workspace only here, as the layout stream reads it per write.
-    this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
-    this.routesStale = false
-    this.projectedListingToken = listingToken
-    if (
-      this.current &&
-      samePartitions &&
-      sameRoutes(this.routes, this.projectedHomes) &&
-      titles === this.projectedTitles
-    ) {
-      return this.current
+    if (!routesRebuilt) {
+      this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
+      this.projectedListingToken = listingToken
     }
     this.projectedTitles = titles
     this.projectedFrom = [...loaded]
@@ -237,11 +239,10 @@ export class TerminalSurfaceIndex {
     const sharesResult =
       this.workspaceSurfaces?.sharesWithIndex(hostIds, loaded, this.routes, titles) ?? null
     if (sharesResult) {
-      const { shares, shareIndexByKey, tabOwnerByTabId } = sharesResult
       const previousShares = this.incremental?.assembledFrom ?? null
-      this.incremental = { assembledFrom: shares, shareIndexByKey, tabOwnerByTabId }
-      if (!this.current || !sameItems(previousShares, shares)) {
-        this.current = assembleWorkspaceSurfaces(shares)
+      this.incremental = sharesResult
+      if (!this.current || !sameItems(previousShares, sharesResult.assembledFrom)) {
+        this.current = assembleWorkspaceSurfaces(sharesResult.assembledFrom)
         this.currentJson = ''
       }
       return this.current

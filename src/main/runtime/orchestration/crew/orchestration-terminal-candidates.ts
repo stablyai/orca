@@ -17,7 +17,7 @@ export function captureOrchestrationTerminalCandidates(source: {
   ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   leafKey(tab: string, leaf: string): string
   leavesForId(id: string): Iterable<string>
-  ptysForPane?: (pane: string) => Iterable<string>
+  ptysForPane?: (pane: string) => Iterable<string> | null
   capturePaneOf(): PtyPaneOf
   paneOf?: PtyPaneOf
   makePaneKey(leaf: RuntimeLeafRecord): string
@@ -27,9 +27,13 @@ export function captureOrchestrationTerminalCandidates(source: {
   let captured:
     | { panes: Map<string, string[]>; leaves: Map<string, string[]>; read: PtyPaneOf }
     | undefined
+  let readPane: PtyPaneOf | undefined
   const ptysFor = (pane: string): Iterable<string> => {
     if (source.ptysForPane) {
-      return source.ptysForPane(pane)
+      const indexed = source.ptysForPane(pane)
+      if (indexed !== null) {
+        return indexed
+      }
     }
     if (!captured) {
       captured = { panes: new Map(), leaves: new Map(), read: source.capturePaneOf() }
@@ -56,7 +60,7 @@ export function captureOrchestrationTerminalCandidates(source: {
     return leaf ? (captured.leaves.get(leaf) ?? []) : (captured.panes.get(pane) ?? [])
   }
   const paneOf = (pty: RuntimePtyWorktreeRecord) =>
-    (source.paneOf ?? captured?.read ?? source.capturePaneOf())(pty).paneKey
+    (readPane ??= source.paneOf ?? captured?.read ?? source.capturePaneOf())(pty).paneKey
   const requests = new Map<string, ReturnType<OrchestrationTerminalCandidates>>()
   return (pane) => {
     const parsed = parsePaneKey(pane)
@@ -77,11 +81,18 @@ export function captureOrchestrationTerminalCandidates(source: {
     for (const id of ptysFor(pane)) {
       const pty = source.ptys.get(id)
       const address = pty && paneOf(pty)
-      if (pty && address) {
-        const records = panes.get(address) ?? []
-        records.push(pty)
-        panes.set(address, records)
+      if (!pty || !address) {
+        continue
       }
+      const matchesPane = parsed
+        ? parsePaneKey(address)?.leafId === parsed.leafId
+        : address === pane
+      if (!matchesPane) {
+        continue
+      }
+      const records = panes.get(address) ?? []
+      records.push(pty)
+      panes.set(address, records)
     }
     const groups = [...panes].map(([paneKey, ptys]) => ({
       paneKey,

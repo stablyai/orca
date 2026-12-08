@@ -2,11 +2,11 @@
 
 import type { RuntimeSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  pairedRuntimeHostOfBinding,
   terminalHoldsPane,
   type BoundTerminal,
   type MainTerminalSurfaces
 } from './terminal-surface-index'
+import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { verifyComposedLeafCache } from './terminal-surface-oracle'
 
