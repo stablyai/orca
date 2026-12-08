@@ -264,7 +264,7 @@ describe('surface/row/graph churn scale contract (Flow 3)', () => {
       state.repos.push(makeRepo({ id: 'repo-1' }))
       const legacyGetWt = key(10)
       const legacySetWt = key(11)
-      const legacyRow = {
+      const legacyRow: WorktreeMeta = {
         displayName: 'Legacy',
         comment: '',
         linkedIssue: null,
@@ -275,7 +275,7 @@ describe('surface/row/graph churn scale contract (Flow 3)', () => {
         isArchived: false,
         sortOrder: 0,
         lastActivityAt: 0
-      } as WorktreeMeta
+      }
       state.worktreeMeta[legacyGetWt] = { ...legacyRow }
       state.worktreeMeta[legacySetWt] = { ...legacyRow }
       writeFileSync(dataFile, JSON.stringify(state))
