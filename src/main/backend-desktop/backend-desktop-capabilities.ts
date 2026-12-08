@@ -20,7 +20,10 @@ import {
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
-import { BACKEND_RUNTIME_STREAM_EVENT_METHOD } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+  BACKEND_RUNTIME_STREAM_EVENT_METHOD
+} from '../../shared/backend/backend-runtime-contract'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import type {
   BackendConnectionPurpose,
@@ -68,7 +71,11 @@ export function createBackendDesktopCapabilities(
   onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
 ): (method: string, params: unknown) => Promise<unknown> {
   return async (method, params) => {
-    if (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD && onRuntimeControl) {
+    if (
+      (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+        method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
+      onRuntimeControl
+    ) {
       return onRuntimeControl(method, params)
     }
     if (method === 'usage.catalog') {

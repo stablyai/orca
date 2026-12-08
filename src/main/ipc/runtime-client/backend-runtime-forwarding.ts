@@ -1,9 +1,11 @@
-import { ipcMain, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeStreamEventParamsSchema,
   backendRuntimeUnavailableResponse
 } from '../../../shared/backend/backend-runtime-contract'
@@ -167,6 +169,34 @@ export function createBackendRuntimeForwarder(
     },
 
     async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+      if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
+        const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
+        if (parsed.op === 'trash') {
+          await shell.trashItem(parsed.path)
+          return null
+        }
+        if (parsed.senderId !== null) {
+          const target = webContents.fromId(parsed.senderId)
+          if (target && !target.isDestroyed()) {
+            try {
+              target.send(parsed.channel, ...parsed.args)
+            } catch {
+              // Renderer may disappear between isDestroyed() and send().
+            }
+          }
+          return null
+        }
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            try {
+              window.webContents.send(parsed.channel, ...parsed.args)
+            } catch {
+              // Renderer may disappear between isDestroyed() and send().
+            }
+          }
+        }
+        return null
+      }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
         throw new Error('This runtime control callback is not supported.')
       }
