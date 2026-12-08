@@ -94,7 +94,7 @@ export class DesktopBrowserBridgeHostDownloads {
     if (!chunk.final) {
       return {}
     }
-    const contents = Buffer.concat(download.chunks)
+    const contents = download.chunks
     download.chunks = []
     // Committed just before the rename, so an abort from then on finds nothing to cancel.
     let committed = false
