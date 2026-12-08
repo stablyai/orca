@@ -2,6 +2,7 @@ import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
 import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
+import { restoreCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-resume-restore'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
 import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
@@ -68,4 +69,16 @@ export function resumableStateFactoryFor(
     case 'rovo':
       return null
   }
+}
+
+/** Folds that persist plain-data state; any other agent re-reads after a scanner restart. */
+export function restoredResumableStateFor(
+  candidate: SessionFileCandidate,
+  messages: TranscriptMessageSink,
+  snapshot: unknown
+): ResumableSessionParseState | null {
+  if (candidate.agent !== 'codex' || isOrcaJournalSessionPath(candidate.file.path)) {
+    return null
+  }
+  return restoreCodexSessionResumeState(candidate.file, candidate.codexHome, messages, snapshot)
 }

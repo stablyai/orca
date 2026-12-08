@@ -46,6 +46,7 @@ import {
   readCodexNonUserOrigin,
   type CodexNonUserOrigin
 } from './session-scanner-codex-non-user-origin'
+import { codexParseStateSnapshot } from './session-scanner-codex-resume-snapshot'
 export async function parseCodexSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
@@ -73,7 +74,7 @@ export async function parseCodexSessionFile(
     input.destroy()
   }
 }
-type CodexSessionParseState = {
+export type CodexSessionParseState = {
   accumulator: SessionAccumulator
   previousTotals: CodexUsageSnapshot | null
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
@@ -261,7 +262,7 @@ export function createCodexSessionResumeState(
   )
 }
 
-function codexResumeStateFromParseState(
+export function codexResumeStateFromParseState(
   state: CodexSessionParseState,
   codexHome: string | null,
   titleReader: (sessionId: string) => Promise<string | null>
@@ -286,6 +287,7 @@ function codexResumeStateFromParseState(
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
+    snapshot: () => codexParseStateSnapshot(state),
     finalize: (platform, options?: ResumableParseFinalizeOptions) =>
       finalizeCodexParseState(state, platform, { codexHome, titleReader, ...options })
   }

@@ -187,7 +187,9 @@ export async function readResumableTranscript(
           canResume ? resume.skippedRecords : [],
           readResult.skippedRecords
         ),
-        prefixHash: readResult.prefixHash ?? null
+        prefixHash: readResult.prefixHash ?? null,
+        // An append keeps the leading bytes; a full read gets a fresh fingerprint from the cache.
+        ...(canResume && resume.head ? { head: resume.head } : {})
       }
     }
   } catch (error) {

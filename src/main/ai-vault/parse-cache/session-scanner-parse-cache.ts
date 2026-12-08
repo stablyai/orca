@@ -16,9 +16,16 @@ import {
   noteSessionParseCacheListed,
   sessionParseCacheKey,
   storeSessionParseCacheEntry,
-  type SessionParseCacheEntry
+  type SessionParseCacheEntry,
+  type SessionParseResumePoint
 } from './session-parse-cache-store'
+import type { PersistedResumeSnapshot } from './session-resume-snapshot-row'
 import { sidecarUnchanged } from './session-sidecar-stat'
+import {
+  persistedResumeSnapshotOf,
+  readTranscriptHead,
+  restorePersistedResumePoint
+} from './session-resume-snapshot-restore'
 import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
@@ -167,10 +174,21 @@ async function parseCachedInLane(
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
+    const resume =
+      entry?.platform !== platform
+        ? null
+        : // A restarted scanner resumes a grown transcript from its persisted fold (#60825).
+          (entry.resume ??
+          (await restorePersistedResumePoint({
+            candidate,
+            snapshot: entry.resumeSnapshot,
+            row: entry,
+            signal
+          })))
     const read = await readResumableTranscript({
       candidate,
       platform,
-      resume: entry?.platform === platform ? entry.resume : null,
+      resume,
       stateFactory,
       stats,
       signal,
@@ -186,7 +204,8 @@ async function parseCachedInLane(
       // Preserve transcript work while refused sidecars stay unknown for a metadata-only retry.
       sidecar: enriched.refused ? 'unknown' : file.sidecar,
       foldSession: read.session,
-      resume: read.resume
+      resume: read.resume,
+      resumeSnapshot: await persistableSnapshot(read.resume, file.path, signal)
     })
     return enriched.session
   }
@@ -215,6 +234,17 @@ async function parseCachedInLane(
     skippedRecords
   })
   return enriched.session
+}
+
+async function persistableSnapshot(
+  resume: SessionParseResumePoint | null,
+  path: string,
+  signal?: AbortSignal
+): Promise<PersistedResumeSnapshot | undefined> {
+  if (resume && resume.head === undefined && resume.state.snapshot && resume.byteOffset > 0) {
+    resume.head = (await readTranscriptHead(path, resume.byteOffset, signal)) ?? undefined
+  }
+  return persistedResumeSnapshotOf(resume)
 }
 
 async function reuseCachedSession(
