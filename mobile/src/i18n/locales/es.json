@@ -899,7 +899,7 @@
       "imagesNotCopied": "No se pudieron copiar algunas imágenes al chat nuevo.",
       "terminalImagesNotCopied": "No se pudieron copiar las imágenes al terminal.",
       "draftAdded": "Se añadió el mensaje al chat nuevo.",
-      "draftNotAdded": "El chat nuevo ya tiene contenido. No se añadió el mensaje."
+      "draftNotAdded": "El chat nuevo ya tiene un borrador. No se añadió el mensaje."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",

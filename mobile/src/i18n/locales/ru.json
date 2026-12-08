@@ -446,7 +446,7 @@
       "moreActions": "Другие действия"
     },
     "messageActionsSheet": {
-      "editAndResend": "Править и отправить снова",
+      "editAndResend": "Править и переотправить",
       "copyAndStartNewChat": "Копировать в новый чат",
       "clipboardRejected": "Не удалось записать текст в буфер обмена.",
       "copyFailed": "Не удалось скопировать",
