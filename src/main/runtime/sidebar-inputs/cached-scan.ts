@@ -5,7 +5,7 @@ export class CachedScan<T> {
   private version = 0
   private scanning: Promise<void> | null = null
   private rescanQueued = false
-  private stale = false
+  private staleAfterVersion: number | null = null
   private readonly freshWaiters: { after: number; done: () => void }[] = []
 
   constructor(
@@ -26,7 +26,7 @@ export class CachedScan<T> {
 
   request(force = false): void {
     if (!force && !this.deps.demand()) {
-      this.stale = this.value !== null
+      this.staleAfterVersion = this.version
       return
     }
     if (this.scanning) {
@@ -34,7 +34,6 @@ export class CachedScan<T> {
       return
     }
     const version = ++this.version
-    this.stale = false
     this.scanning = this.deps
       .scan()
       .then((value) => {
@@ -59,11 +58,17 @@ export class CachedScan<T> {
 
   /** Settles once a result not known to be stale has applied, or the scan failed. Never rejects. */
   async ready(): Promise<void> {
-    if (this.value === null || this.stale) {
-      this.request(true)
-    }
-    while (this.scanning && (this.value === null || this.stale)) {
+    while (this.value === null || this.staleAfterVersion !== null) {
+      if (!this.scanning) {
+        this.request(true)
+      }
+      const version = this.version
       await this.scanning
+      // Share an already-running fresh scan, including its failure. An invalidation during
+      // that scan needs a later result; joining ready readers never queue a rerun themselves.
+      if (this.staleAfterVersion === null || version > this.staleAfterVersion) {
+        return
+      }
     }
   }
 
@@ -105,6 +110,9 @@ export class CachedScan<T> {
     }
     this.appliedVersion = version
     this.value = value
+    if (this.staleAfterVersion !== null && version > this.staleAfterVersion) {
+      this.staleAfterVersion = null
+    }
     this.deps.applied(value)
   }
 }
