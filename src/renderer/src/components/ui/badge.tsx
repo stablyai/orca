@@ -45,6 +45,8 @@ const badgeVariants = cva(
         /** A caution next to a name, such as a community plugin asking for trust. */
         warning:
           'border-status-warning-border bg-status-warning-background text-status-warning-text',
+        /** An approved or ready status next to a name, pairing with `warning`. */
+        success: 'border-status-success-border bg-status-success-background text-status-success',
         /** A skill, file or bot sitting inline in the chat message box, ringed while selected. */
         promptPill:
           'max-w-full border-border bg-secondary px-1.5 py-0 align-baseline text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[muted=true]:border-dashed data-[muted=true]:opacity-70',

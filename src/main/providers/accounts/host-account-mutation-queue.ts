@@ -17,6 +17,22 @@ type HostSelectionSettings = Partial<
   >
 >
 
+export function markManagedAccountSignedOut<
+  T extends { id: string; lastAuthenticatedAt: number; signedOutAt?: number }
+>(accounts: readonly T[], accountId: string, signedOutAt: number): T[] | null {
+  const match = accounts.find((account) => account.id === accountId)
+  if (
+    !match ||
+    match.lastAuthenticatedAt > signedOutAt ||
+    (match.signedOutAt ?? 0) >= signedOutAt
+  ) {
+    return null
+  }
+  return accounts.map((account) =>
+    account.id === accountId ? { ...account, signedOutAt } : account
+  )
+}
+
 export function hostSelectionId(
   provider: OrderedAccountProvider,
   settings: HostSelectionSettings

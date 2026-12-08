@@ -145,11 +145,9 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.read(sessionId, commandsOnRequest)
+  readCommands = this.commandReads.read
 
-  readCommandsSettled = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.settled(sessionId, commandsOnRequest)
+  readCommandsSettled = this.commandReads.settled
 
   readUsageLimitCut = async (id: string) =>
     (await this.journalProjection(id))?.usageLimitCut ?? null
@@ -158,27 +156,27 @@ export class StructuredAgentSessionClientDelivery {
 
   drainChildWork = (sessionId?: string): Promise<void> => this.statusFeed.drainChildWork(sessionId)
 
-  publishSavedStatusGroup = (
-    visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
-  ): void => this.statusFeed.publishSavedGroup(visit)
+  publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
+    this.statusFeed.publishSavedGroup(visit)
 
   publishStatus = (sessionId: string): void => {
     this.statusFeed.publish(sessionId)
   }
 
-  publishConversationName = (sessionId: string): void =>
-    this.statusFeed.publishConversationName(sessionId)
+  publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
   publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
+
+  private readonly observeTurnCompletion: NonNullable<
+    Parameters<StructuredAgentSessionStatusFeed['publish']>[3]
+  > = (projection, sessionId) => this.turnCompletionFeed.observeProjection(sessionId, projection)
 
   publishChildWork = (
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(sessionId, evidence, producer, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publishChildWork(sessionId, evidence, producer, this.observeTurnCompletion)
     this.sessions.get(sessionId)?.workChanged?.()
   }
 
@@ -296,13 +294,19 @@ export class StructuredAgentSessionClientDelivery {
     this.onChildWorkChanged(sessionId)
   }
 
-  async closeAll(): Promise<void> {
+  stopDelivery(): void {
+    this.turnCompletionFeed.stopPromptHolds()
     this.publications?.endPublications()
+  }
+
+  async closeAll(): Promise<void> {
+    this.stopDelivery()
     await this.drainChildWork()
     await this.drainStatusWrites()
     this.requestFailures.clear()
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
+    this.turnCompletionFeed.clear()
     this.journalObservers.clear()
   }
 
@@ -312,9 +316,7 @@ export class StructuredAgentSessionClientDelivery {
     activity = true,
     inputChanged = true
   ): void {
-    this.statusFeed.publish(sessionId, journal, undefined, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publish(sessionId, journal, undefined, this.observeTurnCompletion)
     this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
     this.queue.onJournalActivity(sessionId, activity, inputChanged)
     this.journalObservers.publish(sessionId, journal)

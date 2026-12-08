@@ -1778,9 +1778,10 @@ body[data-modal-overlay-open]
   border-bottom-right-radius: 0;
 }
 
-/* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed. */
-.app-shell-frame[data-shell-card]:not(:has(~ [data-orca-status-bar]))
-  :is([data-workspace-shell-content]:not(:has([data-settings-sidebar])), [data-settings-card]) {
+/* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
+   Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
+.app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
+  :is([data-workspace-shell-content]:not([data-shell-card-settings]), [data-settings-card]) {
   margin-bottom: var(--shell-card-inset);
 }
 
@@ -1831,13 +1832,13 @@ body[data-modal-overlay-open]
 
 /* Settings: the nav sidebar sits on the frame and the page body is the floating rounded card, so unframe the
    outer wrapper around the sidebar and give [data-settings-card] the matching hairline border and radius. */
-[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar]) {
+[data-shell-card] [data-workspace-shell-content][data-shell-card-settings] {
   margin: 0;
   border: none;
   border-radius: 0;
 }
 
-[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar])::before {
+[data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before {
   background-color: transparent;
 }
 
@@ -1860,7 +1861,7 @@ body[data-modal-overlay-open]
    docked header at top-left and the list at bottom-left) so untinted frame patches don't peek through. */
 [data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted],
 [data-shell-card]
-  [data-app-left-column]:has([data-sidebar-tinted])
+  [data-app-left-column][data-sidebar-tinted]
   .titlebar-left:not(.titlebar-left-floating) {
   box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
 }
@@ -1869,7 +1870,7 @@ body[data-modal-overlay-open]
   [data-shell-card]
   :is(
     [data-sidebar-content-shell][data-sidebar-tinted],
-    [data-app-left-column]:has([data-sidebar-tinted]) .titlebar-left:not(.titlebar-left-floating)
+    [data-app-left-column][data-sidebar-tinted] .titlebar-left:not(.titlebar-left-floating)
   ) {
   box-shadow: none;
 }
@@ -2464,6 +2465,11 @@ html.native-shell .app-layout {
     .right-sidebar-header-drag,
     [data-terminal-focus-release-surface='true']
   ) {
+  -webkit-app-region: no-drag;
+}
+
+/* The floating panel drags itself; a window drag region inside it would move the app window instead. */
+[data-floating-terminal-panel] [data-terminal-focus-release-surface='true'] {
   -webkit-app-region: no-drag;
 }
 
