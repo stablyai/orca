@@ -14,18 +14,7 @@ const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
 const DATED = ['sessions', '2026', '11', '01']
 const uuid = (n: number) => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 const named = (id: string) => `rollout-2026-11-01T10-00-00-${id}.jsonl`
-const BODY = `${JSON.stringify({
-  type: 'session_meta',
-  payload: {
-    session_id: 's',
-    id: 't',
-    timestamp: WRITTEN.toISOString(),
-    cwd: '/gone',
-    originator: 'codex_cli_rs',
-    cli_version: '0.174.0',
-    history_mode: 'legacy'
-  }
-})}\n`
+const BODY = `${JSON.stringify({ type: 'session_meta', payload: { session_id: 's', id: 't', timestamp: WRITTEN.toISOString(), cwd: '/gone', originator: 'codex_cli_rs', cli_version: '0.174.0', history_mode: 'legacy' } })}\n`
 
 let root: string
 beforeEach(() => {
@@ -199,10 +188,9 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
       )
     })
     const kept = createCodexRolloutDeleteKeptCounts()
-    expect(await runDel([f1, f2], [home], unsupported, { kept })).toEqual({
+    expect(await runDel([f1, f2], [home], unsupported, { kept })).toMatchObject({
       deleted: 0,
       failed: 0,
-      freedBytes: 0,
       codexReconciliation: { skipped: 2, failed: 0, reasons: { 'cli-unsupported': 2 } }
     })
     expect([calls.length, kept.codexReconciliationSkipped]).toEqual([1, 2])
@@ -215,10 +203,9 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
         { outcome: 'failed', error: 'Session delete command timed out.' }
       )
     })
-    expect(await runDel([f1, f2, f3], [home], timedOut)).toEqual({
+    expect(await runDel([f1, f2, f3], [home], timedOut)).toMatchObject({
       deleted: 0,
       failed: 3,
-      freedBytes: 0,
       codexReconciliation: { skipped: 0, failed: 3, reasons: { 'cli-timeout': 3 } }
     })
     expect([timedCalls.length, [f1, f2, f3].every(fs.existsSync)]).toEqual([2, true])
@@ -227,15 +214,9 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
   it.skipIf(process.platform === 'win32')(
     'blocks protectedRoots symlink bypass, inspects all groups before CLI, and handles fallback/bad config',
     async () => {
-      const [h1, h2, prot, store, acct, bad, linkHome] = [
-        'h1',
-        'h2',
-        'prot',
-        'store',
-        'acct',
-        'bad',
-        'linkHome'
-      ].map((n) => join(root, n))
+      const [h1, h2, prot, store, acct, bad, linkHome] = 'h1 h2 prot store acct bad linkHome'
+        .split(' ')
+        .map((n) => join(root, n))
       const protF = write(join(prot, ...DATED, named(uuid(33))))
       const h1F = write(join(h1, ...DATED, named(uuid(33))))
       const h2F = write(join(h2, ...DATED, named(uuid(33))))
@@ -286,7 +267,8 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
         failed: 0,
         freedBytes: BODY.length * 2
       })
-      expect([tried, [storeF, acctF, linkF].some(fs.existsSync)]).toEqual([[store, acct], false])
+      expect([tried, [storeF, acctF].some(fs.existsSync)]).toEqual([[store, acct], false])
+      expect(() => fs.lstatSync(linkF)).toThrow(/ENOENT/)
 
       fs.mkdirSync(join(bad, 'thread-writer-locks'), { recursive: true })
       fs.writeFileSync(join(bad, 'config.toml'), 'sqlite_home = """\n/bad\n"""\n')

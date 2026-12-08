@@ -25,6 +25,7 @@ import {
   vetSpawnedChildDescendants,
   type DbGroup,
   type GroupInspectOutcome,
+  type HomeStateDbStatus,
   type RolloutDeleteTotals,
   type TrackedChildFile
 } from './codex-rollout-reconcile-checks'
@@ -32,6 +33,42 @@ import type {
   CodexRolloutStateReconciler,
   ReconcileBeforeUnlinkArgs
 } from './codex-rollout-state-reconciliation'
+
+/** Groups real rollout entries by owning state_*.sqlite store, store home first. */
+export async function groupDbEntries(
+  found: readonly NameState[],
+  statusOf: (h: string) => Promise<HomeStateDbStatus>
+): Promise<{ ok: true; groups: DbGroup[] } | { ok: false; error: string }> {
+  const realEntries = found.filter((s) => s.isHardLink && !s.name.isLegacyCopy)
+  const byDb = new Map<string, DbGroup>()
+  for (const [homePath, st] of await Promise.all(
+    [...new Set(realEntries.map((s) => s.name.home))].map(
+      async (h) => [h, await statusOf(h)] as const
+    )
+  )) {
+    if (st.kind === 'unreadable') {
+      return { ok: false, error: st.error }
+    }
+    if (st.kind === 'present') {
+      const entries = realEntries.filter((s) => s.name.home === homePath)
+      const g = byDb.get(st.sqliteKey)
+      if (g) {
+        g.entries.push(...entries)
+        g.homes.push({ homePath, isStore: st.isStore })
+      } else {
+        byDb.set(st.sqliteKey, {
+          dbDir: st.dbDir,
+          stateDbPath: st.stateDbPath,
+          homes: [{ homePath, isStore: st.isStore }],
+          entries
+        })
+      }
+    }
+  }
+  const groups = [...byDb.values()]
+  groups.forEach((g) => g.homes.sort((a, b) => Number(b.isStore) - Number(a.isStore)))
+  return { ok: true, groups }
+}
 
 const blocked = (
   block: 'protected' | 'spawnedChild' | RolloutUnlinkBlock
@@ -140,9 +177,10 @@ export async function reconcileAndUnlinkRollout(
     result: RolloutDeleteTotals
     deletedPaths: string[]
   }
-): Promise<'deleted' | 'kept' | { waitOn: RolloutWaitKey }> {
+): Promise<'deleted' | 'deletedUnreconciled' | 'kept' | { waitOn: RolloutWaitKey }> {
   const removed: NameState[] = []
   let childFreedBytes = 0
+  let allRemovedByCli = false
   const record = (s: NameState) => (removed.push(s), args.deletedPaths.push(s.path))
   let outcome:
     | 'ok'
@@ -193,6 +231,7 @@ export async function reconcileAndUnlinkRollout(
         }
       }
       if (rec.trackedChildren?.length) {
+        const byContent = new Map<string, { size: number; nlink: bigint; count: number }>()
         for (const c of await Promise.all(
           rec.trackedChildren.map((c) =>
             lstat(c.path).then(
@@ -203,11 +242,19 @@ export async function reconcileAndUnlinkRollout(
         )) {
           if (c) {
             args.deletedPaths.push(c.path)
-            childFreedBytes += c.size
+            const entry = byContent.get(c.content) ?? { size: c.size, nlink: c.nlink, count: 0 }
+            entry.count += 1
+            byContent.set(c.content, entry)
+          }
+        }
+        for (const e of byContent.values()) {
+          if (BigInt(e.count) >= e.nlink) {
+            childFreedBytes += e.size
           }
         }
       }
       toUnlink = remaining
+      allRemovedByCli = remaining.length === 0 && removed.length > 0
     }
     if (rec.outcome === 'blocked') {
       outcome = rec.block
@@ -246,6 +293,9 @@ export async function reconcileAndUnlinkRollout(
     return outcome
   }
   if (outcome !== 'ok' && outcome !== 'protected') {
+    if (allRemovedByCli) {
+      return 'deletedUnreconciled'
+    }
     args.kept[outcome] += 1
     return 'kept'
   }

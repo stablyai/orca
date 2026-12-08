@@ -155,25 +155,22 @@ async function deleteRollout(
       ctx.kept.stillAllowedFalse += 1
       return 'done'
     }
+    const shared = { ...ctx, names, stem, rolloutId, threadId, protectedRoots, references }
     const outcome = await reconcileAndUnlinkRollout({
-      ...ctx,
+      ...shared,
       homes,
       filePath: target.filePath,
       found,
       versions,
-      rolloutId,
-      threadId,
-      protectedRoots,
-      references,
       shouldDeletePath: (filePath) => ctx.shouldDelete({ agent: 'codex', filePath }),
       isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
       ...unlinkGuard
     })
-    if (outcome !== 'deleted') {
+    if (outcome !== 'deleted' && outcome !== 'deletedUnreconciled') {
       return outcome === 'kept' ? 'done' : outcome
     }
     ctx.result.deleted += 1
-    await finalizeDeletedRollout({ ...ctx, names, stem, rolloutId, threadId, protectedRoots })
+    await finalizeDeletedRollout({ ...shared, releaseSpawn: outcome === 'deleted' })
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw error

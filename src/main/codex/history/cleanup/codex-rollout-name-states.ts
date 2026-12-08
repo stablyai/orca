@@ -139,10 +139,11 @@ export async function finalizeDeletedRollout(args: {
   protectedRoots: readonly ProtectedRoot[]
   references: CodexRolloutHistoryReferences | null
   released: RolloutWaitKey[]
+  releaseSpawn?: boolean
 }): Promise<void> {
   if ((await readNames(args.names)).length === 0) {
     const f = await args.references?.forget(args.rolloutId, args.threadId)
-    if (args.threadId && args.rolloutId === args.threadId) {
+    if (args.releaseSpawn !== false && args.threadId && args.rolloutId === args.threadId) {
       args.released.push(`spawn:${args.threadId}`)
     }
     if (f?.base) {

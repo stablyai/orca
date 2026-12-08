@@ -28,7 +28,7 @@ import {
   type HomeStateDbStatus,
   type TrackedChildFile
 } from './codex-rollout-reconcile-checks'
-import { inspectReconcileDbGroup } from './codex-rollout-reconcile-unlink'
+import { groupDbEntries, inspectReconcileDbGroup } from './codex-rollout-reconcile-unlink'
 
 export { mergeCodexReconciliationSummaries, recordCodexReconciliationIssue }
 export type CodexSessionCliDeleter = (args: {
@@ -39,28 +39,13 @@ export type CodexSessionCliDeleter = (args: {
 type SkipReason = 'cli-unavailable' | 'cli-unsupported'
 type FailReason = Exclude<Reason, SkipReason>
 type Block = 'changedMidCheck' | 'openInCodex' | 'protected' | 'spawnedChild' | RolloutUnlinkBlock
+type ReconcileMeta = { attemptedCli: boolean; trackedChildren?: readonly TrackedChildFile[] }
 export type CodexRolloutReconcileResult =
   | { outcome: 'no-state-db' }
-  | { outcome: 'reconciled'; attemptedCli: boolean; trackedChildren?: readonly TrackedChildFile[] }
-  | {
-      outcome: 'skipped'
-      reason: SkipReason
-      attemptedCli: boolean
-      trackedChildren?: readonly TrackedChildFile[]
-    }
-  | {
-      outcome: 'failed'
-      reason: FailReason
-      error: string
-      attemptedCli: boolean
-      trackedChildren?: readonly TrackedChildFile[]
-    }
-  | {
-      outcome: 'blocked'
-      block: Block
-      attemptedCli: boolean
-      trackedChildren?: readonly TrackedChildFile[]
-    }
+  | ({ outcome: 'reconciled' } & ReconcileMeta)
+  | ({ outcome: 'skipped'; reason: SkipReason } & ReconcileMeta)
+  | ({ outcome: 'failed'; reason: FailReason; error: string } & ReconcileMeta)
+  | ({ outcome: 'blocked'; block: Block } & ReconcileMeta)
 export type ReconcileBeforeUnlinkArgs = {
   found: readonly NameState[]
   versions: ReadonlyMap<string, string>
@@ -95,12 +80,25 @@ export function createCodexRolloutStateReconciler(
   const homeCache = new Map<string, Promise<HomeStateDbStatus>>()
   const archivedCache = new Map<string, Promise<readonly string[] | 'blocked' | null>>()
   let probePromise: Promise<CodexDeleteSupportProbe> | null = null
+  let probeSettled = false
   let cliSkip: SkipReason | null = null
   let cliTrip: 'cli-timeout' | 'cli-failed' | null = null
   let timeouts = 0
   let failures = 0
-  const statusOf = (h: string) =>
-    homeCache.get(h) ?? homeCache.set(h, readHomeStateDbStatus(h)).get(h)!
+  const statusOf = (h: string): Promise<HomeStateDbStatus> => {
+    const cached = homeCache.get(h)
+    if (cached) {
+      return cached
+    }
+    const pending = readHomeStateDbStatus(h).then((st) => {
+      if (st.kind === 'absent') {
+        homeCache.delete(h)
+      }
+      return st
+    })
+    homeCache.set(h, pending)
+    return pending
+  }
   const archivedOf = (h: string) =>
     archivedCache.get(h) ??
     archivedCache
@@ -125,56 +123,29 @@ export function createCodexRolloutStateReconciler(
       const trackedByPath = new Map<string, TrackedChildFile>()
       const vettedChildIds = new Set<string>()
       const tracked = () => (trackedByPath.size > 0 ? [...trackedByPath.values()] : undefined)
+      const meta = (): ReconcileMeta => ({ attemptedCli, trackedChildren: tracked() })
       const fail = (reason: FailReason, error: string): CodexRolloutReconcileResult => ({
         outcome: 'failed',
         reason,
         error,
-        attemptedCli,
-        trackedChildren: tracked()
+        ...meta()
       })
       const blk = (block: Block): CodexRolloutReconcileResult => ({
         outcome: 'blocked',
         block,
-        attemptedCli,
-        trackedChildren: tracked()
+        ...meta()
       })
       const skip = (reason: SkipReason): CodexRolloutReconcileResult => ({
         outcome: 'skipped',
         reason,
-        attemptedCli,
-        trackedChildren: tracked()
+        ...meta()
       })
 
-      const realEntries = args.found.filter((s) => s.isHardLink && !s.name.isLegacyCopy)
-      const byDb = new Map<string, DbGroup>()
-      for (const [homePath, st] of await Promise.all(
-        [...new Set(realEntries.map((s) => s.name.home))].map(
-          async (h) => [h, await statusOf(h)] as const
-        )
-      )) {
-        if (st.kind === 'unreadable') {
-          return fail('state-db-unreadable', st.error)
-        }
-        if (st.kind === 'present') {
-          const entries = realEntries.filter((s) => s.name.home === homePath)
-          const g = byDb.get(st.sqliteKey)
-          if (g) {
-            g.entries.push(...entries)
-            g.homes.push({ homePath, isStore: st.isStore })
-          } else {
-            byDb.set(st.sqliteKey, {
-              dbDir: st.dbDir,
-              stateDbPath: st.stateDbPath,
-              homes: [{ homePath, isStore: st.isStore }],
-              entries
-            })
-          }
-        }
+      const grouped = await groupDbEntries(args.found, statusOf)
+      if (!grouped.ok) {
+        return fail('state-db-unreadable', grouped.error)
       }
-      const groups = [...byDb.values()]
-      for (const g of groups) {
-        g.homes.sort((a, b) => Number(b.isStore) - Number(a.isStore))
-      }
+      const { groups } = grouped
       if (groups.length === 0) {
         return { outcome: 'no-state-db' }
       }
@@ -244,6 +215,22 @@ export function createCodexRolloutStateReconciler(
           : null
       }
 
+      const prePaths = await Promise.all(
+        groups.map((g) =>
+          verifyReconcileGroupPaths({
+            ...args,
+            dbDir: g.dbDir,
+            homes: g.homes.map((h) => h.homePath),
+            readEntry: readName,
+            reconciled
+          })
+        )
+      )
+      const prePathBlock = prePaths.find((p) => p !== 'ok')
+      if (prePathBlock) {
+        return blk(prePathBlock)
+      }
+
       const step = async (gi: number, hi: number): Promise<CodexRolloutReconcileResult> => {
         if (gi >= groups.length) {
           return { outcome: 'reconciled', attemptedCli, trackedChildren: tracked() }
@@ -261,9 +248,17 @@ export function createCodexRolloutStateReconciler(
           return fail(cliTrip, 'Skipped after repeated Codex CLI failures.')
         }
         if (probeFn) {
+          const ranProbe = !probeSettled
           const probe = await (probePromise ??= probeFn(args.signal))
+          probeSettled = true
           if (probe === 'cli-unavailable' || probe === 'cli-unsupported') {
             return skip((cliSkip = probe))
+          }
+          if (ranProbe) {
+            const postProbe = await verify(group)
+            if (postProbe) {
+              return blk(postProbe)
+            }
           }
         }
         attemptedCli = true

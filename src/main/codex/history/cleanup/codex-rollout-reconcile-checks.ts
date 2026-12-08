@@ -55,7 +55,7 @@ export type DbGroup = {
   homes: { homePath: string; isStore: boolean }[]
   entries: NameState[]
 }
-export type TrackedChildFile = { path: string; size: number }
+export type TrackedChildFile = { path: string; size: number; content: string; nlink: bigint }
 
 const errStr = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -232,11 +232,10 @@ export async function vetSpawnedChildDescendants(args: {
       names: await args.archivedOf(homePath)
     }))
   )
-  if (archLists.some((a) => a.names === null)) {
-    return { kind: 'unreadable', error: 'Could not list archived_sessions.' }
-  }
-  if (archLists.some((a) => a.names === 'blocked')) {
-    return { kind: 'blocked', block: 'spawnedChild' }
+  if (archLists.some((a) => a.names === null || a.names === 'blocked')) {
+    return archLists.some((a) => a.names === null)
+      ? { kind: 'unreadable', error: 'Could not list archived_sessions.' }
+      : { kind: 'blocked', block: 'spawnedChild' }
   }
   const results = await Promise.all(
     args.children.map(async (child) => {
@@ -253,27 +252,26 @@ export async function vetSpawnedChildDescendants(args: {
       const paths: string[] = [...rolloutPathWithZstTwin(child.rolloutPath)]
       for (const { homePath, names } of archLists) {
         if (Array.isArray(names)) {
-          for (const n of names) {
-            if (codexRolloutThreadId(n) === child.id) {
-              paths.push(join(homePath, 'archived_sessions', n))
-            }
-          }
+          names
+            .filter((n) => codexRolloutThreadId(n) === child.id)
+            .forEach((n) => paths.push(join(homePath, 'archived_sessions', n)))
         }
       }
       const checks = await Promise.all(
         [...new Set(paths)].map(async (filePath) => {
           const safe = await isPathSafeOutsideProtectedRoots(filePath, args.protectedRoots)
-          if (!safe.safe) {
-            return 'blocked' as const
-          }
-          if (!safe.exists) {
-            return 'absent' as const
+          if (!safe.safe || !safe.exists) {
+            return safe.safe ? ('absent' as const) : ('blocked' as const)
           }
           if (!args.shouldDeletePath || !(await args.shouldDeletePath(filePath))) {
             return 'blocked' as const
           }
-          const st = await lstat(filePath).catch(() => null)
-          return st?.isFile() ? ({ path: filePath, size: st.size } as const) : ('blocked' as const)
+          const st = await lstat(filePath, { bigint: true }).catch(() => null)
+          if (!st?.isFile()) {
+            return 'blocked' as const
+          }
+          const content = st.ino === 0n ? `path:${filePath}` : `${st.dev}:${st.ino}`
+          return { path: filePath, size: Number(st.size), content, nlink: st.nlink } as const
         })
       )
       return checks.includes('blocked')
