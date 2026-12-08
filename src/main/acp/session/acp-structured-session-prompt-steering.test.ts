@@ -259,38 +259,48 @@ describe('ACP concurrent session/prompt steering', () => {
     await chat.rig.send('Second.').result
     const second = await chat.request(PROMPT, 1)
     chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    // Sent at once; the agent answers the earlier one and reads both at its next step.
     await chat.rig.send('Third.').result
-    chat.say('First reply.')
-    chat.endReply()
-    await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
-    )
-
-    chat.say('Second reply.')
     const third = await chat.request(PROMPT, 2)
     chat.agent.reply(second, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    const waiting = ['Keep working.', 'Second. (unread)', 'Third. (unread)', 'First reply.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(waiting))
+
+    chat.say('One reply to both.')
+    const read = ['Keep working.', 'First reply.', 'Second.', 'Third.', 'One reply to both.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+
+    chat.endReply()
+    chat.agent.reply(third, { stopReason: 'end_turn' })
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+  })
+
+  it('keeps every waiting message where sent when stopped', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    await chat.rig.send('Third.').result
+    const third = await chat.request(PROMPT, 2)
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+    chat.say('First reply.')
     await vi.waitFor(async () =>
       expect(await chat.drawn()).toEqual([
         'Keep working.',
-        'First reply.',
-        'Second.',
-        'Second reply.',
-        'Third. (unread)'
+        'Second. (unread)',
+        'Third. (unread)',
+        'First reply.'
       ])
     )
 
-    chat.endReply()
-    chat.say('Third reply.')
-    chat.agent.reply(third, { stopReason: 'end_turn' })
+    const stop = chat.rig.stop()
+    await chat.request(CANCEL)
+    chat.agent.reply(third, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
     await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual([
-        'Keep working.',
-        'First reply.',
-        'Second.',
-        'Second reply.',
-        'Third.',
-        'Third reply.'
-      ])
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second.', 'Third.', 'First reply.'])
     )
   })
 

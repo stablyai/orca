@@ -21,9 +21,10 @@ export class AcpSteerReadPoint {
     this.waitsFor = null
   }
 
+  /** The first steer waiting sets the point; the agent reads later ones with it, never later. */
   steerSent(): void {
     // A step's calls arrive after its usage, so a step just ended may still have some to come.
-    this.waitsFor = this.generating ? 'step-end' : 'next-step'
+    this.waitsFor ??= this.generating ? 'step-end' : 'next-step'
   }
 
   /** True when this update is the first to show the agent past the read point. */

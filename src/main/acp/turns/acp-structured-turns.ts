@@ -94,15 +94,14 @@ export class AcpStructuredTurns {
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {
+    const { active, steering } = this.flight
     const entry =
-      this.flight.active?.send.clientMessageId === clientMessageId
-        ? this.flight.active
-        : this.flight.steering?.send.clientMessageId === clientMessageId
-          ? this.flight.steering
-          : null
+      active?.send.clientMessageId === clientMessageId
+        ? active
+        : steering.find((steer) => steer.send.clientMessageId === clientMessageId)
     return () =>
-      entry !== null &&
-      (this.flight.active === entry || this.flight.steering === entry) &&
+      entry !== undefined &&
+      (this.flight.active === entry || this.flight.steering.includes(entry)) &&
       !this.ended
   }
 
@@ -111,9 +110,9 @@ export class AcpStructuredTurns {
   }
 
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
-    for (const flight of [this.flight.steering, this.flight.active]) {
-      const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)
-      if (flight && title !== null) {
+    for (const flight of this.flight.steering.toReversed().concat(this.flight.active ?? [])) {
+      const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
+      if (title !== null) {
         return { requestId: flight.send.clientMessageId, title }
       }
     }
@@ -134,7 +133,7 @@ export class AcpStructuredTurns {
     return this.steers.unsettled
   }
   get holdsSteers(): boolean {
-    return this.flight.steering !== null || this.steers.held || this.preparingSteers > 0
+    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
   }
   get withdrawalEpoch(): number {
     return this.withdrawals
@@ -242,7 +241,7 @@ export class AcpStructuredTurns {
     this.steers.end(reason, this.steerCancel.end())
     const inFlight = { active: this.flight.active, steering: this.flight.steering }
     this.flight.active = null
-    this.flight.steering = null
+    this.flight.steering = []
     this.stopAt = null
     this.stopCancel = null
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)
