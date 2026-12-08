@@ -86,9 +86,9 @@ export function useSettingsNavigationActions(
   }, [activeSectionId, setActiveSectionId, settingsNavigationTarget, settingsProjectList])
 
   const scrollToSection = useCallback(
-    async (sectionId: string, checkout?: SettingsProjectHostSelection): Promise<void> => {
+    async (sectionId: string, checkout?: SettingsProjectHostSelection): Promise<boolean> => {
       if (sectionId !== activeSectionId && !(await confirmDiscardSourceControlAiPromptChanges())) {
-        return
+        return false
       }
       cancelSettingsListReveal()
       const container = contentScrollRef.current
@@ -115,6 +115,7 @@ export function useSettingsNavigationActions(
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
       }
       setActiveSectionId(sectionId)
+      return true
     },
     [
       activeSectionId,

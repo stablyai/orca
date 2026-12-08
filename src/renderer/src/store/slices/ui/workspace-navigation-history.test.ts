@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
+import { StrictMode, createElement, type ReactNode } from 'react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '../../types'
+import { useAppStore } from '../../index'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { registerSettingsLeaveGuard } from '../../../components/settings/page/settings-leave-guard'
+import { useSettingsHistory } from '../../../components/settings/page/use-settings-history'
 import {
   appendHistoryEntry,
   canGoBackWorktreeHistory,
@@ -191,6 +195,146 @@ describe('app navigation history', () => {
       expect(activateView).toHaveBeenCalledWith({ kind: 'settings', sectionId: 'source-control' })
     } finally {
       unregister()
+    }
+  })
+
+  it('skips the dead initial pane of a deep link under StrictMode and keeps forward history through rapid async replay', async () => {
+    const prev = useAppStore.getState()
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(StrictMode, null, children)
+    try {
+      // Deep-linking to a non-general pane under StrictMode skips dead 'general' and records the target pane.
+      useAppStore.setState({
+        activeView: 'settings',
+        settingsNavigationTarget: { pane: 'appearance', repoId: null },
+        settingsHistorySectionRequest: null,
+        worktreeNavHistory: [WT],
+        worktreeNavHistoryIndex: 0
+      })
+      const nonGeneralLink = renderHook(
+        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, async () => true),
+        { initialProps: { sectionId: 'general' }, wrapper }
+      )
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([WT])
+      nonGeneralLink.rerender({ sectionId: 'appearance' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        WT,
+        { kind: 'settings', sectionId: 'appearance' }
+      ])
+      nonGeneralLink.unmount()
+
+      // Rapid Back/replay while selectSection is async does not truncate forward history.
+      useAppStore.setState({
+        activeView: 'settings',
+        settingsNavigationTarget: null,
+        settingsHistorySectionRequest: null,
+        worktreeNavHistory: [
+          { kind: 'settings', sectionId: 'general' },
+          { kind: 'settings', sectionId: 'appearance' },
+          { kind: 'settings', sectionId: 'shortcuts' }
+        ],
+        worktreeNavHistoryIndex: 2
+      })
+      const pendingSelects: { sectionId: string; resolve: () => void }[] = []
+      const selectSection = vi.fn(
+        (sectionId: string) =>
+          new Promise<boolean>((resolve) => {
+            pendingSelects.push({ sectionId, resolve: () => resolve(true) })
+          })
+      )
+      const replay = renderHook(
+        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection),
+        { initialProps: { sectionId: 'shortcuts' } }
+      )
+
+      // First Back requests 'appearance', then a rapid second Back requests 'general' before it settles.
+      act(() => {
+        useAppStore.setState({
+          worktreeNavHistoryIndex: 1,
+          settingsHistorySectionRequest: 'appearance'
+        })
+      })
+      act(() => {
+        useAppStore.setState({
+          worktreeNavHistoryIndex: 0,
+          settingsHistorySectionRequest: 'general'
+        })
+      })
+      expect(pendingSelects.map((item) => item.sectionId)).toEqual(['appearance', 'general'])
+
+      // Stale 'appearance' resolves first, then 'general' settles — neither truncates 'shortcuts'.
+      pendingSelects[0]?.resolve()
+      replay.rerender({ sectionId: 'appearance' })
+      pendingSelects[1]?.resolve()
+      replay.rerender({ sectionId: 'general' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        { kind: 'settings', sectionId: 'general' },
+        { kind: 'settings', sectionId: 'appearance' },
+        { kind: 'settings', sectionId: 'shortcuts' }
+      ])
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
+
+      // Subsequent manual pane switch records normally again.
+      replay.rerender({ sectionId: 'terminal' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        { kind: 'settings', sectionId: 'general' },
+        { kind: 'settings', sectionId: 'terminal' }
+      ])
+      replay.unmount()
+    } finally {
+      useAppStore.setState(prev, true)
+    }
+  })
+
+  it('keeps recording Settings panes after a replay that leaves the pane unchanged', async () => {
+    const prev = useAppStore.getState()
+    const pane = (sectionId: string): WorktreeNavHistoryEntry => ({ kind: 'settings', sectionId })
+    const replayTo = async (index: number, sectionId: string): Promise<void> => {
+      await act(async () => {
+        useAppStore.setState({
+          worktreeNavHistoryIndex: index,
+          settingsHistorySectionRequest: sectionId
+        })
+      })
+    }
+    try {
+      useAppStore.setState({
+        activeView: 'settings',
+        settingsNavigationTarget: null,
+        settingsHistorySectionRequest: null,
+        worktreeNavHistory: [pane('general'), pane('appearance'), pane('shortcuts')],
+        worktreeNavHistoryIndex: 2
+      })
+      // 'appearance' hangs on a discard prompt; the pane refuses 'general'.
+      const selectSection = vi.fn((sectionId: string) =>
+        sectionId === 'appearance'
+          ? new Promise<boolean>(() => {})
+          : Promise.resolve(sectionId !== 'general')
+      )
+      const view = renderHook(
+        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection),
+        { initialProps: { sectionId: 'shortcuts' } }
+      )
+
+      await replayTo(1, 'appearance')
+      await replayTo(2, 'shortcuts')
+      view.rerender({ sectionId: 'terminal' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        pane('general'),
+        pane('appearance'),
+        pane('shortcuts'),
+        pane('terminal')
+      ])
+
+      await replayTo(0, 'general')
+      view.rerender({ sectionId: 'appearance' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        pane('general'),
+        pane('appearance')
+      ])
+      view.unmount()
+    } finally {
+      useAppStore.setState(prev, true)
     }
   })
 })
