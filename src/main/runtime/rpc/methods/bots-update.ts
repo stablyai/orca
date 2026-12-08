@@ -18,6 +18,7 @@ import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-c
 import type { Bot } from '../../../../shared/bot-types'
 import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../../../shared/bots/bot-launch'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { supportedStructuredSeedOptions } from '../../agent-session/installation/structured-agent-runtime-metadata'
 
 async function pushBotLaunchOptionsToSessions(
   runtime: RpcContext['runtime'],
@@ -37,11 +38,17 @@ async function pushBotLaunchOptionsToSessions(
     if (!record || record.provider !== bot.agent) {
       continue
     }
+    // A saved seed can name a key this provider does not register (for example a Codex-only
+    // serviceTier on a Claude bot); writing it would refuse every later send from that chat.
+    const supported = supportedStructuredSeedOptions(record.provider, seed)
+    if (Object.keys(supported).length === 0) {
+      continue
+    }
     try {
       await store.replaceSessionOptions({
         sessionId,
         fence: record.lease.runtimeFence,
-        options: seed,
+        options: supported,
         now
       })
     } catch (error: unknown) {

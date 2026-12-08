@@ -184,4 +184,40 @@ describe('updateBot launch propagation', () => {
       effort: 'high'
     })
   })
+
+  it('drops launch options the session provider does not accept before writing them', async () => {
+    const bot = makeTestBot({
+      id: 'bot-mlb',
+      agent: 'claude',
+      folderWorkspaceId: 'home-mlb',
+      launch: { model: 'claude-sonnet' }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const chatBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId: 'claude-home-chat',
+        runtimeFence: 3,
+        claimStatus: 'live'
+      })
+    )
+    const claudeChat: AgentSessionRecord = {
+      ...chatBase,
+      provider: 'claude',
+      options: { model: 'claude-sonnet' },
+      location: { ...chatBase.location, workspaceId: home, workspaceKind: 'folder' }
+    }
+    const { context, records, replaceSessionOptions } = makeHarness(bot, [claudeChat])
+
+    // serviceTier is a Codex-only key: writing it into a Claude record refuses every later send.
+    await updateBot(
+      {
+        botId: bot.id,
+        updates: { launch: { model: 'claude-opus', options: { serviceTier: 'fast' } } }
+      },
+      context
+    )
+
+    expect(replaceSessionOptions).toHaveBeenCalledTimes(1)
+    expect(records.get('claude-home-chat')?.options).toEqual({ model: 'claude-opus' })
+  })
 })
