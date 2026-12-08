@@ -1,4 +1,5 @@
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
+import { collectMovedBotClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
 import {
   MAIN_WINDOW_KEY,
   cloneWindowClaim,
@@ -286,6 +287,18 @@ export function commitOwnershipTransferSync(params: {
   }
   if (published.size > 0) {
     ports.layout.publishOwnerChange([...published])
+  }
+
+  // 4.5. Carry per-bot sidebar fold state before closing source windows or broadcasting ownership changes.
+  const movedBots = collectMovedBotClaims(
+    prevClaimsByWindow,
+    prevClaimByItem,
+    state.claimsByWindow,
+    state.claimByItem,
+    params.reason
+  )
+  if (movedBots.length > 0) {
+    ports.windows.onBotMovesCommitted?.(movedBots)
   }
 
   // 5. Close any windows whose primary claim dropped.

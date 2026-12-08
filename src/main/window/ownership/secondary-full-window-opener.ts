@@ -6,7 +6,11 @@ import {
   pickWindowChromeLayoutUIState,
   snapshotWindowChromeUIState
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type BotWindowClaim,
+  type WindowClaim
+} from '../../../shared/window-ownership/window-claims'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
@@ -25,17 +29,31 @@ import {
   resolveInitialSecondaryWindowBounds,
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
+import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
   readonly windowKey: string
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
+  readonly claims?: readonly WindowClaim[]
+  readonly resolveBotSourceWindowKey?: (claim: BotWindowClaim) => string
 }): WindowBoundsRect | null {
-  const { kind, windowKey, requestedBounds, nativeSettings } = params
-  const baseUI = nativeSettings
+  const { kind, windowKey, requestedBounds, nativeSettings, claims, resolveBotSourceWindowKey } =
+    params
+  const snapshotUI = nativeSettings
     ? snapshotWindowChromeUIState(nativeSettings.getUI())
-    : { collapsedGroups: [] }
+    : { collapsedGroups: [], botChatFolds: {} }
+  const baseUI =
+    claims && claims.length > 0
+      ? seedMovedBotsFoldState({
+          baseUI: snapshotUI,
+          claims,
+          resolveBotSourceWindowKey,
+          nativeSettings,
+          windowUIStore: appWindowList.ui
+        })
+      : snapshotUI
   const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
   // Filter state starts from main's values; only frame chrome inherits from a secondary source window.
   const sourceUI =
