@@ -1,4 +1,5 @@
 import type { RepoIconPickResult } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+import type { OpenInAppIconPickResult } from '../../../shared/editor/launch/open-in-app-icon-pick'
 import { ipcRenderer } from 'electron'
 import type {
   ShellOpenExternalEditorRequest,
@@ -59,6 +60,9 @@ export const shellApi = {
 
   pickRepoIconImage: (): Promise<RepoIconPickResult> =>
     ipcRenderer.invoke('shell:pickRepoIconImage'),
+
+  pickOpenInAppIcon: (): Promise<OpenInAppIconPickResult> =>
+    ipcRenderer.invoke('shell:pickOpenInAppIcon'),
 
   pickAudio: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAudio'),
 

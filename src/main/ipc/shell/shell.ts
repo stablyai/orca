@@ -16,6 +16,7 @@ import {
   repoIconPickFailure,
   type RepoIconPickResult
 } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+import { registerShellOpenInAppIconHandler } from './open-in-app-icon-pick'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Store } from '../../persistence/loading-store/store'
 import {
@@ -218,6 +219,7 @@ export function registerShellHandlers(
 
   registerShellPathExistenceHandlers(ipc, store)
   registerShellUncConfirmationHandler(store, ipc)
+  registerShellOpenInAppIconHandler(ipc)
 
   ipc.handle(
     'shell:pickDirectory',

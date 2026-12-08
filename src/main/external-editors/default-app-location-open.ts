@@ -9,6 +9,7 @@ import type { RuntimeFileOpenPosition } from '../../shared/file-access/runtime-e
 // Bundles whose app accepts `--goto path:line:column` on its command line.
 const GOTO_CAPABLE_MAC_APPS = new Set([
   'Cursor.app',
+  'Positron.app',
   'Visual Studio Code.app',
   'Visual Studio Code - Insiders.app'
 ])

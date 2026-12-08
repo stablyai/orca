@@ -1,4 +1,5 @@
 import type { RepoIconPickResult } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+import type { OpenInAppIconPickResult } from '../../../shared/editor/launch/open-in-app-icon-pick'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ShellPathExistence } from '../../../shared/file-access/path-existence-batch'
 import type {
@@ -40,6 +41,7 @@ export type ShellApi = {
   pickAttachments: () => Promise<string[]>
   pickImage: () => Promise<string | null>
   pickRepoIconImage: () => Promise<RepoIconPickResult>
+  pickOpenInAppIcon: () => Promise<OpenInAppIconPickResult>
   pickAudio: () => Promise<string | null>
   pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>
 }
