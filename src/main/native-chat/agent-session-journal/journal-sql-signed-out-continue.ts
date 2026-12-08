@@ -21,8 +21,9 @@ import {
 } from './journal-sql-usage-limit-lookup'
 import {
   latestRequestBoundary,
-  readJournalSqlUsageLimitCut,
-  readUsageLimitChain
+  readUsageLimitChain,
+  usageLimitCutForBoundary,
+  type LatestRequestBoundary
 } from './journal-sql-status-cuts'
 
 function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
@@ -104,35 +105,42 @@ function signedOutOpener(
 /** Sibling sweep-only read: sees through signed-out host continues to the original usage-limit cut. */
 export function readJournalSqlSignedOutContinue(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  latest?: LatestRequestBoundary
 ): HostUsageLimitCut | null {
-  const latest = latestRequestBoundary(state, floor)
-  if (latest.kind !== 'turn' && latest.kind !== 'user') {
+  const boundary = latest ?? latestRequestBoundary(state, floor)
+  if (boundary.kind !== 'user' && (boundary.kind !== 'turn' || boundary.verdict !== 'failure')) {
     return null
   }
   const headItem: JournalStatusItem =
-    latest.kind === 'user' ? latest.candidate : { item: latest.item, position: latest.position }
+    boundary.kind === 'user'
+      ? boundary.candidate
+      : { item: boundary.item, position: boundary.position }
   const head = signedOutOpener(state, headItem, floor)
   if (!head) {
     return null
   }
-  const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
+  const commands = commandTurnsByBody((id) => {
+    const item = state.displayed(id)
+    return item && (!floor || item.sequence > floor) ? item.body : null
+  })
   let beforePosition = headItem.position
   let openerKeys = head.openerKeys
   for (let hops = 0; hops < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hops++) {
     const scan = scanJournalRequestBoundary(
-      state.select({ kind: 'turns', root: true, beforePosition })[Symbol.iterator](),
-      state.select({ kind: 'users', before: beforePosition })[Symbol.iterator](),
+      state.select({ kind: 'turns', root: true, floor, beforePosition })[Symbol.iterator](),
+      state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
-      ({ item }) =>
-        openerKeys.has(item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(item, commands) ||
-        (item.body.kind === 'message' &&
-          item.body.role === 'user' &&
-          Boolean(
-            state.inputForItem(item.itemId) &&
-            agentJournalSubmissionReturnedToCard(state.inputForItem(item.itemId)!)
-          ))
+      ({ item }) => {
+        if (openerKeys.has(item.itemId) || isStructuredAgentSessionNonRequestRow(item, commands)) {
+          return true
+        }
+        if (item.body.kind !== 'message' || item.body.role !== 'user') {
+          return false
+        }
+        const send = state.inputForItem(item.itemId)
+        return send !== undefined && agentJournalSubmissionReturnedToCard(send)
+      }
     )
     if (scan.kind !== 'found') {
       return null
@@ -175,5 +183,9 @@ export function readJournalSqlSignedOutContinue(
   return null
 }
 
-export const readJournalSqlSweepCut = (state: JournalSqlStatusContext): HostUsageLimitCut | null =>
-  readJournalSqlUsageLimitCut(state) ?? readJournalSqlSignedOutContinue(state)
+export function readJournalSqlSweepCut(state: JournalSqlStatusContext): HostUsageLimitCut | null {
+  const latest = latestRequestBoundary(state, 0)
+  return (
+    usageLimitCutForBoundary(state, latest, 0) ?? readJournalSqlSignedOutContinue(state, 0, latest)
+  )
+}

@@ -23,7 +23,10 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
-import { readJournalSqlSignedOutContinue } from './journal-sql-signed-out-continue'
+import {
+  readJournalSqlSignedOutContinue,
+  readJournalSqlSweepCut
+} from './journal-sql-signed-out-continue'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -232,4 +235,28 @@ it('sees through signed-out host continues (failed turn, multi-hop, and refused 
     agentSessionFailureFact('notSignedIn')
   )
   expect(readCuts()).toEqual({ usageLimitCut: null, signedOutContinue: null })
+})
+
+it('does not repeat request-boundary SQLite queries for healthy completed chats', () => {
+  submit('healthy-1', 'client', 1, 'accepted', NOW)
+  appendItem(
+    'turn-healthy-1',
+    {
+      kind: 'turn',
+      turnId: 'turn-healthy-1',
+      userItemId: agentJournalSubmissionKey('healthy-1'),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW,
+      completedAt: NOW + 500
+    },
+    1
+  )
+  const countRows = (read: (ctx: JournalSqlStatusContext) => unknown) => {
+    const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+    read(new JournalSqlStatusContext(scope))
+    return scope.work.rows
+  }
+  const baseRows = countRows(readJournalSqlUsageLimitCut)
+  expect(countRows(readJournalSqlSweepCut)).toBe(baseRows)
 })

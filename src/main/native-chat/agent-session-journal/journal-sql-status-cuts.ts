@@ -148,12 +148,23 @@ function usageLimitCutForTurn(
   }
 }
 
+export type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
+
+export function usageLimitCutForBoundary(
+  state: JournalSqlStatusContext,
+  latest: LatestRequestBoundary,
+  floor = 0
+): HostUsageLimitCut | null {
+  return latest.kind === 'turn'
+    ? usageLimitCutForTurn(state, { ...latest, kind: 'found' }, floor).cut
+    : null
+}
+
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): HostUsageLimitCut | null {
-  const latest = latestCutTurn(state, floor)
-  return latest.kind === 'found' ? usageLimitCutForTurn(state, latest, floor).cut : null
+  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */

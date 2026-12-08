@@ -100,6 +100,7 @@ function beginAccountSwitch(
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
         if (
+          cut.signedOut ||
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||

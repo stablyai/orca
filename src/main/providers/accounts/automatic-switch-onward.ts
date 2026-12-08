@@ -8,6 +8,10 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import {
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS,
+  normalizeAntigravityHitAccountId
+} from '../../antigravity/agy-usage-limit-accounts'
+import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -15,6 +19,8 @@ import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recove
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
+
+const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
 
 export const automaticSwitchOutMarker = (cutId: string, accountId: string): string =>
   `${cutId}:out:${accountId}`
@@ -31,13 +37,17 @@ export function isSignedOutContinueBlockedOnHost(
   failedAccountId: string | undefined,
   cutId: string
 ): boolean {
+  if (selectedId === undefined) {
+    return true
+  }
   if (failedAccountId !== undefined) {
     return selectedId === failedAccountId && authAt <= signedOutAt
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  const after = automaticAccountSwitchAfter(settings, provider)
   return (
     authAt <= signedOutAt &&
-    automaticAccountSwitchAfter(settings, provider) < signedOutAt &&
+    (!Number.isFinite(after) || after <= signedOutAt) &&
     !(
       selectedId &&
       countAutomaticSwitchOutMarkers(handled, cutId) > 0 &&
@@ -56,14 +66,18 @@ export function onwardAdapterMethods(
       holdsAcquire: true,
       isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
         const selectedId = launchAccountId?.(record)
-        const authAt = (selectedId ? AGY_HOST_SELECTION.updatedAt(selectedId) : undefined) ?? 0
+        const rawSelectedId = selectedId?.startsWith(BUSINESS_PREFIX)
+          ? selectedId.slice(BUSINESS_PREFIX.length)
+          : selectedId
+        const authAt =
+          (rawSelectedId ? AGY_HOST_SELECTION.updatedAt(rawSelectedId) : undefined) ?? 0
         return isSignedOutContinueBlockedOnHost(
           settings(),
           'antigravity',
-          selectedId,
+          selectedId !== undefined ? normalizeAntigravityHitAccountId(selectedId) : undefined,
           authAt,
           signedOutAt,
-          failedId,
+          failedId !== undefined ? normalizeAntigravityHitAccountId(failedId) : undefined,
           cutId
         )
       }
@@ -87,6 +101,30 @@ export function onwardAdapterMethods(
       )
     }
   }
+}
+
+export const signedOutCutFence = (
+  launchedFence: number | undefined,
+  limited: { fence?: number; signedOut?: { fence?: number } }
+): number | undefined =>
+  limited.signedOut?.fence !== undefined &&
+  launchedFence !== undefined &&
+  launchedFence < limited.signedOut.fence
+    ? limited.fence
+    : (limited.signedOut?.fence ?? limited.fence)
+
+export function isSignedOutReSignInMove(
+  host: Parameters<typeof isSignedOutContinueAllowed>[0],
+  id: string,
+  launchedFence: number | undefined,
+  limited: Omit<HostUsageLimitCut, 'chain'>
+): boolean {
+  return (
+    limited.signedOut !== undefined &&
+    limited.signedOut.fence !== limited.fence &&
+    launchedFence === limited.signedOut.fence &&
+    isSignedOutContinueAllowed(host, id, { ...limited, chain: 0 })
+  )
 }
 
 export function isSignedOutContinueAllowed(
@@ -113,8 +151,8 @@ export function isSignedOutContinueAllowed(
     const cutId = `${id}:${usageLimitContinueIdentity(cut)}`
     return !adapter.isSignedOutContinueBlocked(record, cut.signedOut.at, failedAccountId, cutId)
   }
+  const selectedId = host.usageLimitAutoContinue?.launchAccountId?.(record)
   return (
-    failedAccountId === undefined ||
-    host.usageLimitAutoContinue?.launchAccountId?.(record) !== failedAccountId
+    failedAccountId === undefined || (selectedId !== undefined && selectedId !== failedAccountId)
   )
 }
