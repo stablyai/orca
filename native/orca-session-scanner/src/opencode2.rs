@@ -87,12 +87,12 @@ fn listed(path: &Path) -> Option<Vec<Listed>> {
     rows
 }
 
-/// A successful, non-empty enumeration is the only proof that a missing row is gone.
-pub fn enumerated(path: &Path) -> bool {
-    db_name(path) && listed(path).is_some_and(|rows| !rows.is_empty())
+pub fn discover(paths: &[PathBuf]) -> Vec<Transcript> {
+    collect(paths, usize::MAX, |_| true).0
 }
 
-pub fn discover(paths: &[PathBuf]) -> Vec<Transcript> {
+/// Sessions plus the databases whose listing succeeded and was non-empty: the only proof a missing row is gone.
+pub fn discover_enumerated(paths: &[PathBuf]) -> (Vec<Transcript>, HashSet<PathBuf>) {
     collect(paths, usize::MAX, |_| true)
 }
 
@@ -107,31 +107,45 @@ pub fn discover_scoped(
             .as_ref()
             .is_none_or(|directory| directory.as_deref().is_some_and(&in_scope))
     })
+    .0
 }
 
-fn collect(paths: &[PathBuf], limit: usize, keep: impl Fn(&Listed) -> bool) -> Vec<Transcript> {
-    let mut newest = HashMap::<String, Transcript>::new();
+/// Keeps discovery order: the first sighting of an ID holds its slot, a newer duplicate replaces it there.
+fn collect(
+    paths: &[PathBuf],
+    limit: usize,
+    keep: impl Fn(&Listed) -> bool,
+) -> (Vec<Transcript>, HashSet<PathBuf>) {
+    let mut sessions: Vec<Transcript> = Vec::new();
+    let mut slot = HashMap::<String, usize>::new();
+    let mut enumerated = HashSet::new();
     for path in paths.iter().filter(|path| db_name(path)) {
-        let rows = listed(path).unwrap_or_default();
+        let Some(rows) = listed(path) else { continue };
+        if !rows.is_empty() {
+            enumerated.insert(path.clone());
+        }
         for Listed { id, modified, .. } in rows.into_iter().filter(&keep).take(limit) {
-            if newest
-                .get(&id)
-                .is_none_or(|prior| modified > prior.modified)
-            {
-                newest.insert(
-                    id.clone(),
-                    Transcript {
-                        path: PathBuf::from(format!("{}#{id}", path.display())),
-                        modified,
-                        agent: "opencode2",
-                        root: None,
-                        revision: None,
-                    },
-                );
+            let transcript = Transcript {
+                path: PathBuf::from(format!("{}#{id}", path.display())),
+                modified,
+                agent: "opencode2",
+                root: None,
+                revision: None,
+            };
+            match slot.get(&id) {
+                Some(&at) => {
+                    if modified > sessions[at].modified {
+                        sessions[at] = transcript;
+                    }
+                }
+                None => {
+                    slot.insert(id, sessions.len());
+                    sessions.push(transcript);
+                }
             }
         }
     }
-    newest.into_values().collect()
+    (sessions, enumerated)
 }
 
 pub fn db_paths(options: &Value) -> Vec<PathBuf> {

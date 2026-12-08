@@ -64,7 +64,32 @@ pub fn available(options: &Value) -> bool {
 }
 
 pub fn needs_node(options: &Value) -> bool {
-    !available(options) || crate::opencode::has_v1_sessions(&opencode2::db_paths(options))
+    !available(options)
+        || crate::opencode::has_v1_sessions(&opencode2::db_paths(options))
+        || devin_cli_dir(
+            std::env::var_os("DEVIN_HOME"),
+            std::env::var_os("XDG_DATA_HOME"),
+            std::env::var_os("HOME"),
+        )
+        .is_some_and(|dir| dir.join("sessions.db").is_file())
+}
+
+/// Mirrors Node's `defaultDevinCliDirectory`: the Devin CLI database lives here, and only Node reads it.
+fn devin_cli_dir(
+    devin_home: Option<std::ffi::OsString>,
+    xdg_data_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let absolute =
+        |value: std::ffi::OsString| Some(PathBuf::from(value)).filter(|p| p.is_absolute());
+    if let Some(dir) = devin_home.and_then(absolute) {
+        return Some(dir);
+    }
+    let data = xdg_data_home.and_then(absolute).or_else(|| {
+        home.and_then(absolute)
+            .map(|home| home.join(".local/share"))
+    })?;
+    Some(data.join("devin").join("cli"))
 }
 
 fn local_path(value: &Value) -> Option<&Path> {
@@ -1241,16 +1266,33 @@ impl ClaudeScanner {
                 .flatten()
                 .filter_map(|row| row["id"].as_str().map(str::to_owned))
                 .collect();
-            let mut found: Vec<Value> = Vec::new();
-            for batch in walk.chunks(PARSE_BATCH_SIZE) {
+            let retained: HashSet<PathBuf> = merged
+                .rows
+                .iter()
+                .flatten()
+                .filter_map(|row| row["filePath"].as_str().map(PathBuf::from))
+                .collect();
+            let mut pending = Vec::new();
+            for file in &walk {
+                if retained.contains(&file.path) {
+                    state.attempted.insert(file.path.clone());
+                } else {
+                    pending.push(file.clone());
+                }
+            }
+            let mut found = ScanRows::default();
+            for batch in pending.chunks(PARSE_BATCH_SIZE) {
                 if cancelled() {
                     return Err(CANCELLED);
                 }
                 let next_modified = iso(sort_walk(&batch[0]).0 .0.into());
-                if found.len() >= cap
+                if found.len >= cap
                     && found
+                        .rows
                         .iter()
+                        .flatten()
                         .filter(|row| sort_time(row) > next_modified.as_str())
+                        .take(cap)
                         .count()
                         >= cap
                 {
@@ -1261,11 +1303,18 @@ impl ClaudeScanner {
                         if field(&row["cwd"]).is_some_and(|cwd| known_scope(cwd, &scopes))
                             && row["id"].as_str().is_some_and(|id| !listed.contains(id))
                         {
-                            found.push(row);
+                            found.add(row);
                         }
                     }
                 }
+                if reported.elapsed() >= Duration::from_secs(1) {
+                    work.done = state.attempted.len();
+                    work.bytes = state.bytes;
+                    progress(work.snapshot());
+                    reported = Instant::now();
+                }
             }
+            let mut found = found.into_rows();
             found.sort_by(|a, b| sort_time(b).cmp(sort_time(a)));
             found.truncate(cap);
             for row in found {
@@ -1573,4 +1622,28 @@ pub fn subagents(request: &Value) -> Result<Value, &'static str> {
     }
     rows.sort_by(|a, b| sort_time(b).cmp(sort_time(a)));
     Ok(json!({"sessions":rows,"issues":issues}))
+}
+
+#[cfg(test)]
+mod devin_cli_dir_tests {
+    use super::devin_cli_dir;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    #[test]
+    fn devin_cli_dir_follows_node_overrides() {
+        let os = |value: &str| Some(OsString::from(value));
+        assert_eq!(
+            devin_cli_dir(os("/devin"), None, os("/home/u")),
+            Some(PathBuf::from("/devin"))
+        );
+        assert_eq!(
+            devin_cli_dir(os("relative"), None, os("/home/u")),
+            Some(PathBuf::from("/home/u/.local/share/devin/cli"))
+        );
+        assert_eq!(
+            devin_cli_dir(None, os("/xdg"), os("/home/u")),
+            Some(PathBuf::from("/xdg/devin/cli"))
+        );
+    }
 }

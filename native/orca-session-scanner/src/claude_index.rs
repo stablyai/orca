@@ -8,7 +8,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
@@ -170,11 +170,8 @@ impl ClaudeIndex {
             }
         }
         let databases = opencode2::db_paths(&self.options);
-        files.extend(
-            opencode2::discover(&databases)
-                .into_iter()
-                .map(|file| (file, None)),
-        );
+        let (opencode_sessions, enumerated_databases) = opencode2::discover_enumerated(&databases);
+        files.extend(opencode_sessions.into_iter().map(|file| (file, None)));
         for (agent, key, fallback) in provider_transcript::FILE_PROVIDERS {
             let mut options = self.options.clone();
             if agent == "antigravity" {
@@ -233,28 +230,25 @@ impl ClaudeIndex {
                 self.failed += 1;
             }
         }
-        let paths: Vec<String> = self
+        let paths: Vec<(String, f64)> = self
             .db
-            .prepare("SELECT path FROM files")?
-            .query_map([], |r| r.get(0))?
+            .prepare("SELECT path, mtime_ms FROM files")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let unlisted: Vec<_> = self
             .degraded
             .iter()
             .map(|row| row["root"].clone())
             .collect();
-        let mut enumerated = HashMap::new();
         // Retire only proven absence: an unreadable source keeps its rows.
-        for path in paths.iter().filter(|path| !seen.contains(*path)) {
+        for (path, mtime) in paths.iter().filter(|(path, _)| !seen.contains(path)) {
             let gone = if let Some((db, _)) = crate::orca_journal::is_orca_journal_path(path) {
                 let db = Path::new(db);
                 journal_db == Some(db) && (journal_listed || absent(db))
             } else if let Some((db, _)) = opencode2::reference(Path::new(path), None) {
                 absent(db)
                     || databases.iter().any(|source| source == db)
-                        && *enumerated
-                            .entry(db.to_owned())
-                            .or_insert_with(|| opencode2::enumerated(db))
+                        && enumerated_databases.contains(db)
             } else if let Some(root) = configured_roots
                 .iter()
                 .filter(|root| Path::new(path).starts_with(root))
@@ -262,14 +256,19 @@ impl ClaudeIndex {
             {
                 if unlisted.contains(&json!(root)) {
                     false
-                } else if listed_in(Path::new(path), root).is_none() {
-                    let row = json!({"root":root,"reason":"unreadable"});
-                    if !self.degraded.contains(&row) {
-                        self.degraded.push(row);
-                    }
-                    false
                 } else {
-                    true
+                    match listed_in(Path::new(path), root) {
+                        None => {
+                            let row = json!({"root":root,"reason":"unreadable"});
+                            if !self.degraded.contains(&row) {
+                                self.degraded.push(row);
+                            }
+                            false
+                        }
+                        Some(false) => true,
+                        // A listed file stays indexed unless its stored mtime fell out of retention.
+                        Some(true) => cutoff.is_some_and(|cutoff| *mtime < cutoff as f64),
+                    }
                 }
             } else {
                 false

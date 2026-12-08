@@ -306,7 +306,14 @@ fn prefixes(value: &Value) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(str::to_owned)
+        .map(|path| {
+            // Node folds macOS paths to NFC before comparing; Linux stays byte-exact.
+            if cfg!(target_os = "macos") {
+                path.nfc().collect()
+            } else {
+                path.to_owned()
+            }
+        })
         .collect();
     paths.sort();
     paths
@@ -416,10 +423,11 @@ impl Filter<'_> {
         let mut rows = Vec::new();
         let mut scanned = 0;
         while rows.len() < CANDIDATES {
-            let Some(row) = source.next()? else { break };
+            // Check the ceiling before reading again: an exhausted source at the ceiling is still incomplete.
             if scanned == RECENT_SCAN_ROWS {
                 return Ok((rows, true));
             }
+            let Some(row) = source.next()? else { break };
             // Node's SQL filters never count toward the scan ceiling.
             let updated: Option<String> = row.get(0)?;
             if !self.retained(row)?

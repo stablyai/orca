@@ -101,7 +101,7 @@ fn serve(
     let mut initialized = false;
     let mut read_db: Option<rusqlite::Connection> = None;
     let mut index_tx: Option<mpsc::Sender<IndexCmd>> = None;
-    let last_status = Arc::new(Mutex::new(unavailable_search_status(false)));
+    let mut last_status = Arc::new(Mutex::new(unavailable_search_status(false)));
     let mut search_epoch = 0;
     let mut search_cutoff = None;
     let mut search_enabled = false;
@@ -259,12 +259,14 @@ fn serve(
             search_epoch = init_val["epoch"].as_u64().unwrap_or(search_epoch + 1);
             let epoch = search_epoch;
             // Node keeps scans running and reports search as not ready when its index cannot open.
+            // A fresh cell per open: a superseded indexer keeps writing its own cell.
+            last_status = Arc::new(Mutex::new(unavailable_search_status(true)));
             let opened = open(&init_val).and_then(|idx| Ok((open(&init_val)?.db, idx)));
             let (ro, mut idx) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
                     eprintln!("Session search index unavailable: {error}");
-                    *last_status.lock().expect("status") = unavailable_search_status(true);
+                    publish_search_state(&writer, &last_status, epoch, true);
                     continue;
                 }
             };
@@ -552,6 +554,9 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let database = home.join("index.db");
         let (client, server) = UnixStream::pair().unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
         let reader = BufReader::new(server.try_clone().unwrap());
         let running = std::thread::spawn(move || {
             serve(reader, server, Arc::default()).map_err(|e| e.to_string())
@@ -562,6 +567,7 @@ mod tests {
         };
         let mut next_result = || loop {
             let message: Value = serde_json::from_str(&answers.next().unwrap().unwrap()).unwrap();
+            assert_ne!(message["type"], "error", "{message}");
             if message["type"] == "result" {
                 return message;
             }
