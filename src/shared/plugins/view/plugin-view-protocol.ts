@@ -92,7 +92,11 @@ export type PluginViewRequestBody =
       /** File path relative to the repository. */
       path: string
       source:
-        | { kind: 'worktree'; staged: boolean }
+        | {
+            kind: 'worktree'
+            staged: boolean
+            /** The rename source of a staged row. */ oldPath?: string
+          }
         | {
             kind: 'commit'
             compare: {

@@ -116,8 +116,11 @@ export function createOpenHistoryDiff(
       const repoPath = options?.repoPath || undefined
       // Why workspace-relative: the tab identity and label must tell the same path in two repos apart.
       const fileRelativePath = repoPath ? joinPath(repoPath, entry.path) : entry.path
+      // The repository scope joins the identity: reading the same workspace path through a nested
+      // repository and from the root repository is two tabs.
+      const identityPath = repoPath ? `${repoPath}::${fileRelativePath}` : fileRelativePath
       const id = qualifyEditorContentId(
-        `${worktreeId}::diff::commit::${commitCompare.compareVersion}::${fileRelativePath}`,
+        `${worktreeId}::diff::commit::${commitCompare.compareVersion}::${identityPath}`,
         contentOwner.runtimeEnvironmentId,
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
@@ -144,7 +147,8 @@ export function createOpenHistoryDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
-            ...(repoPath ? { repoPath } : {}),
+            // Replace, never keep, the previous repository scope of a reopened tab.
+            repoPath,
             ...contentOwner
           })
           return {

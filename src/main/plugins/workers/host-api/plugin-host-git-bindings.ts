@@ -188,7 +188,12 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         workspaceId: params.workspaceId,
         repo: params.repo,
         path,
-        source: { kind: 'worktree', staged: params.staged === true }
+        source: {
+          kind: 'worktree',
+          staged: params.staged === true,
+          // A staged rename's original lives under the old path; the renderer reads it there.
+          ...(params.oldPath ? { oldPath: params.oldPath } : {})
+        }
       })
       return { opened: true as const }
     }

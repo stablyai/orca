@@ -51,6 +51,17 @@ describe('editor.openDiff contract', () => {
         target: commitTarget
       }).success
     ).toBe(true)
+    // A staged rename names its original so the tab's original side reads the old blob.
+    expect(
+      spec.params.safeParse({
+        workspaceId: 'ws-1',
+        repo: '',
+        path: 'src/new.ts',
+        target: 'WIP',
+        staged: true,
+        oldPath: 'src/old.ts'
+      }).success
+    ).toBe(true)
   })
 
   it('TC-001-3 refuses invalid paths, targets and repositories', () => {
@@ -72,6 +83,8 @@ describe('editor.openDiff contract', () => {
     expect(parse({ repo: '/abs' })).toBe(false)
     expect(parse({ repo: '../other' })).toBe(false)
     expect(parse({ target: commitTarget, staged: true })).toBe(false)
+    expect(parse({ target: commitTarget, oldPath: 'src/old.ts' })).toBe(false)
+    expect(parse({ oldPath: '../old.ts' })).toBe(false)
     expect(parse({ staged: 'yes' })).toBe(false)
   })
 })
