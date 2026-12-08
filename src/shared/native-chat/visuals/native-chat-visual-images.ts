@@ -74,6 +74,7 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
     const name = match[1].toLowerCase()
     const value = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(value)
+    const src = decodeHtmlEntities(value)
     if (name === 'style') {
       collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
     } else if (
@@ -83,9 +84,10 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
         tagName &&
         NON_IMAGE_HREF_TAGS.has(tagName)
       ) &&
-      isNativeChatVisualImageSrc(value)
+      isNativeChatVisualImageSrc(src)
     ) {
-      refs.push({ start: valueStart, end: valueStart + value.length, src: value })
+      // Read the filename browsers see, but replace its original encoded attribute span.
+      refs.push({ start: valueStart, end: valueStart + value.length, src })
     }
   }
 }
