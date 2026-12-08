@@ -51,15 +51,16 @@ export function installWindowVisibilityTimeoutPoller(args: {
     if (disposed || !isWindowVisible()) {
       return
     }
+    const delayMs = args.getDelayMs()
+    if (delayMs === null) {
+      return
+    }
+    // Only a wanted timer pauses: an untimed poller must not earn a read on every reactivation.
     if (pausedForBlur()) {
       blurPaused = true
       return
     }
     blurPaused = false
-    const delayMs = args.getDelayMs()
-    if (delayMs === null) {
-      return
-    }
     timeoutId = setTimeoutFn(() => {
       timeoutId = null
       runAndSchedule('timer')

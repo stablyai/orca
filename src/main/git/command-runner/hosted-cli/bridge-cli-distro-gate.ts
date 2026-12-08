@@ -3,7 +3,8 @@ import { createAbortError } from '../process-capture/abort-error'
 // Why: each legacy-bridge wsl.exe leaks a wslhost.exe (#53572), so cap gh/glab per distro; delete with the bridge.
 export const BRIDGE_CLI_DISTRO_CAP = 2
 
-type Gate = { active: number; waiters: (() => void)[] }
+type Waiter = { admit: () => void; urgent: boolean }
+type Gate = { active: number; waiters: Waiter[] }
 const gates = new Map<string, Gate>()
 
 type GatedCommand = { binary: string; wsl: { distro: string } | null }
@@ -18,9 +19,9 @@ type GateOptions = {
 // A queued call needs this much of its deadline left to be worth a wsl.exe launch.
 export const BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS = 1_500
 
-function queueTimeoutError(command: GatedCommand): Error {
-  // Same plain error the capture raises at its deadline; callers match on the message.
-  return new Error(`${command.binary} timed out.`)
+function notStartedError(command: GatedCommand): Error {
+  // Not "timed out": the command never ran, so creation flows must not report "may have completed".
+  return new Error(`${command.binary} didn't start: WSL is busy. Try again.`)
 }
 
 function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): Promise<void> {
@@ -30,7 +31,7 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
       return
     }
     const leave = (error: Error): void => {
-      const index = gate.waiters.indexOf(admit)
+      const index = gate.waiters.indexOf(waiter)
       if (index !== -1) {
         gate.waiters.splice(index, 1)
       }
@@ -41,7 +42,7 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
     // Reads never time out in the queue: a refocus burst would otherwise fail and back off the
     // last polls, while each running call stays bounded by its own deadline.
     const deadline = options.urgent
-      ? setTimeout(() => leave(queueTimeoutError(command)), options.timeoutMs)
+      ? setTimeout(() => leave(notStartedError(command)), options.timeoutMs)
       : undefined
     const cleanup = (): void => {
       clearTimeout(deadline)
@@ -51,12 +52,11 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
       cleanup()
       resolve()
     }
+    const waiter: Waiter = { admit, urgent: options.urgent === true }
     options.signal?.addEventListener('abort', onAbort, { once: true })
-    if (options.urgent) {
-      gate.waiters.unshift(admit)
-    } else {
-      gate.waiters.push(admit)
-    }
+    // Writes go after earlier writes but before every read, so writes stay first-in, first-out.
+    const firstRead = waiter.urgent ? gate.waiters.findIndex((w) => !w.urgent) : -1
+    gate.waiters.splice(firstRead === -1 ? gate.waiters.length : firstRead, 0, waiter)
   })
 }
 
@@ -86,14 +86,14 @@ export async function withBridgeCliDistroSlot<T>(
       : options.timeoutMs
     // A launch with a sliver of deadline left would only add a leaked wslhost.exe.
     if (queued && remainingMs < BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS) {
-      throw queueTimeoutError(command)
+      throw notStartedError(command)
     }
     return await run(Math.max(1, remainingMs))
   } finally {
     // Hand the slot straight to the next waiter so a new arrival cannot take it in between.
     const next = gate.waiters.shift()
     if (next) {
-      next()
+      next.admit()
     } else if (--gate.active === 0) {
       gates.delete(key)
     }

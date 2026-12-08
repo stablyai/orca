@@ -48,6 +48,30 @@ describe('bridge review polling while the window is unfocused (#53572)', () => {
     expect(reads.filter((key) => key.startsWith('bridge')).sort()).toEqual(bridgeKeys)
   })
 
+  it('never reads an untimed bridge row (settled, or PR Updates Off) across blur/focus cycles', async () => {
+    vi.useFakeTimers()
+    const reads: string[] = []
+    const inner = createVisibleHostedReviewRefreshScheduler()
+    inner.setVisible(true)
+    const scheduler = pauseBridgeTargetsWhileBlurred(inner)
+    const settled = { ...polled('settled', true, reads), intervalMs: null }
+    const off = {
+      ...polled('off', true, reads),
+      intervalMs: null,
+      foregroundIntervalMs: 120_000,
+      cadence: 'off' as const
+    }
+    scheduler.update([settled, off])
+    for (let cycle = 0; cycle < 10; cycle++) {
+      scheduler.setFocused(false)
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      scheduler.setFocused(true)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    inner.dispose()
+    expect(reads).toEqual([])
+  })
+
   it('does not read a bridge row on refocus before its interval has elapsed', async () => {
     vi.useFakeTimers()
     const reads: string[] = []

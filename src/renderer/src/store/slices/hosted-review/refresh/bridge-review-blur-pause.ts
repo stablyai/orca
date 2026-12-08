@@ -4,6 +4,10 @@ import {
   isLocalExecutionHost
 } from '../../../../../../shared/execution-host/execution-host'
 import { onWindowActiveChange, readWindowActive } from '@/lib/window-activity/use-window-active'
+import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import type { PRAutoRefreshCadence } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence'
+import { getPRRefreshOwnerRuntimeEnvironmentId } from '@/store/github/repositories/repository-routing'
 import type { VisibleHostedReviewRefreshTarget } from './visible-hosted-review-refresh-scheduler'
 
 // Why: each legacy-bridge wsl.exe leaks a wslhost.exe (#53572), so its polls pause on blur; delete with the bridge.
@@ -30,11 +34,41 @@ export function withBridgeFlag(
   return target
 }
 
-/** Drops bridge workspaces from a visible report while the window is inactive. */
-export function dropBridgeWhileInactive<T extends { repo: BridgeRepoInput }>(items: T[]): T[] {
+// Only rows the Default cadence times are paused: re-showing an untimed (settled, or Off/stretched
+// cadence) row counts as a fresh exposure and would read it on every reactivation.
+function pausableTimedRow(cadence: PRAutoRefreshCadence | undefined, intervalMs: number | null) {
+  return (cadence ?? 'default') === 'default' && intervalMs !== null
+}
+
+type ReportRow = {
+  repo: BridgeRepoInput
+  selected: boolean
+  candidate: Parameters<typeof getPRRefreshOwnerRuntimeEnvironmentId>[0] & {
+    cachedPRState?: Parameters<typeof reviewRefreshIntervalMs>[0]['state']
+    cachedChecksStatus?: Parameters<typeof reviewRefreshIntervalMs>[0]['checksStatus']
+    cachedHasPR?: boolean | null
+  }
+}
+
+function isPausableBridgeRow({ repo, selected, candidate }: ReportRow): boolean {
+  if (!isBridgeReviewRepo(repo)) {
+    return false
+  }
+  const cadence = hostPRAutoRefreshCadence(getPRRefreshOwnerRuntimeEnvironmentId(candidate))
+  const input = {
+    state: candidate.cachedPRState,
+    checksStatus: candidate.cachedChecksStatus,
+    hasReview: candidate.cachedHasPR,
+    selected
+  }
+  return pausableTimedRow(cadence, reviewRefreshIntervalMs(input, 'default'))
+}
+
+/** Drops timed bridge rows from the visible report main polls while the window is inactive. */
+export function dropBridgeWhileInactive<T extends ReportRow>(items: T[]): T[] {
   // Check bridge rows first so windows without any never start main's active relay.
-  return items.some(({ repo }) => isBridgeReviewRepo(repo)) && isWindowInactive()
-    ? items.filter(({ repo }) => !isBridgeReviewRepo(repo))
+  return items.some(isPausableBridgeRow) && isWindowInactive()
+    ? items.filter((item) => !isPausableBridgeRow(item))
     : items
 }
 
@@ -48,7 +82,11 @@ export function pauseBridgeTargetsWhileBlurred(scheduler: {
   let focused = true
   let latest: readonly VisibleHostedReviewRefreshTarget[] = []
   const apply = (): void =>
-    scheduler.update(focused ? latest : latest.filter((target) => !target.bridge))
+    scheduler.update(
+      focused
+        ? latest
+        : latest.filter((t) => !(t.bridge && pausableTimedRow(t.cadence, t.intervalMs)))
+    )
   return {
     update(targets) {
       latest = targets
@@ -70,12 +108,10 @@ export function trackWindowActive(setFocused: (focused: boolean) => void): () =>
   return onWindowActiveChange(check)
 }
 
-/** Re-reports on window active changes, subscribing only when a visible row is a bridge row. */
+/** Re-reports on window active changes, subscribing only when a visible row can be paused. */
 export function followActiveForBridgeRows(
-  rows: readonly { repo: BridgeRepoInput }[],
+  rows: readonly ReportRow[],
   onChange: () => void
 ): () => void {
-  return rows.some(({ repo }) => isBridgeReviewRepo(repo))
-    ? onWindowActiveChange(onChange)
-    : () => {}
+  return rows.some(isPausableBridgeRow) ? onWindowActiveChange(onChange) : () => {}
 }

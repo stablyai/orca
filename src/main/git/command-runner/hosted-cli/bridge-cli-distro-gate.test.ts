@@ -206,7 +206,9 @@ describe('bridge gh/glab per-distro cap', () => {
         { timeoutMs: 5_000, urgent: true },
         async () => 'never'
       )
-      const stuckResult = expect(stuck).rejects.toThrow('wsl.exe timed out.')
+      const stuckResult = expect(stuck).rejects.toThrow(
+        "wsl.exe didn't start: WSL is busy. Try again."
+      )
       await vi.advanceTimersByTimeAsync(5_000)
       await stuckResult
       await vi.advanceTimersByTimeAsync(5_000)
@@ -239,7 +241,9 @@ describe('bridge gh/glab per-distro cap', () => {
           launched.push('short')
         }
       )
-      const shortResult = expect(short).rejects.toThrow('wsl.exe timed out.')
+      const shortResult = expect(short).rejects.toThrow(
+        "wsl.exe didn't start: WSL is busy. Try again."
+      )
       const next = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
         launched.push('next')
       })
@@ -283,6 +287,27 @@ describe('bridge gh/glab per-distro cap', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps queued writes first-in, first-out ahead of reads', async () => {
+    const FEDORA = freshDistro()
+    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      Promise.withResolvers<void>()
+    )
+    const held = holders.map((h) =>
+      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+    )
+    const order: string[] = []
+    const queue = (id: string, urgent: boolean) =>
+      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent }, async () => {
+        order.push(id)
+      })
+    const calls = [queue('read', false), queue('write-1', true), queue('write-2', true)]
+    for (const h of holders) {
+      h.resolve()
+    }
+    await Promise.all([...held, ...calls])
+    expect(order).toEqual(['write-1', 'write-2', 'read'])
   })
 
   it('admits a queued write ahead of queued background reads', async () => {

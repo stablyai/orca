@@ -6,6 +6,7 @@ import { createTestStore, seedStore } from '../../../testing/app-store-test-fixt
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { visibleReviewWorktreeIdsForState } from './use-visible-review-refresh-reporting'
+import { setPRAutoRefreshCadence } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 
 let reportActive: (active: boolean) => void = () => {}
 
@@ -61,5 +62,16 @@ describe('visible PR report for GitHub bridge rows', () => {
     expect(visibleIds()).toEqual(['native::wt'])
     reportActive(true)
     expect(visibleIds()).toEqual(['bridge::wt', 'native::wt'])
+  })
+  it('keeps an untimed bridge row (PR Updates Off) in the report, so reactivation never re-exposes it', () => {
+    setPRAutoRefreshCadence('off')
+    try {
+      reportActive(false)
+      expect(visibleIds()).toEqual(['bridge::wt', 'native::wt'])
+      reportActive(true)
+      expect(visibleIds()).toEqual(['bridge::wt', 'native::wt'])
+    } finally {
+      setPRAutoRefreshCadence('default')
+    }
   })
 })
