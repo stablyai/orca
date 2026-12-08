@@ -6,7 +6,7 @@ import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-ses
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
 import {
   readMigratedSavedUsageLimitCut,
-  readSavedUsageLimitCut,
+  readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
@@ -106,6 +106,7 @@ function beginAccountSwitch(
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
         if (
+          cut.signedOut ||
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||
@@ -166,11 +167,12 @@ function beginAccountSwitch(
               try {
                 const read = await (context.sessions.has(trigger.id)
                   ? readLoadedCut(trigger.id)
-                  : readSavedUsageLimitCut(journalDatabase, trigger.id))
+                  : readSavedUsageLimitSweepCut(journalDatabase, trigger.id))
                 if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
                   return undefined
                 }
                 const currentCut =
+                  !read.signedOut &&
                   read.chain === 0 &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
@@ -232,11 +234,12 @@ export function start(
   host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
 ): StructuredAgentSessionUsageLimitContinue {
+  const readLoadedSweepCut = (id: string) => delivery.readUsageLimitCut(id, true)
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
-    readLoadedCut: delivery.readUsageLimitCut,
-    readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readLoadedCut: readLoadedSweepCut,
+    readSavedCut: (id) => readSavedUsageLimitSweepCut(context.deps.journalDatabase, id),
     readUsageLimitCandidates: (sessionIds) =>
       readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
     readMigratedSavedCut: (id, options) =>
@@ -251,7 +254,7 @@ export function start(
     },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
-    beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
+    beginAccountSwitch: beginAccountSwitch(context, host, readLoadedSweepCut),
     now: context.now
   })
   limit.start()

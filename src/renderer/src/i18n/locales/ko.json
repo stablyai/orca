@@ -14507,7 +14507,8 @@
           "usingEnvOnHostHelpNoName": "Orca는 원격 서버의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
           "notConfiguredOnHostHelpNoName": "아래에서 DeepSeek API 키를 저장하거나 원격 서버에서 DEEPSEEK_API_KEY를 설정하세요.",
           "keyPlaceholder": "DeepSeek API 키 붙여넣기 (sk-...)",
-          "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중"
+          "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중",
+          "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요."
         }
       },
       "right": {
@@ -27032,6 +27033,32 @@
       "gitMissing": "Git for Windows가 설치되어 있지 않습니다. git-scm.com에서 설치한 뒤 다시 시도하세요.",
       "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. 제거하거나 이 프로젝트를 WSL Git으로 유지하세요.",
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
+    }
+  },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+    "notNow": "나중에",
+    "global": {
+      "title": "Windows를 기본 런타임으로 설정",
+      "why": "새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca는 Windows 드라이브의 프로젝트에서 WSL로 에이전트를 실행하는 지원을 종료하므로, 새 프로젝트는 Windows에서 실행해야 하며 에이전트는 다시 로그인해야 할 수 있습니다. 지금 WSL을 쓰는 프로젝트는 각각 선택할 때까지 WSL과 에이전트 로그인을 그대로 유지합니다.",
+      "useWindows": "Windows 사용",
+      "movedWorkspace": "{{from}}에 있는 {{name}} 작업 공간의 에이전트는 {{to}} 설정으로 시작됩니다. 터미널은 계속 {{from}}에서 시작됩니다.",
+      "movedWorkspaceFix": "원하지 않으면 먼저 설정에서 해당 프로젝트를 Windows 또는 자체 배포판으로 설정하세요."
+    },
+    "project": {
+      "title": "{{name}}을(를) Windows에서 실행",
+      "why": "{{name}}은(는) Windows 드라이브에 있지만 {{distro}}에서 실행됩니다. Orca는 이 지원을 종료하므로 Windows에서 실행하세요(권장). 에이전트는 Windows에서 다시 로그인해야 할 수 있습니다.",
+      "cloneOffer": "{{distro}}에서 계속 작업하려면 대신 저장소를 그곳에 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
+      "cloneLater": "{{distro}}에서 계속 작업하려면 설정에서 WSL 호스트로 추가하고 그곳에 저장소를 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
+      "review": "{{name}}의 새 터미널과 에이전트는 Windows에서 시작됩니다. 탭과 작업 공간은 그대로지만 WSL에서 시작한 채팅은 Windows에서 재개할 수 없습니다.",
+      "runOnWindows": "Windows에서 실행",
+      "clone": "{{distro}}에 클론",
+      "confirm": "Windows에서 실행",
+      "lineEndings": "이 저장소에 core.autocrlf=true도 저장하여 WSL 셸의 Git이 줄 끝 처리에서 Git for Windows와 일치하도록 합니다.",
+      "lineEndingsFailed": "이 저장소에 core.autocrlf를 설정하지 못했습니다.",
+      "otherDistro": "{{name}}의 작업 공간 하나가 {{otherDistro}} 안에 있습니다. 무엇을 선택하든 그 터미널은 계속 {{otherDistro}}에서 시작됩니다.",
+      "wslFolder": "{{name}}의 일부가 {{distro}} 안에 있어 프로젝트 전체를 Windows로 전환할 수 없습니다. Windows 드라이브의 저장소를 {{distro}}에 클론하거나, 먼저 프로젝트에서 WSL 폴더를 제거하세요.",
+      "repairOneWay": "복구는 되돌릴 수 없습니다. 이후 해당 작업 공간은 Git for Windows에서만 작동합니다."
     }
   },
   "wslDriveUnc": {

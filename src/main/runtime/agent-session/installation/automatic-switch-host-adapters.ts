@@ -16,6 +16,7 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
@@ -36,6 +37,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
+  launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
@@ -82,6 +84,7 @@ export function createHostAutomaticSwitchAdapters(
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
+      ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
         const selection = deps.hostAccountSelection(provider)
@@ -151,7 +154,7 @@ export function createHostAutomaticSwitchAdapters(
     idle: () => true,
     stateKey: (now) =>
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
-    holdsAcquire: true,
+    ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
     switch: async (input) => {
       const store = deps.requireStore()

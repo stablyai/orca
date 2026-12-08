@@ -86,6 +86,13 @@ export type AutomaticSwitchAdapter = {
   idle(): boolean
   stateKey(now: number): string
   holdsAcquire?: boolean
+  /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
+  isSignedOutContinueBlocked?: (
+    record: AgentSessionRecord,
+    signedOutAt: number,
+    failedAccountId: string | undefined,
+    cutId: string
+  ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
   switch(
     request: HostAutomaticAccountSwitchRequest
