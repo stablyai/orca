@@ -48,8 +48,8 @@ export function resolveLocalMultiRepoFolderRuntime(
   folderWorkspaceId: string,
   selectedFolder?: FolderWorkspace
 ): ProjectExecutionRuntimeResolution | undefined {
-  const { getSettings, getProjects } = store
-  if (!getSettings || !getProjects) {
+  // Call through the store: its methods read their own catalog via `this`.
+  if (!store.getSettings || !store.getProjects) {
     return undefined
   }
   const folder = localMultiRepoFolderRuntimePreference(
@@ -58,14 +58,14 @@ export function resolveLocalMultiRepoFolderRuntime(
       projectGroups: store.getProjectGroups?.() ?? [],
       repos: store.getRepos?.() ?? []
     },
-    getProjects(),
+    store.getProjects(),
     folderWorkspaceId,
     selectedFolder
   )
   // 'local-project' is the renderer's id for a runtime resolved without a project.
   return folder
     ? resolveLocalProjectRuntime(
-        { getSettings },
+        { getSettings: () => store.getSettings?.() ?? {} },
         {
           id: 'local-project',
           localWindowsRuntimePreference: folder.preference
