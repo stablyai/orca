@@ -215,7 +215,7 @@ export async function mergeDirectoryIntoLink(
   }
   const current = await lstatIfPresent(source)
   if (current?.isSymbolicLink()) {
-    return (await realpath(source)) === (await realpath(destination)) ? 'unchanged' : 'user-owned'
+    return (await isLinkedDirectory(source, destination)) ? 'unchanged' : 'user-owned'
   }
   if (current && !current.isDirectory()) {
     return 'user-owned'
