@@ -193,6 +193,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
   let inCode = false
   // A soft-wrapped line continues the paragraph above it.
   let open = false
+  let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -234,18 +235,23 @@ export function markdownToDocText(markdown: string): MarkdownText {
       })
       open = false
     } else if (open && !trimmed.startsWith('|')) {
-      const joined = inline(` ${trimmed.replace(/^>\s?/, '')}`, length)
+      if (hardBreak === 'backslash') {
+        out[out.length - 1] = out.at(-1)!.slice(0, -1)
+        length -= 1
+      }
+      // A vertical tab is Docs' line break inside the same paragraph.
+      const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
-      const paragraph = paragraphs.at(-1)
-      if (paragraph) {
-        paragraph.end = length
-      }
+      const paragraph = paragraphs.at(-1)!
+      paragraph.end = length
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
+    const backslashes = /\\+$/.exec(line)?.[0].length ?? 0
+    hardBreak = / {2,}$/.test(line) ? 'spaces' : backslashes % 2 === 1 ? 'backslash' : undefined
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
