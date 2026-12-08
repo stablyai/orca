@@ -43,37 +43,33 @@ vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: asy
 const START = Date.parse('2026-12-08T12:00:00Z')
 
 function fakeCred(id: string, refreshToken = `ref-${id}`, accessToken = `access-${id}`): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
-  const body = Buffer.from(
-    JSON.stringify({
-      email: `${id}@example.com`,
-      sub: `sub-${id}`,
-      iss: 'https://accounts.google.com',
-      email_verified: true
-    })
-  ).toString('base64url')
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  const claims = {
+    email: `${id}@example.com`,
+    sub: `sub-${id}`,
+    iss: 'https://accounts.google.com',
+    email_verified: true
+  }
   return JSON.stringify({
     auth_method: 'consumer',
     token: {
       access_token: accessToken,
       refresh_token: refreshToken,
-      id_token: `${header}.${body}.sig`,
+      id_token: `${b64({ alg: 'none' })}.${b64(claims)}.sig`,
       expiry: '2026-12-08T13:00:00Z'
     }
   })
 }
 
-function makeAccount(id: string, credentials = fakeCred(id)): StoredAntigravityAccount {
-  return {
-    id,
-    authMethod: 'consumer',
-    subject: `sub-${id}`,
-    email: `${id}@example.com`,
-    credentials,
-    createdAt: START,
-    updatedAt: START
-  }
-}
+const makeAccount = (id: string, credentials = fakeCred(id)): StoredAntigravityAccount => ({
+  id,
+  authMethod: 'consumer',
+  subject: `sub-${id}`,
+  email: `${id}@example.com`,
+  credentials,
+  createdAt: START,
+  updatedAt: START
+})
 
 function antigravityOk(usedPercent: number, updatedAt = Date.now()): ProviderRateLimits {
   const window = {
