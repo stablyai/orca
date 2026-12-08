@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NotificationDispatchRequest } from '../../../../../shared/notifications/notification-settings-types'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
 import { dispatchTerminalNotification } from './dispatch-terminal-notification'
@@ -22,8 +22,16 @@ vi.mock('./terminal-attention-surface', () => ({
   })
 }))
 
+const NOW = 1_800_000_000_000
+
 beforeEach(() => {
   delivered.length = 0
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -33,7 +41,7 @@ const doneSnapshot = (): AgentCompletionStatusSnapshot => ({
   agentType: 'claude',
   prompt: 'fix the parser',
   interrupted: true,
-  stateStartedAt: Date.now() - 1_000
+  stateStartedAt: NOW - 1_000
 })
 
 it('sends an approval title over a done hook row as needs input', () => {
