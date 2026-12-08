@@ -84,7 +84,16 @@ export type WslMoveOrchestratorRecord = {
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
+  /**
+   * The user's answer to the move prompt, kept through every later state (a host Remove, a
+   * release, R38) so an automatic move never runs for a distro that answered. Only Retry clears it.
+   */
+  answer?: WslMoveOrchestratorAnswer
 }
+
+export type WslMoveOrchestratorAnswer =
+  | { choice: 'not-now'; until: number }
+  | { choice: 'not-asked' }
 
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore' | 'decline'

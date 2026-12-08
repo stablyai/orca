@@ -15,6 +15,7 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart } from './wsl-move-orchestrator-park'
+import { wslMoveOrchestratorAnswerOf } from './wsl-move-orchestrator-answer'
 
 /** Delay after failed automatic attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [
@@ -142,6 +143,10 @@ export function mayStartWslMove(
   if (trigger === 'user') {
     return state.kind !== 'distro-gone'
   }
+  // Stage 2 moves only distros that never answered the prompt, whatever state they reached since.
+  if (wslMoveOrchestratorAnswerOf(record)) {
+    return false
+  }
   switch (state.kind) {
     case 'idle':
     case 'pending':
@@ -181,7 +186,7 @@ export function withWslMoveOrchestratorState(
   record: WslMoveOrchestratorRecord,
   state: WslMoveOrchestratorState,
   now: number,
-  changes: Partial<Pick<WslMoveOrchestratorRecord, 'attempts' | 'appVersion'>> = {}
+  changes: Partial<Pick<WslMoveOrchestratorRecord, 'attempts' | 'appVersion' | 'answer'>> = {}
 ): WslMoveOrchestratorRecord {
   return { ...record, ...changes, state, updatedAt: now }
 }

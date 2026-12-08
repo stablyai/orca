@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createWslMoveOrchestratorStore } from './wsl-move-orchestrator-store'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import { WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS } from './wsl-move-orchestrator-transitions'
@@ -67,5 +71,82 @@ describe('Stage 2 automatic moves', () => {
     }
     expect(ports.preview).not.toHaveBeenCalled()
     expect(ports.start).not.toHaveBeenCalled()
+  })
+
+  const notNowUntil = (): number => ports.clock.now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+  const expectNoMove = (): void => {
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(ports.start).not.toHaveBeenCalled()
+  }
+
+  it('keeps Not now through a Remove left pending and a later Connect', async () => {
+    const until = notNowUntil()
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    vi.mocked(ports.hostRemovalPending).mockReturnValue(true)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ reason: 'removal-pending' })
+    vi.mocked(ports.hostRemovalPending).mockReturnValue(false)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.trigger('Ubuntu', 'startup')
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'parked', reason: 'not-now', until })
+    expectNoMove()
+  })
+
+  it('never moves after Not now, a host Remove, then the host added again', async () => {
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    await orchestrator.releasedByUser('Ubuntu', 'removed')
+    orchestrator.hostAddedByUser('Ubuntu')
+    ports.clock.now += WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS + 1
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'parked', reason: 'not-now' })
+    expectNoMove()
+  })
+
+  it.each([
+    ['decline', { kind: 'parked', reason: 'declined', cause: 'not-asked' }],
+    ['not-now', { kind: 'parked', reason: 'not-now' }]
+  ] as const)(
+    'keeps the answer %s across the distro going and coming back (R38)',
+    async (action, kept) => {
+      let verdict: 'gone' | 'present' = 'gone'
+      ports.finishedMove = () => ({ migrationId: 'm0' })
+      vi.mocked(ports.checkMovedDistro).mockImplementation(async () => verdict)
+      await orchestrator.userAction('Ubuntu', action)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-gone' })
+      verdict = 'present'
+      await orchestrator.trigger('Ubuntu', 'connect')
+      await orchestrator.trigger('Ubuntu', 'project-opened')
+      expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject(kept)
+      expectNoMove()
+    }
+  )
+
+  it('keeps the answer in the sidecar across a restart', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-answer-'))
+    try {
+      const store = createWslMoveOrchestratorStore(userDataPath, () => 42)
+      orchestrator.dispose()
+      ports = fakePorts({ load: store.load, save: store.save })
+      orchestrator = new WslMoveOrchestrator(ports)
+      await orchestrator.userAction('Ubuntu', 'not-now')
+      await orchestrator.releasedByUser('Ubuntu', 'removed')
+      orchestrator.dispose()
+      orchestrator = new WslMoveOrchestrator(ports)
+      orchestrator.hostAddedByUser('Ubuntu')
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ reason: 'not-now' })
+      expectNoMove()
+    } finally {
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it("lets the user's own Retry take the answer back", async () => {
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.whenIdle()
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(orchestrator.list()[0]?.answer).toBeUndefined()
   })
 })

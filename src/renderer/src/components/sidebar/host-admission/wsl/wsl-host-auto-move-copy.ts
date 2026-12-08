@@ -12,7 +12,12 @@ export function wslAddHostSaysAutoMove(input: {
   choicesLoaded: boolean
   record: WslMoveOrchestratorRecord | undefined
 }): boolean {
-  if (!input.autoMovesBridgeProjects || !input.optedIn || !input.choicesLoaded) {
+  if (
+    !input.autoMovesBridgeProjects ||
+    !input.optedIn ||
+    !input.choicesLoaded ||
+    input.record?.answer
+  ) {
     return false
   }
   const kind = input.record?.state.kind

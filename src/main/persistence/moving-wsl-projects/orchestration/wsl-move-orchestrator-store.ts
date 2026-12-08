@@ -89,7 +89,15 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    // An answer this build can't read is dropped, never the record; the parked state still holds.
+    answer: z
+      .discriminatedUnion('choice', [
+        z.object({ choice: z.literal('not-now'), until: z.number() }),
+        z.object({ choice: z.literal('not-asked') })
+      ])
+      .optional()
+      .catch(undefined)
   })
 )
 
