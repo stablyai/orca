@@ -1,6 +1,8 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/bot-item-mail-sender'
+import { parseBotItemMailOwnerChange } from '../../../../../../shared/bots/bot-item-owner'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
 import {
@@ -98,6 +100,13 @@ function botTurnLookups(
   return {
     isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
+    itemMailByOwner: (messageId: string) => {
+      const message = db.getMessageById(messageId)
+      return (
+        message?.from_handle === BOT_ITEM_MAIL_SENDER &&
+        parseBotItemMailOwnerChange(message.payload)
+      )
+    },
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),

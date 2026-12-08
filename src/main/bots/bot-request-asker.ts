@@ -76,6 +76,8 @@ export type BotActingTurnLookups = {
   isBotRequest: (messageId: string) => boolean
   /** Whom an admitted bot request acts for, from Orca's record of it; null when unreadable. */
   botRequestActsFor: (messageId: string) => BotRequestActsFor | null
+  /** Whether a mail is item mail carrying a change the human owner made, never a teammate's. */
+  itemMailByOwner?: (messageId: string) => boolean
   /** Whom the conversation acts for, as Orca recorded it when the conversation started. */
   conversationActsFor: readonly BotRequestAsker[]
   /** The thread, issue or pull request an automation run's event happened on: the run the prompt
