@@ -133,7 +133,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, () =>
       claudeAccountId
-        ? `${bot.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat. Running chats move to it on their next message; a chat whose history that account cannot read refuses to continue, so start a new chat there.`
+        ? `${bot.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat. Running chats move to it on their next message once any work in progress has finished; a chat whose history that account cannot read refuses to continue, so start a new chat there.`
         : `${bot.name}'s chats follow this computer's Claude account selection again.`
     )
   },
