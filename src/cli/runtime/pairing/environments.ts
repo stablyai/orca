@@ -4,6 +4,7 @@ import {
   resolveEnvironment as resolveEnvironmentFromStore,
   resolveEnvironmentPairingOffer as resolveEnvironmentPairingOfferFromStore
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertCanAddEnvironmentFromPairingCode as assertCanAddEnvironmentFromPairingCodeInStore } from '../../../shared/remote-runtime/host-store/runtime-environment-pairing-precheck'
 import {
   RuntimeEnvironmentStoreError,
   type RuntimeEnvironmentStoreErrorCode
@@ -29,6 +30,15 @@ export async function addEnvironmentFromPairingCode(
 ): Promise<KnownRuntimeEnvironment> {
   return await translateStoreError(
     async () => await addEnvironmentFromPairingCodeInStore(userDataPath, args)
+  )
+}
+
+export async function assertCanAddEnvironmentFromPairingCode(
+  userDataPath: string,
+  args: { name: string; pairingCode: string; now?: number }
+): Promise<void> {
+  await translateStoreError(
+    async () => await assertCanAddEnvironmentFromPairingCodeInStore(userDataPath, args)
   )
 }
 
