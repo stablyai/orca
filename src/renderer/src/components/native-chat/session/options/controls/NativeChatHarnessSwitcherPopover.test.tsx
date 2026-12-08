@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
@@ -157,6 +157,53 @@ it('keeps the switching-off in-chat picker and trigger identical to main', () =>
   expect(trigger.getAttribute('aria-description')).toBeNull()
   expect(trigger.querySelector('[data-composer-label]')?.textContent).toBe('Sonnet 5.5Med · Fast')
   expect(onSwitch).not.toHaveBeenCalled()
+})
+
+it('keeps the provider icon with a same-named model when browsing, searching, and switching', async () => {
+  release.on = false
+  const tokenSwitchId = '["tokenswitch","flash"]'
+  const lumaId = '["luma","flash"]'
+  const tokenSwitchIcon = 'data:image/png;base64,AQ=='
+  const lumaIcon = 'data:image/png;base64,Ag=='
+  vi.stubGlobal('api', {
+    ...window.api,
+    appIcon: { readModelProviders: async () => ({ tokenswitch: tokenSwitchIcon, luma: lumaIcon }) }
+  })
+  const snapshot = (currentValue: string) => [
+    opt(
+      'model',
+      'Model',
+      {
+        type: 'select',
+        currentValue,
+        choices: [tokenSwitchId, lumaId].map((value) => ({ value, label: 'Flash' }))
+      },
+      'model'
+    )
+  ]
+  const imageSource = (element: HTMLElement) => element.querySelector('img')?.getAttribute('src')
+  try {
+    const onSet = vi.fn()
+    const view = render(<Harness onSet={onSet} snapshot={snapshot(tokenSwitchId)} />)
+    const tokenSwitchRow = screen.getByRole('option', { name: 'Flash · Token Switch' })
+    const lumaRow = screen.getByRole('option', { name: 'Flash · Luma' })
+    await waitFor(() => expect(imageSource(tokenSwitchRow)).toBe(tokenSwitchIcon))
+    expect(imageSource(lumaRow)).toBe(lumaIcon)
+    expect(imageSource(screen.getByRole('button', { name: 'Model Flash · Token Switch' }))).toBe(
+      tokenSwitchIcon
+    )
+
+    await act(async () => fireEvent.change(search(), { target: { value: 'flash luma' } }))
+    expect(screen.queryByRole('option', { name: 'Flash · Token Switch' })).toBeNull()
+    const result = screen.getByRole('option', { name: 'Flash · Luma' })
+    expect(imageSource(result)).toBe(lumaIcon)
+    await act(async () => fireEvent.click(result))
+    expect(onSet).toHaveBeenCalledWith('model', lumaId)
+    view.rerender(<Harness onSet={onSet} snapshot={snapshot(lumaId)} />)
+    expect(imageSource(screen.getByRole('button', { name: 'Model Flash · Luma' }))).toBe(lumaIcon)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('keeps the 216px whole-row list intact with a catalog warning across search and pending states', async () => {
