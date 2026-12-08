@@ -227,7 +227,14 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
           { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: APP_SCOUT }
         ]
       }),
-      makeTestBot({ id: 'bot-pip', name: 'Pip', members: [] })
+      makeTestBot({
+        id: 'bot-pip',
+        name: 'Pip',
+        members: [
+          // Stamped for APP_SCOUT only: must NOT authorize Daniel on APP_PIP.
+          { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: APP_SCOUT }
+        ]
+      })
     ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(join(dir, 'lark-state.json'))
