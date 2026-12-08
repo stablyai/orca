@@ -43,13 +43,13 @@ export type InactiveAntigravityQueueHost = {
 }
 
 const canRunPass = (
-  host: InactiveAntigravityQueueHost,
-  recorder: AntigravityAccountUsageRecorder | null
-): recorder is AntigravityAccountUsageRecorder =>
+  h: InactiveAntigravityQueueHost,
+  r: AntigravityAccountUsageRecorder | null
+): r is AntigravityAccountUsageRecorder =>
   process.platform !== 'win32' &&
-  host.target().runtime === 'host' &&
-  host.isEnabled() &&
-  Boolean(recorder?.readInactiveCandidates && recorder?.recordInactiveReadings)
+  h.target().runtime === 'host' &&
+  h.isEnabled() &&
+  Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
 
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
@@ -97,11 +97,7 @@ async function runInactiveAntigravityPass(
 ): Promise<void> {
   const target = host.target()
   const targetKey = localAccountRuntimeTargetKey(target)
-  if (
-    !recorder.readInactiveCandidates ||
-    !recorder.recordInactiveReadings ||
-    isAntigravityUsageRuntimeUnsupported(targetKey)
-  ) {
+  if (isAntigravityUsageRuntimeUnsupported(targetKey)) {
     return
   }
   const startGeneration = host.antigravityGeneration()
@@ -138,7 +134,7 @@ async function runInactiveAntigravityPass(
     if (await waitActiveIdle()) {
       return
     }
-    const snapshot = await recorder.readInactiveCandidates(target, signal)
+    const snapshot = await recorder.readInactiveCandidates!(target, signal)
     if (isCancelled()) {
       return
     }
