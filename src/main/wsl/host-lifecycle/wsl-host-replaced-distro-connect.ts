@@ -5,7 +5,11 @@
  * shares the distro's server (Add's check), does the new server pair from its startup offer. Every attempt must verify the server's identity: nothing,
  * neither key nor GUID, is saved on an unanswered check.
  */
-import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import {
+  findWslHostDeployment,
+  setWslHostDistroId
+} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   OrcadManagedIdentityError,
@@ -83,5 +87,14 @@ export async function connectReplacedWslDistro(
   }
   // Saved only after a verified connect, and before the GUID: a crash between them retries.
   await saveWslHostConnection(port.deps, record, port.connector)
+  // The save logs and swallows its failure; the GUID moves only once the key is proven stored.
+  const key = parsePairingCode(port.connector.get(record.distro)?.pairingOffer ?? '')?.publicKeyB64
+  const saved = await findWslHostDeployment(userDataPath, environmentId)
+  if (!key || saved?.pairingPublicKeyB64 !== key) {
+    throw new Error(
+      `Orca connected to ${record.distro} but couldn't save its pairing, so nothing was changed. ` +
+        'Try again.'
+    )
+  }
   await setWslHostDistroId(userDataPath, environmentId, replacedGuid)
 }

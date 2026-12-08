@@ -27,6 +27,7 @@ import {
 } from './wsl-host-replaced-distro.test-support'
 import { findPairedWslAccount } from './wsl-host-account-migration'
 
+const storeFaults = vi.hoisted(() => ({ refusePairingSave: false }))
 // The worker-backed store runs its operations in-process, on the test's profile.
 vi.mock(
   '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
@@ -36,8 +37,12 @@ vi.mock(
     return {
       findWslHostDeployment: async (...args: Parameters<typeof ops.findWslHostDeployment>) =>
         ops.findWslHostDeployment(...args),
-      refreshWslHostPairing: async (...args: Parameters<typeof ops.refreshWslHostPairing>) =>
-        ops.refreshWslHostPairing(...args),
+      refreshWslHostPairing: async (...args: Parameters<typeof ops.refreshWslHostPairing>) => {
+        if (storeFaults.refusePairingSave) {
+          throw new Error('disk full')
+        }
+        return ops.refreshWslHostPairing(...args)
+      },
       setWslHostDistroId: async (...args: Parameters<typeof ops.setWslHostDistroId>) =>
         ops.setWslHostDistroId(...args),
       setWslHostPendingStop: async (...args: Parameters<typeof ops.setWslHostPendingStop>) =>
@@ -68,6 +73,7 @@ describe('Connect on a distro the registry shows replaced', () => {
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-replaced-'))
     vi.mocked(findPairedWslAccount).mockClear()
+    storeFaults.refusePairingSave = false
   })
   afterEach(async () => await removeTempDirs([userDataPath]))
 
@@ -155,6 +161,16 @@ describe('Connect on a distro the registry shows replaced', () => {
       /Build box/
     )
     expect(triedKeys(built.deploys)).toEqual([OLD_KEY])
+    unchanged()
+  })
+
+  it('keeps the old GUID when the new pairing could not be saved', async () => {
+    seedOldDistroHost(userDataPath)
+    const built = replacedDistroConnectRig(userDataPath, fresh)
+    storeFaults.refusePairingSave = true
+    await expect(built.connect({ noBoot: true, acceptReplacedDistro: true })).rejects.toThrow(
+      /couldn't save its pairing/
+    )
     unchanged()
   })
 
