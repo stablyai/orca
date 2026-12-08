@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
 import { withClaudeAccountIdArgs } from './claude-account-id-args'
+import { parseArgs } from '../arguments/args'
 import { readClaudeLaunchAccountFlag } from './claude-launch-account-flag'
 
 // No Claude account is saved any more: the one the launch used was removed after it started.
@@ -27,6 +28,20 @@ it('prints the recovery command with the resolved id, not the label typed', () =
     )
   ).toEqual(['worktree', 'create', '--account', 'id-1', '--agent', 'claude'])
   expect(withClaudeAccountIdArgs(['--account=Work'], 'id-1')).toEqual(['--account=id-1'])
+})
+
+it('keeps the option after a --account that took no value, as the parser does', () => {
+  const typed = ['worktree', 'create', '--account', '--agent', 'claude', '--account', 'Work']
+  expect(parseArgs(typed).flags.get('agent')).toBe('claude')
+  expect(withClaudeAccountIdArgs(typed, 'id-1')).toEqual([
+    'worktree',
+    'create',
+    '--account',
+    '--agent',
+    'claude',
+    '--account',
+    'id-1'
+  ])
 })
 
 it('replays by the id it sent even when another account now has that id as its label', async () => {
