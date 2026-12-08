@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, Laptop, Server, Terminal } from 'lucide-react'
+import { ChevronRight, Laptop, Server, Terminal, type LucideIcon } from 'lucide-react'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
@@ -29,14 +29,61 @@ import {
   SETTINGS_CHECKOUT_EXTRA_INDENT
 } from './settings-project-tree'
 
+type CheckoutHostKind = 'local' | 'ssh' | 'runtime'
+const CHECKOUT_HOST_KIND_ICONS: Record<CheckoutHostKind, LucideIcon> = {
+  local: Laptop,
+  ssh: Terminal,
+  runtime: Server
+}
+
+function getCheckoutHostKind(setup: ProjectHostSetup): CheckoutHostKind {
+  return parseExecutionHostId(getSettingsCheckoutHostId(setup))?.kind ?? 'runtime'
+}
+
 export function SettingsCheckoutHostIcon({
   setup
 }: {
   setup: ProjectHostSetup
 }): React.JSX.Element {
-  const kind = parseExecutionHostId(getSettingsCheckoutHostId(setup))?.kind
-  const Icon = kind === 'local' ? Laptop : kind === 'ssh' ? Terminal : Server
+  const Icon = CHECKOUT_HOST_KIND_ICONS[getCheckoutHostKind(setup)]
   return <Icon className="size-4 shrink-0" aria-hidden />
+}
+
+function getCheckoutHostCounts(setups: ProjectHostSetup[], t: Translate) {
+  const kinds = setups.map(getCheckoutHostKind)
+  const labels: Record<CheckoutHostKind, (count: number) => string> = {
+    local: (count) =>
+      t('settings.projects.checkoutsOnThisComputer', '{{count}} on this computer', { count }),
+    ssh: (count) => t('settings.projects.checkoutsOverSsh', '{{count}} over SSH', { count }),
+    runtime: (count) => t('settings.projects.checkoutsOnServers', '{{count}} on servers', { count })
+  }
+  const counts = (['local', 'ssh', 'runtime'] as const)
+    .map((kind) => ({ kind, count: kinds.filter((k) => k === kind).length }))
+    .filter(({ count }) => count > 0)
+  return { counts, label: counts.map(({ kind, count }) => labels[kind](count)).join(', ') }
+}
+
+function SettingsCheckoutHostCounts({
+  counts,
+  label
+}: ReturnType<typeof getCheckoutHostCounts>): React.JSX.Element {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className="ms-auto inline-flex shrink-0 items-center gap-2 text-3xs text-muted-foreground tabular-nums"
+    >
+      {counts.map(({ kind, count }) => {
+        const Icon = CHECKOUT_HOST_KIND_ICONS[kind]
+        return (
+          <span key={kind} className="inline-flex items-center gap-0.5">
+            <Icon className="size-3" aria-hidden />
+            {count}
+          </span>
+        )
+      })}
+    </span>
+  )
 }
 
 export function selectSettingsCheckoutHostLabel(
@@ -120,6 +167,9 @@ export function SettingsProjectNavRow({
   const project = section.project
   const expandable = project && !isFolderRepo(project.project) && project.setups.length > 1
   const [open, setOpen] = useState(false)
+  const hostCounts = expandable ? getCheckoutHostCounts(project.setups, t) : null
+  // A suffix names one checkout's host, so a multi-checkout row shows counts instead.
+  const rowDetail = hostCounts?.label ?? suffix
   const parentActive = active && !(expandable && open)
   const rowPaddingStart = getSettingsProjectNavPaddingStart(depth)
   const checkoutPaddingStart = getSettingsProjectNavPaddingStart(
@@ -136,7 +186,7 @@ export function SettingsProjectNavRow({
           onClick={() => onSelectSection(section.id)}
           style={{ paddingInlineStart: rowPaddingStart }}
           className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}
-          title={suffix ? `${section.title} · ${suffix}` : section.title}
+          title={rowDetail ? `${section.title} · ${rowDetail}` : section.title}
         >
           <RepoIconGlyph
             repoIcon={section.repoIcon}
@@ -146,9 +196,12 @@ export function SettingsProjectNavRow({
           />
           <span className="min-w-0 truncate">
             {section.title}
-            {suffix ? <span className="text-muted-foreground"> {suffix}</span> : null}
+            {suffix && !hostCounts ? (
+              <span className="text-muted-foreground"> {suffix}</span>
+            ) : null}
           </span>
           <RepoForkIndicator upstream={section.upstream} />
+          {hostCounts ? <SettingsCheckoutHostCounts {...hostCounts} /> : null}
           {!expandable &&
           project &&
           parseExecutionHostId(getSettingsCheckoutHostId(project.setups[0]))?.kind === 'ssh' ? (

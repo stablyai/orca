@@ -2712,6 +2712,9 @@
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
+      "checkoutsOnThisComputer": "{{count}} on this computer",
+      "checkoutsOverSsh": "{{count}} over SSH",
+      "checkoutsOnServers": "{{count}} on servers",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to configure its repositories, secrets, hooks, and workspace defaults."
     },
