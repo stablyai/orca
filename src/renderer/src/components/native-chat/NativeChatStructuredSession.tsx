@@ -176,7 +176,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     activeAgent,
     worktreeId: ownerWorktreeId ?? undefined,
-    transportEnabled: provisionalLaunch.transportEnabled
+    transportEnabled: provisionalLaunch.transportEnabled,
+    queuedCards: submits.queuedMessages.cards
   })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,

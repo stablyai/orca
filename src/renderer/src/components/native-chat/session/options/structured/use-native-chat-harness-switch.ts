@@ -13,12 +13,18 @@ import {
 } from '../../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import {
+  queuedAgentSwitch,
+  type QueuedMessageCard
+} from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
   /** The pick of another agent the next send carries, or null. */
   pendingSwitch: NativeChatComposerPickedSwitch | null
+  /** First waiting queued card that will move the chat to another agent, or null. */
+  queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
   /** True while a composer selection is being applied. */
@@ -48,9 +54,10 @@ export function useNativeChatHarnessSwitch(args: {
   activeAgent: string
   worktreeId?: string
   transportEnabled: boolean
+  queuedCards?: readonly QueuedMessageCard[]
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { sessionId, target, activeAgent, worktreeId, transportEnabled } = args
+  const { sessionId, target, activeAgent, worktreeId, transportEnabled, queuedCards } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -81,26 +88,38 @@ export function useNativeChatHarnessSwitch(args: {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      // A pick of the chat's own agent is kept too: a card queued behind another pick must come back.
-      return setNativeChatComposerTargetSelection(scopeKey, {
-        agent,
-        ...(options ? { options } : {}),
-        ...(modelLabel ? { modelLabel } : {})
-      })
+      // A pick of the running agent clears the stored pick; every send carries { agent: activeAgent } by default.
+      return setNativeChatComposerTargetSelection(
+        scopeKey,
+        agent === activeAgent
+          ? undefined
+          : {
+              agent,
+              ...(options ? { options } : {}),
+              ...(modelLabel ? { modelLabel } : {}),
+              pickedFromAgent: activeAgent
+            }
+      )
     },
-    [scopeKey, transportEnabled]
+    [activeAgent, scopeKey, transportEnabled]
   )
+
+  const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
 
   return useMemo(() => {
     if (!supported) {
       return null
     }
-    // Same-agent model and effort apply live, so a pick of the running agent sends only its id.
-    const current = picked && picked.agent !== activeAgent ? picked : undefined
+    // Only picks stamped against the current agent apply; once the chat moves, stale picks stop applying.
+    const current =
+      picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
+        ? picked
+        : undefined
     const released = transportEnabled && isAgentSessionProviderSwitchReleased()
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
+      queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
       switching: false,
       target,
@@ -118,7 +137,16 @@ export function useNativeChatHarnessSwitch(args: {
           }
         : {})
     }
-  }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
+  }, [
+    supported,
+    activeAgent,
+    picked,
+    queuedSwitchAgent,
+    target,
+    worktreeId,
+    switchTo,
+    transportEnabled
+  ])
 }
 
 function pickedSwitchSummary(
