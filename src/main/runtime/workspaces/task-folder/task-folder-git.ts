@@ -109,9 +109,10 @@ export async function taskFolderBranchExists(
   }
 }
 
-/** Resolves the first existing commit ref for a TaskFolder member, preferring explicit override -> requested base -> member default (with remote prefix). */
+/** Resolves a TaskFolder member's base commit ref: an explicit override must resolve, else requested base -> member default (with remote prefix). */
 export async function resolveTaskFolderMemberBaseRef(args: {
   repoPath: string
+  memberDisplayName: string
   memberOverrideBase?: string
   requestedBaseBranch?: string
   memberDefaultBase?: string
@@ -125,13 +126,16 @@ export async function resolveTaskFolderMemberBaseRef(args: {
     if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
       return []
     }
-    return !trimmed.includes('/') ? [`${remote}/${trimmed}`, trimmed] : [trimmed]
+    // Why: git DWIM does not map `feature/foo` to `origin/feature/foo`, so try the remote form after the literal ref.
+    return trimmed.includes('/')
+      ? [trimmed, `${remote}/${trimmed}`]
+      : [`${remote}/${trimmed}`, trimmed]
   }
-  const candidates = [
-    ...expand(args.memberOverrideBase),
-    ...expand(args.requestedBaseBranch),
-    ...expand(args.memberDefaultBase)
-  ]
+  const override = args.memberOverrideBase?.trim()
+  // Why: a typo'd override must fail instead of silently creating the member from another base.
+  const candidates = override
+    ? expand(override)
+    : [...expand(args.requestedBaseBranch), ...expand(args.memberDefaultBase)]
   for (const ref of candidates) {
     try {
       await runTaskFolderGit(args.repoPath, [
@@ -145,6 +149,11 @@ export async function resolveTaskFolderMemberBaseRef(args: {
     } catch {
       // Try next candidate or fall back to HEAD.
     }
+  }
+  if (override) {
+    throw new Error(
+      `Base branch "${override}" was not found in project member "${args.memberDisplayName}"`
+    )
   }
   return undefined
 }

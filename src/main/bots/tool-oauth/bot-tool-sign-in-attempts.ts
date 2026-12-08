@@ -114,6 +114,11 @@ export async function startBotToolSignInAttempt(
             pending ? finishPending(pending, query) : Promise.resolve('refused' as const)
           )
         : await beginFlowSignIn(key, flow, entry, pasteRedirect(entry.record.redirectUri))
+    // An end that lands while the start answers fires before the listener below exists.
+    if (flow.controller.signal.aborted) {
+      attempt.cancel()
+      throw new BotToolSignInError(endedBy(flow.controller.signal))
+    }
   } catch (error) {
     const flowId = randomUUID()
     const view = {
