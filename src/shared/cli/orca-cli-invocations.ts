@@ -2,7 +2,6 @@ import {
   COMMAND_TOKEN_SCAN_MAX_CHARS,
   getCommandTokenPathBasename
 } from '../shell/command-resolution/command-token-scanner'
-import { tokenizeCommandLine } from '../agent-status/process/agent-command-line-entrypoint'
 import {
   CLI_GLOBAL_VALUE_FLAGS,
   findCliCommandIndex,
@@ -15,18 +14,92 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const STANDALONE_REDIRECTION = /^(?:\d*(?:>>?|<>|<<-?|<<<|<)|&>>?)$/
 const ATTACHED_REDIRECTION = /^(?:\d*(?:>>?|<>|<<-?|<<<|<)|&>>?).+$/
 
-function stripShellRedirections(tokens: readonly string[]): string[] {
+type ShellToken = {
+  value: string
+  quoted: boolean
+  unquotedPrefix: string
+}
+
+function tokenizeSegment(segment: string): ShellToken[] {
+  const tokens: ShellToken[] = []
+  let current = ''
+  let unquotedPrefix = ''
+  let quote: '"' | "'" | null = null
+  let escaped = false
+  let quoted = false
+  let hasToken = false
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index]
+    if (escaped) {
+      current += char
+      escaped = false
+      quoted = true
+      hasToken = true
+      continue
+    }
+    if (char === '\\' && quote !== "'") {
+      const next = segment[index + 1]
+      if (
+        next &&
+        (/\s/.test(next) ||
+          next === '"' ||
+          next === "'" ||
+          next === '\\' ||
+          next === '>' ||
+          next === '<' ||
+          next === '&')
+      ) {
+        escaped = true
+        continue
+      }
+    }
+    if ((char === '"' || char === "'") && quote === null) {
+      quote = char
+      quoted = true
+      hasToken = true
+      continue
+    }
+    if (quote === char) {
+      quote = null
+      continue
+    }
+    if (/\s/.test(char) && quote === null) {
+      if (hasToken) {
+        tokens.push({ value: current, quoted, unquotedPrefix })
+        current = ''
+        unquotedPrefix = ''
+        quoted = false
+        hasToken = false
+      }
+      continue
+    }
+    if (!quoted) {
+      unquotedPrefix += char
+    }
+    current += char
+    hasToken = true
+  }
+  if (hasToken) {
+    tokens.push({ value: current, quoted, unquotedPrefix })
+  }
+  return tokens
+}
+
+function stripShellRedirections(tokens: readonly ShellToken[]): string[] {
   const cleaned: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
-    if (STANDALONE_REDIRECTION.test(token)) {
+    if (!token.quoted && STANDALONE_REDIRECTION.test(token.value)) {
       index += 1
       continue
     }
-    if (ATTACHED_REDIRECTION.test(token)) {
+    if (
+      ATTACHED_REDIRECTION.test(token.value) &&
+      (!token.quoted || STANDALONE_REDIRECTION.test(token.unquotedPrefix))
+    ) {
       continue
     }
-    cleaned.push(token)
+    cleaned.push(token.value)
   }
   return cleaned
 }
@@ -47,12 +120,12 @@ function hasEnabledHelpFlag(args: readonly string[]): boolean {
 export function orcaCliInvocations(command: string): string[][] {
   const invocations: string[][] = []
   for (const segment of splitUnquotedSegments(command.slice(0, COMMAND_TOKEN_SCAN_MAX_CHARS))) {
-    const tokens = tokenizeCommandLine(segment)
+    const tokens = tokenizeSegment(segment)
     let index = 0
-    while (index < tokens.length && ENV_ASSIGNMENT.test(tokens[index])) {
+    while (index < tokens.length && !tokens[index].quoted && ENV_ASSIGNMENT.test(tokens[index].value)) {
       index += 1
     }
-    const binary = tokens[index]
+    const binary = tokens[index]?.value
     if (binary !== undefined && ORCA_CLI_BASENAME.test(getCommandTokenPathBasename(binary))) {
       invocations.push(stripShellRedirections(tokens.slice(index + 1)))
     }

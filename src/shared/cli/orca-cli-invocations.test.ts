@@ -6,6 +6,7 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
   it('keeps shell redirections (2>&1, &>) inside the same command segment and excludes redirection operands', () => {
     expect(runsOrcaOrchestrationWait('orca orchestration check 2>&1 --wait')).toBe(true)
     expect(runsOrcaOrchestrationWait('orca orchestration check &>out.log --wait')).toBe(true)
+    expect(runsOrcaOrchestrationWait('orca orchestration check >"out.log" --wait')).toBe(true)
     expect(runsOrcaOrchestrationWait('orca orchestration check &> --wait')).toBe(false)
     expect(runsOrcaOrchestrationWait('orca orchestration check > --wait')).toBe(false)
     expect(runsOrcaOrchestrationWait('orca orchestration check 2>&1 | tee log.txt --wait')).toBe(
@@ -15,6 +16,20 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
       true
     )
     expect(parseOrcaBrowserCommand('orca browser click 2>&1 --page p1')).toEqual({ pageId: 'p1' })
+  })
+
+  it('preserves quoted and escaped redirection-like arguments', () => {
+    expect(parseOrcaBrowserCommand('orca type --input ">" --page p1')).toEqual({ pageId: 'p1' })
+    expect(parseOrcaBrowserCommand("orca type --input '>' --page p1")).toEqual({ pageId: 'p1' })
+    expect(orcaCliInvocations('orca type --input ">" --page p1')).toEqual([
+      ['type', '--input', '>', '--page', 'p1']
+    ])
+    expect(orcaCliInvocations('orca type --input \\> --page p1')).toEqual([
+      ['type', '--input', '>', '--page', 'p1']
+    ])
+    expect(orcaCliInvocations('orca type --input ">out.log" --page p1')).toEqual([
+      ['type', '--input', '>out.log', '--page', 'p1']
+    ])
   })
 
   it('respects backslash-escaped quotes, backslashes, and escaped redirection characters', () => {
