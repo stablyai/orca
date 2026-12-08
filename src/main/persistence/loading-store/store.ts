@@ -5,7 +5,6 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
 import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
-import { migrateGroupByHostFromHostFilterAtLoad } from './profile-loading/normalize-loaded-ui-state'
 import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
 import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
@@ -130,13 +129,13 @@ export class Store {
       }
     )
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-    const migratedUi = migrateGroupByHostFromHostFilterAtLoad(movedReadMarks)
-    this.state = migratedUi
+    let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      this.state = createInitialHomeWorkspaceState(this.state)
+      initialState = createInitialHomeWorkspaceState(initialState)
       this.runtime.loadNeedsSave = true
     }
+    this.state = initialState
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
@@ -172,7 +171,7 @@ export class Store {
         sweptRepoIds.length > 0
       if (needsFullSave) {
         scheduleFullProfileSave(this.domains.scheduling)
-      } else if (migratedUi !== normalized.state) {
+      } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
       initializeLoadedDurableSessionDomains(

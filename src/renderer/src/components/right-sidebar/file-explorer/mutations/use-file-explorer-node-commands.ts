@@ -15,6 +15,7 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
 type UseFileExplorerNodeCommandsParams = {
@@ -40,7 +41,7 @@ type UseFileExplorerNodeCommandsParams = {
   handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
-  onOpenSearch?: (seed?: string) => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   pathOwner: LocalPathOpenOwner
 }
 
