@@ -1,7 +1,10 @@
 import { shallow } from 'zustand/shallow'
+import { setBoundedWorktreeRecordEntry } from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { defaultFileSearchState } from './file-search-state'
+
+const MAX_FILE_SEARCH_WORKTREES = 16
 
 export function createFileSearchActions(
   set: EditorSet,
@@ -28,10 +31,13 @@ export function createFileSearchActions(
           return s
         }
         return {
-          fileSearchStateByWorktree: {
-            ...s.fileSearchStateByWorktree,
-            [worktreeId]: next
-          }
+          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
+            s.fileSearchStateByWorktree,
+            worktreeId,
+            next,
+            MAX_FILE_SEARCH_WORKTREES,
+            s.activeWorktreeId
+          )
         }
       }),
     consumeFileSearchSeedRequest: (worktreeId, seedRequestId) =>
@@ -44,10 +50,13 @@ export function createFileSearchActions(
         delete next.seedRequestId
         delete next.seedKind
         return {
-          fileSearchStateByWorktree: {
-            ...s.fileSearchStateByWorktree,
-            [worktreeId]: next
-          }
+          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
+            s.fileSearchStateByWorktree,
+            worktreeId,
+            next,
+            MAX_FILE_SEARCH_WORKTREES,
+            s.activeWorktreeId
+          )
         }
       }),
     consumeFileSearchFocusRequest: (worktreeId, focusRequestId) =>
@@ -59,10 +68,13 @@ export function createFileSearchActions(
         const next = { ...current }
         delete next.focusRequestId
         return {
-          fileSearchStateByWorktree: {
-            ...s.fileSearchStateByWorktree,
-            [worktreeId]: next
-          }
+          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
+            s.fileSearchStateByWorktree,
+            worktreeId,
+            next,
+            MAX_FILE_SEARCH_WORKTREES,
+            s.activeWorktreeId
+          )
         }
       }),
     toggleFileSearchCollapsedFile: (worktreeId, filePath) =>

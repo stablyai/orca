@@ -1,3 +1,4 @@
+import { setBoundedWorktreeRecordEntry } from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
@@ -5,6 +6,8 @@ import {
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+
+const MAX_GIT_BRANCH_COMPARE_WORKTREES = 32
 
 export function createGitBranchCompareActions(
   set: EditorSet,
@@ -82,10 +85,22 @@ export function createGitBranchCompareActions(
         return {
           gitBranchChangesByWorktree: entriesUnchanged
             ? s.gitBranchChangesByWorktree
-            : { ...s.gitBranchChangesByWorktree, [worktreeId]: result.entries },
+            : setBoundedWorktreeRecordEntry(
+                s.gitBranchChangesByWorktree,
+                worktreeId,
+                result.entries,
+                MAX_GIT_BRANCH_COMPARE_WORKTREES,
+                s.activeWorktreeId
+              ),
           gitBranchCompareSummaryByWorktree: summaryUnchanged
             ? s.gitBranchCompareSummaryByWorktree
-            : { ...s.gitBranchCompareSummaryByWorktree, [worktreeId]: result.summary }
+            : setBoundedWorktreeRecordEntry(
+                s.gitBranchCompareSummaryByWorktree,
+                worktreeId,
+                result.summary,
+                MAX_GIT_BRANCH_COMPARE_WORKTREES,
+                s.activeWorktreeId
+              )
         }
       }),
     // Why: when the compare base resolves to "no base", drop any stale summary so the committed-changes section and "vs" row disappear instead of lingering.
