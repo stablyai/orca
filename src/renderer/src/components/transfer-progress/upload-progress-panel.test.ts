@@ -60,6 +60,7 @@ describe('createUploadProgressPanel', () => {
   it('cancels a row in main and tells the import which row was cancelled', () => {
     const upload = createUploadProgressPanel()
     upload.progress.onStart([row])
+    upload.progress.onRowStarted?.('u1')
     const cancel = openPanel.mock.calls[0][1]
     cancel('u1')
 

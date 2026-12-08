@@ -87,6 +87,8 @@ async function importFileThatThrowsAfterCancel(
     call.method === 'files.stat' ? notFoundResponse('stat-miss') : okResponse('ok')
   )
   fsUploadExternalFileToRuntime.mockRejectedValueOnce(new Error(error))
+  // The click lands once the row is under way; a row cancelled before that never uploads.
+  let started = false
   const { results } = await importExternalPathsToRuntime(
     {
       target: { kind: 'environment' as const, environmentId: 'env-1' },
@@ -95,7 +97,15 @@ async function importFileThatThrowsAfterCancel(
     },
     ['/Users/me/clip.mp4'],
     '/remote/repo/uploads',
-    { progress: { ...progress, isCancelled: () => true } }
+    {
+      progress: {
+        ...progress,
+        onRowStarted: () => {
+          started = true
+        },
+        isCancelled: () => started
+      }
+    }
   )
   return results
 }

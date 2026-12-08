@@ -16,8 +16,14 @@ export function createUploadProgressPanel(scope?: TransferPanelScope): UploadPro
   let panel: TransferProgressPanelHandle | null = null
   // Why: per row, since a path dropped twice is two rows and can be cancelled once.
   const cancelledUploadIds = new Set<string>()
+  const startedUploadIds = new Set<string>()
   const cancelRow = (uploadId: string): void => {
     cancelledUploadIds.add(uploadId)
+    // Why: a row still waiting its turn has sent nothing, so there is no remote result to wait for.
+    if (!startedUploadIds.has(uploadId)) {
+      panel?.updateRow(uploadId, { status: 'cancelled' })
+      return
+    }
     panel?.markCancelling(uploadId)
     void window.api.fs.cancelRuntimeUpload({ uploadId }).catch(() => {})
   }
@@ -40,6 +46,9 @@ export function createUploadProgressPanel(scope?: TransferPanelScope): UploadPro
           cancelRow,
           scope
         )
+      },
+      onRowStarted: (uploadId) => {
+        startedUploadIds.add(uploadId)
       },
       onRowProgress: (uploadId, sentBytes) => panel?.updateRow(uploadId, { sentBytes }),
       // Why: the import attributes the outcome; a click alone does not make a failure a cancel.

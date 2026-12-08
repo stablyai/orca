@@ -152,6 +152,11 @@ export async function importExternalPathsToRuntime(
       let createdDirectoryImportRoot: string | null = null
       const sourceUploadId = uploadIdsBySourceIndex.get(sourceIndex)
       try {
+        // Why: a source cancelled while it waited its turn settles here, before any runtime call.
+        stopIfCancelled(handlers, sourceUploadId)
+        if (sourceUploadId) {
+          handlers?.onRowStarted?.(sourceUploadId)
+        }
         const finalName = await deconflictCopyName(source.name, async (n) => {
           importSession.assertCurrent()
           return (

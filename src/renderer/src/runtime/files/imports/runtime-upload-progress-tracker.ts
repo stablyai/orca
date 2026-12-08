@@ -71,6 +71,8 @@ export type RuntimeImportProgressRow = {
 
 export type RuntimeImportProgressHandlers = {
   onStart: (rows: RuntimeImportProgressRow[]) => void
+  /** The import began work on this row; until then a cancel has nothing on the runtime to stop. */
+  onRowStarted?: (uploadId: string) => void
   onRowProgress: (uploadId: string, sentBytes: number) => void
   onRowSettled: (uploadId: string, status: 'done' | 'failed' | 'cancelled') => void
   onFinish: () => void

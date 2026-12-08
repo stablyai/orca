@@ -157,6 +157,20 @@ describe('streamExternalFileToRuntime', () => {
     expect(chunkCalls()).toHaveLength(0)
   })
 
+  it('reports a cancelled upload of a file edited since staging as cancelled', async () => {
+    const filePath = join(workDir, 'edited.txt')
+    await writeFile(filePath, 'before')
+    const args = await baseArgs(filePath)
+    await writeFile(filePath, 'after the drop')
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(
+      streamExternalFileToRuntime({ ...args, cancelSignal: controller.signal })
+    ).rejects.toThrow('Upload cancelled')
+    expect(chunkCalls()).toHaveLength(0)
+  })
+
   it('stops mid-file when the cancel signal aborts after the first slice', async () => {
     const filePath = join(workDir, 'midway.bin')
     await writeFile(filePath, Buffer.alloc(RUNTIME_UPLOAD_SLICE_BYTES * 4))

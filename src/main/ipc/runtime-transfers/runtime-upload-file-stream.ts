@@ -86,10 +86,11 @@ export async function streamExternalFileSlices(
   if (args.entryRelativePath) {
     await assertEntryInsideRoot(args.sourceRootPath, sourcePath, displayPath)
   }
+  // Before the identity check, so a cancelled upload of an edited file reads as cancelled.
+  throwIfCancelled(args.cancelSignal)
   assertMatchesStagedIdentity(lstatResult, args.expected, displayPath)
 
   args.signal?.throwIfAborted()
-  throwIfCancelled(args.cancelSignal)
 
   const handle = await open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
