@@ -38,6 +38,7 @@ const run: CommandHandler = async ({ cwd, flags }) => {
   const chosen = selection
     ? Buffer.from(selection, 'base64url').toString('utf8')
     : getOptionalStringFlag(flags, 'file')
+  const selectedPath = chosen ? workspacePath(chosen) : undefined
   const prompts = createInterface({ input: process.stdin, output: process.stdout })
   const ask = async (label: string) => (await prompts.question(`${label} `)).trim()
   async function paths(label: string) {
@@ -80,7 +81,7 @@ const run: CommandHandler = async ({ cwd, flags }) => {
     const credentials = selected
       ? (await getAccount(directory, selected.id)).credentials
       : await realpath((await ask(`Google user ADC file [${defaultADC}]:`)) || defaultADC)
-    const entry = workspacePath(chosen || (await ask('Training script or notebook:')))
+    const entry = selectedPath ?? workspacePath(await ask('Training script or notebook:'))
     const evaluate = await ask('Evaluation script or notebook (optional):')
     const scripts = [entry, ...(evaluate ? [workspacePath(evaluate)] : [])]
     if (scripts.some((s) => !/\.(py|ipynb)$/.test(s))) {
