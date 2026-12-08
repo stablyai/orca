@@ -5,7 +5,11 @@ import {
   buildProjectGroupingIndex,
   type ProjectSectionModel
 } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { buildProjectFilterEntries, type ProjectFilterEntry } from './project-filter-entries'
+import {
+  buildProjectFilterEntries,
+  projectFilterEntrySelection,
+  type ProjectFilterEntry
+} from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 
 const repo = (id: string, displayName: string, connectionId?: string): Repo => ({
@@ -67,13 +71,18 @@ function Panel({
   selectedIds: readonly string[]
 }): React.JSX.Element {
   const selected = new Set(selectedIds)
-  const selectedEntries = entries.filter((entry) => entry.repoIds.some((id) => selected.has(id)))
-  const availableEntries = entries.filter((entry) => !entry.repoIds.some((id) => selected.has(id)))
+  const selectedEntries = entries.filter(
+    (entry) => projectFilterEntrySelection(entry, selected).selected > 0
+  )
+  const availableEntries = entries.filter(
+    (entry) => projectFilterEntrySelection(entry, selected).selected === 0
+  )
   return (
     <div className="w-64 p-2">
       <SidebarProjectFilterPanel
         availableEntries={availableEntries}
         selectedEntries={selectedEntries}
+        selectedRepoIds={selected}
         hasRepoFilter={selectedEntries.length > 0}
         onSelectEntry={() => {}}
         onRemoveEntry={() => {}}
@@ -90,6 +99,12 @@ export const mergedHosts = defineFixture({
 export const mergedHostsSelected = defineFixture({
   width: 320,
   render: () => <Panel entries={ENTRIES} selectedIds={['orca-local', 'orca-devbox']} />
+})
+
+// A filter saved per host: the pill says the project is only partly selected.
+export const partialHostSelection = defineFixture({
+  width: 320,
+  render: () => <Panel entries={ENTRIES} selectedIds={['orca-local']} />
 })
 
 export const allRemoteProject = defineFixture({
