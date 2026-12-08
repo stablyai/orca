@@ -61,7 +61,7 @@ export class BackendSupervisor {
   }
 
   constructor(
-    private readonly store: UsageWorktreeSource,
+    private readonly store: UsageWorktreeSource | null,
     private readonly options?: BackendSupervisorOptions
   ) {
     if (!capturedBootstrap) {
@@ -126,14 +126,29 @@ export class BackendSupervisor {
     }
   }
 
-  async callControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
+  callRuntimeControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+    return this.invokeControl(method, params, signal, false)
+  }
+  callControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+    return this.invokeControl(method, params, signal, true)
+  }
+  private async invokeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal | undefined,
+    ensureStart: boolean
+  ): Promise<unknown> {
     this.idleStop.clear()
     this.activeControlCalls += 1
     try {
-      const ready = this.ensureReady(true)
+      const ready = ensureStart ? this.ensureReady(true) : this.ready
       const control = this.control
+      if (!this.desiredRunning || !ready || !control) {
+        throw new Error(backendRoleMessages(this.role).disconnected)
+      }
       await ready
-      if (!this.desiredRunning || !control || this.control !== control) {
+      if (!this.desiredRunning || this.control !== control) {
         throw new Error(backendRoleMessages(this.role).disconnected)
       }
       return await control.call(method, params, signal)
@@ -144,11 +159,8 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
-    this.child = null
-    this.control = null
-    this.incarnation = undefined
-    this.ready = null
-    this.disposeFailedStartup = undefined
+    this.child = this.control = this.ready = null
+    this.incarnation = this.disposeFailedStartup = undefined
   }
 
   private isUnused(): boolean {

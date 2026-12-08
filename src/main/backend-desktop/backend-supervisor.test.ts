@@ -421,6 +421,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(state.children).toHaveLength(4)
+    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
+      'Orca backend disconnected'
+    )
+    expect(state.children).toHaveLength(4)
 
     const restartPromise = supervisor.restart()
     expect(state.children).toHaveLength(5)
