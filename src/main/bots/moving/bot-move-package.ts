@@ -251,6 +251,14 @@ export async function writeBotMovePackage(input: {
   rowSchemas: Record<string, number>
   entries: readonly BotMovePackageEntry[]
 }): Promise<WrittenBotMovePackage> {
+  // Limits first: the copies below would otherwise allocate past them before the manifest refuses.
+  const inMemoryBytes = input.entries.reduce((sum, entry) => sum + (entry.bytes?.length ?? 0), 0)
+  if (
+    input.entries.length > BOT_MOVE_PACKAGE_MAX_FILES ||
+    inMemoryBytes > BOT_MOVE_PACKAGE_MAX_BYTES
+  ) {
+    throw new BotMovePackageError('bot-move-package-size-limit')
+  }
   // One owned copy of each in-memory entry, so the bytes hashed are the bytes sealed.
   const entries = input.entries.map((entry) =>
     entry.bytes ? { path: entry.path, bytes: Uint8Array.from(entry.bytes) } : entry

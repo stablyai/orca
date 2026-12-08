@@ -101,6 +101,26 @@ describe('bot move package', () => {
     expect(await readdir(folder)).not.toContain('in')
   })
 
+  it('refuses in-memory entries past the size limit before copying them', async () => {
+    // 2049 paths sharing one 1 MiB buffer: just over 2 GiB if each were copied. The bad path last
+    // would fail first if the entries were copied and described before the limit check.
+    const shared = Buffer.alloc(1024 * 1024)
+    const entries = Array.from({ length: 2049 }, (_, index) => ({
+      path: `home/f${index}`,
+      bytes: shared
+    }))
+    entries.push({ path: '../escape', bytes: shared })
+    const write = writeBotMovePackage({
+      outputPath: join(folder, 'outbox', 'big.orcamove'),
+      moveId: 'move-1',
+      botName: 'reviewer',
+      rowSchemas: {},
+      entries
+    })
+    await expectRefused(write, 'bot-move-package-size-limit')
+    expect(await readdir(folder)).not.toContain('outbox')
+  })
+
   it('takes only plain relative paths under a known role', () => {
     expect(botMovePackageRoleOf('home/memory/a.md')).toBe('home')
     expect(botMovePackageRoleOf('rows/items.jsonl')).toBe('rows')
