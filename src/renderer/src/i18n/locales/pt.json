@@ -11685,7 +11685,8 @@
           "usingEnvOnHostHelpNoName": "O Orca lê DEEPSEEK_API_KEY do ambiente do servidor remoto. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
           "notConfiguredOnHostHelpNoName": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no servidor remoto.",
           "keyPlaceholder": "Cole sua chave de API do DeepSeek (sk-...)",
-          "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY"
+          "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
+          "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente."
         }
       },
       "right": {
