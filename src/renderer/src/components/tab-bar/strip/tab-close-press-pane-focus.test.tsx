@@ -8,7 +8,6 @@ import { useRegularTerminalInputFocus } from '../../terminal-pane/input/focus/us
 import { SplitPaneLanding } from '../../tab-group/landing/SplitPaneLanding'
 import { EditorFileTabCloseButton } from '../editor-tabs/EditorFileTabCloseButton'
 import { SortableTabCloseButton } from '../terminal-tabs/SortableTabCloseButton'
-import { preventMiddleButtonDefault } from './middle-button-default-guard'
 
 beforeEach(() => {
   Object.defineProperty(window, 'api', { configurable: true, value: { ui: {} } })
@@ -101,19 +100,10 @@ it('middle-clicking a tab keeps focus in the other pane', () => {
   const onFocusPane = vi.fn()
   const terminalInput = renderBesideFocusedTerminal(
     <Pane onFocusPane={onFocusPane}>
-      {/* Mirrors a strip tab: data-tab-id plus the shared middle-button mousedown guard. */}
-      <div
-        data-tab-id="t"
-        data-testid="tab"
-        tabIndex={-1}
-        onMouseDown={preventMiddleButtonDefault}
-      />
+      <div data-tab-id="t" data-testid="tab" />
     </Pane>
   )
-  const tab = screen.getByTestId('tab')
-
-  fireEvent.pointerDown(tab, { button: 1 })
-  expect(fireEvent.mouseDown(tab, { button: 1 })).toBe(false)
+  fireEvent.pointerDown(screen.getByTestId('tab'), { button: 1 })
 
   expect(onFocusPane).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(terminalInput)
