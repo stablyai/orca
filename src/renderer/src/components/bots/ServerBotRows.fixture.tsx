@@ -377,6 +377,12 @@ function scene(scenes: Scene[], options: { m4Down?: boolean; linuxOld?: boolean 
 /** 1 · One list for every computer: a server's bots carry its pill on their second line. */
 export const mixed = scene([{ width: 280 }, { width: 220 }])
 
+/** Unfolded server bots: a line on its bot's own computer has no server icon, one elsewhere names it. */
+export const serverWorkers = scene([
+  { width: 280, expanded: ['triage', 'builder'] },
+  { width: 220, expanded: ['triage', 'builder'] }
+])
+
 /** 2 · Work Mac disconnected: its bots dim in place; each worker line keeps its own computer's state. */
 export const disconnected = scene(
   [

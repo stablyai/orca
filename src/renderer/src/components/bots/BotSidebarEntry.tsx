@@ -36,7 +36,7 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 
-// Centres a chat's glyph under the bot's picture.
+// Centres a chat's glyph under the picture: re-derive if BOT_SIDEBAR_ROW_CLASS_NAME's padding or the size-8 avatar changes.
 export const BOT_WORKSPACE_LINE_INDENT = 16
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
