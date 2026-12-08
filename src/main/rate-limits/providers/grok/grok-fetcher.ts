@@ -1,8 +1,7 @@
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
-  RateLimitWindow,
-  UsageRateLimitMetadata
+  RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
@@ -12,7 +11,14 @@ import {
   type GrokAuthReadResult,
   type GrokAuthSession
 } from './grok-auth'
-import { billingUsageResult } from './grok-usage-result'
+import { fetchGrokCursorUsage } from './grok-cursor-usage'
+import {
+  billingUsageResult,
+  grokRateLimitResult,
+  MONTHLY_WINDOW_MINUTES,
+  parseResetDescription,
+  WEEKLY_WINDOW_MINUTES
+} from './grok-usage-result'
 
 // xAI requires the billing endpoint/headers used by Grok CLI.
 const GROK_CLI_PROXY_BASE =
@@ -22,8 +28,6 @@ const BILLING_CREDITS_URL = `${GROK_CLI_PROXY_BASE}/billing?format=credits`
 // Some unified accounts expose monthly budget only in the default billing view.
 const BILLING_DEFAULT_URL = `${GROK_CLI_PROXY_BASE}/billing`
 const API_TIMEOUT_MS = 10_000
-const WEEKLY_WINDOW_MINUTES = 10_080
-const MONTHLY_WINDOW_MINUTES = 43_200
 
 const GROK_CLI_AUTH_HEADER = 'xai-grok-cli'
 
@@ -47,36 +51,6 @@ type GrokBillingConfig = {
 
 type GrokBillingResponse = GrokBillingConfig & {
   config?: GrokBillingConfig
-}
-
-function result(
-  status: ProviderRateLimits['status'],
-  error: string | null,
-  usageMetadata?: UsageRateLimitMetadata
-): ProviderRateLimits {
-  return {
-    provider: 'grok',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status,
-    ...(usageMetadata ? { usageMetadata } : {})
-  }
-}
-
-function parseResetDescription(isoString: string | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
 function timestampsMatch(left: string | undefined, right: string | undefined): boolean {
@@ -224,13 +198,13 @@ async function fetchBillingData(
   if (res.status === 401 || res.status === 403) {
     return {
       kind: 'result',
-      result: result('error', `Grok usage request unauthorized (HTTP ${res.status})`)
+      result: grokRateLimitResult('error', `Grok usage request unauthorized (HTTP ${res.status})`)
     }
   }
   if (!res.ok) {
     return {
       kind: 'result',
-      result: result('error', `Grok usage request failed (HTTP ${res.status})`)
+      result: grokRateLimitResult('error', `Grok usage request failed (HTTP ${res.status})`)
     }
   }
   const data: unknown = await res.json()
@@ -263,20 +237,15 @@ export async function fetchGrokRateLimits(
 ): Promise<ProviderRateLimits> {
   const readResult = options.authReadResult ?? readGrokAuthSession()
   if (readResult.status === 'missing') {
-    return result('unavailable', 'Not signed in to Grok — run grok login')
+    return grokRateLimitResult('unavailable', 'Not signed in to Grok — run grok login')
   }
   if (readResult.status === 'error') {
-    return result('error', readResult.error)
+    return grokRateLimitResult('error', readResult.error)
   }
   const session = readResult.session
-  if (readResult.cursorIssued) {
-    return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
-      unsupportedUsage: true
-    })
-  }
   if (!isGrokAccessTokenFresh(session)) {
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
-    return result(
+    return grokRateLimitResult(
       'error',
       'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
       { failureKind: 'delegated-refresh-required', source: 'oauth' }
@@ -284,6 +253,9 @@ export async function fetchGrokRateLimits(
   }
 
   try {
+    if (readResult.cursorIssued) {
+      return await fetchGrokCursorUsage(session, options.signal)
+    }
     const outcome = await fetchBillingData(BILLING_CREDITS_URL, session, options.signal)
     if (outcome.kind === 'result') {
       return outcome.result
@@ -291,7 +263,7 @@ export async function fetchGrokRateLimits(
     const config = resolveBillingConfig(outcome.data)
     // Successful allowance-free plans hide the bar instead of showing a permanent error.
     if (!config) {
-      return result('unavailable', 'Grok billing response did not include config')
+      return grokRateLimitResult('unavailable', 'Grok billing response did not include config')
     }
     const weekly = mapWeeklyCredits(config)
     if (weekly) {
@@ -321,10 +293,15 @@ export async function fetchGrokRateLimits(
     }
     // Reported spend without a computable percent is unknown usage, not zero or quota-less.
     return reportsAnyUsageScalar(config) || reportsAnyUsageScalar(fallback.config)
-      ? result('unavailable', 'Grok did not report a usage percentage for this account')
-      : result('unavailable', 'Grok billing response did not include credit usage')
+      ? grokRateLimitResult(
+          'unavailable',
+          'Grok did not report a usage percentage for this account'
+        )
+      : grokRateLimitResult('unavailable', 'Grok billing response did not include credit usage')
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Grok usage request failed'
-    return result('error', message, { failureKind: classifyThrownUsageRequestError(err) })
+    return grokRateLimitResult('error', message, {
+      failureKind: classifyThrownUsageRequestError(err)
+    })
   }
 }
