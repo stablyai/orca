@@ -1,3 +1,4 @@
+import { agentCommandFingerprintReady } from '../../../../native-chat/agent-launch/agent-command-fingerprint'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -100,9 +101,11 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: AgentLaunchSettingsMutation,
-    handler: async (params, { runtime }) => ({
-      settings: await runtime.mutateClientAgentLaunchSettings(params)
-    })
+    handler: async (params, { runtime }) => {
+      // A reset's fingerprint is compared with this host's key, loaded off the event loop first.
+      await agentCommandFingerprintReady(params)
+      return { settings: await runtime.mutateClientAgentLaunchSettings(params) }
+    }
   }),
   defineMethod({
     name: 'settings.get',

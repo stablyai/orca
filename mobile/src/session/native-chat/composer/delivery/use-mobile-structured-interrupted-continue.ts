@@ -6,6 +6,7 @@ import type {
 import type { AgentSessionLatestTurn } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { latestNativeChatOrcaStopCut } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import {
+  askNativeChatInterruptedContinue,
   failNativeChatInterruptedContinue,
   nativeChatInterruptedContinueState,
   NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT,
@@ -65,7 +66,8 @@ export function useMobileStructuredInterruptedContinue(
     cut,
     isWorking,
     resuming: false,
-    attempt
+    attempt,
+    submissions
   })
   // Late answers only touch the session they were asked for.
   const updateAttempt = useCallback(
@@ -82,7 +84,7 @@ export function useMobileStructuredInterruptedContinue(
       return
     }
     const turnItemId = offeredTurnItemId
-    setHeld({ sessionKey, attempt: { asked: turnItemId, failedOn: null } })
+    setHeld({ sessionKey, attempt: askNativeChatInterruptedContinue(turnItemId, submissions) })
     void nativeChatInterruptedContinueAccepted(
       callAgentSession<{ outcome?: string }>(client, 'agentSession.continueInterrupted', {
         sessionId,
@@ -93,7 +95,7 @@ export function useMobileStructuredInterruptedContinue(
         updateAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
       }
     })
-  }, [offeredTurnItemId, client, sessionId, sessionKey, updateAttempt])
+  }, [offeredTurnItemId, client, sessionId, sessionKey, submissions, updateAttempt])
   const dismissFailure = useCallback(
     () => updateAttempt((current) => ({ ...current, failedOn: null })),
     [updateAttempt]

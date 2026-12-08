@@ -1,3 +1,7 @@
+import {
+  commandResetAction,
+  isCommandResetFor
+} from '../native-chat/host-access/native-chat-command-reset'
 import { useCallback, useMemo, useState } from 'react'
 import { Check, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { botTarget } from '@/lib/bot-hosts'
@@ -11,7 +15,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { firstLookRows, type FirstLookRow } from '../../../../shared/bots/bot-first-look'
 import { firstLookRowText } from '../../../../shared/bots/bot-first-look-words'
 import type { Bot } from '../../../../shared/bot-types'
-import { botSetupSteps } from '../../../../shared/bots/bot-setup-steps'
+import { botSetupSteps, type BotSetupRefusal } from '../../../../shared/bots/bot-setup-steps'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
@@ -55,13 +59,13 @@ async function tryAgain(bot: Bot): Promise<void> {
 
 function TryAgain({
   bot,
-  commandSetting,
+  commandRefusal,
   signIn,
   signInWhere
 }: {
   bot: Bot
   /** The agent's Command setting is why it failed, so its fix is one press away. */
-  commandSetting: boolean
+  commandRefusal: BotSetupRefusal | null
   signIn: NativeChatSignInNoticeView | null
   /** The computer the agent isn't signed in on, when that is why it failed. */
   signInWhere: string | null
@@ -69,6 +73,14 @@ function TryAgain({
   const t = useTranslate()
   const [asked, setAsked] = useState(false)
   const settingsAction = openAgentSettingsAction(botTarget(bot), t)
+  const resetCommand = useNativeChatHostSetupView()?.resetCommand ?? null
+  // Resetting never sends the setup again: Try again stays the owner's second step.
+  const resetAction = commandResetAction(
+    resetCommand,
+    t,
+    commandRefusal?.submissionId,
+    commandRefusal?.commandFingerprint
+  )
   const button = signIn?.button ?? null
   return (
     <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
@@ -76,7 +88,16 @@ function TryAgain({
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
         {signIn?.steps ?? signInWhere ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
       </span>
-      {commandSetting ? (
+      {commandRefusal && resetAction ? (
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={resetAction.disabled}
+          onClick={resetAction.onClick}
+        >
+          {resetAction.label}
+        </Button>
+      ) : commandRefusal && !isCommandResetFor(resetCommand, commandRefusal.submissionId) ? (
         <Button variant="outline" size="xs" onClick={settingsAction.onClick}>
           {settingsAction.label}
         </Button>
@@ -208,7 +229,9 @@ function BotSetupSteps({
       ) : failed ? (
         <TryAgain
           bot={bot}
-          commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
+          commandRefusal={
+            firstScreen.refused?.kind === 'agentCommandNotRunnable' ? firstScreen.refused : null
+          }
           signIn={signInView}
           signInWhere={signInWhere}
         />

@@ -21,8 +21,10 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCardSubmission } from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import {
+  latestNativeChatOrcaStopCut,
+  type NativeChatCutSubmission
+} from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   latestNativeChatTurnItemIdSinceSend,
@@ -32,6 +34,7 @@ import {
 } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import {
+  askNativeChatInterruptedContinue,
   failNativeChatInterruptedContinue,
   nativeChatInterruptedContinueState,
   NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT,
@@ -57,7 +60,7 @@ export function useNativeChatInterruptedContinuation(input: {
   agent: AgentType
   sessionId: string
   journalItems: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalCardSubmission[]
+  submissions: readonly NativeChatCutSubmission[]
   latestTurn?: AgentSessionLatestTurn | null
   /** Also true while the host may take no turn: Continue starts one. */
   isWorking: boolean
@@ -72,9 +75,11 @@ export function useNativeChatInterruptedContinuation(input: {
   const t = useTranslate()
   const { target, sessionId, reportComposerError, focusComposer, transport, agent } = input
   const latestTransport = useRef(transport)
+  const latestSubmissions = useRef(input.submissions)
   useLayoutEffect(() => {
     latestTransport.current = transport
-  }, [transport])
+    latestSubmissions.current = input.submissions
+  }, [transport, input.submissions])
   const hostLabel = useStructuredAgentSessionHostLabel(target)
   const wslDistro = useAppStore((s) => wslHostDistroForTarget(target, s.runtimeEnvironments))
   const capability = useStructuredAgentSessionHostCapabilityState(
@@ -136,7 +141,8 @@ export function useNativeChatInterruptedContinuation(input: {
     cut,
     isWorking: input.isWorking,
     resuming,
-    attempt
+    attempt,
+    submissions: input.submissions
   })
   const usageLimitTurnItemId =
     usageLimitCut &&
@@ -193,7 +199,7 @@ export function useNativeChatInterruptedContinuation(input: {
       return
     }
     const turnItemId = offered
-    setAttempt({ asked: turnItemId, failedOn: null })
+    setAttempt(askNativeChatInterruptedContinue(turnItemId, latestSubmissions.current))
     reportComposerError(null)
     void nativeChatInterruptedContinueAccepted(
       callStructuredAgentSession<{ outcome?: string }>(target, 'agentSession.continueInterrupted', {

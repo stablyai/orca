@@ -281,7 +281,11 @@ function NativeChatDeliveryLine({
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
-      <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
+      <NativeChatSetupButton
+        failureKind={notice.failureKind}
+        fingerprint={notice.fingerprint}
+        rowId={rowId}
+      />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>
           <RotateCw className="size-3" aria-hidden />

@@ -125,7 +125,16 @@ function nativeChatLaunchNotice(
     kind: 'error',
     text: cause ? (saysStartFailure ? cause : joinSentences([message, cause])) : message,
     action:
-      nativeChatSetupAction(failure?.details?.reason, setup, t) ??
+      // After an acknowledged Command reset for this failed start, its fix is Retry.
+      nativeChatSetupAction(
+        failure?.details?.reason,
+        setup,
+        t,
+        failure,
+        failure?.code === 'agent_session_operation_invalid'
+          ? failure.details?.commandFingerprint
+          : undefined
+      ) ??
       nativeChatCliUpdateAction(cliTooOld, setup, t) ??
       (!retryable
         ? undefined

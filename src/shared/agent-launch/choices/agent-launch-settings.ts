@@ -99,7 +99,9 @@ export type AgentLaunchSettingsMutation =
     }
   /** Hosts with the seed capability: applies only while no permission was ever chosen there. */
   | ({ type: 'seed-permission' } & AgentPermissionSeed)
-  | { type: 'command'; agent: TuiAgent; value: string }
+  /** `expectedFingerprint`: hosts with the compare capability change the Command only while their
+   *  fingerprint of the saved one still matches; otherwise nothing changes. */
+  | { type: 'command'; agent: TuiAgent; value: string; expectedFingerprint?: string }
   /** The whole terminal text, flag included, as older clients see it. */
   | { type: 'arguments'; agent: TuiAgent; value: string }
   /** Only the user's own text; a permission flag Orca recognizes in it becomes the choice. */

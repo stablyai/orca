@@ -19,6 +19,10 @@ export type BotSetupRefusal = {
   /** The refusal's failure kind, which picks the action that fixes it. */
   kind?: string
   notSignedIn?: { account?: AgentSessionAccountKind }
+  /** The refused send, which a fix applied to this refusal is keyed by. */
+  submissionId?: string
+  /** On `agentCommandNotRunnable`: the host's fingerprint of the Command that failed. */
+  commandFingerprint?: string
 }
 
 type Problem = { detail?: string; providerDetail?: string }
