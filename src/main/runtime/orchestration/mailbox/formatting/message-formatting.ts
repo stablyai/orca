@@ -85,7 +85,7 @@ export type MessageFormattingOptions = {
    *  request's own record names a paired sender. */
   peerMail?: {
     getPeerMailMessage(id: string): { sender_label: string } | undefined
-    getBotRequest(id: string): { record: string } | undefined
+    getBotRequest(id: string): { record: string; purpose?: string } | undefined
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
@@ -189,8 +189,9 @@ export function formatMessageBannerWithContent(
     const replyId =
       botRequest?.fromBotId &&
       botRequest.fromBotId === botRequest.toBotId &&
-      botRequest.purpose !== 'status' &&
-      botRequest.answersRequest
+      botRequest.purpose === 'handoff' &&
+      botRequest.answersRequest &&
+      options.peerMail?.getBotRequest(botRequest.answersRequest)?.purpose === 'question'
         ? botRequest.answersRequest
         : msg.id
     lines.push(

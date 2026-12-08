@@ -96,11 +96,10 @@ function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null 
   return null
 }
 
-/** Other chats of the same agent this question was passed on to (`answersRequest`), still open. */
-export function passedOnParties(db: OrchestrationDb, messageId: string): string[] {
-  const rows = db.db
+function openPassedOn(db: OrchestrationDb, messageId: string): { id: string; toHandle: string }[] {
+  return db.db
     .prepare(
-      `SELECT m.to_handle
+      `SELECT f.message_id, m.to_handle
        FROM bot_requests q
        CROSS JOIN open_bot_requests ob
        CROSS JOIN bot_requests f ON f.message_id = ob.message_id
@@ -113,9 +112,23 @@ export function passedOnParties(db: OrchestrationDb, messageId: string): string[
          AND json_extract(f.record, '$.answersRequest') = q.message_id`
     )
     .all(messageId)
+    .flatMap(({ message_id, to_handle }) =>
+      typeof message_id === 'string' && typeof to_handle === 'string'
+        ? [{ id: message_id, toHandle: to_handle }]
+        : []
+    )
+}
+
+/** Open same-agent requests whose `answersRequest` names this question. */
+export function passedOnRequestIds(db: OrchestrationDb, messageId: string): string[] {
+  return openPassedOn(db, messageId).map((row) => row.id)
+}
+
+/** Other chats of the same agent this question was passed on to (`answersRequest`), still open. */
+export function passedOnParties(db: OrchestrationDb, messageId: string): string[] {
   const parties = new Set<string>()
-  for (const { to_handle } of rows) {
-    const party = typeof to_handle === 'string' ? mailboxChatParty(db, to_handle) : null
+  for (const { toHandle } of openPassedOn(db, messageId)) {
+    const party = mailboxChatParty(db, toHandle)
     if (party) {
       parties.add(party)
     }
