@@ -39,17 +39,19 @@ import {
   finish,
   handBack,
   handBackRefused,
+  pendingStructuredAgentSessionSendOutcome,
+  reservations,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
+  stopStructuredAgentSessionPendingSend,
   STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
   type StructuredAgentSessionSendOutcome,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 // Bound live sends independently of ordinary in-memory input; only exact host facts reconcile it.
 
-const reservations = new Map<string, { stop: () => void; drop: () => void; retry?: () => void }>()
-
+export { pendingStructuredAgentSessionSendOutcome, stopStructuredAgentSessionPendingSend }
 export const retryStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
   reservations.get(clientMessageId)?.retry?.()
 export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
@@ -150,7 +152,8 @@ export function reserveStructuredAgentSessionSend(
         settleReservation('returned')
       }
     },
-    drop: release
+    drop: release,
+    outcome
   })
   return {
     clientMessageId: entry.clientMessageId,
@@ -275,14 +278,7 @@ export function settleStructuredAgentSessionSendsFromJournal(
 /** Stop returns unissued sends silently; issued requests settle from their answer without retry. */
 export function stopStructuredAgentSessionSends(sessionId: string): void {
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
-    const runtime = runtimes.get(entry.clientMessageId)
-    if (!runtime) {
-      reservations.get(entry.clientMessageId)?.stop()
-    }
-    if (runtime && !entry.issued) {
-      runtime.abort.abort()
-      handBack(entry, null)
-    }
+    stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
   }
 }
 

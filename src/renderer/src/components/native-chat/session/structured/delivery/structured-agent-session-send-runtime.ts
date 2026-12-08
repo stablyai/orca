@@ -29,10 +29,53 @@ type SendRuntime = {
   target: RuntimeClientTarget
   abort: AbortController
   deadline: ReturnType<typeof setTimeout>
+  outcome: Promise<StructuredAgentSessionSendOutcome>
   resolve: (outcome: StructuredAgentSessionSendOutcome) => void
 }
 
+export type PendingSendReservation = {
+  stop: () => void
+  drop: () => void
+  outcome: Promise<StructuredAgentSessionSendOutcome>
+  retry?: () => void
+}
+
 export const runtimes = new Map<string, SendRuntime>()
+export const reservations = new Map<string, PendingSendReservation>()
+
+export function pendingStructuredAgentSessionSendOutcome(
+  clientMessageId: string
+): Promise<StructuredAgentSessionSendOutcome> | null {
+  return (
+    runtimes.get(clientMessageId)?.outcome ?? reservations.get(clientMessageId)?.outcome ?? null
+  )
+}
+
+/** Stop one unissued pending send silently; returns true if cancelled before reaching the host. */
+export function stopStructuredAgentSessionPendingSend(
+  sessionId: string,
+  clientMessageId: string
+): boolean {
+  const entry = findStructuredAgentSessionPendingSend(sessionId, clientMessageId)
+  if (!entry) {
+    return false
+  }
+  const runtime = runtimes.get(clientMessageId)
+  if (!runtime) {
+    const reservation = reservations.get(clientMessageId)
+    if (!reservation) {
+      return false
+    }
+    reservation.stop()
+    return true
+  }
+  if (!entry.issued) {
+    runtime.abort.abort()
+    handBack(entry, null)
+    return true
+  }
+  return false
+}
 
 export function finish(
   entry: StructuredAgentSessionPendingSend,
@@ -174,14 +217,14 @@ export function beginSend(
   updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, {
     afterSequence: owner.getSnapshot().state.cursor?.sequence
   })
-  const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
-    runtimes.set(clientMessageId, {
-      activity: owner.trackSend(clientMessageId),
-      target,
-      abort: new AbortController(),
-      deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
-      resolve
-    })
+  const { promise: outcome, resolve } = Promise.withResolvers<StructuredAgentSessionSendOutcome>()
+  runtimes.set(clientMessageId, {
+    activity: owner.trackSend(clientMessageId),
+    target,
+    abort: new AbortController(),
+    deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
+    outcome,
+    resolve
   })
   return { clientMessageId, outcome }
 }

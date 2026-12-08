@@ -1,10 +1,31 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { headSteerableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  dropStructuredAgentSessionSends,
+  resetStructuredAgentSessionSendsForTests
+} from '../session/structured/delivery/structured-agent-session-message-sender'
+import {
+  getStructuredAgentSessionPendingSends,
+  updateStructuredAgentSessionPendingSend
+} from '../session/structured/delivery/structured-agent-session-pending-sends'
+import {
+  beginSend,
+  finish,
+  handBack,
+  retainUnconfirmed
+} from '../session/structured/delivery/structured-agent-session-send-runtime'
+import { takeStructuredAgentSessionSendSlot } from '../session/structured/delivery/structured-agent-session-send-slot'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
-afterEach(cleanup)
+afterEach(() => {
+  resetStructuredAgentSessionSendsForTests()
+  vi.restoreAllMocks()
+  cleanup()
+})
 
 let capability = 'supported'
 vi.mock(
@@ -109,4 +130,162 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
     expect(await view.result.current.sendAll!.send()).toBe(false)
   })
   expect(sent[1]).toEqual(sent[0])
+})
+
+function startPendingQueuedSend(sessionId: string, text: string, issued = false) {
+  const entry = takeStructuredAgentSessionSendSlot({
+    sessionId,
+    text,
+    delivery: 'queue-if-active'
+  })!
+  beginSend(entry, { kind: 'local' })
+  if (issued) {
+    updateStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId, { issued: true })
+  }
+  return entry
+}
+
+function pendingQueueArgs(
+  sessionId: string,
+  mutateFn: Args['mutate'],
+  sending = getStructuredAgentSessionPendingSends(sessionId)
+): Args {
+  return {
+    enabled: true,
+    queuedMessages: [],
+    queuePause: null,
+    submissions: [],
+    hasPendingPrompt: false,
+    isWorking: true,
+    steerInterrupts: false,
+    stopping: false,
+    transcriptShown: true,
+    sending,
+    composerScopeKey: undefined,
+    editTransport: {
+      target: { kind: 'local' },
+      sessionId,
+      capable: false,
+      write: dropped
+    },
+    admit: () => ({ target: { kind: 'local' }, write: dropped, mutate: mutateFn }),
+    capturePresentation: () => () => true,
+    mutate: mutateFn
+  }
+}
+
+it('arms Send now on an unacknowledged queued row, fires once on recorded, and skips returned/dropped/unconfirmed', async () => {
+  const sessionId = 'session-arm-send'
+  const calls: { method: string; messageId: unknown }[] = []
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+    calls.push({ method, messageId: fields.messageId })
+    return null
+  }
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+
+  // Recorded: headSteerableQueuedMessageCard includes sending, steerHead arms, duplicate press is ignored, recorded fires once.
+  const recordedEntry = startPendingQueuedSend(sessionId, 'first')
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: pendingQueueArgs(sessionId, mutateSpy)
+  })
+  expect(headSteerableQueuedMessageCard(view.result.current.cards)?.messageId).toBe(
+    recordedEntry.clientMessageId
+  )
+  expect(view.result.current.steerHead).toBeDefined()
+
+  await act(async () => {
+    expect(view.result.current.steerHead!()).toBe(true)
+    void view.result.current.steer(recordedEntry.clientMessageId)
+  })
+  expect(view.result.current.pending(recordedEntry.clientMessageId)).toBe('send')
+  expect(calls).toEqual([])
+
+  await act(async () => {
+    finish(recordedEntry, 'recorded')
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([
+    { method: 'agentSession.queuedMessageSend', messageId: recordedEntry.clientMessageId }
+  ])
+  expect(view.result.current.pending(recordedEntry.clientMessageId)).toBeNull()
+
+  // Returned: never issues queuedMessageSend and releases inFlight.
+  const returnedEntry = startPendingQueuedSend(sessionId, 'returned')
+  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
+  await act(async () => {
+    void view.result.current.steer(returnedEntry.clientMessageId)
+  })
+  expect(view.result.current.pending(returnedEntry.clientMessageId)).toBe('send')
+  await act(async () => {
+    handBack(returnedEntry, null)
+    await Promise.resolve()
+  })
+  expect(calls).toHaveLength(1)
+  expect(view.result.current.pending(returnedEntry.clientMessageId)).toBeNull()
+
+  // Dropped: never issues queuedMessageSend and releases inFlight.
+  const droppedEntry = startPendingQueuedSend(sessionId, 'dropped')
+  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
+  await act(async () => {
+    void view.result.current.steer(droppedEntry.clientMessageId)
+  })
+  await act(async () => {
+    dropStructuredAgentSessionSends(sessionId)
+    await Promise.resolve()
+  })
+  expect(calls).toHaveLength(1)
+  expect(view.result.current.pending(droppedEntry.clientMessageId)).toBeNull()
+
+  // Unconfirmed: never issues queuedMessageSend, releases inFlight, and shows the unconfirmed notice.
+  const unconfirmedEntry = startPendingQueuedSend(sessionId, 'unconfirmed', true)
+  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
+  await act(async () => {
+    void view.result.current.steer(unconfirmedEntry.clientMessageId)
+  })
+  await act(async () => {
+    retainUnconfirmed(unconfirmedEntry)
+    await Promise.resolve()
+  })
+  expect(calls).toHaveLength(1)
+  expect(view.result.current.pending(unconfirmedEntry.clientMessageId)).toBeNull()
+  expect(toastError).toHaveBeenCalledTimes(1)
+})
+
+it('deletes an unissued pending send locally and waits for recorded before deleting an issued one', async () => {
+  const sessionId = 'session-arm-delete'
+  const calls: { method: string; messageId: unknown }[] = []
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+    calls.push({ method, messageId: fields.messageId })
+    return null
+  }
+
+  // Unissued: cancelled locally without issuing queuedMessageDelete.
+  const unissued = startPendingQueuedSend(sessionId, 'not-sent-yet', false)
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: pendingQueueArgs(sessionId, mutateSpy)
+  })
+  await act(async () => {
+    await view.result.current.remove(unissued.clientMessageId)
+  })
+  expect(calls).toEqual([])
+  expect(getStructuredAgentSessionPendingSends(sessionId)).toEqual([])
+  expect(view.result.current.pending(unissued.clientMessageId)).toBeNull()
+
+  // Issued: holds delete inFlight until recorded, then issues queuedMessageDelete once.
+  const issued = startPendingQueuedSend(sessionId, 'already-on-wire', true)
+  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
+  await act(async () => {
+    void view.result.current.remove(issued.clientMessageId)
+  })
+  expect(view.result.current.pending(issued.clientMessageId)).toBe('delete')
+  expect(calls).toEqual([])
+
+  await act(async () => {
+    finish(issued, 'recorded')
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([
+    { method: 'agentSession.queuedMessageDelete', messageId: issued.clientMessageId }
+  ])
+  expect(view.result.current.pending(issued.clientMessageId)).toBeNull()
 })
