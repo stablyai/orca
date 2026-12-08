@@ -171,6 +171,14 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
       }
+      // Hold concurrent window spawns from the moment the replaced stop is marked until main's
+      // replacement (or slept-pane fallback) settles, so the window adopts main's terminal.
+      const releasePaneCreate = this.ptyController?.claimStablePaneCreate?.({
+        worktreeId: pty.worktreeId,
+        connectionId: null,
+        tabId,
+        leafId: pane.leafId
+      })
       try {
         // 'replaced-resume' also holds an active worker Dispatch while its resumed agent starts.
         const settleStop = this.intentionalPtyStops.mark(
@@ -238,6 +246,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
+      } finally {
+        releasePaneCreate?.()
       }
     } catch (error) {
       // A throw outside the stop and create must not leave the conversation held with no terminal.

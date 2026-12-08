@@ -14088,7 +14088,9 @@
           "resets": "Réinitialisation {{when}}",
           "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
           "usageLabel": "Utilisation",
-          "usageTitle": "Crédits IA"
+          "usageTitle": "Crédits IA",
+          "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -15109,7 +15111,11 @@
           "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
           "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
-          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant."
+          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant.",
+          "keyPlaceholder": "Collez votre clé API DeepSeek (sk-...)",
+          "usingEnv": "Utilisation de la variable d’environnement DEEPSEEK_API_KEY",
+          "notConfiguredHelp": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY dans votre environnement.",
+          "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place."
         }
       },
       "right": {
@@ -27512,6 +27518,32 @@
       "gitMissing": "Git pour Windows n'est pas installé. Installez-le depuis git-scm.com, puis réessayez.",
       "wslWorktrees": "Git dans WSL a créé ces espaces de travail, et Git pour Windows ne peut pas les lire : {{paths}}. Supprimez-les, ou gardez ce projet sur Git dans WSL.",
       "worktreeFolder": "Les nouveaux espaces de travail de ce projet sont configurés pour être créés dans WSL. Choisissez d'abord un dossier sur un lecteur Windows dans les paramètres de ce projet."
+    }
+  },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Impossible d’enregistrer votre choix. Réessayez.",
+    "notNow": "Pas maintenant",
+    "global": {
+      "title": "Faire de Windows l’environnement par défaut",
+      "why": "Les nouveaux projets s’exécutent dans WSL par défaut. Orca arrête la prise en charge des agents dans WSL pour les projets sur des lecteurs Windows ; les nouveaux projets devraient donc s’exécuter sous Windows, où les agents devront peut-être se reconnecter. Les projets qui utilisent WSL le gardent, avec les connexions de leurs agents, jusqu’à ce que vous choisissiez pour chacun.",
+      "useWindows": "Utiliser Windows",
+      "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",
+      "movedWorkspaceFix": "Si ce n’est pas ce que vous voulez, réglez d’abord le projet sur Windows ou sur sa propre distribution dans les paramètres."
+    },
+    "project": {
+      "title": "Exécuter {{name}} sous Windows",
+      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Les agents devront peut-être se reconnecter sous Windows.",
+      "cloneOffer": "Pour continuer à travailler dans {{distro}}, clonez plutôt le dépôt dedans. Les modifications non validées ne sont pas copiées.",
+      "cloneLater": "Pour continuer à travailler dans {{distro}}, ajoutez-la comme hôte WSL dans les Paramètres et clonez-y le dépôt. Les modifications non validées ne sont pas copiées.",
+      "review": "Les nouveaux terminaux et agents de {{name}} démarrent sous Windows. Ses onglets et espaces de travail restent, mais les discussions commencées dans WSL ne peuvent pas être reprises sous Windows.",
+      "runOnWindows": "Exécuter sous Windows",
+      "clone": "Cloner dans {{distro}}",
+      "confirm": "Exécuter sous Windows",
+      "lineEndings": "Enregistrer aussi core.autocrlf=true dans ce dépôt, pour que Git dans un shell WSL soit d’accord avec Git pour Windows sur les fins de ligne.",
+      "lineEndingsFailed": "Orca n’a pas pu définir core.autocrlf dans ce dépôt.",
+      "otherDistro": "Un espace de travail de {{name}} se trouve dans {{otherDistro}}. Ses terminaux continueront de démarrer dans {{otherDistro}}, quel que soit votre choix.",
+      "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet.",
+      "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows."
     }
   },
   "wslDriveUnc": {
