@@ -233,6 +233,7 @@ export function clientLayoutCommand(
     case 'setTabProps':
     case 'setChatPane':
     case 'promotePreviewTab':
+    case 'clearEditorFileUntitled':
     case 'renameEditorFiles':
     case 'openBrowserPage':
     case 'closeBrowserPage':

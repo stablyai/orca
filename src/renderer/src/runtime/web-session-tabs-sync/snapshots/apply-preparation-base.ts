@@ -110,7 +110,7 @@ export function prepareWebSessionTabsSnapshotBase(
       : null
   const navigationIntentTab = callerFocusIntentTab ?? followIntentTab
   const honorSnapshotActiveFocus = navigationIntentTab !== null
-  if (matchingFocusIntentTab) {
+  if (matchingFocusIntentTab && !options?.preserveFocusIntent) {
     clearWebSessionFocusIntent({ environmentId }, worktreeId)
   }
   const currentTerminalTabs = state.tabsByWorktree[worktreeId] ?? []

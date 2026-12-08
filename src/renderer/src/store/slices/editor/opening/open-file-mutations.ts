@@ -6,6 +6,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
+import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   endsPreviewHere,
   promotePreviewTabsThroughLayoutOwner
@@ -226,9 +227,31 @@ export function createOpenFileMutations(
           )
         }
       }),
-    clearUntitled: (fileId) =>
+    clearUntitled: (fileId) => {
+      const target = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? get().openFiles.find((f) => f.id === fileId)
+        : undefined
       set((s) => ({
-        openFiles: s.openFiles.map((f) => (f.id === fileId ? { ...f, isUntitled: undefined } : f))
+        openFiles: s.openFiles.map((f) =>
+          f.id === fileId
+            ? {
+                ...f,
+                isUntitled: undefined,
+                ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { deleteUntouchedOnClose: undefined } : {})
+              }
+            : f
+        )
       }))
+      // Switch point: teach main's layout model that Keep name cleared untitled status.
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && target?.isUntitled === true) {
+        const keep = (): void => {}
+        sendLayoutApply(
+          get(),
+          target.worktreeId,
+          { type: 'clearEditorFileUntitled', fileId },
+          { apply: keep, asToday: keep }
+        )
+      }
+    }
   }
 }

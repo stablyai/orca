@@ -2,8 +2,8 @@
 
 import {
   showFramePatch,
-  withCreatedTabsSelected,
-  withMovedTabsSelected
+  withFramePatchSelections,
+  type FramePatchSelectionsTaken
 } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -52,7 +52,6 @@ import {
   type LayoutFrameTerminalQueries
 } from './layout-frame-terminal-panes'
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
-import type { CreatedTabSelection, MovedTabSelection } from '../intents/layout-owner-pane-intents'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
 import {
   LOCAL_LAYOUT_FRAMES,
@@ -104,23 +103,19 @@ export function openWorkspaceLayoutFrameSync(
   let paneTreeKeys = new Set<string>()
   const paneStartsShown = framePaneFactsShown()
 
-  /** The moved and newly created tabs' selections this flush's write took. */
-  let selectionsTaken: MovedTabSelection[] = []
-  let createdSelectionsTaken: CreatedTabSelection[] = []
+  /** The moved, newly created, and host-focused tabs' selections this flush's write took. */
+  let selectionsTaken: FramePatchSelectionsTaken[] = []
   const show = (
     patch: LayoutFrameBuildPatch,
     rebuiltWorkspaces?: readonly string[],
     selectionBefore?: AppState
   ): void => {
-    const taken = showFramePatch(store, patch, rebuiltWorkspaces, selectionBefore)
-    selectionsTaken.push(...taken.moved)
-    createdSelectionsTaken.push(...taken.created)
+    selectionsTaken.push(showFramePatch(store, patch, rebuiltWorkspaces, selectionBefore))
   }
 
   const flush = (): void => {
     flushQueued = false
     selectionsTaken = []
-    createdSelectionsTaken = []
     if (!live) {
       pending.clear()
       removed.clear()
@@ -190,10 +185,7 @@ export function openWorkspaceLayoutFrameSync(
       isLayoutFrameApplyObserved()
     ) {
       const selectTakenMovedTabs = (nextState: AppState) =>
-        withCreatedTabsSelected(
-          withMovedTabsSelected(nextState, selectionsTaken),
-          createdSelectionsTaken
-        )
+        withFramePatchSelections(nextState, selectionsTaken)
       notifyLayoutFrameApplied({
         before: base,
         after: store.getState(),

@@ -147,6 +147,12 @@ function buildWorkspaceLayoutApplySchema() {
 
   const PromotePreviewTabCommand = z.object({ type: z.literal('promotePreviewTab'), ...onTab })
 
+  const ClearEditorFileUntitledCommand = z.object({
+    type: z.literal('clearEditorFileUntitled'),
+    workspace,
+    fileId: z.string().min(1)
+  })
+
   /** The window applied the workspace's default tabs (or it had none); main records it, once. */
   const SetDefaultTabsAppliedCommand = z.object({
     type: z.literal('setDefaultTabsApplied'),
@@ -237,6 +243,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.OpenEditorTabCommand,
       OpenAgentSessionTabCommand,
       PromotePreviewTabCommand,
+      ClearEditorFileUntitledCommand,
       OpenSimulatorTabCommand,
       OpenRoomTabCommand,
       MoveTabToWorkspaceCommand,

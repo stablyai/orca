@@ -99,6 +99,8 @@ export type PublishedEditorFile = Pick<
   | 'language'
   | 'readOnly'
   | 'liveTail'
+  | 'isUntitled'
+  | 'deleteUntouchedOnClose'
   | 'runtimeEnvironmentId'
   | 'externalSshTargetId'
 >
@@ -150,6 +152,8 @@ export function publishEditorFile(file: LayoutEditorFile): PublishedEditorFile {
     ...pickStoredFields(file, [
       'readOnly',
       'liveTail',
+      'isUntitled',
+      'deleteUntouchedOnClose',
       'runtimeEnvironmentId',
       'externalSshTargetId'
     ])

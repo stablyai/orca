@@ -2,6 +2,11 @@ import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/na
 // Select moved and newly created tabs with the frame showing them (L120); a later reply may already be superseded.
 
 import type { AppState } from '../../types'
+import {
+  withFocusedChatTabsSelected,
+  withPendingChatFocusSelections,
+  type FocusedChatTabSelection
+} from './frame-chat-focus-selection'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   dropCreatedTabSelection,
@@ -153,9 +158,25 @@ export function withCreatedTabsSelected(
   )
 }
 
+/** Applies every moved, created, and host-focused tab selection taken during a frame flush. */
+export function withFramePatchSelections(
+  state: AppState,
+  taken: readonly FramePatchSelectionsTaken[]
+): AppState {
+  return taken.reduce<AppState>(
+    (next, batch) =>
+      withFocusedChatTabsSelected(
+        withCreatedTabsSelected(withMovedTabsSelected(next, batch.moved), batch.created),
+        batch.focused
+      ),
+    state
+  )
+}
+
 export type FramePatchSelectionsTaken = {
   moved: MovedTabSelection[]
   created: CreatedTabSelection[]
+  focused: FocusedChatTabSelection[]
 }
 
 function activeGroupTab(
@@ -210,13 +231,14 @@ export function showFramePatch(
   selectionBefore?: AppState
 ): FramePatchSelectionsTaken {
   if (Object.keys(patch).length === 0) {
-    return { moved: [], created: [] }
+    return { moved: [], created: [], focused: [] }
   }
   const storeBefore = store.getState()
   const before = selectionBefore ?? storeBefore
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
-  const finalPatch = withSyncedGlobalSurface(storeBefore, created.patch)
+  const focused = withPendingChatFocusSelections(before, created.patch, rebuiltWorkspaces)
+  const finalPatch = withSyncedGlobalSurface(storeBefore, focused.patch)
   const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {
     retireRemovedNativeChatTabs(
@@ -227,5 +249,5 @@ export function showFramePatch(
     )
   }
   store.setState(finalPatch)
-  return { moved: moved.taken, created: created.taken }
+  return { moved: moved.taken, created: created.taken, focused: focused.taken }
 }

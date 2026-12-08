@@ -118,6 +118,8 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
       }
     case 'promotePreviewTab':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
+    case 'clearEditorFileUntitled':
+      return { workspace, tabIds: [], leafIds: [] }
     case 'setDefaultTabsApplied':
       return { workspace, tabIds: [], leafIds: [] }
     case 'applyDefaultTabs':

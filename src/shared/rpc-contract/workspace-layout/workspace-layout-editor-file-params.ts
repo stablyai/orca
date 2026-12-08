@@ -11,7 +11,9 @@ export const EditorFileRecord = lazyZodSchema(() =>
     runtimeEnvironmentId: z.string().nullable().optional(),
     externalSshTargetId: z.string().min(1).optional(),
     readOnly: z.literal(true).optional(),
-    liveTail: z.literal(true).optional()
+    liveTail: z.literal(true).optional(),
+    isUntitled: z.literal(true).optional(),
+    deleteUntouchedOnClose: z.boolean().optional()
   })
 )
 
@@ -39,6 +41,10 @@ function isEditorTabView(value: unknown): value is EditorTabView {
 export const EditorViewRecord = lazyZodSchema(() =>
   z.object({
     view: z.custom<EditorTabView>(isEditorTabView, 'Invalid editor tab view'),
-    file: EditorFileRecord.omit({ liveTail: true })
+    file: EditorFileRecord.omit({
+      liveTail: true,
+      isUntitled: true,
+      deleteUntouchedOnClose: true
+    })
   })
 )

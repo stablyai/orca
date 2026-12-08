@@ -25,6 +25,7 @@ export type WindowLayoutCommand =
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'clearEditorFileUntitled' }
         | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
         | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }

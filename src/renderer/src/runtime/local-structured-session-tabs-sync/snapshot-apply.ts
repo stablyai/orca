@@ -231,10 +231,11 @@ export function applyLocalStructuredSessionTabSnapshots<
       const applyOptions = {
         contentScope: 'agent-session' as const,
         preserveLocalLayout: true,
+        ...(drawn && ORCA_LAYOUT_OWNER_IS_MAIN ? { preserveFocusIntent: true } : {}),
         terminalPtyMode: 'local' as const
       }
       if (drawn) {
-        // Runs for a drawn workspace too: its tab-id, focus and close-intent ledgers still follow the host.
+        // Frames draw drawn workspaces and consume pending focus intents when the tab arrives.
         syncDrawnWebSessionTabsSnapshotLedgers(current, projected, owner, now, applyOptions)
         // Main's frames own this workspace's tabs, so the patch (tab structure only here) is dropped.
         for (const change of drawnChatLabelChanges(

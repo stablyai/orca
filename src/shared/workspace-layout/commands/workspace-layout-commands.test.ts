@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
@@ -533,5 +534,68 @@ describe('layout command effects', () => {
       ctx
     )
     expect(terminalResult.ok && terminalTab(terminalResult.model, tabA).viewMode).toBe('chat')
+  })
+
+  it('clearEditorFileUntitled clears untitled flags on main’s file record, is idempotent, and refuses missing files', () => {
+    const { model, ctx } = setup()
+    const opened = applyLayoutCommand(
+      model,
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        fileId: '/w/untitled.md',
+        contentType: 'editor',
+        file: {
+          filePath: '/w/untitled.md',
+          relativePath: 'untitled.md',
+          language: 'markdown',
+          isUntitled: true,
+          deleteUntouchedOnClose: false
+        }
+      },
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    const beforeClear = opened.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(beforeClear).toMatchObject({ isUntitled: true, deleteUntouchedOnClose: false })
+
+    const cleared = applyLayoutCommand(
+      opened.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    expect(cleared.ok).toBe(true)
+    if (!cleared.ok) {
+      return
+    }
+    const afterClear = cleared.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(afterClear?.isUntitled).toBeUndefined()
+    expect(afterClear?.deleteUntouchedOnClose).toBeUndefined()
+
+    const again = applyLayoutCommand(
+      cleared.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      expect(again.ok && again.model).toBe(cleared.model)
+    } else {
+      expect(again.ok && again.model).toEqual(cleared.model)
+    }
+
+    expect(
+      applyLayoutCommand(
+        cleared.model,
+        { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/missing.md' },
+        ctx
+      )
+    ).toEqual({ ok: false, code: 'tab_not_found' })
   })
 })

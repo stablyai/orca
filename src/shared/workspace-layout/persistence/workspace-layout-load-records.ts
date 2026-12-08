@@ -57,13 +57,7 @@ export function loadEditorFiles(
     for (const tab of demoted) {
       delete tab.isPreview
     }
-    return omitStoredFields(file, [
-      ...EDITOR_DRAFT_FIELDS,
-      'isPreview',
-      'worktreeId',
-      'isUntitled',
-      'deleteUntouchedOnClose'
-    ])
+    return omitStoredFields(file, [...EDITOR_DRAFT_FIELDS, 'isPreview', 'worktreeId'])
   })
 }
 

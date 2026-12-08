@@ -79,16 +79,31 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+  it('round-trips untitled note flags in the model without load changes, while old sessions without them stay clean', () => {
     const stored = localDesktopSession()
     const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
-    expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
-      'isUntitled'
-    )
+    expect(loaded.changes).toEqual([])
+    expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
+
+    const legacy = localDesktopSession()
+    const legacyRoundTrip = roundTrip(LOCAL_EXECUTION_HOST_ID, legacy)
+    expect(legacyRoundTrip.loaded.changes).toEqual([])
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('isUntitled')
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('deleteUntouchedOnClose')
   })
 
   it('keeps one record per tab and per-view state out of the model', () => {
