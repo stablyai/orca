@@ -216,6 +216,14 @@ import {
   ConnectorConnectStart,
   ConnectorConnectWait
 } from './bots-connector-setup-params'
+import {
+  FeishuGeneratedFile,
+  FeishuLocalBot,
+  FeishuLocalConnect,
+  FeishuLocalQrBegin,
+  FeishuLocalQrSession,
+  FeishuLocalRules
+} from './bots-feishu-local-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
   BotItemsAdd,
@@ -1443,6 +1451,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.feishuLocal.connect': FeishuLocalConnect,
+  'bots.feishuLocal.profiles': null,
+  'bots.feishuLocal.qrBegin': FeishuLocalQrBegin,
+  'bots.feishuLocal.qrCancel': FeishuLocalQrSession,
+  'bots.feishuLocal.qrStatus': FeishuLocalQrSession,
+  'bots.feishuLocal.remove': FeishuLocalBot,
+  'bots.feishuLocal.stageFile': FeishuGeneratedFile,
+  'bots.feishuLocal.startPairing': FeishuLocalBot,
+  'bots.feishuLocal.state': FeishuLocalBot,
+  'bots.feishuLocal.updateRules': FeishuLocalRules,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

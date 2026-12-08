@@ -322,3 +322,20 @@ describe('orca bot reply --card-file', () => {
     )
   })
 })
+
+it('rejects --file-stdin combined with --card-file', async () => {
+  delete process.env.ORCA_AGENT_SESSION_ID
+  const callMock = vi.fn()
+  await expect(
+    BOT_REPLY_HANDLERS['bot reply']!({
+      flags: flags({ 'file-stdin': '', 'card-file': 'missing.json' }),
+      client: fakeClient(callMock),
+      json: false,
+      cwd: process.cwd()
+    })
+  ).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: 'Send --file-stdin on its own.'
+  })
+  expect(callMock).not.toHaveBeenCalled()
+})

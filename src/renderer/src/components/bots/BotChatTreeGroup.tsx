@@ -22,10 +22,10 @@ import {
 import {
   CHATS_TAB_FIRST_WORKERS,
   botChatPlace,
+  botChatSourceName,
   chatsTabWorkers
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { shownRowCount } from '../../../../shared/list-overflow'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
@@ -225,10 +225,7 @@ export function BotChatTreeGroup({
   const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
-  const source =
-    chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
-      ? CONNECTOR_SOURCE_NAMES[chat.origin]
-      : null
+  const source = botChatSourceName(chat.origin)
   // A side chat has no title until its first turn.
   const title = chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')

@@ -4,7 +4,6 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
-import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
@@ -13,6 +12,7 @@ import {
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
 import { botChatFor } from './external-conversation-bots'
+import { isBotAgent } from '../../shared/bot-types'
 import {
   ChatDeliveries,
   linkedChat,
@@ -310,10 +310,12 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const images =
+      message.storedImages ??
+      (await fetchAskerImages(this.deps.askerImages, chat, key, message, signal))
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
       ...message,
-      signal,
+      signal: message.transportSignal ? AbortSignal.any([signal, message.transportSignal]) : signal,
       ...(images.length > 0 ? { images } : {})
     })
     // Its outbox row may have committed even when the send was then rejected: watch from now on.
