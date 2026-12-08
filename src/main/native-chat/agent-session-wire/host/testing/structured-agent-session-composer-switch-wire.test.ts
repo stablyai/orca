@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { structuredAgentSessionSendWire } from '../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
+import { structuredAgentSessionFollowUpsQueue } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -105,49 +106,76 @@ function card(current: QueuedMessageTestRig, messageId: string) {
 
 describe('composer send wire into real host admission', () => {
   it.each([
-    { label: '1. steer setting + Enter', marker: 'MARK-1' },
-    { label: '2. queue setting + Ctrl/Cmd+Enter', marker: 'MARK-2' }
-  ])('$label with codex picked queues mid-turn and switches at handover', async ({ marker }) => {
-    const current = await createRig()
-    await startRunningTurn(current, 'turn-1')
-    const before = current.dispatch.mock.calls.length
-
-    const wire = structuredAgentSessionSendWire({
-      requested: undefined,
-      queueSupported: true,
-      targetSelection: { agent: 'codex' },
-      currentAgent: 'claude'
-    })
-    const reply = await current.send(marker, wire.delivery, {
-      targetSelection: wire.targetSelection
-    }).result
-
-    expect(reply).toMatchObject({ ok: true, value: { queued: { state: 'waiting' } } })
-    if (!reply.ok || !('queued' in reply.value)) {
-      throw new Error('expected cross-agent send to queue')
+    {
+      label: '1. steer setting + Enter',
+      marker: 'MARK-1',
+      followUpsQueue: false,
+      alternate: false
+    },
+    {
+      label: '2. queue setting + Ctrl/Cmd+Enter',
+      marker: 'MARK-2',
+      followUpsQueue: true,
+      alternate: true
     }
-    expect(current.dispatch.mock.calls).toHaveLength(before)
-    expect(await card(current, reply.value.queued.messageId)).toMatchObject({
-      state: 'waiting',
-      deliveryMode: 'queue',
-      targetSelection: { agent: 'codex' }
-    })
+  ])(
+    '$label with codex picked queues mid-turn and switches at handover',
+    async ({ marker, followUpsQueue, alternate }) => {
+      const current = await createRig()
+      await startRunningTurn(current, 'turn-1')
+      const before = current.dispatch.mock.calls.length
 
-    await finishRunningTurn(current, 'turn-1', 'Claude finished its turn.')
+      const requested = structuredAgentSessionFollowUpsQueue(followUpsQueue, {
+        alternate,
+        isWorking: true,
+        stopping: false
+      })
+        ? ('queue-if-active' as const)
+        : undefined
+      const wire = structuredAgentSessionSendWire({
+        requested,
+        queueSupported: true,
+        targetSelection: { agent: 'codex' },
+        currentAgent: 'claude'
+      })
+      const reply = await current.send(marker, wire.delivery, {
+        targetSelection: wire.targetSelection
+      }).result
 
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-    expect(await listDividers(current)).toHaveLength(1)
-    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).toContain(marker)
-  })
+      expect(reply).toMatchObject({ ok: true, value: { queued: { state: 'waiting' } } })
+      if (!reply.ok || !('queued' in reply.value)) {
+        throw new Error('expected cross-agent send to queue')
+      }
+      expect(current.dispatch.mock.calls).toHaveLength(before)
+      expect(await card(current, reply.value.queued.messageId)).toMatchObject({
+        state: 'waiting',
+        deliveryMode: 'queue',
+        targetSelection: { agent: 'codex' }
+      })
 
-  it('3. no pick, steer reaches the running agent without queuing or switching', async () => {
+      await finishRunningTurn(current, 'turn-1', 'Claude finished its turn.')
+
+      await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(await listDividers(current)).toHaveLength(1)
+      expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).toContain(marker)
+    }
+  )
+
+  it('3. same-agent steer reaches the running agent without queuing or switching', async () => {
     const current = await createRig()
     await startRunningTurn(current, 'turn-1')
     const before = current.dispatch.mock.calls.length
 
+    const requested = structuredAgentSessionFollowUpsQueue(false, {
+      alternate: false,
+      isWorking: true,
+      stopping: false
+    })
+      ? ('queue-if-active' as const)
+      : undefined
     const wire = structuredAgentSessionSendWire({
-      requested: undefined,
+      requested,
       queueSupported: true,
       targetSelection: { agent: 'claude' },
       currentAgent: 'claude'
