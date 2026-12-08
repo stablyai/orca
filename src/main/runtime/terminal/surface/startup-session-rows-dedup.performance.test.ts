@@ -291,6 +291,7 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
           expect(chatTab?.title).toBe(`Agent chat — wt-${i}`)
         }
       } finally {
+        await closeTestStores()
         rmSync(tmpDir, { recursive: true, force: true })
       }
     }
