@@ -14,6 +14,7 @@ type SavedNode = {
   value?: unknown
   keys?: string[]
   children?: SavedNode[]
+  values?: unknown[]
   json?: string
   content?: string
 }
@@ -50,9 +51,21 @@ function snapshot(
     previous &&
     previous.value === value &&
     previous.keys &&
-    previous.children
+    (previous.children || previous.values)
   ) {
     return previous
+  }
+  if (reuseUnchanged && depth === 1) {
+    const keys: string[] = []
+    const values: unknown[] = []
+    for (const key of Object.keys(value)) {
+      const child = value[key]
+      if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
+        keys.push(key)
+        values.push(child)
+      }
+    }
+    return { value, keys, values }
   }
   let previousChildrenByKey: Map<string, SavedNode> | undefined
   if (reuseUnchanged && depth > 1 && previous?.keys && previous.children) {
@@ -112,6 +125,46 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index])
 }
 
+function diffFlatValues(
+  keys: readonly string[],
+  values: readonly unknown[],
+  prevKeys: readonly string[],
+  prevValues: readonly unknown[],
+  path: string[],
+  operations: ProfileStateDomainPatchOperation[]
+): void {
+  if (sameKeys(keys, prevKeys)) {
+    for (let i = 0; i < keys.length; i++) {
+      if (!Object.is(values[i], prevValues[i])) {
+        operations.push({
+          kind: 'set',
+          path: [...path, keys[i]!],
+          payload: JSON.stringify(values[i])
+        })
+      }
+    }
+    return
+  }
+  const before = new Map(prevKeys.map((k, i) => [k, prevValues[i]]))
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    if (!before.has(key) || !Object.is(values[i], before.get(key))) {
+      operations.push({ kind: 'set', path: [...path, key], payload: JSON.stringify(values[i]) })
+    }
+  }
+  const present = new Set(keys)
+  const kept = prevKeys.filter((key) => {
+    if (!present.has(key)) {
+      operations.push({ kind: 'remove', path: [...path, key] })
+    }
+    return present.has(key)
+  })
+  kept.push(...keys.filter((key) => !before.has(key)))
+  if (!sameKeys(keys, kept)) {
+    operations.push({ kind: 'order', path: [...path], keys: [...keys] })
+  }
+}
+
 function diff(
   current: SavedNode,
   previous: SavedNode,
@@ -119,6 +172,10 @@ function diff(
   operations: ProfileStateDomainPatchOperation[]
 ): void {
   if (current === previous) {
+    return
+  }
+  if (current.values && previous.values && current.keys && previous.keys) {
+    diffFlatValues(current.keys, current.values, previous.keys, previous.values, path, operations)
     return
   }
   if (!current.keys || !current.children || !previous.keys || !previous.children) {

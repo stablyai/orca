@@ -1,5 +1,6 @@
 // Local terminal counters reset on restart; unbind older stamped incarnations when a new process reuses an ID.
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { findIndexedOwnersByPtyId } from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-index'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 export type ReusedTerminalBinding = {
@@ -108,6 +109,31 @@ function collectStalePanesFromStamps(
   const staleByTab = new Map<string, string[]>()
   const layouts = session.terminalLayoutsByTabId
   if (!layouts) {
+    return staleByTab
+  }
+  const indexedOwners = findIndexedOwnersByPtyId(session, binding.ptyId)
+  if (indexedOwners !== null) {
+    for (const owner of indexedOwners) {
+      const tabId = owner.tab.id
+      const leafId = owner.leafId
+      if (tabId === binding.tabId && leafId === binding.leafId) {
+        continue
+      }
+      const paneKey = `${tabId}:${leafId}`
+      const stamp = stamps[paneKey]
+      if (stamp === undefined || stamp === binding.incarnationId) {
+        continue
+      }
+      if (layouts[tabId]?.ptyIdsByLeafId?.[leafId] !== binding.ptyId) {
+        continue
+      }
+      const list = staleByTab.get(tabId)
+      if (list) {
+        list.push(paneKey)
+      } else {
+        staleByTab.set(tabId, [paneKey])
+      }
+    }
     return staleByTab
   }
   for (const [paneKey, stamp] of Object.entries(stamps)) {

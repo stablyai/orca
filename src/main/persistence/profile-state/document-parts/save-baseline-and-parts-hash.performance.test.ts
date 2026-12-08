@@ -194,7 +194,11 @@ describe('PR 3 perf contracts and full-recompute oracles', () => {
       expect(layoutsNode.chunkBuffers![5]).toBe(untouchedChunk5)
       expect(elapsedMs).toBeLessThan(1500)
 
-      // Removal clears chunk buffers cleanly and still matches full oracle hash.
+      // Tail removal preserves prefix chunk buffers (O(1) on closePane) and matches full oracle hash.
+      applyAndVerify([{ kind: 'remove', path: ['terminalLayoutsByTabId', 'new-key-7'] }])
+      expect(layoutsNode.chunkBuffers![5]).toBe(untouchedChunk5)
+
+      // Interior removal at key-10 preserves chunks before index 10 and still matches full oracle hash.
       applyAndVerify([{ kind: 'remove', path: ['terminalLayoutsByTabId', 'key-10'] }])
       expect(layoutsNode.chunkBuffers![5]).toBeInstanceOf(Buffer)
     }

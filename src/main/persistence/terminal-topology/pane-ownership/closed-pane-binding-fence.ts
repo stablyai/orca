@@ -4,6 +4,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { diffStringSets } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
@@ -46,11 +47,35 @@ function paneKeysIn(
 
 /** Tabs whose layout record a write replaced in any partition: writes replace what they change,
  *  so every other tab's panes are the same on both sides and cannot be added or removed. */
-function changedTabIds(before: readonly Layouts[], after: readonly Layouts[]): Set<string> {
+function changedTabIds(
+  beforeSessions: readonly (WorkspaceSessionState | null | undefined)[],
+  afterSessions: readonly (WorkspaceSessionState | null | undefined)[],
+  before: readonly Layouts[],
+  after: readonly Layouts[]
+): Set<string> {
   const changed = new Set<string>()
   before.forEach((previous, at) => {
     const next = after[at]
     if (previous === next) {
+      return
+    }
+    const prevSession = beforeSessions[at]
+    const nextSession = afterSessions[at]
+    const deltaWorktrees =
+      prevSession && nextSession ? patchDeltaWorktreeKeysBetween(prevSession, nextSession) : null
+    if (deltaWorktrees !== null) {
+      for (const wt of deltaWorktrees) {
+        for (const tab of prevSession?.tabsByWorktree?.[wt] ?? []) {
+          if (previous?.[tab.id] !== next?.[tab.id]) {
+            changed.add(tab.id)
+          }
+        }
+        for (const tab of nextSession?.tabsByWorktree?.[wt] ?? []) {
+          if (previous?.[tab.id] !== next?.[tab.id]) {
+            changed.add(tab.id)
+          }
+        }
+      }
       return
     }
     for (const tabId of Object.keys(previous ?? {})) {
@@ -113,8 +138,9 @@ function fencingRemovedPanes<V>(
 ): DurableProfileStateMutation<V> {
   // Capture partitions before a close can remove its own holder.
   const hostIds = [...sessions.hostIds()]
-  const layoutsOf = () => hostIds.map((id) => sessions.getSession(id)?.terminalLayoutsByTabId)
-  const beforeLayouts = layoutsOf()
+  const sessionsOf = () => hostIds.map((id) => sessions.getSession(id))
+  const beforeSessions = sessionsOf()
+  const beforeLayouts = beforeSessions.map((session) => session?.terminalLayoutsByTabId)
   // Read before the write: the check must fail if a write edited a layout record in place.
   const wholeBefore =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -122,8 +148,9 @@ function fencingRemovedPanes<V>(
       ? paneKeysIn(beforeLayouts, null)
       : null
   const result = write()
-  const afterLayouts = layoutsOf()
-  const tabIds = changedTabIds(beforeLayouts, afterLayouts)
+  const afterSessions = sessionsOf()
+  const afterLayouts = afterSessions.map((session) => session?.terminalLayoutsByTabId)
+  const tabIds = changedTabIds(beforeSessions, afterSessions, beforeLayouts, afterLayouts)
   const before = paneKeysIn(beforeLayouts, tabIds)
   const after = paneKeysIn(afterLayouts, tabIds)
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && wholeBefore) {

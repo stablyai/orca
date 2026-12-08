@@ -100,6 +100,37 @@ export function invalidatePartsNodeHashCache(
   node.keyIndex = undefined
 }
 
+/** Updates `node.keys`, `keyIndex`, and `chunkBuffers` on key removal, preserving prefix chunks (and O(1) on tail remove). */
+export function invalidatePartsNodeOnRemove(node: PartsNode, key: string): void {
+  if (node.keys && node.keyIndex) {
+    const index = node.keyIndex.get(key)
+    if (index !== undefined) {
+      if (index === node.keys.length - 1) {
+        node.keys.pop()
+        node.keyIndex.delete(key)
+        if (node.chunkBuffers) {
+          const chunk = index >> 7
+          if ((index & (PARTS_HASH_CHUNK_KEYS - 1)) === 0) {
+            node.chunkBuffers.length = chunk
+          } else {
+            node.chunkBuffers[chunk] = undefined
+          }
+        }
+        return
+      }
+      if (node.chunkBuffers) {
+        node.chunkBuffers.length = index >> 7
+      }
+      node.keys = undefined
+      node.keyIndex = undefined
+      return
+    }
+  }
+  node.keys = undefined
+  node.chunkBuffers = undefined
+  node.keyIndex = undefined
+}
+
 /** Emits `[startIndex..keys.length)` of a flat leaf container via cached UTF-8 chunk Buffers. */
 export function emitFlatLeafNodeTail(args: {
   node: PartsNode

@@ -152,40 +152,6 @@ function buildFreshSlot(partition: TerminalSessionPartition): PartitionOwnerSlot
   return slot
 }
 
-function collectStampChangedWorktrees(
-  slot: PartitionOwnerSlot,
-  nextIncarnations: WorkspaceSessionState['terminalPtyIncarnationsByPaneKey'],
-  deltaKeys: Set<string>
-): boolean {
-  const prev = slot.incarnations
-  if (prev === nextIncarnations) {
-    return true
-  }
-  const addForPaneKey = (paneKey: string): boolean => {
-    const sep = paneKey.lastIndexOf(':')
-    if (sep <= 0) {
-      return false
-    }
-    const tabId = paneKey.slice(0, sep)
-    const wt = slot.worktreeByTabId.get(tabId)
-    if (wt !== undefined) {
-      deltaKeys.add(wt)
-    }
-    return true
-  }
-  for (const [paneKey, value] of Object.entries(nextIncarnations ?? {})) {
-    if (prev?.[paneKey] !== value && !addForPaneKey(paneKey)) {
-      return false
-    }
-  }
-  for (const [paneKey, value] of Object.entries(prev ?? {})) {
-    if (nextIncarnations?.[paneKey] !== value && !addForPaneKey(paneKey)) {
-      return false
-    }
-  }
-  return true
-}
-
 function touchSlot(key: string, slot: PartitionOwnerSlot): PartitionOwnerSlot {
   cachedPartitions.delete(key)
   cachedPartitions.set(key, slot)
@@ -212,10 +178,7 @@ function getPartitionOwnerSlot(partition: TerminalSessionPartition): PartitionOw
       return touchSlot(hostId, existing)
     }
     const deltaKeys = patchDeltaWorktreeKeysBetween(existing.session, session)
-    if (
-      deltaKeys !== null &&
-      collectStampChangedWorktrees(existing, session.terminalPtyIncarnationsByPaneKey, deltaKeys)
-    ) {
+    if (deltaKeys !== null) {
       for (const worktreeId of deltaKeys) {
         removeWorktreeOwners(existing, worktreeId)
         indexWorktree(existing, session, worktreeId)
@@ -229,6 +192,29 @@ function getPartitionOwnerSlot(partition: TerminalSessionPartition): PartitionOw
   }
   return touchSlot(hostId, buildFreshSlot(partition))
 }
+
+/** O(1) lookup of owners currently binding `ptyId` when `session` is already indexed in a partition slot. */
+export function findIndexedOwnersByPtyId(
+  session: WorkspaceSessionState,
+  ptyId: string
+): readonly TerminalLeafOwner[] | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
+  for (const slot of cachedPartitions.values()) {
+    if (
+      slot.session === session ||
+      (slot.tabsByWorktree === session.tabsByWorktree &&
+        slot.terminalLayoutsByTabId === session.terminalLayoutsByTabId &&
+        slot.incarnations === session.terminalPtyIncarnationsByPaneKey)
+    ) {
+      return slot.byPtyId.get(ptyId) ?? EMPTY_OWNERS
+    }
+  }
+  return null
+}
+
+const EMPTY_OWNERS: readonly TerminalLeafOwner[] = []
 
 /** Indexed lookup for a single partition; returns `'fallback'` when >1 candidate needs exact partition-order tie-break. */
 export function findPartitionBindingConflictIndexed(

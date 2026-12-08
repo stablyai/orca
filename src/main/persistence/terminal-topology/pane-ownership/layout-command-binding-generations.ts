@@ -7,6 +7,7 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { bumpPtyBindingGeneration } from '../../loading-store/terminal-bindings/pty-binding-generations'
 import type {
@@ -64,17 +65,35 @@ export function reboundLeafIds(
     return []
   }
   const changedTabIds = new Set<string>()
-  if (nextLayouts) {
-    for (const tabId in nextLayouts) {
-      if (Object.hasOwn(nextLayouts, tabId) && prevLayouts?.[tabId] !== nextLayouts[tabId]) {
-        changedTabIds.add(tabId)
+  const deltaWorktrees = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? patchDeltaWorktreeKeysBetween(before, after)
+    : null
+  if (deltaWorktrees !== null) {
+    for (const wt of deltaWorktrees) {
+      for (const tab of before.tabsByWorktree?.[wt] ?? []) {
+        if (prevLayouts?.[tab.id] !== nextLayouts?.[tab.id]) {
+          changedTabIds.add(tab.id)
+        }
+      }
+      for (const tab of after.tabsByWorktree?.[wt] ?? []) {
+        if (prevLayouts?.[tab.id] !== nextLayouts?.[tab.id]) {
+          changedTabIds.add(tab.id)
+        }
       }
     }
-  }
-  if (prevLayouts) {
-    for (const tabId in prevLayouts) {
-      if (Object.hasOwn(prevLayouts, tabId) && nextLayouts?.[tabId] !== prevLayouts[tabId]) {
-        changedTabIds.add(tabId)
+  } else {
+    if (nextLayouts) {
+      for (const tabId in nextLayouts) {
+        if (Object.hasOwn(nextLayouts, tabId) && prevLayouts?.[tabId] !== nextLayouts[tabId]) {
+          changedTabIds.add(tabId)
+        }
+      }
+    }
+    if (prevLayouts) {
+      for (const tabId in prevLayouts) {
+        if (Object.hasOwn(prevLayouts, tabId) && nextLayouts?.[tabId] !== prevLayouts[tabId]) {
+          changedTabIds.add(tabId)
+        }
       }
     }
   }

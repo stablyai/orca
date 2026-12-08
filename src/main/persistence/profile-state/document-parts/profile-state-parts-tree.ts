@@ -7,6 +7,7 @@ import {
 } from './profile-state-parts-tree-nested-append'
 import {
   invalidatePartsNodeHashCache,
+  invalidatePartsNodeOnRemove,
   isPartsNode,
   partsNodeKeys,
   type PartsLeaf,
@@ -202,8 +203,12 @@ export function applyPatchToPartsTree(
       }
       const previous = parent.children[key]!
       delete parent.children[key]
-      parent.keys = undefined
-      invalidatePartsNodeHashCache(parent)
+      if (isPartsNode(previous)) {
+        parent.keys = undefined
+        invalidatePartsNodeHashCache(parent, undefined, undefined, true)
+      } else {
+        invalidatePartsNodeOnRemove(parent, key)
+      }
       changed = true
       if (isPartsNode(previous) || !hasAnyOwnKey(parent.children)) {
         simple = false
