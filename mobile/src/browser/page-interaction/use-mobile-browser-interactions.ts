@@ -137,7 +137,8 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         latestRef.current.onToast('Right click')
       },
       onWheel: (local, screenDx, screenDy, gestureId) => {
-        const point = latestRef.current.mapTouchPoint(local.x, local.y)
+        // Clamp wheel anchor to the frame so captured drags keep scrolling past letterbox edges.
+        const point = latestRef.current.mapTouchPoint(local.x, local.y, { clampToFrame: true })
         if (point) {
           latestRef.current.sendWheel(point, screenDx, screenDy, gestureId)
         }
@@ -219,7 +220,10 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         return
       }
       event.preventDefault()
-      const { dx, dy } = wheelDeltaInPixels(event, surface.clientHeight)
+      const { dx, dy } = wheelDeltaInPixels(
+        event,
+        layoutRef.current?.height ?? surface.clientHeight
+      )
       controller.wheel({
         x: point.x,
         y: point.y,
@@ -252,7 +256,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       surface.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('blur', onWindowBlur)
     }
-  }, [controller, pageCoveredRef, surfaceNode])
+  }, [controller, layoutRef, pageCoveredRef, surfaceNode])
 
   return {
     setViewportSurfaceNode: setSurfaceNode,

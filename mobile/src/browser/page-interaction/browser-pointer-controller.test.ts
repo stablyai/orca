@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBrowserPointerController } from './browser-pointer-controller'
-import type { BrowserFrameGeometry, BrowserPoint, BrowserZoomState } from './browser-touch-geometry'
+import {
+  accumulateBrowserWheelDelta,
+  mapScreenToBrowserPoint,
+  panBrowserZoomWithOverflow,
+  type BrowserFrameGeometry,
+  type BrowserPoint,
+  type BrowserZoomState
+} from './browser-touch-geometry'
 
 const GEOMETRY: BrowserFrameGeometry = {
   sourceWidth: 1200,
@@ -18,9 +25,9 @@ const GEOMETRY: BrowserFrameGeometry = {
 function makeHarness(initialZoom: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }) {
   let zoom = { ...initialZoom }
   let covered = false
-  const clicks: Array<{ point: BrowserPoint; button: 'left' | 'right' }> = []
+  const clicks: { point: BrowserPoint; button: 'left' | 'right' }[] = []
   const longPresses: BrowserPoint[] = []
-  const wheels: Array<{ point: BrowserPoint; dx: number; dy: number; gestureId: number }> = []
+  const wheels: { point: BrowserPoint; dx: number; dy: number; gestureId: number }[] = []
   const controller = createBrowserPointerController({
     getGeometry: () => GEOMETRY,
     getZoom: () => zoom,
@@ -48,7 +55,6 @@ describe('createBrowserPointerController', () => {
   it('distinguishes taps, slow mouse clicks, and drags with release flush', () => {
     const h = makeHarness()
 
-    // Touch tap within slop clicks left.
     expect(
       h.controller.pointerDown({
         pointerId: 1,
@@ -98,7 +104,7 @@ describe('createBrowserPointerController', () => {
     ])
   })
 
-  it('pans zoomed frames until an edge and forwards overflow to wheel scroll', () => {
+  it('pans zoomed frames until an edge and forwards only post-clamp overflow to wheel', () => {
     // At 2x zoom on a 600x400 frame, maxOffsetY is (400*2 - 400)/2 = 200.
     const h = makeHarness({ scale: 2, offsetX: 0, offsetY: -180 })
 
@@ -116,19 +122,47 @@ describe('createBrowserPointerController', () => {
 
     expect(h.getZoom()).toEqual({ scale: 2, offsetX: 0, offsetY: -200 })
     expect(h.wheels).toEqual([{ point: { x: 200, y: 150 }, dx: 0, dy: -30, gestureId: 1 }])
+
+    // Out-of-bounds offset from a resize clamps without leaking a bogus vertical overflow on horizontal drag.
+    const pan = panBrowserZoomWithOverflow(
+      { scale: 2, offsetX: 0, offsetY: -250 },
+      20,
+      0,
+      GEOMETRY,
+      1,
+      3.5
+    )
+    expect(pan).toEqual({
+      nextZoom: { scale: 2, offsetX: 20, offsetY: -200 },
+      changed: true,
+      overflowX: 0,
+      overflowY: 0
+    })
+
+    // Letterboxed drag keeps a valid clamped wheel anchor strictly inside exclusive CDP bounds while strict clicks reject off-frame points.
+    const letterboxedMeta = { deviceWidth: 600, deviceHeight: 100, pageScaleFactor: 1 }
+    const layout = { width: 600, height: 400 }
+    const zoom = { scale: 2, offsetX: 0, offsetY: 0 }
+    expect(mapScreenToBrowserPoint(300, 60, layout, letterboxedMeta, zoom)).toBeNull()
+    expect(
+      mapScreenToBrowserPoint(300, 60, layout, letterboxedMeta, zoom, { clampToFrame: true })
+    ).toEqual({ x: 300, y: 0 })
+    expect(
+      mapScreenToBrowserPoint(950, 380, layout, letterboxedMeta, zoom, { clampToFrame: true })
+    ).toEqual({ x: 599, y: 99 })
   })
 
-  it('locks two-finger gestures into scroll or pinch without leaking across modes', () => {
+  it('locks two-finger gestures cleanly even when fingers align along the drag axis', () => {
     const h = makeHarness()
 
-    // Parallel two-finger drag locks to scroll even if fingers drift apart while reversing.
+    // Vertically aligned fingers pause >80ms before moving down: lower finger arrives first by 20px, must still scroll not pinch.
     h.controller.pointerDown({
       pointerId: 1,
       pointerType: 'touch',
       button: 0,
       isPrimary: true,
       x: 100,
-      y: 200,
+      y: 100,
       now: 0
     })
     h.controller.pointerDown({
@@ -136,22 +170,22 @@ describe('createBrowserPointerController', () => {
       pointerType: 'touch',
       button: 0,
       isPrimary: false,
-      x: 200,
+      x: 100,
       y: 200,
       now: 5
     })
-    h.controller.pointerMove({ pointerId: 1, x: 100, y: 160, now: 30 })
-    h.controller.pointerMove({ pointerId: 2, x: 200, y: 160, now: 35 })
-    h.controller.pointerMove({ pointerId: 1, x: 80, y: 200, now: 65 })
-    h.controller.pointerMove({ pointerId: 2, x: 220, y: 200, now: 70 })
-    h.controller.pointerUp({ pointerId: 2, x: 220, y: 200, now: 80 })
-    h.controller.pointerUp({ pointerId: 1, x: 80, y: 200, now: 85 })
+    h.controller.pointerMove({ pointerId: 2, x: 100, y: 220, now: 120 })
+    h.controller.pointerMove({ pointerId: 1, x: 100, y: 120, now: 125 })
+    h.controller.pointerMove({ pointerId: 2, x: 100, y: 250, now: 155 })
+    h.controller.pointerMove({ pointerId: 1, x: 100, y: 150, now: 160 })
+    h.controller.pointerUp({ pointerId: 2, x: 100, y: 250, now: 170 })
+    h.controller.pointerUp({ pointerId: 1, x: 100, y: 150, now: 175 })
 
     expect(h.getZoom().scale).toBe(1)
-    expect(h.wheels.length).toBeGreaterThan(0)
+    expect(h.wheels.reduce((sum, w) => sum + w.dy, 0)).toBe(50)
     h.wheels.length = 0
 
-    // Asymmetric pinch out then back to 1x never pre-scrolls or leaks into scroll on finger lift.
+    // One-finger-anchored pinch out then back to 1x zooms without pre-scrolling or leaking on lift.
     h.controller.pointerDown({
       pointerId: 3,
       pointerType: 'touch',
@@ -183,29 +217,38 @@ describe('createBrowserPointerController', () => {
     expect(h.clicks).toEqual([])
   })
 
-  it('recovers from orphaned pointers and suppresses post-long-press drift and covered touches', () => {
+  it('recovers stale same-type pointers, ignores cross-type primary presses, and suppresses covered/long-press drift', () => {
     vi.useFakeTimers()
     try {
       const h = makeHarness()
 
-      // Long-press fires right-click and suppresses subsequent finger drift before release.
+      // Primary mouse press during an active touch does not cancel or interrupt the touch scroll.
       h.controller.pointerDown({
         pointerId: 1,
         pointerType: 'touch',
         button: 0,
         isPrimary: true,
         x: 100,
-        y: 100,
+        y: 200,
         now: 0
       })
-      vi.advanceTimersByTime(560)
-      h.controller.pointerMove({ pointerId: 1, x: 100, y: 180, now: 600 })
-      h.controller.pointerUp({ pointerId: 1, x: 100, y: 180, now: 620 })
-      expect(h.longPresses).toEqual([{ x: 100, y: 100 }])
-      expect(h.wheels).toEqual([])
-      expect(h.clicks).toEqual([])
+      expect(
+        h.controller.pointerDown({
+          pointerId: 99,
+          pointerType: 'mouse',
+          button: 0,
+          isPrimary: true,
+          x: 50,
+          y: 50,
+          now: 10
+        })
+      ).toBe(false)
+      h.controller.pointerMove({ pointerId: 1, x: 100, y: 160, now: 30 })
+      h.controller.pointerUp({ pointerId: 1, x: 100, y: 160, now: 40 })
+      expect(h.wheels).toEqual([{ point: { x: 100, y: 160 }, dx: 0, dy: -40, gestureId: 1 }])
+      h.wheels.length = 0
 
-      // Dialog covers page mid-touch and its pointerup is dropped; a fresh primary touch recovers cleanly.
+      // Long-press right-click suppresses subsequent finger drift before release.
       h.controller.pointerDown({
         pointerId: 2,
         pointerType: 'touch',
@@ -213,43 +256,81 @@ describe('createBrowserPointerController', () => {
         isPrimary: true,
         x: 100,
         y: 100,
-        now: 700
+        now: 100
+      })
+      vi.advanceTimersByTime(560)
+      h.controller.pointerMove({ pointerId: 2, x: 100, y: 180, now: 700 })
+      h.controller.pointerUp({ pointerId: 2, x: 100, y: 180, now: 720 })
+      expect(h.longPresses).toEqual([{ x: 100, y: 100 }])
+      expect(h.wheels).toEqual([])
+
+      // Dialog covers page mid-touch and its pointerup is dropped; a fresh primary mouse press recovers cleanly too.
+      h.controller.pointerDown({
+        pointerId: 3,
+        pointerType: 'touch',
+        button: 0,
+        isPrimary: true,
+        x: 100,
+        y: 100,
+        now: 800
       })
       h.setCovered(true)
       h.controller.cancel({ suppressUntilRelease: true })
-      h.controller.pointerMove({ pointerId: 2, x: 100, y: 200, now: 740 })
+      h.controller.pointerMove({ pointerId: 3, x: 100, y: 200, now: 840 })
       expect(h.wheels).toEqual([])
 
       h.setCovered(false)
       expect(
         h.controller.pointerDown({
-          pointerId: 3,
-          pointerType: 'touch',
+          pointerId: 4,
+          pointerType: 'mouse',
           button: 0,
           isPrimary: true,
           x: 120,
           y: 120,
-          now: 800
+          now: 900
         })
       ).toBe(true)
-      h.controller.pointerUp({ pointerId: 3, x: 120, y: 120, now: 840 })
+      h.controller.pointerUp({ pointerId: 4, x: 120, y: 120, now: 940 })
       expect(h.clicks).toEqual([{ point: { x: 120, y: 120 }, button: 'left' }])
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('forwards native wheel bursts without -0 and ignores ctrl-pinch', () => {
-    const h = makeHarness()
+  it('batches native wheel bursts without -0, ignores ctrl-pinch, and carries sub-pixel remainders', () => {
+    vi.useFakeTimers()
+    try {
+      const h = makeHarness()
 
-    h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 80, ctrlKey: false, now: 1000 })
-    h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 50, ctrlKey: true, now: 1040 })
-    h.controller.wheel({ x: 150, y: 120, deltaX: 10, deltaY: 0, ctrlKey: false, now: 1500 })
+      // Leading tick flushes immediately; rapid 120Hz follow-ups batch into one trailing flush.
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 20, ctrlKey: false, now: 1000 })
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 15, ctrlKey: false, now: 1008 })
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 25, ctrlKey: false, now: 1016 })
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 50, ctrlKey: true, now: 1020 })
+      expect(h.wheels).toHaveLength(1)
+      vi.advanceTimersByTime(30)
+      h.controller.wheel({ x: 150, y: 120, deltaX: 10, deltaY: 0, ctrlKey: false, now: 1500 })
 
-    expect(Object.is(h.wheels[0]?.dx, 0)).toBe(true)
-    expect(h.wheels).toEqual([
-      { point: { x: 150, y: 120 }, dx: 0, dy: -80, gestureId: 1 },
-      { point: { x: 150, y: 120 }, dx: -10, dy: 0, gestureId: 2 }
-    ])
+      expect(Object.is(h.wheels[0]?.dx, 0)).toBe(true)
+      expect(h.wheels).toEqual([
+        { point: { x: 150, y: 120 }, dx: 0, dy: -20, gestureId: 1 },
+        { point: { x: 150, y: 120 }, dx: 0, dy: -40, gestureId: 1 },
+        { point: { x: 150, y: 120 }, dx: -10, dy: 0, gestureId: 2 }
+      ])
+
+      // Four 0.25-pixel trackpad wheel ticks at 1x accumulate to 1 whole CSS pixel instead of rounding to 0.
+      let remainder = { dx: 0, dy: 0 }
+      let emitted = 0
+      for (let i = 0; i < 4; i += 1) {
+        const step = accumulateBrowserWheelDelta(0, -0.25, remainder, null, 1)
+        emitted += step.delta.dy
+        remainder = step.remainder
+      }
+      expect(emitted).toBe(1)
+      expect(remainder.dy).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

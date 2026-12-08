@@ -12,14 +12,11 @@ import {
   type BrowserPoint,
   type BrowserZoomState
 } from './browser-touch-geometry'
+import { createBrowserWheelBatcher } from './browser-wheel-batcher'
 
 const TAP_SLOP = 16
 const SCROLL_START_SLOP = 14
 const LONG_PRESS_MS = 550
-const WHEEL_INTERVAL_MS = 24
-const WHEEL_MIN_DELTA = 8
-const WHEEL_FLUSH_MIN_DELTA = 4
-const NATIVE_WHEEL_BURST_MS = 300
 
 export type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
 export type BrowserPointerDownInput = BrowserPointerSample & {
@@ -33,7 +30,6 @@ export type BrowserNativeWheelInput = BrowserPoint & {
   ctrlKey: boolean
   now: number
 }
-
 export type BrowserPointerControllerDeps = {
   getGeometry: () => BrowserFrameGeometry | null
   getZoom: () => BrowserZoomState
@@ -43,7 +39,6 @@ export type BrowserPointerControllerDeps = {
   onLongPress: (point: BrowserPoint) => void
   onWheel: (point: BrowserPoint, screenDx: number, screenDy: number, gestureId: number) => void
 }
-
 export type BrowserPointerController = {
   pointerDown: (input: BrowserPointerDownInput) => boolean
   pointerMove: (input: BrowserPointerSample) => void
@@ -54,13 +49,13 @@ export type BrowserPointerController = {
 }
 
 const distance = (a: BrowserPoint, b: BrowserPoint): number => Math.hypot(a.x - b.x, a.y - b.y)
-const negateZeroSafe = (value: number): number => (value === 0 ? 0 : -value)
 
 /** Pure touch/pen/mouse/wheel gesture state machine for the streamed remote browser surface. */
 export function createBrowserPointerController(
   deps: BrowserPointerControllerDeps
 ): BrowserPointerController {
-  const pointers = new Map<number, BrowserPoint>()
+  const pointers = new Map<number, BrowserPoint & { pointerType: string }>()
+  const wheelBatcher = createBrowserWheelBatcher(deps.onWheel)
   let start: (BrowserPoint & { at: number; longPressArmed: boolean }) | null = null
   let prev: BrowserPoint | null = null
   let rightButton: { pointerId: number; start: BrowserPoint } | null = null
@@ -69,10 +64,6 @@ export function createBrowserPointerController(
   let rightClickSent = false
   let gestureCancelled = false
   let longPressTimer: ReturnType<typeof setTimeout> | null = null
-  let wheelGestureId = 0
-  let wheelAcc = { x: 0, y: 0 }
-  let lastWheelAt = -Infinity
-  let lastNativeWheelAt = -Infinity
 
   const clearLongPressTimer = (): void => {
     if (longPressTimer !== null) {
@@ -80,35 +71,21 @@ export function createBrowserPointerController(
       longPressTimer = null
     }
   }
-  const resetWheel = (): void => {
-    wheelAcc = { x: 0, y: 0 }
-    lastWheelAt = -Infinity
-  }
-  const flushWheel = (point: BrowserPoint, minDelta: number, now: number): void => {
-    if (Math.abs(wheelAcc.x) + Math.abs(wheelAcc.y) < minDelta) {
-      return
-    }
-    const { x, y } = wheelAcc
-    wheelAcc = { x: 0, y: 0 }
-    lastWheelAt = now
-    deps.onWheel(point, x, y, wheelGestureId)
-  }
-  const queueWheel = (point: BrowserPoint, dx: number, dy: number, now: number): void => {
-    wheelAcc.x += dx
-    wheelAcc.y += dy
-    if (now - lastWheelAt >= WHEEL_INTERVAL_MS) {
-      flushWheel(point, WHEEL_MIN_DELTA, now)
-    }
-  }
   const activePair = (): [BrowserPoint, BrowserPoint] | null => {
     const [a, b] = pointers.values()
     return a && b ? [a, b] : null
   }
+  const startMultiTouch = (): BrowserMultiTouchState | null => {
+    const pair = activePair()
+    return pair
+      ? beginBrowserMultiTouch(pair[0], pair[1], deps.getGeometry(), deps.getZoom())
+      : null
+  }
   const resetGestureState = (): void => {
     clearLongPressTimer()
+    wheelBatcher.reset()
     start = prev = rightButton = multiTouch = null
     scrolling = rightClickSent = false
-    resetWheel()
   }
   const cancel = (options?: { suppressUntilRelease?: boolean }): void => {
     resetGestureState()
@@ -124,36 +101,39 @@ export function createBrowserPointerController(
     if (deps.isPageCovered()) {
       return false
     }
-    if (input.pointerType === 'mouse' && input.button === 2) {
-      rightButton = { pointerId: input.pointerId, start: { x: input.x, y: input.y } }
-      return true
-    }
     if (input.pointerType === 'mouse' && input.button !== 0) {
+      if (input.button === 2) {
+        rightButton = { pointerId: input.pointerId, start: { x: input.x, y: input.y } }
+        return true
+      }
       return false
     }
-    // A new primary pointer proves any leftover entries in `pointers` lost their up/cancel events.
-    if (input.isPrimary && pointers.size > 0) {
-      cancel()
-    }
-    if (pointers.size === 0) {
+    // `isPrimary` is scoped per pointerType: evict stale same-type pointers (or any already-cancelled stale pointer) without dropping a live touch from another device.
+    if (pointers.size > 0) {
+      if (
+        !gestureCancelled &&
+        ![...pointers.values()].some((p) => p.pointerType === input.pointerType)
+      ) {
+        return false
+      }
+      if (input.isPrimary) {
+        cancel()
+      }
+    } else {
       gestureCancelled = false
     }
     if (gestureCancelled) {
       return false
     }
     const point: BrowserPoint = { x: input.x, y: input.y }
-    pointers.set(input.pointerId, point)
+    pointers.set(input.pointerId, { ...point, pointerType: input.pointerType })
 
     if (pointers.size >= 2) {
       clearLongPressTimer()
       start = null
       scrolling = false
-      resetWheel()
-      wheelGestureId += 1
-      const pair = activePair()
-      multiTouch = pair
-        ? beginBrowserMultiTouch(pair[0], pair[1], deps.getGeometry(), deps.getZoom())
-        : null
+      wheelBatcher.nextGesture()
+      multiTouch = startMultiTouch()
       return true
     }
 
@@ -161,7 +141,7 @@ export function createBrowserPointerController(
     const longPressArmed = input.pointerType !== 'mouse'
     start = { x: input.x, y: input.y, at: input.now, longPressArmed }
     prev = point
-    wheelGestureId += 1
+    wheelBatcher.nextGesture()
     if (longPressArmed) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null
@@ -176,26 +156,33 @@ export function createBrowserPointerController(
   }
 
   const pointerMove = (input: BrowserPointerSample): void => {
-    if (gestureCancelled || rightClickSent || !pointers.has(input.pointerId)) {
+    const tracked = pointers.get(input.pointerId)
+    if (gestureCancelled || rightClickSent || !tracked) {
       return
     }
     const point: BrowserPoint = { x: input.x, y: input.y }
-    pointers.set(input.pointerId, point)
+    pointers.set(input.pointerId, { ...point, pointerType: tracked.pointerType })
     if (pointers.size >= 2) {
       const pair = activePair()
-      if (!pair) {
+      const mt = (multiTouch ??= startMultiTouch())
+      if (!pair || !mt) {
         return
       }
-      const geometry = deps.getGeometry()
-      const mt = (multiTouch ??= beginBrowserMultiTouch(pair[0], pair[1], geometry, deps.getZoom()))
-      const step = stepBrowserMultiTouch(mt, pair[0], pair[1], geometry, SCROLL_START_SLOP)
+      const step = stepBrowserMultiTouch(
+        mt,
+        pair[0],
+        pair[1],
+        deps.getGeometry(),
+        SCROLL_START_SLOP,
+        input.now
+      )
       if (step.kind === 'zoom') {
         clearLongPressTimer()
-        resetWheel()
+        wheelBatcher.reset()
         deps.onZoom(step.nextZoom)
       } else if (step.kind === 'scroll') {
         scrolling = true
-        queueWheel(step.point, step.dx, step.dy, input.now)
+        wheelBatcher.queueDrag(step.point, step.dx, step.dy, input.now)
       }
       return
     }
@@ -210,8 +197,7 @@ export function createBrowserPointerController(
       return
     }
     const anchor = prev ?? point
-    const stepDx = point.x - anchor.x
-    const stepDy = point.y - anchor.y
+    const [stepDx, stepDy] = [point.x - anchor.x, point.y - anchor.y]
     prev = point
     scrolling = true
     start = null
@@ -221,10 +207,10 @@ export function createBrowserPointerController(
         deps.onZoom(pan.nextZoom)
       }
       if (pan.overflowX !== 0 || pan.overflowY !== 0) {
-        queueWheel(point, pan.overflowX, pan.overflowY, input.now)
+        wheelBatcher.queueDrag(point, pan.overflowX, pan.overflowY, input.now)
       }
     } else {
-      queueWheel(point, stepDx, stepDy, input.now)
+      wheelBatcher.queueDrag(point, stepDx, stepDy, input.now)
     }
   }
 
@@ -243,11 +229,10 @@ export function createBrowserPointerController(
     if (pointers.size > 0) {
       const endedPinchAt1x = multiTouch?.mode === 'pinch' && !isBrowserZoomed(deps.getZoom())
       if (up && scrolling && multiTouch?.mode === 'scroll') {
-        flushWheel(multiTouch.prevMid, WHEEL_FLUSH_MIN_DELTA, up.now)
+        wheelBatcher.flushDrag(multiTouch.prevMid, up.now)
       }
       multiTouch = start = null
       if (endedPinchAt1x) {
-        // Lifting the second finger after pinching back to 1x should not trigger a stray wheel scroll.
         gestureCancelled = true
         return
       }
@@ -255,12 +240,14 @@ export function createBrowserPointerController(
       prev = remaining ? { ...remaining } : null
       return
     }
-    const wasCancelled = gestureCancelled
-    const wasRightClick = rightClickSent
-    const wasScrolling = scrolling
-    const tapStart = start
+    const [wasCancelled, wasRightClick, wasScrolling, tapStart] = [
+      gestureCancelled,
+      rightClickSent,
+      scrolling,
+      start
+    ]
     if (up && !wasCancelled && wasScrolling) {
-      flushWheel({ x: up.x, y: up.y }, WHEEL_FLUSH_MIN_DELTA, up.now)
+      wheelBatcher.flushDrag({ x: up.x, y: up.y }, up.now)
     }
     resetGestureState()
     gestureCancelled = false
@@ -281,17 +268,7 @@ export function createBrowserPointerController(
     if (deps.isPageCovered() || input.ctrlKey || (input.deltaX === 0 && input.deltaY === 0)) {
       return
     }
-    if (input.now - lastNativeWheelAt > NATIVE_WHEEL_BURST_MS) {
-      wheelGestureId += 1
-    }
-    lastNativeWheelAt = input.now
-    // Native wheel deltas already use scroll sign; negate so browserWheelDeltaFromScreen preserves direction.
-    deps.onWheel(
-      { x: input.x, y: input.y },
-      negateZeroSafe(input.deltaX),
-      negateZeroSafe(input.deltaY),
-      wheelGestureId
-    )
+    wheelBatcher.queueNativeWheel({ x: input.x, y: input.y }, input.deltaX, input.deltaY, input.now)
   }
 
   return {

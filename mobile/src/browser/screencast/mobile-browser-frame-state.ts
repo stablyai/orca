@@ -21,11 +21,17 @@ export type BrowserFrameCacheEntry = {
 export const MIN_ZOOM = 1
 export const MAX_ZOOM = 3.5
 export const ZOOM_ACTIVE_EPSILON = 0.01
-// Enter pinch from 1x only when finger separation outpaces midpoint travel, so staggered two-finger drags scroll.
+// Enter pinch from 1x only when finger separation outpaces midpoint travel; defer single-finger-only separation so staggered parallel drags along the finger axis do not false-lock into pinch.
 const PINCH_START_DISTANCE_PX = 16
+const PINCH_BOTH_FINGERS_MOVED_PX = 6
+const PINCH_SINGLE_FINGER_DISTANCE_PX = 48
+const PINCH_SINGLE_FINGER_DELAY_MS = 80
 
 export type BrowserMultiTouchState = {
   pinch: PinchGesture | null
+  startA: BrowserPoint
+  startB: BrowserPoint
+  unmatchedMoveAt: number | null
   startMid: BrowserPoint
   prevMid: BrowserPoint
   mode: 'undecided' | 'pinch' | 'scroll'
@@ -174,6 +180,9 @@ export function beginBrowserMultiTouch(
   const mid = pointMidpoint(a, b)
   return {
     pinch: createPinchGesture(a, b, geometry, zoom),
+    startA: { ...a },
+    startB: { ...b },
+    unmatchedMoveAt: null,
     startMid: mid,
     prevMid: mid,
     mode: isBrowserZoomed(zoom) ? 'pinch' : 'undecided'
@@ -185,15 +194,31 @@ export function stepBrowserMultiTouch(
   a: BrowserPoint,
   b: BrowserPoint,
   geometry: BrowserFrameGeometry | null,
-  scrollStartSlop: number
+  scrollStartSlop: number,
+  now: number
 ): BrowserMultiTouchStep {
   const mid = pointMidpoint(a, b)
   if (state.mode === 'undecided') {
     const distanceGain = state.pinch ? pointDistance(a, b) - state.pinch.distance : 0
     const midTravel = pointDistance(mid, state.startMid)
-    if (distanceGain >= PINCH_START_DISTANCE_PX && distanceGain > midTravel) {
+    const bothMoved =
+      pointDistance(a, state.startA) >= PINCH_BOTH_FINGERS_MOVED_PX &&
+      pointDistance(b, state.startB) >= PINCH_BOTH_FINGERS_MOVED_PX
+    const pinchCandidate = distanceGain >= PINCH_START_DISTANCE_PX && distanceGain > midTravel
+    if (!bothMoved && pinchCandidate) {
+      state.unmatchedMoveAt ??= now
+    } else {
+      state.unmatchedMoveAt = null
+    }
+    const confirmedPinch =
+      pinchCandidate &&
+      (bothMoved ||
+        distanceGain >= PINCH_SINGLE_FINGER_DISTANCE_PX ||
+        (state.unmatchedMoveAt !== null &&
+          now - state.unmatchedMoveAt >= PINCH_SINGLE_FINGER_DELAY_MS))
+    if (confirmedPinch) {
       state.mode = 'pinch'
-    } else if (midTravel >= scrollStartSlop) {
+    } else if (bothMoved && midTravel >= scrollStartSlop) {
       state.mode = 'scroll'
       const dx = mid.x - state.startMid.x
       const dy = mid.y - state.startMid.y

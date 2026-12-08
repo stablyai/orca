@@ -5,7 +5,7 @@ import { shouldSurfaceBrowserError } from '../screencast/mobile-browser-frame-st
 import { browserPointerMove, browserPointerWheel } from './mobile-browser-command-operations'
 import type { BrowserPageParams } from './use-mobile-browser-request'
 import {
-  browserWheelDeltaFromScreen,
+  accumulateBrowserWheelDelta,
   computeBrowserFrameGeometry,
   type BrowserPoint,
   type BrowserTouchLayout,
@@ -41,16 +41,24 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
   const commandsMountedRef = useRef(false)
   const lastMovedGestureIdRef = useRef<number | null>(null)
   const lastWarnedGestureIdRef = useRef<number | null>(null)
+  const wheelRemainderRef = useRef<{ page: string; gestureId: number; dx: number; dy: number }>({
+    page: '',
+    gestureId: -1,
+    dx: 0,
+    dy: 0
+  })
 
   useLayoutEffect(() => {
     commandsMountedRef.current = true
     lastMovedGestureIdRef.current = null
     lastWarnedGestureIdRef.current = null
+    wheelRemainderRef.current = { page: '', gestureId: -1, dx: 0, dy: 0 }
     return () => {
       commandsMountedRef.current = false
       commandGenerationRef.current += 1
       pendingWheelCommandRef.current = null
       wheelCommandInFlightRef.current = false
+      wheelRemainderRef.current = { page: '', gestureId: -1, dx: 0, dy: 0 }
     }
   }, [client, pageParams])
 
@@ -130,8 +138,17 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
         return
       }
       const geometry = computeBrowserFrameGeometry(layoutRef.current, frameMetadataRef.current)
-      const delta = browserWheelDeltaFromScreen(screenDx, screenDy, geometry, zoomRef.current.scale)
-      if (Math.abs(delta.dx) < 1 && Math.abs(delta.dy) < 1) {
+      const prev = wheelRemainderRef.current
+      const sameBurst = prev.page === base.page && prev.gestureId === gestureId
+      const { delta, remainder } = accumulateBrowserWheelDelta(
+        screenDx,
+        screenDy,
+        sameBurst ? prev : { dx: 0, dy: 0 },
+        geometry,
+        zoomRef.current.scale
+      )
+      wheelRemainderRef.current = { page: base.page, gestureId, ...remainder }
+      if (delta.dx === 0 && delta.dy === 0) {
         return
       }
       const pending = pendingWheelCommandRef.current
