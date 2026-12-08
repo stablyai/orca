@@ -5,6 +5,11 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
+import {
+  NATIVE_CHAT_SEND_SHORTCUT_OPTIONS,
+  nativeChatSendShortcutSearchTerms
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { nativeChatSendShortcutLabel } from './native-chat-send-shortcut-label'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
@@ -51,6 +56,34 @@ const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
   }))
 )
 
+export const getNativeChatSendShortcutSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate('components.settings.nativeChat.sendMessageShortcutTitle', 'Send message'),
+    description: translate(
+      'components.settings.nativeChat.sendMessageShortcutCopy',
+      'Shift+Enter always starts a new line. Picking a chord leaves plain Enter to break the line.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendMessageSearchGroup',
+        'message input'
+      ),
+      ...translateSearchKeyword('components.settings.nativeChat.sendMessageSearchChat', 'chat'),
+      ...translateSearchKeyword('components.settings.nativeChat.sendMessageSearchSend', 'send'),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendMessageSearchNewline',
+        'newline'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendMessageSearchShortcut',
+        'shortcut'
+      ),
+      ...NATIVE_CHAT_SEND_SHORTCUT_OPTIONS.map(nativeChatSendShortcutLabel),
+      ...NATIVE_CHAT_SEND_SHORTCUT_OPTIONS.flatMap(nativeChatSendShortcutSearchTerms)
+    ]
+  })
+)
+
 export function getShortcutsPaneSearchEntries(options?: {
   includeManagedBrowser?: boolean
   includeMobileEmulator?: boolean
@@ -74,6 +107,7 @@ export function getShortcutsPaneSearchEntries(options?: {
           (includeWorkspaceBoard || actionId !== 'workspace.openBoard')
       )
       .map(({ searchEntry }) => searchEntry),
-    getTerminalShortcutPolicySearchEntry()
+    getTerminalShortcutPolicySearchEntry(),
+    getNativeChatSendShortcutSearchEntry()
   ]
 }

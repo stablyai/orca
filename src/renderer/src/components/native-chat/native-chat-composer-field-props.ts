@@ -17,7 +17,10 @@ import type { NativeChatComposerImageAttachment } from './attachments/chips/nati
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 
+import type { NativeChatPromptEnhanceControl } from './composer/controls/NativeChatPromptEnhanceButton'
+
 export type NativeChatComposerFieldProps = {
+  promptEnhancement?: NativeChatPromptEnhanceControl
   dock?: React.ReactNode
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */

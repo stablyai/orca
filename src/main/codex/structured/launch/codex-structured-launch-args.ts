@@ -168,3 +168,32 @@ function configMcpServerNames(override: string): { names: string[]; table: boole
     return { names: [], table: true }
   }
 }
+
+/**
+ * Whether the chat's own `-c`/`--config` overrides choose the provider the model is sent to. A
+ * one-off generation inherits the account environment only and cannot replay that route, so the
+ * draft would reach the account default instead of the provider the user picked for this chat.
+ */
+export function codexArgsSetModelProvider(tokens: readonly string[]): boolean {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!
+    if (token === '--') {
+      break
+    }
+    const option = optionName(token)
+    if (option !== '-c' && option !== '--config') {
+      continue
+    }
+    // Codex also takes `-c=key=value`.
+    const value = (inlineValue(token, option) ?? tokens[++index] ?? '').replace(/^=(?=.*=)/, '')
+    const equals = value.indexOf('=')
+    if (equals === -1) {
+      continue
+    }
+    const root = value.slice(0, equals).trim().split('.')[0]
+    if (root === 'model_provider' || root === 'model_providers') {
+      return true
+    }
+  }
+  return false
+}

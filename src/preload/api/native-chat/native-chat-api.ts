@@ -1,4 +1,5 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { PromptEnhancementApi } from '../../../shared/native-chat/input/composer/native-chat-prompt-enhancement'
 import type { NativeChatVisualTheme } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 import type {
   NativeChatMessage,
@@ -67,6 +68,7 @@ export type NativeChatReadSessionOptions = {
 }
 
 export type NativeChatApi = {
+  promptEnhancement?: PromptEnhancementApi
   /** Desktop-only appearance snapshot for ordinary chat-created HTML file guests. */
   publishVisualGuestTheme?: (theme: NativeChatVisualTheme) => void
   /** Reads the latest limit turns; the hook-reported transcriptPath takes precedence over ID globbing. */

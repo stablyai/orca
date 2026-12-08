@@ -19,6 +19,7 @@ import type { CommitMessagePlan } from '../../../shared/source-control/ai/genera
 import { isNamingOnlyTextAgent } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
+import { codexReadOnlyThreadConfig } from '../../codex/structured/prompts/codex-structured-read-only'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { guestUncPath, wslGuestShellPaths } from '../../wsl/filesystem/wsl-guest-drive-path'
 import { TEXT_TASK_DIRECTORY } from '../prompts/source-control-prompt-files'
@@ -180,9 +181,22 @@ export function prepareSourceControlReadOnlyPlan(input: {
     if (input.agentId !== 'codex') {
       return plan
     }
+    const exclusions =
+      input.operation === 'prompt-enhancement'
+        ? [
+            '-c',
+            'approval_policy="never"',
+            '-c',
+            'project_root_markers=[]',
+            ...Object.entries(codexReadOnlyThreadConfig('reply-only')).flatMap(([key, value]) => [
+              '-c',
+              `${key}=${JSON.stringify(value)}`
+            ])
+          ]
+        : codexExclusions
     const raw = await probe([
       ...(plan.policyProbeArgs ?? []),
-      ...codexExclusions,
+      ...exclusions,
       'mcp',
       'list',
       '--json'
@@ -191,7 +205,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
     const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`)
     return {
       ...plan,
-      args: [...plan.args, ...codexExclusions, '-c', `mcp_servers={${entries.join(',')}}`]
+      args: [...plan.args, ...exclusions, '-c', `mcp_servers={${entries.join(',')}}`]
     }
   }
 }

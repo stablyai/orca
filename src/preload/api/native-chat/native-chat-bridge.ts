@@ -13,6 +13,10 @@ import {
 } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 
 export const nativeChatApi = {
+  promptEnhancement: {
+    enhance: (request) => ipcRenderer.invoke('nativeChat:enhancePrompt', request),
+    cancel: (id) => ipcRenderer.invoke('nativeChat:cancelPromptEnhancement', id)
+  },
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
     ipcRenderer.sendSync(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, theme)
