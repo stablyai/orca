@@ -21,6 +21,9 @@ const storeBase = {
   setWorktreeMeta: () => {
     throw new Error('unused fixture write')
   },
+  setWorktreeMetaBatch: () => {
+    throw new Error('unused fixture write')
+  },
   removeWorktreeMeta: () => {},
   getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
   addRetiredWorktreeName: () => {},

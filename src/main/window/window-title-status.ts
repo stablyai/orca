@@ -127,7 +127,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     ) {
       return
     }
-    coordinator.scheduleInvalidateBaseTitles()
+    coordinator.invalidateBaseTitles()
   })
   const unsubscribeWindows = onAppWindowsChanged((event) => {
     if (event.entry.trust !== 'full') {
@@ -146,7 +146,6 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
 
   return {
     dispose: () => {
-      coordinator.dispose()
       if (activeCoordinator === coordinator) {
         activeCoordinator = null
       }

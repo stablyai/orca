@@ -224,6 +224,7 @@ export function setWorktreeMetaBatchForHost(
     }
   } finally {
     if (applied.length > 0 || migratedOnFailure) {
+      // Partial failure: omit prior-row preservation flags so listeners conservatively rescan.
       const options: StateWriteOptions | undefined = migratedOnFailure
         ? { preservesWorktreeMetaKeys }
         : preservesWorktreeMetaKeys ||

@@ -29,8 +29,7 @@ type SortOrderStore = {
     executionHostId: ExecutionHostId
   ) => WorktreeMeta | undefined
   getRepos: () => readonly Repo[]
-  setWorktreeMeta: (target: HostWorktreeTarget, updates: Partial<WorktreeMeta>) => unknown
-  setWorktreeMetaBatch?: (
+  setWorktreeMetaBatch: (
     entries: readonly { target: HostWorktreeTarget; meta: Partial<WorktreeMeta> }[]
   ) => unknown
 }
@@ -93,13 +92,9 @@ export function writeWorktreeSortOrder(
       continue
     }
     written.push(update)
-    if (store.setWorktreeMetaBatch) {
-      batchEntries.push({ target, meta: { sortOrder: update.sortOrder } })
-    } else {
-      store.setWorktreeMeta(target, { sortOrder: update.sortOrder })
-    }
+    batchEntries.push({ target, meta: { sortOrder: update.sortOrder } })
   }
-  if (store.setWorktreeMetaBatch && batchEntries.length > 0) {
+  if (batchEntries.length > 0) {
     store.setWorktreeMetaBatch(batchEntries)
   }
   return written

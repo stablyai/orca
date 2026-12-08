@@ -94,8 +94,6 @@ export class WindowTitleStatusCoordinator {
   private readonly paneStatusByKey = new Map<string, TrackedPaneStatus>()
   private readonly baseTitleByWindowKey = new Map<string, string>()
   private readonly lastAppliedTitleByWindowKey = new Map<string, string>()
-  private baseTitleInvalidationQueued = false
-  private disposed = false
 
   constructor(private readonly ports: WindowTitleStatusPorts) {}
 
@@ -148,7 +146,6 @@ export class WindowTitleStatusCoordinator {
 
   /** Clear cached base titles (ownership change, rename, or locale switch) and re-sync all windows. */
   invalidateBaseTitles(): void {
-    this.baseTitleInvalidationQueued = false
     this.baseTitleByWindowKey.clear()
     if (this.ports.getAllBaseTitles) {
       for (const [windowKey, title] of this.ports.getAllBaseTitles()) {
@@ -156,25 +153,6 @@ export class WindowTitleStatusCoordinator {
       }
     }
     this.syncAllWindowTitles()
-  }
-
-  /** Coalesce burst store writes in the same turn into a single base-title catalog scan. */
-  scheduleInvalidateBaseTitles(): void {
-    if (this.disposed || this.baseTitleInvalidationQueued) {
-      return
-    }
-    this.baseTitleInvalidationQueued = true
-    queueMicrotask(() => {
-      if (this.disposed || !this.baseTitleInvalidationQueued) {
-        return
-      }
-      this.invalidateBaseTitles()
-    })
-  }
-
-  dispose(): void {
-    this.disposed = true
-    this.baseTitleInvalidationQueued = false
   }
 
   syncAllWindowTitles(): void {
