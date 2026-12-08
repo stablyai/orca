@@ -212,7 +212,8 @@ describe('app navigation history', () => {
         worktreeNavHistoryIndex: 0
       })
       const nonGeneralLink = renderHook(
-        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, async () => true),
+        ({ sectionId }: { sectionId: string }) =>
+          useSettingsHistory(sectionId, async () => true, []),
         { initialProps: { sectionId: 'general' }, wrapper }
       )
       expect(useAppStore.getState().worktreeNavHistory).toEqual([WT])
@@ -243,7 +244,7 @@ describe('app navigation history', () => {
           })
       )
       const replay = renderHook(
-        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection),
+        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection, []),
         { initialProps: { sectionId: 'shortcuts' } }
       )
 
@@ -312,7 +313,7 @@ describe('app navigation history', () => {
           : Promise.resolve(sectionId !== 'general')
       )
       const view = renderHook(
-        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection),
+        ({ sectionId }: { sectionId: string }) => useSettingsHistory(sectionId, selectSection, []),
         { initialProps: { sectionId: 'shortcuts' } }
       )
 
@@ -333,6 +334,27 @@ describe('app navigation history', () => {
         pane('appearance')
       ])
       view.unmount()
+
+      // A replayed pane that no longer exists falls back without truncating forward history.
+      useAppStore.setState({
+        worktreeNavHistory: [pane('repo-x'), pane('general'), pane('appearance')],
+        worktreeNavHistoryIndex: 2
+      })
+      const sections = [{ id: 'general' }, { id: 'appearance' }]
+      const removed = renderHook(
+        ({ sectionId }: { sectionId: string }) =>
+          useSettingsHistory(sectionId, async () => true, sections),
+        { initialProps: { sectionId: 'appearance' } }
+      )
+      await replayTo(0, 'repo-x')
+      removed.rerender({ sectionId: 'repo-x' })
+      removed.rerender({ sectionId: 'general' })
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([
+        pane('repo-x'),
+        pane('general'),
+        pane('appearance')
+      ])
+      removed.unmount()
     } finally {
       useAppStore.setState(prev, true)
     }
