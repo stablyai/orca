@@ -1388,7 +1388,9 @@
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
     },
     "artifacts": {
-      "teamDisabled": "アーティファクトの共有はチームによってオフにされています。"
+      "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
+      "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",
+      "hostUnsupported": "{{host}} ではアーティファクトを公開できません。"
     },
     "navigation": {
       "accounts": {

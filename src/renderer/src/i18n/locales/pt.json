@@ -3088,7 +3088,9 @@
       "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
     },
     "artifacts": {
-      "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe."
+      "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe.",
+      "hostReadFailed": "Não foi possível carregar as configurações de publicação de artefatos de {{host}}.",
+      "hostUnsupported": "A publicação de artefatos não está disponível em {{host}}."
     },
     "navigation": {
       "accounts": {

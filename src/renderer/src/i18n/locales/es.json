@@ -1282,7 +1282,9 @@
       "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
     },
     "artifacts": {
-      "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos."
+      "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
+      "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
+      "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
     },
     "navigation": {
       "accounts": {

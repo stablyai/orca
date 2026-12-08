@@ -1665,7 +1665,9 @@
       "teamDisabled": "Computer Use ekibiniz tarafından kapatıldı."
     },
     "artifacts": {
-      "teamDisabled": "Artifact paylaşımı ekibiniz tarafından kapatıldı."
+      "teamDisabled": "Artifact paylaşımı ekibiniz tarafından kapatıldı.",
+      "hostReadFailed": "{{host}} üzerinden Artifact yayımlama ayarları yüklenemedi.",
+      "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
     },
     "navigation": {
       "accounts": {

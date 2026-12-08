@@ -1695,7 +1695,9 @@
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
     },
     "artifacts": {
-      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe."
+      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
+      "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
+      "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
     },
     "navigation": {
       "accounts": {

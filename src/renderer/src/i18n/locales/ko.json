@@ -1249,7 +1249,9 @@
       "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
     },
     "artifacts": {
-      "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다."
+      "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다.",
+      "hostReadFailed": "{{host}}에서 아티팩트 게시 설정을 불러올 수 없습니다.",
+      "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
     },
     "navigation": {
       "accounts": {
