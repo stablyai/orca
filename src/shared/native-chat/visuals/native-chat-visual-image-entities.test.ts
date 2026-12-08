@@ -34,3 +34,37 @@ it('reads decoded image filenames while replacing their original HTML attribute 
     '<img alt="A &amp; B" src="data:image/png;base64,aW1hZ2U="><svg><image href="data:image/svg+xml;base64,c3Zn"/></svg>'
   )
 })
+
+it('decodes complete HTML attribute references once while keeping literal contexts intact', () => {
+  const html = [
+    '<img src="caf&eacute;.png">',
+    '<img src="a&NotEqualTilde;b.svg">',
+    '<img src="a&copy.png">',
+    '<img src="a&copycat.png">',
+    '<img src="a&copy=title.png">',
+    '<img src="a&amp;eacute;.png">',
+    '<img src="a&unknown;.png">',
+    '<img src="price&#128;.png">',
+    '<img src="&#46;&#46;/secret.png">',
+    '<style>.x { background: url("a&amp;b.png") }</style>',
+    '<script>const image = "file:///a&amp;b.png"</script>'
+  ].join('')
+
+  expect(
+    findNativeChatVisualImageRefs(html).map(({ src, start, end }) => ({
+      src,
+      encoded: html.slice(start, end)
+    }))
+  ).toEqual([
+    { src: 'café.png', encoded: 'caf&eacute;.png' },
+    { src: 'a≂̸b.svg', encoded: 'a&NotEqualTilde;b.svg' },
+    { src: 'a©.png', encoded: 'a&copy.png' },
+    { src: 'a&copycat.png', encoded: 'a&copycat.png' },
+    { src: 'a&copy=title.png', encoded: 'a&copy=title.png' },
+    { src: 'a&eacute;.png', encoded: 'a&amp;eacute;.png' },
+    { src: 'a&unknown;.png', encoded: 'a&unknown;.png' },
+    { src: 'price€.png', encoded: 'price&#128;.png' },
+    { src: 'a&amp;b.png', encoded: 'a&amp;b.png' },
+    { src: 'file:///a&amp;b.png', encoded: 'file:///a&amp;b.png' }
+  ])
+})

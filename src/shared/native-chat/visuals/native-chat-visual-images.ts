@@ -1,5 +1,7 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
 
+import { decodeHTMLAttribute } from 'entities'
+
 /** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
 export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 export const NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES = 16 * 1024 * 1024
@@ -74,7 +76,7 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
     const name = match[1].toLowerCase()
     const value = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(value)
-    const src = decodeHtmlEntities(value)
+    const src = decodeHTMLAttribute(value)
     if (name === 'style') {
       collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
     } else if (
