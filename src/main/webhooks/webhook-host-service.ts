@@ -34,7 +34,7 @@ import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
 import { WebhookHostLedger } from './webhook-host-ledger'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
-import { switchedWebhookCalls } from './local/local-webhook-routes'
+import { switchedWebhookCalls, type LocalWebhookCalls } from './local/local-webhook-routes'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
@@ -80,7 +80,7 @@ export type WebhookHostServiceDeps = {
   /** For tests: the routes, instead of the connector's. */
   routes?: WebhookCloudCalls
   /** This host's own routes while local webhooks are on; then they replace Orca Cloud's. */
-  local?: () => WebhookCloudCalls | null
+  local?: () => LocalWebhookCalls | null
 }
 
 export class WebhookHostService {
@@ -93,7 +93,12 @@ export class WebhookHostService {
   private router: WebhookCallRunsDeps['route'] | null = null
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
-    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.newerAgentBotIds)
+    this.ledger = new WebhookHostLedger(
+      deps.userDataPath,
+      deps.account,
+      deps.newerAgentBotIds,
+      (callId, change) => void this.routes.settled?.(callId, change).catch(() => {})
+    )
     const cloud = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.routes = deps.local ? switchedWebhookCalls(cloud, deps.local) : cloud
     this.hooks = new WebhookHooks({

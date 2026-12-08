@@ -8,14 +8,13 @@ import type { Bot } from '../../../shared/bot-types'
 import type { ConnectorDelivery } from '../../../shared/connectors/connector-cloud-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { localWebhookConfig } from '../../../shared/webhooks/local-webhook-settings'
-import type { WebhookCloudCalls } from '../webhook-cloud-routes'
 import {
   deliverLocalCall,
   redeliverQueued,
   type LocalWebhookDeliverDeps
 } from './local-webhook-delivery'
 import { createLocalWebhookHandler } from './local-webhook-listener'
-import { localWebhookCalls } from './local-webhook-routes'
+import { localWebhookCalls, type LocalWebhookCalls } from './local-webhook-routes'
 import { LocalWebhookStore } from './local-webhook-store'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
@@ -35,7 +34,7 @@ const REDELIVER_MS = 60_000
 
 export type LocalWebhooks = {
   /** The local routes while local webhooks are on; null hands webhooks to Orca Cloud. */
-  routes: () => WebhookCloudCalls | null
+  routes: () => LocalWebhookCalls | null
   /** Where admitted calls go: the host's webhooks, once made. */
   attach: (receive: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean) => void
   stop: () => void

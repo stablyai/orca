@@ -39,7 +39,12 @@ export class WebhookHostLedger {
   constructor(
     private readonly userDataPath: string,
     private readonly account: () => string | null,
-    private readonly newerAgentBotIds: () => ReadonlySet<string>
+    private readonly newerAgentBotIds: () => ReadonlySet<string>,
+    // Hears each settled call: local webhooks then stop counting one folded or refused as waiting.
+    private readonly onUpdate: (
+      callId: string,
+      change: Pick<LedgerCall, 'state' | 'runId'>
+    ) => void = () => {}
   ) {}
 
   private dir(account: string): string {
@@ -245,6 +250,7 @@ export class WebhookHostLedger {
       delete call.retryAt
     }
     this.write()
+    this.onUpdate(callId, change)
     return call
   }
 

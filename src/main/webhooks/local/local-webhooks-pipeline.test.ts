@@ -35,6 +35,7 @@ describe('a local webhook call', () => {
     const hook = await store.mint('op-1', 'auto-1', 'bot-1')
     const automation = webhookAutomation(hook)
     const started: { event: AutomationRunEvent; runId: string }[] = []
+    let refuse = false
     let deliver: Parameters<typeof deliverLocalCall>[0]
     const routes = localWebhookCalls({
       store,
@@ -59,6 +60,9 @@ describe('a local webhook call', () => {
       bot: () => undefined,
       notifyOwner: () => {},
       runForEvent: async (_id, _event, gate) => {
+        if (refuse) {
+          return null
+        }
         const reserved = await gate.reserve(automation)
         if (!('runId' in reserved)) {
           return null
@@ -101,6 +105,17 @@ describe('a local webhook call', () => {
       key: hook.key,
       url: `http://127.0.0.1:6790/hooks/${hook.hookId}/${hook.key}`
     })
+
+    // A call the host settles without a start (here refused) stops waiting in the local store.
+    refuse = true
+    const second = await fetch(`http://127.0.0.1:${port}/hooks/${hook.hookId}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${hook.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ deploy: 'again' })
+    })
+    const refused = z.object({ callId: z.string() }).parse(await second.json())
+    await expect.poll(async () => (await store.call(refused.callId))?.state).toBe('refused')
+    expect((await service.card(hook.hookId)).pendingCalls).toBe(0)
   })
 
   it('keeps local calls not yet started in their own ledger across a switch to the cloud', async () => {
