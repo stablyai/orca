@@ -317,6 +317,32 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       expect(unagedInstall.response.error.code).toBe('remote_update_policy_blocked')
     }
 
+    // A host Orca publishes no build for reports a platform limit, never a team policy hold.
+    const unsupportedInstall = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '2.1.0' },
+      runtimeId: 'rt_host',
+      getPolicyContext: () => ({
+        teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      }),
+      getHostStatus: async () => hostStatus({ hostPlatform: 'linux', hostArch: 'arm' }),
+      deps: { fetchReleaseTags }
+    })
+    expect(unsupportedInstall).toMatchObject({
+      kind: 'respond',
+      response: {
+        ok: false,
+        error: {
+          code: 'remote_update_manual_required',
+          message:
+            "No Orca release is built for this server's platform (linux-arm). Update it manually."
+        }
+      }
+    })
+
     // Second client replaced the host's download with disallowed 2.2.0 before install arrived.
     const host = new TestHostUpdater('2.2.0')
     expect(() => host.runInstall('2.1.0')).toThrow('remote_update_version_mismatch')

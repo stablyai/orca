@@ -1,19 +1,11 @@
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import {
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
-  type RemoteServerUpdaterSnapshot
-} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   UpdaterCheckParams,
   UpdaterInstallParams
 } from '../../../../shared/rpc-contract/updater/updater-params'
-import {
-  updaterCodedMessage,
-  updaterFailureText
-} from '../../../../shared/updater/updater-failure-copy'
-import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
+import { updaterCodedMessage } from '../../../../shared/updater/updater-failure-copy'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
 import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
@@ -23,6 +15,7 @@ import {
 import {
   effectiveTeamPolicyForServer,
   formatRemoteServerPlatform,
+  getRemoteServerReleaseAssets,
   readDesktopRemoteServerPolicyContext,
   readTeamRemoteServerPolicyContext,
   remoteServerReleaseTargetFromStatus,
@@ -35,54 +28,20 @@ import {
 import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import {
+  blockedByPolicy,
+  cancelled,
+  fail,
+  snap,
+  unsupportedPlatform,
+  type RemoteServerUpdaterPolicyDecision,
+  type RemoteServerUpdaterPolicyMethod
+} from './remote-server-updater-policy-responses'
 
-export type RemoteServerUpdaterPolicyMethod =
-  | 'updater.check'
-  | 'updater.download'
-  | 'updater.install'
-
-export type RemoteServerUpdaterPolicyDecision =
-  | { kind: 'forward'; params: unknown; validatedRuntimeId?: string }
-  | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
-
-const fail = (
-  method: string,
-  code: string,
-  message: string,
-  runtimeId: string | null
-): RemoteServerUpdaterPolicyDecision => ({
-  kind: 'respond',
-  response: { id: method, ok: false, error: { code, message }, _meta: { runtimeId } }
-})
-
-const blockedByPolicy = (method: string, runtimeId: string | null) =>
-  fail(method, 'remote_update_policy_blocked', updaterFailureText('teamUpdatePolicy'), runtimeId)
-
-const cancelled = (method: string, runtimeId: string | null) =>
-  fail(method, 'remote_runtime_unavailable', 'The update request was cancelled.', runtimeId)
-
-const snap = (
-  method: string,
-  status: RuntimeStatus,
-  updaterStatus: UpdateStatus
-): RemoteServerUpdaterPolicyDecision => ({
-  kind: 'respond',
-  response: {
-    id: method,
-    ok: true,
-    result: {
-      appVersion: status.appVersion?.trim() ?? '',
-      runtimeId: status.runtimeId,
-      support: status.remoteUpdateSupport ?? {
-        installMode: 'interactive',
-        automatic: true,
-        reason: 'available'
-      },
-      status: updaterStatus
-    } satisfies RemoteServerUpdaterSnapshot,
-    _meta: { runtimeId: status.runtimeId }
-  }
-})
+export type {
+  RemoteServerUpdaterPolicyDecision,
+  RemoteServerUpdaterPolicyMethod
+} from './remote-server-updater-policy-responses'
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -154,6 +113,17 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     const verdict = validatePinnedInstallPolicy(currentVersion, expectedVersion, policyContext)
     if (verdict !== 'allow') {
       return blockedByPolicy(method, hostRuntimeId)
+    }
+    if (
+      teamManaged &&
+      expectedVersion &&
+      getRemoteServerReleaseAssets(
+        hostTarget.hostKind,
+        hostTarget.hostPlatform,
+        hostTarget.hostArch
+      ) === null
+    ) {
+      return unsupportedPlatform(method, hostStatus)
     }
     if (
       teamManaged &&

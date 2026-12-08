@@ -193,6 +193,7 @@ export function rewriteUpdaterStatusResultWithClientPolicy(
 export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
 export {
   formatRemoteServerPlatform,
+  getRemoteServerReleaseAssets,
   remoteServerReleaseTargetFromStatus
 } from './updater-release-readiness'
 
