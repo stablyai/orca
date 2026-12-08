@@ -39,8 +39,10 @@ export function publishSyntheticExit(
   }
   if (evidence instanceof PtyRetirementWithoutProof) {
     deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, evidence.unverifiableReason)
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId)
+  } else {
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId, { hostExitConfirmed: true })
   }
-  deps.runtime?.onPtyExit(ptyId, code, incarnationId)
   deps.rememberSyntheticKillExit(ptyId, incarnationId)
   deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
 }

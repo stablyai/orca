@@ -217,7 +217,7 @@ async function stopFencedRendererPty(
           args.expectedIncarnationId
         )
       )
-      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, { hostExitConfirmed: true })
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({
         id: args.id,
