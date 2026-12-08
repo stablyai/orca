@@ -201,18 +201,25 @@ export function startsBotGroupRequest(
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u
 
-/** Whether a turn's own words already say its answer to a member's request, as whole words: an
- *  answer of `42` is not said by `142 files`. */
-function holdsAnswer(words: string, answer: string): boolean {
+function answerMatchIndex(words: string, answer: string): number {
   const said = answer.trim()
+  if (!said) {
+    return -1
+  }
   for (let at = words.indexOf(said); at !== -1; at = words.indexOf(said, at + 1)) {
     const before = words[at - 1] ?? ''
     const after = words[at + said.length] ?? ''
     if (!WORD_CHARACTER.test(before) && !WORD_CHARACTER.test(after)) {
-      return true
+      return at
     }
   }
-  return false
+  return -1
+}
+
+/** Whether a turn's own words already say its answer to a member's request, as whole words: an
+ *  answer of `42` is not said by `142 files`. */
+function holdsAnswer(words: string, answer: string): boolean {
+  return answerMatchIndex(words, answer) !== -1
 }
 
 /** A turn's reply as room history: its answer to a member's request added unless the reply
@@ -244,23 +251,38 @@ export function botGroupTurnAnswerMessageId(
   if (!answer || messages.some((message) => message.id === `${turn.operationId}:answer`)) {
     return undefined
   }
-  let lastAssistantWithText: string | undefined
-  const parts: string[] = []
+  const entries: { id: string; text: string }[] = []
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
     const text = assistantMessageText(message)
     if (!text) {
       continue
     }
-    lastAssistantWithText ??= message.id
     if (holdsAnswer(text, answer)) {
       return message.id
     }
-    parts.unshift(text)
+    entries.unshift({ id: message.id, text })
   }
-  return lastAssistantWithText && holdsAnswer(parts.join('\n'), answer)
-    ? lastAssistantWithText
-    : undefined
+  if (entries.length === 0) {
+    return undefined
+  }
+  const joined = entries.map((entry) => entry.text).join('\n')
+  const matchStart = answerMatchIndex(joined, answer)
+  if (matchStart === -1) {
+    return undefined
+  }
+  const matchEnd = matchStart + answer.length
+  let offset = 0
+  let matchedId: string | undefined
+  for (const entry of entries) {
+    const entryStart = offset
+    const entryEnd = entryStart + entry.text.length
+    if (entryEnd > matchStart && entryStart < matchEnd) {
+      matchedId = entry.id
+    }
+    offset = entryEnd + 1
+  }
+  return matchedId
 }
 
 /** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,

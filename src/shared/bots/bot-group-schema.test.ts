@@ -69,4 +69,19 @@ describe('botGroupTurnAnswerMessageId', () => {
       botGroupTurnAnswerMessageId(rows, { operationId: 'turn-1', answer: '42' })
     ).toBeUndefined()
   })
+
+  it('returns a row participating in an aggregate answer match rather than a trailing non-matching row', () => {
+    const alpha = assistantRow('msg-alpha', [{ type: 'text', text: 'Alpha' }])
+    const beta = assistantRow('msg-beta', [{ type: 'text', text: 'Beta' }])
+    const done = assistantRow('msg-done', [{ type: 'text', text: 'Done' }])
+    const rows = withBotGroupTurnAnswer([alpha, beta, done], {
+      operationId: 'turn-1',
+      answer: 'Alpha\nBeta',
+      reply: null
+    })
+    expect(rows).toEqual([alpha, beta, done])
+    expect(
+      botGroupTurnAnswerMessageId(rows, { operationId: 'turn-1', answer: 'Alpha\nBeta' })
+    ).toBe('msg-beta')
+  })
 })
