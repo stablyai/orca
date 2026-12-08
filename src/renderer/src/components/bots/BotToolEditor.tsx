@@ -20,7 +20,8 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
-  emptyBotToolDraft
+  emptyBotToolDraft,
+  type BotToolDraft
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
@@ -112,26 +113,27 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const apply = (text: string) => {
+  const apply = (text: string): BotToolDraft | null => {
     setPending(false)
     setManual(false)
     setError(null)
     setFound(null)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
+      setPasteError(null)
       if (servers.length > 1) {
         setFound(servers)
         setChecked(new Set(servers.map((server) => server.name)))
         setDraft(emptyBotToolDraft())
-      } else {
-        const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
-        setDraft(nextDraft)
-        if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
-          setExpanded(true)
-          setTouched(true)
-        }
+        return null
       }
-      setPasteError(null)
+      const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
+      setDraft(nextDraft)
+      if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
+        setExpanded(true)
+        setTouched(true)
+      }
+      return nextDraft
     } catch (caught) {
       setDraft(emptyBotToolDraft())
       setPasteError(
@@ -139,6 +141,7 @@ export function BotToolEditor({
           ? caught.message
           : t('bots.tools.pasteInvalid', 'The paste is invalid.')
       )
+      return null
     }
   }
   const read = (text: string): void => {
@@ -159,6 +162,7 @@ export function BotToolEditor({
       read(event.target.value)
     } else {
       setUnread(true)
+      setPasteError(null)
     }
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
@@ -167,14 +171,19 @@ export function BotToolEditor({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (unread) {
+        if (unread && manual) {
           read(source)
           return
         }
-        if (busy || pending || pasteError || collision) {
+        // Add reads typed text and saves it in one step; a paste naming several stops at its checklist.
+        const next = unread ? apply(source) : draft
+        setUnread(false)
+        const unreadBad =
+          !next || taken.has(next.name) || botToolDraftError(next, context.platform, t, saved)
+        if (busy || (unread ? unreadBad : pending || pasteError || collision)) {
           return
         }
-        if (invalid) {
+        if (!unread && invalid) {
           setTouched(true)
           return
         }
@@ -182,9 +191,9 @@ export function BotToolEditor({
         onSavingChange?.(true)
         setError(null)
         const saving =
-          many && found
+          many && found && !unread
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(draft))
+            : onSave(botToolDraftInput(next ?? draft))
         void saving
           .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
           .finally(() => {
@@ -388,7 +397,7 @@ export function BotToolEditor({
             pending ||
             Boolean(pasteError) ||
             collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial)
+            (Boolean(invalid) && !canSubmitUntouchedInitial && !unread)
           }
         >
           {busy
