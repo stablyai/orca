@@ -7040,6 +7040,10 @@
             "hoursAgo": "{{hours}} ч назад",
             "updatedAgo": "Обновлено {{time}}",
             "notYetUpdated": "Ещё не обновлено",
+            "rateLimitResetsAvailable_one": "Доступен {{count}} сброс лимита",
+            "rateLimitResetsAvailable_other": "Доступно {{count}} сброса лимита",
+            "rateLimitResetsAvailable_few": "Доступно {{count}} сброса лимита",
+            "rateLimitResetsAvailable_many": "Доступно {{count}} сброса лимита",
             "unsupportedOwner": "Использование недоступно для {{server}}",
             "deepseek": {
               "expired": {
@@ -9893,8 +9897,6 @@
           "0c7f915b01": "Использовать учётные данные Gemini CLI",
           "973741a871": "Сохранять доступ к существующим сессиям Gemini CLI. Учётные данные Gemini не обеспечивают вход в Antigravity.",
           "0c64dc2a64": "Gemini CLI (устаревший вариант)",
-          "db209ee572": "Удалить",
-          "8a0f870153": "Войти заново",
           "3d245ef7d9": "Codex сообщил, что данные входа устарели",
           "589eba1eee": "Нужен повторный вход",
           "e74831fb6b": "Активна",
@@ -27620,12 +27622,6 @@
     },
     "rename": {
       "action": "Переименовать",
-      "title": "Переименовать учётную запись",
-      "description": "Изменится только имя, которое показывает Orca. Оставьте поле пустым, чтобы показывать {{email}}.",
-      "label": "Отображаемое имя",
-      "reset": "Восстановить по умолчанию",
-      "cancel": "Отмена",
-      "save": "Сохранить",
       "unsupportedHost": "Обновите Orca на {{host}}, чтобы изменить там этот параметр."
     },
     "automaticSwitch": {

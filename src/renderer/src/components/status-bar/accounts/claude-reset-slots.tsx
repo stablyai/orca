@@ -125,6 +125,7 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         unsupportedRuntime={a.isWsl ? 'wsl' : undefined}
         resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
+        availableLabel={a.isWsl ? undefined : copy.formatClaudeResetAvailableLabel(count, t)}
         actionTooltip={tooltip}
         canRedeemReset={
           reset.isRedeemingReset ||

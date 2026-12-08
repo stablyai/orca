@@ -330,7 +330,16 @@ export function ProviderPanel({
           </div>
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
-              {formatResetCreditsAvailableLabel(resetCreditCount, resetCreditUnsupported, t)}
+              {resetCreditUnsupported
+                ? formatResetCreditsAvailableLabel(resetCreditCount, resetCreditUnsupported, t)
+                : t(
+                    'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
+                    '{{count}} resets available',
+                    {
+                      count: resetCreditCount,
+                      defaultValue_one: '{{count}} reset available'
+                    }
+                  )}
             </div>
           ) : null}
           {resetCreditExpiry ? <div className={faintClass}>{resetCreditExpiry}</div> : null}

@@ -33,6 +33,9 @@
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
+/* Sidebar section header hovered, except over an exempt area (around the activity bell),
+   so reaching for the bell doesn't flash the hover-revealed icons beside it. */
+@custom-variant sidebar-header-hover (.group\/sidebar-header:hover:not(:has([data-sidebar-header-reveal-exempt]:hover)) &);
 /* Set by use-reduce-visual-effects for the setting or OS reduced transparency. */
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
 

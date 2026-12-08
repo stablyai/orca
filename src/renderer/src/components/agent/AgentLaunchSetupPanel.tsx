@@ -9,15 +9,14 @@ import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
+import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import { offeredSurface } from './AgentLaunchOpenIn'
 import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerSearchResults,
-  choiceMatches,
   focusSetupSearch,
-  setupRowKey,
-  useReportAgentSearchMatches,
+  useAgentPickerSearch,
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
 import { Command, CommandList, CommandEmpty, CommandGroup } from '@/components/ui/command'
@@ -36,10 +35,6 @@ import {
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
-import {
-  filterAgentPickerEntries,
-  searchAgentPickerModels
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
@@ -134,21 +129,8 @@ export function AgentLaunchSetupPanel({
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   const installed = entry.surfaces.length > 0
-  const searching = Boolean(search && modelQuery.trim())
-  const results = searching && search ? searchAgentPickerModels(search.entries, modelQuery) : []
-  const agentResults =
-    searching && search && !search.modelsOnly
-      ? filterAgentPickerEntries(search.entries, modelQuery).filter(
-          (candidate) => candidate.surfaces.length > 0
-        )
-      : []
-  useReportAgentSearchMatches(results, agentResults, search?.onMatches)
-  const choices = search?.choices ?? []
-  const choiceResults = searching
-    ? [...(search?.searchChoices ?? []), ...choices].filter((choice) =>
-        choiceMatches(choice, modelQuery)
-      )
-    : []
+  const { searching, results, agentResults, choices, choiceResults, startKey } =
+    useAgentPickerSearch(search, modelQuery)
   const choiceList = useRef<HTMLDivElement>(null)
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     models.some((model) => model.id === currentModel && model.isLegacy)
@@ -161,17 +143,10 @@ export function AgentLaunchSetupPanel({
     modelInArguments
   )
   const modelList = useRef<HTMLDivElement>(null)
-  const resultStart = results.find(
-    (setup) =>
-      setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
-  )
+  const listScrollReveal = useScrollRevealScrollbar()
   const highlight = useSetupModelHighlight(
     modelList,
-    searching
-      ? !agentResults.length && resultStart
-        ? setupRowKey(resultStart)
-        : undefined
-      : modelRows.start,
+    searching ? startKey : modelRows.start,
     searching ? '' : modelQuery,
     models.length,
     searching
@@ -301,7 +276,11 @@ export function AgentLaunchSetupPanel({
           {!installed && !searching ? (
             <AgentLaunchInstallPrompt entry={entry} />
           ) : (
-            <CommandList className="max-h-56 min-h-0 scroll-py-0" data-focus-behavior="page">
+            <CommandList
+              {...listScrollReveal}
+              className="max-h-56 min-h-0 scroll-py-0"
+              data-focus-behavior="page"
+            >
               {!searching && !catalogBannerOutsideList ? catalogStatus : null}
               {searching && !results.length && !agentResults.length && !choiceResults.length ? (
                 <div
@@ -329,8 +308,20 @@ export function AgentLaunchSetupPanel({
                     disabled={disabled}
                     query={modelQuery}
                     showLegacyTag={isSwitcher}
-                    onPick={(setup) => search?.onPick(setup, takeEnterPick())}
-                    onPickAgent={(candidate) => search?.onPickAgent(candidate, takeEnterPick())}
+                    onPick={(setup) => {
+                      const close = isSwitcher && takeEnterPick()
+                      if (!close) {
+                        updateModelQuery('')
+                      }
+                      search?.onPick(setup, close)
+                    }}
+                    onPickAgent={(candidate) => {
+                      const close = isSwitcher && takeEnterPick()
+                      if (!close) {
+                        updateModelQuery('')
+                      }
+                      search?.onPickAgent(candidate, close)
+                    }}
                   />
                 ) : (
                   <>
