@@ -187,6 +187,16 @@ export function useAccountsPaneUsageActions(
       codexSectionShown,
       roster
     })
+  const lastResetDialogProviderRef = useRef<'claude' | 'codex'>('codex')
+  if (claudeResetDialogProps?.open) {
+    lastResetDialogProviderRef.current = 'claude'
+  } else if (codexResetDialogProps.open) {
+    lastResetDialogProviderRef.current = 'codex'
+  }
+  const resetDialogProps =
+    lastResetDialogProviderRef.current === 'claude' && claudeResetDialogProps
+      ? claudeResetDialogProps
+      : codexResetDialogProps
 
   return {
     usageActions: {
@@ -197,6 +207,6 @@ export function useAccountsPaneUsageActions(
       claudeReset,
       codexReset
     },
-    resetDialogProps: claudeResetDialogProps?.open ? claudeResetDialogProps : codexResetDialogProps
+    resetDialogProps
   }
 }

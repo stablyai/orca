@@ -126,7 +126,10 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
         actionTooltip={tooltip}
-        canRedeemReset={reset.canRedeemReset || reset.isRedeemingReset}
+        canRedeemReset={
+          reset.isRedeemingReset ||
+          canOfferReset(a.claude, { canRedeemReset: reset.canRedeemReset })
+        }
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
