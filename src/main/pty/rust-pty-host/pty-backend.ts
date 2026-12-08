@@ -153,6 +153,9 @@ export async function adoptSharedRustPtyHostClient(
   options?: { claimController?: boolean; startBuffered?: boolean; binaryPath?: string }
 ): Promise<RustPtyHostClient> {
   if (sharedClient && !sharedClient.isClosed) {
+    if (!sharedClient.isDetachedHost) {
+      throw new Error('Cannot adopt detached Rust PTY host while a private host is active')
+    }
     await sharedClient.detach()
   }
   const client = await RustPtyHostClient.connectDetached({

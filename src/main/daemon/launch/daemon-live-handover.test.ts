@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
+  adoptSharedRustPtyHostClient,
   configureDetachedRustPtyHost,
   getSharedRustPtyHostClient,
   shutdownSharedRustPtyHostClient
@@ -359,6 +360,10 @@ describe.skipIf(process.platform === 'win32')(
         const fallback = await getSharedRustPtyHostClient()
         expect(fallback).toBeTruthy()
         expect(fallback?.isDetachedHost).toBe(false)
+        expect(await fallback?.ping(3_000)).toBe(true)
+        await expect(adoptSharedRustPtyHostClient(endpoint)).rejects.toThrow(
+          /private host is active/
+        )
         expect(await fallback?.ping(3_000)).toBe(true)
       } finally {
         await shutdownSharedRustPtyHostClient({ forceKill: true })
