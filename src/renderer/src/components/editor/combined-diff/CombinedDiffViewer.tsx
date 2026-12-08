@@ -192,9 +192,8 @@ export default function CombinedDiffViewer({
   useCollapseTestSections({
     hide: sidebarHidesTests || treeHidesTests,
     sections,
-    toggleSection,
-    generation,
-    contentKey: file.id
+    setSections,
+    toggleSection
   })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
