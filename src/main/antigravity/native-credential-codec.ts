@@ -161,6 +161,26 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
   })
 }
 
+function isDisplayEmail(email: string): boolean {
+  if (email.length === 0 || email.length > MAX_EMAIL_LENGTH || /\s/.test(email)) {
+    return false
+  }
+  let atIndex = -1
+  for (let i = 0; i < email.length; i++) {
+    const code = email.charCodeAt(i)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return false
+    }
+    if (code === 0x40) {
+      if (atIndex !== -1) {
+        return false
+      }
+      atIndex = i
+    }
+  }
+  return atIndex > 0 && atIndex < email.length - 1
+}
+
 // Display-only fallback for saved credentials whose id_token was stripped on refresh.
 export function readAgyCredentialEmail(contents: string): string | null {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
@@ -176,5 +196,5 @@ export function readAgyCredentialEmail(contents: string): string | null {
     return null
   }
   const email = value.id_token_email.trim()
-  return email.length > 0 && email.length <= MAX_EMAIL_LENGTH && email.includes('@') ? email : null
+  return isDisplayEmail(email) ? email : null
 }

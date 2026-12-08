@@ -312,18 +312,19 @@ export function antigravityAccountState(
   now: number
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
-  const activeAccountId =
-    known?.accountId && vault.accounts.some((entry) => entry.id === known.accountId)
-      ? known.accountId
-      : null
+  const accounts = vault.accounts.map((account) => {
+    const { credentials, usage: _usage, ...summary } = account
+    return {
+      ...summary,
+      email: summary.email ?? readAgyCredentialEmail(credentials)
+    }
+  })
+  const activeAccount = known?.accountId
+    ? accounts.find((entry) => entry.id === known.accountId)
+    : undefined
+  const activeAccountId = activeAccount?.id ?? null
   return {
-    accounts: vault.accounts.map((account) => {
-      const { credentials, usage: _usage, ...summary } = account
-      return {
-        ...summary,
-        email: summary.email ?? readAgyCredentialEmail(credentials)
-      }
-    }),
+    accounts,
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
     ...(restoresSelectionAtLaunch ? { restoresSelectionAtLaunch: true as const } : {}),
@@ -332,7 +333,7 @@ export function antigravityAccountState(
         ? { email: null, subject: null, authMethod: '', identityKnown: false, unread: true }
         : known
           ? {
-              email: known.email,
+              email: known.email ?? activeAccount?.email ?? null,
               subject: known.subject,
               authMethod: known.authMethod,
               identityKnown: known.subject !== null,
