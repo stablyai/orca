@@ -273,8 +273,9 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
   })
 
   it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
     const missingCandidate: WorkspaceCleanupCandidate = {
-      ...makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false),
+      ...base,
       git: {
         clean: true,
         upstreamAhead: null,
@@ -285,45 +286,32 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
       }
     }
     const reappearedCandidate: WorkspaceCleanupCandidate = {
-      ...makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false),
+      ...base,
       git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
     }
-
-    // 1) Missing checkout passes preflight without a git-status-unavailable failure.
-    mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
+    const scanOf = (candidate: WorkspaceCleanupCandidate): WorkspaceCleanupScanResult => ({
       scannedAt: NOW,
-      candidates: [missingCandidate],
+      candidates: [candidate],
       errors: []
-    } satisfies WorkspaceCleanupScanResult)
+    })
     const store = createTestStore()
     const removeWorktreeSpy = vi.fn().mockResolvedValue({
       ok: true,
       preservedBranch: { branchName: 'old-branch', head: 'abc123' }
     })
-    seedStore(store, {
-      workspaceCleanupScan: { scannedAt: NOW, candidates: [missingCandidate], errors: [] }
-    })
+    seedStore(store, { workspaceCleanupScan: scanOf(missingCandidate) })
     store.setState({ removeWorktree: removeWorktreeSpy })
 
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(missingCandidate))
     const okRemoval = await store
       .getState()
       .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(okRemoval).toMatchObject({ failures: [], removedIds: [WORKTREE_ID] })
 
-    expect(okRemoval.failures).toEqual([])
-    expect(okRemoval.removedIds).toEqual([WORKTREE_ID])
-
-    // 2) If the directory reappeared between confirmation and preflight, preflight refuses instead of deleting.
-    removeWorktreeSpy.mockClear()
-    mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
-      scannedAt: NOW + 1_000,
-      candidates: [reappearedCandidate],
-      errors: []
-    } satisfies WorkspaceCleanupScanResult)
-
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(reappearedCandidate))
     const escalated = await store
       .getState()
       .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
-
     expect(escalated.removedIds).toEqual([])
     expect(escalated.failures).toEqual([
       expect.objectContaining({

@@ -25,35 +25,6 @@ import {
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from '../removal/runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from './runtime-worktree-filesystem'
 
-export type RuntimeStaleRegistrationDisposition = 'unregister-stale' | 'keep-present' | 'normal'
-
-export async function classifyRuntimeStaleWorktreeRegistration(args: {
-  registeredWorktree: GitWorktreeInfo
-  force: boolean
-  removedMeta: WorktreeMeta | undefined
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-  isArchive: boolean
-  requireMissingCheckout?: boolean
-}): Promise<RuntimeStaleRegistrationDisposition> {
-  if (args.isArchive) {
-    return 'normal'
-  }
-  const stale = await isStaleLocalWorktreeRegistration(
-    args.registeredWorktree,
-    args.force,
-    args.removedMeta,
-    args.localWorktreeGitOptions
-  )
-  if (args.requireMissingCheckout === true) {
-    const missingPrunable = await isMissingPrunableWorktreeRegistration(
-      args.registeredWorktree,
-      args.localWorktreeGitOptions
-    )
-    return missingPrunable ? 'unregister-stale' : 'keep-present'
-  }
-  return stale ? 'unregister-stale' : 'normal'
-}
-
 export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   store: RuntimeStore
   repo: Repo
@@ -73,11 +44,24 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
 }): Promise<RemoveWorktreeResult | null> {
-  const disposition = await classifyRuntimeStaleWorktreeRegistration(args)
-  if (disposition === 'keep-present') {
-    return { replacementCheckoutAtPath: true }
-  }
-  if (disposition !== 'unregister-stale') {
+  if (args.requireMissingCheckout === true) {
+    if (
+      !(await isMissingPrunableWorktreeRegistration(
+        args.registeredWorktree,
+        args.localWorktreeGitOptions
+      ))
+    ) {
+      return { replacementCheckoutAtPath: true }
+    }
+  } else if (
+    args.isArchive ||
+    !(await isStaleLocalWorktreeRegistration(
+      args.registeredWorktree,
+      args.force,
+      args.removedMeta,
+      args.localWorktreeGitOptions
+    ))
+  ) {
     return null
   }
   await assertStoredWorktreeCompanionsClean(

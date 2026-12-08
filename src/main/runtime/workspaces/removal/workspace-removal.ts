@@ -159,6 +159,13 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }
         if (
+          options.requireMissingCheckout === true &&
+          (await mods.readCheckoutRootState(removalTarget.path, localWorktreeGitOptions)).kind !==
+            'absent'
+        ) {
+          return { replacementCheckoutAtPath: true }
+        }
+        if (
           await this.retryFailedRemoval(
             route,
             removalTarget,

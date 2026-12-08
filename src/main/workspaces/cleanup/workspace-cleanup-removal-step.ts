@@ -292,6 +292,9 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         readAutomationIndex,
         signal
       })
+      if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
+        folderRechecks.delete(folderKey)
+      }
       results.push({ ref, reason, outcome })
     }
     return results

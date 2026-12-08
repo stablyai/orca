@@ -1,7 +1,5 @@
-export {
-  isStaleLocalWorktreeRegistration,
-  tryRemoveRuntimeStaleWorktreeRegistration
-} from '../catalog/stale-worktree-registration-preflight'
+export { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+export { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner

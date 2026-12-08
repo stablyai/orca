@@ -197,7 +197,7 @@ export async function preserveStagedWorktreeDetachedHead(
   options: GitWorktreeExecOptions
 ): Promise<RemoveWorktreeResult | undefined> {
   const raw = stagedDir
-    ? (await readGitAdminFile(join(stagedDir, 'HEAD'), options.signal).catch(() => null))?.trim()
+    ? (await readGitAdminFile(join(stagedDir, 'HEAD'), options.signal))?.trim()
     : null
   const head =
     raw && !raw.startsWith('ref:') ? raw : !raw && !fallback.branch ? fallback.head.trim() : null

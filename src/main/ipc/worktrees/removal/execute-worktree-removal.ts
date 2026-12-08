@@ -21,7 +21,10 @@ import {
   isMissingPrunableWorktreeRegistration,
   isPrunableGitFileWorktree
 } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  isCheckoutMarkerAbsentForArchiveHook,
+  readCheckoutRootState
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
@@ -90,6 +93,12 @@ export async function executeWorktreeRemoval(
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
     ])
+  }
+  if (
+    args.requireMissingCheckout === true &&
+    (await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind !== 'absent'
+  ) {
+    return { replacementCheckoutAtPath: true }
   }
   if (
     await retryFailedRemovalUnlessRegistered(
