@@ -57,7 +57,7 @@ export async function prepareClaudeLaunchAccount(
     if (preparation.provenance === 'system') {
       // System default's own folder, not one an earlier launch left in the env: the recipe's
       // configDir picks the credentials plan reads use.
-      setSystemDefaultConfigDir(env, router.userConfigDir())
+      setSystemDefaultConfigDir(env, router.userConfigDir(true))
     }
   }
   return preparation.provenance.startsWith('profile:')
@@ -65,14 +65,15 @@ export async function prepareClaudeLaunchAccount(
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
 }
 
-/** `configured` is resolved; an inherited value naming the same folder keeps its spelling, which
- *  Keychain lookups compare literally. */
+/** `configured` is spelled as the user set it, and an inherited value naming the same folder keeps
+ *  its own spelling: Keychain lookups compare it literally, as an unpinned System default launch
+ *  does. */
 function setSystemDefaultConfigDir(env: Record<string, string>, configured: string | undefined) {
   delete env[CLAUDE_INJECTED_CONFIG_DIR_ENV]
   const inherited = env.CLAUDE_CONFIG_DIR?.trim()
-  if (!configured) {
+  if (!configured?.trim()) {
     delete env.CLAUDE_CONFIG_DIR
-  } else if (!inherited || resolve(inherited) !== configured) {
+  } else if (!inherited || resolve(inherited) !== resolve(configured.trim())) {
     env.CLAUDE_CONFIG_DIR = configured
   }
 }
