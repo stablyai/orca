@@ -1,4 +1,5 @@
-import { readdir, stat } from 'node:fs/promises'
+// Why: Electron's patched fs lists a *.asar as a folder and holds it open on Windows.
+import { readdirWithFileTypes, stat } from '../../../filesystem/asar-transparent-fs'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -48,7 +49,7 @@ export async function browseServerDirectory(pathValue: string): Promise<HostDire
   if (!dirStat.isDirectory()) {
     throw new Error(`${dirPath} is not a directory`)
   }
-  const entries = await readdir(dirPath, { withFileTypes: true })
+  const entries = await readdirWithFileTypes(dirPath)
   const mapped = await Promise.all(
     entries
       .filter((entry) => entry.name !== '.' && entry.name !== '..')

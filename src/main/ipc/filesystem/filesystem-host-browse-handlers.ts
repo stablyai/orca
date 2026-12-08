@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { realpath, stat } from 'node:fs/promises'
+import { realpath, stat } from '../../filesystem/asar-transparent-fs'
 import { isAbsolute } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import type {
