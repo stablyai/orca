@@ -1,11 +1,17 @@
+// Perf contract for PR #59430: Codex pagination folding must skip rollout-path parsing for
+// singleton threads, parse each contested page's path and timestamp once on cold passes, and
+// skip re-folding unchanged cached session arrays on repeat projections.
 import { expect, test } from 'vitest'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
+type ReadCounts = { filePath: number; updatedAt: number }
+
 function trackedCodexRow(
   sessionId: string,
   filePath: string,
-  onFilePathRead: () => void
+  updatedAt: string,
+  counts: ReadCounts
 ): AiVaultSession {
   const row: AiVaultSession = {
     id: filePath,
@@ -19,11 +25,11 @@ function trackedCodexRow(
     filePath,
     codexHome: null,
     createdAt: '2026-12-04T05:00:00.000Z',
-    updatedAt: '2026-12-04T05:00:00.000Z',
-    modifiedAt: '2026-12-04T05:00:00.000Z',
+    updatedAt,
+    modifiedAt: updatedAt,
     messageCount: 1,
     totalTokens: 10,
-    previewMessages: [{ role: 'user', text: 'hi', timestamp: '2026-12-04T05:00:00.000Z' }],
+    previewMessages: [{ role: 'user', text: 'hi', timestamp: updatedAt }],
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
     resumeCommand: `codex resume ${sessionId}`,
@@ -32,8 +38,15 @@ function trackedCodexRow(
   Object.defineProperty(row, 'filePath', {
     enumerable: true,
     get: () => {
-      onFilePathRead()
+      counts.filePath += 1
       return filePath
+    }
+  })
+  Object.defineProperty(row, 'updatedAt', {
+    enumerable: true,
+    get: () => {
+      counts.updatedAt += 1
+      return updatedAt
     }
   })
   return row
@@ -41,40 +54,59 @@ function trackedCodexRow(
 
 test('skips rollout path parsing for singleton Codex threads at N and 10N', () => {
   for (const count of [100, 1_000]) {
-    let filePathReads = 0
+    const counts: ReadCounts = { filePath: 0, updatedAt: 0 }
     const singletons = Array.from({ length: count }, (_, index) => {
       const hex = index.toString(16).padStart(12, '0')
       const id = `01a2120a-2e07-7000-ac8c-${hex}`
       return trackedCodexRow(
         id,
         `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T05-00-00-${id}.jsonl`,
-        () => {
-          filePathReads += 1
-        }
+        '2026-12-04T05:00:00.000Z',
+        counts
       )
     })
 
     expect(mergeCodexPaginatedSessionRows(singletons)).toBe(singletons)
-    expect(filePathReads).toBe(0)
+    expect(counts).toEqual({ filePath: 0, updatedAt: 0 })
   }
+})
 
-  // Control: contested threads still inspect paths and fold.
-  let controlReads = 0
-  const id = '01a2120a-2e07-7000-ac8c-1611ab34fa49'
-  const root = trackedCodexRow(
-    id,
-    `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T05-00-00-${id}.jsonl`,
-    () => {
-      controlReads += 1
+test('parses contested page paths and timestamps once on cold pass and zero times on cached repeat', () => {
+  for (const threads of [100, 1_000]) {
+    const counts: ReadCounts = { filePath: 0, updatedAt: 0 }
+    const rows: AiVaultSession[] = []
+    for (let index = 0; index < threads; index += 1) {
+      const hex = index.toString(16).padStart(12, '0')
+      const id = `01a2120a-2e07-7000-ac8c-${hex}`
+      rows.push(
+        trackedCodexRow(
+          id,
+          `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T07-00-00-${id}_01a24f34-b902-7b40-8dd4-${hex}.jsonl`,
+          '2026-12-04T07:00:00.000Z',
+          counts
+        ),
+        trackedCodexRow(
+          id,
+          `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T06-00-00-${id}_01a23f6f-9eb9-7cc3-b286-${hex}.jsonl`,
+          '2026-12-04T06:00:00.000Z',
+          counts
+        ),
+        trackedCodexRow(
+          id,
+          `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T05-00-00-${id}.jsonl`,
+          '2026-12-04T05:00:00.000Z',
+          counts
+        )
+      )
     }
-  )
-  const page = trackedCodexRow(
-    id,
-    `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T06-00-00-${id}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`,
-    () => {
-      controlReads += 1
-    }
-  )
-  expect(mergeCodexPaginatedSessionRows([page, root])).toHaveLength(1)
-  expect(controlReads).toBeGreaterThan(0)
+
+    const folded = mergeCodexPaginatedSessionRows(rows)
+    expect(folded).toHaveLength(threads)
+    // 1 read per page during contested extraction + 1 anchor spread copy per thread.
+    expect(counts).toEqual({ filePath: threads * 4, updatedAt: threads * 4 })
+
+    // Repeated projection over the same cached list performs zero re-parsing.
+    expect(mergeCodexPaginatedSessionRows(rows)).toBe(folded)
+    expect(counts).toEqual({ filePath: threads * 4, updatedAt: threads * 4 })
+  }
 })

@@ -146,3 +146,34 @@ test('accounts folded Codex pages in hiddenRowCount only when listsChatOnce is e
   const legacy = projectStructuredAiVaultSessions(base, OPENS_EVERY_STRUCTURED_CHAT, false)
   expect(legacy).toBe(base)
 })
+
+test('rebuilds cross-home moved resumeCommand for a remote host using remote platform quoting', () => {
+  const winRoot = codexPage(
+    `C:\\Users\\me\\.codex\\sessions\\2026\\11\\25\\rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl`,
+    '2026-12-04T05:03:27.783Z',
+    5,
+    {
+      executionHostId: 'runtime:win-box',
+      cwd: 'C:\\repo\\old',
+      codexHome: 'C:\\Users\\me\\.orca\\codex-accounts\\a\\home',
+      resumeCommand: `cmd /d /s /c "cd /d \\"C:\\repo\\old\\" && set \\"CODEX_HOME=C:\\Users\\me\\.orca\\codex-accounts\\a\\home\\" && codex resume \\"${THREAD_ID}\\""`
+    }
+  )
+  const winNext = codexPage(
+    `C:\\Users\\me\\.codex\\sessions\\2026\\12\\04\\rollout-2026-12-04T13-03-29-${THREAD_ID}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`,
+    '2026-12-04T08:38:43.193Z',
+    3,
+    {
+      executionHostId: 'runtime:win-box',
+      cwd: 'C:\\repo\\moved',
+      codexHome: null,
+      resumeCommand: `cmd /d /s /c "cd /d \\"C:\\repo\\moved\\" && codex resume \\"${THREAD_ID}\\""`
+    }
+  )
+
+  const [merged] = mergeCodexPaginatedSessionRows([winNext, winRoot])
+
+  expect(merged?.resumeCommand).toBe(
+    `cmd /d /s /c "cd /d ""C:\\repo\\moved"" && set ""CODEX_HOME=C:\\Users\\me\\.orca\\codex-accounts\\a\\home"" && codex resume ""${THREAD_ID}"""`
+  )
+})

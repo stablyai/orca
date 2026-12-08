@@ -1,25 +1,30 @@
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
-import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
-import { sessionSortTime } from '../parsing/session-scanner-accumulator'
-import {
-  canonicalCodexRolloutKey,
-  isCodexThreadRootRollout
-} from '../scanners/codex/codex-session-root-dedup'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { parseCanonicalCodexRollout } from '../scanners/codex/codex-session-root-dedup'
 
-function sortTime(session: AiVaultSession): number {
-  const time = sessionSortTime(session)
+type ContestedPage = {
+  session: AiVaultSession
+  filePath: string
+  updatedAt: string | null
+  time: number
+  isRoot: boolean
+}
+
+// Memoize per immutable scan array so cache-hit projections skip re-folding unchanged lists.
+const foldedRowsCache = new WeakMap<readonly AiVaultSession[], AiVaultSession[]>()
+
+function parseSortTime(updatedAt: string | null, modifiedAt: string): number {
+  const time = Date.parse(updatedAt ?? modifiedAt)
   return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY
 }
 
-function isNewer(candidate: AiVaultSession, best: AiVaultSession): boolean {
-  const candidateTime = sortTime(candidate)
-  const bestTime = sortTime(best)
-  if (candidateTime !== bestTime) {
-    return candidateTime > bestTime
+function isNewer(candidate: ContestedPage, best: ContestedPage): boolean {
+  if (candidate.time !== best.time) {
+    return candidate.time > best.time
   }
-  if (candidate.messageCount !== best.messageCount) {
-    return candidate.messageCount > best.messageCount
+  if (candidate.session.messageCount !== best.session.messageCount) {
+    return candidate.session.messageCount > best.session.messageCount
   }
   return candidate.filePath < best.filePath
 }
@@ -30,57 +35,82 @@ function hasConversationPreview(session: AiVaultSession): boolean {
   )
 }
 
-function mergeThreadPages(pages: readonly AiVaultSession[]): {
+function earliestCreatedAt(pages: readonly ContestedPage[]): string | null {
+  let earliest: string | null = null
+  let earliestMs = Number.POSITIVE_INFINITY
+  for (const { session } of pages) {
+    if (!session.createdAt) {
+      continue
+    }
+    const createdMs = Date.parse(session.createdAt)
+    if (Number.isFinite(createdMs) && createdMs < earliestMs) {
+      earliest = session.createdAt
+      earliestMs = createdMs
+    }
+  }
+  return earliest
+}
+
+function resumePlatformForSession(anchor: ContestedPage, location: ContestedPage): NodeJS.Platform {
+  if (anchor.session.executionHostPlatform) {
+    return anchor.session.executionHostPlatform
+  }
+  if (anchor.session.executionHostId === LOCAL_EXECUTION_HOST_ID) {
+    return process.platform
+  }
+  if (
+    anchor.session.resumeCommand.startsWith('cmd /d /s /c ') ||
+    location.session.resumeCommand.startsWith('cmd /d /s /c ') ||
+    /^[a-z]:[\\/]|^\\\\/i.test(location.session.cwd ?? anchor.filePath)
+  ) {
+    return 'win32'
+  }
+  return 'linux'
+}
+
+function mergeThreadPages(pages: readonly ContestedPage[]): {
   latest: AiVaultSession
   merged: AiVaultSession
 } {
   let latest = pages[0]
   let oldestPage = pages[0]
-  let oldestRoot: AiVaultSession | undefined
-  let preview: AiVaultSession | undefined
-  let located: AiVaultSession | undefined
-  let named: AiVaultSession | undefined
-  let modeled: AiVaultSession | undefined
-  let prompted: AiVaultSession | undefined
-  let earliestCreated: string | null = null
-  let earliestCreatedMs = Number.POSITIVE_INFINITY
+  let oldestRoot: ContestedPage | undefined
+  let preview: ContestedPage | undefined
+  let located: ContestedPage | undefined
+  let named: ContestedPage | undefined
+  let modeled: ContestedPage | undefined
+  let prompted: ContestedPage | undefined
   let messageCount = 0
   let totalTokens = 0
 
   for (const page of pages) {
+    const { session } = page
     if (page !== latest && isNewer(page, latest)) {
       latest = page
     }
     if (page !== oldestPage && isNewer(oldestPage, page)) {
       oldestPage = page
     }
-    if (isCodexThreadRootRollout(page.filePath) && (!oldestRoot || isNewer(oldestRoot, page))) {
+    if (page.isRoot && (!oldestRoot || isNewer(oldestRoot, page))) {
       oldestRoot = page
     }
-    if (hasConversationPreview(page) && (!preview || isNewer(page, preview))) {
+    if (hasConversationPreview(session) && (!preview || isNewer(page, preview))) {
       preview = page
     }
-    if (page.cwd !== null && (!located || isNewer(page, located))) {
+    if (session.cwd !== null && (!located || isNewer(page, located))) {
       located = page
     }
-    if (page.titleKind === 'named' && (!named || isNewer(page, named))) {
+    if (session.titleKind === 'named' && (!named || isNewer(page, named))) {
       named = page
     }
-    if (page.model !== null && (!modeled || isNewer(page, modeled))) {
+    if (session.model !== null && (!modeled || isNewer(page, modeled))) {
       modeled = page
     }
-    if (page.lastUserPrompt != null && (!prompted || isNewer(page, prompted))) {
+    if (session.lastUserPrompt != null && (!prompted || isNewer(page, prompted))) {
       prompted = page
     }
-    if (page.createdAt) {
-      const createdMs = Date.parse(page.createdAt)
-      if (Number.isFinite(createdMs) && createdMs < earliestCreatedMs) {
-        earliestCreated = page.createdAt
-        earliestCreatedMs = createdMs
-      }
-    }
-    messageCount += page.messageCount
-    totalTokens = Math.max(totalTokens, page.totalTokens)
+    messageCount += session.messageCount
+    totalTokens = Math.max(totalTokens, session.totalTokens)
   }
 
   // Anchor on the first page: it holds the thread header, so title, first prompt and row id stay stable.
@@ -89,59 +119,60 @@ function mergeThreadPages(pages: readonly AiVaultSession[]): {
   const shownPreview = preview ?? latest
   // A resumed thread can move; like a single rollout's last turn_context, the newest page says where it runs.
   const location = located ?? anchor
-  const titled = anchor.titleKind === 'named' ? anchor : (named ?? anchor)
-  let branch = location.branch
+  const titled = anchor.session.titleKind === 'named' ? anchor.session : (named ?? anchor).session
+  let branch = location.session.branch
   if (branch === null) {
-    let branchPage: AiVaultSession | undefined
+    let branchPage: ContestedPage | undefined
     for (const page of pages) {
       if (
-        page.cwd === location.cwd &&
-        page.branch !== null &&
+        page.session.cwd === location.session.cwd &&
+        page.session.branch !== null &&
         (!branchPage || isNewer(page, branchPage))
       ) {
         branchPage = page
       }
     }
-    branch = branchPage?.branch ?? null
+    branch = branchPage?.session.branch ?? null
   }
   const resumeCommand =
-    location.cwd === anchor.cwd
-      ? anchor.resumeCommand
-      : location.codexHome === anchor.codexHome
-        ? location.resumeCommand
+    location.session.cwd === anchor.session.cwd
+      ? anchor.session.resumeCommand
+      : location.session.codexHome === anchor.session.codexHome
+        ? location.session.resumeCommand
         : buildAiVaultResumeCommand({
             agent: 'codex',
-            sessionId: anchor.sessionId,
-            cwd: location.cwd,
-            platform: anchor.executionHostPlatform ?? process.platform,
-            codexHome: anchor.codexHome
+            sessionId: anchor.session.sessionId,
+            cwd: location.session.cwd,
+            platform: resumePlatformForSession(anchor, location),
+            codexHome: anchor.session.codexHome
           })
   const previewMessagesTruncated =
-    shownPreview.previewMessagesTruncated === true || shownPreview !== anchor || !oldestRoot
-  const lastUserPrompt = prompted?.lastUserPrompt ?? anchor.lastUserPrompt
+    shownPreview.session.previewMessagesTruncated === true || shownPreview !== anchor || !oldestRoot
+  const lastUserPrompt = prompted?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
   const {
     cwdAliases: _anchorAliases,
     previewMessagesTruncated: _anchorTruncated,
     lastUserPrompt: _anchorLastUserPrompt,
     ...anchorRow
-  } = anchor
+  } = anchor.session
   return {
-    latest,
+    latest: latest.session,
     merged: {
       ...anchorRow,
+      filePath: anchor.filePath,
       title: titled.title,
       ...(titled.titleKind ? { titleKind: titled.titleKind } : {}),
-      cwd: location.cwd,
-      ...(location.cwdAliases ? { cwdAliases: location.cwdAliases } : {}),
+      cwd: location.session.cwd,
+      ...(location.session.cwdAliases ? { cwdAliases: location.session.cwdAliases } : {}),
       branch,
-      createdAt: anchor.createdAt ?? earliestCreated,
-      updatedAt: latest.updatedAt ?? latest.modifiedAt,
-      modifiedAt: latest.modifiedAt,
-      model: modeled?.model ?? null,
+      createdAt: anchor.session.createdAt ?? earliestCreatedAt(pages),
+      updatedAt: latest.updatedAt ?? latest.session.modifiedAt,
+      modifiedAt: latest.session.modifiedAt,
+      model: modeled?.session.model ?? null,
       // Each page holds only its own messages, but token_count totals are cumulative per thread.
       messageCount,
       totalTokens,
-      previewMessages: shownPreview.previewMessages,
+      previewMessages: shownPreview.session.previewMessages,
       ...(previewMessagesTruncated ? { previewMessagesTruncated: true } : {}),
       ...(lastUserPrompt !== undefined ? { lastUserPrompt } : {}),
       resumeCommand
@@ -151,6 +182,10 @@ function mergeThreadPages(pages: readonly AiVaultSession[]): {
 
 /** Codex splits one thread across `rollout-<stamp>-<threadId>[_<rolloutId>]` files; list it once, at its newest page's position. */
 export function mergeCodexPaginatedSessionRows(sessions: AiVaultSession[]): AiVaultSession[] {
+  const cached = foldedRowsCache.get(sessions)
+  if (cached) {
+    return cached
+  }
   // Group by sessionId first so singleton threads skip rollout-name parsing and namespace checks.
   const firstBySessionId = new Map<string, AiVaultSession>()
   let contestedBySessionId: Map<string, AiVaultSession[]> | undefined
@@ -172,24 +207,35 @@ export function mergeCodexPaginatedSessionRows(sessions: AiVaultSession[]): AiVa
     }
   }
   if (!contestedBySessionId) {
+    foldedRowsCache.set(sessions, sessions)
     return sessions
   }
 
   const mergedByLatest = new Map<AiVaultSession, AiVaultSession>()
   const folded = new Set<AiVaultSession>()
   for (const candidates of contestedBySessionId.values()) {
-    const pagesByScope = new Map<string, AiVaultSession[]>()
+    const pagesByScope = new Map<string, ContestedPage[]>()
     for (const session of candidates) {
-      if (canonicalCodexRolloutKey(session.filePath) === null) {
+      const filePath = session.filePath
+      const parsed = parseCanonicalCodexRollout(filePath)
+      if (!parsed) {
         continue
       }
+      const updatedAt = session.updatedAt
+      const page: ContestedPage = {
+        session,
+        filePath,
+        updatedAt,
+        time: parseSortTime(updatedAt, session.modifiedAt),
+        isRoot: parsed.isRoot
+      }
       // Native and WSL homes share executionHostId 'local', so the namespace keeps them apart.
-      const scope = `${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}`
+      const scope = `${session.executionHostId}\0${parsed.namespace}`
       const pages = pagesByScope.get(scope)
       if (pages) {
-        pages.push(session)
+        pages.push(page)
       } else {
-        pagesByScope.set(scope, [session])
+        pagesByScope.set(scope, [page])
       }
     }
     for (const pages of pagesByScope.values()) {
@@ -199,16 +245,23 @@ export function mergeCodexPaginatedSessionRows(sessions: AiVaultSession[]): AiVa
       const { latest, merged } = mergeThreadPages(pages)
       mergedByLatest.set(latest, merged)
       for (const page of pages) {
-        if (page !== latest) {
-          folded.add(page)
+        if (page.session !== latest) {
+          folded.add(page.session)
         }
       }
     }
   }
   if (folded.size === 0) {
+    foldedRowsCache.set(sessions, sessions)
     return sessions
   }
-  return sessions.flatMap((session) =>
-    folded.has(session) ? [] : [mergedByLatest.get(session) ?? session]
-  )
+  const result: AiVaultSession[] = []
+  for (const session of sessions) {
+    if (!folded.has(session)) {
+      result.push(mergedByLatest.get(session) ?? session)
+    }
+  }
+  foldedRowsCache.set(sessions, result)
+  foldedRowsCache.set(result, result)
+  return result
 }
