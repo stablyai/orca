@@ -178,7 +178,11 @@ export function useWorktreeCardSecondaryDetails({
         const draft = initial.filter((entry) => getWorkspaceAttachmentKey(entry) !== key)
         updates = {
           ...buildWorkspaceAttachmentEdits({ initial, draft }),
-          ...(item.provider === 'github' && matchWorkspaceReferenceReview(item, hoverReview)
+          ...(item.type !== 'issue' &&
+          item.provider === 'github' &&
+          (item.url
+            ? matchWorkspaceReferenceReview(item, hoverReview)
+            : hoverReview?.provider === 'github' && hoverReview.number === item.number)
             ? { suppressedGitHubPR: item.number }
             : {})
         }
