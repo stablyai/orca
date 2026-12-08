@@ -21,6 +21,7 @@ import { BotItemsLoading } from './items/BotItemsLoading'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { useBotItemOpenRequest } from './items/bot-item-open'
+import { revealOpenBotItem } from './items/bot-item-comment-reveal'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
@@ -65,8 +66,15 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
   const walk = useBotItemWalk(merged.list, `group:${group.id}`)
   const openItem = (uid: string, ownerBotId?: string): void => {
+    // Already open: a link to it shows it landed.
+    if (walk.uid === uid) {
+      revealOpenBotItem()
+    }
     setReturnTo(null)
-    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
+    // A link naming no owner keeps the open item's: dropping it would remount the pane.
+    setOpenOwner((current) =>
+      ownerBotId ? { uid, botId: ownerBotId } : current?.uid === uid ? current : null
+    )
     walk.open(uid)
   }
   useBotItemOpenRequest(group, openItem)

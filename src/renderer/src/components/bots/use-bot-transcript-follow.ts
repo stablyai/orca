@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   geometryOf,
@@ -10,6 +10,9 @@ import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/n
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
 import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
+
+/** Dispatched on the scroller by a jump made outside React, so new rows don't pull the reader back. */
+export const BOT_TRANSCRIPT_LEAVE_END_EVENT = 'orca:bot-transcript-leave-end'
 
 function noop(): void {}
 
@@ -127,6 +130,12 @@ export function useBotTranscriptFollow({
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
+  const leaveEnd = scroll.readerLeavesEnd
+  useEffect(() => {
+    const scroller = scrollRef.current
+    scroller?.addEventListener(BOT_TRANSCRIPT_LEAVE_END_EVENT, leaveEnd)
+    return () => scroller?.removeEventListener(BOT_TRANSCRIPT_LEAVE_END_EVENT, leaveEnd)
+  }, [leaveEnd])
   const transcriptRef = useMemo(
     () => ({
       current: {
@@ -143,7 +152,7 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
-    leaveEnd: scroll.readerLeavesEnd,
+    leaveEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
     scrollMessageToTop: scroll.scrollMessageToTop

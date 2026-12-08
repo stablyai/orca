@@ -57,8 +57,10 @@ export function BotItemHeader({
   return (
     <div
       ref={headerRef}
+      data-bot-item-header=""
+      // A comment card's flash (revealOpenBotItem), inset so the scroller can't clip it; no tint, so it stays opaque.
       className={cn(
-        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2 data-[flash=on]:ring-2 data-[flash=on]:ring-inset data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow] data-[flash=fading]:duration-600',
         BOT_ITEM_GUTTER
       )}
     >
