@@ -84,6 +84,9 @@ export const EventSchema = lazyZodSchema(() =>
       .default([]),
     conferenceData: z
       .object({
+        createRequest: z
+          .object({ status: z.object({ statusCode: z.string().optional() }).optional() })
+          .optional(),
         entryPoints: z
           .array(z.object({ entryPointType: z.string().optional(), uri: z.string().optional() }))
           .default([])

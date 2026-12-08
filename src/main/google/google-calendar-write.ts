@@ -192,7 +192,11 @@ export async function updateCalendarEvent(
       ...add.filter((email) => !known.has(email)).map((email) => ({ email }))
     ]
   }
-  if (args.meet && !event.hangoutLink && !event.conferenceData) {
+  if (
+    args.meet &&
+    !event.hangoutLink &&
+    (!event.conferenceData || event.conferenceData.createRequest?.status?.statusCode === 'failure')
+  ) {
     patch.conferenceData = meetRequest()
   }
   if (Object.keys(patch).length === 0) {
