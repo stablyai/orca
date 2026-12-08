@@ -28,7 +28,10 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
-  private readonly pendingSpentAccounts = new Map<AutomaticSwitchProvider, Set<string | null>>()
+  private readonly pendingSpentAccounts = new Map<
+    AutomaticSwitchProvider,
+    { accounts: Set<string | null>; allowAny: boolean }
+  >()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
@@ -37,13 +40,15 @@ export class AutomaticPaneMover {
     terminal: AutomaticSwitchTerminalAdapter,
     fromAccountId: string | null | undefined
   ): Promise<void> {
-    if (fromAccountId !== undefined) {
-      let spent = this.pendingSpentAccounts.get(provider)
-      if (!spent) {
-        spent = new Set()
-        this.pendingSpentAccounts.set(provider, spent)
-      }
-      spent.add(fromAccountId)
+    let pending = this.pendingSpentAccounts.get(provider)
+    if (!pending) {
+      pending = { accounts: new Set(), allowAny: false }
+      this.pendingSpentAccounts.set(provider, pending)
+    }
+    if (fromAccountId === undefined) {
+      pending.allowAny = true
+    } else {
+      pending.accounts.add(fromAccountId)
     }
     const previous = this.chains.get(provider) ?? Promise.resolve()
     const next = previous
@@ -62,9 +67,13 @@ export class AutomaticPaneMover {
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter
   ): Promise<void> {
-    const spent = this.pendingSpentAccounts.get(provider)
+    const pending = this.pendingSpentAccounts.get(provider)
+    if (!pending || (!pending.allowAny && pending.accounts.size === 0)) {
+      return
+    }
     if (!terminal.resumes || !this.deps.isSwitchingEnabled()) {
-      spent?.clear()
+      pending.accounts.clear()
+      pending.allowAny = false
       return
     }
     const targetAccount = terminal.hostAccount()
@@ -78,7 +87,8 @@ export class AutomaticPaneMover {
     let superseded = false
     for (const pane of panes) {
       if (!this.deps.isSwitchingEnabled()) {
-        spent?.clear()
+        pending.accounts.clear()
+        pending.allowAny = false
         return
       }
       if (terminal.hostAccount() !== targetAccount) {
@@ -97,14 +107,15 @@ export class AutomaticPaneMover {
       if (
         account === undefined ||
         account === targetAccount ||
-        (spent && spent.size > 0 && !spent.has(account))
+        (!pending.allowAny && !pending.accounts.has(account))
       ) {
         continue
       }
       await this.restartPane(provider, terminal, pane, targetAccount)
     }
     if (!superseded && terminal.hostAccount() === targetAccount) {
-      spent?.clear()
+      pending.accounts.clear()
+      pending.allowAny = false
     }
   }
 

@@ -109,9 +109,14 @@ it('carries spent accounts and mid-spawn replacements across overlapping A->B->C
   let hostAccount: string | null = 'acct-b'
   const accounts = new Map<string, string | null | undefined>([
     ['p1', 'acct-a'],
-    ['p2', 'acct-a']
+    ['p2', 'acct-a'],
+    ['p-other', 'acct-d']
   ])
-  const panes = [makePane('p1', 't1:l1', 's1'), makePane('p2', 't2:l2', 's2')]
+  const panes = [
+    makePane('p1', 't1:l1', 's1'),
+    makePane('p2', 't2:l2', 's2'),
+    makePane('p-other', 't3:l3', 's3')
+  ]
   const adapter: AutomaticSwitchTerminalAdapter = {
     agents: ['claude'],
     resumes: true,
@@ -146,7 +151,7 @@ it('carries spent accounts and mid-spawn replacements across overlapping A->B->C
 
   await mover.moveAfterSwitch('claude', adapter, 'acct-a')
   await secondSwitch
-  expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-c', 'acct-c'])
+  expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-c', 'acct-c', 'acct-d'])
 })
 
 it('prunes orphaned Claude restart notes and caches account snapshots across busy panes', async () => {

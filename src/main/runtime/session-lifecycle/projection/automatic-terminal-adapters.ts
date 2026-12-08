@@ -164,6 +164,11 @@ export function createAntigravityAutomaticTerminalAdapter(
           explicitlyNotedPtyIds.delete(ptyId)
         }
       }
+      for (const ptyId of explicitlyNotedPtyIds) {
+        if (!rt.ptysById.get(ptyId)?.connected || !rt.agyTerminalNotes.has(ptyId)) {
+          explicitlyNotedPtyIds.delete(ptyId)
+        }
+      }
       const panes: AutomaticSwitchTerminalPane[] = []
       for (const [, pty] of rt.ptysById) {
         const terminal = pty.connected ? rt.agyTerminalOf(pty) : null
@@ -214,10 +219,14 @@ export function createAntigravityAutomaticTerminalAdapter(
       rt.forgetAgyInvocation(ptyId)
       if (accountId) {
         explicitlyNotedPtyIds.add(ptyId)
+        const release = AGY_HOST_SELECTION.track(accountId)
         rt.agyTerminalNotes.set(ptyId, {
           account: accountId,
           conversationId: context?.session?.id ?? null,
-          exit: AGY_HOST_SELECTION.track(accountId)
+          exit: () => {
+            explicitlyNotedPtyIds.delete(ptyId)
+            release()
+          }
         })
       }
     }
