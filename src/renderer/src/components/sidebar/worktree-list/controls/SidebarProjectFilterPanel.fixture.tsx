@@ -74,9 +74,10 @@ function Panel({
   const selectedEntries = entries.filter(
     (entry) => projectFilterEntrySelection(entry, selected).selected > 0
   )
-  const availableEntries = entries.filter(
-    (entry) => projectFilterEntrySelection(entry, selected).selected === 0
-  )
+  const availableEntries = entries.filter((entry) => {
+    const selection = projectFilterEntrySelection(entry, selected)
+    return selection.selected < entry.repoIds.length
+  })
   return (
     <div className="w-64 p-2">
       <SidebarProjectFilterPanel
