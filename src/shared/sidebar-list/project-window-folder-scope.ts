@@ -132,7 +132,7 @@ export function collectTabSubtreeIdentities(
         break
       }
       seen.add(cursor)
-      const crossStoreParent = lineageParentIdentities?.get(cursor)
+      const crossStoreParent: string | undefined = lineageParentIdentities?.get(cursor)
       if (crossStoreParent) {
         cursor = crossStoreParent
         continue
@@ -144,7 +144,7 @@ export function collectTabSubtreeIdentities(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cursor was built by workspaceIdentityOf(hostId, id).
       const cursorHostId = cursor.slice(0, separator) as ExecutionHostId
       const cursorId = cursor.slice(separator + 1)
-      const parentId = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
+      const parentId: string | null = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
       cursor = parentId ? workspaceIdentityOf(cursorHostId, parentId) : null
     }
   }
