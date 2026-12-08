@@ -9,6 +9,9 @@ import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 // Bound startup/preview metadata reads independently of artifact payload sizes.
 export const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
 
+/** Told apart by type: a read error's message carries the path, which may contain any word. */
+class PluginManifestTooLargeError extends Error {}
+
 /** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
 export async function readPluginManifestFileText(rootDir: string): Promise<string> {
   const chunks: Buffer[] = []
@@ -18,7 +21,9 @@ export async function readPluginManifestFileText(rootDir: string): Promise<strin
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     totalBytes += bytes.byteLength
     if (totalBytes > PLUGIN_MANIFEST_MAX_BYTES) {
-      throw new Error(`${PLUGIN_MANIFEST_FILENAME} exceeds ${PLUGIN_MANIFEST_MAX_BYTES} bytes`)
+      throw new PluginManifestTooLargeError(
+        `${PLUGIN_MANIFEST_FILENAME} exceeds ${PLUGIN_MANIFEST_MAX_BYTES} bytes`
+      )
     }
     chunks.push(bytes)
   }
@@ -36,7 +41,7 @@ export async function unreadablePluginManifestError(
   isDev: boolean,
   cause: unknown
 ): Promise<string> {
-  if (cause instanceof Error && cause.message.includes('exceeds')) {
+  if (cause instanceof PluginManifestTooLargeError) {
     return cause.message
   }
   // Why dev only: installed trees are found by listing them, so their folder exists.

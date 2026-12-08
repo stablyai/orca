@@ -17,7 +17,8 @@ afterEach(async () => {
 })
 
 it('tells a deleted dev folder apart from one without a manifest', async () => {
-  const deleted = join(root, 'deleted')
+  // Why the name: a read error's message carries this path, and a size error says `exceeds`.
+  const deleted = join(root, 'exceeds-deleted')
   const empty = join(root, 'empty')
   await mkdir(empty)
 
