@@ -51,7 +51,7 @@ const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Tr
  *  committed the chat or the chat's record exists, whatever the creates answered.
  *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
-  db: Pick<LaunchAccountStore, 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'> | null
+  db: LaunchAccountStore | null
   sessionId: string
   accountId: string | undefined
   /** Installs the session host, whose store says whether the chat already exists. */
@@ -126,7 +126,7 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
  *  a crash left when it names none. False on a host or store failure: the create then installs
  *  the host again and refuses with its own reason. */
 async function bindLaunchAccount(
-  db: Pick<LaunchAccountStore, 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'>,
+  db: LaunchAccountStore,
   sessionId: string,
   accountId: string | null,
   entry: CreateInProgress,
@@ -139,7 +139,9 @@ async function bindLaunchAccount(
       if (accountId) {
         db.recordLaunchClaudeAccount(sessionId, accountId)
         entry.recorded = true
-      } else {
+      } else if (db.getLaunchClaudeAccount(sessionId) !== null) {
+        // Read first: a new chat almost never has a binding, and a write here can wait on, and
+        // fail behind, another connection's lock.
         db.deleteLaunchClaudeAccount(sessionId)
       }
     }
@@ -150,10 +152,7 @@ async function bindLaunchAccount(
 }
 
 type LaunchAccountRuntime = {
-  getOrchestrationDb(): Pick<
-    LaunchAccountStore,
-    'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'
-  >
+  getOrchestrationDb(): LaunchAccountStore
   ensureStructuredAgentSessionHost(): Promise<unknown>
 }
 
