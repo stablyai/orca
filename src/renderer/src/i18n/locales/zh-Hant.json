@@ -21371,7 +21371,8 @@
         "compactionTokens": "{{before}} → {{after}} 個 token",
         "compactionTokensBefore": "原 {{before}} 個 token",
         "compactionTokensAfter": "現 {{after}} 個 token",
-        "idleCompaction": "閒置時已壓縮上下文"
+        "idleCompaction": "閒置時已壓縮上下文",
+        "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
       },
       "composer": {
         "planMode": "規劃",
@@ -23038,6 +23039,9 @@
         "goneNotAdded": "{{name}} 的備註未加入。",
         "closeAdds": "關閉時會加入你的訊息",
         "closeAndAdd": "關閉並將備註加入訊息"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "下一則訊息將使用 {{agent}}"
       }
     },
     "tab": {

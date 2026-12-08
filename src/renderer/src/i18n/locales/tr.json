@@ -21639,7 +21639,8 @@
         "compactionTokens": "{{before}} → {{after}} token",
         "compactionTokensBefore": "{{before}} tokendan",
         "compactionTokensAfter": "şimdi {{after}} token",
-        "idleCompaction": "Bağlam boştayken sıkıştırıldı"
+        "idleCompaction": "Bağlam boştayken sıkıştırıldı",
+        "harnessSwitched": "Geçiş tamamlandı: {{from}} yerine {{to}}"
       },
       "composer": {
         "planMode": "Planla",
@@ -23365,6 +23366,9 @@
         "goneNotAdded": "{{name}} için notlar eklenmedi.",
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}"
       }
     },
     "tab": {
