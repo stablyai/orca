@@ -84,7 +84,10 @@ export function releaseWslMovesForNewHostNow(
     // server. Then the orchestrator's driver reads the host, which never boots a distro either.
     readHost: async () => {
       try {
-        await getWslHostService()?.connect(defaultWslOrcadEnvironmentId(distro), { noBoot: true })
+        await getWslHostService()?.connect(defaultWslOrcadEnvironmentId(distro), {
+          noBoot: true,
+          acceptReplacedDistro: true
+        })
       } catch (error) {
         if (isNoBootRefusal(error)) {
           return 'stopped'

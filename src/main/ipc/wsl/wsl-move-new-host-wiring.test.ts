@@ -32,10 +32,23 @@ import {
 import { releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
 
 const wiring = vi.hoisted((): { service: unknown } => ({ service: null }))
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', async () =>
-  (
-    await import('../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support')
-  ).inProcessWslHostStore()
+// The worker-backed store runs its operations in-process, on the test's profile.
+vi.mock(
+  '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
+  async () => {
+    const ops =
+      await import('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations')
+    return {
+      findWslHostDeployment: async (...args: Parameters<typeof ops.findWslHostDeployment>) =>
+        ops.findWslHostDeployment(...args),
+      refreshWslHostPairing: async (...args: Parameters<typeof ops.refreshWslHostPairing>) =>
+        ops.refreshWslHostPairing(...args),
+      setWslHostDistroId: async (...args: Parameters<typeof ops.setWslHostDistroId>) =>
+        ops.setWslHostDistroId(...args),
+      setWslHostPendingStop: async (...args: Parameters<typeof ops.setWslHostPendingStop>) =>
+        ops.setWslHostPendingStop(...args)
+    }
+  }
 )
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
   getWslHostService: () => wiring.service
@@ -89,7 +102,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
 
   /** The real user Connect behind the host service; the driver reads only a connected host. */
   function moveToHost(server: 'fresh' | 'restored', holding: WslMoveHostHolding) {
-    const rig = replacedDistroConnectRig(userDataPath, NEW_GUID, server)
+    const rig = replacedDistroConnectRig(userDataPath, { registry: NEW_GUID, server })
     wiring.service = {
       connect: (_environmentId: string, request: WslHostConnectRequest) => rig.connect(request)
     }
@@ -138,7 +151,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
 
   it('never boots a stopped distro: the Move reads it unreachable', async () => {
     const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
-    const rig = replacedDistroConnectRig(userDataPath, NEW_GUID, 'fresh')
+    const rig = replacedDistroConnectRig(userDataPath, { registry: NEW_GUID, server: 'fresh' })
     rig.running.mockResolvedValue(false)
     wiring.service = {
       connect: (_id: string, request: WslHostConnectRequest) => rig.connect(request)

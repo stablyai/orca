@@ -187,7 +187,9 @@ export function createWslHostConnector(options: {
       // channel) and waited for it, which held a pane's first call about 1 s after ready. Never
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
-      const ownConnect = Boolean(options.intent || options.freshPairing)
+      const ownConnect = Boolean(
+        options.intent || options.freshPairing || options.requireVerifiedIdentity
+      )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)

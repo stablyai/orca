@@ -98,6 +98,8 @@ export type WslOrcadConnectIntent = {
   signal?: AbortSignal
   /** R38: the distro was replaced (new registry GUID); pair with its new server as an Add does. */
   freshPairing?: boolean
+  /** R38: refuse unless the server's identity is verified (an unanswered check is not enough). */
+  requireVerifiedIdentity?: boolean
 }
 
 /** Retain failed-connect deferrals so Update/Force remains available when nothing serves. */

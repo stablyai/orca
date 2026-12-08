@@ -15,64 +15,126 @@ import {
   OLD_GUID,
   OLD_KEY,
   replacedDistroConnectRig,
-  seedOldDistroHost
+  seedOldDistroHost,
+  type ReplacedDistroRig
 } from './wsl-host-replaced-distro.test-support'
+import { findPairedWslAccount } from './wsl-host-account-migration'
 
-// The worker-backed store runs its operations in-process here, on the test's profile.
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', async () =>
-  (await import('./wsl-host-replaced-distro.test-support')).inProcessWslHostStore()
+// The worker-backed store runs its operations in-process, on the test's profile.
+vi.mock(
+  '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
+  async () => {
+    const ops =
+      await import('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations')
+    return {
+      findWslHostDeployment: async (...args: Parameters<typeof ops.findWslHostDeployment>) =>
+        ops.findWslHostDeployment(...args),
+      refreshWslHostPairing: async (...args: Parameters<typeof ops.refreshWslHostPairing>) =>
+        ops.refreshWslHostPairing(...args),
+      setWslHostDistroId: async (...args: Parameters<typeof ops.setWslHostDistroId>) =>
+        ops.setWslHostDistroId(...args),
+      setWslHostPendingStop: async (...args: Parameters<typeof ops.setWslHostPendingStop>) =>
+        ops.setWslHostPendingStop(...args)
+    }
+  }
 )
+// #49180's account search reads the distro; here it finds no other account holding the key.
+vi.mock('./wsl-host-account-migration', () => ({
+  findPairedWslAccount: vi.fn(async () => null),
+  connectAsPairedWslAccount: vi.fn()
+}))
+
+const fresh = { registry: NEW_GUID, server: 'fresh' } as const
 
 describe('Connect on a distro the registry shows replaced', () => {
   let userDataPath: string
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-replaced-'))
-    seedOldDistroHost(userDataPath)
+    vi.mocked(findPairedWslAccount).mockClear()
   })
   afterEach(async () => await removeTempDirs([userDataPath]))
 
-  function connectWith(registryGuid: string, server: 'fresh' | 'restored' = 'fresh') {
-    const rig = replacedDistroConnectRig(userDataPath, registryGuid, server)
-    return { ...rig, connected: rig.connect({ noBoot: true }) }
+  /** The user's click unless `automatic`; the host as `seed` saved it. */
+  function connectWith(
+    rig: ReplacedDistroRig,
+    {
+      automatic = false,
+      seed = {}
+    }: { automatic?: boolean; seed?: Parameters<typeof seedOldDistroHost>[1] } = {}
+  ) {
+    seedOldDistroHost(userDataPath, seed)
+    const built = replacedDistroConnectRig(userDataPath, rig)
+    const request = automatic ? { noBoot: true } : { noBoot: true, acceptReplacedDistro: true }
+    return { ...built, connected: built.connect(request) }
   }
+  const record = () => core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)
+  const triedKeys = (deploys: { pairedOffer?: { publicKeyB64: string } | null }[]) =>
+    deploys.map((options) => options.pairedOffer?.publicKeyB64 ?? null)
+  const unchanged = () =>
+    expect(record()).toMatchObject({ distroId: OLD_GUID, pairingPublicKeyB64: OLD_KEY })
 
   it('pairs the new server, without booting, and records the new GUID and key', async () => {
-    const { connected, deploys, running, pairingChanged, manager } = connectWith(NEW_GUID)
+    const { connected, deploys, running, pairingChanged, manager } = connectWith(fresh)
     await connected
     expect(running).toHaveBeenCalled()
     // The old pin is tried first and refused; only then does the new server pair afresh.
-    expect(deploys.map((options) => options.pairedOffer?.publicKeyB64 ?? null)).toEqual([
-      OLD_KEY,
-      null
-    ])
+    expect(triedKeys(deploys)).toEqual([OLD_KEY, null])
     expect(parsePairingCode(manager.get('Ubuntu')!.pairingOffer)?.publicKeyB64).toBe(NEW_KEY)
-    expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
-      distroId: NEW_GUID,
-      pairingPublicKeyB64: NEW_KEY
-    })
+    expect(record()).toMatchObject({ distroId: NEW_GUID, pairingPublicKeyB64: NEW_KEY })
     expect(resolveEnvironmentPairingOffer(userDataPath, ENVIRONMENT_ID).publicKeyB64).toBe(NEW_KEY)
     expect(pairingChanged).toHaveBeenCalledWith(ENVIRONMENT_ID)
   })
 
   it('keeps a restored backup’s own pairing and records the new GUID', async () => {
-    const { connected, deploys, manager } = connectWith(NEW_GUID, 'restored')
+    const { connected, deploys } = connectWith({ registry: NEW_GUID, server: 'restored' })
     await connected
-    expect(deploys).toHaveLength(1)
-    expect(deploys[0]?.pairedOffer?.publicKeyB64).toBe(OLD_KEY)
-    expect(parsePairingCode(manager.get('Ubuntu')!.pairingOffer)?.publicKeyB64).toBe(OLD_KEY)
-    expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
-      distroId: NEW_GUID,
-      pairingPublicKeyB64: OLD_KEY
-    })
+    expect(triedKeys(deploys)).toEqual([OLD_KEY])
+    expect(record()).toMatchObject({ distroId: NEW_GUID, pairingPublicKeyB64: OLD_KEY })
   })
 
-  it('keeps the pinned identity check for a distro whose GUID did not change', async () => {
-    const { connected, deploys } = connectWith(OLD_GUID)
-    await expect(connected).rejects.toThrow(/not this host’s Orca server|another Orca/)
-    expect(deploys[0]?.pairedOffer?.publicKeyB64).toBe(OLD_KEY)
-    expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
-      distroId: OLD_GUID,
-      pairingPublicKeyB64: OLD_KEY
-    })
+  it('never pairs afresh for a connect the user did not ask for', async () => {
+    const { connected, deploys } = connectWith(fresh, { automatic: true })
+    await expect(connected).rejects.toThrow(/another Orca/)
+    expect(triedKeys(deploys)).toEqual([OLD_KEY])
+    unchanged()
+  })
+
+  it.each([
+    ['the GUID did not change', { registry: OLD_GUID }],
+    ['the registry read nothing', { registry: null }],
+    ['the registry read failed', { registry: new Error('reg.exe failed') }]
+  ])('keeps the pinned check when %s', async (_case, registry) => {
+    const { connected, deploys } = connectWith({ ...fresh, ...registry })
+    await expect(connected).rejects.toThrow(/another Orca/)
+    expect(triedKeys(deploys)).toEqual([OLD_KEY])
+    unchanged()
+  })
+
+  it('keeps the pinned check for a host added before GUIDs were recorded', async () => {
+    const { connected, deploys } = connectWith(fresh, { seed: { distroId: false } })
+    await expect(connected).rejects.toThrow(/another Orca/)
+    expect(triedKeys(deploys)).toEqual([OLD_KEY])
+    expect(record()?.distroId).toBeUndefined()
+  })
+
+  it.each([
+    ['the saved pairing’s check', 'restored', 0, [OLD_KEY]],
+    ['the new server’s check', 'fresh', 1, [OLD_KEY, null]]
+  ] as const)('saves nothing when %s goes unanswered', async (_case, server, check, tried) => {
+    const { connected, deploys } = connectWith({ registry: NEW_GUID, server, unanswered: [check] })
+    await expect(connected).rejects.toThrow(/couldn't confirm.*Nothing was changed/)
+    expect(triedKeys(deploys)).toEqual(tried)
+    unchanged()
+  })
+
+  it('searches an unpinned host’s accounts before pairing afresh', async () => {
+    const { connected, deploys } = connectWith(
+      { ...fresh, accountChanged: true },
+      { seed: { pinned: false } }
+    )
+    await connected
+    expect(findPairedWslAccount).toHaveBeenCalledTimes(1)
+    expect(triedKeys(deploys)).toEqual([OLD_KEY, null])
+    expect(record()).toMatchObject({ distroId: NEW_GUID, pairingPublicKeyB64: NEW_KEY })
   })
 })

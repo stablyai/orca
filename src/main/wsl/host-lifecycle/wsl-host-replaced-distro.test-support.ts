@@ -14,6 +14,7 @@ import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { connectWslHostForUser } from './wsl-host-user-connect'
+import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 
 export const ENVIRONMENT_ID = 'wsl:ubuntu'
 export const OLD_GUID = '6f1d2c3b-4a5e-4f60-8172-93a4b5c6d7e8'
@@ -66,8 +67,12 @@ export function serverLaunch(
   }
 }
 
-/** The host as the old distro's Add saved it: its GUID and its server's pinned key. */
-export function seedOldDistroHost(userDataPath: string): void {
+/** The host as the old distro's Add saved it: its GUID (when it read one) and its server's key. */
+export function seedOldDistroHost(
+  userDataPath: string,
+  options: { pinned?: boolean; distroId?: boolean } = {}
+): void {
+  const { pinned = true, distroId = true } = options
   core.addWslHostEnvironment(userDataPath, {
     id: ENVIRONMENT_ID,
     name: 'Ubuntu (WSL)',
@@ -75,7 +80,7 @@ export function seedOldDistroHost(userDataPath: string): void {
     record: {
       kind: 'wsl',
       distro: 'Ubuntu',
-      distroId: OLD_GUID,
+      ...(distroId ? { distroId: OLD_GUID } : {}),
       localPort: 41000,
       remotePort: 6800
     }
@@ -84,23 +89,34 @@ export function seedOldDistroHost(userDataPath: string): void {
     pairingCode: encodePairingOffer(offer(OLD_KEY, 41000, 'old-token')),
     localPort: 41000,
     remotePort: 6800,
-    linuxUser: 'root'
+    ...(pinned ? { linuxUser: 'root' } : {})
   })
 }
 
-/** The user's Connect, through the real connection manager, against `server` in the distro now. */
-export function replacedDistroConnectRig(
-  userDataPath: string,
-  registryGuid: string,
+export type ReplacedDistroRig = {
+  /** What the registry reads for the distro now; an Error is a failed read. */
+  registry: string | null | Error
   server: 'fresh' | 'restored'
-) {
+  /** Identity checks, in order, that the server leaves unanswered (0: the saved pairing's). */
+  unanswered?: readonly number[]
+  /** The fresh server runs under another account than the unpinned record's paired one. */
+  accountChanged?: boolean
+}
+
+/** The user's Connect, through the real connection manager, against `server` in the distro now. */
+export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDistroRig) {
+  const { server } = rig
+  const identityChecks: string[] = []
   const serverKey = server === 'fresh' ? NEW_KEY : OLD_KEY
   const deploys: WslOrcadDeployOptions[] = []
   const manager = new WslOrcadConnectionManager({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stubbed deploy and bridge never use it.
     createTransport: () => ({}) as OrcadHostTransport,
-    deployAndLaunch: async (_distro, options) => {
+    deployAndLaunch: async (distro, options) => {
       deploys.push(options)
+      if (rig.accountChanged && options.pairedOffer) {
+        throw new WslHostAccountChangedError(distro, { uid: '1000', name: 'dev' })
+      }
       return serverLaunch(server)
     },
     listen: async () => ({
@@ -112,18 +128,24 @@ export function replacedDistroConnectRig(
     getPairingOffer: async (environmentId) =>
       resolveEnvironmentPairingOffer(userDataPath, environmentId),
     // Only the distro's current server key completes the handshake; another reads as a foreign port.
-    verifyIdentity: async (pairingOffer) =>
-      parsePairingCode(pairingOffer)?.publicKeyB64 === serverKey
+    verifyIdentity: async (pairingOffer) => {
+      identityChecks.push(parsePairingCode(pairingOffer)?.publicKeyB64 ?? '')
+      if (rig.unanswered?.includes(identityChecks.length - 1)) {
+        return { verdict: 'unreachable', detail: 'timed out' }
+      }
+      return parsePairingCode(pairingOffer)?.publicKeyB64 === serverKey
         ? { verdict: 'verified' }
         : { verdict: 'foreign', detail: 'unexpected E2EE handshake frame' }
+    }
   })
   const running = vi.fn(async () => true)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect calls only these.
   const connector = {
     connect: (distro, { noBoot, ...options } = {}) =>
       manager.ensure(distro, noBoot ? { ...options, requireRunning: running } : options),
-    forgetPairingFailures: () => {}
-  } as Pick<WslHostConnector, 'connect' | 'forgetPairingFailures'> as WslHostConnector
+    forgetPairingFailures: () => {},
+    get: (distro) => manager.get(distro)
+  } as Pick<WslHostConnector, 'connect' | 'forgetPairingFailures' | 'get'> as WslHostConnector
   const pairingChanged = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect reads only these.
   const deps = {
@@ -131,7 +153,12 @@ export function replacedDistroConnectRig(
     isEnabled: () => true,
     hasServerFiles: () => true,
     pairingChanged,
-    readDistroId: async () => registryGuid
+    readDistroId: async () => {
+      if (rig.registry instanceof Error) {
+        throw rig.registry
+      }
+      return rig.registry
+    }
   } as Partial<WslHostServiceDependencies> as WslHostServiceDependencies
   const connect = (request: WslHostConnectRequest = {}) =>
     connectWslHostForUser(
@@ -139,19 +166,5 @@ export function replacedDistroConnectRig(
       core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)!,
       { withdrawPendingRemoval: false, ...request }
     )
-  return { connect, deploys, running, pairingChanged, manager }
-}
-
-/** The worker-backed WSL host store, run in-process on the test's profile (for `vi.mock`). */
-export function inProcessWslHostStore() {
-  return {
-    findWslHostDeployment: async (...args: Parameters<typeof core.findWslHostDeployment>) =>
-      core.findWslHostDeployment(...args),
-    refreshWslHostPairing: async (...args: Parameters<typeof core.refreshWslHostPairing>) =>
-      core.refreshWslHostPairing(...args),
-    setWslHostDistroId: async (...args: Parameters<typeof core.setWslHostDistroId>) =>
-      core.setWslHostDistroId(...args),
-    setWslHostPendingStop: async (...args: Parameters<typeof core.setWslHostPendingStop>) =>
-      core.setWslHostPendingStop(...args)
-  }
+  return { connect, deploys, identityChecks, running, pairingChanged, manager }
 }
