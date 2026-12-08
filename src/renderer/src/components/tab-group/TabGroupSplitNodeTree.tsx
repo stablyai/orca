@@ -13,6 +13,10 @@ import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
+import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
+
+// A tab floor, both scroll buttons, + and pane actions.
+const STRIP_FLOOR_WIDTH = 160
 
 function SplitNode({
   node,
@@ -23,6 +27,8 @@ function SplitNode({
   hasSplitGroups,
   edgesByGroupId,
   tabStrip,
+  reservedTopRightWidth,
+  touchesTopRight,
   markdownAnnotationsEnabled,
   isTabDragActive,
   hoveredTabInsertion
@@ -35,6 +41,8 @@ function SplitNode({
   hasSplitGroups: boolean
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   tabStrip: TabGroupPanelTabStrip
+  reservedTopRightWidth: number | undefined
+  touchesTopRight: boolean
   markdownAnnotationsEnabled: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -44,6 +52,9 @@ function SplitNode({
 
   if (node.type === 'leaf') {
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
+    // A host drawing its own window chrome sits away from the app's sidebars; a teammate's workspace reserves in its viewing row.
+    const reserveAppChrome =
+      reservedTopRightWidth === undefined && !isPersonWorkspaceKey(worktreeId)
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -55,13 +66,9 @@ function SplitNode({
         isTopEdge={edges.top}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        // A teammate's workspace keeps that space in its viewing row above the strips.
-        reserveClosedExplorerToggleSpace={
-          edges.top && edges.right && !isPersonWorkspaceKey(worktreeId)
-        }
-        reserveCollapsedSidebarHeaderSpace={
-          edges.top && edges.left && !isPersonWorkspaceKey(worktreeId)
-        }
+        reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
+        reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveAppChrome}
+        reserveCollapsedSidebarHeaderSpace={edges.top && edges.left && reserveAppChrome}
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -72,6 +79,11 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
+  // The top-right strip keeps room for its tabs and actions beside the host's chrome; nested splits keep their sibling.
+  const secondPaneMinWidth =
+    isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined
+      ? reservedTopRightWidth + STRIP_FLOOR_WIDTH
+      : undefined
 
   return (
     <div
@@ -88,6 +100,8 @@ function SplitNode({
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
+          touchesTopRight={touchesTopRight && !isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
@@ -99,6 +113,7 @@ function SplitNode({
         gutter
         // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
         avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
+        secondPaneMinWidth={secondPaneMinWidth}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
@@ -107,7 +122,16 @@ function SplitNode({
             : setTabGroupSplitRatio(worktreeId, nodePath, nextRatio)
         }
       />
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${1 - ratio} 1 0%` }}>
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{
+          flex: `${1 - ratio} 1 0%`,
+          minWidth:
+            secondPaneMinWidth === undefined
+              ? undefined
+              : `min(${secondPaneMinWidth}px, ${(1 - MIN_SPLIT_RATIO) * 100}%)`
+        }}
+      >
         <SplitNode
           node={node.second}
           nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
@@ -117,6 +141,8 @@ function SplitNode({
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
+          touchesTopRight={touchesTopRight && isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
@@ -135,6 +161,7 @@ export function TabGroupSplitNodeTree({
   isTabDragActive,
   hoveredTabInsertion,
   tabStrip = 'attached',
+  reservedTopRightWidth,
   markdownAnnotationsEnabled = true
 }: {
   layout: TabGroupLayoutNode
@@ -144,6 +171,8 @@ export function TabGroupSplitNodeTree({
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
   tabStrip?: TabGroupPanelTabStrip
+  /** Px width of chrome the host draws over the top-right strip, in place of the app's sidebar and window controls. */
+  reservedTopRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
@@ -159,6 +188,8 @@ export function TabGroupSplitNodeTree({
       hasSplitGroups={hasSplitGroups}
       edgesByGroupId={edgesByGroupId}
       tabStrip={tabStrip}
+      reservedTopRightWidth={reservedTopRightWidth}
+      touchesTopRight
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}
