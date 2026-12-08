@@ -25,6 +25,18 @@ export const ACCOUNTS_SECTION_IDS = {
   deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
+export const getColabSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: 'accounts-colab',
+    title: translate('accounts.colab.title', 'Google Colab'),
+    description: translate(
+      'accounts.colab.description',
+      'Manage Colab accounts, compute units, training runs and results.'
+    ),
+    keywords: ['gpu', 'credits', 'checkpoints', 'metrics', 'training']
+  }
+])
+
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.5e2101f61f', 'Account location'),
@@ -277,6 +289,7 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
 
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),
+  ...getColabSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
   ...getAccountsCodexSearchEntries(),
   ...getAccountsOpencodeSearchEntries(),
