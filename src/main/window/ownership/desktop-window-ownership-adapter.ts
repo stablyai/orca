@@ -1,5 +1,8 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
@@ -14,6 +17,7 @@ import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
 import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
@@ -107,15 +111,19 @@ export function installDesktopWindowOwnershipAdapter(
           : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
+          const claims = request.claims ?? [request.primaryClaim]
           const resolvedBounds = seedAndResolveNewSecondaryWindowBounds({
             kind: request.kind,
             windowKey: request.windowKey,
             requestedBounds: request.bounds,
-            nativeSettings
+            nativeSettings,
+            claims,
+            resolveBotSourceWindowKey: (claim) =>
+              runtime.windowOwnership.ownerOf(
+                workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
+              )
           })
-          const label = runtime.windowOwnership.describeClaimsTitle(
-            request.claims ?? [request.primaryClaim]
-          )
+          const label = runtime.windowOwnership.describeClaimsTitle(claims)
           openSecondaryFullWindow({
             kind: request.kind,
             windowKey: request.windowKey,
@@ -218,6 +226,14 @@ export function installDesktopWindowOwnershipAdapter(
           // Ignore send to closing window.
         }
       },
+      onBotMovesCommitted: (moves) => {
+        carryOverMovedBotFolds({
+          moves,
+          nativeSettings,
+          windowUIStore: appWindowList.ui,
+          notifySecondaryWindow: notifyLiveSecondaryWindowUI
+        })
+      },
       getBounds: (windowKey) => {
         const entry = appWindowByKey(windowKey)
         return entry ? safeWindowBoundsOf(entry.window) : null
@@ -257,7 +273,8 @@ export function installDesktopWindowOwnershipAdapter(
   // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
     ownership: runtime.windowOwnership,
-    openSecondaryWindow: openSecondaryFullWindow
+    openSecondaryWindow: openSecondaryFullWindow,
+    nativeSettings
   })
 
   const unsubscribeRegistry = onAppWindowsChanged((event) => {
