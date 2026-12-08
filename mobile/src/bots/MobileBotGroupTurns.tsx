@@ -38,6 +38,7 @@ import {
   nativeChatTurnFoldRow
 } from '../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { isAgentSessionReplyBoundary } from '../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
@@ -241,9 +242,8 @@ export function MobileBotGroupTurn({
       }),
     [messages, turn.operationId, settled, expanded]
   )
-  // The answer a member asked for closes what shows, unless the shown words already said it: folding
-  // may hide the prose that held it.
-  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
+  // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
+  // journal, so prose that folding hid is not drawn again.
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
@@ -251,11 +251,13 @@ export function MobileBotGroupTurn({
           (message, index) =>
             !fold.foldedRows.has(index) &&
             !undrawn.has(index) &&
-            !isAgentSessionReplyBoundary(message)
+            !isAgentSessionReplyBoundary(message) &&
+            !isTaskListControlFrameMessage(message)
         ),
-        { operationId: turn.operationId, answer }
+        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+        messages
       ),
-    [messages, fold, undrawn, turn.operationId, answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
   )
   if (quiet) {
     return null

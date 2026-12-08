@@ -38,8 +38,14 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
       ...host,
       label: `${view.distro} on ${pairedName}`,
       detail: 'WSL host',
-      health:
-        view.relay !== 'ready' || view.stopped ? 'disconnected' : (paired?.health ?? 'connecting')
+      ...(view.needsUpdate
+        ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
+        : {
+            health:
+              view.relay !== 'ready' || view.stopped
+                ? ('disconnected' as const)
+                : (paired?.health ?? 'connecting')
+          })
     })
   }
 }

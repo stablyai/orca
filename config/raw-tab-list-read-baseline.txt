@@ -56,5 +56,7 @@
 2 src/main/runtime/workspaces/persisted-surfaces/restored-terminal-placement.ts # lookup by pane: where a restored terminal is placed
 2 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-activity.ts # census: process activity per terminal
 1 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-unverifiable-terminals.ts # census: terminals whose processes can't be listed
+1 src/main/runtime/workspaces/removal/live-child-worker-refusal.ts # removal: live connected PTYs in direct child workspaces before parent removal
 1 src/main/runtime/workspaces/removal/project-removal-impact.ts # census: a removed project's live terminals, to say what removal stops
+1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts # removal: passes live PTY records to the pre-removal live child-worker guard
 1 src/main/runtime/workspaces/removal/worktree-browser-client-page-close.ts # removal: every page of a removed workspace

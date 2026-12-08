@@ -66,6 +66,7 @@ function rows(
           busy={false}
           windowsHost={options.windowsHost ?? false}
           run={() => {}}
+          onRename={() => {}}
           {...(options.signIn ? { signIn: options.signIn } : {})}
         />
       </SettingsGroup>
@@ -148,6 +149,29 @@ export const selectedAccountActive = defineFixture({
     rows(
       {
         accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const namedAccounts = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [
+          { ...saved, displayName: 'Work Pro' },
+          { ...personal, displayName: 'Personal Backup' },
+          {
+            ...saved,
+            id: 'sandbox',
+            email: 'sandbox@example.com',
+            subject: 'sandbox'
+          }
+        ],
         activeAccountId: saved.id,
         selectedAccountId: saved.id,
         currentAccount: loggedIn(saved)

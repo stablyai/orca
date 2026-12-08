@@ -3,14 +3,17 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { returnMessageToComposer } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
 import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
-import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
 } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import {
   captureNativeChatComposerSubmission,
@@ -41,10 +44,12 @@ export type PendingCreationQueuedChatDelivery = {
     tabId: string | null,
     firstMessage: Promise<{ delivered: boolean }> | undefined
   ) => void
-  /** Sends them in order behind the first message; what the chat does not take goes to its composer. */
+  /** Sends them in order right after the first message; what the chat does not take goes to its composer. */
   deliver: (args: {
     sessionId: string
     target: RuntimeClientTarget
+    /** The agent always takes a message mid-turn without cancelling it, so these join the opening turn. */
+    joinsTurn: boolean
     /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
     firstMessage: Promise<boolean>
     isLive: () => boolean
@@ -63,10 +68,28 @@ function sendAttachments(
   }))
 }
 
+/** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
+ *  Codex, which inject on every session, and only where their host does not list them otherwise;
+ *  other agents may settle steering once their session starts, and without it a mid-turn send
+ *  cancels the running prompt. */
+export function agentJoinsTurn(
+  agent: string | null | undefined,
+  registered?: { capabilities: { steering: string } }
+): boolean {
+  return (
+    isAgentSessionHandleProvider(agent) &&
+    (registered === undefined || registered.capabilities.steering === 'inject')
+  )
+}
+
 /** Take the messages queued on a pending creation, before its draft and staged files move to the chat. */
 export function capturePendingCreationQueuedChatMessages(
   sourceScope: string,
-  pending: Pick<PendingWorktreeCreation, 'heldChatAttachments' | 'queuedChatMessages'> | undefined
+  pending:
+    | (Pick<PendingWorktreeCreation, 'heldChatAttachments' | 'queuedChatMessages'> & {
+        request?: Pick<PendingWorktreeCreation['request'], 'agent'>
+      })
+    | undefined
 ): PendingCreationQueuedChatDelivery {
   const messages = pending?.queuedChatMessages ?? []
   const inputs = messages.map((message): QueuedInput => {
@@ -105,6 +128,14 @@ export function capturePendingCreationQueuedChatMessages(
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
+          joinsTurn: agentJoinsTurn(
+            pending?.request?.agent,
+            executionHostId
+              ? readHostStructuredAgents(executionHostId, readRuntimeStatuses())?.find(
+                  (row) => row.agent === pending?.request?.agent
+                )
+              : undefined
+          ),
           // A chat with no reachable host sends nothing: its composer keeps the messages.
           firstMessage: !target
             ? Promise.resolve(false)
@@ -117,7 +148,7 @@ export function capturePendingCreationQueuedChatMessages(
         )
     },
     release: () => inputs.forEach((input) => input.files.release()),
-    deliver: async ({ sessionId, target, firstMessage, isLive, draftClaim }) => {
+    deliver: async ({ sessionId, target, joinsTurn, firstMessage, isLive, draftClaim }) => {
       const handBack = (rest: readonly QueuedInput[]): void => {
         if (draftClaim && !draftClaim.draft) {
           // Its workspace was removed meanwhile, drafts included: writing now would bring one back.
@@ -157,11 +188,15 @@ export function capturePendingCreationQueuedChatMessages(
           handBack(inputs)
           return
         }
-        // Older hosts reject the queue request; there each message goes as a plain follow-up.
-        const queues = await structuredAgentSessionHostSupports(
-          target,
-          AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
-        ).catch(() => false)
+        // Written before the agent started, they belong to its opening turn: a plain send joins that
+        // turn now. An agent that would cancel its turn for it gets them queued behind it instead;
+        // older hosts reject the queue request, and there each goes as a plain follow-up.
+        const queues =
+          !joinsTurn &&
+          (await structuredAgentSessionHostSupports(
+            target,
+            AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
+          ).catch(() => false))
         for (const [index, input] of inputs.entries()) {
           // A send that throws (too many skills) must not strand the messages behind it.
           const sent = await sendWhenSlotFree(input, { sessionId, target, queues, isLive }).catch(

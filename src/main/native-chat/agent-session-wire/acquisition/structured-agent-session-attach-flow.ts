@@ -9,6 +9,7 @@ import {
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
+import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 import type {
@@ -81,6 +82,8 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
+  /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AgentSessionAccountHome
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionChoice | undefined>
@@ -248,7 +251,7 @@ export async function performAttach(
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      if (failed || thrown !== error) {
+      if (failed || thrown !== error || keptProviderRelayUnreachableWithin(error)) {
         input.logger.warn('starting the provider failed', {
           scope: 'provider-start',
           sessionId,

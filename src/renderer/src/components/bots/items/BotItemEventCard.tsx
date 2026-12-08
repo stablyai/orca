@@ -13,6 +13,7 @@ import {
   UserRoundPen
 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
@@ -30,14 +31,12 @@ import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssi
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemLinkedRefs } from './BotItemLinkedRefs'
+import { BotItemLinkedSentence } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 export const BOT_ITEM_ACTOR = 'font-medium text-foreground/80'
-// Where a linked event's refs go in its translated sentence.
-const LINKS_SLOT = '\u0000'
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -218,17 +217,7 @@ function EventBody({
         return <ItemWaitSetLine by={by} automations={waits} />
       }
       const words = Array.isArray(data.links) ? data.links.map(String) : []
-      // The sentence is translated around its refs, which render with their own break points.
-      const [before = '', after = ''] = t('bots.items.activity.linked', 'linked {{links}}', {
-        links: LINKS_SLOT
-      }).split(LINKS_SLOT)
-      return (
-        <>
-          {by} {before}
-          <BotItemLinkedRefs links={words} itemLinks={itemLinks} />
-          {after}
-        </>
-      )
+      return <BotItemLinkedSentence by={by} links={words} itemLinks={itemLinks} />
     }
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
@@ -336,7 +325,12 @@ function OrcaEventRow({
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
     <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
-      <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
+      <span
+        className={cn(
+          'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
+          openFields.size === 0 && 'self-center'
+        )}
+      >
         <EventIcon event={event} />
       </span>
       {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}

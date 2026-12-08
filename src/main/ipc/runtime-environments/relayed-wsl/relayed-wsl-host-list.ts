@@ -22,7 +22,12 @@ const RelayHostRowSchema = lazyZodSchema(() =>
     label: z.string().max(512),
     relay: z.enum(['ready', 'update-needed', 'unavailable']),
     stoppedOnDesktop: z.literal(true).optional(),
-    wsl: z.object({ distro: z.string().min(1).max(255) }).optional()
+    wsl: z
+      .object({
+        distro: z.string().min(1).max(255),
+        clientsNeedUpdate: z.literal(true).optional()
+      })
+      .optional()
   })
 )
 const RelayHostsListSchema = lazyZodSchema(() => z.object({ hosts: z.array(z.unknown()) }))
@@ -50,7 +55,8 @@ export function relayedWslHostsFrom(
         label: row.label,
         distro: row.wsl.distro,
         relay: row.relay,
-        ...(row.stoppedOnDesktop ? { stopped: true as const } : {})
+        ...(row.stoppedOnDesktop ? { stopped: true as const } : {}),
+        ...(row.wsl.clientsNeedUpdate ? { needsUpdate: true as const } : {})
       }
     ]
   })

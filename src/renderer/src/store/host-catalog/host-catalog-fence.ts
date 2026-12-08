@@ -124,32 +124,36 @@ export async function loadRuntimeHostCatalogs(
   /** Called only when the environment list itself answered, so absence from it is authoritative. */
   onListed?: (environmentIds: readonly string[]) => void
 ): Promise<void> {
+  // Relayed WSL hosts list on their own, so no other host's load waits on their machines.
+  const relayedRefresh = refreshRelayedWslHosts()
   // A shared agent's host lists its agent's workspaces here (its repos load for worker pages and
   // stay out of Projects). Its shares are awaited, so a load at startup does not read them as gone.
-  const [listed, , relayed] = await Promise.all([
+  const [listed] = await Promise.all([
     listRuntimeEnvironmentsForAllHostLoad(),
-    sharedBotHostsAnswered(),
-    refreshRelayedWslHosts()
+    sharedBotHostsAnswered()
   ])
   if (!isCurrentLoad()) {
     return
   }
   const shared = sharedBotHostEnvironmentIds()
   const environmentIds = [
-    ...new Set([
-      ...(listed ?? []).map((environment) => environment.id),
-      ...shared,
-      // Paired machines' own WSL hosts, read through those machines.
-      ...loadableRelayedWslHostIds(relayed)
-    ])
+    ...new Set([...(listed ?? []).map((environment) => environment.id), ...shared])
   ]
-  if (listed) {
-    onListed?.(environmentIds)
+  const loadHost = (environmentId: string): Promise<void> => {
+    const target = { kind: 'environment' as const, environmentId }
+    return load(target, claimHostCatalogFence(get, kind, target))
   }
-  await Promise.all(
-    environmentIds.map((environmentId) => {
-      const target = { kind: 'environment' as const, environmentId }
-      return load(target, claimHostCatalogFence(get, kind, target))
+  await Promise.all([
+    ...environmentIds.map(loadHost),
+    relayedRefresh.then(async (relayed) => {
+      if (!isCurrentLoad()) {
+        return
+      }
+      // A listed stopped host is never read; before its machine verifies, its restored owners still clear.
+      if (listed) {
+        onListed?.([...environmentIds, ...relayed.map((host) => host.environmentId)])
+      }
+      await Promise.all(loadableRelayedWslHostIds(relayed).map(loadHost))
     })
-  )
+  ])
 }

@@ -21,6 +21,10 @@ import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import {
+  getOptionalEmailAccountInlineLabel,
+  getOptionalEmailAccountPrimaryLabel
+} from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
@@ -42,6 +46,7 @@ type AntigravitySwitcherProps = {
 type AntigravitySwitcherRow = {
   id: string
   label: string
+  inlineLabel: string
   detail?: string
   active: boolean
   /** True when agy already holds this account and launches keep it, so clicking is a no-op. */
@@ -248,15 +253,29 @@ function AntigravitySwitcherForOwner({
       : streamSelectedId
 
   const sourceAccounts = listedState
-    ? listedState.accounts.map((account) => ({ id: account.id, email: account.email }))
-    : streamAccounts.map((account) => ({ id: account.accountId, email: account.email }))
+    ? listedState.accounts.map((account) => {
+        const cached = cachedById.get(account.id)
+        return {
+          id: account.id,
+          email: account.email,
+          displayName: cached ? cached.displayName : account.displayName
+        }
+      })
+    : streamAccounts.map((account) => ({
+        id: account.accountId,
+        email: account.email,
+        displayName: account.displayName
+      }))
 
   const savedLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
     const active = activeAccountId === account.id
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
     const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
-    const detail =
+    const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
+    const inlineLabel = getOptionalEmailAccountInlineLabel(account, savedLabel)
+    const namedEmail = account.email && label !== account.email ? account.email : null
+    const statusDetail =
       !externalSwitch && account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
         : !externalSwitch && launchesUse && active
@@ -265,10 +284,12 @@ function AntigravitySwitcherForOwner({
             ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
                 time: formatTimeAgo(cachedUsage.updatedAt, t)
               })
-            : undefined
+            : null
+    const detail = [namedEmail, statusDetail].filter(Boolean).join(' · ') || undefined
     return {
       id: account.id,
-      label: account.email ?? savedLabel,
+      label,
+      inlineLabel,
       detail,
       active,
       current,
@@ -279,9 +300,9 @@ function AntigravitySwitcherForOwner({
   const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
   const activeRow = rows.find((row) => row.active)
   const accountLabel =
-    liveReadingRow?.label ??
+    liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
-    activeRow?.label ??
+    activeRow?.inlineLabel ??
     listedState?.currentAccount?.email ??
     undefined
 

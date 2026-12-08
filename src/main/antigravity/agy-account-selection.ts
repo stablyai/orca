@@ -2,10 +2,12 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
+import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
-  accounts: readonly { id: string; email: string | null }[]
+  accounts: readonly { id: string; email: string | null; displayName?: string }[]
 }
 type Process = { onExit(listener: () => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
@@ -21,11 +23,14 @@ export class AgyAccountSelection {
   private selected: string | null | undefined
   private revision = 0
   private emails = new Map<string, string>()
+  private labels = new Map<string, string>()
   private savedIds = new Set<string>()
   private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
+  private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
+  private readonly processCounts = new Map<string, number>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -57,6 +62,12 @@ export class AgyAccountSelection {
     }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
+    )
+    this.labels = new Map(
+      vault.accounts.flatMap((account) => {
+        const label = getOptionalEmailAccountInlineLabel(account, '')
+        return label ? [[account.id, label]] : []
+      })
     )
     const before = this.selected
     this.selected = vault.selectedAccountId
@@ -116,8 +127,13 @@ export class AgyAccountSelection {
 
   /** What a start records: the account it launches on. */
   readonly atLaunch = async (): Promise<string> => {
-    if (this.selected === undefined) {
-      await this.readVault?.().catch(() => undefined)
+    if (this.selected === undefined && this.readVault) {
+      this.readingVault ??= this.readVault()
+        .catch(() => undefined)
+        .then(() => {
+          this.readingVault = null
+        })
+      await this.readingVault
     }
     return this.selected ?? NONE
   }
@@ -151,6 +167,11 @@ export class AgyAccountSelection {
     return this.emails.get(key) ?? null
   }
 
+  /** The saved account's custom display name, falling back to its email. */
+  label(key: string): string | null {
+    return this.labels.get(key) ?? null
+  }
+
   /** Saved emails indexed by account id for the given keys. */
   emailsFor(keys: Iterable<string>): Record<string, string> {
     const out: Record<string, string> = {}
@@ -158,6 +179,18 @@ export class AgyAccountSelection {
       const email = key === NONE ? null : this.email(key)
       if (email) {
         out[key] = email
+      }
+    }
+    return out
+  }
+
+  /** Saved display labels (alias or email) indexed by account id for the given keys. */
+  labelsFor(keys: Iterable<string>): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const key of keys) {
+      const label = key === NONE ? null : this.label(key)
+      if (label) {
+        out[key] = label
       }
     }
     return out
@@ -180,13 +213,12 @@ export class AgyAccountSelection {
    *  disposer when it exits so `onOldLoginsGone` fires once the last old-account process ends. */
   track(key: string): () => void {
     const process: Process = { onExit: () => {} }
-    this.processes.set(process, key)
+    this.setProcess(process, key)
     return () => {
-      const recorded = this.processes.get(process)
+      const recorded = this.deleteProcess(process)
       if (recorded === undefined) {
         return
       }
-      this.processes.delete(process)
       this.releaseRemovedIfUnused(recorded)
       if (recorded !== this.current() && !this.otherAccountRunning()) {
         this.oldLoginsGone.forEach((listener) => listener())
@@ -196,10 +228,9 @@ export class AgyAccountSelection {
 
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
-    this.processes.set(process, this.current() ?? NONE)
+    this.setProcess(process, this.current() ?? NONE)
     process.onExit(() => {
-      const key = this.processes.get(process)
-      this.processes.delete(process)
+      const key = this.deleteProcess(process)
       if (key !== undefined) {
         this.releaseRemovedIfUnused(key)
       }
@@ -216,9 +247,9 @@ export class AgyAccountSelection {
   ): void => {
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
-      this.processes.delete(process)
+      this.deleteProcess(process)
     } else if (this.processes.has(process)) {
-      this.processes.set(process, chat.key)
+      this.setProcess(process, chat.key)
     }
     const { prepared } = chat
     if (prepared?.failure !== undefined) {
@@ -244,13 +275,39 @@ export class AgyAccountSelection {
     }
   }
 
-  private hasTrackedProcess(key: string): boolean {
-    for (const value of this.processes.values()) {
-      if (value === key) {
-        return true
-      }
+  private setProcess(process: Process, key: string): void {
+    const previous = this.processes.get(process)
+    if (previous === key) {
+      return
     }
-    return false
+    if (previous !== undefined) {
+      this.decrementProcessCount(previous)
+    }
+    this.processes.set(process, key)
+    this.processCounts.set(key, (this.processCounts.get(key) ?? 0) + 1)
+  }
+
+  private deleteProcess(process: Process): string | undefined {
+    const previous = this.processes.get(process)
+    if (previous === undefined) {
+      return undefined
+    }
+    this.processes.delete(process)
+    this.decrementProcessCount(previous)
+    return previous
+  }
+
+  private decrementProcessCount(key: string): void {
+    const next = (this.processCounts.get(key) ?? 0) - 1
+    if (next > 0) {
+      this.processCounts.set(key, next)
+    } else {
+      this.processCounts.delete(key)
+    }
+  }
+
+  private hasTrackedProcess(key: string): boolean {
+    return (this.processCounts.get(key) ?? 0) > 0
   }
 
   private releaseRemovedIfUnused(key: string): void {
@@ -263,9 +320,8 @@ export class AgyAccountSelection {
     if (this.removedIds.size === 0) {
       return
     }
-    const liveKeys = new Set(this.processes.values())
     for (const id of this.removedIds) {
-      if (!liveKeys.has(id)) {
+      if (!this.hasTrackedProcess(id)) {
         this.removedIds.delete(id)
       }
     }
@@ -273,7 +329,7 @@ export class AgyAccountSelection {
 
   private otherAccountRunning(): boolean {
     const current = this.current()
-    return [...this.processes.values()].some((key) => key !== current)
+    return this.processCounts.size > (current !== null && this.processCounts.has(current) ? 1 : 0)
   }
 
   private notify(): void {

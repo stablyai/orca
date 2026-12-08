@@ -47,6 +47,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { ActivityBarPositionMenuHost } from './activity-bar/lazy-activity-bar-position-menu'
 import { useActivityBarContextPlugin } from './activity-bar/use-activity-bar-context-plugin'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
+import { RightSidebarPanelCard } from './layout/right-sidebar-panel-card'
 import { cancelActivityBarFocusHandoff } from './activity-bar/activity-bar-focus-handoff'
 import { activityBarDragAnnouncements } from './activity-bar/activity-bar-drag-announcements'
 import {
@@ -281,6 +282,21 @@ function RightSidebarInner(): React.JSX.Element {
     </Tooltip>
   ) : null
 
+  const topActivityBarProps = {
+    hasDesktopWindowChrome,
+    topActivityStripRef,
+    topActivityLayout,
+    effectiveTab,
+    onSelectTab: selectActivityTab,
+    checksStatus,
+    closeButton,
+    activityBarPosition,
+    onChangeActivityBarPosition: setActivityBarPosition,
+    arrangementItems: orderedItems,
+    hiddenActiveItem,
+    isBotPage
+  }
+
   return (
     <DndContext
       sensors={sensors}
@@ -313,37 +329,20 @@ function RightSidebarInner(): React.JSX.Element {
     >
       <div
         ref={containerRef}
+        // main.css [data-shell-card] lets the open panel reach the window's right edge.
+        data-right-sidebar-open={rightSidebarOpen ? '' : undefined}
         className={cn(
           'relative flex-shrink-0 flex flex-row',
           // Allow the open resize handle to overflow; at width zero, clip mounted content and icons.
           rightSidebarOpen ? 'overflow-visible' : 'overflow-hidden'
         )}
       >
-        <div
-          className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden"
-          {...seamBand}
-          style={{
-            borderLeft: rightSidebarOpen ? '1px solid var(--sidebar-border)' : 'none'
-          }}
-        >
+        <div className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden" {...seamBand}>
           {activityBarPosition === 'top' ? (
-            <RightSidebarTopActivityBar
-              hasDesktopWindowChrome={hasDesktopWindowChrome}
-              topActivityStripRef={topActivityStripRef}
-              topActivityLayout={topActivityLayout}
-              effectiveTab={effectiveTab}
-              onSelectTab={selectActivityTab}
-              checksStatus={checksStatus}
-              closeButton={closeButton}
-              activityBarPosition={activityBarPosition}
-              onChangeActivityBarPosition={setActivityBarPosition}
-              arrangementItems={orderedItems}
-              hiddenActiveItem={hiddenActiveItem}
-              isBotPage={isBotPage}
-            />
+            <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
             /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
-            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
+            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
               <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground">
                 {orderedItems.find((item) => item.id === effectiveTab)?.title ?? ''}
               </span>
@@ -353,8 +352,13 @@ function RightSidebarInner(): React.JSX.Element {
             </div>
           )}
 
-          {shownPluginPanel ? null : panelContent}
-          <RetainedPluginPanels shownTabKey={shownPluginPanel} />
+          <RightSidebarPanelCard activityBarPosition={activityBarPosition}>
+            {activityBarPosition === 'top' && hasDesktopWindowChrome ? (
+              <RightSidebarTopActivityBar {...topActivityBarProps} placement="card" />
+            ) : null}
+            {shownPluginPanel ? null : panelContent}
+            <RetainedPluginPanels shownTabKey={shownPluginPanel} />
+          </RightSidebarPanelCard>
         </div>
 
         {rightSidebarOpen ? (
@@ -377,7 +381,7 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-sidebar border-l border-border side-activity-bar-windows-inset">
+              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
                 <TooltipProvider>
                   <SortableContext
                     items={visibleItems.map((item) => item.id)}

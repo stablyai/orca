@@ -34,7 +34,6 @@ const args = {
   sessionId: 'session',
   target: { kind: 'local' as const },
   activeAgent: 'claude',
-  pendingSwitch: null,
   fence: 1,
   transportEnabled: true
 }

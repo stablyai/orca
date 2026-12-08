@@ -103,4 +103,30 @@ describe('scanOpenCodeUsageDatabases', () => {
       ['ses_bad', 'Unknown model']
     ])
   })
+
+  it('falls back to an earlier valid assistant model when newer rows are aborted, empty, or malformed', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [{ id: 'ses_fallback', directory: worktreePath, model: null, tokensInput: 10 }],
+      assistantMessages: [
+        { sessionId: 'ses_fallback', model: 'claude-sonnet-4-5', timeCreated: 1_740_000_000_000 },
+        { sessionId: 'ses_fallback', rawData: '{"aborted":true}', timeCreated: 1_740_000_100_000 },
+        { sessionId: 'ses_fallback', rawData: '{"model":""}', timeCreated: 1_740_000_200_000 },
+        { sessionId: 'ses_fallback', rawData: '{not json', timeCreated: 1_740_000_300_000 }
+      ]
+    })
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(result.sessions.map((session) => [session.sessionId, session.primaryModel])).toEqual([
+      ['ses_fallback', 'anthropic/claude-sonnet-4-5']
+    ])
+  })
 })

@@ -1,5 +1,6 @@
 // An item's PRs and issues on its question card and its Needs you row's card, so the work a question is
 // about opens from where the question is read.
+import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
@@ -18,6 +19,8 @@ export function BotItemWorkLinks({
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  // As the item page's chips: a PR's state is looked up only once its chip is on screen.
+  const [viewportRef, visible] = useSectionOnScreen('viewport')
   const rows = useBotItemOpenPrsFirst(botItemWorkLinks(links), BOT_ITEM_WORK_LINKS_SHOWN)
   if (rows.length === 0) {
     return null
@@ -25,12 +28,13 @@ export function BotItemWorkLinks({
   const rest = rows.length - BOT_ITEM_WORK_LINKS_SHOWN
   return (
     <ul
+      ref={viewportRef}
       aria-label={t('bots.items.view.links', 'Links')}
       className={cn('flex min-w-0 flex-wrap items-center gap-1', className)}
     >
       {rows.slice(0, BOT_ITEM_WORK_LINKS_SHOWN).map((row) => (
         <li key={row.key} className="flex min-w-0 max-w-full">
-          <BotItemGitHubChip row={row} byRef />
+          <BotItemGitHubChip row={row} visible={visible} byRef />
         </li>
       ))}
       {rest > 0 ? (

@@ -18,13 +18,15 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
 export function BotItemGitHubChip({
   row: hostRow,
+  visible,
   byRef = false
 }: {
   row: BotItemGitHubRow
+  visible: boolean
   /** Named `owner/repo#n` with its state beside it, rather than by its title. */
   byRef?: boolean
 }): React.JSX.Element {
-  const row = useBotItemLivePr(hostRow)
+  const row = useBotItemLivePr(hostRow, visible)
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)

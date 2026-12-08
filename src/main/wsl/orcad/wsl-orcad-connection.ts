@@ -7,7 +7,8 @@ import {
   assertWslDistroMayStart,
   isQuietConnectFailure,
   WslOrcadConnectionSupersededError,
-  WslOrcadLaunchDeferredError
+  WslOrcadLaunchDeferredError,
+  joinUnlessRefused
 } from './wsl-orcad-connection-errors'
 import type { WslHostUpdateIntent } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -21,14 +22,14 @@ import {
 } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
-import type { WslOrcadDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
+import type { WslOrcadConnectDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 
-export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastLiveTerminals'> & {
+export type WslOrcadConnectOptions = WslOrcadConnectDeployOptions & {
   environmentId?: string
   label?: string
   /** Rebinds a port a persisted pairing offer already names; 0 or absent picks a free one. */
@@ -70,7 +71,7 @@ export class WslOrcadConnectionManager {
     const pending = this.inFlight.get(key)
     if (pending) {
       if (!options.intent && (!pending.noBoot || options.requireRunning)) {
-        return pending.promise
+        return joinUnlessRefused(pending.promise, options, () => this.ensure(distro, options))
       }
       // Update/Force needs its own deploy, and a connect that may boot can't ride on one that may
       // not (it would refuse a stopped distro the user asked for); run after it instead.

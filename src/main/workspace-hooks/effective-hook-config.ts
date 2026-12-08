@@ -80,7 +80,9 @@ export function shouldRunSetupForCreate(
   return policy === 'run-by-default'
 }
 
-/** Unattended creates (orchestration workers) cannot ask, so only an explicit project skip turns setup off. */
+/** Unattended creates (orchestration workers) cannot prompt to approve repo-supplied orca.yaml hooks.
+ *  Without an explicit `--setup run`, skip shared hooks (matching automations) and only run
+ *  user-configured local-only setup scripts when the project policy allows it. */
 export function resolveUnattendedSetupDecision(
   repo: WorkspaceHookOwner,
   requested?: SetupDecision
@@ -88,7 +90,13 @@ export function resolveUnattendedSetupDecision(
   if (requested === 'run' || requested === 'skip') {
     return requested
   }
-  return getEffectiveSetupRunPolicy(repo) === 'skip-by-default' ? 'skip' : 'run'
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
+  })
+  if (policy !== 'local-only') {
+    return 'skip'
+  }
+  return getEffectiveSetupRunPolicy(repo) === 'run-by-default' ? 'run' : 'skip'
 }
 
 export function getDefaultTabsLaunch(

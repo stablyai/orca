@@ -27,6 +27,19 @@ vi.mock('electron', () => ({
 }))
 beforeEach(() => installFakeAppEnvironment({ getPath: () => testState.userDataDir }))
 
+const historyImports = vi.hoisted((): Promise<void>[] => [])
+vi.mock(import('./legacy-history-migration'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    settleLegacyHistoryImport: (...args: Parameters<typeof actual.settleLegacyHistoryImport>) => {
+      const settled = actual.settleLegacyHistoryImport(...args)
+      historyImports.push(settled)
+      return settled
+    }
+  }
+})
+
 const trackMock = vi.hoisted(() => vi.fn())
 vi.mock('../../../telemetry/client', () => ({ track: trackMock }))
 
@@ -68,6 +81,15 @@ async function constructService(): Promise<void> {
   const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture store implements what the service reads.
   new CodexRuntimeHomeService(createStore(createSettings()) as never)
+}
+
+// A later launch starts after the previous process ended. Overlapping them on Windows lets the
+// earlier launch's history read hold the state file open while the next launch's blocking rename
+// retries park the event loop that would close it, so the rename fails with EPERM.
+async function relaunchService(): Promise<void> {
+  await Promise.all(historyImports.splice(0))
+  vi.resetModules()
+  await constructService()
 }
 
 async function startService(): Promise<void> {
@@ -152,7 +174,8 @@ describe('CodexRuntimeHomeService', () => {
     setupRuntimeHomeTest()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await Promise.all(historyImports.splice(0))
     fsHooks.afterRead.clear()
     fsHooks.linkError = null
     fsHooks.failedCopies.clear()
@@ -227,14 +250,12 @@ describe('CodexRuntimeHomeService', () => {
     await constructService()
     await waitForImportOutcomes(['imported'])
     writeFileSync(join(managedHomePath, 'sessions', 'session.json'), '{"legacy":2}', 'utf-8')
-    vi.resetModules()
-    await constructService()
+    await relaunchService()
 
     expect(readdirSync(runtimeSessionsDir).sort()).toEqual(['nested', 'session.json'])
 
     rmSync(join(runtimeSessionsDir, 'nested'))
-    vi.resetModules()
-    await constructService()
+    await relaunchService()
 
     expect(
       readFileSync(join(runtimeSessionsDir, 'session.orca-legacy-account-1.json'), 'utf-8')

@@ -16,6 +16,8 @@ import {
 import { gitHubIcon, useOpenWeb } from './BotItemLinks'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 
+// Where a linked event's refs go in its translated sentence.
+const LINKS_SLOT = '\u0000'
 // After a slash that ends a path part (never in `https://` or after a leading `/`), or before a query part.
 const BREAKS = /(?<=[^\s:/]\/)|(?=[?&#])/
 
@@ -43,7 +45,8 @@ function RefWords({ text }: { text: string }): React.JSX.Element {
 }
 
 function StateMark({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element | null {
-  const row = useBotItemLivePr(hostRow)
+  // Shows what any chip has already looked up; a line of history starts no lookup of its own.
+  const row = useBotItemLivePr(hostRow, false)
   const t = useTranslate()
   return row.state ? (
     <span
@@ -83,7 +86,7 @@ function RefLink({ target, url }: { target: BotItemLinkedRef; url: string }): Re
   )
 }
 
-export function BotItemLinkedRefs({
+function BotItemLinkedRefs({
   links,
   itemLinks
 }: {
@@ -108,6 +111,29 @@ export function BotItemLinkedRefs({
           </Fragment>
         )
       })}
+    </>
+  )
+}
+
+/** "<actor> linked <refs>": translated around the refs, which render with their own break points. */
+export function BotItemLinkedSentence({
+  by,
+  links,
+  itemLinks
+}: {
+  by: React.ReactNode
+  links: readonly string[]
+  itemLinks: readonly BotItemLinkView[]
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [before = '', after = ''] = t('bots.items.activity.linked', 'linked {{links}}', {
+    links: LINKS_SLOT
+  }).split(LINKS_SLOT)
+  return (
+    <>
+      {by} {before}
+      <BotItemLinkedRefs links={links} itemLinks={itemLinks} />
+      {after}
     </>
   )
 }

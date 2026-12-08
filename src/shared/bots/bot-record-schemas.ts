@@ -47,7 +47,8 @@ export const BOT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
-  'dsh'
+  'dsh',
+  'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
@@ -191,6 +192,11 @@ export const BotSchema = lazyZodSchema(() =>
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
+    projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
+     *  Absent or malformed reads as none — never ambient inheritance. */
+    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
@@ -201,7 +207,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),
-    /** Days an untouched ask waits before it moves to Stale (planned items 3× as long), or never;
+    /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
