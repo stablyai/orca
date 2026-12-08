@@ -91,16 +91,20 @@ export function startRemoteRuntimeSocketLiveness(args: {
     unrefable.unref()
   }
 
+  function clearResumeProbeTimer(): void {
+    if (resumeProbeTimer !== null) {
+      clearTimeout(resumeProbeTimer)
+      resumeProbeTimer = null
+    }
+  }
+
   function stop(): void {
     if (stopped) {
       return
     }
     stopped = true
     clearInterval(timer)
-    if (resumeProbeTimer !== null) {
-      clearTimeout(resumeProbeTimer)
-      resumeProbeTimer = null
-    }
+    clearResumeProbeTimer()
     activeMonitors.delete(monitor)
   }
 
@@ -185,6 +189,8 @@ export function startRemoteRuntimeSocketLiveness(args: {
     probeSentAt = null
     activitySinceResumeProbe = true
     lastActivityAt = now()
+    // The probe succeeded; clear its timer so a later wake or network change can probe again.
+    clearResumeProbeTimer()
   }
 
   const monitor: RemoteRuntimeSocketLivenessMonitor = {
