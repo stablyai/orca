@@ -6,12 +6,15 @@ type RendererFocusState = {
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
   shortcutRecorderFocused: boolean
+  sandboxedFrameFocused: boolean
+  onSandboxedFrameFocusChange?: (focused: boolean) => void
 }
 
 export type RendererFocusMirror = {
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
+  isSandboxedFrameFocused: () => boolean
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
   reset: () => void
@@ -22,6 +25,7 @@ const MARKDOWN_FOCUS_CHANNEL = 'ui:setMarkdownEditorFocused'
 const TERMINAL_INPUT_FOCUS_CHANNEL = 'ui:setTerminalInputFocused'
 const FLOATING_FOCUS_CHANNEL = 'ui:setFloatingFocus'
 const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
+const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
 
 const stateBySender = new Map<WebContents, RendererFocusState>()
 let sharedListenersInstalled = false
@@ -60,6 +64,21 @@ function onShortcutRecorderFocused(event: IpcMainEvent, focused: unknown): void 
   }
 }
 
+function updateSandboxedFrameFocused(state: RendererFocusState, focused: boolean): void {
+  if (state.sandboxedFrameFocused === focused) {
+    return
+  }
+  state.sandboxedFrameFocused = focused
+  state.onSandboxedFrameFocusChange?.(focused)
+}
+
+function onSandboxedFrameFocused(event: IpcMainEvent, focused: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    updateSandboxedFrameFocused(state, focused === true)
+  }
+}
+
 function ensureSharedListenersInstalled(): void {
   if (sharedListenersInstalled || typeof ipcMain?.on !== 'function') {
     return
@@ -70,6 +89,7 @@ function ensureSharedListenersInstalled(): void {
   ipcMain.on(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
   ipcMain.on(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
   ipcMain.on(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
+  ipcMain.on(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
 }
 
 function uninstallSharedListenersIfEmpty(): void {
@@ -82,17 +102,23 @@ function uninstallSharedListenersIfEmpty(): void {
     ipcMain.removeListener(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
     ipcMain.removeListener(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
     ipcMain.removeListener(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
+    ipcMain.removeListener(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
   }
 }
 
 /** Mirror a full-window renderer's focus carve-outs for main-process shortcut routing. */
-export function installRendererFocusMirror(contents: WebContents): RendererFocusMirror {
+export function installRendererFocusMirror(
+  contents: WebContents,
+  options?: { onSandboxedFrameFocusChange?: (focused: boolean) => void }
+): RendererFocusMirror {
   const state: RendererFocusState = {
     markdownEditorFocused: false,
     terminalInputFocused: false,
     floatingTerminalInputFocused: false,
     floatingPanelFocused: false,
-    shortcutRecorderFocused: false
+    shortcutRecorderFocused: false,
+    sandboxedFrameFocused: false,
+    onSandboxedFrameFocusChange: options?.onSandboxedFrameFocusChange
   }
   stateBySender.set(contents, state)
   ensureSharedListenersInstalled()
@@ -103,6 +129,7 @@ export function installRendererFocusMirror(contents: WebContents): RendererFocus
     state.floatingTerminalInputFocused = false
     state.floatingPanelFocused = false
     state.shortcutRecorderFocused = false
+    updateSandboxedFrameFocused(state, false)
   }
 
   let disposed = false
@@ -122,6 +149,7 @@ export function installRendererFocusMirror(contents: WebContents): RendererFocus
     isFloatingPanelFocused: () => state.floatingPanelFocused,
     isFloatingTerminalInputFocused: () => state.floatingTerminalInputFocused,
     isMarkdownEditorFocused: () => state.markdownEditorFocused,
+    isSandboxedFrameFocused: () => state.sandboxedFrameFocused,
     isShortcutRecorderFocused: () => state.shortcutRecorderFocused,
     isTerminalInputFocused: () => state.terminalInputFocused,
     reset,

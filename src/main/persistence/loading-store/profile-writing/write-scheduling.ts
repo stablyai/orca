@@ -17,7 +17,10 @@ import {
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
+import {
+  invalidateWorktreeIdentityAliasesIndex,
+  invalidateWorktreeMetaStructureIndex
+} from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
@@ -233,6 +236,9 @@ function scheduleDomainSave(
     (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta'))
   ) {
     invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+  }
+  if (dirtyDomains === undefined || dirtyDomains.includes('worktreeIdentityAliases')) {
+    invalidateWorktreeIdentityAliasesIndex(runtime.state.worktreeIdentityAliases)
   }
   // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
