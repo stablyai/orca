@@ -317,11 +317,28 @@ const macUsageDescriptions = {
 }
 // Developer ID team that signs every release-channel mac build.
 const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+// Stably Electron fork tag (OS-compositor zero-CPU native loaders). Keep aligned with package.json's electron version.
+const STABLY_ELECTRON_RELEASE_TAG = 'v45.6.1-stably.3'
+const rootElectronVersion = readPackage(join(__dirname, '..', 'package.json'))?.devDependencies
+  ?.electron
+if (
+  typeof rootElectronVersion === 'string' &&
+  !STABLY_ELECTRON_RELEASE_TAG.startsWith(`v${rootElectronVersion}-stably.`)
+) {
+  throw new Error(
+    `electron version mismatch: package.json pins electron@${rootElectronVersion}, but config/electron-builder.config.cjs points at stablyai/electron ${STABLY_ELECTRON_RELEASE_TAG}. Rebase & publish v${rootElectronVersion}-stably.1 in stablyai/electron, then update STABLY_ELECTRON_RELEASE_TAG.`
+  )
+}
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
   productName: 'Orca',
+  // Ship Stably's patched Electron (OS-compositor zero-CPU native loaders).
+  electronDownload: {
+    mirror: 'https://github.com/stablyai/electron/releases/download/',
+    customDir: STABLY_ELECTRON_RELEASE_TAG
+  },
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
