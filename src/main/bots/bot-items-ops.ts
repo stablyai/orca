@@ -21,7 +21,7 @@ export const BOT_ITEMS_OPS = [
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
-  'hasItemsInChats',
+  'chatsHoldingItems',
   'openInChats',
   'needsYou',
   'markFacts',

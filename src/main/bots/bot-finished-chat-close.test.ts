@@ -31,13 +31,12 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import {
-  closeFinishedBotChat,
   closeFinishedBotChatsOnStart,
   createDailyQuietBotChatSweep,
-  QUIET_BOT_CHAT_CLOSE_MS,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
-} from './bot-finished-chat-close'
+} from './bot-finished-chat-sweeps'
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
@@ -83,15 +82,15 @@ const botLoc = (
   workspaceKind: 'folder'
 })
 
-const asyncItemsRemote = (store: BotItemsStore, onOpenInChats?: () => void): BotItemsRemote =>
+const asyncItemsRemote = (store: BotItemsStore, onItemsRead?: () => void): BotItemsRemote =>
   asStub<BotItemsRemote>({
-    hasItemsInChats: async (botId: string, chatIds: readonly string[]) =>
-      store.hasItemsInChats(botId, chatIds),
-    openInChats: async (botId: string, chatIds: readonly string[], limit: number) => {
-      const result = store.openInChats(botId, chatIds, limit)
-      onOpenInChats?.()
+    chatsHoldingItems: async (botId: string, chatIds: readonly string[]) => {
+      const result = store.chatsHoldingItems(botId, chatIds)
+      onItemsRead?.()
       return result
     },
+    openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
+      store.openInChats(botId, chatIds, limit),
     list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
   })
 
@@ -188,7 +187,7 @@ describe('closeFinishedBotChat', () => {
     const bot = makeBot(HOME)
     const automations: Automation[] = []
     const itemWrites = new BotItemWriteRevisions()
-    let onOpenInChats: (() => void) | undefined
+    let onItemsRead: (() => void) | undefined
     let linkedSessions = new Set<string>()
     let lookSessions = new Set<string>()
     const runtime = asRuntime({
@@ -217,7 +216,7 @@ describe('closeFinishedBotChat', () => {
       }),
       botItems: {
         itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onOpenInChats?.())
+        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
       }
     })
     return {
@@ -228,8 +227,8 @@ describe('closeFinishedBotChat', () => {
       runtime,
       automations,
       itemWrites,
-      setOnOpenInChats: (fn: (() => void) | undefined) => {
-        onOpenInChats = fn
+      setOnItemsRead: (fn: (() => void) | undefined) => {
+        onItemsRead = fn
       },
       setLinked: (ids: string[]) => {
         linkedSessions = new Set(ids)
@@ -291,7 +290,7 @@ describe('closeFinishedBotChat', () => {
       runtime,
       automations,
       itemWrites,
-      setOnOpenInChats,
+      setOnItemsRead,
       setLinked,
       setLook
     } = await setup(TASK_CHAT)
@@ -367,9 +366,9 @@ describe('closeFinishedBotChat', () => {
     d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open-req-1'").run()
 
     // 7d. Item reopened concurrently during async reads -> refused by revision recheck.
-    setOnOpenInChats(() => itemWrites.bump())
+    setOnItemsRead(() => itemWrites.bump())
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
-    setOnOpenInChats(undefined)
+    setOnItemsRead(undefined)
 
     // 8. Chat currently on screen (subscriber attached) -> stays open.
     const unsubscribe = await r.host.subscribe({
@@ -562,5 +561,63 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
+  })
+
+  const newerChats = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      testOrcaSessionId(`9a1c4c55-1f7e-4c55-9d43-${String(index).padStart(12, '0')}`)
+    )
+
+  it('counts only finished chats toward the host-start bound', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    clock += 60_000
+    for (const chat of newerChats(201)) {
+      expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
+      await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
+    }
+    expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-late')).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    addDoneItem(store, bot.id, BG_TASK_CHAT)
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(2)
+    const place = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
+    expect([place(TASK_CHAT), place(BG_TASK_CHAT)]).toEqual(['closed', 'closed'])
+  })
+
+  const attachFinishedBackgroundChats = async (
+    r: QueuedMessageTestRig,
+    store: BotItemsStore,
+    botId: string,
+    chats: readonly OrcaSessionId[]
+  ) => {
+    for (const chat of chats) {
+      expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
+      await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
+      addDoneItem(store, botId, chat)
+    }
+  }
+
+  it('spends the host-start bound on the most recently used finished chats', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    clock += 60_000
+    await attachFinishedBackgroundChats(r, store, bot.id, newerChats(200))
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(200)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('does not spend the host-start bound on thread-linked chats', async () => {
+    const { rig: r, store, bot, runtime, setLinked } = await setup(TASK_CHAT)
+    const linked = newerChats(200)
+    // Same last use and attached after the linked chats: only the link exclusion lets it close.
+    await attachFinishedBackgroundChats(r, store, bot.id, [...linked, BG_TASK_CHAT])
+    setLinked(linked)
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(BG_TASK_CHAT)).toBe('closed')
   })
 })

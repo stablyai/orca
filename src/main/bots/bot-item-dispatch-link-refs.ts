@@ -23,7 +23,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   linkedDispatchRefs: 'neutral',
   workingDispatchItemUids: 'neutral',
   list: 'neutral',
-  hasItemsInChats: 'neutral',
+  chatsHoldingItems: 'neutral',
   openInChats: 'neutral',
   needsYou: 'neutral',
   markFacts: 'neutral',
