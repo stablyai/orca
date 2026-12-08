@@ -21687,7 +21687,8 @@
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "desde {{before}} tokens",
         "compactionTokensAfter": "ahora {{after}} tokens",
-        "idleCompaction": "Contexto compactado en inactividad"
+        "idleCompaction": "Contexto compactado en inactividad",
+        "harnessSwitched": "Se cambió de {{from}} a {{to}}"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",
@@ -22812,6 +22813,9 @@
         "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
         "closeAdds": "Se añaden a tu mensaje al cerrar",
         "closeAndAdd": "Cerrar y añadir las notas al mensaje"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Se cambiará a {{agent}} para tu próximo mensaje"
       }
     },
     "tab": {

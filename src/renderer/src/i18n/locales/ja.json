@@ -21022,7 +21022,8 @@
         "compactionTokens": "{{before}} → {{after}} トークン",
         "compactionTokensBefore": "{{before}} トークンから",
         "compactionTokensAfter": "現在 {{after}} トークン",
-        "idleCompaction": "アイドル中にコンテキストを圧縮しました"
+        "idleCompaction": "アイドル中にコンテキストを圧縮しました",
+        "harnessSwitched": "{{from}} から {{to}} に切り替えました"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト"
@@ -22290,6 +22291,9 @@
         "goneNotAdded": "{{name}} のメモは追加されませんでした。",
         "closeAdds": "閉じるとメッセージに追加されます",
         "closeAndAdd": "閉じてメモをメッセージに追加"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります"
       }
     },
     "tab": {

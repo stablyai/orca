@@ -21260,7 +21260,8 @@
         "compactionTokens": "{{before}} → {{after}} 토큰",
         "compactionTokensBefore": "{{before}} 토큰에서",
         "compactionTokensAfter": "현재 {{after}} 토큰",
-        "idleCompaction": "유휴 중 컨텍스트 압축됨"
+        "idleCompaction": "유휴 중 컨텍스트 압축됨",
+        "harnessSwitched": "전환 완료: {{from}} 대신 {{to}}"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -22562,6 +22563,9 @@
         "goneNotAdded": "{{name}}의 메모가 추가되지 않았습니다.",
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
       }
     },
     "tab": {
