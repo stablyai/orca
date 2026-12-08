@@ -118,6 +118,8 @@ export type UsageRateLimitMetadata = {
   account?: { id: string | null; email: string | null }
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
   unsupportedUsage?: boolean
+  /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
+  signedOutAt?: number
 }
 
 export type ProviderRateLimits = {
