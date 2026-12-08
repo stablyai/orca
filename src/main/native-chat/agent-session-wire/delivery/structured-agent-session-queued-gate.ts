@@ -9,6 +9,13 @@ import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycl
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  usageLimitContinueAtForCut,
+  usageLimitLimitedAccountForCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 
 /** Host-local gate shared by admission, drain and Send-now; automatic mail steering and Send-now may join active work. */
 export type StructuredQueueHold = 'blocked' | 'working' | 'prompt'
@@ -34,6 +41,33 @@ export function structuredQueueHold(
     return 'prompt'
   }
   return input.work.working() ? 'working' : null
+}
+
+/** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
+ *  the reset, or when a switched account frees the chat. An unknown reset refuses nothing. */
+export async function usageLimitRefusal(
+  context: Pick<StructuredAgentSessionMutationContext, 'readStatusSummary' | 'now'>,
+  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>
+) {
+  const cut = await ctx.journal.reads.usageLimitCut()
+  if (cut?.resetsAt === undefined) {
+    return null
+  }
+  const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
+  const continueAt = usageLimitContinueAtForCut(published, cut) ?? cut.resetsAt
+  const until =
+    usageLimitLimitedAccountForCut(published, cut) === undefined
+      ? Math.min(cut.resetsAt, continueAt)
+      : continueAt
+  return context.now() < until
+    ? {
+        ok: false as const,
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          'This chat is at its usage limit.'
+        )
+      }
+    : null
 }
 
 /** Publication uses the same SQL barriers and ordered selector as the writer claim. */

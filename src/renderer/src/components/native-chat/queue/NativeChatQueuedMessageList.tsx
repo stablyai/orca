@@ -7,7 +7,11 @@ import {
   queuedMessageCardCaption
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
-import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import {
+  useUsageLimitHoldsQueue,
+  type StructuredAgentSessionQueuedMessagesController
+} from './use-structured-agent-session-queued-messages'
+import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
@@ -49,6 +53,17 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
+  const limitHeld = useUsageLimitHoldsQueue()
+  const { usageLimitCut, usageLimitAutoContinue } = useNativeChatOrcaStopView()
+  // The limit card below says why the queue waits, unless the person stopped it themselves.
+  const limit =
+    !usageLimitCut || pause?.reason === 'stopped'
+      ? null
+      : usageLimitAutoContinue?.kind === 'scheduled'
+        ? 'autoResumes'
+        : limitHeld
+          ? 'waits'
+          : 'ready'
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -102,7 +117,9 @@ export function NativeChatQueuedMessageList({
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads ? headSteerableQueuedMessageCard(cards) : null
+    controller.queueCapable && !controller.mailLeads && !limitHeld
+      ? headSteerableQueuedMessageCard(cards)
+      : null
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
@@ -194,15 +211,16 @@ export function NativeChatQueuedMessageList({
     >
       {/* One chat-spacing unit, measured so row caps and the short-pane test scale with the chat's text size. */}
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
-      {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
-      {cards.length > 0 || pause ? (
+      {cards.length > 0 ? (
         <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
           <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
             <NativeChatQueueHeader
               foldRef={foldRef}
               count={cards.length}
               attentionCaption={attentionCaption}
-              pause={pause}
+              pause={limit ? null : pause}
+              limit={limit}
+              limitHeld={limitHeld}
               queuePending={controller.queuePending}
               clearCapable={controller.clearCapable}
               expanded={listShown}
@@ -211,7 +229,9 @@ export function NativeChatQueuedMessageList({
               onClearAll={() => refocusAfter(controller.clear())}
               onResume={() => refocusAfter(controller.resume())}
               sendAll={
-                sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                sendAll && !limitHeld
+                  ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                  : undefined
               }
             />
             {cards.length > 0 ? (
@@ -255,7 +275,7 @@ export function NativeChatQueuedMessageList({
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
-                      steerHeld={steerHeld}
+                      steerHeld={steerHeld || limitHeld}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}

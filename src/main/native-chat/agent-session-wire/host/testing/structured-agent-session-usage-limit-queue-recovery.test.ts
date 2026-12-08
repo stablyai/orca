@@ -11,6 +11,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
@@ -144,7 +145,7 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
     throw new Error('Expected mail to queue behind the failed turn')
   }
   const card = mail.value.queued.messageId
-  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  expect(await current.queuePause()).toBeNull()
   await rest()
   expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
   const sent = await pass(20_000, reading(0, NOW + 20_000))
@@ -167,6 +168,121 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
     { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
+
+type Relaunched = Awaited<ReturnType<typeof relaunchedChat>>
+
+/** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
+function queueActions({ current, fence, host, journal }: Relaunched) {
+  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
+    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  })
+  const outcome = async (
+    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
+  ) => {
+    const settled = await result
+    return settled.ok ? 'done' : settled.refusal.message
+  }
+  return {
+    queue: async (text: string, mail = false) => {
+      const messageId = hostTestOperationId()
+      const from = { kind: 'agent' as const, senders: [], orchestration: null }
+      await journal.queuedMessages.insert({
+        messageId,
+        body: { ...hostTestMessage(text), ...(mail ? { from } : {}) },
+        unattended: mail,
+        deliveryMode: 'queue'
+      })
+      return messageId
+    },
+    stop: () => host.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
+    send: (messageId: string) =>
+      outcome(
+        host.queuedMessageSend(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessageSend', { messageId }),
+          messageId
+        })
+      ),
+    sendAll: async () => {
+      const reply = await host.history({ sessionId: SESSION, direction: 'tail' })
+      const cards = reply.ok ? (reply.page.queuedMessages ?? []) : []
+      const batch = {
+        revision: cards[0]!.batchRevision!,
+        messageIds: cards.map((card) => card.messageId)
+      }
+      return outcome(
+        host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesSendAll', { batch }),
+          batch
+        })
+      )
+    },
+    resume: () =>
+      outcome(
+        host.queuedMessagesResume(QUEUED_RIG_CALLER, { envelope: envelope('queuedMessagesResume') })
+      )
+  }
+}
+
+const LIMITED = 'This chat is at its usage limit.'
+
+it('refuses every queued send before the reset, then one Send frees the rest', async () => {
+  const chat = await relaunchedChat()
+  const { current, fence, journal, pass, setEnabled } = chat
+  const actions = queueActions(chat)
+  setEnabled(false)
+  const first = await actions.queue('first')
+  const second = await actions.queue('second')
+  await pass(5_000, null)
+  expect(await current.queuePause()).toBeNull()
+  expect(await actions.send(first)).toBe(LIMITED)
+  expect(await actions.sendAll()).toBe(LIMITED)
+  expect(await actions.resume()).toBe(LIMITED)
+
+  await pass(60_000, null)
+  expect(await current.queuePause()).toBeNull()
+  expect(await actions.send(first)).toBe('done')
+  await eventually(async () => expect((await current.handoff(first))?.handedOverAt).toBeDefined())
+  expect(await current.handoff(second)).toBeUndefined()
+  const id = await current.handoffId(first)
+  await current.settleAccepted(id, 'freed')
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'freed', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'freed',
+      userItemId: agentJournalSubmissionKey(id),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW + 60_000,
+      completedAt: NOW + 60_000
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await eventually(async () => expect((await current.handoff(second))?.handedOverAt).toBeDefined())
+})
+
+it('frees queued sends before the reset once the switched account has room', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  const card = await actions.queue('first')
+  await chat.pass(5_000, null)
+  expect(await actions.send(card)).toBe(LIMITED)
+  await chat.pass(20_000, reading(0, NOW + 20_000))
+  await eventually(async () => expect(await actions.send(card)).toBe('done'))
+})
+
+it('still shows a Stop pressed after the limit, behind mail the limit alone holds', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('agent mail', true)
+  await actions.queue('mine')
+  expect(await chat.current.queuePause()).toBeNull()
+  expect(await actions.stop()).toMatchObject({ ok: true })
+  expect(await chat.current.queuePause()).toEqual({ reason: 'stopped' })
 })
 
 it('discards stale quota when the chat relaunches while its account is being resolved', async () => {
