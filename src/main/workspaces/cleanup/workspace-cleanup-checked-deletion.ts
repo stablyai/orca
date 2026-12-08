@@ -23,6 +23,8 @@ import {
 } from './workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
+import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -37,6 +39,21 @@ class WorkspaceCleanupHold extends Error {
   constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
     super(keepCause)
   }
+}
+
+function readVerifiedMergedBranchHead(
+  workspace: WorkspaceCleanupWorkspace
+): VerifiedMergedBranchHead | undefined {
+  const mergedReview = workspace.input.git.merge?.mergedReview
+  if (!mergedReview?.containsHead || !mergedReview.headOid) {
+    return undefined
+  }
+  const branchName = workspace.ref.branch.replace(/^refs\/heads\//, '').trim()
+  const headOid = mergedReview.headOid.trim()
+  if (!branchName || branchName === 'HEAD' || !isFullGitObjectId(headOid)) {
+    return undefined
+  }
+  return { branchName, headOid }
 }
 
 function assertCleanupRunning(signal: AbortSignal | undefined): void {
@@ -129,10 +146,12 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
+    const verifiedMergedBranch = readVerifiedMergedBranchHead(workspace)
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
-      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {})
+      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
+      ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
       const error =

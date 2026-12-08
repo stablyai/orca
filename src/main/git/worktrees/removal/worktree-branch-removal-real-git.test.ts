@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { forceDeleteLocalBranch } from './worktree-branch-removal'
+import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
 import { deleteBranchOfUnregisteredWorktree, removeWorktree } from './worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -217,5 +217,120 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect((await git(['rev-parse', '--verify', 'refs/heads/moved'], repoPath)).trim()).toBe(
       movedHead
     )
+  })
+
+  it('deletes a squash-merged branch when live HEAD matches verifiedMergedBranch even when git merge proof fails', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-squash.git')
+    await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
+
+    await writeFile(join(worktreePath, 'shared.txt'), 'branch version\n')
+    await git(['add', 'shared.txt'], worktreePath)
+    await git(['commit', '-qm', 'feature commit'], worktreePath)
+    const prHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    // Simulate a squash commit on main with edits/conflict resolution so Git tree/patch proof cannot prove merge.
+    await writeFile(join(repoPath, 'shared.txt'), 'squashed and tweaked on main\n')
+    await git(['add', 'shared.txt'], repoPath)
+    await git(['commit', '-qm', 'squash PR (#42)'], repoPath)
+    await git(['push', '-q', 'origin', defaultBranch], repoPath)
+
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
+    })
+
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
+    expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+  })
+
+  it('preserves a squash-merged branch when a new local commit landed after the verified PR head', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-squash-moved.git')
+    await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
+
+    await writeFile(join(worktreePath, 'feature.txt'), 'in PR\n')
+    await git(['add', 'feature.txt'], worktreePath)
+    await git(['commit', '-qm', 'in PR'], worktreePath)
+    const prHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    await writeFile(join(worktreePath, 'extra.txt'), 'unpushed follow-up\n')
+    await git(['add', 'extra.txt'], worktreePath)
+    await git(['commit', '-qm', 'post-merge commit'], worktreePath)
+    const newHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
+    })
+
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head: newHead }
+    })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(newHead)
+  })
+
+  it('preserves a branch when verifiedMergedBranch is absent or names a different branch', async () => {
+    await writeFile(join(worktreePath, 'wip.txt'), 'unmerged\n')
+    await git(['add', 'wip.txt'], worktreePath)
+    await git(['commit', '-qm', 'wip'], worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    await git(['worktree', 'remove', worktreePath], repoPath)
+
+    const noVerified = await deleteBranchAfterWorktreeRemoval(repoPath, 'feature', head, {})
+    expect(noVerified).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
+
+    const wrongBranch = await deleteBranchAfterWorktreeRemoval(repoPath, 'feature', head, {
+      verifiedMergedBranch: { branchName: 'other-branch', headOid: head }
+    })
+    expect(wrongBranch).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('never deletes default or protected branches even when passed a matching verifiedMergedBranch OID', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-protected.git')
+    // Detach the main worktree so the default branch is not checked out anywhere.
+    await git(['checkout', '-q', '--detach', 'HEAD'], repoPath)
+    const defaultHead = (await git(['rev-parse', `refs/heads/${defaultBranch}`], repoPath)).trim()
+
+    const defaultResult = await deleteBranchAfterWorktreeRemoval(
+      repoPath,
+      defaultBranch,
+      defaultHead,
+      { verifiedMergedBranch: { branchName: defaultBranch, headOid: defaultHead } }
+    )
+    expect(defaultResult).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: defaultBranch, head: defaultHead }
+    })
+    expect((await git(['rev-parse', `refs/heads/${defaultBranch}`], repoPath)).trim()).toBe(
+      defaultHead
+    )
+
+    // Custom remote HEAD default branch (`trunk`) must also be protected.
+    await git(['branch', 'trunk', defaultHead], repoPath)
+    await git(['push', '-q', 'origin', 'trunk'], repoPath)
+    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'], repoPath)
+
+    const trunkResult = await deleteBranchAfterWorktreeRemoval(repoPath, 'trunk', defaultHead, {
+      verifiedMergedBranch: { branchName: 'trunk', headOid: defaultHead }
+    })
+    expect(trunkResult).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'trunk', head: defaultHead }
+    })
+    expect((await git(['rev-parse', 'refs/heads/trunk'], repoPath)).trim()).toBe(defaultHead)
   })
 })
