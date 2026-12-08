@@ -4,6 +4,17 @@ export type ScrollGeometry = {
   clientHeight: number
 }
 
+export type ReaderPageDirection = 'up' | 'down'
+
+export function readerPageScrollTarget(
+  geometry: ScrollGeometry,
+  direction: ReaderPageDirection
+): number {
+  const max = Math.max(0, geometry.scrollHeight - geometry.clientHeight)
+  const delta = direction === 'up' ? -geometry.clientHeight : geometry.clientHeight
+  return Math.min(max, Math.max(0, geometry.scrollTop + delta))
+}
+
 export function geometryOf(element: HTMLElement): ScrollGeometry {
   return {
     scrollTop: element.scrollTop,

@@ -4,6 +4,7 @@ import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questio
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import type { ReaderPageDirection } from '../../viewport/scroll/native-chat-autoscroll'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
 
 /** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
@@ -56,6 +57,7 @@ export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
+  scrollPage: (direction: ReaderPageDirection) => void
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
@@ -114,8 +116,9 @@ export function useNativeChatMessageListHandle(
     scrollToBottom,
     onSent,
     revealFindMatch,
+    scrollPage,
     slots
-  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
+  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch' | 'scrollPage'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
@@ -146,10 +149,11 @@ export function useNativeChatMessageListHandle(
     () => ({
       revealLatest,
       readerAtEnd,
+      scrollPage,
       revealFindMatch,
       revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, scrollPage, slots]
   )
 }

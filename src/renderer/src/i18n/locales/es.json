@@ -27324,6 +27324,8 @@
       "terminalEqualizePaneSizes": "Igualar el tamaño de los paneles",
       "terminalExpandPane": "Expandir / contraer panel",
       "chatFind": "Buscar en el chat",
+      "chatScrollPageDown": "Desplazar el historial del chat una página hacia abajo",
+      "chatScrollPageUp": "Desplazar el historial del chat una página hacia arriba",
       "terminalToggleNativeChat": "Cambiar entre la interfaz de chat y el terminal",
       "terminalClosePane": "Cerrar panel activo",
       "terminalCopySessionId": "Copiar ID de sesión",

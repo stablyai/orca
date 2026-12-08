@@ -27312,6 +27312,8 @@
       "terminalEqualizePaneSizes": "Égaliser la taille des volets",
       "terminalExpandPane": "Agrandir / réduire le volet",
       "chatFind": "Rechercher dans le chat",
+      "chatScrollPageDown": "Faire défiler la conversation d’une page vers le bas",
+      "chatScrollPageUp": "Faire défiler la conversation d’une page vers le haut",
       "terminalToggleNativeChat": "Basculer entre l'interface de chat et le terminal",
       "terminalClosePane": "Fermer le volet actif",
       "terminalCopySessionId": "Copier l'ID de session",

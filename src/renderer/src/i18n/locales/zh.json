@@ -26638,6 +26638,8 @@
       "terminalEqualizePaneSizes": "均分窗格大小",
       "terminalExpandPane": "展开/折叠窗格",
       "chatFind": "在聊天中查找",
+      "chatScrollPageDown": "向下滚动聊天记录一页",
+      "chatScrollPageUp": "向上滚动聊天记录一页",
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
       "terminalCopySessionId": "复制会话 ID",

@@ -28501,6 +28501,8 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "chatScrollPageDown": "Прокрутить историю чата на страницу вниз",
+      "chatScrollPageUp": "Прокрутить историю чата на страницу вверх",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
       "editorToggleChangesView": "Включить или выключить просмотр изменений",
