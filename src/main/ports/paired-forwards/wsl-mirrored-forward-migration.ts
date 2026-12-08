@@ -53,13 +53,16 @@ async function dropMirroredLinkForwards(
     return
   }
   const live = new Set(listPairedPortForwards(environmentId).map(forwardKey))
+  // A live link forward stays saved, source and all; the first pass after a restart drops it.
+  const forwards = (current?.forwards ?? []).filter(
+    (forward) => live.has(forwardKey(forward)) || !isLinkMadeForward(forward, legacy)
+  )
+  // A live unsourced one only the shape rule catches leaves the marker off, so the next pass retries.
+  const retry = forwards.some((forward) => !forward.source && isLinkMadeForward(forward, legacy))
   replaceSavedPairedPortForwards(environmentId, {
     hostKeyFingerprint: hostKey,
-    // A live link forward stays saved, source and all; the first pass after a restart drops it.
-    forwards: (current?.forwards ?? []).filter(
-      (forward) => live.has(forwardKey(forward)) || !isLinkMadeForward(forward, legacy)
-    ),
-    mirroredLinkForwardsDropped: true
+    forwards,
+    ...(retry ? {} : { mirroredLinkForwardsDropped: true })
   })
 }
 

@@ -153,6 +153,31 @@ describe('mirrored WSL host forward migration', () => {
     expect(listening()).toEqual([manual])
   })
 
+  it('retries the shape rule for a legacy forward that was live at the first mirrored pass', async () => {
+    const port = await freePort()
+    const nextPort = { localPort: port, remoteHost: 'localhost', remotePort: port - 1 }
+    const store = configure([nextPort])
+    // A NAT pass restores it, so it listens through the first mirrored pass.
+    await restoreOrDropPairedPortForwards(
+      'env-1',
+      cleanup(async () => false)
+    )
+    await restoreOrDropPairedPortForwards(
+      'env-1',
+      cleanup(async () => true)
+    )
+    expect(store.forwards()).toEqual([nextPort])
+    expect(store.record()?.mirroredLinkForwardsDropped).toBeUndefined()
+
+    await closeAllPairedPortForwards()
+    await restoreOrDropPairedPortForwards(
+      'env-1',
+      cleanup(async () => true)
+    )
+    expect(store.forwards()).toEqual([])
+    expect(store.record()?.mirroredLinkForwardsDropped).toBe(true)
+  })
+
   it('drops an unsourced forward up to the top of the automatic ladder, not past it', async () => {
     const [topPort, pastPort] = await Promise.all([freePort(), freePort()])
     const top = { localPort: topPort, remoteHost: 'localhost', remotePort: topPort - 19 }
