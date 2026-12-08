@@ -294,6 +294,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
       finishFirstUnseal = resolve
     })
     let gateNextStatus = false
+    let failNextStatus = false
     let finishFirstStatus!: () => void
     const firstStatusGate = new Promise<void>((resolve) => {
       finishFirstStatus = resolve
@@ -305,6 +306,10 @@ describe('desktop secrets host channel and async Store hydration', () => {
           gateNextStatus = false
           await firstStatusGate
           return false
+        }
+        if (failNextStatus) {
+          failNextStatus = false
+          throw new Error('secrets_unavailable: transient probe failure')
         }
         return true
       },
@@ -346,5 +351,44 @@ describe('desktop secrets host channel and async Store hydration', () => {
     finishFirstStatus()
     await staleRefresh
     expect(store.isEncryptionAvailable()).toBe(true)
+
+    // A newer refreshStatus that fails must not block an earlier in-flight refresh from applying.
+    let finishRecoveryStatus!: () => void
+    const recoveryGate = new Promise<void>((resolve) => {
+      finishRecoveryStatus = resolve
+    })
+    const pairRecovery = createControlPair({
+      isAsyncEncryptionAvailable: async () => {
+        if (gateNextStatus) {
+          gateNextStatus = false
+          await recoveryGate
+          return false
+        }
+        if (failNextStatus) {
+          failNextStatus = false
+          throw new Error('secrets_unavailable: transient probe failure')
+        }
+        return true
+      },
+      encryptStringAsync: async (plainText) => aes.encrypt(plainText),
+      decryptStringAsync: async (cipher) => ({
+        result: aes.decrypt(cipher),
+        shouldReEncrypt: false
+      }),
+      assessSecretProtection: () => ({ level: 'os', gap: null }),
+      isMockKeychain: () => false
+    })
+    closers.push(pairRecovery.close)
+    const recoveryStore = await prepareDesktopBackendSecrets((m, p, s) =>
+      pairRecovery.backendRpc.call(m, p, s)
+    )
+    gateNextStatus = true
+    const olderSuccess = recoveryStore.refreshStatus()
+    failNextStatus = true
+    const newerFailure = recoveryStore.refreshStatus()
+    await expect(newerFailure).rejects.toThrow('secrets_unavailable')
+    finishRecoveryStatus()
+    await olderSuccess
+    expect(recoveryStore.isEncryptionAvailable()).toBe(false)
   })
 })

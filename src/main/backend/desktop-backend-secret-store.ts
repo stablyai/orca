@@ -26,6 +26,7 @@ export type DesktopSecretsControlCaller = (
 export class DesktopBackendSecretStore implements SecretStore {
   private status: DesktopSecretsStatus
   private statusGeneration = 0
+  private appliedStatusGeneration = 0
 
   constructor(
     private readonly callControl: DesktopSecretsControlCaller,
@@ -99,7 +100,8 @@ export class DesktopBackendSecretStore implements SecretStore {
     const next = DesktopSecretsStatusSchema.parse(
       await this.callControl(DESKTOP_SECRETS_STATUS_METHOD, undefined, signal)
     )
-    if (generation === this.statusGeneration) {
+    if (generation > this.appliedStatusGeneration) {
+      this.appliedStatusGeneration = generation
       this.status = next
     }
     return this.status
