@@ -171,6 +171,7 @@ describe('/new alias for clear', () => {
       fork: 'Fork chat'
     })
     const fullMenu = withNativeChatSideChatCommands(withOrca, {
+      btw: 'Fork side chat',
       side: 'Fork side chat',
       argumentHint: '<question>',
       unavailableReason: null
