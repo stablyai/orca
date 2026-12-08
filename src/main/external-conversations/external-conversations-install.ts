@@ -80,6 +80,7 @@ export function installExternalConversations(
           reply: LeaveLinesCloud['reply']
         })
       | null
+    larkHost?: { repliesFilled(): void } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -233,12 +234,14 @@ function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () => runtime.getConnectorCloud?.()?.repliesFilled()
+  const filled = () =>
+    [runtime.getConnectorCloud?.(), runtime.larkHost].forEach((c) => c?.repliesFilled())
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
@@ -285,12 +288,9 @@ function connectorReplyOutbox(
     // Every end of a usage-limit pause publishes the chat's status (its continue's state).
     unwatchStatus = host?.subscribeStatus({
       id: 'connector-reply-pauses',
-      emit: (event) => {
-        if (event.type === 'status') {
-          recovery.statusChanged(event.session.sessionId)
-        } else if (event.type === 'snapshot') {
-          event.sessions.forEach((session) => recovery.statusChanged(session.sessionId))
-        }
+      emit: (e) => {
+        const list = e.type === 'status' ? [e.session] : e.type === 'snapshot' ? e.sessions : []
+        list.forEach((s) => recovery.statusChanged(s.sessionId))
       }
     })
     if (host) {
@@ -299,9 +299,7 @@ function connectorReplyOutbox(
   }
   const stop = onStructuredAgentSessionHostChanged(boot)
   signal.addEventListener('abort', () => {
-    stop()
-    unwatchStatus?.()
-    unwatchPauses?.()
+    ;[stop, unwatchStatus, unwatchPauses].forEach((fn) => fn?.())
     setConnectorClaimSource(null)
     recovery.dispose()
   })
