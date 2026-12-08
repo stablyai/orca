@@ -257,7 +257,10 @@ function AgentPickerAgentList({
           event.preventDefault()
           tabs[(next + tabs.length) % tabs.length]?.focus()
         }
-        if (event.key === 'ArrowUp' && index === 0 && onLeaveUp) {
+        if (
+          onLeaveUp &&
+          ((event.key === 'ArrowUp' && index === 0) || (event.key === 'Tab' && event.shiftKey))
+        ) {
           event.preventDefault()
           onLeaveUp()
         } else if (event.key === 'ArrowDown') {
@@ -271,13 +274,8 @@ function AgentPickerAgentList({
         } else if (event.key === 'ArrowRight') {
           focusSearch(event.currentTarget)
           event.preventDefault()
-        } else if (event.key === 'Tab' && !event.shiftKey) {
-          if (focusAfterRail(event.currentTarget)) {
-            event.preventDefault()
-          }
-        } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
+        } else if (event.key === 'Tab' && !event.shiftKey && focusAfterRail(event.currentTarget)) {
           event.preventDefault()
-          onLeaveUp()
         }
       }}
     >
@@ -409,11 +407,7 @@ function AgentPickerRailTab({
 }
 
 /** The form holds Blank Terminal: its one checked row, which closes as a current model row does. */
-export function AgentPickerBlankTerminalPane({
-  label,
-  disabled,
-  onClose
-}: {
+export function AgentPickerBlankTerminalPane(props: {
   label: string
   disabled?: boolean
   onClose: () => void
@@ -433,11 +427,11 @@ export function AgentPickerBlankTerminalPane({
           <CommandItem
             value="blank"
             selection="palette"
-            disabled={disabled}
+            disabled={props.disabled}
             data-current
-            onSelect={onClose}
+            onSelect={props.onClose}
           >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
+            <span className="min-w-0 flex-1 truncate">{props.label}</span>
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               <Check className="size-3.5 text-muted-foreground" />
             </span>
