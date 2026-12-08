@@ -218,7 +218,8 @@ export default function CombinedDiffViewer({
     hide: sidebarHidesTests || treeHidesTests,
     sections,
     toggleSection,
-    generation
+    generation,
+    contentKey: file.id
   })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
