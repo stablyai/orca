@@ -245,7 +245,7 @@ export function mapJiraIssue(
     siteId: site.id,
     siteName: site.displayName,
     title: asString(fields.summary, key || 'Untitled issue'),
-    description: adfToMarkdownText(fields.description, adfOptions),
+    description: adfToMarkdownText(fields[site.descriptionField ?? 'description'], adfOptions),
     url: issueUrl(site, key),
     project: mapProject(fields.project, site),
     issueType: mapIssueType(fields.issuetype),

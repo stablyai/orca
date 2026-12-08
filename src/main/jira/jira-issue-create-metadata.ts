@@ -101,7 +101,9 @@ export async function listCreateFields(
       }
       startAt += asFiniteNumber(response.maxResults) ?? maxResults
     }
-    return fields
+    return fields.map((field) =>
+      field.key === entry.site.descriptionField ? { ...field, isDescription: true } : field
+    )
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)

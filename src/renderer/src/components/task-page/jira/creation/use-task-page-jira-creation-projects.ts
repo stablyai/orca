@@ -18,6 +18,7 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     availableJiraIssueTypes,
     availableJiraProjects,
     jiraCreateFields,
+    newJiraIssueBody,
     newJiraIssueCustomFieldValues,
     newJiraIssueProjectComboboxOpen,
     newJiraIssueProjectId,
@@ -77,10 +78,12 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   )
   const hasMissingJiraCreateField = useMemo(
     () =>
+      (jiraCreateFields.some((field) => field.isDescription && field.required) &&
+        !newJiraIssueBody.trim()) ||
       visibleJiraCreateFields.some(
         (field) => !(newJiraIssueCustomFieldValues[field.key] ?? '').trim()
       ),
-    [newJiraIssueCustomFieldValues, visibleJiraCreateFields]
+    [jiraCreateFields, newJiraIssueBody, newJiraIssueCustomFieldValues, visibleJiraCreateFields]
   )
   useEffect(() => {
     if (!newJiraIssueProjectComboboxOpen) {

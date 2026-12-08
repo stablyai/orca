@@ -35,6 +35,7 @@ import {
   toViewer
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
+import { verifyJiraDescriptionField } from './jira-description-field'
 
 export async function getClients(
   selection?: JiraSiteSelection | null
@@ -141,11 +142,15 @@ export async function connect(
       clearAttachmentImagesForSite(id)
       await saveToken(id, apiToken)
       const file = await getSiteFile()
+      const descriptionField = file.sites.find((entry) => entry.id === id)?.descriptionField
       await writeSiteFile({
         version: 1,
         activeSiteId: id,
         selectedSiteId: id,
-        sites: [site, ...file.sites.filter((entry) => entry.id !== id)]
+        sites: [
+          { ...site, ...(descriptionField ? { descriptionField } : {}) },
+          ...file.sites.filter((entry) => entry.id !== id)
+        ]
       })
     })
     return { ok: true, viewer }
@@ -187,6 +192,37 @@ export async function selectSite(siteId: JiraSiteSelection): Promise<JiraConnect
       selectedSiteId: siteId
     })
     return getStatus()
+  })
+}
+
+export async function configureSiteDescriptionField(
+  siteId: string,
+  descriptionField: string
+): Promise<JiraSite> {
+  const entry = (await getClients(siteId))[0]
+  if (!entry || entry.site.id !== siteId) {
+    throw new Error('Select one connected Jira site with --site.')
+  }
+  await verifyJiraDescriptionField(entry, descriptionField)
+  return inSiteRegistryOrder(async () => {
+    const current = (await readClients(siteId))[0]
+    if (
+      !current ||
+      current.authorization !== entry.authorization ||
+      current.site.descriptionField !== entry.site.descriptionField
+    ) {
+      throw new Error('The Jira connection changed while validating the field. Try again.')
+    }
+    const site: JiraSite = {
+      ...current.site,
+      descriptionField: descriptionField === 'description' ? undefined : descriptionField
+    }
+    const file = await getSiteFile()
+    await writeSiteFile({
+      ...file,
+      sites: file.sites.map((candidate) => (candidate.id === siteId ? site : candidate))
+    })
+    return site
   })
 }
 

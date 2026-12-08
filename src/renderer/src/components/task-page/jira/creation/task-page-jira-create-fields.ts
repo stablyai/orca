@@ -18,7 +18,7 @@ export function hasJiraAssigneeCreateField(fields: readonly JiraCreateField[]): 
 }
 
 export function isVisibleJiraCreateField(field: JiraCreateField): boolean {
-  return field.required && !JIRA_CREATE_SYSTEM_FIELD_KEYS.has(field.key)
+  return field.required && !field.isDescription && !JIRA_CREATE_SYSTEM_FIELD_KEYS.has(field.key)
 }
 
 /** User fields lack allowedValues; schema type distinguishes scalar/array users from free text. */

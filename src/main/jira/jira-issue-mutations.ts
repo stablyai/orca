@@ -38,6 +38,13 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
   if (!title) {
     return taskProviderFailure('jira.titleRequired', 'Title is required.')
   }
+  const descriptionField = entry.site.descriptionField ?? 'description'
+  if (args.description?.trim() && Object.hasOwn(args.customFields ?? {}, descriptionField)) {
+    return {
+      ok: false,
+      error: `Pass the issue body or ${descriptionField} in custom fields, not both.`
+    }
+  }
 
   await acquire()
   try {
@@ -47,7 +54,7 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
       summary: title
     }
     if (args.description?.trim()) {
-      fields.description = await toBodyText(entry.site, args.description.trim())
+      fields[descriptionField] = await toBodyText(entry.site, args.description.trim())
     }
     const userFieldKeys = new Set(args.userFieldKeys ?? [])
     for (const [fieldKey, value] of Object.entries(args.customFields ?? {})) {

@@ -8,6 +8,7 @@ export const JIRA_ASYNC_COMMAND_NAMES = [
   'jiraConnect',
   'jiraDisconnect',
   'jiraSelectSite',
+  'jiraConfigureDescriptionField',
   'jiraStatus',
   'jiraReadStatus',
   'jiraTestConnection',
