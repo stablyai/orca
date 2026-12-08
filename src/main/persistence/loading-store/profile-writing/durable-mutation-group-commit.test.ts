@@ -508,7 +508,7 @@ describe('durable mutation group commit', () => {
       errSpy.mockRestore()
       warnSpy.mockRestore()
     }
-  }, 60_000)
+  })
 
   it('commits layout and terminal bindings atomically in one worker write and never replies before disk ack', async () => {
     const harness = await createMultiPartitionStore()

@@ -262,4 +262,4 @@ it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions 
   const inflightOutcomes = await Promise.all([first, ...rest])
   expect(inflightOutcomes.every((outcome) => outcome.ok)).toBe(true)
   expect(authority.captures).toHaveLength(7)
-}, 60_000)
+})
