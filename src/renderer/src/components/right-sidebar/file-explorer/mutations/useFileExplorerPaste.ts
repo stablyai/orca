@@ -14,9 +14,11 @@ import {
 import { commitFileExplorerOp } from './fileExplorerUndoRedo'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import { runFileExplorerExternalImport } from './file-explorer-import-executor'
+import {
+  trackImportedDestinations,
+  unchangedImportedDestinations
+} from './file-explorer-paste-destination-guard'
 import type { ImportItemResult } from '../../../../../../shared/file-import/filesystem-import-result'
-
-type ImportedPasteItem = Extract<ImportItemResult, { status: 'imported' }>
 
 type UseFileExplorerPasteParams = {
   worktreeId: string | null
@@ -66,17 +68,17 @@ type PasteUndoContext = {
 /**
  * Register the paste undo/redo op: undo removes the imported entries through the
  * explorer delete semantics, redo re-imports while the sources still exist.
+ * Each destination is fingerprinted after import; undo refuses (before deleting anything)
+ * when the destination changed since, so content another process added is never discarded.
  * Redo re-runs deconflict, so the deletable set tracks the latest import, not the first.
  * The replay set only holds sources the undo actually deleted, so cancelled deletions
  * and never-imported sources never come back as duplicates.
  */
-function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoContext): void {
-  let currentImported = results.filter((r): r is ImportedPasteItem => r.status === 'imported')
-  if (currentImported.length === 0) {
-    return
-  }
-  let redoableSources = currentImported.map((r) => r.sourcePath)
-  const buildFileContext = () => {
+async function registerPasteUndoOp(
+  results: ImportItemResult[],
+  context: PasteUndoContext
+): Promise<void> {
+  const buildContext = () => {
     const route = context.guard.assertCurrent()
     return {
       target: route.target,
@@ -88,27 +90,33 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
       expectedSshConnectionGeneration: route.expectedSshConnectionGeneration
     }
   }
+  let tracked = await trackImportedDestinations(results, buildContext)
+  if (tracked.length === 0) {
+    return
+  }
+  let redoableSources = tracked.map((entry) => entry.item.sourcePath)
   commitFileExplorerOp({
     undo: async () => {
+      const unchanged = await unchangedImportedDestinations(tracked, buildContext)
       const removedSources: string[] = []
-      for (const item of currentImported) {
+      for (const entry of unchanged) {
         // Null means the user cancelled the permanent fallback: the item stays on disk and out of the replay set.
         const deleted = await deleteWithPermanentFallback({
-          name: basename(item.destPath),
+          name: basename(entry.item.destPath),
           isRemote: context.isRemote,
           isWindows: context.isWindows,
           confirm: context.confirm,
           deletePath: (deleteOptions) =>
             deleteRuntimePath(
-              buildFileContext(),
-              item.destPath,
-              item.kind === 'directory',
+              buildContext(),
+              entry.item.destPath,
+              entry.item.kind === 'directory',
               deleteOptions
             ),
           beforePermanentDelete: () => context.guard.assertCurrent()
         })
         if (deleted !== null) {
-          removedSources.push(item.sourcePath)
+          removedSources.push(entry.item.sourcePath)
         }
       }
       redoableSources = removedSources
@@ -128,8 +136,8 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
         getShown: () => ({ worktreeId: null, displayRootPath: null }),
         t: context.t
       })
-      currentImported = redoResults.filter((r): r is ImportedPasteItem => r.status === 'imported')
-      redoableSources = currentImported.map((r) => r.sourcePath)
+      tracked = await trackImportedDestinations(redoResults, buildContext)
+      redoableSources = tracked.map((entry) => entry.item.sourcePath)
     }
   })
 }
@@ -204,7 +212,7 @@ export function useFileExplorerPaste({
           shownRef.current.worktreeId === worktreeId &&
           shownRef.current.displayRootPath === displayRootPath
         if (stillShown) {
-          registerPasteUndoOp(results, {
+          await registerPasteUndoOp(results, {
             worktreeId,
             worktreePath,
             destinationDir,
