@@ -103,6 +103,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       return
     }
     session.resetRendererOrderedSeqForPtyExit(ptyId)
+    session.predictiveEcho?.reset()
+    session.predictiveEcho?.setForegroundProgram(null)
     session.handledExitPtyId = ptyId
     noteHiddenAgentResumePtyEnded(session)
     const processExitState =

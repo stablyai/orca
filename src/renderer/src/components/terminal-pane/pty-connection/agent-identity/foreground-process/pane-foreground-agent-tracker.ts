@@ -129,6 +129,9 @@ export function createPaneForegroundAgentTracker(
       settleAbortedRead(generation)
       return
     }
+    if (processName !== null || remoteEvidenceVerdict !== 'unverifiable') {
+      deps.onForegroundProcessObserved?.(processName)
+    }
     const recognized = recognizeForegroundRead(processName, remoteEvidenceVerdict)
     const retryDelay = FOREGROUND_COMMAND_READS.retryDelaysMs[retryIndex]
     if (recognized) {
