@@ -222,7 +222,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sessionBackendChanged:
     'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
   agentSwitchUnavailable:
-    "{{targetAgent}} isn't available on this computer, so this chat stays on {{agent}}. Install {{targetAgent}} here or pick another agent.",
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
   agentSwitchNoAccount:
     "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
   agentSwitchDropsApprovals:

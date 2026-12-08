@@ -484,7 +484,7 @@ describe('send-bound in-chat switching edge invariants', () => {
         code: 'agent_session_operation_invalid',
         details: { reason: 'pickUnavailable', agent: 'claude', targetAgent: 'antigravity' },
         message:
-          "Antigravity isn't available on this computer, so this chat stays on Claude. Install Antigravity here or pick another agent."
+          "Antigravity isn't available on the computer running this chat, so this chat stays on Claude. Install Antigravity there or pick another agent."
       }
     })
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })

@@ -20,7 +20,7 @@ describe('agentSessionWriteFailureText pickUnavailable', () => {
       details
     })
     expect(agentSessionWriteFailureText(failure, 'composer-send')).toBe(
-      "Antigravity isn't available on this computer, so this chat stays on Claude. Install Antigravity here or pick another agent. Your message was not sent."
+      "Antigravity isn't available on the computer running this chat, so this chat stays on Claude. Install Antigravity there or pick another agent. Your message was not sent."
     )
   })
 
@@ -33,7 +33,7 @@ describe('agentSessionWriteFailureText pickUnavailable', () => {
       details
     })
     expect(agentSessionWriteFailureText(failure, 'composer-send')).toBe(
-      "That agent isn't available on this computer, so this chat stays on its agent. Install it here or pick another agent. Your message was not sent."
+      "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent. Your message was not sent."
     )
   })
 })
