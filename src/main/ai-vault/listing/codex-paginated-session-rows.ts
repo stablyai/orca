@@ -1,7 +1,4 @@
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { sessionSortTime } from '../parsing/session-scanner-accumulator'
 import {
@@ -9,26 +6,23 @@ import {
   isCodexThreadRootRollout
 } from '../scanners/codex/codex-session-root-dedup'
 
-type IndexedSession = { index: number; session: AiVaultSession }
-
-function isCodexPaginatedRow(session: AiVaultSession): boolean {
-  return (
-    session.agent === 'codex' &&
-    session.sessionId.length > 0 &&
-    canonicalCodexRolloutKey(session.filePath) !== null
-  )
-}
-
-function rowIsNewer(candidate: IndexedSession, best: IndexedSession): boolean {
-  const candidateTime = sessionSortTime(candidate.session)
-  const bestTime = sessionSortTime(best.session)
+function isNewer(candidate: AiVaultSession, best: AiVaultSession): boolean {
+  const candidateTime = sessionSortTime(candidate)
+  const bestTime = sessionSortTime(best)
   if (candidateTime !== bestTime) {
     return candidateTime > bestTime
   }
-  if (candidate.session.messageCount !== best.session.messageCount) {
-    return candidate.session.messageCount > best.session.messageCount
+  if (candidate.messageCount !== best.messageCount) {
+    return candidate.messageCount > best.messageCount
   }
-  return candidate.session.filePath < best.session.filePath
+  return candidate.filePath < best.filePath
+}
+
+function newest(pages: readonly AiVaultSession[]): AiVaultSession | undefined {
+  return pages.reduce<AiVaultSession | undefined>(
+    (best, page) => (best && !isNewer(page, best) ? best : page),
+    undefined
+  )
 }
 
 function hasConversationPreview(session: AiVaultSession): boolean {
@@ -37,82 +31,72 @@ function hasConversationPreview(session: AiVaultSession): boolean {
   )
 }
 
-/** Codex paginates one thread across rollouts that all carry its ID; list them as the one conversation. */
-export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVaultListResult {
-  const groups = new Map<string, IndexedSession[]>()
-  result.sessions.forEach((session, index) => {
-    if (!isCodexPaginatedRow(session)) {
-      return
-    }
-    const key = `${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
-    const group = groups.get(key)
-    if (group) {
-      group.push({ index, session })
-    } else {
-      groups.set(key, [{ index, session }])
-    }
-  })
+function mergeThreadPages(pages: readonly AiVaultSession[]): AiVaultSession {
+  const latest = newest(pages)!
+  // Anchor on the first page: it holds the thread header, so title, first prompt and row id stay stable.
+  const anchor =
+    pages.find((page) => isCodexThreadRootRollout(page.filePath)) ??
+    pages.reduce((oldest, page) => (isNewer(oldest, page) ? page : oldest))
+  // A revert starts a page holding only session_meta, so show the last page with a real conversation.
+  const preview = newest(pages.filter(hasConversationPreview)) ?? latest
+  return {
+    ...anchor,
+    createdAt: anchor.createdAt ?? latest.createdAt,
+    updatedAt: latest.updatedAt ?? latest.modifiedAt,
+    modifiedAt: latest.modifiedAt,
+    model: latest.model ?? anchor.model,
+    // Each page holds only its own messages, but token_count totals are cumulative per thread.
+    messageCount: pages.reduce((sum, page) => sum + page.messageCount, 0),
+    totalTokens: Math.max(...pages.map((page) => page.totalTokens)),
+    previewMessages: preview.previewMessages,
+    previewMessagesTruncated:
+      preview.previewMessagesTruncated === true ||
+      preview !== anchor ||
+      !isCodexThreadRootRollout(anchor.filePath),
+    lastUserPrompt:
+      newest(pages.filter((page) => page.lastUserPrompt != null))?.lastUserPrompt ??
+      anchor.lastUserPrompt
+  }
+}
 
-  const replacements = new Map<number, AiVaultSession>()
-  const folded = new Set<number>()
-  for (const group of groups.values()) {
-    if (group.length < 2) {
+/** Codex splits one thread across `rollout-<stamp>-<threadId>[_<rolloutId>]` files; list it once, at its newest page's position. */
+export function mergeCodexPaginatedSessionRows(sessions: AiVaultSession[]): AiVaultSession[] {
+  const pagesByThread = new Map<string, AiVaultSession[]>()
+  for (const session of sessions) {
+    if (
+      session.agent !== 'codex' ||
+      !session.sessionId ||
+      canonicalCodexRolloutKey(session.filePath) === null
+    ) {
       continue
     }
-    const anchor =
-      group.find(({ session }) => isCodexThreadRootRollout(session.filePath)) ??
-      group.reduce((best, row) => (rowIsNewer(row, best) ? row : best))
-    const latest = group.reduce((best, row) => (rowIsNewer(row, best) ? row : best))
-    // A revert writes a newest rollout that only carries session_meta, so keep the last real preview.
-    const preview = group
-      .filter(({ session }) => hasConversationPreview(session))
-      .reduce<IndexedSession | null>(
-        (best, row) => (best && !rowIsNewer(row, best) ? best : row),
-        null
-      )
-    const prompt = group
-      .filter(({ session }) => session.lastUserPrompt != null)
-      .reduce<IndexedSession | null>(
-        (best, row) => (best && !rowIsNewer(row, best) ? best : row),
-        null
-      )
-    let messageCount = 0
-    let totalTokens = 0
-    for (const { index, session } of group) {
-      messageCount += session.messageCount
-      // Codex pages carry cumulative usage, so the newest page already counts earlier pages.
-      totalTokens = Math.max(totalTokens, session.totalTokens)
-      if (index !== latest.index) {
-        folded.add(index)
+    // Native and WSL homes share executionHostId 'local', so the namespace keeps them apart.
+    const key = `${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
+    const pages = pagesByThread.get(key)
+    if (pages) {
+      pages.push(session)
+    } else {
+      pagesByThread.set(key, [session])
+    }
+  }
+  const mergedByLatest = new Map<AiVaultSession, AiVaultSession>()
+  const folded = new Set<AiVaultSession>()
+  for (const pages of pagesByThread.values()) {
+    if (pages.length < 2) {
+      continue
+    }
+    const latest = newest(pages)!
+    mergedByLatest.set(latest, mergeThreadPages(pages))
+    for (const page of pages) {
+      if (page !== latest) {
+        folded.add(page)
       }
     }
-    const merged: AiVaultSession = {
-      ...anchor.session,
-      createdAt: anchor.session.createdAt ?? latest.session.createdAt,
-      updatedAt: latest.session.updatedAt ?? latest.session.modifiedAt,
-      modifiedAt: latest.session.modifiedAt,
-      model: latest.session.model ?? anchor.session.model,
-      messageCount,
-      totalTokens,
-      previewMessages: (preview ?? latest).session.previewMessages,
-      // A preview from a continuation page leaves the thread's opening ask behind.
-      previewMessagesTruncated:
-        (preview ?? latest).session.previewMessagesTruncated === true ||
-        (preview ?? latest) !== anchor ||
-        !isCodexThreadRootRollout((preview ?? latest).session.filePath),
-      lastUserPrompt: prompt?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
-    }
-    replacements.set(latest.index, merged)
   }
-
   if (folded.size === 0) {
-    return result
+    return sessions
   }
-  return {
-    ...result,
-    sessions: result.sessions.flatMap((session, index) =>
-      folded.has(index) ? [] : [replacements.get(index) ?? session]
-    ),
-    hiddenRowCount: (result.hiddenRowCount ?? 0) + folded.size
-  }
+  return sessions.flatMap((session) =>
+    folded.has(session) ? [] : [mergedByLatest.get(session) ?? session]
+  )
 }
