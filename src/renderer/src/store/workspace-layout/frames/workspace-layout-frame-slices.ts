@@ -263,6 +263,7 @@ export function buildLayoutFrameSlices({
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),
+    publishedLayouts: layouts,
     releasedPtyIdsByTabId: rows.releasedPtyIdsByTabId,
     session,
     tabById: buildByIdIndex(Object.values(rows.tabsByWorktree).flat()),

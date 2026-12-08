@@ -35,7 +35,10 @@ import {
   reportActiveRendererPtyForPane,
   syncPaneOutputCadences
 } from '../pty-transport/renderer-active-pty'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '../layout/ownership/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
@@ -64,9 +67,14 @@ export function createTerminalPaneManagerOptions(
     onPaneActivation: (leafId, interaction, changed) =>
       noteBotThreadPaneActivation(tabId, leafId, interaction, changed),
     onActivePaneChange: (pane, interaction) => {
-      const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+      const state = useAppStore.getState()
+      const layout = state.terminalLayoutsByTabId[tabId]
       const ptyIdsByLeafId = layout?.ptyIdsByLeafId ?? {}
-      if (Object.keys(ptyIdsByLeafId).length > 0 && !ptyIdsByLeafId[pane.leafId]) {
+      if (
+        Object.keys(ptyIdsByLeafId).length > 0 &&
+        !ptyIdsByLeafId[pane.leafId] &&
+        !hasPendingPaneStart(state.terminalPaneStartsByPaneKey, tabId, pane.leafId)
+      ) {
         const fallbackLeafId = resolveTerminalLayoutActiveLeafId({
           root: layout?.root,
           activeLeafId: pane.leafId,

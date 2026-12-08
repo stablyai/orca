@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { hasPendingPaneStart } from '../layout/ownership/terminal-layout-active-leaf'
 import { normalizeTerminalLayoutSnapshot } from '../layout/terminal-layout-normalization'
 import {
   hydrateTerminalScrollbackRefs,
@@ -12,7 +13,10 @@ export function prepareTerminalPaneScrollback(
   snapshots: LocalScrollbackSnapshots,
   retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'] | undefined
 ): boolean {
-  const normalizedInitialLayout = normalizeTerminalLayoutSnapshot(deps.initialLayoutRef.current)
+  const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
+  const normalizedInitialLayout = normalizeTerminalLayoutSnapshot(deps.initialLayoutRef.current, {
+    isLeafPending: (leafId) => hasPendingPaneStart(paneStarts, deps.tabId, leafId)
+  })
   if (normalizedInitialLayout.changed) {
     deps.initialLayoutRef.current = normalizedInitialLayout.snapshot
     useAppStore.getState().setTabLayout(deps.tabId, normalizedInitialLayout.snapshot)

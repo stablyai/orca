@@ -1,7 +1,10 @@
 // Apply binding-only changes directly to pane trees and resolve focus like full builds; fall back when direct binding cannot reproduce a build.
 // Every tab is compared, not only those the frame rebound: a pane's own binding write can run ahead of the frames, and a build replaces it.
 
-import { resolvePtyBoundActiveLeafId } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
+import {
+  isPendingPaneStartStatus,
+  resolvePtyBoundActiveLeafId
+} from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { layoutContainsLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -62,6 +65,7 @@ export function terminalLayoutsWithFrameBindings(
     let expectedBoundCount = 0
     // A layout whose last binding cleared has no map; the full build writes an empty one.
     let bindingsMatch = current.ptyIdsByLeafId !== undefined
+    let pendingLeafIds: Set<string> | undefined
     for (const pane of panes) {
       if (!layoutContainsLeafId(current.root, pane.leafId)) {
         return null
@@ -72,14 +76,22 @@ export function terminalLayoutsWithFrameBindings(
       if (bound[pane.leafId] !== pane.ptyId) {
         bindingsMatch = false
       }
+      if (isPendingPaneStartStatus(pane.status)) {
+        pendingLeafIds ??= new Set()
+        pendingLeafIds.add(pane.leafId)
+      }
     }
+    const isLeafPending = pendingLeafIds
+      ? (leafId: string) => pendingLeafIds.has(leafId)
+      : undefined
     const boundKeys = Object.keys(bound)
     const exactBindings = bindingsMatch && boundKeys.length === expectedBoundCount
     if (exactBindings) {
       const activeLeafId = resolvePtyBoundActiveLeafId({
         root: current.root,
         activeLeafId: current.activeLeafId,
-        ptyIdsByLeafId: bound
+        ptyIdsByLeafId: bound,
+        isLeafPending
       })
       if (
         activeLeafId === current.activeLeafId &&
@@ -101,7 +113,8 @@ export function terminalLayoutsWithFrameBindings(
     const activeLeafId = resolvePtyBoundActiveLeafId({
       root: current.root,
       activeLeafId: current.activeLeafId,
-      ptyIdsByLeafId
+      ptyIdsByLeafId,
+      isLeafPending
     })
     // Selection changes with no bindings drop empty ptyIdsByLeafId during normalization; let a build handle it.
     if (activeLeafId !== current.activeLeafId && expectedBoundCount === 0) {
