@@ -440,6 +440,32 @@ describe('rich markdown table cell pipes', () => {
 })
 
 describe('fenced code after prose in a list item', () => {
+  function textParents(content: string, text: string): string[] {
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const parents: string[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === text) {
+          const $pos = editor.state.doc.resolve(pos)
+          const names: string[] = []
+          for (let depth = 1; depth <= $pos.depth; depth += 1) {
+            names.push($pos.node(depth).type.name)
+          }
+          parents.push(names.join('>'))
+        }
+      })
+      return parents
+    } finally {
+      editor.destroy()
+    }
+  }
+
   function codeText(content: string): string[] {
     const codec = createRichMarkdownEditorCodec()
     const editor = new Editor({
@@ -477,6 +503,26 @@ describe('fenced code after prose in a list item', () => {
     expect(codeText(once)).toEqual([code])
     expect(twice).toBe(once)
   })
+
+  it.each([
+    ['1. lazy line', '1. a\n   - [ ] one\n   continuation', true],
+    ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
+    ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
+    ['lazy line after two tasks', '1. a\n   - [ ] one\n   - [x] two\n   continuation', true],
+    ['1. after a blank line', '1. a\n   - [ ] one\n\n   continuation', false],
+    ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false]
+  ])(
+    'puts text after a task of %s in the right block over two saves',
+    (_name, markdown, inTask) => {
+      const expected = inTask
+        ? 'orderedList>listItem>taskList>taskItem>paragraph'
+        : 'orderedList>listItem>paragraph'
+      expect(textParents(markdown, 'continuation')).toEqual([expected])
+      const once = roundTripMarkdown(markdown)
+      expect(textParents(once, 'continuation')).toEqual([expected])
+      expect(roundTripMarkdown(once)).toBe(once)
+    }
+  )
 
   it('keeps an ordered list without code unchanged', () => {
     const markdown = '1. a\n2. b'
