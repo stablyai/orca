@@ -392,10 +392,13 @@ describe('local webhook routes', () => {
     }
     expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toBe('queue_full')
     for (const [i, call] of calls.entries()) {
-      await routes.settled(call.callId, i % 2 ? 'folded' : 'refused', i % 2 ? 'run-1' : undefined)
+      await routes.settled(
+        call.callId,
+        i % 2 ? { state: 'folded', runId: 'run-1' } : { state: 'refused' }
+      )
     }
     // A waiting state is not an outcome: that call still waits for its start.
-    await routes.settled(calls[0]?.callId ?? '', 'waiting_capacity')
+    await routes.settled(calls[0]?.callId ?? '', { state: 'waiting_capacity' })
     expect(await store.call(calls[1]?.callId ?? '')).toMatchObject({ state: 'folded' })
     expect((await value(routes.get(hook.hookId))).pendingCalls).toBe(0)
     expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toMatchObject({

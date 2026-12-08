@@ -3,6 +3,7 @@
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { WebhookCloudCalls } from '../webhook-cloud-routes'
 import type { LocalCall, LocalHook, LocalWebhookStore } from './local-webhook-store'
+import type { LocalSettledOutcome } from './local-webhook-records'
 
 /** Signatures (setSecret) are not checked by local webhooks yet; the key alone admits a call. */
 export const LOCAL_SIGNATURES_UNSUPPORTED = 'local_webhook_signatures_unsupported'
@@ -28,7 +29,7 @@ export type LocalWebhookRoutesDeps = {
 
 /** Also hears how the host settled a call it never started, which then no longer waits here. */
 export type LocalWebhookCalls = WebhookCloudCalls & {
-  settled: (callId: string, state: LocalCall['state'], runId?: string) => Promise<void>
+  settled: (callId: string, outcome: LocalSettledOutcome) => Promise<void>
 }
 
 export function localWebhookCalls(deps: LocalWebhookRoutesDeps): LocalWebhookCalls {
@@ -114,7 +115,7 @@ export function localWebhookCalls(deps: LocalWebhookRoutesDeps): LocalWebhookCal
       }
       return envelope ? answer(envelope) : refuse(404, 'not_found')
     },
-    settled: (callId, state, runId) => store.settle(callId, state, runId),
+    settled: (callId, outcome) => store.settle(callId, outcome),
     start: async (callId, runId) => {
       const started = await store.start(callId, runId)
       if (started === 'another_run') {
@@ -147,6 +148,6 @@ export function switchedWebhookCalls(
     envelope: (callId) => pick().envelope(callId),
     start: (callId, runId) => pick().start(callId, runId),
     // Orca Cloud keeps its own calls' states.
-    settled: async (callId, state, runId) => await local()?.settled(callId, state, runId)
+    settled: async (callId, outcome) => await local()?.settled(callId, outcome)
   }
 }

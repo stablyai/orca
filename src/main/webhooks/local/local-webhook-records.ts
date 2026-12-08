@@ -147,6 +147,9 @@ export function previousKeyOpens(hook: LocalHook, key: string, now: number): boo
   )
 }
 
+/** How the host settled a call (its ledger's states, a few more than a call's). */
+export type LocalSettledOutcome = { state: string; runId?: string }
+
 /** How the host settles a call without starting it; after one, the call no longer waits here. */
 const SETTLED_UNSTARTED: readonly WebhookCallState[] = [
   'folded',
@@ -160,16 +163,16 @@ const SETTLED_UNSTARTED: readonly WebhookCallState[] = [
 export function settleUnstarted(
   data: StoredLocalWebhooks,
   callId: string,
-  state: WebhookCallState,
-  runId?: string
+  outcome: LocalSettledOutcome
 ): void {
   const call = data.calls.find((entry) => entry.callId === callId)
-  if (call?.state !== 'delivered' || call.runId || !SETTLED_UNSTARTED.includes(state)) {
+  const state = SETTLED_UNSTARTED.find((entry) => entry === outcome.state)
+  if (call?.state !== 'delivered' || call.runId || !state) {
     return
   }
   call.state = state
-  if (runId) {
-    call.runId = runId
+  if (outcome.runId) {
+    call.runId = outcome.runId
   }
   const hook = data.hooks.find((entry) => entry.hookId === call.hookId)
   if (hook?.lastCall?.callId === callId) {
