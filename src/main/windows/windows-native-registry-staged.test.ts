@@ -6,9 +6,10 @@ import {
   wrapStagedWindowsRegistry
 } from './windows-native-registry'
 
-const packageWrapper = createRequire(import.meta.url)(
-  resolve(import.meta.dirname, '../../../native/windows-registry/index.js')
-) as { REQUIRED_CONTRACT_VERSION: number; HK: { CU: number; LM: number } }
+const packageWrapper: { REQUIRED_CONTRACT_VERSION: number; HK: { CU: number; LM: number } } =
+  createRequire(import.meta.url)(
+    resolve(import.meta.dirname, '../../../native/windows-registry/index.js')
+  )
 
 describe("orcad's staged registry binding", () => {
   it('reads keys as the package wrapper does, by value name', () => {
