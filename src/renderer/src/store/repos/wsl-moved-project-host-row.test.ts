@@ -10,6 +10,7 @@ import {
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import {
   canHideWslMovedEntry,
+  wslMovedProjectHasHostRow,
   findWslMovedProjectForWorkspace,
   selectListedWslMovedChatWorkspaces,
   selectWslMovedChatWorkspaces
@@ -85,5 +86,28 @@ describe('a moved project re-added on its host under a new id', () => {
   it('does not match the same folder on another distro, or another case', () => {
     expect(listed(state([hostRow('/home/dev/p2', 'wsl-debian')])).canHide).toEqual([false])
     expect(listed(state([hostRow('/home/Dev/p2')])).canHide).toEqual([false])
+  })
+})
+
+describe('a moved folder re-added on its host', () => {
+  const FOLDER: WslMovedProject = { ...P2, kind: 'folder', id: 'f-local' }
+  const catalog = (repos: Repo[]) => ({ ...state(repos), wslMovedProjects: [FOLDER] })
+
+  // Add on host registers the folder as a folder-kind repo, not a folder workspace.
+  it('is linked by a folder-kind repo of the same folder', () => {
+    const row = { ...hostRow('/home/dev/p2/'), kind: 'folder' as const }
+    expect(wslMovedProjectHasHostRow(catalog([row]), FOLDER)).toBe(true)
+  })
+
+  it('is not linked by a git repo of the same folder, another distro, or another case', () => {
+    expect(wslMovedProjectHasHostRow(catalog([hostRow('/home/dev/p2')]), FOLDER)).toBe(false)
+    const folderRow = (path: string, environmentId?: string) => ({
+      ...hostRow(path, environmentId),
+      kind: 'folder' as const
+    })
+    expect(
+      wslMovedProjectHasHostRow(catalog([folderRow('/home/dev/p2', 'wsl-debian')]), FOLDER)
+    ).toBe(false)
+    expect(wslMovedProjectHasHostRow(catalog([folderRow('/home/Dev/p2')]), FOLDER)).toBe(false)
   })
 })

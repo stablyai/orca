@@ -14,10 +14,6 @@ import {
   wslMovedProjectKey,
   type WslMovedProject
 } from '../../../../shared/wsl-move/wsl-moved-project'
-import {
-  isWslHostRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 import {
   type ExecutionHostId,
@@ -28,7 +24,6 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { getFolderWorkspaceWorktreeHostId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -40,6 +35,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { wslMovedProjectMatchesHostRow } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
@@ -199,41 +196,22 @@ export function wslMovedProjectHasHostRow(
           hostId: getRepoExecutionHostId(row),
           path: row.path
         }))
-      : selectFolderWorkspaces(catalog).map((row) => ({
-          id: row.id,
-          hostId: getFolderWorkspaceHostId(row, catalog.projectGroups),
-          path: row.folderPath
-        }))
+      : [
+          ...selectFolderWorkspaces(catalog).map((row) => ({
+            id: row.id,
+            hostId: getFolderWorkspaceHostId(row, catalog.projectGroups),
+            path: row.folderPath
+          })),
+          // Add on host registers a folder as a folder-kind repo, not a folder workspace.
+          ...catalog.repos.filter(isFolderRepo).map((row) => ({
+            id: row.id,
+            hostId: getRepoExecutionHostId(row),
+            path: row.path
+          }))
+        ]
   return rows.some((row) =>
     wslMovedProjectMatchesHostRow(project, catalog.runtimeEnvironments, row)
   )
-}
-
-/** A host row stands for the moved project on its distro's host: same id, or (re-added under a new id) same folder. */
-export function wslMovedProjectMatchesHostRow(
-  project: WslMovedProject,
-  environments: readonly PublicKnownRuntimeEnvironment[],
-  row: { id: string; hostId: string | null | undefined; path: string }
-): boolean {
-  if (!wslMovedProjectOnHost(project, environments, row.hostId)) {
-    return false
-  }
-  const folder = wslMovedProjectLinuxPath(project)
-  return row.id === project.id || (folder !== null && normalizePosixPath(row.path) === folder)
-}
-
-/** The moved project's folder inside its distro; null when its old path names no folder there. */
-function wslMovedProjectLinuxPath(project: WslMovedProject): string | null {
-  const unc = parseWslUncPath(project.path)
-  return unc && unc.distro.toLowerCase() === project.distro.toLowerCase()
-    ? normalizePosixPath(unc.linuxPath)
-    : null
-}
-
-// Linux paths are case-sensitive, so only repeated and trailing slashes are folded.
-function normalizePosixPath(path: string): string {
-  const collapsed = path.replace(/\/+/g, '/')
-  return collapsed.length > 1 ? collapsed.replace(/\/$/, '') : collapsed
 }
 
 /**
@@ -277,24 +255,6 @@ export function selectListedWslMovedChatWorkspaces(
     (entry) =>
       !hidden.has(wslMovedProjectKey(entry.project)) || !canHideWslMovedEntry(catalog, entry)
   )
-}
-
-/** The moved project a row on a WSL host stands for: its id, on the host of the distro it moved to. */
-export function wslMovedProjectOnHost(
-  project: WslMovedProject | null,
-  environments: readonly PublicKnownRuntimeEnvironment[],
-  hostId: string | null | undefined
-): WslMovedProject | null {
-  const host = project ? parseExecutionHostId(hostId) : null
-  if (!project || host?.kind !== 'runtime') {
-    return null
-  }
-  const environment = environments.find((candidate) => candidate.id === host.environmentId)
-  return environment &&
-    isWslHostRuntimeEnvironment(environment) &&
-    environment.orcadDeployment.distro.toLowerCase() === project.distro.toLowerCase()
-    ? project
-    : null
 }
 
 export type WslMovedWorkspaceSurface = { id: string; path: string }
