@@ -127,6 +127,9 @@ const RelayCellConnectionHardCapSchema = z.custom<RelayCellConnectionHardCap>(
 const ASSIGNMENT_REJECTION_LOG_WINDOW_MS = 10_000
 // A release holds the row for about one lock timeout, so one second is enough.
 const ASSIGNMENT_ROW_BUSY_RETRY_AFTER_SECONDS = 1
+// ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: a phone asking after an unplaced host re-asks about as often as
+// one a cell told host-offline (5-15 s); it only floors the phone's own backoff (at most 30 s).
+const RESOLVE_HOST_UNASSIGNED_RETRY_AFTER_SECONDS = 15
 const REGION_CATALOG_CACHE_MS = 30_000
 // Drain pace must fit the roll-step timeout, including its slowest same-cap wave.
 const DRAIN_PACE_WINDOW_MAX_MS = 20 * 60 * 1_000
@@ -1039,6 +1042,22 @@ export function createRelayApp(
       // This also migrates credentials created by the staging-only combined service.
       const resolvedAssignment = await operations.assignments.resolve(identity)
       compareShadowSeats('resolve', identity, resolvedAssignment)
+      // ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: the phone's ask says nothing about where the host should
+      // live, and the host is offline (its desktop holds no live seat), so placing it here only takes
+      // a GCE seat. Nothing is written: the desktop's own /v1/assign places it (edge or GCE) and a
+      // later resolve answers that. The phone reads any non-401 as retry (RelayDirectorHttpError).
+      if (!resolvedAssignment && edgeAssignments?.config.resolveNoPlacement === true) {
+        logAssignmentRejection({
+          route: 'resolve',
+          lane: 'none',
+          hinted: false,
+          relayHostId: body.data.relayHostId,
+          reason: 'host_unassigned',
+          retryAfterSeconds: RESOLVE_HOST_UNASSIGNED_RETRY_AFTER_SECONDS
+        })
+        context.header('Retry-After', String(RESOLVE_HOST_UNASSIGNED_RETRY_AFTER_SECONDS))
+        return context.json({ error: 'host_unassigned' }, 503)
+      }
       const assignment = resolvedAssignment ?? (await operations.assignments.assign(identity))
       return context.json({
         v: 1,

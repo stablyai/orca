@@ -130,6 +130,10 @@ export type EdgeRelayConfig = {
   // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT=1 (EdgeCohortJudgement 'general'). Absent: a regionless
   // ask of a host with no row, or on a general cell, is judged 'none' exactly as before.
   regionlessGeneralCohort?: boolean
+  // ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT=1: a phone's /v1/resolve never places a host (no row, or a
+  // row on a cell that is not live); it is answered 503 host_unassigned until the desktop's own
+  // /v1/assign places it. Absent: resolve places it on a GCE cell exactly as before.
+  resolveNoPlacement?: boolean
 }
 
 // An edge outage must not strand every leaving host on 503s: after this long of nothing but
