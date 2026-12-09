@@ -65,6 +65,10 @@ export function useSettingsReturnPosition(
       if (
         !latest.settingsNavigationTarget &&
         latest.activeSectionId === position.sectionId &&
+        latest.generalSubPage === position.generalSubPage &&
+        latest.projectSubPage === position.projectSubPage &&
+        latest.mcpServerSubPage?.id === position.mcpServerSubPage?.id &&
+        latest.mcpServerSubPage?.host === position.mcpServerSubPage?.host &&
         latest.settingsHostScope.target.kind === position.host.kind &&
         (latest.settingsHostScope.target.kind === 'local' ||
           (position.host.kind === 'environment' &&
