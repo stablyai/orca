@@ -27,21 +27,20 @@ function isHandoverHeader(value: unknown): value is TerminalHostHandoverBundle {
   return value.version === 1 && 'sessions' in value && Array.isArray(value.sessions)
 }
 
-function isValidHandoverRecord(value: unknown): value is HandoverSessionRecord {
-  if (typeof value !== 'object' || value === null) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+export function isValidHandoverRecord(value: unknown): value is HandoverSessionRecord {
+  if (!isRecord(value) || !isRecord(value.rustPty)) {
     return false
   }
-  const rec = value as Record<string, unknown>
-  const pty =
-    typeof rec.rustPty === 'object' && rec.rustPty !== null
-      ? (rec.rustPty as Record<string, unknown>)
-      : null
+  const pty = value.rustPty
   return (
-    typeof rec.sessionId === 'string' &&
-    typeof rec.incarnationId === 'string' &&
-    typeof rec.cols === 'number' &&
-    typeof rec.rows === 'number' &&
-    pty !== null &&
+    typeof value.sessionId === 'string' &&
+    typeof value.incarnationId === 'string' &&
+    typeof value.cols === 'number' &&
+    typeof value.rows === 'number' &&
     typeof pty.ptyId === 'number' &&
     typeof pty.pid === 'number' &&
     typeof pty.shellPath === 'string' &&

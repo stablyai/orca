@@ -17,6 +17,7 @@ import { Session } from '../sessions/session'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 import {
   forEachHandoverBundleLine,
+  isValidHandoverRecord,
   validateHandoverBundle,
   type TerminalHostHandoverBundle
 } from './terminal-host-handover-bundle'
@@ -260,7 +261,10 @@ export async function importTerminalHostHandover(
     } else {
       await forEachHandoverBundleLine(bundleHandle, (line, index) => {
         if (index > 0) {
-          adoptRecord(JSON.parse(line) as HandoverSessionRecord)
+          const parsed: unknown = JSON.parse(line)
+          if (isValidHandoverRecord(parsed)) {
+            adoptRecord(parsed)
+          }
         }
       })
     }

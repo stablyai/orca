@@ -550,11 +550,16 @@ describe.skipIf(process.platform === 'win32')(
               if (index === 0) {
                 return line
               }
-              const parsed = JSON.parse(line) as { sessionId?: string; output?: unknown }
-              if (parsed.sessionId === 'sess-bad-output') {
-                parsed.output = null
+              const parsed: unknown = JSON.parse(line)
+              if (
+                typeof parsed === 'object' &&
+                parsed !== null &&
+                'sessionId' in parsed &&
+                parsed.sessionId === 'sess-bad-output'
+              ) {
+                return JSON.stringify({ ...parsed, output: null })
               }
-              return JSON.stringify(parsed)
+              return line
             })
             await writeFile(result.bundlePath, `${mutated.join('\n')}\n`, 'utf8')
           }

@@ -159,13 +159,9 @@ function shouldRetryClaimHelloError(error: unknown): boolean {
   ) {
     return false
   }
-  const err = error as NodeJS.ErrnoException
-  return (
-    err.syscall !== 'connect' &&
-    err.syscall !== 'open' &&
-    err.code !== 'ENOENT' &&
-    err.code !== 'ECONNREFUSED'
-  )
+  const syscall = 'syscall' in error ? error.syscall : undefined
+  const code = 'code' in error ? error.code : undefined
+  return syscall !== 'connect' && syscall !== 'open' && code !== 'ENOENT' && code !== 'ECONNREFUSED'
 }
 
 export async function adoptSharedRustPtyHostClient(
