@@ -1,6 +1,7 @@
 import { chmod, stat } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
+import { isSecretUnavailableError } from './protected-secret-async-cache'
 import {
   credentialDecryptionMessage,
   type IntegrationCredentialService
@@ -21,8 +22,12 @@ export async function writeEncryptedCredential(
   path: string,
   value: string
 ): Promise<void> {
-  if (getSecretStore().isEncryptionAvailable()) {
-    await writeCredentialFileAtomic(path, getSecretStore().encryptString(value))
+  const store = getSecretStore()
+  if (store.isEncryptionAvailable()) {
+    const sealed = store.encryptStringAsync
+      ? await store.encryptStringAsync(value)
+      : store.encryptString(value)
+    await writeCredentialFileAtomic(path, sealed)
     return
   }
   console.warn(
@@ -62,18 +67,25 @@ export class CredentialDecryptionError extends Error {
 }
 
 // Undecryptable ciphertext throws CredentialDecryptionError; an empty file returns null.
-export function readStoredCredentialToken(
+export async function readStoredCredentialToken(
   service: IntegrationCredentialService,
   raw: Buffer
-): string | null {
+): Promise<string | null> {
   if (raw.length === 0) {
     return null
   }
 
-  if (getSecretStore().isEncryptionAvailable()) {
+  const store = getSecretStore()
+  if (store.isEncryptionAvailable()) {
     try {
-      return usableToken(getSecretStore().decryptString(raw))
-    } catch {
+      const decrypted = store.decryptStringAsync
+        ? await store.decryptStringAsync(raw)
+        : store.decryptString(raw)
+      return usableToken(decrypted)
+    } catch (error) {
+      if (isSecretUnavailableError(error)) {
+        throw error
+      }
       return readPlaintextLegacyCredential(service, raw)
     }
   }
