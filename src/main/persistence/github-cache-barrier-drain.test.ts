@@ -47,17 +47,32 @@ async function openStoreWithSaveInFlight() {
   const { Store } = await import('./loading-store/store')
   const { initDataPath } = await import('./loading-store/user-data-path')
   const { _internals } = await import('./loading-store/github-cache/github-cache-persistence')
+  const { writeGitHubCacheRowsInWorker } =
+    await import('./loading-store/github-cache/github-cache-writer-worker-entry')
   initDataPath()
   let finishSave!: () => void
-  const writer = vi.fn(() => {
-    probe.saveInFlight = true
-    return new Promise<void>((resolve) => {
-      finishSave = () => {
-        probe.saveInFlight = false
-        resolve()
+  let gatedFirst = false
+  const writer = vi.fn(
+    (
+      dataFile: string,
+      rows: Parameters<typeof writeGitHubCacheRowsInWorker>[0]['rows'],
+      options: { busyTimeoutMs: number; importedLegacyFileHash: string | null }
+    ) => {
+      if (!gatedFirst) {
+        gatedFirst = true
+        probe.saveInFlight = true
+        return new Promise<void>((resolve) => {
+          finishSave = () => {
+            probe.saveInFlight = false
+            resolve()
+          }
+        })
       }
-    })
-  })
+      probe.openedDuringSave ||= probe.saveInFlight
+      const result = writeGitHubCacheRowsInWorker({ id: 1, dataFile, rows, ...options })
+      return result.ok ? Promise.resolve() : Promise.reject(new Error(result.error))
+    }
+  )
   _internals.setOffMainWriterForTests(writer)
   restoreWriter = () => _internals.setOffMainWriterForTests(null)
   const store = createSqliteTestStore(Store)

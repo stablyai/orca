@@ -9,7 +9,12 @@ vi.mock('./github-cache-database', async (importOriginal) => ({
   openGitHubCacheRows: openGitHubCacheRowsMock
 }))
 
-import { _internals, drainGithubCacheWrites, persistGithubCache } from './github-cache-persistence'
+import {
+  _internals,
+  drainGithubCacheWrites,
+  persistGithubCache,
+  persistGithubCacheBarrier
+} from './github-cache-persistence'
 import { GitHubCacheWriteError } from './github-cache-writer-client'
 
 type Runtime = Parameters<typeof persistGithubCache>[0]
@@ -25,7 +30,6 @@ function runtime(overrides: Partial<Runtime> = {}): Runtime {
     githubCachePersistedAt: Date.now() - INTERVAL_MS,
     githubCachePersistTimer: null,
     githubCacheRetryDelayMs: 0,
-    githubCacheRows: null,
     profileMaintenancePending: false,
     quitFlushStarted: false,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the routine save reads only state.githubCache.
@@ -175,5 +179,74 @@ describe('persistGithubCache routine saves', () => {
 
     expect(r.githubCacheDirty).toBe(true)
     expect(r.githubCachePersistTimer).toBeNull()
+  })
+
+  it('commits a barrier save off main with barrier busyTimeout without opening SQLite on main', async () => {
+    const pending = deferred()
+    writer.mockReturnValue(pending.promise)
+    const r = runtime({ quitFlushStarted: true })
+
+    let finished = false
+    const barrier = persistGithubCacheBarrier(r).then(() => {
+      finished = true
+    })
+    await Promise.resolve()
+    expect(finished).toBe(false)
+    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
+    expect(writer).toHaveBeenCalledWith(
+      '/profile/orca-data.json',
+      [{ key: 'pr\u0000o/r#1', json: '{"fetchedAt":1}' }],
+      { busyTimeoutMs: 500, importedLegacyFileHash: 'legacy-hash' }
+    )
+
+    pending.resolve()
+    await barrier
+    expect(finished).toBe(true)
+    expect(r.githubCacheDirty).toBe(false)
+    expect(r.githubCacheLegacyFileHash).toBeNull()
+  })
+
+  it('drains an in-flight routine save before committing newer dirty rows at a barrier', async () => {
+    const routinePending = deferred()
+    const barrierPending = deferred()
+    writer.mockReturnValueOnce(routinePending.promise).mockReturnValueOnce(barrierPending.promise)
+    const r = runtime()
+
+    persistGithubCache(r, 'routine')
+    r.githubCacheDirty = true
+    const barrier = persistGithubCacheBarrier(r)
+    await Promise.resolve()
+    expect(writer).toHaveBeenCalledTimes(1)
+
+    routinePending.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writer).toHaveBeenCalledTimes(2)
+    expect(writer).toHaveBeenNthCalledWith(
+      2,
+      '/profile/orca-data.json',
+      [{ key: 'pr\u0000o/r#1', json: '{"fetchedAt":1}' }],
+      { busyTimeoutMs: 500, importedLegacyFileHash: null }
+    )
+
+    barrierPending.resolve()
+    await barrier
+    expect(r.githubCacheDirty).toBe(false)
+    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
+  })
+
+  it('skips starting a barrier save if profile maintenance begins while draining', async () => {
+    const routinePending = deferred()
+    writer.mockReturnValue(routinePending.promise)
+    const r = runtime()
+
+    persistGithubCache(r, 'routine')
+    r.githubCacheDirty = true
+    const barrier = persistGithubCacheBarrier(r)
+    r.profileMaintenancePending = true
+    routinePending.resolve()
+    await barrier
+
+    expect(writer).toHaveBeenCalledTimes(1)
+    expect(r.githubCacheDirty).toBe(true)
   })
 })

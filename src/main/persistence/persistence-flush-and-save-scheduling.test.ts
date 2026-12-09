@@ -169,20 +169,33 @@ describe('Store', () => {
     vi.resetModules()
     const { Store } = await import('./loading-store/store')
     const { initDataPath } = await import('./loading-store/user-data-path')
+    const { _internals } = await import('./loading-store/github-cache/github-cache-persistence')
+    const { writeGitHubCacheRowsInWorker } =
+      await import('./loading-store/github-cache/github-cache-writer-worker-entry')
     initDataPath()
-    const profileAStore = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    profileAStore.setGitHubCache({ pr: { 'o/r#a': dataLessPrCacheEntry(10) }, issue: {} })
-    await profileAStore.flushPendingOrThrowAsync()
+    _internals.setOffMainWriterForTests(async (dataFile, rows, options) => {
+      const result = writeGitHubCacheRowsInWorker({ id: 1, dataFile, rows, ...options })
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+    })
+    try {
+      const profileAStore = createSqliteTestStore(Store, { dataFile: profileADataFile })
+      profileAStore.setGitHubCache({ pr: { 'o/r#a': dataLessPrCacheEntry(10) }, issue: {} })
+      await profileAStore.flushPendingOrThrowAsync()
 
-    const profileBStore = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(profileBStore.getGitHubCache().pr['o/r#a']).toBeUndefined()
-    profileBStore.setGitHubCache({ pr: { 'o/r#b': dataLessPrCacheEntry(20) }, issue: {} })
-    await profileBStore.flushPendingOrThrowAsync()
+      const profileBStore = createSqliteTestStore(Store, { dataFile: profileBDataFile })
+      expect(profileBStore.getGitHubCache().pr['o/r#a']).toBeUndefined()
+      profileBStore.setGitHubCache({ pr: { 'o/r#b': dataLessPrCacheEntry(20) }, issue: {} })
+      await profileBStore.flushPendingOrThrowAsync()
 
-    const restartedProfileA = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    const restartedProfileB = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#a']).toEqual({ fetchedAt: 10 })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#b']).toBeUndefined()
-    expect(restartedProfileB.getGitHubCache().pr['o/r#b']).toEqual({ fetchedAt: 20 })
+      const restartedProfileA = createSqliteTestStore(Store, { dataFile: profileADataFile })
+      const restartedProfileB = createSqliteTestStore(Store, { dataFile: profileBDataFile })
+      expect(restartedProfileA.getGitHubCache().pr['o/r#a']).toEqual({ fetchedAt: 10 })
+      expect(restartedProfileA.getGitHubCache().pr['o/r#b']).toBeUndefined()
+      expect(restartedProfileB.getGitHubCache().pr['o/r#b']).toEqual({ fetchedAt: 20 })
+    } finally {
+      _internals.setOffMainWriterForTests(null)
+    }
   })
 })

@@ -20,7 +20,6 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'runDurableMutation'
   | 'firstPendingSaveAt'
   | 'githubCachePersistTimer'
-  | 'githubCacheRows'
   | 'lastDurableWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'

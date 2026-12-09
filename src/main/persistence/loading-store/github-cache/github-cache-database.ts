@@ -10,7 +10,7 @@ import { getGithubCacheFile } from '../user-data-path'
 type GitHubCache = PersistedState['githubCache']
 type GitHubCacheKind = keyof GitHubCache
 
-/** Main-thread callers never wait out another writer's lock; they retry later instead. */
+/** Routine saves never wait out another writer's lock; they retry later instead. */
 export const GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS = 25
 /** Quit and explicit barriers may wait briefly so a transient lock does not drop the save. */
 export const GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS = 500
@@ -26,8 +26,7 @@ export function getGithubCacheDatabaseFile(dataFile: string): string {
 /**
  * Next-launch copy of the PR/issue caches, one row per entry, so a save rewrites only entries
  * whose content changed. Disposable: a corrupt or mismatched database rebuilds empty and the
- * next poll refills it. Main keeps a barrier connection until maintenance, freeze or quit closes
- * it (Windows moves); the off-main writer passes `connection` to close after every save.
+ * next poll refills it. The off-main writer passes `connection` to close after every save.
  */
 export function openGitHubCacheRows(
   dataFile: string,
@@ -95,22 +94,6 @@ export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
     sidecarHash: null,
     unavailable: false
   }
-}
-
-/**
- * Save the cache, writing only rows whose content changed. `importedLegacyFileHash` names the
- * sidecar whose content `cache` already holds (imported or superseded): the commit records it,
- * then removes the sidecar if it is still that file. Throws on a failed commit, busy included.
- */
-export function writeGitHubCacheDatabase(
-  rows: KeyedJsonRowCache,
-  cache: GitHubCache,
-  options: { busyTimeoutMs: number; importedLegacyFileHash: string | null }
-): void {
-  rows.write(githubCacheRowsOf(cache), {
-    busyTimeoutMs: options.busyTimeoutMs,
-    importReceipt: options.importedLegacyFileHash ?? undefined
-  })
 }
 
 export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
