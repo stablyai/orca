@@ -146,7 +146,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         signal: opts.signal,
         ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
         ...(opts.resumesSleepingRecord ? { resumesSleepingRecord: true } : {}),
-        ...(opts.reopensPane ? { reopensPane: true } : {})
+        ...(opts.reopensPane ? { reopensPane: true } : {}),
+        historySeedFromSessionId: opts.historySeedFromSessionId
       })
     const terminal = await (opts.createMutation
       ? this.dedupeTerminalCreate(

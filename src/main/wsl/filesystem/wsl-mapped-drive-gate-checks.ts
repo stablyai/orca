@@ -1,6 +1,7 @@
 /**
- * The mapped-drive checks the access gate runs, installed by main's Windows startup. Why not
- * imported: the gate sits in chunks worker threads load, and the classifier must stay out of them.
+ * The mapped-drive checks the access gate runs, installed by the Windows startup of whichever
+ * process owns the store (main, or a backend or orcad core). Why not imported: the gate sits in
+ * chunks worker threads load, and the classifier must stay out of them.
  * A worker has no saved drive answers, so it never needs these checks.
  */
 export type WslMappedDriveChecks = {
