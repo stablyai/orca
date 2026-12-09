@@ -84,6 +84,11 @@ export async function reopenAcpSession<Opened>(input: {
     }
     if (error instanceof AcpConversationBackendChanged) {
       assertStarting()
+      input.warn({
+        scope: 'acp-session-replaced',
+        reason: 'backend-changed',
+        detail: 'backend-changed-after-resume'
+      })
       return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
     }
     withAcpStartupDiagnostic(error, connection, dialect)
@@ -107,7 +112,7 @@ export async function acpReopenTakeover(
   start: {
     over: boolean
     now: number
-    warn: (fields: { scope: string; error: unknown }) => void
+    warn: (fields: { scope: string; error?: unknown; reason?: string; detail?: string }) => void
     catchUp?: boolean
   }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
@@ -125,14 +130,8 @@ export async function acpReopenTakeover(
   ) {
     throw error
   }
-  // A vault read failure behind mayBeUnsaved must not fail the whole start: fall through to the
-  // warn-and-replace fallback below, which still starts a new session.
-  let mayBeUnsaved = false
-  try {
-    mayBeUnsaved = await resume.mayBeUnsaved()
-  } catch {
-    mayBeUnsaved = false
-  }
+  // A vault read failure must not fail the start: fall through to warn-and-replace below.
+  const mayBeUnsaved = await resume.mayBeUnsaved().catch(() => false)
   if (error instanceof AcpRpcError && error.code === ACP_RESOURCE_NOT_FOUND && mayBeUnsaved) {
     return { supersedesKey: resume.key }
   }
@@ -250,6 +249,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
+    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&
