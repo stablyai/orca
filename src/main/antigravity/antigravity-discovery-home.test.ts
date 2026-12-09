@@ -20,7 +20,15 @@ import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { AGY_HOME_SKILL_FOLDERS, linkAntigravityUserSkills } from './antigravity-chat-user-skills'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import {
+  agentModelCatalogEntryWithSuccess,
+  type AgentModelCatalogEntry
+} from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
+import {
+  antigravityHostAccountHome,
+  checkAntigravityHostAcp,
+  forgetAntigravityHostAcpChecks
+} from './antigravity-host-acp'
 
 vi.mock('./agy-credential-presence', () => ({
   agyCredentialPresence: async (home: string) =>
@@ -225,6 +233,80 @@ it('lists API-key models without recovering turns in the Orca chat home', async 
   await vi.waitFor(() => expect(existsSync(temporary)).toBe(false))
 })
 
+it('reports the host settings.json model as the configured default of a Google listing', async () => {
+  const host = fakeHost()
+  writeFileSync(join(host.home, 'antigravity-cli', 'settings.json'), '{"model":"google-model"}')
+  const opened = Promise.withResolvers<CommandDiscoveryChild>()
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      opened.resolve(child)
+      return child
+    }
+  })
+  expect(await probe(antigravityHostAccountHome(host.root))).toMatchObject({
+    models: [{ id: 'google-model' }],
+    configured: { model: 'google-model' }
+  })
+  ;(await opened.promise).exit()
+})
+
+it('drops a settings.json model removed since the last listing from the configured default', async () => {
+  const host = fakeHost()
+  const settings = join(host.home, 'antigravity-cli', 'settings.json')
+  const children: CommandDiscoveryChild[] = []
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      // agy opens on its built-in default and lists the settings model beside it.
+      child.agent.on('session/new', (frame) =>
+        child.agent.reply(frame, {
+          sessionId: 'listing',
+          models: {
+            currentModelId: 'google-model',
+            availableModels: [
+              { modelId: 'google-model', name: 'google-model' },
+              { modelId: 'pro-model', name: 'pro-model' }
+            ]
+          }
+        })
+      )
+      children.push(child)
+      return child
+    }
+  })
+  const identity = { agent: 'antigravity', fingerprint: 'agy' }
+  const home = antigravityHostAccountHome(host.root)
+  let probedAt = 1_800_000_000_000
+  const list = async (previous?: AgentModelCatalogEntry) => {
+    const success = await probe(home)
+    probedAt += 60_000
+    return agentModelCatalogEntryWithSuccess(previous, identity, success, 'discovery', probedAt)!
+  }
+
+  writeFileSync(settings, '{"model":"pro-model"}')
+  const configured = await list()
+  expect(configured.configured?.modelId).toBe('pro-model')
+
+  writeFileSync(settings, '{}')
+  expect((await list(configured)).configured?.modelId).toBe('google-model')
+  for (const child of children) {
+    child.exit()
+  }
+})
+
 it('shares only the skill directories and keeps agy config migrations in each probe', async () => {
   const host = fakeHost()
   const orca = join(host.root, 'antigravity-agy-chat')
@@ -350,7 +432,7 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
     )
   ).toBe('signedOut')
 
-  // Orca-owned homes must not inherit config/config.json.
+  // Orca-owned homes do not inherit config/config.json by default, but personal Orca-home discovery opts in.
   const orca = join(host.root, 'antigravity-agy-chat')
   mkdirSync(join(orca, 'config'), { recursive: true })
   writeFileSync(
@@ -360,6 +442,34 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
   const folder = mkdtempSync(join(host.root, 'probe-orca-'))
   const [, discoveryHome] = await agyDiscoveryHomeArgs(folder, orca)
   expect(existsSync(join(discoveryHome!, 'config', 'config.json'))).toBe(false)
+
+  const orcaSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor({
+    variable: 'GEMINI_HOME',
+    path: orca
+  })!
+  expect(orcaSpec.modelDiscovery.kind).toBe('session')
+  if (orcaSpec.modelDiscovery.kind !== 'session') {
+    throw new Error('expected session model discovery')
+  }
+  const personalFolder = mkdtempSync(join(host.root, 'probe-orca-personal-'))
+  const personalArgs = await orcaSpec.modelDiscovery.argsInSessionFolder!(
+    personalFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'oauth-personal' } }
+  )
+  const personalDiscovery = personalArgs[personalArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(personalDiscovery, 'config', 'config.json'))).toBe(true)
+
+  const keyFolder = mkdtempSync(join(host.root, 'probe-host-key-'))
+  const keyArgs = await ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery.argsInSessionFolder!(
+    keyFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'gemini-api-key' } }
+  )
+  const keyDiscovery = keyArgs[keyArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(keyDiscovery, 'config', 'config.json'))).toBe(false)
 
   // Oversized config/config.json (>1 MiB) fails staging instead of copying unbounded bytes.
   writeFileSync(join(host.home, 'config', 'config.json'), 'x'.repeat(1024 * 1024 + 16))

@@ -62,13 +62,11 @@ it('drops the board and its moved hint for a new profile', () => {
   expect(document.querySelector('[data-workspace-board-moved-hint]')).toBeNull()
 })
 
-it('leaves Reveal current to the rail when the rail is on', () => {
-  renderToolbar({ appRail: true, boardAvailable: true })
-  expect(revealButton()).toBeNull()
-  expect(boardButton()).not.toBeNull()
-})
-
-it('renders no empty footer row when the rail owns everything', () => {
-  const container = renderToolbar({ appRail: true, boardAvailable: false })
-  expect(container.innerHTML).toBe('')
-})
+it.each([true, false])(
+  'renders no footer row when the rail is on (board available: %s)',
+  (boardAvailable) => {
+    // The rail owns Settings, Help, Reveal current and the board toggle.
+    const container = renderToolbar({ appRail: true, boardAvailable })
+    expect(container.innerHTML).toBe('')
+  }
+)

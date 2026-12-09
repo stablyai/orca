@@ -53,6 +53,19 @@ export function mergeWorktreeMetaForWrite(
     ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, existing?.linkedPR),
     ...identity
   }
+  const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
+  const rotatingInstance =
+    Boolean(existing?.instanceId) &&
+    Boolean(nextInstanceId) &&
+    existing!.instanceId !== nextInstanceId
+  for (const key of ['botOwner', 'automationProvenance', 'cliProvenance'] as const) {
+    if (
+      (rotatingInstance && metaUpdates[key] === undefined) ||
+      (Object.hasOwn(metaUpdates, key) && metaUpdates[key] === undefined)
+    ) {
+      delete updated[key]
+    }
+  }
   updated.linkedWorkItem = normalizeWorkspaceLinkedItem(updated.linkedWorkItem)
   const sourceContext = normalizeStoredTaskSourceContext(updated.linkedTaskSourceContext)
   updated.linkedTaskSourceContext = isWorkspaceLinkedItemSourceContextMatch(

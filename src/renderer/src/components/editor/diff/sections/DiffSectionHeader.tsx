@@ -9,6 +9,7 @@ import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitPathForDisplay } from '../../panel/header/editor-path-display'
+import { formatDiffLineCountsLabel } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
 
 export function DiffSectionHeader({
   path,
@@ -53,7 +54,7 @@ export function DiffSectionHeader({
         <span
           role="button"
           tabIndex={0}
-          className="flex min-w-0 flex-1 cursor-copy overflow-hidden hover:underline"
+          className="flex min-w-0 cursor-copy overflow-hidden hover:underline"
           onMouseDown={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -81,13 +82,16 @@ export function DiffSectionHeader({
           <span className="path-display-prefix">{displayPath.prefix}</span>
           <span className="path-display-file">{displayPath.fileName}</span>
         </span>
-        <span className="flex shrink-0 items-center">
+        <span className="ml-auto flex shrink-0 items-center">
           {dirty && <span className="font-medium ml-1">M</span>}
           {(added > 0 || removed > 0) && (
             <span className="diff-section-header-counts tabular-nums ml-2">
-              {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
-              {added > 0 && removed > 0 && <span> </span>}
-              {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              <span aria-hidden="true">
+                {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
+                {added > 0 && removed > 0 && <span> </span>}
+                {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              </span>
+              <span className="sr-only">{formatDiffLineCountsLabel(added, removed, t)}</span>
             </span>
           )}
         </span>

@@ -221,25 +221,11 @@ export const WORKTREE_METHODS = [
         return runtime.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
-      let resolvedHostId = resolvePairedCallerHostId(
+      const resolvedHostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
         params.hostId
       )
-      // Older mobile omits hostId; resolve ambiguity before pinning removal and refuse ids shared by two hosts.
-      if (!resolvedHostId) {
-        try {
-          resolvedHostId = (await runtime.showManagedWorktree(params.worktree)).hostId
-          if (!resolvedHostId) {
-            throw new Error('worktree.rm could not resolve the workspace host')
-          }
-        } catch (error) {
-          // Git may omit a stale path: selector_not_found must reach removeManagedWorktree; propagate other resolution failures.
-          if (!(error instanceof Error) || error.message !== 'selector_not_found') {
-            throw error
-          }
-        }
-      }
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
@@ -248,18 +234,20 @@ export const WORKTREE_METHODS = [
         params.worktree,
         resolvedHostId,
         params,
-        (removal) => {
+        () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+        (target, removal) => {
           const options = {
             ...removal,
+            resolvedTarget: target,
             waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
           }
           return params.approvedNestedWorktrees
             ? runtime.removeManagedWorktreeWithNested(
-                params.worktree,
+                `id:${target.id}`,
                 params.approvedNestedWorktrees,
                 options
               )
-            : runtime.removeManagedWorktree(params.worktree, options)
+            : runtime.removeManagedWorktree(`id:${target.id}`, options)
         }
       )
       return {

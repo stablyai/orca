@@ -1,6 +1,7 @@
 // Daemon session folders record no owner in meta.json; their name is the session id, which embeds the worktree id.
 
 import { lstat, stat } from 'node:fs/promises'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { dirname, resolve } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
@@ -81,6 +82,7 @@ async function isLocalWorktreeGone(
   if (
     !parsed ||
     !repoPath ||
+    isWslBackedPath(repoPath) ||
     !isProbeableLocalPath(parsed.worktreePath) ||
     worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
   ) {
@@ -105,7 +107,10 @@ async function isLocalWorktreeGone(
 
 /** Drive paths on Windows, absolute paths elsewhere; WSL and network shares can report ENOENT for live folders. */
 function isProbeableLocalPath(path: string): boolean {
-  return process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith('/')
+  // A drive mapped into WSL is a WSL share: a probe boots its stopped distro.
+  return process.platform === 'win32'
+    ? /^[A-Za-z]:[\\/]/.test(path) && !isWslBackedPath(path)
+    : path.startsWith('/')
 }
 
 async function cachedKnownSiblingPresent(

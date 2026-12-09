@@ -27,6 +27,7 @@ export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
+  projectBoundBotHomeKeys?: string[]
 }
 
 export type McpServerDetails = BotToolDetails & { id: string }
@@ -224,9 +225,14 @@ export function restartStaleMcpSessions(
 export function startMcpServerSignIn(
   target: RuntimeClientTarget,
   id: string,
-  mode: 'routed' | 'paste'
+  mode: 'routed' | 'paste',
+  callerLoopbackPort?: number
 ): Promise<BotToolSignInAttemptView> {
-  return call(target, 'signIn.start', { id, mode })
+  return call(target, 'signIn.start', {
+    id,
+    mode,
+    ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {})
+  })
 }
 
 export function waitMcpServerSignIn(

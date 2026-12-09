@@ -17,7 +17,6 @@ import {
   savedChatPermissionMode
 } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { acpAutoPermissionDependsOnSession } from '../../../../../../../acp/launch/acp-launch-registry'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -30,6 +29,10 @@ export type WorkerEffect = {
   id?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
+  /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
+  createdAt?: number
+  /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
+  hostScope?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -151,18 +154,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
-  // Why: only a coordinator on the same agent proves its account offers Auto; another agent's worker asks.
-  const accountGatedAuto =
-    parentPermission?.agent !== args.agent &&
-    inheritedMode === 'auto' &&
-    acpAutoPermissionDependsOnSession(args.agent)
+  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
     support && inheritedMode !== undefined
       ? {
           ...selection,
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: accountGatedAuto
-            ? 'ask'
-            : savedChatPermissionMode(support, inheritedMode)
+          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: savedChatPermissionMode(support, inheritedMode)
         }
       : selection
   const created = await createStructuredWorkerSession({

@@ -3,9 +3,13 @@ import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -25,7 +29,7 @@ import {
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listLiveDaemonPtyIds } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { isDaemonSessionProvenLive } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   blockedWslDistroForPath,
@@ -70,9 +74,7 @@ async function assertReattachesLiveSession(
   sessionId: string | undefined,
   worktreeId: string | undefined
 ): Promise<void> {
-  // An unanswered census is never proof the session lives, so it refuses.
-  const live = sessionId ? await listLiveDaemonPtyIds() : null
-  if (!sessionId || !live?.includes(sessionId)) {
+  if (!(await isDaemonSessionProvenLive(sessionId))) {
     // A committed move's project names its host: "try again when the move finishes" never comes true.
     throw new WslMoveProjectFencedError(
       worktreeId ? wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)) : null
@@ -138,9 +140,22 @@ export function resolvePtySpawnStartupCwd(
   missingDirFallback?: TerminalStartupCwdMissingDirFallback,
   connectionId?: string | null
 ): string | undefined {
+  let effectiveCwd = cwd
+  if (!connectionId && store && worktreeId) {
+    const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    if (meta?.taskFolderRoot) {
+      const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+      if (
+        !effectiveCwd ||
+        (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
+      ) {
+        effectiveCwd = meta.taskFolderRoot
+      }
+    }
+  }
   return resolveTerminalStartupCwdForWorkspace({
     workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
-    requestedCwd: cwd,
+    requestedCwd: effectiveCwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>
       store

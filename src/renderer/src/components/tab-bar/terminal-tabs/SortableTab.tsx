@@ -6,7 +6,7 @@ import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
@@ -190,7 +190,7 @@ export default function SortableTab({
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
-  const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
+  const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const showMainAccent = isBotHome || groupMainChat?.isMain === true
   const tabRoot = (
     <div
@@ -208,7 +208,7 @@ export default function SortableTab({
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
       {...dragListeners}
-      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       onDoubleClick={(e) => {
         if (isEditing) {
           return
@@ -248,10 +248,8 @@ export default function SortableTab({
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       {isEditing ? (
-        <Input
+        <TabRenameInput
           ref={setRenameInputElement}
-          density="compact"
-          data-tab-rename-input="true"
           value={renameValue}
           aria-label={t('auto.components.tab.bar.SortableTab.ab19f603eb', 'Rename tab {{value0}}', {
             value0: tabTitle
@@ -269,8 +267,6 @@ export default function SortableTab({
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onAuxClick={(event) => event.stopPropagation()}
-          className="mr-1 min-w-0 flex-1"
-          spellCheck={false}
         />
       ) : (
         <span
