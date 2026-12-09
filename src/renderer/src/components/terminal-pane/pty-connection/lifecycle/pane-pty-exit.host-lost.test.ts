@@ -51,6 +51,7 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
       isVisibleRef: { current: false }
     }),
     runtimeEnvironmentId: null,
+    predictiveEcho: undefined,
     isNativeWindowsConpty: false,
     lastTerminalInputAt: undefined,
     hadExistingPaneTransportAtConnect: false,
