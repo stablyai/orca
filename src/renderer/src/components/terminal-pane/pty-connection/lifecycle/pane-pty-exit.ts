@@ -64,7 +64,11 @@ function keepsUntouchedFreshPane(session: ConnectPanePtySession, ptyId: string):
   return session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt)
 }
 
+/** Bound consecutive host-loss respawns so a crash-looping PTY host cannot spin a visible pane. */
+const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
+
 export function bindPanePtyExit(session: ConnectPanePtySession): void {
+  let lastHostLostReplacementAt = -Infinity
   session.onExit = (
     ptyId: string,
     exitCode = 0,
@@ -159,9 +163,14 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       const isWslPane =
         session.projectRuntime?.status === 'resolved' &&
         session.projectRuntime.runtime.kind === 'wsl'
-      const crashedBeforeOutput =
-        session.spawnedFreshPtyId === ptyId && !session.hasReceivedPtyOutput
-      if (hostLost && session.runtimeEnvironmentId === null && !isWslPane && !crashedBeforeOutput) {
+      const now = Date.now()
+      if (
+        hostLost &&
+        session.runtimeEnvironmentId === null &&
+        !isWslPane &&
+        now - lastHostLostReplacementAt >= HOST_LOST_REPLACEMENT_COOLDOWN_MS
+      ) {
+        lastHostLostReplacementAt = now
         // Local PTY host loss ends the process without closing the tab; replace on reveal so mounted hidden panes don't stay blank.
         armRestartReplacement(session, ptyId)
       }

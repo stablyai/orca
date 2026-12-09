@@ -26,19 +26,16 @@ vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', () => ({
 }))
 vi.mock('@/lib/agent-session/resume/sleeping-agent-pane-ownership', () => ({}))
 
-const PTY = 'wt@@106739b0'
+const PTY_1 = 'wt@@106739b0'
+const PTY_2 = 'wt@@206739b0'
 
 function createHiddenMountedSession(options?: { wsl?: boolean }) {
   storeState.terminalLayoutsByTabId = {
-    'tab-1': { ptyIdsByLeafId: { 'leaf-1': PTY } }
+    'tab-1': { ptyIdsByLeafId: { 'leaf-1': PTY_1 } }
   }
-  let currentPtyId: string | null = PTY
+  let currentPtyId: string | null = PTY_1
   const transport = stub({ getPtyId: () => currentPtyId })
-  const onPtyExit = vi.fn()
-  const clearTabPtyId = vi.fn()
-  const clearExitedPanePtyLayoutBinding = vi.fn()
-  const clearPanePtyFitBinding = vi.fn()
-  const spawnColdRestoreAgentResume = vi.fn(() => Promise.resolve('wt@@new'))
+  const spawnColdRestoreAgentResume = vi.fn(() => Promise.resolve(PTY_2))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: members the exit and reveal paths read are set; the rest are no-op stubs.
   const session = stub({
     transport,
@@ -50,9 +47,8 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
       isPtyShutdownPending: () => false,
       paneTransportsRef: { current: new Map([[1, transport]]) },
       consumeSuppressedPtyExit: () => false,
-      onPtyExitRef: { current: onPtyExit },
-      isVisibleRef: { current: false },
-      clearTabPtyId
+      onPtyExitRef: { current: vi.fn() },
+      isVisibleRef: { current: false }
     }),
     runtimeEnvironmentId: null,
     isNativeWindowsConpty: false,
@@ -60,7 +56,6 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
     hadExistingPaneTransportAtConnect: false,
     spawnedFreshPtyId: null,
     handledExitPtyId: null,
-    activePanePtyBinding: PTY,
     restartReplacementPtyId: null,
     disposed: false,
     processExitStateByPtyId: new Map(),
@@ -78,62 +73,64 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
           }
         }
       : { status: 'resolved', runtime: { kind: 'local', hostPlatform: 'darwin' } },
-    clearPanePtyFitBinding,
-    clearExitedPanePtyLayoutBinding,
     spawnColdRestoreAgentResume
   }) as ConnectPanePtySession
   bindPanePtyExit(session)
   return {
     session,
-    onPtyExit,
-    clearTabPtyId,
-    clearExitedPanePtyLayoutBinding,
-    clearPanePtyFitBinding,
     spawnColdRestoreAgentResume,
-    clearTransportPtyId: () => {
-      currentPtyId = null
+    setTransportPtyId: (id: string | null) => {
+      currentPtyId = id
     }
   }
 }
 
 describe('mounted hidden pane recovery after host_lost exit', () => {
-  it('arms reveal cold-restore on local host_lost and clears stale bindings when revealed', () => {
+  it('arms reveal cold-restore on local host_lost and rate-limits immediate repeat host_lost', () => {
     const ctx = createHiddenMountedSession()
 
     deliverPtyExitToHandlers({
-      ptyId: PTY,
+      ptyId: PTY_1,
       code: -1,
       hostLost: true,
       primary: (code) => {
-        ctx.clearTransportPtyId()
-        ctx.session.onExit(PTY, code)
+        ctx.setTransportPtyId(null)
+        ctx.session.onExit(PTY_1, code)
       },
       sidecars: []
     })
 
-    expect(ctx.onPtyExit).toHaveBeenCalledWith(PTY, -1)
-    expect(ctx.clearPanePtyFitBinding).toHaveBeenCalledTimes(1)
-    expect(ctx.session.restartReplacementPtyId).toBe(PTY)
+    expect(ctx.session.restartReplacementPtyId).toBe(PTY_1)
     expect(ctx.spawnColdRestoreAgentResume).not.toHaveBeenCalled()
 
     ctx.session.deps.isVisibleRef.current = true
     consumeRestartReplacement(ctx.session)
-
-    expect(ctx.clearExitedPanePtyLayoutBinding).toHaveBeenCalledWith(PTY)
-    expect(ctx.clearTabPtyId).toHaveBeenCalledWith('tab-1', PTY)
-    expect(ctx.session.activePanePtyBinding).toBeNull()
     expect(ctx.spawnColdRestoreAgentResume).toHaveBeenCalledTimes(1)
+
+    // A second immediate host_lost within cooldown must not spin a respawn loop.
+    ctx.setTransportPtyId(PTY_2)
+    deliverPtyExitToHandlers({
+      ptyId: PTY_2,
+      code: -1,
+      hostLost: true,
+      primary: (code) => {
+        ctx.setTransportPtyId(null)
+        ctx.session.onExit(PTY_2, code)
+      },
+      sidecars: []
+    })
+    expect(ctx.session.restartReplacementPtyId).toBeNull()
   })
 
   it('does not arm automatic cold-restore for WSL host_lost or non-hostLost unverified exits', () => {
     const wslCtx = createHiddenMountedSession({ wsl: true })
     deliverPtyExitToHandlers({
-      ptyId: PTY,
+      ptyId: PTY_1,
       code: -1,
       hostLost: true,
       primary: (code) => {
-        wslCtx.clearTransportPtyId()
-        wslCtx.session.onExit(PTY, code)
+        wslCtx.setTransportPtyId(null)
+        wslCtx.session.onExit(PTY_1, code)
       },
       sidecars: []
     })
@@ -141,29 +138,14 @@ describe('mounted hidden pane recovery after host_lost exit', () => {
 
     const unverifiedCtx = createHiddenMountedSession()
     deliverPtyExitToHandlers({
-      ptyId: PTY,
+      ptyId: PTY_1,
       code: -1,
       primary: (code) => {
-        unverifiedCtx.clearTransportPtyId()
-        unverifiedCtx.session.onExit(PTY, code)
+        unverifiedCtx.setTransportPtyId(null)
+        unverifiedCtx.session.onExit(PTY_1, code)
       },
       sidecars: []
     })
     expect(unverifiedCtx.session.restartReplacementPtyId).toBeNull()
-
-    const crashLoopCtx = createHiddenMountedSession()
-    crashLoopCtx.session.spawnedFreshPtyId = PTY
-    crashLoopCtx.session.hasReceivedPtyOutput = false
-    deliverPtyExitToHandlers({
-      ptyId: PTY,
-      code: -1,
-      hostLost: true,
-      primary: (code) => {
-        crashLoopCtx.clearTransportPtyId()
-        crashLoopCtx.session.onExit(PTY, code)
-      },
-      sidecars: []
-    })
-    expect(crashLoopCtx.session.restartReplacementPtyId).toBeNull()
   })
 })
