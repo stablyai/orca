@@ -6,6 +6,8 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runtime/pairing/mobile-device-label'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -45,6 +47,21 @@ export class DeviceRegistryStore {
 
   getDevice(deviceId: string): DeviceEntry | null {
     return this.devices.find((d) => d.deviceId === deviceId) ?? null
+  }
+
+  /** Upgrade a generic/date-based mobile label in place without overwriting descriptive names or credentials. */
+  refreshMobileDeviceLabel(deviceId: string, label: unknown): boolean {
+    const initial = this.getDevice(deviceId)
+    if (!initial || !upgradedMobileDeviceLabel(initial, label)) {
+      return false
+    }
+    this.adoptExternalEdits({ fresh: true })
+    const current = this.getDevice(deviceId)
+    const nextName = current ? upgradedMobileDeviceLabel(current, label) : null
+    if (!nextName) {
+      return false
+    }
+    return this.replaceRow(deviceId, (device) => ({ ...device, name: nextName }))
   }
 
   /** Plaintext token for an unscanned offer or delegated child created in this process. */
@@ -205,6 +222,22 @@ export class DeviceRegistryStore {
       console.error('[runtime] Paired device change listener failed:', error)
     }
   }
+}
+
+function upgradedMobileDeviceLabel(device: DeviceEntry, label: unknown): string | null {
+  if (
+    device.scope !== 'mobile' ||
+    device.credentialKind !== 'device-key' ||
+    device.parentDeviceId !== undefined ||
+    device.ephemeral === true
+  ) {
+    return null
+  }
+  const name = sanitizeDeviceLabel(label, device.name)
+  return name !== device.name &&
+    mobileDeviceLabelSpecificity(name) > mobileDeviceLabelSpecificity(device.name)
+    ? name
+    : null
 }
 
 // Leaves out lastSeenAt: reconnect bookkeeping saves must not push a renderer refetch.
