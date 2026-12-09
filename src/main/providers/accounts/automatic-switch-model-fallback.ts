@@ -1,28 +1,70 @@
-import type {
-  ChatModelFallback,
-  SharedModelFallback
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  activeChatModelFallback,
+  modelUsageWindow,
+  sharedModelFallback,
+  type ChatModelFallback,
+  type SharedModelFallback
 } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import type {
-  AutomaticAccountSwitchCut,
-  HostAutomaticAccountSwitchRequest
+  AutomaticAccountSwitchChatCut,
+  AutomaticAccountSwitchCut
 } from './automatic-switch-adapter'
 
-/** Runs `commit` with every chat's fallback already saved. Undefined, with the saved ones taken
- *  back, when a chat changed, one could not be saved or `commit` moved nothing. */
-export async function commitWithModelFallback<T>(
-  shared: SharedModelFallback<AutomaticAccountSwitchCut> | undefined,
-  mark: HostAutomaticAccountSwitchRequest['markModelFallback'],
+export type ModelFallbackDeps = {
+  /** The model a chat may continue on when no account has room for its own; none: it waits. */
+  of: (record: AgentSessionRecord) => string | undefined
+  /** Saves a chat's move to its fallback model or, with `end`, takes it back. False: not saved. */
+  mark: (
+    cut: Pick<AutomaticAccountSwitchChatCut, 'id' | 'record'>,
+    fallback: ChatModelFallback,
+    end?: true
+  ) => Promise<boolean>
+}
+
+/** What one switch may do when no account has room for its chats' model. `offered`: they share a
+ *  fallback. `commit` saves it before a fallback candidate is selected. */
+export function planModelFallback(
+  provider: string,
+  affected: readonly AutomaticAccountSwitchCut[],
+  deps: ModelFallbackDeps | undefined,
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
+  now: number
+) {
+  const chats = affected.filter((cut): cut is AutomaticAccountSwitchChatCut => Boolean(cut.record))
+  // A terminal picks its own model, so one on a metered model keeps every chat waiting with it.
+  const shared =
+    deps && !affected.some((cut) => !cut.record && modelUsageWindow(provider, cut.subject?.model))
+      ? sharedModelFallback(provider, chats, deps.of)
+      : undefined
+  return {
+    offered: shared !== undefined,
+    commit: async <T extends object>(
+      candidate: { modelFallback?: true },
+      select: () => Promise<T | undefined>
+    ): Promise<T | undefined> => {
+      if (!candidate.modelFallback) {
+        return select()
+      }
+      return shared && deps
+        ? commitWithModelFallback(shared, deps.mark, isCurrent, now, select)
+        : undefined
+    }
+  }
+}
+
+/** Runs `select` with every chat's fallback already saved, so no send after the move starts on the
+ *  model the account lacks. Undefined, with the saved ones taken back, when a chat changed, one
+ *  could not be saved or `select` moved nothing. A chat still on the fallback of an earlier move
+ *  keeps that one: nothing is saved for it, so nothing of it can be taken back. */
+async function commitWithModelFallback<T extends object>(
+  shared: SharedModelFallback<AutomaticAccountSwitchChatCut>,
+  mark: ModelFallbackDeps['mark'],
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   now: number,
-  commit: () => Promise<T | undefined>
+  select: () => Promise<T | undefined>
 ): Promise<T | undefined> {
-  if (!shared) {
-    return commit()
-  }
-  if (!mark) {
-    return undefined
-  }
-  const saved: { chat: AutomaticAccountSwitchCut; fallback: ChatModelFallback }[] = []
+  const saved: { chat: AutomaticAccountSwitchChatCut; fallback: ChatModelFallback }[] = []
   let moved = false
   try {
     for (const chat of shared.chats) {
@@ -30,15 +72,18 @@ export async function commitWithModelFallback<T>(
       if (!from || !isCurrent(chat)) {
         return undefined
       }
+      if (activeChatModelFallback(chat.record)) {
+        continue
+      }
       const fallback = { from, to: shared.to, turnItemId: chat.cut.turnItemId, at: now }
       if (!(await mark(chat, fallback))) {
         return undefined
       }
       saved.push({ chat, fallback })
     }
-    const result = await commit()
+    const result = await select()
     moved = result !== undefined
-    return result
+    return result && { ...result, modelFallback: { ...shared, chats: saved.map((s) => s.chat) } }
   } finally {
     if (!moved) {
       await Promise.all(saved.map(({ chat, fallback }) => mark(chat, fallback, true)))

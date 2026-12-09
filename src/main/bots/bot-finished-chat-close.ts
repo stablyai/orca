@@ -1,5 +1,4 @@
 // Automatically closes a finished bot side chat when it is idle, off-screen, and owes nothing.
-import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -23,8 +22,15 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  sessionTabPlaceCheck,
+  type SessionTabPlace
+} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import {
+  hasQueuedRecoverableSubmission,
+  isProtectedBackgroundRun
+} from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
@@ -55,7 +61,7 @@ export const sideChatOwesNothingSync = (
   )
 }
 
-function isThreadLinkedChat(
+export function isThreadLinkedChat(
   runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
   ids: readonly string[]
 ): boolean {
@@ -74,22 +80,28 @@ function isThreadLinkedChat(
   return false
 }
 
+/** Quiet close skips any chat in a tab: retiring a tab drops an unsent phone draft scoped to it. */
+const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
+  why === 'task' ? place !== 'closed' : place === 'background'
+
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
   fromIds: OrcaSessionId[]
   matchIds: ReadonlySet<string>
+  backgroundRun: boolean
 }
 
 /** The open, unviewed side chat running `chatId` in the bot's home on this host, unless it is one
- *  Orca never auto-closes: a Home Chat, group member, background run, closed tab or thread-linked
- *  chat. */
+ *  Orca never auto-closes: a Home Chat, group member, protected background run, closed tab or
+ *  thread-linked chat. */
 export function closeableBotChat(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
-  chatId: string
+  chatId: string,
+  why: FinishedBotChatCloseReason
 ): CloseableBotChat | null {
   const resolved = resolveLineageRunningSession(store, chatId)
   if (resolved.kind !== 'here') {
@@ -100,21 +112,24 @@ export function closeableBotChat(
     return null
   }
   const rootId = canonicalOrcaSessionId(sessionId, store)
+  const fromIds = [...new Set([rootId, sessionId])]
+  const matchIds = new Set<string>([...fromIds, chatId])
+  const chatIds = [...matchIds]
+  const backgroundRun = isBotBackgroundRun(runtime.lookAround, record)
   if (
     botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null ||
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, record) ||
-    sessionTabPlaceCheck(store)(sessionId) === 'closed'
+    (backgroundRun &&
+      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+    !closeablePlace(sessionTabPlaceCheck(store)(sessionId), why)
   ) {
     return null
   }
-  const fromIds = [...new Set([rootId, sessionId])]
-  const matchIds = new Set<string>([...fromIds, chatId])
-  return isThreadLinkedChat(runtime, [...matchIds])
+  return isThreadLinkedChat(runtime, chatIds)
     ? null
-    : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds }
+    : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds, backgroundRun }
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
@@ -137,7 +152,7 @@ export async function closeFinishedBotChat(
   if (!store) {
     return false
   }
-  const chat = closeableBotChat(runtime, host, bot, store, chatId)
+  const chat = closeableBotChat(runtime, host, bot, store, chatId, why)
   if (
     !chat ||
     (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS) ||
@@ -154,7 +169,7 @@ export async function closeIdleFinishedChat(
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
-  { sessionId, fromIds, matchIds }: CloseableBotChat,
+  { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
@@ -185,26 +200,21 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (!host.hasSession(sessionId)) {
-    try {
-      const reads = await host.journalReads(sessionId)
-      const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
-      if (submissions.some(isQueuedAgentJournalSubmission)) {
-        return false
-      }
-    } catch {
-      return false
-    }
+  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+    return false
   }
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
-      sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
+      closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
+      (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
+      (!backgroundRun ||
+        !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)

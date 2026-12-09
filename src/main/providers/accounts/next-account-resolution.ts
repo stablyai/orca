@@ -15,7 +15,6 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { modelUsageWindow } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
@@ -23,7 +22,11 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
+import {
+  canonicalPath,
+  readRecoveryHistory,
+  type RecoveryHistorySubject
+} from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   STALE_THRESHOLD_MS,
@@ -74,10 +77,11 @@ function latestAccountReading(
   )
 }
 
-const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
+const recoveryModelWindow = (provider: string, chats: readonly RecoveryHistorySubject[]) =>
   chats
-    .map(({ record }) => modelUsageWindow(record.provider, record.options?.model))
-    .find((window) => window !== undefined)
+    .map((entry) => entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined))
+    .map((model) => modelUsageWindow(provider, model))
+    .find(Boolean)
 
 export type RejectedAccountCandidate = {
   id: string
@@ -103,7 +107,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
+  affectedChats: readonly RecoveryHistorySubject[]
   now: number
   assertCurrent?: () => void
   verifyAccount?: (
@@ -133,16 +137,11 @@ export async function resolveNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow = recoveryModelWindow(provider, input.affectedChats)
   let fallback: AccountCandidate | undefined
-  // 'fallback': only the model's own window is spent, and no earlier account serves the fallback.
-  const mayFallBack = input.modelFallback === true && modelWindow !== undefined
-  const roomIn = (reading: Parameters<typeof subscriptionSpentUntil>[0]) =>
-    subscriptionSpentUntil(reading, modelWindow, now) === undefined
-      ? 'model'
-      : mayFallBack && !fallback && subscriptionSpentUntil(reading, undefined, now) === undefined
-        ? 'fallback'
-        : 'none'
+  // Only the model's own window is spent, and no earlier account serves the fallback.
+  const fallbackOnly = (r: Parameters<typeof subscriptionSpentUntil>[0]) =>
+    input.modelFallback && !fallback && subscriptionSpentUntil(r, undefined, now) === undefined
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -235,9 +234,9 @@ export async function resolveNextHostAccount(input: {
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    let room = roomIn(reading)
-    flags.coolingDown ||= room !== 'model'
-    if (room === 'none') {
+    let modelSpent = subscriptionSpentUntil(reading, modelWindow, now) !== undefined
+    flags.coolingDown ||= modelSpent
+    if (modelSpent && !fallbackOnly(reading)) {
       continue
     }
     // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
@@ -281,9 +280,9 @@ export async function resolveNextHostAccount(input: {
         continue
       }
       if (check.kind === 'ok') {
-        room = roomIn(check.reading)
-        flags.coolingDown ||= room !== 'model'
-        if (room === 'none') {
+        modelSpent = subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
+        flags.coolingDown ||= modelSpent
+        if (modelSpent && !fallbackOnly(check.reading)) {
           continue
         }
       }
@@ -292,7 +291,7 @@ export async function resolveNextHostAccount(input: {
       id: account.id,
       label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     }
-    if (room === 'model') {
+    if (!modelSpent) {
       return { candidate, ...(rejected.length ? { rejected } : {}) }
     }
     fallback = { ...candidate, modelFallback: true }

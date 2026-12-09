@@ -17,18 +17,15 @@ import type {
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import {
-  appendWorkspaceCleanupRun,
-  readWorkspaceCleanupRunHistory
-} from './workspace-cleanup-run-history'
-import {
+  createWorkspaceCleanupRunRecorder,
   evaluateWorkspaceCleanupPass,
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
   resolveWorkspaceCleanupPreviewInput,
-  shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
 import {
@@ -38,6 +35,7 @@ import {
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { WorkspaceCleanupScanCancelledError } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
 import {
   deferStartupRun,
@@ -70,10 +68,15 @@ export class WorkspaceCleanupRunner {
   private readonly abort = new AbortController()
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
+  private readonly recordRun: (
+    run: WorkspaceCleanupRun,
+    allRows?: readonly WorkspaceCleanupRunRow[]
+  ) => Promise<boolean>
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.progress = new WorkspaceCleanupProgress(deps.historyDirectory, this.abort.signal)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
+    this.recordRun = createWorkspaceCleanupRunRecorder(deps.store, deps.historyDirectory)
   }
 
   start(): void {
@@ -292,12 +295,15 @@ export class WorkspaceCleanupRunner {
         rows.push({ ...ref, reason, ...outcome })
       }
     } catch (cause) {
-      error = errorMessage(cause)
+      if (!(cause instanceof WorkspaceCleanupScanCancelledError && this.abort.signal.aborted)) {
+        error = errorMessage(cause)
+      }
     } finally {
       passAutomationIndex.dispose()
     }
+    const stopped = this.abort.signal.aborted
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
-    const sweep = await this.chatHistory.sweepIfDue(trigger, startedAt)
+    const sweep = stopped ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
@@ -307,20 +313,16 @@ export class WorkspaceCleanupRunner {
       chatHistory: sweep.chatHistory,
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
-    this.progress.noteRun(run)
-    const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
-    if (persist) {
-      await appendWorkspaceCleanupRun(this.deps.historyDirectory, run).catch((error) => {
-        console.error('[workspace-cleanup] Could not save the run report', error)
-      })
-    }
-    // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
-    const shouldNotify = persist || this.reportedRunning
-    this.current = null
-    this.reportedRunning = false
-    if (shouldNotify) {
-      const { rows: _rows, ...summary } = run
-      this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+    if (!stopped || run.counts.removed > 0 || run.counts.archived > 0) {
+      this.progress.noteRun(run)
+      // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
+      const shouldNotify = (await this.recordRun(run, rows)) || this.reportedRunning
+      this.current = null
+      this.reportedRunning = false
+      if (shouldNotify) {
+        const { rows: _rows, ...summary } = run
+        this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+      }
     }
     return run
   }

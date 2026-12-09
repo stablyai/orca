@@ -18,6 +18,10 @@ import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import {
+  markRuntimeWindowsFallbackSpawn,
+  takeRuntimeCodexAccountRestart
+} from '../host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -146,6 +150,10 @@ export async function prepareRuntimePtySpawn(
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
   }
+  const codexAccountRestart =
+    !args.connectionId && args.launchAgent === 'codex'
+      ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(args)?.paneKey)
+      : undefined
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,
     command: args.command,
@@ -160,14 +168,20 @@ export async function prepareRuntimePtySpawn(
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
-    resumeOnSelectedAccount: false,
+    resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
-    deps: ctx.deps
+    deps:
+      codexAccountRestart && 'prepared' in codexAccountRestart
+        ? { ...ctx.deps, prepareCodexResumeHome: () => codexAccountRestart.prepared ?? null }
+        : ctx.deps
   })
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
+    markRuntimeWindowsFallbackSpawn(ctx)
+  }
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {

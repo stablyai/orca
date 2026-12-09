@@ -46,6 +46,8 @@ export async function structuredSendFallbackModel(
     const hasRoom =
       reading?.status === 'ok' &&
       at - reading.updatedAt <= STALE_THRESHOLD_MS &&
+      // A reading from before the fallback was saved describes the account the chat has left.
+      reading.updatedAt >= fallback.at &&
       Boolean(reading[window]) &&
       subscriptionSpentUntil(reading, window, at) === undefined
     // An account move while the reading was fetched makes it another account's.

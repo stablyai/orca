@@ -35,7 +35,7 @@ import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-ove
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
 import {
   trackPageFocusLossForTerminalIme,
-  trackWindowActivationForTerminalDragRegions
+  trackWindowMoveTerminalFocusRelease
 } from './components/terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
@@ -52,7 +52,7 @@ installOwnerNoticeSound()
 installAutomationHostDiagnostic()
 // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
 trackPageFocusLossForTerminalIme()
-trackWindowActivationForTerminalDragRegions()
+trackWindowMoveTerminalFocusRelease()
 
 if (
   import.meta.env.DEV &&

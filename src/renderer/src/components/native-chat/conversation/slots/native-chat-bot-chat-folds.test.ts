@@ -406,3 +406,65 @@ it('keeps a loaded fold key when an earlier page joins it and a worker row is me
   expect(nativeChatSlotIndexOf(after, 'two')).toBe(0)
   expect(shape(after)).toEqual(['fold:previous-page,two'])
 })
+
+it('estimates folded updates, handoffs, and clamped Needs you rows as one line despite long bodies', () => {
+  const longBody = 'Long update body line.\n'.repeat(100)
+  const imported: NativeChatMessage = {
+    ...row('import-lead', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'bot-import-done',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const handoff: NativeChatMessage = {
+    ...row('handoff', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const askWithLongBody: NativeChatMessage = {
+    ...askNote('long-ask', 'q-long'),
+    blocks: [{ type: 'text', text: longBody }]
+  }
+  const reply = row('long-reply', 'assistant', longBody)
+
+  const slots = slotsOf([
+    imported,
+    mail('m-fold'),
+    reply,
+    askWithLongBody,
+    row('you', 'user', 'On it.'),
+    handoff
+  ])
+  expect(shape(slots)).toEqual([
+    'fold:import-lead,m-fold',
+    'long-reply',
+    'needs-you:item-7',
+    'you',
+    'handoff'
+  ])
+  expect(slots[0]!.estimatedHeight).toBe(24)
+  expect(slots[1]!.estimatedHeight).toBeGreaterThan(200)
+  expect(slots[2]!.estimatedHeight).toBe(32)
+  expect(slots[4]!.estimatedHeight).toBe(24)
+})

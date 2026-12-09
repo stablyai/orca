@@ -20,9 +20,8 @@ it('takes a saved fallback back once the store accepts writes again', async () =
     }
   }
   const mark = switchModelFallbackMarker(
-    store,
-    () => 7,
-    () => {}
+    () => ({ deps: { store, logger: { warn: () => {} } } }),
+    () => 7
   )
   const cut = { id: 'chat', record }
   const fallback = { from: 'fable', to: 'opus', turnItemId: 'turn-1', at: 5 }

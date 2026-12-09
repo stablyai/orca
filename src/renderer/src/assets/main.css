@@ -3,11 +3,7 @@
 @source not '../**/*.spec.{ts,tsx}';
 @import 'tw-animate-css';
 @import '@xterm/xterm/css/xterm.css';
-@import 'katex/dist/katex.min.css';
-@import './rich-markdown-editor.css';
-@import './markdown-preview.css';
 @import './terminal.css';
-@import './mobile-page.css';
 @import './text-shimmer.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 
@@ -102,6 +98,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-brand-mark: var(--brand-mark);
   --color-brand-mark-foreground: var(--brand-mark-foreground);
+  --color-discord-mention: var(--discord-mention);
+  --color-discord-mention-foreground: var(--discord-mention-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -356,6 +354,9 @@
   /* Why: another product's logo is drawn for a white backdrop in both themes. */
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  /* Why: Discord's mention chip tint and label, paired for contrast in both themes. */
+  --discord-mention: rgb(88 101 242 / 0.12);
+  --discord-mention-foreground: #4752c4;
   --popover: #fff;
   --popover-foreground: #0a0a0a;
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
@@ -545,6 +546,8 @@
   --card-foreground: #f0f0f0;
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  --discord-mention: rgb(88 101 242 / 0.2);
+  --discord-mention-foreground: #a5b0ff;
   --popover: #171717;
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
@@ -1082,6 +1085,27 @@ body[data-modal-overlay-open]
 @media (prefers-reduced-motion: reduce) {
   .media-stage-crossfade {
     animation: none;
+  }
+}
+
+@property --activity-count {
+  syntax: '<integer>';
+  initial-value: 0;
+  inherits: false;
+}
+
+.activity-count-tween {
+  counter-reset: activity-count var(--activity-count);
+  transition: --activity-count 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-count-tween::after {
+  content: counter(activity-count);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-count-tween {
+    transition: none;
   }
 }
 
@@ -1754,12 +1778,14 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* The card paints its own fill so pane overlays stay above body-mounted client-hosted webviews. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
-  isolation: isolate;
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
+  background-color: var(--background);
+  background-clip: padding-box;
 }
 
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
@@ -1778,6 +1804,100 @@ body[data-modal-overlay-open]
   border-bottom-right-radius: 0;
 }
 
+/* Docked rail + collapsed sidebar: keep the top 36px header row (traffic lights, left controls, top tab strips) on the
+   shell frame so the card edge never crosses the traffic lights, and start the rounded workspace card below it. */
+[data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
+  border: none;
+  border-radius: 0;
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
+  inset: var(--app-header-height) 0 0;
+  border-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::before {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
+  content: '';
+  position: absolute;
+  inset: var(--app-header-height) 0 0;
+  z-index: 15;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--shell-card-radius);
+  pointer-events: none;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::after {
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is(
+    [data-tab-group-body-id],
+    [data-retained-pane-host],
+    [data-bot-paused-banner]
+  )[data-edge-top][data-edge-left] {
+  border-top-left-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]:not(
+    [data-shell-card-right-connected]
+  )
+  :is(
+    [data-tab-group-body-id],
+    [data-retained-pane-host],
+    [data-bot-paused-banner]
+  )[data-edge-top][data-edge-right] {
+  border-top-right-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-body-id], [data-retained-pane-host])[data-edge-bottom][data-edge-left] {
+  border-bottom-left-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]:not(
+    [data-shell-card-right-connected]
+  )
+  :is([data-tab-group-body-id], [data-retained-pane-host])[data-edge-bottom][data-edge-right] {
+  border-bottom-right-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  overflow: hidden;
+  border-radius: var(--shell-card-radius);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]
+  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* When a top banner (e.g. TeammateViewingRow) sits in the 36px header row, the pane overlay starts below the strip. */
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  .tab-group-canvas[data-has-top-banner]
+  ~ :is([data-retained-pane-host], * [data-retained-pane-host]) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 /* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
    Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
 .app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
@@ -1785,20 +1905,56 @@ body[data-modal-overlay-open]
   margin-bottom: var(--shell-card-inset);
 }
 
-/* Paint the full rounded card behind pages and panes; translucent window material clears it below. */
-[data-shell-card] [data-workspace-shell-content]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-color: var(--background);
-  pointer-events: none;
+/* Restore hit testing on client-hosted browser overlays inside their pointer-events-none isolation layer; utility overrides still win. */
+@layer components {
+  [data-client-hosted-browser-overlays] > * {
+    pointer-events: auto;
+  }
 }
 
 /* Tab group strips sit on the pane surface (--tab-active-base = --background for built-in themes). */
 [data-shell-card] .tab-group-canvas {
   background-color: var(--tab-active-base);
+}
+
+/* Below-header card mode: top strips and banners sit on the frame; lower split strips keep the pane surface. */
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is(.tab-group-canvas, [data-creation-surface], [data-teammate-viewing-row]) {
+  background-color: transparent;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  [data-tab-group-strip-id]:not([data-shell-top-strip]) {
+  background-color: var(--tab-active-base);
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  border-bottom-color: transparent;
+  background-color: transparent;
+}
+
+:root:not([data-plugin-app-theme])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  --tab-active-base: var(--tab-bar, var(--shell-frame));
+  --tab-active: color-mix(
+    in srgb,
+    var(--foreground) var(--tab-contrast-mix),
+    var(--tab-active-base)
+  );
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-active-base));
+}
+
+:root.dark:not([data-plugin-app-theme])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
 }
 
 /* Header-row chrome sits on the frame. The docked left header keeps its own --worktree-sidebar fill: that is the
@@ -1821,7 +1977,7 @@ body[data-modal-overlay-open]
 
 /* The right sidebar's header strip and activity icons sit on the frame; below them its panel
    (RightSidebarPanelCard) keeps its --sidebar fill, so its content has a surface. */
-[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
+[data-shell-card] :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
   background-color: transparent;
 }
 
@@ -1836,9 +1992,6 @@ body[data-modal-overlay-open]
   margin: 0;
   border: none;
   border-radius: 0;
-}
-
-[data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before {
   background-color: transparent;
 }
 
@@ -1885,7 +2038,7 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content]::before {
+  [data-workspace-shell-content] {
   background-color: transparent;
 }
 
@@ -1894,7 +2047,7 @@ body[data-modal-overlay-open]
   :is(
     .titlebar,
     .titlebar-left-floating,
-    :has(> [data-right-sidebar-panel-card]),
+    [data-right-sidebar-panel-column],
     .side-activity-bar-windows-inset
   ) {
   background-color: var(--shell-frame);
@@ -1904,6 +2057,17 @@ body[data-modal-overlay-open]
   [data-shell-card]
   [data-tab-group-strip-id] {
   background-color: var(--tab-active-base);
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is(
+    [data-tab-group-strip-id][data-shell-top-strip],
+    [data-creation-tab-strip],
+    [data-teammate-viewing-row]
+  ) {
+  background-color: var(--shell-frame);
 }
 
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
@@ -2070,7 +2234,7 @@ html.native-shell .app-layout {
   [data-shell-card]
   .tab-group-canvas
   [data-active-chat-surface]
-  > [data-tab-group-strip-id] {
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
   --tab-active-base: var(--tab-bar, var(--chat-pane));
 }
 
@@ -2082,7 +2246,7 @@ html.native-shell .app-layout {
   [data-shell-card]
   .tab-group-canvas
   [data-active-terminal-surface]
-  > [data-tab-group-strip-id],
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]),
 :root:not(.dark)[data-terminal-pane-scheme='light']:not(
     [data-window-material],
     [data-theme-background],
@@ -2091,7 +2255,7 @@ html.native-shell .app-layout {
   [data-shell-card]
   .tab-group-canvas
   [data-active-terminal-surface]
-  > [data-tab-group-strip-id] {
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
   --tab-active-base: var(--tab-bar, var(--terminal-pane-surface, var(--background)));
 }
 
@@ -2101,7 +2265,7 @@ html.native-shell .app-layout {
   [data-shell-card]
   .tab-group-canvas
   :is([data-active-chat-surface], [data-active-terminal-surface])
-  > [data-tab-group-strip-id] {
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
   background-color: var(--tab-active-base);
   --tab-active: color-mix(
     in srgb,
@@ -2115,7 +2279,7 @@ html.native-shell .app-layout {
   [data-shell-card]
   .tab-group-canvas
   :is([data-active-chat-surface], [data-active-terminal-surface])
-  > [data-tab-group-strip-id] {
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
   --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
 }
 
@@ -2476,15 +2640,6 @@ html.native-shell .app-layout {
 /* Hidden workspaces stay laid out at opacity 0; Chromium skips only visibility:hidden app-regions, so their strips would steal visible tab clicks. */
 [inert] [data-terminal-focus-release-surface='true'] {
   visibility: hidden;
-}
-
-/* Temporarily disable Electron drag regions while xterm owns focus so chrome clicks can release terminal zoom. */
-:root[data-regular-terminal-input-focused] .titlebar,
-:root[data-regular-terminal-input-focused] .titlebar-left,
-:root[data-regular-terminal-input-focused] .window-controls-titlebar-spacer,
-:root[data-regular-terminal-input-focused] .right-sidebar-header-drag,
-:root[data-regular-terminal-input-focused] [data-terminal-focus-release-surface='true'] {
-  -webkit-app-region: no-drag;
 }
 
 .right-sidebar-header-no-drag {
