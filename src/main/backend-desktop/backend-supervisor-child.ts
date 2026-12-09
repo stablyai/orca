@@ -5,6 +5,7 @@ import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
 import { backendMessagePort } from '../backend/backend-message-port'
 import {
   currentWorkerEntryLayout,
@@ -30,7 +31,7 @@ import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-wo
 
 export function spawnBackendChild(args: {
   role: BackendSupervisorRole
-  store: UsageWorktreeSource
+  store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
   stallTimeoutMs: number
   startupTimeoutMs: number
@@ -88,11 +89,13 @@ export function spawnBackendChild(args: {
   const control = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
-    createBackendDesktopCapabilities(args.store),
+    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
     undefined,
     undefined,
     {
-      limits: args.options?.rpcLimits,
+      limits:
+        args.options?.rpcLimits ??
+        (args.role === 'runtime' ? BACKEND_RUNTIME_RPC_LIMITS : undefined),
       stallTimeoutMs: args.stallTimeoutMs,
       probeTimeoutMs: args.options?.probeTimeoutMs,
       onStall: () => {

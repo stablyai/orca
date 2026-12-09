@@ -1934,6 +1934,9 @@
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
         "planSwitch": "Switch to Plan mode"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       }
     },
     "hostOfflineBanner": {
@@ -2651,7 +2654,8 @@
       "interruptHint": "Stop the agent's current turn and send this message now",
       "moreActions": "More actions",
       "you": "You",
-      "sendNow": "Send now"
+      "sendNow": "Send now",
+      "switchesTo": "Switches to {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Commands can't be saved in a queued message.",
@@ -3228,6 +3232,10 @@
       "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+      "agentSwitchUnavailable": "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+      "agentSwitchNoAccount": "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+      "agentSwitchFailed": "Couldn't switch agents, so this chat stays on {{agent}}.",
       "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",
       "providerExitedRejection": "{{agent}} stopped before this message was sent.",
       "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
@@ -3396,6 +3404,7 @@
       "shortenMessage": "Shorten or split it, then send it again.",
       "optionRejected": "The agent didn't accept this setting.",
       "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
+      "pickUnavailable": "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
       "goalsUnsupported": "This agent doesn't support goals.",
       "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
       "agentRefused": "The agent turned this down.",
@@ -8377,7 +8386,7 @@
       "toolClaudePrepareFailed": "Couldn't prepare {{name}} in Claude Code. Check its tool configuration.",
       "toolNameTaken": "This bot already has a tool named {{name}}.",
       "toolNameTakenByAgent": "Your {{agent}} already has a tool named {{name}}, which this bot gets too. Pick another name with --name.",
-      "toolNameTakenByCodexStdio": "Your Codex already has a local tool named {{name}}, so this bot's {{name}} can't run. Rename this bot's tool.",
+      "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNotUpdated": "The tool was not updated.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
       "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",

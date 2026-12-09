@@ -37,6 +37,7 @@ type AgentLaunchSetupOptionRowsInput = {
   defaultsPending: boolean | undefined
   disabled: boolean | undefined
   argumentsKnown: boolean
+  effortDefault?: boolean
 }
 
 function argumentsOwnedRow(
@@ -95,7 +96,8 @@ export function agentLaunchSetupOptionRows(
     argumentsView,
     defaultsPending,
     disabled,
-    argumentsKnown
+    argumentsKnown,
+    effortDefault
   }: AgentLaunchSetupOptionRowsInput,
   t: Translate = translate
 ): SessionOptionDescriptor[] {
@@ -191,7 +193,7 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t)
+  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
 }
 
 export function agentLaunchSetupCatalogState(
@@ -257,7 +259,7 @@ export function agentLaunchSetupCatalogState(
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
-/** Visible model rows, the expanded legacy rows below their toggle, and the model the list starts on. */
+/** Visible model rows, the expanded legacy rows above their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
   models: readonly AgentPickerModel[],
   currentModel: string | undefined,

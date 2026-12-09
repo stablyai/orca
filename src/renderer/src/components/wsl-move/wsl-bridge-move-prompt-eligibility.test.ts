@@ -32,6 +32,8 @@ function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMove
     settings: { wslDriveLegacyGitRepoIds: [] },
     hostStatuses: [{ distro: 'Ubuntu', state: 'ready' }],
     openedDistros: new Set(),
+    wsl1Distros: new Set(),
+    registeredDistros: null,
     now: NOW,
     ...overrides
   }
@@ -52,6 +54,17 @@ describe('wslBridgeMovePrompts', () => {
     expect(
       wslBridgeMovePrompts(input({ hostStatuses: [{ distro: 'Ubuntu', state: 'distro-stopped' }] }))
     ).toEqual([])
+  })
+
+  it('stays hidden for a WSL 1 distro, which the removal notice tells to convert', () => {
+    expect(wslBridgeMovePrompts(input({ wsl1Distros: new Set(['ubuntu']) }))).toEqual([])
+  })
+
+  it('stays hidden for a distro the registry no longer lists, once the registry was read', () => {
+    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['debian']) }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['ubuntu']) }))).toEqual([
+      { distro: 'Ubuntu', projects: 3 }
+    ])
   })
 
   it('stays hidden with the switch off', () => {
@@ -89,6 +102,20 @@ describe('wslBridgeMovePrompts', () => {
     }
     expect(wslBridgeMovePrompts(input({ records }))).toEqual([])
     expect(wslBridgeMovePrompts(input({ records, now: NOW + 1 }))).toHaveLength(1)
+  })
+
+  // A Restore leaves the record pending with the user's answer kept on it.
+  it("keeps the answer after a Restore: never after Don't ask again, Not now only once lapsed", () => {
+    const restored = (answer: WslMoveOrchestratorRecord['answer']) => ({
+      ubuntu: { ...parked('Ubuntu', { kind: 'pending' }), answer }
+    })
+    const declined = restored({ choice: 'not-asked' })
+    expect(
+      wslBridgeMovePrompts(input({ records: declined, now: Number.MAX_SAFE_INTEGER }))
+    ).toEqual([])
+    const notNow = restored({ choice: 'not-now', until: NOW + 1 })
+    expect(wslBridgeMovePrompts(input({ records: notNow }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ records: notNow, now: NOW + 1 }))).toHaveLength(1)
   })
 
   it("stays hidden after Don't ask again", () => {

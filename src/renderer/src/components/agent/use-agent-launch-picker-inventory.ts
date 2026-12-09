@@ -145,17 +145,7 @@ export function useAgentLaunchPickerInventorySource(
       repoId: repo?.id,
       executionHostId
     }),
-    [
-      context?.workspace.kind,
-      workspaceId,
-      context?.workspace.repoId,
-      repo?.path,
-      repo?.id,
-      context?.launchCwd,
-      context?.workspace.executionContext,
-      executionHostId,
-      selectedWorkspace
-    ]
+    [context, workspaceId, repo?.path, repo?.id, executionHostId, selectedWorkspace]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
   const cli = resolveAgentPickerCliDiscovery(state, {
@@ -167,10 +157,12 @@ export function useAgentLaunchPickerInventorySource(
   const reads = agentPickerModelCatalogReads({
     target,
     worktree: selector,
-    cliDiscoveryRuntime: cli.runtime
+    cliDiscoveryRuntime: cli.runtime,
+    hostCapabilities
   })
   const observesHostCatalog =
     model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
+  const canDiscoverEfforts = reads.canDiscoverEfforts
   const key = useMemo(
     () =>
       fingerprintString(
@@ -179,7 +171,7 @@ export function useAgentLaunchPickerInventorySource(
           context?.workspace,
           context?.pairingRevision,
           context?.runtimeId,
-          ...(observesHostCatalog ? [registeredAgents, coherentCatalog] : []),
+          ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
           worktreeId,
           selector,
           executionHostId,
@@ -209,6 +201,7 @@ export function useAgentLaunchPickerInventorySource(
       settings,
       registeredAgents,
       coherentCatalog,
+      canDiscoverEfforts,
       observesHostCatalog
     ]
   )

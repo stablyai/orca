@@ -38,7 +38,6 @@ function StepCard(p: {
   n: 1 | 2
   title: string
   state: keyof typeof STEP_STYLE
-  meta?: string
   children?: React.ReactNode
 }) {
   const [frame, badge] = STEP_STYLE[p.state]
@@ -55,7 +54,6 @@ function StepCard(p: {
           {p.state === 'done' ? <Check className="size-3 stroke-[2.75]" /> : p.n}
         </span>
         <span className="min-w-0 flex-1 text-[13px] font-medium">{p.title}</span>
-        {p.meta && <span className="truncate text-xs text-muted-foreground">{p.meta}</span>}
       </div>
       {p.children}
     </div>
@@ -110,7 +108,6 @@ export function DiscordTwoStepView({
   discordAwait: DiscordAwait
   actions: {
     close: () => void
-    back: () => void
     link: (d: ConnectorBrowser) => void
     join: (entry: ConnectorDiscordGuildListEntry) => void
     invite: (d: ConnectorBrowser) => void
@@ -140,11 +137,8 @@ export function DiscordTwoStepView({
     )
   }
 
-  const errorText = linked
-    ? ui.error
-    : step.error
-      ? botDiscordErrorMessage(step.error, hostName)
-      : null
+  const stepError = step.error ? botDiscordErrorMessage(step.error, hostName) : null
+  const errorText = stepError ?? (linked ? ui.error : null)
   const choices = linked
     ? connectorBrowserChoices('cloud', { hostId: bot.hostId })
     : connectorBrowserChoices('loopback', { hostId: bot.hostId, pairedFallback: true })
@@ -156,7 +150,6 @@ export function DiscordTwoStepView({
           n={1}
           title={t('bots.discord.setup.step1Title', 'Link your Discord account')}
           state={linked ? 'done' : 'active'}
-          meta={linked ? `@${step.account.username}` : undefined}
         >
           {!linked && (
             <p className="pl-7 text-xs leading-relaxed text-muted-foreground">
@@ -241,8 +234,8 @@ export function DiscordTwoStepView({
         </p>
       )}
       <DialogFooter>
-        <Button variant="ghost" onClick={linked ? actions.back : actions.close}>
-          {linked ? t('bots.discord.setup.back', 'Back') : t('bots.discord.setup.cancel', 'Cancel')}
+        <Button variant="ghost" onClick={actions.close}>
+          {t('bots.discord.setup.close', 'Close')}
         </Button>
         {(!linked || canInstall) && (
           <ConnectorPageBrowserPicker

@@ -72,6 +72,10 @@ export class CodexSharedServerKeep
     super()
   }
 
+  get relayId(): string | undefined {
+    return this.server.physicalConnection?.relay?.relayId
+  }
+
   /** Null until the server exits; true when that exit was no observation of it (its relay lost,
    *  or it handed to its daemon). */
   private exitUnproven: boolean | null = null

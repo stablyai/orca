@@ -188,6 +188,7 @@ async function execCommandOnce(
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet.
     const stdoutDecoder = new StringDecoder('utf8')
     const stderrDecoder = new StringDecoder('utf8')
     let outputBytes = 0
@@ -253,16 +254,16 @@ async function execCommandOnce(
       requestTermination(err)
     }
     const onAbort = (): void => requestTermination(createSshOperationAbortError())
-    const appendOutput = (previous: string, decoder: StringDecoder, data: Buffer): string => {
-      if (maxOutputBytes === undefined) {
-        return appendExecOutputTail(previous, decoder.write(data))
+    const appendOutput = (previous: string, decoder: StringDecoder, data?: Buffer): string => {
+      if (maxOutputBytes !== undefined && data) {
+        outputBytes += data.byteLength
+        if (outputBytes > maxOutputBytes) {
+          requestTermination(new Error('Remote command output exceeded its size limit.'))
+          return previous
+        }
       }
-      outputBytes += data.byteLength
-      if (outputBytes > maxOutputBytes) {
-        requestTermination(new Error('Remote command output exceeded its size limit.'))
-        return previous
-      }
-      return previous + decoder.write(data)
+      const chunk = data ? decoder.write(data) : decoder.end()
+      return maxOutputBytes === undefined ? appendExecOutputTail(previous, chunk) : previous + chunk
     }
     const onStdoutData = (data: Buffer): void => {
       stdout = appendOutput(stdout, stdoutDecoder, data)
@@ -271,8 +272,8 @@ async function execCommandOnce(
       stderr = appendOutput(stderr, stderrDecoder, data)
     }
     const onClose = (code: number): void => {
-      stdout += stdoutDecoder.end()
-      stderr += stderrDecoder.end()
+      stdout = appendOutput(stdout, stdoutDecoder)
+      stderr = appendOutput(stderr, stderrDecoder)
       if (
         !terminationError &&
         openedWithSystemSsh &&
