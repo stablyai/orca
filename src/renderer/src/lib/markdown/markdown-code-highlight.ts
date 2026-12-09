@@ -51,6 +51,8 @@ function normalizeLanguage(language: string | null | undefined): string | null {
   const normalized = language.trim().toLowerCase()
   if (
     PLAIN_LANGUAGES.has(normalized) ||
+    // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
+    normalized === 'ansi' ||
     isMarkdownCarouselLanguage(normalized) ||
     !isSupportedLanguage(normalized)
   ) {
@@ -147,6 +149,10 @@ function visitPreCode(node: Root | Element): void {
       )
       if (codeEl) {
         const lang = extractLanguageFromCodeElement(codeEl)
+        // Why: preview renders mermaid fences as diagrams from the code's raw text children.
+        if (lang === 'mermaid') {
+          continue
+        }
         const text = collectText(codeEl.children)
         const spans = highlightMarkdownCodeSpans(lang, text)
         if (spans) {

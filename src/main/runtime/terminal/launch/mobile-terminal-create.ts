@@ -59,7 +59,7 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
+  startupFollowup?: { agent: TuiAgent; prompt: string; onSettled?: (accepted: boolean) => void }
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
