@@ -99,7 +99,8 @@ export async function copyLocalFileNoFollow(
       throw new Error(`File changed during import: '${basename(srcPath)}'`)
     }
     // Copy from the authorized O_NOFOLLOW handle so a swapped source cannot redirect through a symlink.
-    destinationHandle = await open(dstPath, 'wx')
+    // Keep scripts executable without propagating setuid/setgid bits.
+    destinationHandle = await open(dstPath, 'wx', openedStat.mode & 0o777)
     destinationCreated = true
     await pipeline(sourceHandle.createReadStream(), destinationHandle.createWriteStream())
   } catch (error) {
