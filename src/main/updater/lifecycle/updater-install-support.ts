@@ -28,6 +28,7 @@ import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
 import {
   managesUpdates,
   teamAllowsUpdate,
+  updatePolicyFailureCode,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
@@ -70,7 +71,10 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     this.clearBackgroundCheckLaunchPending()
     this.clearAvailableUpdateContext()
     this.restoreReleaseUpdateSource()
-    this.sendStatus({ state: 'error', ...updaterCodedMessage('teamUpdatePolicy') })
+    this.sendStatus({
+      state: 'error',
+      ...updaterCodedMessage(updatePolicyFailureCode(this.getTeamUpdatePolicy?.()))
+    })
     if (scheduleRetry) {
       this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
     }
