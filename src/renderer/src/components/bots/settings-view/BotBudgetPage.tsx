@@ -12,6 +12,8 @@ import type {
   BotDailyBudgetStatus
 } from '../../../../../shared/bots/bot-daily-budget'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { formatBotBudgetUsd } from '../../../../../shared/bots/bot-budget-calendar'
+import { latestBotBudgetStatus } from '../../../../../shared/bots/bot-budget-status-order'
 import {
   readBotBudgetSettings,
   saveBotBudgetDraft,
@@ -37,7 +39,7 @@ function useBotBudget(bot: Bot) {
     const result = await readBotBudgetSettings({ hostId, id: botId })
     if (read === reads.current) {
       if (result.ok) {
-        setStatus(result.status)
+        setStatus((current) => latestBotBudgetStatus(current, result.status))
       }
       setError(!result.ok)
       setLoading(false)
@@ -59,7 +61,7 @@ function useBotBudget(bot: Bot) {
     })
     reads.current += 1
     setLoading(false)
-    setStatus(next)
+    setStatus((current) => latestBotBudgetStatus(current, next))
     setError(false)
   }
   return { status, error, loading, load, save }
@@ -140,7 +142,7 @@ export function BotBudgetStatus({ status }: { status: BotDailyBudgetStatus }): R
           title={t('bots.budget.gaps', 'Unverified usage')}
           detail={t(
             'bots.budget.gapCounts',
-            'Unpriced events: {{events}} · Incomplete turns: {{turns}}',
+            'Unpriced events: {{events}} · Coverage gaps: {{turns}}',
             { events: status.unpricedEvents, turns: status.incompleteTurns }
           )}
           wrapDetail
@@ -171,7 +173,7 @@ export function BotBudgetPolicyForm({
   const id = useId()
   const [enabled, setEnabled] = useState(status.policy?.enabled ?? false)
   const [limitUsd, setLimit] = useState(
-    status.policy ? String(status.policy.limitMicrousd / 1_000_000) : ''
+    status.policy ? formatBotBudgetUsd(status.policy.limitMicrousd) : ''
   )
   const [timezone, setTimezone] = useState(
     () => status.policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -246,7 +248,13 @@ export function BotBudgetPolicyForm({
               id={`${id}-limit`}
               inputMode="decimal"
               value={limitUsd}
-              onChange={(event) => setLimit(event.target.value)}
+              onChange={(event) => {
+                setLimit(event.target.value)
+                if (invalid === 'limit') {
+                  setInvalid(null)
+                  setError(null)
+                }
+              }}
               disabled={saving}
               aria-invalid={invalid === 'limit'}
               aria-describedby={error ? `${id}-error` : undefined}
@@ -265,7 +273,13 @@ export function BotBudgetPolicyForm({
             <Input
               id={`${id}-timezone`}
               value={timezone}
-              onChange={(event) => setTimezone(event.target.value)}
+              onChange={(event) => {
+                setTimezone(event.target.value)
+                if (invalid === 'timezone') {
+                  setInvalid(null)
+                  setError(null)
+                }
+              }}
               disabled={saving}
               aria-invalid={invalid === 'timezone'}
               aria-describedby={error ? `${id}-error` : undefined}

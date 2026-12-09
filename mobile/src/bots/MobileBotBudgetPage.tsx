@@ -3,7 +3,12 @@ import type {
   BotDailyBudgetReason,
   BotDailyBudgetStatus
 } from '../../../src/shared/bots/bot-daily-budget'
-import { botBudgetDay, parseBotBudgetUsd } from '../../../src/shared/bots/bot-budget-calendar'
+import {
+  botBudgetDay,
+  formatBotBudgetUsd,
+  parseBotBudgetUsd
+} from '../../../src/shared/bots/bot-budget-calendar'
+import { latestBotBudgetStatus } from '../../../src/shared/bots/bot-budget-status-order'
 import { TextField } from '../components/composer-input/TextField'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -24,7 +29,7 @@ function MobileBudgetForm(props: {
   const { status } = props
   const [enabled, setEnabled] = useState(status.policy?.enabled ?? false)
   const [limitUsd, setLimit] = useState(
-    status.policy ? String(status.policy.limitMicrousd / 1_000_000) : ''
+    status.policy ? formatBotBudgetUsd(status.policy.limitMicrousd) : ''
   )
   const [timezone, setTimezone] = useState(
     () => status.policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -102,14 +107,20 @@ function MobileBudgetForm(props: {
         <TextField
           label={t('bots.budget.limit', 'Daily limit (USD)')}
           value={limitUsd}
-          onChangeText={setLimit}
+          onChangeText={(value) => {
+            setLimit(value)
+            setError(null)
+          }}
           keyboardType="decimal-pad"
           editable={!locked}
         />
         <TextField
           label={t('bots.budget.timezone', 'Reset time zone')}
           value={timezone}
-          onChangeText={setTimezone}
+          onChangeText={(value) => {
+            setTimezone(value)
+            setError(null)
+          }}
           autoCapitalize="none"
           autoCorrect={false}
           editable={!locked}
@@ -160,7 +171,7 @@ export function MobileBotBudgetPage(props: {
     try {
       const next = botBudgetRead.interpret(await botBudgetRead.request(client, { botId }))
       if (read === reads.current) {
-        setStatus(next)
+        setStatus((current) => latestBotBudgetStatus(current, next))
         setError(false)
       }
     } catch {
@@ -281,7 +292,7 @@ export function MobileBotBudgetPage(props: {
                 title={t('bots.budget.gaps', 'Unverified usage')}
                 subtitle={t(
                   'bots.budget.gapCounts',
-                  'Unpriced events: {{events}} · Incomplete turns: {{turns}}',
+                  'Unpriced events: {{events}} · Coverage gaps: {{turns}}',
                   { events: status.unpricedEvents, turns: status.incompleteTurns }
                 )}
               />
@@ -302,7 +313,7 @@ export function MobileBotBudgetPage(props: {
             disabled={!props.online || !client}
             onSaved={(next) => {
               reads.current += 1
-              setStatus(next)
+              setStatus((current) => latestBotBudgetStatus(current, next))
               setError(false)
               setLoading(false)
             }}

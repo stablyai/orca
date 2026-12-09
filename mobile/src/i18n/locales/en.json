@@ -8482,7 +8482,7 @@
       "observedAt": "Last checked",
       "coverage": "Coverage started",
       "gaps": "Unverified usage",
-      "gapCounts": "Unpriced events: {{events}} · Incomplete turns: {{turns}}",
+      "gapCounts": "Unpriced events: {{events}} · Coverage gaps: {{turns}}",
       "coverageDetail": "A complete local day of usage is required. Missing or unpriced usage also blocks new work. Refresh to check coverage.",
       "invalidLimit": "Enter a positive USD amount with up to six decimal places.",
       "invalidTimezone": "Enter a valid IANA time zone, such as America/Sao_Paulo.",

@@ -40,3 +40,11 @@ export function parseBotBudgetUsd(value: string): number {
   }
   return Number(amount)
 }
+
+export function formatBotBudgetUsd(amount: number): string {
+  requireBotBudgetAmount(amount, true)
+  const micros = BigInt(amount)
+  const whole = micros / 1_000_000n
+  const fraction = (micros % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '')
+  return fraction ? `${whole}.${fraction}` : String(whole)
+}

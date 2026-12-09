@@ -58,3 +58,23 @@ export const invalidLimit = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
   }
 })
+
+export const correctedLimit = defineFixture({
+  ...firstSetup,
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const input = frame.querySelector<HTMLInputElement>('input[inputmode="decimal"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '1')
+    input?.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+})
+
+export const maxLimit = defineFixture({
+  width: 680,
+  render: () => (
+    <BudgetFixture
+      value={{ ...status, policy: { ...status.policy!, limitMicrousd: 9_007_199_254_740_991 } }}
+    />
+  )
+})
