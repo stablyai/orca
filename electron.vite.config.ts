@@ -247,6 +247,7 @@ export const electronViteConfig: UserConfig = {
     plugins: LAYOUT_OWNER_FOLD_PLUGINS,
     define: DARK_BUILD_DEFINES,
     build: {
+      minify: MAIN_MINIFY,
       externalizeDeps: false,
       rollupOptions: { output: ONE_BYTE_UNMINIFIED_OUTPUT }
     }

@@ -435,6 +435,9 @@
         "blockedFromOrigin": "{{origin}} a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici.",
         "blockedFromSite": "Un site a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici."
       }
+    },
+    "import": {
+      "cookiesHost": "Importés dans {{host}}"
     }
   },
   "githubChecks": {
@@ -1539,7 +1542,6 @@
       "title": "Bots",
       "description": "Votre coéquipier IA avec un nom, une mémoire et des automatisations.",
       "slackConnected": "Connecté",
-      "permissionSameAsChats": "Comme les chats",
       "enable": "Activer les bots",
       "enableDescription": "Affiche les bots sur cet ordinateur, y compris ceux de vos serveurs, et permet aux bots de cet ordinateur de recevoir des messages et d'exécuter des automatisations. Les désactiver les masque ; leurs dossiers, leur mémoire et leurs chats restent en place.",
       "slackStatus": {
@@ -6183,7 +6185,12 @@
             "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
             "rateLimitResetsAvailable_other": "{{count}} réinitialisations de limite de débit disponibles",
             "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles",
-            "unsupportedOwner": "Utilisation indisponible pour {{server}}"
+            "unsupportedOwner": "Utilisation indisponible pour {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clé API DeepSeek a été refusée. Remplacez-la dans Paramètres."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Hôte SSH"
@@ -9955,7 +9962,7 @@
           "workerAutoReleaseKeywordRelease": "libérer",
           "coordinatorApprovalsTitle": "Permettre aux coordinateurs d’approuver les demandes d’autorisation des workers",
           "coordinatorApprovalsDescription": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut.",
-          "coordinatorApprovalsDescriptionOnHost": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut. S’applique aux workers exécutés sur {{host}}.",
+          "coordinatorApprovalsDescriptionOnHost": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut. S’applique aux workers que {{host}} démarre.",
           "coordinatorApprovalsKeywordApprove": "approuver",
           "coordinatorApprovalsKeywordPermission": "autorisation",
           "8a94078d05": "Orchestration d'agents"
@@ -14090,7 +14097,14 @@
           "usageLabel": "Utilisation",
           "usageTitle": "Crédits IA",
           "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
-          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})",
+          "signedIn": "Connecté",
+          "signedInFrom": "Connecté. Orca lit les crédits IA depuis la source « {{source}} ».",
+          "signedInGeneric": "Connecté via Copilot CLI sur cet ordinateur.",
+          "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
+          "source": {
+            "cliCache": "Cache de Copilot CLI"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -15115,7 +15129,9 @@
           "keyPlaceholder": "Collez votre clé API DeepSeek (sk-...)",
           "usingEnv": "Utilisation de la variable d’environnement DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY dans votre environnement.",
-          "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place."
+          "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
+          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué.",
+          "subtitle": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile."
         }
       },
       "right": {
@@ -17968,13 +17984,11 @@
           "b2735221f5": "Chargement...",
           "8608ce4cb1": "L'aperçu Markdown est indisponible pour les fichiers binaires.",
           "37a0e81fa6": "Chargement de l'aperçu...",
-          "8b1a605bae": "Ce fichier est en état de conflit, mais aucun fichier de l'arbre de travail n'est disponible à l'édition.",
           "2a512bb46a": "Réessayer",
           "39f018b052": "Impossible de charger le fichier",
           "8a0898ae4c": "Le diff texte est indisponible pour ce fichier.",
           "3c6e71df22": "Le diff texte est indisponible pour ce fichier dans la comparaison de branches.",
-          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles.",
-          "resolveConflictGuidance": "Résolvez le conflit dans Git ou restaurez l'un des côtés avant de le rouvrir."
+          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Ouvrir l'aperçu Markdown",
@@ -21194,6 +21208,10 @@
         "codexManagedNotSignedIn": "Ce compte Codex n’est pas connecté. Reconnectez-vous dans les paramètres des Comptes Codex.",
         "antigravityNotSignedIn": "Antigravity n’est pas connecté. Connectez-vous dans Paramètres → Comptes → Antigravity. Puis renvoyez votre message.",
         "antigravitySystemNotSignedIn": "Antigravity n’est pas connecté. Connectez-vous en exécutant `agy` sur l’ordinateur qui exécute ce chat, puis renvoyez votre message.",
+        "antigravityAccountTypeUnsupported": "Antigravity ne prend pas en charge le type de compte sélectionné. Mettez à jour Antigravity ou modifiez le type de compte dans Paramètres.",
+        "antigravityCloudProjectMissing": "Google Agent Platform nécessite un projet Google Cloud. Exécutez `gcloud config set project <id>` ou saisissez un projet dans Paramètres.",
+        "antigravityApiKeyUnreadable": "La clé API Gemini enregistrée pour Antigravity ne peut pas être lue sur cet ordinateur. Enregistrez-la à nouveau dans Paramètres → Comptes → Antigravity.",
+        "antigravityApiKeyMissing": "Aucune clé API Gemini n’est enregistrée pour Antigravity et GEMINI_API_KEY n’est pas définie. Ajoutez une clé dans Paramètres → Comptes → Antigravity.",
         "cliMissing": "{{agent}} est introuvable sur l’ordinateur qui exécute cette conversation. Installez-le ou vérifiez sa Commande dans Paramètres → Agents.",
         "cliMissingInWslDistro": "{{agent}} n’est pas installé dans la distribution WSL {{distro}}. Installez-le dans {{distro}} ou vérifiez sa Commande dans Paramètres → Agents.",
         "signInFirst": "Connectez-vous d'abord.",
@@ -25957,6 +25975,7 @@
       "full": "Racine du dépôt",
       "back": "Revenir à {{path}}",
       "retry": "Réessayer",
+      "startingDistro": "Démarrage de {{distro}}…",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
@@ -26548,7 +26567,19 @@
     "unmeasuredTerminals": "Terminaux non mesurés",
     "sharedWithTeammates": "Partagé avec des coéquipiers",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible."
+    "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
+    "homeFolder": "Dossier personnel",
+    "moreActions": "Plus d’actions",
+    "stale": "Obsolète",
+    "restartLocalMenu": "Redémarrer le démon local…",
+    "noWorkspacesRunning": "Aucun espace de travail ni agent en cours d’exécution",
+    "terminalsWithNoTab_one": "{{count}} terminal sans onglet",
+    "terminalsWithNoTab_other": "{{count}} terminaux sans onglet",
+    "terminalsWithNoTab_many": "{{count}} terminaux sans onglet",
+    "endTerminalsWithNoTab_one": "Arrêter {{count}} terminal sans onglet",
+    "endTerminalsWithNoTab_other": "Arrêter {{count}} terminaux sans onglet",
+    "endTerminalsWithNoTab_many": "Arrêter {{count}} terminaux sans onglet",
+    "killAllSessionsMenu": "Forcer l’arrêt de toutes les sessions…"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
@@ -27099,6 +27130,7 @@
       "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard.",
       "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
       "daemonProtocolDowngrade": "Cette version peut utiliser un service de terminal plus ancien que cette copie d'Orca : l'installer ici risque d'interrompre vos terminaux et chats ouverts. Pour l'utiliser quand même, fermez vos terminaux et chats, quittez Orca, puis installez-la manuellement depuis la page des versions.",
+      "profileStateRollbackRequired": "Cette version est antérieure au stockage des profils dans SQLite. Quittez Orca et exécutez « {{command}} » avec la CLI actuelle pour chaque profil avant de l'installer manuellement.",
       "channelUnsupportedPlatform": "Les versions du canal « {{channel}} » sont uniquement disponibles pour macOS et Windows.",
       "unsignedDevChannel": "Les versions du canal « {{channel}} » ne sont pas signées. La version signée actuelle installe uniquement les mises à jour signées par l’éditeur d’Orca. Téléchargez le programme d’installation depuis la page des versions et exécutez-le une fois. Les mises à jour fonctionneront ensuite normalement, y compris pour revenir au canal stable.",
       "linuxPackageMissing": "Le package téléchargé n'est plus dans le cache des mises à jour. Téléchargez à nouveau la mise à jour ou récupérez-la sur la page officielle des versions.",
@@ -27177,7 +27209,10 @@
       "linkedAndUnavailable": "{{value0}} dans les arbres de travail liés · {{value1}} indisponible",
       "linkedAndScannedCount_one": "{{size}} dans les worktrees liés · {{count}} espace de travail",
       "linkedAndScannedCount_other": "{{size}} dans les worktrees liés · {{count}} espaces de travail",
-      "linkedAndScannedCount_many": "{{size}} dans les worktrees liés · {{count}} espaces de travail"
+      "linkedAndScannedCount_many": "{{size}} dans les worktrees liés · {{count}} espaces de travail",
+      "rescan": "Relancer l'analyse",
+      "notScanned": "Non analysé",
+      "scanFailed": "Échec de l'analyse"
     },
     "changes": {
       "empty": "Aucun fichier correspondant.",
@@ -28073,7 +28108,22 @@
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
       "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
-      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
+      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant.",
+      "moveFailed": "Impossible de configurer l’hôte {{distro}}."
+    },
+    "removalNotice": {
+      "label": "Projets WSL ouverts depuis Windows dans {{distro}}",
+      "titleOne": "1 projet de {{distro}} est ouvert depuis Windows",
+      "titleMany": "{{n}} projets de {{distro}} sont ouverts depuis Windows",
+      "why": "Une future mise à jour n’ouvrira plus les projets WSL depuis Windows. Vos fichiers restent où ils sont.",
+      "switchOff": "Activez les hôtes WSL, puis déplacez-les vers l’hôte {{distro}}.",
+      "declined": "Déplacez-les vers l’hôte {{distro}} pour continuer à les utiliser dans Orca.",
+      "copyCommand": "Copier la commande",
+      "copied": "Commande copiée",
+      "turnOn": "Activer les hôtes WSL",
+      "dismiss": "Ignorer",
+      "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez les projets vers son hôte, ou retirez-les d’Orca.",
+      "checkAgain": "Vérifier à nouveau"
     }
   },
   "automations": {
@@ -28997,10 +29047,8 @@
       "hostUpdate": "Mettre à jour Orca sur {{host}}",
       "hostNoBots": "Orca sur {{host}} ne peut pas encore exécuter de bots",
       "fromTemplate": "Modèle",
-      "uploadOrPaste": "<upload>Importez</upload> ou collez",
       "purposeLabel": "Identité",
       "purposePlaceholder": "Qui il est et ce qu’il fait",
-      "uploadPasteOrDrop": "ou importez, collez ou déposez la vôtre",
       "pasteHint": "Collez une image avec {{shortcut}}",
       "changePicture": "Changer d’image",
       "hostNeedsServer": "Nécessite un serveur Orca",
@@ -30718,7 +30766,7 @@
       "toolClaudePrepareFailed": "Impossible de préparer {{name}} dans Claude Code. Vérifiez la configuration de l’outil.",
       "toolNameTaken": "Ce bot a déjà un outil nommé {{name}}.",
       "toolNameTakenByAgent": "Votre {{agent}} a déjà un outil nommé {{name}}, que ce bot reçoit aussi. Choisissez un autre nom avec --name.",
-      "toolNameTakenByCodexStdio": "Votre Codex a déjà un outil local nommé {{name}}, donc {{name}} de ce bot ne peut pas s’exécuter. Renommez l’outil de ce bot.",
+      "toolNameTakenByCodexStdio": "Codex a déjà un outil nommé {{name}}. Renommez l’outil {{name}} de ce bot.",
       "toolNotUpdated": "L’outil n’a pas été mis à jour.",
       "toolSignInAddressIncomplete": "Collez l’adresse complète sur laquelle la page de connexion s’est terminée.",
       "toolSignInAddressWrong": "Ce n’est pas l’adresse sur laquelle cette connexion se termine. Recommencez avec Connecter, connectez-vous, puis collez l’adresse affichée par votre navigateur.",
@@ -31021,7 +31069,6 @@
         "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
-        "edit": "Modifier la description",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",

@@ -1,7 +1,7 @@
 // Whether an agent question's asker is owed a notice now: its taker stopped without answering, no
 // delivery would wake that taker, and no worker started `--for` the question still runs. Each fact
-// that can't be read counts toward telling, so a question is never held silently; at worst the
-// asker hears once and the answer still lands later.
+// that can't be read counts toward telling; at worst the asker hears once and the answer still lands
+// later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
@@ -35,8 +35,11 @@ const QUESTION_KINDS: readonly QuestionKind[] = ['worker-ask', 'remote-ask', 'bo
 
 /** Writes the notice and the question's outcome, inside the decision's transaction. 'unverified'
  *  leaves the question awaiting: its asker can't be resolved yet, so a later edge tries again.
- *  'sending': the notice goes to a paired computer, which records the outcome once it lands. */
-export type QuestionNoticeWriter = (notice: QuestionNotice) => 'told' | 'unverified' | 'sending'
+ *  'sending': the notice goes to a paired computer, which records the outcome once it lands.
+ *  'held': its taker waits on a person and may still answer, so it stays awaiting for its end. */
+export type QuestionNoticeWriter = (
+  notice: QuestionNotice
+) => 'told' | 'unverified' | 'sending' | 'held'
 
 // Takers that never run again: a caller with no agent behind it, or a drop.
 const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/

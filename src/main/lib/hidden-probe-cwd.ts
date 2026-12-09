@@ -34,6 +34,19 @@ function targetHiddenProbeCwd(options?: { userDataPath?: string | null }): strin
   return join(resolveUserDataRoot(options?.userDataPath), HIDDEN_PROBE_CWD_DIR)
 }
 
+export async function resolveHiddenProbeCwdAsync(options?: {
+  userDataPath?: string | null
+}): Promise<string> {
+  const cwd = targetHiddenProbeCwd(options)
+  const cached = cachedHiddenProbeCwds.get(cwd)
+  if (cached !== undefined) {
+    return cached.realCwd
+  }
+  const realCwd = await ensureSafeHiddenProbeCwdAsync(cwd)
+  cachedHiddenProbeCwds.set(cwd, { realCwd, recoveredAt: null })
+  return realCwd
+}
+
 export function resolveHiddenProbeCwd(options?: { userDataPath?: string | null }): string {
   const cwd = targetHiddenProbeCwd(options)
   const cached = cachedHiddenProbeCwds.get(cwd)
