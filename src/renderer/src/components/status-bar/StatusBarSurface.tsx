@@ -10,6 +10,7 @@ import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
 import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
 import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
+import { VoiceControlStatusSegment } from '../voice-control/VoiceControlStatusSegment'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
@@ -105,6 +106,8 @@ export function StatusBarSurface({
         className="-mx-1 flex min-w-0 items-center self-stretch overflow-x-auto scrollbar-none"
       >
         <div className="flex w-max items-center gap-3 px-1">
+          {/* Why: main dropped the overflow icon-only collapse; always render the labeled segment. */}
+          <VoiceControlStatusSegment iconOnly={false} />
           {!isPairedWebClientWindow() ? (
             <>
               <PluginStatusBarItems />

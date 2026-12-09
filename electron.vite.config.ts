@@ -24,6 +24,7 @@ import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/su
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createVadModelAssetsPlugin } from './config/build-plugins/vad-model-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
@@ -276,6 +277,7 @@ export const electronViteConfig: UserConfig = {
       createKatexWoff2OnlyPlugin(),
       createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
+      createVadModelAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
