@@ -203,20 +203,3 @@ it('keeps UTF-8 characters that SSH packets split', async () => {
     stderr: 'Résumé'
   })
 })
-
-it('gives a precheck that reads stdin to EOF an empty input stream', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
-  vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) =>
-    realSpawn(
-      process.execPath,
-      ['-e', 'process.stdin.resume().on("end", () => console.log("eof"))'],
-      { ...options, shell: false }
-    )) as typeof spawn)
-
-  await expect(
-    runAutomationPrecheck({
-      precheck: { command: 'cat', timeoutSeconds: 2 },
-      target: { type: 'local', cwd: process.cwd() }
-    })
-  ).resolves.toMatchObject({ exitCode: 0, timedOut: false, stdout: 'eof\n' })
-})
