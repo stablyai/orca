@@ -119,16 +119,17 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
       thinking: 'false'
     })
 
-    // Already-listed models, speed variants, non-thinking suffixes, and ambiguous fusion bases stay untouched.
+    // Already-listed models, speed/priority/context variants, non-thinking suffixes, and fusion sidekicks stay untouched.
     expect(resolveDevinUnlistedChatModel('swe-2-1-medium', LISTED_MODELS)).toBeNull()
     expect(resolveDevinUnlistedChatModel('kimi-k2-6', LISTED_MODELS)).toBeNull()
     expect(resolveDevinUnlistedChatModel('kimi-k2-6-high', LISTED_MODELS)).toBeNull()
     expect(resolveDevinUnlistedChatModel('swe-2-1-high-lightning', LISTED_MODELS)).toBeNull()
+    expect(resolveDevinUnlistedChatModel('gpt-6-2-astra-high-priority', LISTED_MODELS)).toBeNull()
+    expect(resolveDevinUnlistedChatModel('glm-5-2-max-1m', LISTED_MODELS)).toBeNull()
     expect(
-      resolveDevinUnlistedChatModel(
-        'fusion-claude-opus-5-5-medium-sidekick-swe-2-low',
-        LISTED_MODELS
-      )
+      resolveDevinUnlistedChatModel('fusion-claude-opus-5-5-medium-sidekick-swe-2-low', [
+        'fusion-claude-opus-5-5-medium-sidekick-swe-2-medium'
+      ])
     ).toBeNull()
 
     const listedRows = LISTED_MODELS.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))

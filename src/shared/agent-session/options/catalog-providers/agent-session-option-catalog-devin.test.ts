@@ -6,23 +6,16 @@ import {
   parseExtraAgentArgs
 } from '../../../agent-launch/startup/automation-extra-agent-args'
 import { tokenizeStartupCommand } from '../../../agent-launch/startup/tui-agent-startup-shell'
-import { getAgentSessionOptionLaunchCatalog } from '../agent-session-option-catalog'
-import {
-  agentArgTerminatorIndex,
-  removeAgentArgOption
-} from '../launch/agent-session-option-agent-args'
+import { removeAgentArgOption } from '../launch/agent-session-option-agent-args'
 import { resolveAgentSessionOptionLaunch } from '../launch/agent-session-option-launch'
 import {
   composeDevinLaunchModel,
-  DEVIN_EFFORT_LEVELS,
   parseDevinEffortModelId
 } from './agent-session-option-catalog-devin'
 
 describe('DEVIN_LAUNCH_OPTION_CATALOG', () => {
-  it('registers devin in the launch catalog and validates worker-start --model and --effort', () => {
-    expect(getAgentSessionOptionLaunchCatalog('devin')?.supportsWorkerLaunchPreferences).toBe(true)
-
-    for (const effort of DEVIN_EFFORT_LEVELS) {
+  it('validates worker-start --model and --effort and rejects unknown effort levels', () => {
+    for (const effort of ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
       expect(
         checkAgentLaunchModelPreferences({
           agent: 'devin',
@@ -47,20 +40,44 @@ describe('DEVIN_LAUNCH_OPTION_CATALOG', () => {
     expect('refusal' in rejected && rejected.refusal.code).toBe('invalid_argument')
   })
 
-  it('composes effort into Devin CLI --model flags without emitting an unsupported --effort flag', () => {
+  it('composes effort into Devin CLI --model flags across speed, context, and fusion variants', () => {
     expect(parseDevinEffortModelId('swe-2-1-high')).toEqual({ base: 'swe-2-1', effort: 'high' })
     expect(parseDevinEffortModelId('swe-2-1-medium-lightning')).toEqual({
       base: 'swe-2-1',
       effort: 'medium',
-      speed: '-lightning'
+      modifier: '-lightning'
+    })
+    expect(parseDevinEffortModelId('gpt-6-2-astra-low-priority')).toEqual({
+      base: 'gpt-6-2-astra',
+      effort: 'low',
+      modifier: '-priority'
+    })
+    expect(parseDevinEffortModelId('glm-5-2-max-1m')).toEqual({
+      base: 'glm-5-2',
+      effort: 'max',
+      modifier: '-1m'
     })
     expect(parseDevinEffortModelId('kimi-k2-6')).toBeNull()
+    expect(
+      parseDevinEffortModelId('fusion-claude-opus-5-5-medium-sidekick-swe-2-1-medium')
+    ).toBeNull()
 
     expect(composeDevinLaunchModel('swe-2-1-medium', 'high')).toBe('swe-2-1-high')
     expect(composeDevinLaunchModel('swe-2-1', 'xhigh')).toBe('swe-2-1-xhigh')
     expect(composeDevinLaunchModel('swe-2-1-medium-lightning', 'high')).toBe(
       'swe-2-1-high-lightning'
     )
+    expect(composeDevinLaunchModel('gpt-6-2-astra-low-priority', 'high')).toBe(
+      'gpt-6-2-astra-high-priority'
+    )
+    expect(composeDevinLaunchModel('glm-5-2-max-1m', 'none')).toBe('glm-5-2-none-1m')
+    expect(composeDevinLaunchModel('glm-5-2-1m', 'max')).toBe('glm-5-2-max-1m')
+    expect(composeDevinLaunchModel('nemotron-3-5-lightning-none', 'high')).toBe(
+      'nemotron-3-5-lightning-high'
+    )
+    expect(
+      composeDevinLaunchModel('fusion-claude-opus-5-5-medium-sidekick-swe-2-1-medium', 'high')
+    ).toBe('fusion-claude-opus-5-5-high-sidekick-swe-2-1-medium')
     expect(composeDevinLaunchModel('kimi-k2-6', undefined)).toBe('kimi-k2-6')
 
     const withEffort = resolveAgentSessionOptionLaunch(
@@ -82,22 +99,9 @@ describe('DEVIN_LAUNCH_OPTION_CATALOG', () => {
     expect(withoutEffort.appliedValues).toEqual({ model: 'kimi-k2-6' })
   })
 
-  it('tracks Devin required-value CLI options across -- terminators', () => {
-    const tokens = [
-      '--config',
-      '--',
-      '--model',
-      'swe-2-1-low',
-      '--verbosity',
-      '2',
-      '--',
-      '--model',
-      'keep-in-prompt'
-    ]
-    expect(agentArgTerminatorIndex('devin', tokens)).toBe(6)
+  it('replaces --model before the -- prompt separator without touching prompt tokens', () => {
+    const tokens = ['--model', 'swe-2-1-low', '--verbosity', '2', '--', '--model', 'keep-in-prompt']
     expect(removeAgentArgOption('devin', tokens, ['--model'])).toEqual([
-      '--config',
-      '--',
       '--verbosity',
       '2',
       '--',

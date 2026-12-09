@@ -43,9 +43,10 @@ function resolveDevinModelMatch(
   if (!trimmed || listed.length === 0) {
     return null
   }
-  // Never strip `-lightning`/`-fast`: ACP exposes speed separately, so dropping it would lose intent.
+  // Never strip speed/priority/context modifiers (`-lightning`, `-fast`, `-priority`, `-1m`):
+  // ACP exposes speed and context separately, so dropping them would lose intent.
   const parsed = parseDevinEffortModelId(trimmed)
-  if (parsed?.speed) {
+  if (parsed?.modifier) {
     return null
   }
   const effort = parsed?.effort
@@ -58,7 +59,7 @@ function resolveDevinModelMatch(
       return null
     }
     const entryParsed = parseDevinEffortModelId(id)
-    if (entryParsed?.speed) {
+    if (entryParsed?.modifier) {
       continue
     }
     // Effort-suffixed CLI variants only map to listed models that belong to a leveled family.

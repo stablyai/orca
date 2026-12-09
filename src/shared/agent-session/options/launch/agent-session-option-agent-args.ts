@@ -2,7 +2,7 @@ import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 
 // Required values consume dash-leading text; boolean and optional-valued options are excluded.
-// Codex (clap) and OpenCode (yargs) never take a dash-leading value, so they have no entry.
+// Codex (clap), Devin (clap), and OpenCode (yargs) never take a dash-leading value, so they have no entry.
 const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>> = {
   claude: [
     '--add-dir',
@@ -83,14 +83,6 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--add-dir',
     '--plugin-dir',
     '--worktree-base'
-  ],
-  devin: [
-    '--config',
-    '--model',
-    '--permission-mode',
-    '--process-model',
-    '--prompt-file',
-    '--verbosity'
   ],
   // Go flags accept single- and double-dash spellings and always consume the next token for non-bool flags.
   antigravity: [

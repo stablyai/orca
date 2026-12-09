@@ -13,6 +13,8 @@ export const DEVIN_EFFORT_LEVELS = [
 
 export type DevinEffortLevel = (typeof DEVIN_EFFORT_LEVELS)[number]
 
+export type DevinModelModifier = '-lightning' | '-fast' | '-priority' | '-1m'
+
 const DEVIN_EFFORT_LABELS: Record<DevinEffortLevel, string> = {
   none: 'None',
   minimal: 'Minimal',
@@ -24,17 +26,20 @@ const DEVIN_EFFORT_LABELS: Record<DevinEffortLevel, string> = {
 }
 
 const DEVIN_EFFORT_MODEL_SUFFIX = new RegExp(
-  `^(.+)-(${DEVIN_EFFORT_LEVELS.join('|')})(-lightning|-fast)?$`
+  `^(.+)-(${DEVIN_EFFORT_LEVELS.join('|')})(-lightning|-fast|-priority|-1m)?$`
 )
 
 export type ParsedDevinEffortModelId = {
   base: string
   effort: DevinEffortLevel
-  speed?: '-lightning' | '-fast'
+  modifier?: DevinModelModifier
 }
 
-/** Splits a Devin CLI model id carrying a trailing effort (and optional speed) suffix. */
+/** Splits a non-fusion Devin CLI model id carrying a trailing effort (and optional speed/context) suffix. */
 export function parseDevinEffortModelId(modelId: string): ParsedDevinEffortModelId | null {
+  if (modelId.includes('-sidekick-')) {
+    return null
+  }
   const match = DEVIN_EFFORT_MODEL_SUFFIX.exec(modelId)
   if (!match) {
     return null
@@ -42,8 +47,25 @@ export function parseDevinEffortModelId(modelId: string): ParsedDevinEffortModel
   const base = match[1]!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: regex only matches DEVIN_EFFORT_LEVELS.
   const effort = match[2] as DevinEffortLevel
-  const speed = match[3] === '-lightning' || match[3] === '-fast' ? match[3] : undefined
-  return { base, effort, ...(speed ? { speed } : {}) }
+  const modifier =
+    match[3] === '-lightning' ||
+    match[3] === '-fast' ||
+    match[3] === '-priority' ||
+    match[3] === '-1m'
+      ? match[3]
+      : undefined
+  return { base, effort, ...(modifier ? { modifier } : {}) }
+}
+
+function composeSingleDevinModel(modelId: string, effort: string): string {
+  const parsed = parseDevinEffortModelId(modelId)
+  if (parsed) {
+    return `${parsed.base}-${effort}${parsed.modifier ?? ''}`
+  }
+  if (modelId.endsWith('-1m') && modelId.length > 3) {
+    return `${modelId.slice(0, -3)}-${effort}-1m`
+  }
+  return `${modelId}-${effort}`
 }
 
 /** Devin CLI encodes reasoning effort in `--model <base>-<effort>` (no separate `--effort` flag). */
@@ -51,11 +73,11 @@ export function composeDevinLaunchModel(modelId: string, effort: unknown): strin
   if (typeof effort !== 'string' || !effort) {
     return modelId
   }
-  const parsed = parseDevinEffortModelId(modelId)
-  if (parsed) {
-    return `${parsed.base}-${effort}${parsed.speed ?? ''}`
+  const sidekickIndex = modelId.indexOf('-sidekick-')
+  if (sidekickIndex > 0) {
+    return `${composeSingleDevinModel(modelId.slice(0, sidekickIndex), effort)}${modelId.slice(sidekickIndex)}`
   }
-  return `${modelId}-${effort}`
+  return composeSingleDevinModel(modelId, effort)
 }
 
 // Devin models are account-scoped (ACP discovery lists family representatives while the CLI accepts
