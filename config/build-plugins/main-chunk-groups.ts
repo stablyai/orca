@@ -3,15 +3,17 @@ import type { Plugin, Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
+  classifyMainLazyChunk,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
-  MAIN_LAZY_DOMAIN_RULES,
+  normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
@@ -26,6 +28,7 @@ export {
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
@@ -33,27 +36,13 @@ export {
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 23
 export const MAX_PRE_WHEN_READY_CHUNKS = 22
-export const MAX_TOTAL_MAIN_CHUNKS = 42
+export const MAX_TOTAL_MAIN_CHUNKS = 43
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 const PACKED_WORKER_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
   (name) => !UNPACKED_ENTRY_SET.has(name) && name !== 'backend-entry'
 )
-
-function normalizeModulePath(id: string): string {
-  return id.replaceAll('\\', '/')
-}
-
-function classifyMainLazyChunk(id: string): string {
-  const normalized = normalizeModulePath(id)
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return rule.chunk
-    }
-  }
-  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
-}
 
 type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
 
@@ -158,6 +147,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
+      const watchdogWorkerIds = reachableFor(WATCHDOG_WORKER_ENTRY_NAMES)
       const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
@@ -210,10 +200,13 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           normalizedId.endsWith('/src/shared/schema/lazy-zod-schema.ts')
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}zod`)
-        } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
+        } else if (
+          (lightweightWorkerIds.has(id) || watchdogWorkerIds.has(id)) &&
+          daemonIds.has(id)
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
         } else if (
-          lightweightWorkerIds.has(id) &&
+          (lightweightWorkerIds.has(id) || watchdogWorkerIds.has(id)) &&
           (cliIds.has(id) ||
             unpackedWorkerIds.has(id) ||
             sessionScannerIds.has(id) ||
@@ -279,6 +272,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           )
         } else if (lightweightWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-light')
+        } else if (watchdogWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-watchdog')
         } else if (zodFreeWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-zodfree')
         } else if (packedWorkerIds.has(id)) {

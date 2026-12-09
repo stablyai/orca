@@ -43,10 +43,10 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
-  'worker-thread-child-process-entry',
-  'main-thread-hang-watchdog-entry',
-  'parcel-watcher-process-entry'
+  'worker-thread-child-process-entry'
 ] as const
+
+export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
@@ -67,6 +67,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'codex-rollout-history-references-worker-entry',
   'computer-sidecar',
   'github-cache-writer-worker-entry',
+  'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
   'stt-worker'
 ] as const
@@ -148,6 +149,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
   { name: 'packed-worker-light', priority: 32 },
+  { name: 'packed-worker-watchdog', priority: 31.5 },
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
@@ -169,3 +171,17 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-worker-entry',
   'journal-sql-reader-entry'
 ] as const
+
+export function normalizeModulePath(id: string): string {
+  return id.replaceAll('\\', '/')
+}
+
+export function classifyMainLazyChunk(id: string): string {
+  const normalized = normalizeModulePath(id)
+  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return rule.chunk
+    }
+  }
+  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}

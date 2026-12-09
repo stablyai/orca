@@ -8,6 +8,7 @@ import {
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
@@ -66,6 +67,7 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
   const missing = [
     ...UNPACKED_MAIN_ENTRY_NAMES,
     ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...WATCHDOG_WORKER_ENTRY_NAMES,
     ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
     ...ZOD_FREE_WORKER_ENTRY_NAMES,
     ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
@@ -91,12 +93,16 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'workspace-space-scan-worker-entry': 280 * 1024,
-  'worktree-stat-worker-entry': 272 * 1024,
-  'port-scan-command-worker-entry': 280 * 1024,
-  'warp-theme-parser-worker': 256 * 1024,
-  'main-thread-hang-watchdog-entry': 280 * 1024,
-  'parcel-watcher-process-entry': 280 * 1024
+  'workspace-space-scan-worker-entry': 264 * 1024,
+  'worktree-stat-worker-entry': 256 * 1024,
+  'port-scan-command-worker-entry': 256 * 1024,
+  'warp-theme-parser-worker': 256 * 1024
+}
+
+const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'main-thread-hang-watchdog-entry': 160 * 1024
 }
 
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
@@ -119,6 +125,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
   'github-cache-writer-worker-entry': 1024 * 1024,
+  'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024
 }
@@ -251,6 +258,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       // Isolated Zod-free workers must stay Zod-free to avoid ~12-20 MB V8/RSS bloat per isolate.
       for (const scannerEntryName of [
         ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+        ...WATCHDOG_WORKER_ENTRY_NAMES,
         ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
         ...ZOD_FREE_WORKER_ENTRY_NAMES
       ]) {
@@ -274,6 +282,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       if (options.minify !== 'dce-only') {
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
           ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS),
           ...Object.entries(PACKED_WORKER_CLOSURE_BUDGETS)
