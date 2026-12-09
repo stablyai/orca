@@ -161,6 +161,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   providerConversationTitle?: AgentSessionProviderConversationTitle
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
+  /** When a closed or backgrounded chat was reopened as a tab; restarts quiet-chat close. */
+  reopenedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
@@ -365,11 +367,9 @@ export function isPersistedAgentSessionObservationRecord(
 export function isPersistedAgentSessionRecord(
   value: unknown
 ): value is PersistedAgentSessionRecord {
-  if (!isPersistedAgentSessionObservationRecord(value)) {
-    return false
-  }
-  const floor = value.lease.minimumNextFence
   return (
-    floor === undefined || (typeof floor === 'number' && Number.isSafeInteger(floor) && floor >= 0)
+    isPersistedAgentSessionObservationRecord(value) &&
+    (value.lease.minimumNextFence === undefined ||
+      isNonNegativeSafeInteger(value.lease.minimumNextFence))
   )
 }
