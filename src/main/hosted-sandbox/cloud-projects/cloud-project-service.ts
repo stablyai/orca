@@ -3,28 +3,32 @@
 // project-scope values. Main only; a value passes through to Orca Cloud and is never kept or logged.
 import type {
   OrcaCloudProjectError,
-  OrcaCloudProjectStatus,
-  OrcaCloudProjectVariables
+  OrcaCloudProjectStatus
 } from '../../../shared/hosted-sandbox/cloud-project-api'
-import { CLOUD_PROJECT_VARIABLE_NAME } from '../../../shared/hosted-sandbox/cloud-project-wire'
 import { cloudProjectError } from '../../../shared/hosted-sandbox/cloud-project-errors'
-import { cloudSecretValueError } from '../../../shared/cloud-secrets/cloud-secret-rules'
 import {
   adoptCloudProjectConfig,
-  cloudProjectPatch,
   desiredCloudProject,
   findLinkableCloudProject,
   orcaCloudProjectIdOf,
+  planCloudProjectSync,
+  syncedNamesOf,
+  type CloudSyncedNames,
   withOrcaCloudLink,
   withoutOrcaCloudLink
 } from '../../../shared/project/cloud/project-cloud-link'
-import type { Project, ProjectUpdateArgs } from '../../../shared/project/project-types'
+import type {
+  Project,
+  ProjectConfig,
+  ProjectUpdateArgs
+} from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   HostedEnvironmentRequestError,
   HostedEnvironmentUserError
 } from '../environments/hosted-environment-http'
 import type { CloudProjectClient } from './cloud-project-client'
+import { createCloudProjectVariables } from './cloud-project-variables'
 
 export type CloudProjectStore = {
   getProjects(): Project[]
@@ -38,11 +42,11 @@ const AVAILABLE_TTL_MS = 10 * 60_000
 const UNAVAILABLE_TTL_MS = 30_000
 const SYNC_DEBOUNCE_MS = 1_500
 
-function userError(code: string, reason: string): HostedEnvironmentUserError {
+export function userError(code: string, reason: string): HostedEnvironmentUserError {
   return new HostedEnvironmentUserError(code, reason, cloudProjectError(code, reason).message)
 }
 
-function isNotFound(error: unknown): boolean {
+export function isNotFound(error: unknown): boolean {
   return error instanceof HostedEnvironmentRequestError && error.status === 404
 }
 
@@ -131,10 +135,11 @@ export function createCloudProjectService(deps: {
       await listProjects()
       return { state: 'missing', projectId: linkedId }
     }
-    if (!desired.ok) {
-      return { state: 'refused', refusal: desired.refusal, linkedProjectId: linkedId }
+    const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project)
+    if (!plan.ok) {
+      return { state: 'refused', refusal: plan.refusal, linkedProjectId: linkedId }
     }
-    const pending = cloudProjectPatch(desired.desired, detail.project) !== null
+    const pending = plan.patch !== null || plan.adopted !== null
     const lastError = lastErrors.get(projectId)
     return {
       state: 'linked',
@@ -149,34 +154,65 @@ export function createCloudProjectService(deps: {
         : detail.canAdmin
           ? { state: 'pending', ...(lastError ? { error: lastError } : {}) }
           : { state: 'read-only' },
-      localOnlyNames: desired.desired.localOnlyNames
+      localOnlyNames: plan.desired.localOnlyNames
     }
   }
 
-  /** One sync per project at a time; a 409 stale_revision refetches and reapplies once. */
+  /**
+   * One sync per project at a time: adopt names other admins added, PATCH, then record what was
+   * synced. A 409 stale_revision refetches and reapplies once.
+   */
   async function pushOnce(projectId: string): Promise<void> {
-    const project = projectOf(projectId)
-    const linkedId = orcaCloudProjectIdOf(project)
-    const desired = desiredCloudProject(project, deps.store.getRepos())
-    if (!linkedId || !desired.ok) {
-      return
-    }
     for (let attempt = 0; ; attempt++) {
-      const detail = await deps.client().get(linkedId)
-      const patch = cloudProjectPatch(desired.desired, detail.project)
-      if (!patch || !detail.canAdmin) {
+      const project = projectOf(projectId)
+      const linkedId = orcaCloudProjectIdOf(project)
+      if (!linkedId) {
         return
       }
-      try {
-        await deps.client().update(linkedId, patch)
+      const detail = await deps.client().get(linkedId)
+      const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project)
+      if (!plan.ok || !detail.canAdmin) {
         return
-      } catch (error) {
-        const stale =
-          error instanceof HostedEnvironmentRequestError && error.reason === 'stale_revision'
-        if (!stale || attempt > 0) {
-          throw error
+      }
+      let revision = detail.project.revision
+      if (plan.patch) {
+        try {
+          revision = (await deps.client().update(linkedId, plan.patch)).revision
+        } catch (error) {
+          const stale =
+            error instanceof HostedEnvironmentRequestError && error.reason === 'stale_revision'
+          if (!stale || attempt > 0) {
+            throw error
+          }
+          continue
         }
       }
+      recordSynced(project, plan.adopted, syncedNamesOf(plan.desired), revision)
+      return
+    }
+  }
+
+  function recordSynced(
+    project: Project,
+    adopted: ProjectConfig | null,
+    syncedNames: CloudSyncedNames,
+    syncedRevision: number
+  ): void {
+    const current = deps.store.getProjects().find((entry) => entry.id === project.id)
+    const target = current?.cloudTarget
+    // Edited meanwhile: that edit schedules its own sync, which records from the newer config.
+    if (!current || !target || current.config !== project.config) {
+      return
+    }
+    const unchanged =
+      JSON.stringify(target.syncedNames) === JSON.stringify(syncedNames) &&
+      target.syncedRevision === syncedRevision
+    if (adopted || !unchanged) {
+      deps.store.updateProject(project.id, {
+        cloudTarget: { ...target, syncedNames, syncedRevision },
+        ...(adopted ? { config: adopted } : {})
+      })
+      deps.onProjectChanged()
     }
   }
 
@@ -277,42 +313,6 @@ export function createCloudProjectService(deps: {
     return linkedId
   }
 
-  async function variables(projectId: string): Promise<OrcaCloudProjectVariables> {
-    const view = await deps.client().variables(linkedIdOf(projectId))
-    return { variables: view.variables, canWriteProject: view.canWrite.project }
-  }
-
-  async function setVariable(
-    projectId: string,
-    name: string,
-    value: string
-  ): Promise<{ name: string }> {
-    if (!CLOUD_PROJECT_VARIABLE_NAME.test(name)) {
-      throw userError('invalid_request', 'invalid_name')
-    }
-    const refused = cloudSecretValueError(name, value)
-    if (refused) {
-      throw userError('invalid_request', refused)
-    }
-    await deps.client().putVariable(linkedIdOf(projectId), name, value)
-    return { name }
-  }
-
-  async function removeVariable(projectId: string, name: string): Promise<{ name: string }> {
-    if (!CLOUD_PROJECT_VARIABLE_NAME.test(name)) {
-      throw userError('invalid_request', 'invalid_name')
-    }
-    try {
-      await deps.client().deleteVariable(linkedIdOf(projectId), name)
-    } catch (error) {
-      // Already gone is what the person asked for.
-      if (!isNotFound(error)) {
-        throw error
-      }
-    }
-    return { name }
-  }
-
   return {
     isAvailable,
     status,
@@ -320,8 +320,6 @@ export function createCloudProjectService(deps: {
     unlink,
     sync,
     scheduleSync,
-    variables,
-    setVariable,
-    removeVariable
+    ...createCloudProjectVariables({ client: deps.client, linkedIdOf, userError, isNotFound })
   }
 }

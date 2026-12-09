@@ -4,7 +4,9 @@ import {
   adoptCloudProjectConfig,
   cloudProjectPatch,
   desiredCloudProject,
-  orcaCloudProjectRepos
+  orcaCloudProjectRepos,
+  planCloudProjectSync,
+  syncedNamesOf
 } from './project-cloud-link'
 
 const repos = [
@@ -124,5 +126,70 @@ describe('adoptCloudProjectConfig', () => {
         { name: 'T', stage: 'build' }
       ]
     })
+  })
+})
+
+describe('planCloudProjectSync', () => {
+  const cloudRepo = [
+    { url: 'https://github.com/acme/web', fullName: 'acme/web', defaultBranch: null }
+  ]
+  const linked = (config: Project['config'], synced: { envVars: string[]; secrets: string[] }) => ({
+    ...project(config),
+    cloudTarget: {
+      kind: 'orca-cloud' as const,
+      projectId: 'env_0123456789',
+      machineSize: 'standard' as const,
+      secretProviderMode: 'cloud-vault' as const,
+      syncedNames: synced
+    }
+  })
+
+  it('keeps names another desktop added while sending this desktop’s own edit', () => {
+    // Both desktops synced A and S; desktop B then added B_VAR and T; this desktop adds C.
+    const remote = {
+      repos: cloudRepo,
+      envVars: { A: '1', B_VAR: 'b' },
+      secrets: [
+        { name: 'S', stage: 'runtime' as const },
+        { name: 'T', stage: 'build' as const }
+      ],
+      revision: 4
+    }
+    const plan = planCloudProjectSync(
+      linked(
+        { envVars: { A: '1', C: 'c' }, secretDeclarations: [{ name: 'S' }] },
+        { envVars: ['A'], secrets: ['S'] }
+      ),
+      repos,
+      remote
+    )
+    expect(plan.ok && plan.patch).toEqual({
+      envVars: { A: '1', B_VAR: 'b', C: 'c' },
+      expectedRevision: 4
+    })
+    expect(plan.ok && plan.adopted).toEqual({
+      envVars: { A: '1', C: 'c', B_VAR: 'b' },
+      secretDeclarations: [{ name: 'S' }, { name: 'T', stage: 'build' }]
+    })
+    expect(plan.ok && syncedNamesOf(plan.desired)).toEqual({
+      envVars: ['A', 'B_VAR', 'C'],
+      secrets: ['S', 'T']
+    })
+  })
+
+  it('removes only the names this desktop synced and has since deleted', () => {
+    const remote = {
+      repos: cloudRepo,
+      envVars: { A: '1', GONE: 'x' },
+      secrets: [{ name: 'OLD_SECRET', stage: 'runtime' as const }],
+      revision: 2
+    }
+    const plan = planCloudProjectSync(
+      linked({ envVars: { A: '1' } }, { envVars: ['A', 'GONE'], secrets: ['OLD_SECRET'] }),
+      repos,
+      remote
+    )
+    expect(plan.ok && plan.adopted).toBeNull()
+    expect(plan.ok && plan.patch).toEqual({ envVars: { A: '1' }, secrets: [], expectedRevision: 2 })
   })
 })

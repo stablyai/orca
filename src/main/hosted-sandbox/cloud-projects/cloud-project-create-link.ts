@@ -28,12 +28,15 @@ export function linkedCloudProjectId(context: {
     return orcaCloudProjectIdOf(named)
   }
   const repo = source.getRepos().find((entry) => entry.path === context.repoPath)
-  const project = repo
-    ? projects.find(
-        (entry) =>
-          projectMatchesRepo(entry, repo.id) ||
-          (entry.members ?? []).some((member) => member.repoId === repo.id)
-      )
-    : undefined
-  return orcaCloudProjectIdOf(project)
+  if (!repo) {
+    return null
+  }
+  // Only when the repo belongs to exactly one project: otherwise a workspace could boot with
+  // another project's variables.
+  const owners = projects.filter(
+    (entry) =>
+      projectMatchesRepo(entry, repo.id) ||
+      (entry.members ?? []).some((member) => member.repoId === repo.id)
+  )
+  return owners.length === 1 ? orcaCloudProjectIdOf(owners[0]) : null
 }

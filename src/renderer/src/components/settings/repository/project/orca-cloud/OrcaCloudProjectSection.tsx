@@ -55,7 +55,7 @@ function StatusBody({
       return row(refusalCopy(status.refusal, t), status.linkedProjectId ? turnOff : null)
     case 'unlinked': {
       const canTurnOn = status.match !== null || status.canAdmin
-      return row(
+      const turnOn = row(
         status.match
           ? t(
               'settings.project.orcaCloud.linkExisting',
@@ -82,6 +82,21 @@ function StatusBody({
             {t('settings.project.orcaCloud.turnOn', 'Turn on Orca Cloud')}
           </Button>
         ) : null
+      )
+      return canTurnOn ? (
+        <>
+          {turnOn}
+          <InlineError
+            tone="warning"
+            layout="line"
+            title={t(
+              'settings.project.orcaCloud.variablesVisible',
+              'Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens.'
+            )}
+          />
+        </>
+      ) : (
+        turnOn
       )
     }
     case 'missing':

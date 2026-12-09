@@ -3083,7 +3083,8 @@
         "turnOn": "Turn on Orca Cloud",
         "valueFor": "Value for {{name}}",
         "valuePlaceholder": "Value",
-        "workspaceUses": "Workspaces use: {{scope}}"
+        "workspaceUses": "Workspaces use: {{scope}}",
+        "variablesVisible": "Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens."
       }
     },
     "projectGroup": {

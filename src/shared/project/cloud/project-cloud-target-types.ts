@@ -21,6 +21,9 @@ export type ProjectCloudTarget = {
   /** Set when the project runs on Orca Cloud: `projectId` is its Cloud project (`env_…`). */
   kind?: 'orca-cloud'
   projectId?: string
+  /** Names (never values) this desktop last synced there, so a sync removes only names it removed. */
+  syncedNames?: { envVars: string[]; secrets: string[] }
+  syncedRevision?: number
   machineSize: ProjectCloudMachineSize
   region?: string
   activeBuildId?: string
