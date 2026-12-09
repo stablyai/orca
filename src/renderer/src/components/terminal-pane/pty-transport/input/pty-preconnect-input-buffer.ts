@@ -12,10 +12,11 @@ export type PtyPreconnectInputEntry = {
   data: string
   kind: PtyPreconnectInputKind
   inputKind: TerminalInputKind
+  captureSequence?: number
 }
 
 /** Lets the caller of an acknowledged write give it up; a held or journaled copy is then never sent. */
-export type AcceptedInputOptions = { signal?: AbortSignal }
+export type AcceptedInputOptions = { signal?: AbortSignal; captureSequence?: number }
 
 type BufferedInput = PtyPreconnectInputEntry & {
   resolve?: (accepted: boolean) => void
@@ -24,7 +25,7 @@ type BufferedInput = PtyPreconnectInputEntry & {
 
 export type PreconnectInputWriter = {
   isCurrent: () => boolean
-  sendInput: (data: string, inputKind: TerminalInputKind) => boolean
+  sendInput: (data: string, inputKind: TerminalInputKind, captureSequence?: number) => boolean
   sendInputImmediate: (data: string) => boolean
   sendInputAccepted?: (
     data: string,
@@ -45,7 +46,8 @@ export type PtyPreconnectInputBuffer = {
     data: string,
     kind: 'ordinary' | 'immediate',
     inputKind: TerminalInputKind,
-    onRetained?: (entry: PtyPreconnectInputEntry) => void
+    onRetained?: (entry: PtyPreconnectInputEntry) => void,
+    captureSequence?: number
   ) => boolean
   enqueueAccepted: (
     data: string,
@@ -86,6 +88,7 @@ export function createPtyPreconnectInputBuffer(
       input.kind === 'ordinary' &&
       tail?.kind === 'ordinary' &&
       tail.inputKind === input.inputKind &&
+      tail.captureSequence === input.captureSequence &&
       input.data.length <= PTY_PRECONNECT_INPUT_MAX_CODE_UNITS - pendingCodeUnits - activeCodeUnits
     ) {
       tail.data += input.data
@@ -108,11 +111,13 @@ export function createPtyPreconnectInputBuffer(
     kind: PtyPreconnectInputKind,
     inputKind: TerminalInputKind,
     resolve?: BufferedInput['resolve'],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    captureSequence?: number
   ): BufferedInput => ({
     data,
     kind,
     inputKind,
+    ...(captureSequence === undefined ? {} : { captureSequence }),
     ...(resolve ? { resolve } : {}),
     ...(signal ? { signal } : {})
   })
@@ -186,9 +191,11 @@ export function createPtyPreconnectInputBuffer(
                   ? writer.sendInputAccepted(
                       input.data,
                       input.inputKind,
-                      input.signal ? { signal: input.signal } : undefined
+                      input.signal || input.captureSequence !== undefined
+                        ? { signal: input.signal, captureSequence: input.captureSequence }
+                        : undefined
                     )
-                  : writer.sendInput(input.data, input.inputKind)
+                  : writer.sendInput(input.data, input.inputKind, input.captureSequence)
               ),
               flushStopped.then(() => null)
             ])
@@ -216,7 +223,7 @@ export function createPtyPreconnectInputBuffer(
         const accepted =
           input.kind === 'immediate'
             ? writer.sendInputImmediate(input.data)
-            : writer.sendInput(input.data, input.inputKind)
+            : writer.sendInput(input.data, input.inputKind, input.captureSequence)
         if (!accepted) {
           clear()
           return
@@ -251,8 +258,8 @@ export function createPtyPreconnectInputBuffer(
   return {
     isBuffering: () => buffering,
     hasPendingInput: () => pending.length > 0 || activeAcceptedInput !== null,
-    enqueue(data, kind, inputKind, onRetained) {
-      const input = createInput(data, kind, inputKind)
+    enqueue(data, kind, inputKind, onRetained, captureSequence) {
+      const input = createInput(data, kind, inputKind, undefined, undefined, captureSequence)
       const retained = retain(input)
       if (retained) {
         notifyRetained(onRetained, input)
@@ -272,7 +279,14 @@ export function createPtyPreconnectInputBuffer(
           signal?.removeEventListener('abort', onAbort)
           resolve(accepted)
         }
-        const input = createInput(data, 'accepted', inputKind, settle, signal)
+        const input = createInput(
+          data,
+          'accepted',
+          inputKind,
+          settle,
+          signal,
+          options?.captureSequence
+        )
         if (!retain(input)) {
           resolve(false)
           return

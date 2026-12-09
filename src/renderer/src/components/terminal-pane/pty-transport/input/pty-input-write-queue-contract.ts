@@ -7,6 +7,8 @@ export const PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLY_CODE_UNITS =
 
 export type PendingPtyInputWrite = {
   sequence: number
+  /** Renderer capture identity, separate from this queue's internal ordering number. */
+  captureSequence?: number
   id: string
   text: string
   replyOnly: boolean
@@ -18,17 +20,32 @@ export type PendingPtyInputWrite = {
 }
 
 export type PtyInputWriteQueue = {
-  enqueue: (id: string, data: string, inputKind: TerminalInputKind) => boolean
+  enqueue: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    captureSequence?: number
+  ) => boolean
   enqueueQueryReply: (id: string, data: string) => boolean
-  enqueueAccepted: (id: string, data: string, inputKind: TerminalInputKind) => Promise<boolean>
+  enqueueAccepted: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    captureSequence?: number
+  ) => Promise<boolean>
   waitForDrain: () => Promise<void>
   clear: () => void
 }
 
 export type PtyInputWriteQueueDeps = {
   isWritable: (id: string) => boolean
-  write: (id: string, data: string, inputKind: TerminalInputKind) => void
-  writeAccepted?: (id: string, data: string, inputKind: TerminalInputKind) => Promise<boolean>
+  write: (id: string, data: string, inputKind: TerminalInputKind, captureSequence?: number) => void
+  writeAccepted?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    captureSequence?: number
+  ) => Promise<boolean>
   yieldBetweenWrites?: () => Promise<void>
   onDrainFailure?: (id: string) => void
 }
