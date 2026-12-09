@@ -1,8 +1,11 @@
 import { createRuntimeEnvironmentStatusOwnerRegistry } from '../status/runtime-environment-status-owner-registry'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from './runtime-environment-capability-evidence'
+import {
+  observeSharedControlStatusResponse,
+  resolveVerifiedSharedControlRuntime
+} from './runtime-environment-verified-runtime'
 import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
@@ -125,12 +128,20 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   idlePassive?: boolean
 ): Promise<RuntimeRpcResponse<TResult>> {
   const connection = getSharedControlConnection(environmentId, pairedConnection)
-  return connection.request(method, params, timeoutMs, envelope, signal, {
+  const observeStatus = method === 'status.get' && envelope?.executionHost === undefined
+  let statusSocket: number | undefined
+  const pending = connection.request<TResult>(method, params, timeoutMs, envelope, signal, {
+    ...(observeStatus
+      ? { beforeSend: () => void (statusSocket = connection.socketGeneration.peek()) }
+      : {}),
     prepareRequest,
     prepareGuard,
     responseTimeoutMs,
     idlePassive
   })
+  return observeStatus
+    ? observeSharedControlStatusResponse(connection, () => statusSocket, pending)
+    : pending
 }
 
 /** Send only on the shared socket that proved expectedRuntimeId; return null if it changed or is unproven. */
@@ -141,24 +152,13 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
   expectedRuntimeId: string
 ): Promise<RuntimeRpcResponse<TResult> | null> {
   const shared = getSharedControlConnection(environmentId, pairedConnection)
-  let statusSocket: number | undefined
-  const status = await shared.request<RuntimeStatus>(
-    'status.get',
-    undefined,
-    call.timeoutMs,
-    undefined,
-    call.signal,
-    {
-      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
-      idlePassive: call.idlePassive
-    }
-  )
-  if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
+  const verified = await resolveVerifiedSharedControlRuntime(shared, call)
+  if (!verified || verified.runtimeId !== expectedRuntimeId) {
     return null
   }
   let socketChanged = false
   const beforeSend = (): void => {
-    socketChanged = shared.socketGeneration.peek() !== statusSocket
+    socketChanged = shared.socketGeneration.peek() !== verified.socketGeneration
     if (socketChanged) {
       throw new Error('Runtime connection changed before sending')
     }
@@ -172,6 +172,7 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
       call.signal,
       {
         beforeSend,
+        onDispatched: call.onDispatched,
         prepareRequest: call.prepareRequest,
         prepareGuard: call.prepareGuard,
         idlePassive: call.idlePassive

@@ -20,6 +20,7 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
+  isStructuredWorkerChat,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
@@ -125,6 +126,10 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
+  /** One bounded pass at host start to close finished task and quiet side chats. */
+  closeFinishedBotChatsOnStart?: () => void
+  /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
+  onIdleSweepTick?: (now: number) => Promise<void> | void
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -154,6 +159,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
             ),
           workerTaskTitle: (record) =>
             structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
+          isWorkerChat: (record) =>
+            isStructuredWorkerChat(context.getOrchestrationDbIfAvailable(), record),
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -170,7 +177,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
-      idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },
+      idleSweep: {
+        idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
+        onTick: context.onIdleSweepTick
+      },
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
@@ -238,10 +248,13 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         null,
       autoVersionFallback: acpAutoVersionFallbackAllowed
     }
-  }, request).then(() => {
+  }, request).then(async () => {
     if (installs) {
       context.redriveRestoredStructuredMail()
     }
-    return context.backfillBotBackgroundChats()
+    await context.backfillBotBackgroundChats()
+    if (installs) {
+      context.closeFinishedBotChatsOnStart?.()
+    }
   })
 }

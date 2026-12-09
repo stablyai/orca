@@ -41,12 +41,16 @@ function selectMcpHostCatalogFlags(
   )
 }
 
-export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorkspace[] {
+export function useMcpHostWorkspaces(
+  target: RuntimeClientTarget,
+  excludedKeys?: readonly string[]
+): McpHostWorkspace[] {
   const hostId = getRuntimeTargetHostId(target)
   const repos = useUserManagedRepos()
   const folders = useAppStore(selectFolderWorkspaces)
-  return useMemo(
-    () => [
+  return useMemo(() => {
+    const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
+    return [
       ...repos
         // Nested SSH repos drop host MCP servers at launch, so omit them from host switches.
         .filter((repo) => !repo.connectionId && getRepoExecutionHostId(repo) === hostId)
@@ -56,15 +60,19 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
           kind: isFolderRepo(repo) ? 'folder' : 'repo'
         })),
       ...folders
-        .filter((folder) => !folder.isArchived && getRepoExecutionHostId(folder) === hostId)
+        .filter(
+          (folder) =>
+            !folder.isArchived &&
+            getRepoExecutionHostId(folder) === hostId &&
+            !excluded?.has(folderWorkspaceKey(folder.id))
+        )
         .map((folder): McpHostWorkspace => ({
           key: folderWorkspaceKey(folder.id),
           name: folder.name,
           kind: 'folder'
         }))
-    ],
-    [repos, folders, hostId]
-  )
+    ]
+  }, [repos, folders, hostId, excludedKeys])
 }
 
 /** True until this machine's repo and folder lists have both answered; empty lists count as answered. */

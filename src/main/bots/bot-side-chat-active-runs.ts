@@ -1,5 +1,9 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
-import type { OrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import type { Automation } from '../../shared/automations/automation-definition'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
@@ -64,6 +68,42 @@ export function unbindFinishedRuns(
       scopedCrewChange(['topology'], { parties: new Set([...changed, ...from]) })
     )
   }
+}
+
+export function sideChatBoundAutomations(
+  automations: readonly Automation[],
+  botId: string,
+  matchIds: ReadonlySet<string>
+): Automation[] {
+  return automations.filter(
+    (a) =>
+      a.bot?.botId === botId && a.bot.runsIn === 'chat' && matchIds.has(a.bot.chat?.sessionId ?? '')
+  )
+}
+
+const DIRECT_CHAT_DEBT_SQL = `SELECT 1 WHERE
+  EXISTS (SELECT 1 FROM messages WHERE to_handle = ?1 AND read = 0)
+  OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?1)`
+
+export function sideChatOwesNoRunsOrAutomations(
+  db: OrchestrationDb | null,
+  automations: readonly Automation[],
+  botId: string,
+  fromIds: readonly OrcaSessionId[],
+  matchIds: ReadonlySet<string>
+): boolean {
+  if (db) {
+    const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
+    for (const id of fromIds) {
+      if (directStmt.get(formatOrcaSessionAddress(id))) {
+        return false
+      }
+    }
+  }
+  return (
+    readSideChatRuns(db, fromIds, false).runIds.length === 0 &&
+    !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
+  )
 }
 
 export function readSideChatRuns(
