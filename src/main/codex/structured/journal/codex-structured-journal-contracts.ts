@@ -32,7 +32,7 @@ export type CodexActiveJournalItem = {
 
 export type CodexJournalTranslatorDeps = {
   budgetMeter?: true
-  budgetModel?: () => string | undefined
+  budgetModel?: (threadId: string, turnId: string | null) => string | undefined
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean

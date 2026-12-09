@@ -26,6 +26,7 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
+import { claudeBudgetRouteSupported } from './claude-budget-source'
 import {
   claudeCustomHeadersCarryCredential,
   isClaudeNoLoginStartFailure
@@ -84,13 +85,7 @@ export function claudeSessionInitialization(input: {
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,
-    budgetSourceSupported:
-      !launch.configuredProgram &&
-      !launchSendsCustomAuthHeader &&
-      !launch.env?.ANTHROPIC_BASE_URL &&
-      !['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(
-        (key) => Boolean(launch.env?.[key])
-      ),
+    budgetSourceSupported: !launch.configuredProgram && claudeBudgetRouteSupported(launch.env),
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,

@@ -52,7 +52,7 @@ type BudgetFrameLookup = {
   primary?: () => string | null
   current: (threadId: string) => string | null
   scope: (threadId: string, turnId: string | null) => AgentJournalTurnScope
-  model?: () => string | undefined
+  model?: (threadId: string, turnId: string | null) => string | undefined
   now?: () => number
 }
 
@@ -95,7 +95,7 @@ export class CodexBotBudgetMeter {
       scope: this.lookup.scope(event.threadId, turnId),
       observedAt: event.observedAt ?? this.lookup.now?.() ?? Date.now(),
       primary: event.threadId === this.lookup.primary?.(),
-      model: this.lookup.model?.()
+      model: this.lookup.model?.(event.threadId, turnId)
     }
     const admission = this.observe(input)
     return admission.accepted && event.method === CODEX_TOKEN_USAGE_METHOD

@@ -1,5 +1,21 @@
 import { expect, it } from 'vitest'
 import { claudeListedCostCheckpoint } from './claude-bot-budget-meter'
+import { claudeBudgetSettingsSupported } from '../startup/claude-budget-source'
+
+it('requires qualified effective settings before treating the SDK route as first party', () => {
+  expect(claudeBudgetSettingsSupported(null)).toBe(false)
+  expect(claudeBudgetSettingsSupported({})).toBe(false)
+  expect(claudeBudgetSettingsSupported({ effective: {} })).toBe(true)
+  for (const env of [
+    { ANTHROPIC_BASE_URL: 'https://proxy.invalid' },
+    { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: custom' },
+    { CLAUDE_CODE_USE_BEDROCK: '1' },
+    { CLAUDE_CODE_USE_VERTEX: '1' },
+    { CLAUDE_CODE_USE_FOUNDRY: '1' }
+  ]) {
+    expect(claudeBudgetSettingsSupported({ effective: { env } })).toBe(false)
+  }
+})
 
 it('qualifies the full listed SDK checkpoint rather than its partial assistant usage', () => {
   const model = {

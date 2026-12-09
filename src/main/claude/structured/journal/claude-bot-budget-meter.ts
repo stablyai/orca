@@ -27,14 +27,16 @@ import { claudeResultEndedStepEarly } from '../turns/claude-result-outcome'
 
 const accepted: StructuredAgentSessionSinkAdmission = { accepted: true }
 
-export function claudeBudgetCoverage(
+export async function claudeBudgetCoverage(
   session: ClaudeSession | undefined
-): BotBudgetSourceEvidence | null {
+): Promise<BotBudgetSourceEvidence | null> {
+  await session?.startupSettings
   const version = parseCliVersion(session?.translator?.cliVersion)
   return session?.translator &&
     version &&
     compareAppVersions(version, '2.1.268') >= 0 &&
-    session.initialization.budgetSourceSupported === true
+    session.initialization.budgetSourceSupported === true &&
+    session.initialization.budgetSettingsVerified === true
     ? session.translator.budgetSource()
     : null
 }

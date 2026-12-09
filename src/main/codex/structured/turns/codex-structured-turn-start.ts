@@ -1,4 +1,5 @@
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
+import { bindCodexBudgetTurnModel } from './codex-budget-turn-models'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
@@ -122,7 +123,7 @@ export async function startCodexTurn(
     host.appliedTurnOptions = known
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
-    host.budgetModel = requestControls.model
+    const budgetModel = requestControls.model
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
@@ -158,6 +159,7 @@ export async function startCodexTurn(
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)
               if (turnId) {
+                bindCodexBudgetTurnModel(host, host.threadId, turnId, budgetModel)
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
               }
               input.onReply?.()
@@ -218,7 +220,9 @@ export async function startCodexTurn(
     },
     requested
   )
-  return { turnId: readCodexTurnId(answer), via: 'start' }
+  const turnId = readCodexTurnId(answer)
+  bindCodexBudgetTurnModel(host, host.threadId, turnId, requestControls.model)
+  return { turnId, via: 'start' }
 }
 
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
