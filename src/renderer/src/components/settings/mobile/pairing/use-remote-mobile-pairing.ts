@@ -175,14 +175,12 @@ export function useRemoteMobilePairing(args: {
             prevExpiry != null &&
             result.offerExpiresAt != null &&
             result.offerExpiresAt <= prevExpiry
-          let qrExpiresAt = result.offerExpiresAt
-          if (unchanged && sameExpiryRetriesRef.current < MAX_SAME_EXPIRY_RETRIES) {
-            sameExpiryRetriesRef.current += 1
-            qrExpiresAt = Date.now() + SAME_EXPIRY_RETRY_LEAD_MS
-          } else if (!unchanged) {
-            sameExpiryRetriesRef.current = 0
-            lastOfferExpiryRef.current = result.offerExpiresAt
-          }
+          const qrExpiresAt = unchanged
+            ? sameExpiryRetriesRef.current < MAX_SAME_EXPIRY_RETRIES
+              ? ((sameExpiryRetriesRef.current += 1), Date.now() + SAME_EXPIRY_RETRY_LEAD_MS)
+              : null
+            : ((sameExpiryRetriesRef.current = 0),
+              (lastOfferExpiryRef.current = result.offerExpiresAt))
           setOffer({
             qrDataUrl: encoded.qrDataUrl,
             qrSize: encoded.qrSize,
