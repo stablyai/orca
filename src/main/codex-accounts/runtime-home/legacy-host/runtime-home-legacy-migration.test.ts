@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
 import { runLegacySessionMigration } from './legacy-session-copy'
@@ -84,6 +88,19 @@ async function waitForImportOutcomes(outcomes: string[]): Promise<void> {
 
 const activeServices: { prepareForCodexLaunchAsync: () => Promise<string | null> }[] = []
 
+let bundledWorkerDir = ''
+let bundledWorkerPath = ''
+
+async function installRealWorkerHost(): Promise<void> {
+  const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
+  const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
+  setHeavyWorkerHost({
+    spawn: (_filename, options) => spawnWorkerThread(bundledWorkerPath, options),
+    retry: () => undefined,
+    pauseMessage: () => null
+  })
+}
+
 async function constructService(store = createStore(createSettings())) {
   const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture store implements what the service reads.
@@ -105,6 +122,7 @@ async function drainActiveServices(): Promise<void> {
 async function relaunchService() {
   await drainActiveServices()
   vi.resetModules()
+  await installRealWorkerHost()
   const service = await constructService()
   await service.prepareForCodexLaunchAsync()
   await Promise.all(historyImports.splice(0))
@@ -189,8 +207,29 @@ vi.mock(import('node:os'), async (importOriginal) => {
 })
 
 describe('CodexRuntimeHomeService', () => {
-  beforeEach(() => {
+  beforeAll(() => {
+    bundledWorkerDir = mkdtempSync(join(tmpdir(), 'orca-legacy-worker-bundle-'))
+    bundledWorkerPath = join(bundledWorkerDir, 'codex-legacy-sessions-worker-entry.cjs')
+    buildSync({
+      entryPoints: [
+        fileURLToPath(new URL('./codex-legacy-sessions-worker-entry.ts', import.meta.url))
+      ],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      outfile: bundledWorkerPath
+    })
+  })
+
+  afterAll(() => {
+    if (bundledWorkerDir) {
+      rmSync(bundledWorkerDir, { recursive: true, force: true })
+    }
+  })
+
+  beforeEach(async () => {
     setupRuntimeHomeTest()
+    await installRealWorkerHost()
   })
 
   afterEach(async () => {
@@ -371,7 +410,6 @@ describe('CodexRuntimeHomeService', () => {
     writeFileSync(join(managedHomePath, 'sessions', 'old.jsonl'), '{"id":"old-1"}\n', 'utf-8')
 
     const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
-    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
     const workerControl: { release: (() => void) | null } = { release: null }
     let markSpawned!: () => void
     const workerSpawned = new Promise<void>((resolve) => {
@@ -436,11 +474,7 @@ describe('CodexRuntimeHomeService', () => {
       expect(existsSync(migrationMarkerPath())).toBe(true)
     } finally {
       workerControl.release?.()
-      setHeavyWorkerHost({
-        spawn: (filename, options) => spawnWorkerThread(filename, options),
-        retry: () => undefined,
-        pauseMessage: () => null
-      })
+      await installRealWorkerHost()
     }
   })
 
@@ -454,7 +488,6 @@ describe('CodexRuntimeHomeService', () => {
     writeFileSync(join(managedHomePath, 'sessions', 'old.jsonl'), '{"id":"old-1"}\n', 'utf-8')
 
     const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
-    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
     let terminateCalls = 0
     setHeavyWorkerHost({
       spawn: () => {
@@ -482,11 +515,7 @@ describe('CodexRuntimeHomeService', () => {
       expect(existsSync(migrationMarkerPath())).toBe(false)
       expect(readFileSync(historyStatePath(), 'utf-8')).toContain('"sessionPassAttempts":1')
     } finally {
-      setHeavyWorkerHost({
-        spawn: (filename, options) => spawnWorkerThread(filename, options),
-        retry: () => undefined,
-        pauseMessage: () => null
-      })
+      await installRealWorkerHost()
     }
 
     // Next launch retries on the real worker and succeeds.
@@ -637,7 +666,6 @@ describe('CodexRuntimeHomeService', () => {
     )
 
     const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
-    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
     const workerControl: { release: (() => void) | null } = { release: null }
     let markSpawned!: () => void
     const workerSpawned = new Promise<void>((resolve) => {
@@ -693,11 +721,89 @@ describe('CodexRuntimeHomeService', () => {
       expect(existsSync(migrationMarkerPath())).toBe(true)
     } finally {
       workerControl.release?.()
-      setHeavyWorkerHost({
-        spawn: (filename, options) => spawnWorkerThread(filename, options),
-        retry: () => undefined,
-        pauseMessage: () => null
+      await installRealWorkerHost()
+    }
+  })
+
+  it('skips pinned-home sharing when sharing turns off during migration and skips removed accounts after wait', async () => {
+    const managedHomePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      '{"account":"managed"}\n'
+    )
+    mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
+    writeFileSync(join(managedHomePath, 'sessions', 'pinned.json'), '{"id":"p1"}', 'utf-8')
+
+    const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
+    const workerControl: { release: (() => void) | null } = { release: null }
+    let markSpawned!: () => void
+    const workerSpawned = new Promise<void>((resolve) => {
+      markSpawned = resolve
+    })
+    setHeavyWorkerHost({
+      spawn: (_filename, options) => {
+        const emitter = new EventEmitter()
+        const fakeWorker = Object.assign(emitter, {
+          postMessage: () => undefined,
+          terminate: async () => 0
+        })
+        workerControl.release = () => {
+          workerControl.release = null
+          runLegacySessionMigration(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes the exact workerData shape.
+            options.workerData as Parameters<typeof runLegacySessionMigration>[0]
+          )
+          emitter.emit('message', { type: 'done', ok: true })
+        }
+        markSpawned()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+        return fakeWorker as unknown as HostedWorkerThread
+      },
+      retry: () => undefined,
+      pauseMessage: () => null
+    })
+
+    try {
+      const store = createStore(
+        createSettings({
+          realHomeRoutable: true,
+          codexShareHistoryAcrossAccounts: true,
+          codexManagedAccounts: [
+            createCodexAccountRecord('account-1', 'a@example.com', 'provider-1', managedHomePath)
+          ],
+          activeCodexManagedAccountId: null
+        })
+      )
+      const service = await constructService(store)
+      await workerSpawned
+
+      let waitResolved = false
+      const waitPromise = service.waitForLegacySessionMigration().then(() => {
+        waitResolved = true
       })
+      const pinnedPromise = service.prepareAccountHistoryForPinnedHome(managedHomePath)
+      const removedPromise = service.prepareAccountHistory(managedHomePath)
+      await Promise.resolve()
+      expect(waitResolved).toBe(false)
+
+      // Turn off sharing and remove the account while legacy migration is still running.
+      store.updateSettings({
+        codexShareHistoryAcrossAccounts: false,
+        codexManagedAccounts: []
+      })
+      rmSync(join(managedHomePath, '.orca-managed-home'), { force: true })
+      workerControl.release?.()
+
+      await Promise.all([waitPromise, pinnedPromise, removedPromise])
+      expect(waitResolved).toBe(true)
+      // Neither pass replaced or unshared the removed account's sessions directory.
+      expect(readFileSync(join(managedHomePath, 'sessions', 'pinned.json'), 'utf-8')).toBe(
+        '{"id":"p1"}'
+      )
+      expect(existsSync(migrationMarkerPath())).toBe(true)
+    } finally {
+      workerControl.release?.()
+      await installRealWorkerHost()
     }
   })
 })

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { migrateLegacySharedAuthToPerAccountHome } from './legacy-shared-auth-migration'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
@@ -195,11 +196,34 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
   }
 
+  waitForLegacySessionMigration(): Promise<void> {
+    return this.pendingLegacySessionMigration ?? Promise.resolve()
+  }
+
   protected async runAfterLegacySessionMigration<T>(run: () => Promise<T> | T): Promise<T> {
     if (this.pendingLegacySessionMigration) {
       await this.pendingLegacySessionMigration
     }
     return await run()
+  }
+
+  protected findManagedHostHome(home: string): string | undefined {
+    const key = normalizeRuntimePathForComparison(home)
+    return this.getManagedHostAccountHomesForSessionDiscovery().find(
+      (candidate) => normalizeRuntimePathForComparison(candidate) === key
+    )
+  }
+
+  protected runAfterLegacyMigrationIfStillManaged(
+    accountHome: string,
+    run: () => Promise<void>
+  ): Promise<void> {
+    if (!this.pendingLegacySessionMigration) {
+      return run()
+    }
+    return this.runAfterLegacySessionMigration(() =>
+      this.findManagedHostHome(accountHome) ? run() : Promise.resolve()
+    )
   }
 
   protected writeMigrationRecord(

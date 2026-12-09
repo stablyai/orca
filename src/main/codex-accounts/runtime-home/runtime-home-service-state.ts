@@ -46,6 +46,7 @@ export abstract class CodexRuntimeHomeState {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null>
+  abstract waitForLegacySessionMigration(): Promise<void>
   abstract beginHostSystemDefaultSessionMigrationLaunch(
     codexHomePath: string | null,
     options?: { reattached?: boolean; launchEnv?: NodeJS.ProcessEnv }
@@ -197,6 +198,11 @@ export abstract class CodexRuntimeHomeState {
   protected abstract migrateLegacyManagedStateIfNeeded(): void
   protected abstract getLegacyManagedHomes(): string[]
   protected abstract runAfterLegacySessionMigration<T>(run: () => Promise<T> | T): Promise<T>
+  protected abstract findManagedHostHome(home: string): string | undefined
+  protected abstract runAfterLegacyMigrationIfStillManaged(
+    accountHome: string,
+    run: () => Promise<void>
+  ): Promise<void>
 
   protected abstract captureSystemDefaultSnapshot(options: { force: boolean }): void
   protected abstract syncRuntimeAuthWithSystemDefault(): void

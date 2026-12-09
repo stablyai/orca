@@ -27,6 +27,7 @@ export function createDesktopCodexSessionMigration(
       ),
     finishScheduledRun: () => getRuntimeHome()?.finishHostSystemDefaultSessionMigrationPass(),
     startBackfill: async (options, systemCodexHomePathOverride) => {
+      await getRuntimeHome()?.waitForLegacySessionMigration()
       const { startCodexSessionBackfillInBackground } = await import('./codex-session-backfill')
       return startCodexSessionBackfillInBackground(options, systemCodexHomePathOverride)
     },

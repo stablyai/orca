@@ -149,7 +149,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */
   prepareAccountHistory(accountHome: string, options: { forLaunch?: boolean } = {}): Promise<void> {
     const shared = () => isCodexHistorySharedAcrossAccounts(this.store.getSettings())
-    return this.runAfterLegacySessionMigration(() =>
+    return this.runAfterLegacyMigrationIfStillManaged(accountHome, () =>
       this.accountHistoryPasses.run(accountHome, shared(), options)
     )
   }
@@ -161,10 +161,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
 
   /** Brings every trusted host account's history into the store without waiting for its launch. */
   protected prepareAllAccountHistoryInBackground(): void {
-    const shared = () => isCodexHistorySharedAcrossAccounts(this.store.getSettings())
-    const homes = () => this.getManagedHostAccountHomesForSessionDiscovery()
     void this.runAfterLegacySessionMigration(() =>
-      this.accountHistoryPasses.runAll(homes(), shared())
+      this.accountHistoryPasses.runAll(
+        this.getManagedHostAccountHomesForSessionDiscovery(),
+        isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+      )
     )
   }
 
@@ -173,13 +174,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
    * shares: provenance chose this home for a transcript that unsharing would move out of reach.
    */
   async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
+    await this.waitForLegacySessionMigration()
     if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
       return
     }
-    const key = normalizeRuntimePathForComparison(home)
-    const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(
-      (candidate) => normalizeRuntimePathForComparison(candidate) === key
-    )
+    const accountHome = this.findManagedHostHome(home)
     if (accountHome) {
       await this.prepareAccountHistory(accountHome, { forLaunch: true })
     }
