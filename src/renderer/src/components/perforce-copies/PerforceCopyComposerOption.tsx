@@ -65,7 +65,7 @@ function ReadinessLine({
   }
   const facts = [
     readiness.blockCloning === 'verified'
-      ? t('perforce.copies.blockCloningVerified', 'Block cloning verified')
+      ? t('perforce.copies.blockCloningVerified', 'Cloning verified')
       : null,
     readiness.fileSystemFreeBytes !== null
       ? t('perforce.copies.freeOnDrive', '{{size}} free', {

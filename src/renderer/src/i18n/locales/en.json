@@ -27798,11 +27798,11 @@
       },
       "workspace-copies": {
         "title": "Workspace Copies",
-        "description": "Copies of a stream workspace that Create workspace makes in a Perforce project; they need Windows 11 24H2 or later with the workspace on a Dev Drive. What a copy leaves out and how much free space to keep."
+        "description": "Copies of a stream workspace that Create workspace makes in a Perforce project; they need a drive that clones files (a Dev Drive on Windows, APFS on macOS, Btrfs or XFS on Linux). What a copy leaves out and how much free space to keep."
       }
     },
     "copies": {
-      "blockClonedCost": "Block-cloned {{copied}} of files using {{used}} of disk.",
+      "blockClonedCost": "Cloned {{copied}} of files using {{used}} of disk.",
       "usedCost": "Used {{used}} of disk.",
       "createdWhere": "{{folder}} on {{stream}} ({{reason}}).",
       "ready": "Perforce copy {{name}} is ready",
@@ -27835,7 +27835,7 @@
       "checkingDrive": "Checking the drive and Perforce…",
       "checkFailed": "Could not check the drive and Perforce: {{error}}",
       "sharesFolderInstead": "This workspace will share the project folder instead of getting its own copy.",
-      "blockCloningVerified": "Block cloning verified",
+      "blockCloningVerified": "Cloning verified",
       "freeOnDrive": "{{size}} free",
       "copiesGoIn": "copies go in {{folder}}",
       "deleteTitle": "Delete Perforce copy “{{name}}”?",
@@ -27879,9 +27879,9 @@
       "holderStarted": "Started from it: {{programs}}",
       "holderExplorer": "Close the Explorer window showing this folder; Orca does not end Explorer.",
       "holderCannotEnd": "Orca cannot end this program; close it yourself.",
-      "requirement": "Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive: each copy block-clones the workspace, so it takes almost no extra space. Elsewhere a new workspace shares the project folder.",
-      "unavailableHere": "Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, so this workspace will share the project folder instead of getting its own copy.",
-      "setUpDevDrive": "Set up a Dev Drive",
+      "requirement": "Perforce copies need a drive that clones files: a Dev Drive on Windows 11 24H2 or later, APFS on macOS, or Btrfs or XFS on Linux. Each copy clones the workspace, so it takes almost no extra space. Elsewhere a new workspace shares the project folder.",
+      "unavailableHere": "This computer cannot make Perforce copies (they need a Dev Drive on Windows 11 24H2 or later, APFS on macOS, or Btrfs or XFS on Linux), so this workspace will share the project folder instead of getting its own copy.",
+      "setUpDevDrive": "Set up a Dev Drive on Windows",
       "modeNew": "New stream",
       "modeExisting": "Existing stream",
       "streamField": "Stream",

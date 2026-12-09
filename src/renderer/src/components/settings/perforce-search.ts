@@ -182,7 +182,7 @@ export const getPerforceSettingsCatalog = createLocalizedCatalog((): PerforceCat
     translate('perforce.settings.workspace-copies.title', 'Workspace Copies'),
     translate(
       'perforce.settings.workspace-copies.description',
-      'Copies of a stream workspace that Create workspace makes in a Perforce project; they need Windows 11 24H2 or later with the workspace on a Dev Drive. What a copy leaves out and how much free space to keep.'
+      'Copies of a stream workspace that Create workspace makes in a Perforce project; they need a drive that clones files (a Dev Drive on Windows, APFS on macOS, Btrfs or XFS on Linux). What a copy leaves out and how much free space to keep.'
     ),
     [
       'perforce',
@@ -191,6 +191,12 @@ export const getPerforceSettingsCatalog = createLocalizedCatalog((): PerforceCat
       'dev drive',
       'refs',
       'windows 11',
+      'apfs',
+      'macos',
+      'btrfs',
+      'xfs',
+      'reflink',
+      'linux',
       'unity',
       'clone',
       'workspace'

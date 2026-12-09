@@ -13,7 +13,7 @@ export function describeCreatedCopy(copy: PerforceCopyCreateSummary): string {
     space.cloned === true && space.copiedBytes !== null
       ? translate(
           'perforce.copies.blockClonedCost',
-          'Block-cloned {{copied}} of files using {{used}} of disk.',
+          'Cloned {{copied}} of files using {{used}} of disk.',
           { copied: gb(space.copiedBytes), used: gb(space.usedBytes) }
         )
       : translate('perforce.copies.usedCost', 'Used {{used}} of disk.', {

@@ -24,11 +24,11 @@ export function PerforceCopyRequirement({
           {unavailableHere
             ? t(
                 'perforce.copies.unavailableHere',
-                'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, so this workspace will share the project folder instead of getting its own copy.'
+                'This computer cannot make Perforce copies (they need a Dev Drive on Windows 11 24H2 or later, APFS on macOS, or Btrfs or XFS on Linux), so this workspace will share the project folder instead of getting its own copy.'
               )
             : t(
                 'perforce.copies.requirement',
-                'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive: each copy block-clones the workspace, so it takes almost no extra space. Elsewhere a new workspace shares the project folder.'
+                'Perforce copies need a drive that clones files: a Dev Drive on Windows 11 24H2 or later, APFS on macOS, or Btrfs or XFS on Linux. Each copy clones the workspace, so it takes almost no extra space. Elsewhere a new workspace shares the project folder.'
               )}
         </p>
         {showSetupLink ? (
@@ -39,7 +39,7 @@ export function PerforceCopyRequirement({
             className="-ml-2"
             onClick={(event) => openAppHttpLink(DEV_DRIVE_SETUP_URL, { event })}
           >
-            {t('perforce.copies.setUpDevDrive', 'Set up a Dev Drive')}
+            {t('perforce.copies.setUpDevDrive', 'Set up a Dev Drive on Windows')}
           </Button>
         ) : null}
       </div>
