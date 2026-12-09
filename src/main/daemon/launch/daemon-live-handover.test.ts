@@ -413,7 +413,9 @@ describe.skipIf(process.platform === 'win32')(
             if (!killedDuringPrep) {
               killedDuringPrep = true
               process.kill(hostPid, 'SIGKILL')
-              await new Promise((r) => setTimeout(r, 150))
+              await vi.waitFor(() => expect(() => process.kill(hostPid, 0)).toThrow(), {
+                timeout: 5_000
+              })
             }
             return
           }
