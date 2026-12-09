@@ -34,15 +34,6 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: async () => 'stopped'
 }))
-// The classifier's re-check still finds the drive mapped into WSL.
-vi.mock('@orca/process-host', () => ({
-  runProcess: async () => ({
-    code: 0,
-    timedOut: false,
-    stdout: 'L||\\\\wsl.localhost\\orca-qa-own'
-  })
-}))
-vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
 vi.mock('../../ipc/worktrees/creation/worktree-common-git-directory', () => ({
   resolveWorktreeCommonGitDirectory: resolveCommonDir
 }))
