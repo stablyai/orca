@@ -135,7 +135,7 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
+        // Why not inline: two long labels sharing a line squeezed the list to one letter per line.
         ...(retained.length
           ? {
               action: {
