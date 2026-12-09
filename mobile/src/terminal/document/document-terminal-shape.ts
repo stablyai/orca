@@ -28,6 +28,7 @@ export type TerminalDocumentCell = {
   getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
+  isDim?: () => number
   isUnderline?: () => number
   isStrikethrough?: () => number
   isOverline?: () => number
@@ -44,6 +45,7 @@ export type TerminalDocumentBuffer = {
   readonly length: number
   readonly viewportY: number
   readonly baseY: number
+  readonly cursorX?: number
   readonly cursorY: number
   readonly type: string
   getNullCell?: () => TerminalDocumentCell
@@ -97,6 +99,8 @@ export type TerminalDocumentTerminal = {
     bracketedPasteMode?: boolean
     mouseTrackingMode?: string
     applicationCursorKeysMode?: boolean
+    showCursor?: boolean
+    synchronizedOutputMode?: boolean
   }
   onLineFeed?: (listener: () => void) => TerminalDocumentDisposable
   onScroll?: (listener: () => void) => TerminalDocumentDisposable
