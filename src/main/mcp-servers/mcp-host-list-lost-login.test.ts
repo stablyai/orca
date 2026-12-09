@@ -114,7 +114,7 @@ afterEach(async () => {
 })
 
 describe('host MCP lost and unreadable credentials', () => {
-  it('marks an unreadable key-only HTTP server as keyMissing without signIn, rejects signIn, and recovers on update', async () => {
+  it('marks an unreadable key-only HTTP server as keyMissing, rejects signIn, and recovers on update', async () => {
     const url = await startServer((path) => ({
       status: path === '/mcp' ? 401 : 404,
       body: '{"error":"unauthorized"}'
@@ -133,7 +133,8 @@ describe('host MCP lost and unreadable credentials', () => {
 
     const listed = await listMcpServers(folder)
     expect(listed).toEqual([expect.objectContaining({ id: added.id, keyMissing: true })])
-    expect(listed[0]?.signIn).toBeUndefined()
+    // Older clients that don't read keyMissing still get the unreadable entry to re-enter.
+    expect(listed[0]?.signIn).toEqual({ state: 'lost', unreadable: true })
     expect((await readMcpHostList(folder)).servers[0]?.keyMissing).toBe(true)
 
     await expect(mcpServerSignInKey(added.id, folder, {})).rejects.toMatchObject({
@@ -164,7 +165,7 @@ describe('host MCP lost and unreadable credentials', () => {
     })
   })
 
-  it('marks an unreadable plain-HTTP non-loopback server as keyMissing immediately without signIn', async () => {
+  it('marks an unreadable plain-HTTP non-loopback server as keyMissing immediately', async () => {
     const url = 'http://ai-memory:49374/mcp'
     const folder = tempDir('mcp-host-lost-http-')
     const [added] = await addMcpServers(
@@ -179,7 +180,7 @@ describe('host MCP lost and unreadable credentials', () => {
 
     const entry = (await listMcpServers(folder)).find((s) => s.id === added.id)
     expect(entry?.keyMissing).toBe(true)
-    expect(entry?.signIn).toBeUndefined()
+    expect(entry?.signIn).toEqual({ state: 'lost', unreadable: true })
   })
 
   it('marks a missing key-only credential as keyMissing without signIn', async () => {
@@ -218,10 +219,10 @@ describe('host MCP lost and unreadable credentials', () => {
     await expect(lostBotToolLoginFix(url)).resolves.toBe('sign-in')
     const [unreadableServer] = await listMcpServers(unreadableFolder)
     expect(unreadableServer?.keyMissing).toBeUndefined()
-    expect(unreadableServer?.signIn).toEqual({ state: 'lost' })
+    expect(unreadableServer?.signIn).toEqual({ state: 'lost', unreadable: true })
 
     const signedOutUnreadable = await signOutMcpServer(unreadableServer!.id, unreadableFolder)
-    expect(signedOutUnreadable.signIn).toEqual({ state: 'lost' })
+    expect(signedOutUnreadable.signIn).toEqual({ state: 'lost', unreadable: true })
     const adoptedUnreadable = await mcpServerSignInKey(unreadableServer!.id, unreadableFolder, {})
     expect(adoptedUnreadable).toEqual({ folder: unreadableFolder, credentialId: oauthId })
     expect(readBotToolOAuth(unreadableFolder, oauthId)).toMatchObject({ url, grant: 0 })
@@ -241,5 +242,27 @@ describe('host MCP lost and unreadable credentials', () => {
       url,
       grant: 0
     })
+  })
+
+  it('keeps an unreadable sign-in and its sign-out while the server has not answered', async () => {
+    // Nothing listens here: the probe settles as unavailable (null), never as sign-in or key.
+    const url = 'https://127.0.0.1:1/mcp'
+    const folder = tempDir('mcp-host-unreadable-unknown-')
+    const oauthId = newBotToolCredentialId()
+    commitBotToolOAuth(folder, oauthId, () => ({ url, grant: 0, record: { resource: url } }))
+    await changeBotToolServers(folder, () => [{ name: 'unknown', url, credential: oauthId }])
+    installSealingKey('key-b')
+
+    const [first] = await listMcpServers(folder)
+    expect(first?.signIn).toEqual({ state: 'lost', unreadable: true })
+    expect(first?.keyMissing).toBeUndefined()
+    await expect(signOutMcpServer(first!.id, folder)).resolves.toMatchObject({
+      signIn: { state: 'lost', unreadable: true }
+    })
+
+    await expect(lostBotToolLoginFix(url)).resolves.toBeNull()
+    const [settled] = await listMcpServers(folder)
+    expect(settled?.signIn).toEqual({ state: 'lost', unreadable: true })
+    expect(settled?.keyMissing).toBeUndefined()
   })
 })

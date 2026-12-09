@@ -43,6 +43,14 @@ const gone = (): McpServersError =>
 export const nameTaken = (name: string): McpServersError =>
   new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
 
+// An entry that doesn't open here stays a lost sign-in, so Sign out and re-entry don't wait on a probe.
+const listedHostTools = (entries: readonly HostEntry[], folder: string): Promise<BotOwnTool[]> =>
+  listedBotOwnTools(
+    entries.map((entry) => entry.server),
+    folder,
+    { unreadable: true }
+  )
+
 function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
   return {
     ...settingsOf(entry.extras),
@@ -128,10 +136,7 @@ export async function storedViews(folder: string, ids: readonly string[]): Promi
     }
     return entry
   })
-  const tools = await listedBotOwnTools(
-    entries.map((entry) => entry.server),
-    folder
-  )
+  const tools = await listedHostTools(entries, folder)
   return entries.map((entry, i) => viewOf(entry, tools[i]!))
 }
 
@@ -157,10 +162,7 @@ export async function readMcpHostList(
   folder = mcpHostListFolder()
 ): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles }> {
   const { entries, file } = await readHostEntries(folder)
-  const tools = await listedBotOwnTools(
-    entries.map((entry) => entry.server),
-    folder
-  )
+  const tools = await listedHostTools(entries, folder)
   return {
     servers: entries.map((entry, i) => viewOf(entry, tools[i]!)),
     agentFiles: agentFilesOf(file)

@@ -75,7 +75,7 @@ export function MobileMcpServerPage(props: {
   const allOn = agents.length > 0 && off.length === 0
   // An entry that doesn't open has no sign-in to sign out of; the footer signs in over it.
   const menu =
-    signIn && !keyMissing && signIn.state !== 'signed-out' && signIn.state !== 'lost' && !unreadable
+    signIn && !keyMissing && signIn.state !== 'signed-out' && !unreadable
       ? [
           {
             id: 'again',

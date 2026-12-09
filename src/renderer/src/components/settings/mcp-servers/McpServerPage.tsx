@@ -181,12 +181,15 @@ export function McpServerPage({
   target: given,
   hostName,
   serverId,
+  enterKey = false,
   onTitle,
   onBack
 }: {
   target: RuntimeClientTarget
   hostName: string
   serverId: string
+  /** Opened from the list's Enter key action: go to Headers once the details load. */
+  enterKey?: boolean
   /** The breadcrumb's name once the server is read. */
   onTitle: (title: string) => void
   /** Back to the list: the server is gone, or was removed here. */
@@ -206,7 +209,7 @@ export function McpServerPage({
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [checkedConnection, setCheckedConnection] = useState(false)
-  const [headerPromptCount, setHeaderPromptCount] = useState(0)
+  const [headerPromptCount, setHeaderPromptCount] = useState(enterKey ? 1 : 0)
   const [removing, setRemoving] = useState(false)
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
@@ -287,7 +290,7 @@ export function McpServerPage({
   }
   const subtitle = plugin ? (server.plugin?.name ?? '') : mcpServerLine(server)
   const problem = problems[server.id]
-  const keyMissing = mcpServerKeyMissing(server, problem)
+  const keyMissing = mcpServerKeyMissing(server)
 
   return (
     <>

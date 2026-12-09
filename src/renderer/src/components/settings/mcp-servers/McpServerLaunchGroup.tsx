@@ -168,13 +168,15 @@ export function McpServerLaunchGroup({
     ) {
       return
     }
-    handledPromptRef.current = promptHeaderCount
     if (draft.headers.length === 0) {
+      // Seed a blank header and handle the prompt on the next run, once its input exists.
       setDraft({
         ...draft,
-        headers: [{ id: createBrowserUuid(), key: '', value: '', configured: false }]
+        headers: [{ id: createBrowserUuid(), key: '', value: '' }]
       })
+      return
     }
+    handledPromptRef.current = promptHeaderCount
     const raf = requestAnimationFrame(() => {
       headersRef.current?.scrollIntoView({ block: 'nearest' })
       headersRef.current?.querySelector<HTMLInputElement>('input')?.focus()

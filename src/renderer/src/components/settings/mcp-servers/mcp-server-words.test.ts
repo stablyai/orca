@@ -27,13 +27,21 @@ describe('mcpServerKeyMissing and mcpServerNeedsSignIn', () => {
     expect(mcpServerStatus(server, undefined, 'Matrix', t)?.tone).toBe('attention')
   })
 
-  it('infers keyMissing on older hosts when unreadable signIn pairs with lost-login problem', () => {
+  it('leaves an older host’s unreadable entry with a lost-login problem as a sign-in', () => {
+    // The probe may not have answered, so this pair doesn't prove a key-only server.
     const server: McpServer = { ...SERVER, signIn: { state: 'lost', unreadable: true } }
-    const problem = { kind: 'failed' as const, reason: 'lost-login' as const, detail: 'missing' }
-    expect(mcpServerKeyMissing(server, problem)).toBe(true)
-    expect(mcpServerNeedsSignIn(server, problem)).toBe(false)
     expect(mcpServerKeyMissing(server)).toBe(false)
     expect(mcpServerNeedsSignIn(server)).toBe(true)
+  })
+
+  it('prefers keyMissing over the unreadable sign-in a newer host also sends', () => {
+    const server: McpServer = {
+      ...SERVER,
+      signIn: { state: 'lost', unreadable: true },
+      keyMissing: true
+    }
+    expect(mcpServerNeedsSignIn(server)).toBe(false)
+    expect(mcpServerStatus(server, undefined, 'Matrix', t)?.label).toBe('Saved key is missing')
   })
 
   it('keeps lost, signed-out, and signed-in OAuth states separate', () => {

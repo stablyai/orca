@@ -111,9 +111,8 @@ function McpServerRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
-  const keyMissing =
-    server.keyMissing === true ||
-    (botToolSignInUnreadable(server.signIn) && problem?.reason === 'lost-login')
+  // Only the host says a key is missing: an older host's unreadable entry may still be a sign-in.
+  const keyMissing = server.keyMissing === true
   const orcaNeedsSignIn =
     !keyMissing && server.signIn !== undefined && server.signIn.state !== 'signed-in'
   const problemNeedsSignIn = !keyMissing && !server.signIn && problem?.kind === 'sign-in'
