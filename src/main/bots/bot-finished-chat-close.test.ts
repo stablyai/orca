@@ -226,7 +226,7 @@ describe('closeFinishedBotChat', () => {
       listAutomations: () => automations,
       lookAround: {
         botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
+        botOfReplyOnly: (id: string) => (bg.tidy.has(id) ? bot.id : null),
         get: () => ({
           runs: bg.lookRuns,
           suggestions: [],

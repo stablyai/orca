@@ -88,7 +88,7 @@ it("drops a deleted chat's worker from its parent chat, keeping its workspace th
     sessionRecords: async () => null,
     db: () => orchestration,
     dispatchWorkers: async () => [],
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     chatDeleted: (sessionId) => sessionId === DELETED
   }
 
@@ -125,7 +125,7 @@ it('tells the bot a deleted worker chat in its own workspace worked for', () => 
       }
     }),
     db: () => orchestration,
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     inputs: () => ({
       bot,
       workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
@@ -172,7 +172,7 @@ it("tells the bot when its chat's tab moves to or from the background, and not o
       }
     }),
     db: () => orchestration,
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
     changed
   })
@@ -252,7 +252,7 @@ it('matches deduplicated home worker chats by chat title, preview, and transcrip
     }),
     db: () => orchestration,
     dispatchWorkers: async () => [],
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     chatDeleted: (sessionId) => sessionId === DELETED
   }
 

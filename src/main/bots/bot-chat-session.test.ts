@@ -320,7 +320,7 @@ describe('a Home Chat for each person', () => {
       bots: () => [bot()],
       sessionRecords: async () => conversationRecordReader(rig!.store),
       db: () => opened,
-      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
       externalConversations: () => [],
       chatTabs: async () => [],
       statusRows: () => [],

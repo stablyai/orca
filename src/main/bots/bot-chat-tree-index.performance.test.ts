@@ -38,7 +38,7 @@ it.each([10, 100])(
       bots: listBots,
       records: () => reader,
       db: () => db,
-      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
       inputs: (bot) => ({
         bot,
         workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
@@ -113,7 +113,7 @@ it.each([10, 100, 1_000])(
       bots: () => bots,
       records: () => null,
       db: () => db,
-      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
       inputs: (bot) => ({
         bot,
         workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
@@ -254,7 +254,7 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     bots: () => [bot],
     records: () => reader,
     db: () => db,
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
     changed
   })

@@ -95,7 +95,7 @@ export function isProtectedBackgroundRun(
     sessionIds.some((id) => lookAround.botOfLook(id) !== null) ||
     (record.conversationNameSource !== 'user' && record.conversationName === 'Look around')
   const isTidy =
-    sessionIds.some((id) => lookAround.botOfTidyUp(id) !== null) ||
+    sessionIds.some((id) => lookAround.botOfReplyOnly(id) !== null) ||
     (record.conversationNameSource !== 'user' && record.conversationName === 'Tidy-up')
   if (!isLook && !isTidy) {
     return true

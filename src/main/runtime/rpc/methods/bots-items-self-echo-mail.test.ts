@@ -183,7 +183,7 @@ async function createRig() {
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
       },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
       bots: { list: () => [bot, otherBot] },
       botItems: {
         openedStore: () => items,

@@ -74,7 +74,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
         botOfLook: (sessionId) => runtime.lookAround.botOfLook(sessionId),
-        botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
+        botOfReplyOnly: (sessionId) => runtime.lookAround.botOfReplyOnly(sessionId)
       }
     }),
     recentChats: (botId, sessionId) =>

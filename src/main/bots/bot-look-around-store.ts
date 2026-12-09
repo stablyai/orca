@@ -5,9 +5,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { SUGGESTION_SOURCES } from '../../shared/bots/bot-look-around'
-import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
+import {
+  backgroundRunSessionIds,
+  EMPTY_BOT_LOOK,
+  type BotLookState,
+  type BackgroundRuns
+} from './bot-look-around-state'
 import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
 import { backgroundRunSlept } from './bot-background-run'
 
@@ -61,6 +66,9 @@ const BotLookSchema = lazyZodSchema(() =>
       )
       .default([]),
     seenAt: z.number().optional(),
+    homeSummary: z
+      .object({ runs: z.array(RunSchema), pastSessionIds: z.array(z.string()).optional() })
+      .optional(),
     tidyUp: z
       .object({
         runs: z.array(RunSchema),
@@ -93,7 +101,8 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
       }
     },
     write: async (text) => {
-      writeFileAtomically(path(), text, { mode: 0o600 })
+      const file = path()
+      await writeFileDurable(durableWriteTempPath(file), file, text, 0o600)
     }
   }
 }
@@ -101,8 +110,13 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
 export class BotLookAroundStore {
   private bots: Map<string, BotLookState> | null = null
   /** Each run's session to its bot; every chat read asks per session, so it is built once per change. */
-  private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
+  private runOwners: {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    summary: Map<string, string>
+  } | null = null
   private writing: Promise<void> = Promise.resolve()
+  private writeFailure: unknown
   private saveQueued = false
 
   constructor(
@@ -136,22 +150,30 @@ export class BotLookAroundStore {
     return this.owners().look.get(sessionId) ?? null
   }
 
-  /** The bot whose Tidy-up run this session is; null for any other session. */
-  botOfTidyUp(sessionId: string): string | null {
-    return this.owners().tidyUp.get(sessionId) ?? null
+  /** Tool-free background runs, including summaries, keep their role after restart. */
+  botOfReplyOnly(sessionId: string): string | null {
+    return this.owners().tidyUp.get(sessionId) ?? this.owners().summary.get(sessionId) ?? null
   }
 
-  private owners(): { look: Map<string, string>; tidyUp: Map<string, string> } {
+  private owners(): {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    summary: Map<string, string>
+  } {
     if (!this.runOwners) {
       const look = new Map<string, string>()
       const tidyUp = new Map<string, string>()
+      const summary = new Map<string, string>()
       for (const [botId, state] of this.all()) {
         backgroundRunSessionIds(state).forEach((id) => look.set(id, botId))
+        if (state.homeSummary) {
+          backgroundRunSessionIds(state.homeSummary).forEach((id) => summary.set(id, botId))
+        }
         if (state.tidyUp) {
           backgroundRunSessionIds(state.tidyUp).forEach((id) => tidyUp.set(id, botId))
         }
       }
-      this.runOwners = { look, tidyUp }
+      this.runOwners = { look, tidyUp, summary }
     }
     return this.runOwners
   }
@@ -166,8 +188,16 @@ export class BotLookAroundStore {
     usageLimited = false
   ): boolean {
     const look = this.botOfLook(sessionId)
-    const tidy = look === null ? this.botOfTidyUp(sessionId) : null
-    const runs = look !== null ? this.get(look) : tidy !== null ? this.get(tidy).tidyUp : undefined
+    const tidy = look === null ? (this.owners().tidyUp.get(sessionId) ?? null) : null
+    const summary = this.botOfReplyOnly(sessionId)
+    const runs =
+      look !== null
+        ? this.get(look)
+        : tidy !== null
+          ? this.get(tidy).tidyUp
+          : summary !== null
+            ? this.get(summary).homeSummary
+            : undefined
     return (
       runs !== undefined &&
       (outcome === 'success' ||
@@ -191,15 +221,34 @@ export class BotLookAroundStore {
   }
 
   forget(botId: string): void {
-    if (this.all().delete(botId)) {
-      this.runOwners = null
-      this.save()
+    const previous = this.all().get(botId)
+    if (!previous) {
+      return
     }
+    const retained = (runs: BackgroundRuns | undefined) =>
+      runs ? { runs: [], pastSessionIds: backgroundRunSessionIds(runs) } : undefined
+    this.all().set(botId, {
+      runs: [],
+      pastSessionIds: backgroundRunSessionIds(previous),
+      suggestions: [],
+      dismissals: [],
+      tidyUp: retained(previous.tidyUp),
+      homeSummary: retained(previous.homeSummary)
+    })
+    this.runOwners = null
+    this.save()
   }
 
   /** Resolves once every change so far is on disk. */
   flushed(): Promise<void> {
     return this.writing
+  }
+
+  async requireFlushed(): Promise<void> {
+    await this.writing
+    if (this.writeFailure !== undefined) {
+      throw this.writeFailure
+    }
   }
 
   private save(): void {
@@ -209,18 +258,23 @@ export class BotLookAroundStore {
     }
     this.saveQueued = true
     this.writing = this.writing
-      .then(() => {
+      .then(async () => {
         this.saveQueued = false
-        return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        await this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        this.writeFailure = undefined
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.writeFailure = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
 }
 
 function runSessionsOf(state: BotLookState): Set<string> {
   return new Set([
     ...backgroundRunSessionIds(state),
-    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : [])
+    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : []),
+    ...(state.homeSummary ? backgroundRunSessionIds(state.homeSummary) : [])
   ])
 }
 
