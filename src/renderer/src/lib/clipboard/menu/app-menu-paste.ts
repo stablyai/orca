@@ -12,12 +12,11 @@ import {
 
 export const APP_MENU_PASTE_EVENT = 'orca-app-menu-paste'
 
+type ResolvedTargetNativePasteReason = 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
+
 export type AppMenuPasteRequestResult =
   | { status: 'handled'; target: 'terminal' | 'text-control' }
-  | {
-      status: 'native-fallback'
-      reason: 'no-owned-target' | 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
-    }
+  | { status: 'native-fallback'; reason: 'no-owned-target' | ResolvedTargetNativePasteReason }
   | {
       status: 'rejected'
       target: 'text-control'
@@ -90,7 +89,7 @@ export async function handleAppMenuPasteRequest({
   }
 
   const nativePasteIntoResolvedTarget = (
-    reason: 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
+    reason: ResolvedTargetNativePasteReason
   ): AppMenuPasteRequestResult => {
     // After the async read, native paste could target newly focused controls instead of the resolved owner.
     if (target.ownerDocument.activeElement !== target) {
