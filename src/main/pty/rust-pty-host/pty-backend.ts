@@ -53,6 +53,13 @@ function notifyHostControllerChange(
   return detachedHostOptions.onControllerChange?.({ hostPid, ...options })
 }
 
+function clearSharedClient(target: RustPtyHostClient | null): void {
+  if (sharedClient === target) {
+    sharedClient = null
+    void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
+  }
+}
+
 export function configureDetachedRustPtyHost(
   runtimeDir: string | null,
   options?: DetachedRustPtyHostOptions
@@ -129,12 +136,7 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
               endpoint,
               binaryPath,
               claimController: false,
-              onClosed: () => {
-                if (sharedClient === client) {
-                  sharedClient = null
-                  void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
-                }
-              }
+              onClosed: () => clearSharedClient(client)
             })
           } catch (error) {
             if (
@@ -144,20 +146,10 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
               throw error
             }
             // Another daemon generation owns the detached host; use a private host so fresh terminals still work.
-            client = new RustPtyHostClient(binaryPath, () => {
-              if (sharedClient === client) {
-                sharedClient = null
-                void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
-              }
-            })
+            client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
           }
         } else {
-          client = new RustPtyHostClient(binaryPath, () => {
-            if (sharedClient === client) {
-              sharedClient = null
-              void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
-            }
-          })
+          client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
         }
         const ok = await client.ping(3_000)
         if (!ok || epoch !== shutdownEpoch) {
@@ -167,14 +159,22 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
           }
           continue
         }
-        failedBinaryUntil = 0
-        sharedClient = client
         await notifyHostControllerChange(client.isDetachedHost ? client.hostPid : null, {
           commitOwner: client.isDetachedHost
         })
+        if (client.isClosed || epoch !== shutdownEpoch) {
+          await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true }))
+          return null
+        }
+        failedBinaryUntil = 0
+        sharedClient = client
         return client
       } catch {
+        reportedHostPid = null
         if (client) {
+          if (client.isDetachedHost) {
+            await client.shutdownIfIdle().catch(() => {})
+          }
           await (
             client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true })
           ).catch(() => {})

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SCOPE_DEATH_WATCH_SCRIPT } from './daemon-scope-death-watch'
-import { writeTerminalHostOwnerFile } from './terminal-host-scope'
+import {
+  createTerminalHostScopeController,
+  writeTerminalHostOwnerFile
+} from './terminal-host-scope'
 import { ensureBoundTerminalSlice, resolveTerminalScopes } from './terminal-scopes'
 
 let shim: string | undefined
@@ -126,6 +129,23 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
         `--user --no-block stop ${hostScope}`,
         `--user --no-block stop ${ownScope}`
       ])
+
+      const sliceCalls: (string | null)[] = []
+      const logs: string[] = []
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: ownScope,
+        ownerFilePath: '/dev/null/pty-host-v1.owner',
+        setSliceHost: (scope) => {
+          sliceCalls.push(scope)
+        },
+        log: (event) => {
+          logs.push(event)
+        },
+        readScopeUnit: async () => hostScope
+      })
+      await expect(ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })).rejects.toThrow()
+      expect(sliceCalls).toEqual([])
+      expect(logs).toContain('terminal-host-owner-write-error')
     }
   )
 })

@@ -12,13 +12,11 @@ import {
 export const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
 export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v1.owner'
 
-export function terminalHostScopeUnitName(id: string): string {
-  return `${TERMINAL_HOST_SCOPE_UNIT_PREFIX}${id.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
-}
+export const terminalHostScopeUnitName = (id: string): string =>
+  `${TERMINAL_HOST_SCOPE_UNIT_PREFIX}${id.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
 
-export function terminalHostOwnerFilePath(runtimeDir: string): string {
-  return join(runtimeDir, TERMINAL_HOST_OWNER_FILE_NAME)
-}
+export const terminalHostOwnerFilePath = (runtimeDir: string): string =>
+  join(runtimeDir, TERMINAL_HOST_OWNER_FILE_NAME)
 
 export function buildTerminalHostScopeLaunchSpec(
   program: string,
@@ -46,13 +44,11 @@ export function buildTerminalHostScopeLaunchSpec(
   }
 }
 
-export function isDaemonScopeUnit(unit: string | null): boolean {
-  return unit?.startsWith(DAEMON_SCOPE_UNIT_PREFIX) === true && unit.endsWith('.scope')
-}
+export const isDaemonScopeUnit = (unit: string | null): boolean =>
+  unit?.startsWith(DAEMON_SCOPE_UNIT_PREFIX) === true && unit.endsWith('.scope')
 
-export function isTerminalHostScopeUnit(unit: string | null): boolean {
-  return unit?.startsWith(TERMINAL_HOST_SCOPE_UNIT_PREFIX) === true && unit.endsWith('.scope')
-}
+export const isTerminalHostScopeUnit = (unit: string | null): boolean =>
+  unit?.startsWith(TERMINAL_HOST_SCOPE_UNIT_PREFIX) === true && unit.endsWith('.scope')
 
 export async function readProcessCgroup(pid: number, procRoot = '/proc'): Promise<string | null> {
   if (!Number.isSafeInteger(pid) || pid <= 0) {
@@ -70,10 +66,7 @@ export async function readProcessScopeUnit(
   procRoot = '/proc'
 ): Promise<string | null> {
   const cgroup = await readProcessCgroup(pid, procRoot)
-  if (cgroup === null) {
-    return null
-  }
-  const path = cgroupPathFromProc(cgroup)
+  const path = cgroup === null ? null : cgroupPathFromProc(cgroup)
   return path ? scopeUnitFromCgroupPath(path) : null
 }
 
@@ -126,14 +119,8 @@ async function isProcessDeadOrZombie(pid: number, procRoot = '/proc'): Promise<b
   }
   try {
     const stat = await readFile(join(procRoot, String(pid), 'stat'), 'utf8')
-    const rparen = stat.lastIndexOf(')')
-    return (
-      rparen !== -1 &&
-      stat
-        .slice(rparen + 1)
-        .trimStart()
-        .startsWith('Z')
-    )
+    const tail = stat.slice(stat.lastIndexOf(')') + 1).trimStart()
+    return stat.includes(')') && tail.startsWith('Z')
   } catch {
     return true
   }
@@ -181,6 +168,7 @@ export function createTerminalHostScopeController(deps: {
   ownerFilePath: string | null
   setSliceHost: (scope: string | null) => void | Promise<void>
   log: (event: string, details?: Record<string, unknown>) => void
+  readScopeUnit?: (pid: number) => Promise<string | null>
 }) {
   let lastHost: { pid: number; scope: string } | null = null
   let chain: Promise<void> = Promise.resolve()
@@ -195,18 +183,24 @@ export function createTerminalHostScopeController(deps: {
     cleanRelease?: boolean
   }): Promise<void> => {
     if (hostPid !== null) {
-      const unit = await readProcessScopeUnit(hostPid)
+      const unit = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
       const nextScope = isTerminalHostScopeUnit(unit) ? unit : null
       if (lastHost && lastHost.pid !== hostPid) {
         await stopDeadTerminalHostScope(lastHost, deps.log)
       }
+      if (commitOwner && deps.daemonScope && deps.ownerFilePath && nextScope) {
+        try {
+          await writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, nextScope)
+        } catch (error) {
+          deps.log('terminal-host-owner-write-error', {
+            hostScope: nextScope,
+            message: String(error)
+          })
+          throw error
+        }
+      }
       lastHost = nextScope ? { pid: hostPid, scope: nextScope } : null
       await deps.setSliceHost(nextScope)
-      if (commitOwner && deps.daemonScope && deps.ownerFilePath && nextScope) {
-        await writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, nextScope).catch(
-          (error) => deps.log('terminal-host-owner-write-error', { message: String(error) })
-        )
-      }
       return
     }
     await deps.setSliceHost(null)
