@@ -142,7 +142,7 @@ function insertTextWithUndo(
   text: string
 ): boolean {
   const ownerDocument = target.ownerDocument
-  if (typeof ownerDocument?.execCommand !== 'function') {
+  if (typeof ownerDocument?.execCommand !== 'function' || ownerDocument.activeElement !== target) {
     return false
   }
   // Why: execCommand('insertText') records the replacement on Chromium's native undo/redo stack

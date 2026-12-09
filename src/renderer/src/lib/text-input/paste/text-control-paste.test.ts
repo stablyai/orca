@@ -75,4 +75,30 @@ describe('pasteTextIntoTextControl', () => {
     expect(textarea.value).toBe('hello orca')
     expect(inputListener).toHaveBeenCalledTimes(1)
   })
+
+  it('does not call execCommand and falls back to setRangeText when target is not activeElement', async () => {
+    const textarea = document.createElement('textarea')
+    textarea.value = 'hello world'
+    const other = document.createElement('input')
+    document.body.append(textarea, other)
+    textarea.setSelectionRange(6, 11)
+    other.focus()
+    vi.spyOn(textarea, 'focus').mockImplementation(() => {})
+
+    const setRangeTextSpy = vi.spyOn(textarea, 'setRangeText')
+    const execCommand = vi.fn(() => true)
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true
+    })
+
+    const result = await pasteTextIntoTextControl(textarea, 'orca', {
+      source: 'programmatic'
+    })
+
+    expect(result.status).toBe('pasted')
+    expect(execCommand).not.toHaveBeenCalled()
+    expect(setRangeTextSpy).toHaveBeenCalledWith('orca', 6, 11, 'end')
+    expect(textarea.value).toBe('hello orca')
+  })
 })
