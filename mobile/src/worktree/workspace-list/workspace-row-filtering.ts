@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import {
   isListedByFolderWorkspace,
   NO_HIDDEN_PROJECTS,
@@ -12,6 +15,10 @@ import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspac
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+
+function hostRepoGroupKey(hostId: string, repoId: string): string {
+  return `${hostId}\n${repoId}`
+}
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -76,7 +83,8 @@ function phoneRowFacts(
       if (w.workspaceKind === 'folder-workspace') {
         return projectGroupIdFromRepoId(w.repoId) ?? undefined
       }
-      return projectGroupIdByRepoId.has(w.repoId) ? projectGroupIdByRepoId.get(w.repoId) : undefined
+      const key = hostRepoGroupKey(resolveWorktreeHostId(w, repoHostIdByRepoId), w.repoId)
+      return projectGroupIdByRepoId.has(key) ? projectGroupIdByRepoId.get(key) : undefined
     },
     isSleeping: (w) => !isWorktreeActive(w)
   }
@@ -91,7 +99,12 @@ export function filterWorktrees(
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
   /** Repos that reported a group. An omitted id stays unknown, so the row stays visible. */
-  projectGroupRepos?: readonly { id: string; projectGroupId?: string | null }[]
+  projectGroupRepos?: readonly {
+    id: string
+    projectGroupId?: string | null
+    connectionId?: string | null
+    executionHostId?: string | null
+  }[]
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
@@ -115,14 +128,19 @@ export function filterWorktrees(
   )
 }
 
-/** Only repos that reported a group. An omitted id stays unknown, so the row stays visible. */
+/** Only repos that reported a group. Keyed by host and repo so two hosts can disagree. */
 export function projectGroupIdByRepoIdFromCatalog(
-  repos: readonly { id: string; projectGroupId?: string | null }[]
+  repos: readonly {
+    id: string
+    projectGroupId?: string | null
+    connectionId?: string | null
+    executionHostId?: string | null
+  }[]
 ): Map<string, string | null> {
   const groups = new Map<string, string | null>()
   for (const repo of repos) {
     if (repo.projectGroupId !== undefined) {
-      groups.set(repo.id, repo.projectGroupId)
+      groups.set(hostRepoGroupKey(getRepoExecutionHostId(repo), repo.id), repo.projectGroupId)
     }
   }
   return groups
