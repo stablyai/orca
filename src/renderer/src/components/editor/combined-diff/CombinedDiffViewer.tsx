@@ -180,8 +180,13 @@ export default function CombinedDiffViewer({
         // The offset points into the body being removed; restore would land on later sections.
         anchor.offset = 0
       }
+      // A toggle takes the section back from test hiding; the hide hook re-marks its own after this.
       setSections((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
+        prev.map((s, i) =>
+          i === index
+            ? { ...s, collapsed: !s.collapsed, collapsedByHide: s.collapsedByHide && false }
+            : s
+        )
       )
       if (shouldLoadAfterExpand) {
         registry.loadSchedulerRef.current.request(index)
