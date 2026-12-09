@@ -48,6 +48,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   /** Compiled addon capabilities; patched JS enums may sit above an older prebuilt binary. */
   supportedProcessDataFlags?: number
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
@@ -64,6 +65,7 @@ let requireNative: NativeRequire = requireFromMain
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
 type WindowsProcessTreeAddon = {
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
 }
@@ -324,11 +326,24 @@ export function isWindowsProcessStartTimeAvailable(): boolean {
 
 /** Fresh identity for synchronous profile admission; opens one PID without taking a table snapshot. */
 export function readWindowsProcessCreationTime(pid: number): number | null {
+  return readNativeCreationTime(pid, (native) => native.getProcessCreationTime)
+}
+
+/** Same identity from one system snapshot, for a PID whose owner (a service, an elevated process) denies the open. */
+export function readWindowsSnapshotProcessCreationTime(pid: number): number | null {
+  return readNativeCreationTime(pid, (native) => native.getSnapshotProcessCreationTime)
+}
+
+function readNativeCreationTime(
+  pid: number,
+  getter: (native: WindowsProcessTreeModule) => ((pid: number) => number | undefined) | undefined
+): number | null {
   if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
     return null
   }
   try {
-    const value = moduleLoader()?.getProcessCreationTime?.(pid)
+    const native = moduleLoader()
+    const value = native ? getter(native)?.(pid) : undefined
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null
