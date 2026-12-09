@@ -21543,6 +21543,10 @@
         "usageLimitSendAfterReset": "Nach dem Zurücksetzen eine Nachricht senden, um fortzufahren.",
         "previousExitUnverifiable": "Die vorherige Instanz von {{agent}} konnte nicht gestoppt werden.",
         "sessionNotRestored": "{{agent}} konnte die frühere Sitzung nicht erneut öffnen, daher wird dieser Chat in einer neuen Sitzung fortgesetzt. {{agent}} erinnert sich nicht an die früheren Nachrichten.",
+        "agentSwitchUnavailable": "{{targetAgent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht verfügbar. Der Chat bleibt bei {{agent}}. {{targetAgent}} dort installieren oder einen anderen Agenten wählen.",
+        "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Bei {{targetAgent}} anmelden und diese Nachricht erneut senden. Dieser Chat bleibt bei {{agent}}.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Freigabe bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Freigabe bittet.",
+        "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
         "argumentsUnsupportedOption": "Die gespeicherten Argumente enthalten eine nicht unterstützte Option ({{option}}).",
         "argumentsMissingValue": "In den gespeicherten Argumenten fehlt ein Wert für {{option}}.",
         "argumentsMultipleValues": "Die gespeicherten Argumente weisen {{option}} mehr als einen Wert zu.",
@@ -21617,6 +21621,7 @@
         "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
         "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
         "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
+        "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Den gewünschten Agenten dort installieren oder einen anderen wählen.",
         "goalsUnsupported": "Dieser Agent unterstützt keine Ziele.",
         "goalsDisabled": "Ziele sind in der Konfiguration dieses Agenten deaktiviert. Das Ziel wurde nicht geändert.",
         "agentRefused": "Der Agent hat dies abgelehnt.",
@@ -21872,6 +21877,14 @@
         "modelAndEffort": "Modell und Denkaufwand",
         "modelsLoading": "Modelle werden geladen…",
         "signInForModels": "Anmelden, um die verfügbaren Modelle zu sehen.",
+        "uploadFailed": "Upload fehlgeschlagen",
+        "waitingForUpload": "Warten auf den Abschluss des Uploads…",
+        "pasteSaving": "Eingefügter Text wird gespeichert…",
+        "mentionUnavailable": "An diesen Chat kann nichts gesendet werden",
+        "mentionChecking": "Chat des Bots wird geprüft…",
+        "clearingHold": "Chat wird geleert…",
+        "sendingPreviousMessage": "Vorherige Nachricht wird gesendet…",
+        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich. Bitte warten, bis der laufende Vorgang abgeschlossen ist.",
         "bots": "Bots",
         "files": "Dateien",
         "skillPillLabel": "Skill: {{name}}",
@@ -22457,6 +22470,7 @@
         "moreRows": "+{{value0}} weitere",
         "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
         "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen.",
+        "switchesTo": "Wechselt zu {{agent}}",
         "sendAll": "Alle senden"
       },
       "thought": "Gedanke",
@@ -23481,8 +23495,16 @@
         "notesCopied": "Notizen kopiert. Verwerfen schließt, ohne sie zur Nachricht hinzuzufügen.",
         "notesCopyFailed": "Die Notizen konnten nicht kopiert werden."
       },
+      "steer": {
+        "unread": "Steuern · noch ungelesen"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht"
+        "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht",
+        "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
+        "thisServer": "diesem Server",
+        "hostOff": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
+        "serverOff": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
+        "hostUnreachable": "Keine Verbindung zu {{host}}. Der Agent kann gerade nicht gewechselt werden."
       },
       "attachment": {
         "preview": "Vorschau des Anhangs anzeigen"

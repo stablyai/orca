@@ -1998,6 +1998,9 @@
         "effort": "Escolher o esforço de raciocínio",
         "planSwitch": "Mudar para o modo Plan"
       },
+      "steer": {
+        "unread": "Orientar · aguardando leitura"
+      },
       "composer": {
         "clearDescription": "Limpar contexto da conversa",
         "planMode": "Plano",
@@ -3709,6 +3712,10 @@
       "sendAgainToTryOnceMore": "Envie sua mensagem novamente para fazer outra tentativa.",
       "sendToTryAgain": "Envie sua mensagem para tentar novamente.",
       "sessionNotRestored": "{{agent}} não conseguiu reabrir sua sessão anterior, por isso este chat continua em uma nova sessão. {{agent}} não se lembra das mensagens anteriores.",
+      "agentSwitchUnavailable": "{{targetAgent}} não está disponível no computador que executa este chat, então o chat continua com {{agent}}. Instale {{targetAgent}} nesse computador ou escolha outro agente.",
+      "agentSwitchNoAccount": "Não foi possível trocar para {{targetAgent}} porque não há uma sessão iniciada aqui. Entre na conta de {{targetAgent}} e envie esta mensagem novamente. Este chat continua com {{agent}}.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} não pode pedir aprovação antes de agir, então este chat continua com {{agent}} enquanto este solicita aprovação.",
+      "agentSwitchFailed": "Não foi possível trocar de agente, então este chat continua com {{agent}}.",
       "signInFirst": "Entre na conta primeiro.",
       "signInThenRunCommand": "Entre na conta e execute /{{command}} novamente.",
       "signInThenSend": "Entre na conta e envie sua mensagem novamente.",
@@ -3851,7 +3858,8 @@
       "steerHint": "Enviar sem interromper o modelo",
       "interrupt": "Interromper e enviar",
       "interruptHint": "Parar o turno atual do agente e enviar esta mensagem agora",
-      "sendNow": "Enviar agora"
+      "sendNow": "Enviar agora",
+      "switchesTo": "Muda para {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Comandos não podem ser salvos em uma mensagem na fila.",
@@ -4193,6 +4201,7 @@
       "notDoneStopTasks": "As tarefas em segundo plano não foram interrompidas.",
       "openCurrentConversation": "Abra a conversa atual para continuar.",
       "optionRejected": "O agente não aceitou esta configuração.",
+      "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat mantém o agente atual. Instale o agente nesse computador ou escolha outro.",
       "outcomeUnknown": "O Orca não conseguiu confirmar o que aconteceu. Verifique o chat.",
       "ownerUnproven": "O agente anterior deste chat pode ainda estar em execução.",
       "pendingWork": "Aguarde a conclusão do trabalho e das mensagens pendentes antes de usar este comando.",

@@ -21310,6 +21310,10 @@
         "usageLimitSendAfterReset": "重設後傳送訊息即可繼續。",
         "previousExitUnverifiable": "無法停止之前的 {{agent}}。",
         "sessionNotRestored": "{{agent}} 無法重新開啟之前的工作階段，因此此聊天將在新工作階段中繼續。{{agent}} 不記得之前的訊息。",
+        "agentSwitchUnavailable": "執行這個聊天的電腦無法使用 {{targetAgent}}，因此聊天會繼續使用 {{agent}}。請在該電腦安裝 {{targetAgent}} 或選擇其他代理程式。",
+        "agentSwitchNoAccount": "這裡尚未登入 {{targetAgent}}，無法切換。請登入 {{targetAgent}} 後重新傳送這則訊息。這個聊天仍使用 {{agent}}。",
+        "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此在 {{agent}} 請求核准期間，這個聊天會繼續使用原本的代理程式。",
+        "agentSwitchFailed": "無法切換代理程式，這個聊天會繼續使用 {{agent}}。",
         "argumentsUnsupportedOption": "已儲存的引數包含不支援的選項（{{option}}）。",
         "argumentsMissingValue": "已儲存的引數需要為 {{option}} 指定一個值。",
         "argumentsMultipleValues": "已儲存的引數為 {{option}} 指定了多個值。",
@@ -21382,6 +21386,7 @@
         "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
         "shortenMessage": "請縮短或分割內容後再重新傳送。",
         "optionRejected": "代理程式未接受此設定。",
+        "pickUnavailable": "執行這個聊天的電腦無法使用選定的代理程式，因此會繼續使用目前的代理程式。請在該電腦安裝選定的代理程式或選擇其他代理程式。",
         "goalsUnsupported": "此代理程式不支援目標。",
         "goalsDisabled": "此代理程式的設定已停用目標功能，因此未變更目標。",
         "agentRefused": "代理程式拒絕了此請求。",
@@ -21633,6 +21638,14 @@
         "modelAndEffort": "模型與推理強度",
         "modelsLoading": "正在載入模型…",
         "signInForModels": "登入後即可查看可用的模型。",
+        "uploadFailed": "上傳失敗",
+        "waitingForUpload": "正在等待上傳完成…",
+        "pasteSaving": "正在儲存貼上的文字…",
+        "mentionUnavailable": "無法傳送訊息到這個聊天",
+        "mentionChecking": "正在檢查 bot 的聊天…",
+        "clearingHold": "正在清除這個聊天…",
+        "sendingPreviousMessage": "正在傳送上一則訊息…",
+        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
         "bots": "機器人",
         "files": "檔案",
         "skillPillLabel": "技能：{{name}}",
@@ -22174,6 +22187,7 @@
         "moreRows": "還有 {{value0}} 則",
         "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
         "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。",
+        "switchesTo": "會切換到 {{agent}}",
         "sendAll": "全部傳送"
       },
       "thought": "已思考",
@@ -23184,8 +23198,16 @@
         "notesCopied": "備註已複製。捨棄會關閉且不將其加入訊息。",
         "notesCopyFailed": "無法複製備註。"
       },
+      "steer": {
+        "unread": "引導 · 等待讀取"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "下一則訊息將使用 {{agent}}"
+        "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+        "queuedMessageSwitchesTo": "佇列中的訊息會切換到 {{agent}}",
+        "thisServer": "這部伺服器",
+        "hostOff": "{{host}} 目前還不能切換代理程式",
+        "serverOff": "這部伺服器目前還不能切換代理程式",
+        "hostUnreachable": "無法連線到 {{host}}，暫時無法切換代理程式"
       },
       "attachment": {
         "preview": "預覽附件"

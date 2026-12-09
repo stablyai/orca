@@ -20750,6 +20750,10 @@
         "usageLimitSendAfterReset": "초기화된 후 메시지를 보내면 계속할 수 있습니다.",
         "previousExitUnverifiable": "이전에 실행된 {{agent}}을(를) 중지하지 못했습니다.",
         "sessionNotRestored": "{{agent}}이(가) 이전 세션을 다시 열 수 없어 이 채팅은 새 세션에서 계속됩니다. {{agent}}은(는) 이전 메시지를 기억하지 않습니다.",
+        "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}} 에이전트를 사용할 수 없어 이 채팅은 {{agent}} 에이전트를 계속 사용합니다. 해당 컴퓨터에 {{targetAgent}} 에이전트를 설치하거나 다른 에이전트를 선택하세요.",
+        "agentSwitchNoAccount": "이 컴퓨터에서 로그인되어 있지 않아 {{targetAgent}} 에이전트로 전환하지 못했습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} 에이전트는 작업 전에 승인을 요청할 수 없으므로, {{agent}} 에이전트가 승인을 요청하는 동안 이 채팅은 기존 에이전트를 계속 사용합니다.",
+        "agentSwitchFailed": "에이전트를 전환하지 못해 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
         "agentCommandNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`으로 {{agent}}에 로그인하세요.",
         "interactiveAgentNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`을 실행하고 `{{slashCommand}}`을 사용해 {{agent}}에 로그인하세요.",
         "agentNotSignedIn": "{{agent}}에 로그인하세요.",
@@ -20818,6 +20822,7 @@
         "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
         "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
         "optionRejected": "에이전트가 이 설정을 받아들이지 않았습니다.",
+        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 선택한 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 선택한 에이전트를 설치하거나 다른 에이전트를 선택하세요.",
         "goalsUnsupported": "이 에이전트는 목표를 지원하지 않습니다.",
         "goalsDisabled": "이 에이전트의 설정에서 목표 기능이 꺼져 있어 목표가 변경되지 않았습니다.",
         "agentRefused": "에이전트가 이를 거부했습니다.",
@@ -20984,6 +20989,14 @@
         "modelAndEffort": "모델 및 추론 수준",
         "modelsLoading": "모델 로드 중…",
         "signInForModels": "사용할 수 있는 모델을 보려면 로그인하세요.",
+        "uploadFailed": "업로드 실패",
+        "waitingForUpload": "업로드가 끝나기를 기다리는 중…",
+        "pasteSaving": "붙여넣은 텍스트를 저장하는 중…",
+        "mentionUnavailable": "이 채팅에 메시지를 보낼 수 없음",
+        "mentionChecking": "봇의 채팅을 확인하는 중…",
+        "clearingHold": "이 채팅을 지우는 중…",
+        "sendingPreviousMessage": "이전 메시지를 보내는 중…",
+        "sendTemporarilyBlocked": "지금은 메시지를 보낼 수 없습니다. 진행 중인 작업이 끝날 때까지 기다려 주세요.",
         "agents": "에이전트",
         "recent": "최근",
         "bots": "봇",
@@ -21620,6 +21633,7 @@
         "moreRows": "+{{value0}}개 더",
         "tooLongToSave": "너무 길어서 저장할 수 없습니다. 줄이세요.",
         "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요.",
+        "switchesTo": "{{agent}} 에이전트로 전환",
         "sendAll": "모두 보내기"
       },
       "thought": "생각함",
@@ -22671,8 +22685,16 @@
         "notesCopied": "메모를 복사했습니다. 버리기를 누르면 메시지에 추가하지 않고 닫힙니다.",
         "notesCopyFailed": "메모를 복사하지 못했습니다."
       },
+      "steer": {
+        "unread": "지금 보내기 · 읽기 대기 중"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
+        "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}",
+        "queuedMessageSwitchesTo": "대기열의 메시지를 보내면 {{agent}} 에이전트로 전환",
+        "thisServer": "이 서버",
+        "hostOff": "{{host}}에서는 아직 에이전트를 전환할 수 없음",
+        "serverOff": "이 서버에서는 아직 에이전트를 전환할 수 없음",
+        "hostUnreachable": "{{host}}에 연결할 수 없어 지금은 에이전트를 전환할 수 없음"
       },
       "attachment": {
         "preview": "첨부 파일 미리보기"

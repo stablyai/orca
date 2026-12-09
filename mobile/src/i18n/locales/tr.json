@@ -1945,6 +1945,9 @@
         "effort": "Akıl yürütme düzeyini seç",
         "planSwitch": "Plan moduna geç"
       },
+      "steer": {
+        "unread": "Yönlendir · okunması bekleniyor"
+      },
       "composer": {
         "clearDescription": "Konuşma bağlamını temizle",
         "planMode": "Plan",
@@ -3580,6 +3583,10 @@
       "sendAgainToTryOnceMore": "Tekrar denemek için mesajınızı yeniden gönderin.",
       "sendToTryAgain": "Tekrar denemek için mesajınızı gönderin.",
       "sessionNotRestored": "{{agent}} önceki oturumunu yeniden açamadığı için bu sohbet yeni bir oturumda devam ediyor. {{agent}} önceki mesajları hatırlamıyor.",
+      "agentSwitchUnavailable": "{{targetAgent}} bu sohbetin çalıştığı bilgisayarda kullanılamıyor. Bu yüzden sohbet {{agent}} ile devam ediyor. {{targetAgent}} ajanını o bilgisayara yükleyin veya başka bir ajan seçin.",
+      "agentSwitchNoAccount": "{{targetAgent}} için burada oturum açık olmadığından bu ajana geçilemedi. {{targetAgent}} için oturum açın, ardından bu mesajı tekrar gönderin. Bu sohbet hâlâ {{agent}} ile devam ediyor.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor. Bu yüzden {{agent}} onay isterken sohbet onunla devam eder.",
+      "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
       "signInFirst": "Önce oturum açın.",
       "signInThenRunCommand": "Oturum açıp /{{command}} komutunu yeniden çalıştırın.",
       "signInThenSend": "Oturum açıp mesajınızı yeniden gönderin.",
@@ -3727,7 +3734,8 @@
       "steerHint": "Modeli kesintiye uğratmadan gönder",
       "interrupt": "Kes ve gönder",
       "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
-      "sendNow": "Şimdi gönder"
+      "sendNow": "Şimdi gönder",
+      "switchesTo": "{{agent}} ajanına geçilir"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Komutlar sıraya alınmış bir mesaja kaydedilemez.",
@@ -4075,6 +4083,7 @@
       "notDoneStopTasks": "Arka plan görevleri durdurulamadı.",
       "openCurrentConversation": "Devam etmek için mevcut konuşmayı açın.",
       "optionRejected": "Ajan bu ayarı kabul etmedi.",
+      "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamadığı için sohbet mevcut ajanla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
       "outcomeUnknown": "Orca ne olduğunu doğrulayamadı. Sohbeti kontrol edin.",
       "ownerUnproven": "Bu sohbetteki önceki ajan hâlâ çalışıyor olabilir.",
       "pendingWork": "Bu komutu kullanmadan önce bekleyen işlerin tamamlanmasını ve mesajların iletilmesini bekleyin.",

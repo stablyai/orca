@@ -1969,6 +1969,9 @@
         "effort": "Denkaufwand auswählen",
         "planSwitch": "In den Planmodus wechseln"
       },
+      "steer": {
+        "unread": "Steuern · noch ungelesen"
+      },
       "turnDiff": {
         "changed_one": "{{count}} geänderte Datei",
         "changed_other": "{{count}} geänderte Dateien",
@@ -3594,6 +3597,10 @@
       "sendAgainToTryOnceMore": "Die Nachricht erneut senden, um es noch einmal zu versuchen.",
       "sendToTryAgain": "Die Nachricht senden, um es erneut zu versuchen.",
       "sessionNotRestored": "{{agent}} konnte die frühere Sitzung nicht erneut öffnen, daher wird dieser Chat in einer neuen Sitzung fortgesetzt. {{agent}} erinnert sich nicht an die früheren Nachrichten.",
+      "agentSwitchUnavailable": "{{targetAgent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht verfügbar. Der Chat bleibt bei {{agent}}. {{targetAgent}} dort installieren oder einen anderen Agenten wählen.",
+      "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Bei {{targetAgent}} anmelden und diese Nachricht erneut senden. Dieser Chat bleibt bei {{agent}}.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Freigabe bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Freigabe bittet.",
+      "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
       "signInFirst": "Zuerst anmelden.",
       "signInThenRunCommand": "Anmelden und anschließend /{{command}} erneut ausführen.",
       "signInThenSend": "Anmelden und anschließend die Nachricht erneut senden.",
@@ -3733,7 +3740,8 @@
       "steerHint": "Ohne Unterbrechung des Modells übermitteln",
       "interrupt": "Unterbrechen & senden",
       "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden",
-      "sendNow": "Jetzt senden"
+      "sendNow": "Jetzt senden",
+      "switchesTo": "Wechselt zu {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
@@ -4075,6 +4083,7 @@
       "notDoneStopTasks": "Die Hintergrundaufgaben wurden nicht gestoppt.",
       "openCurrentConversation": "Zum Fortfahren die aktuelle Unterhaltung öffnen.",
       "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
+      "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Den gewünschten Agenten dort installieren oder einen anderen wählen.",
       "outcomeUnknown": "Orca konnte das Ergebnis nicht bestätigen. Den Chat prüfen.",
       "ownerUnproven": "Der vorherige Agent in diesem Chat läuft möglicherweise noch.",
       "pendingWork": "Diesen Befehl erst verwenden, wenn alle ausstehenden Aufgaben abgeschlossen und alle Nachrichten verarbeitet sind.",

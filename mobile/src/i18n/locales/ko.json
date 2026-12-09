@@ -1960,6 +1960,9 @@
         "effort": "추론 수준 선택",
         "planSwitch": "계획 모드로 전환"
       },
+      "steer": {
+        "unread": "지금 보내기 · 읽기 대기 중"
+      },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
         "changed_other": "변경된 파일 {{count}}개",
@@ -3584,6 +3587,10 @@
       "sendAgainToTryOnceMore": "메시지를 다시 보내 한 번 더 시도하세요.",
       "sendToTryAgain": "다시 시도하려면 메시지를 보내세요.",
       "sessionNotRestored": "{{agent}}이(가) 이전 세션을 다시 열 수 없어 이 채팅은 새 세션에서 계속됩니다. {{agent}}은(는) 이전 메시지를 기억하지 않습니다.",
+      "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}} 에이전트를 사용할 수 없어 이 채팅은 {{agent}} 에이전트를 계속 사용합니다. 해당 컴퓨터에 {{targetAgent}} 에이전트를 설치하거나 다른 에이전트를 선택하세요.",
+      "agentSwitchNoAccount": "이 컴퓨터에서 로그인되어 있지 않아 {{targetAgent}} 에이전트로 전환하지 못했습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} 에이전트는 작업 전에 승인을 요청할 수 없으므로, {{agent}} 에이전트가 승인을 요청하는 동안 이 채팅은 기존 에이전트를 계속 사용합니다.",
+      "agentSwitchFailed": "에이전트를 전환하지 못해 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
       "signInFirst": "먼저 로그인하세요.",
       "signInThenRunCommand": "로그인한 다음 /{{command}}을(를) 다시 실행하세요.",
       "signInThenSend": "로그인한 다음 메시지를 다시 보내세요.",
@@ -3731,7 +3738,8 @@
       "steerHint": "모델을 중단하지 않고 보냅니다",
       "interrupt": "중단하고 보내기",
       "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
-      "sendNow": "지금 보내기"
+      "sendNow": "지금 보내기",
+      "switchesTo": "{{agent}} 에이전트로 전환"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "대기 중인 메시지에는 명령어를 저장할 수 없습니다.",
@@ -4073,6 +4081,7 @@
       "notDoneStopTasks": "백그라운드 작업이 중지되지 않았습니다.",
       "openCurrentConversation": "계속하려면 현재 대화를 여세요.",
       "optionRejected": "에이전트가 이 설정을 받아들이지 않았습니다.",
+      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 선택한 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 선택한 에이전트를 설치하거나 다른 에이전트를 선택하세요.",
       "outcomeUnknown": "Orca가 무슨 일이 있었는지 확인하지 못했습니다. 채팅을 확인하세요.",
       "ownerUnproven": "이 채팅의 이전 에이전트가 아직 실행 중일 수 있습니다.",
       "pendingWork": "남은 작업과 메시지 처리가 끝날 때까지 기다린 후 이 명령을 사용하세요.",

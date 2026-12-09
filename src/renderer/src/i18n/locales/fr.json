@@ -21390,6 +21390,10 @@
         "usageLimitSendAfterReset": "Envoyez un message après sa réinitialisation pour continuer.",
         "previousExitUnverifiable": "Impossible d'arrêter l'exécution précédente de {{agent}}.",
         "sessionNotRestored": "{{agent}} n'a pas pu rouvrir sa session précédente, cette discussion continue donc dans une nouvelle. {{agent}} ne se souvient pas des messages précédents.",
+        "agentSwitchUnavailable": "{{targetAgent}} est indisponible sur l’ordinateur qui exécute ce chat. Le chat reste donc avec {{agent}}. Installez {{targetAgent}} sur cet ordinateur ou choisissez un autre agent.",
+        "agentSwitchNoAccount": "Impossible de passer à {{targetAgent}} : aucune session ouverte ici. Connectez-vous à {{targetAgent}}, puis renvoyez ce message. Ce chat reste avec {{agent}}.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} ne peut pas demander d’autorisation avant d’agir. Ce chat reste donc avec {{agent}} tant que celui-ci demande une autorisation.",
+        "agentSwitchFailed": "Impossible de changer d’agent. Ce chat reste avec {{agent}}.",
         "agentCommandNotSignedIn": "Connectez-vous à {{agent}} avec `{{loginCommand}}` sur l’ordinateur qui exécute ce chat.",
         "interactiveAgentNotSignedIn": "Connectez-vous à {{agent}} en exécutant `{{loginCommand}}` puis en utilisant `{{slashCommand}}` sur l’ordinateur qui exécute ce chat.",
         "agentNotSignedIn": "Connectez-vous à {{agent}}.",
@@ -21457,6 +21461,7 @@
         "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
         "shortenMessage": "Raccourcissez-le ou divisez-le, puis renvoyez-le.",
         "optionRejected": "L'agent n'a pas accepté ce réglage.",
+        "pickUnavailable": "Cet agent est indisponible sur l’ordinateur qui exécute ce chat. Le chat garde donc son agent actuel. Installez l’agent sur cet ordinateur ou choisissez-en un autre.",
         "goalsUnsupported": "Cet agent ne prend pas en charge les objectifs.",
         "goalsDisabled": "Les objectifs sont désactivés dans la configuration de cet agent. L’objectif n’a pas été modifié.",
         "agentRefused": "L'agent l'a refusé.",
@@ -21627,6 +21632,14 @@
         "modelAndEffort": "Modèle et effort",
         "modelsLoading": "Chargement des modèles…",
         "signInForModels": "Connectez-vous pour voir les modèles utilisables.",
+        "uploadFailed": "Échec du téléversement",
+        "waitingForUpload": "En attente de la fin du téléversement…",
+        "pasteSaving": "Enregistrement du texte collé…",
+        "mentionUnavailable": "Impossible d’envoyer un message dans ce chat",
+        "mentionChecking": "Vérification du chat du bot…",
+        "clearingHold": "Effacement de ce chat…",
+        "sendingPreviousMessage": "Envoi de votre message précédent…",
+        "sendTemporarilyBlocked": "Envoi impossible pour le moment. Attendez la fin de l’action en cours.",
         "bots": "Bots",
         "files": "Fichiers",
         "skillPillLabel": "Skill : {{name}}",
@@ -22311,6 +22324,7 @@
         "moreRows": "+{{value0}} de plus",
         "tooLongToSave": "Trop long pour être enregistré. Raccourcissez-le.",
         "tooLongToSaveQuoted": "Trop long pour être enregistré. Raccourcissez-le ou retirez la citation.",
+        "switchesTo": "Passe à {{agent}}",
         "sendAll": "Tout envoyer"
       },
       "thought": "A réfléchi",
@@ -23368,8 +23382,16 @@
         "notesCopied": "Notes copiées. Supprimer ferme sans les ajouter au message.",
         "notesCopyFailed": "Impossible de copier les notes."
       },
+      "steer": {
+        "unread": "Envoyer maintenant · en attente de lecture"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
+        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+        "queuedMessageSwitchesTo": "Le message en attente fait passer le chat à {{agent}}",
+        "thisServer": "ce serveur",
+        "hostOff": "Le changement d’agent n’est pas encore possible sur {{host}}",
+        "serverOff": "Le changement d’agent n’est pas encore possible sur ce serveur",
+        "hostUnreachable": "Impossible de joindre {{host}}, le changement d’agent est donc indisponible pour le moment"
       },
       "attachment": {
         "preview": "Prévisualiser la pièce jointe"

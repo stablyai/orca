@@ -2043,6 +2043,9 @@
         "workersRegion": "工作者",
         "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
       },
+      "steer": {
+        "unread": "引導 · 等待讀取"
+      },
       "slackMirror": {
         "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
@@ -3580,6 +3583,10 @@
       "sendAgainToTryOnceMore": "請重新傳送你的訊息，再試一次。",
       "sendToTryAgain": "請傳送你的訊息以重試。",
       "sessionNotRestored": "{{agent}} 無法重新開啟之前的工作階段，因此此聊天將在新工作階段中繼續。{{agent}} 不記得之前的訊息。",
+      "agentSwitchUnavailable": "執行這個聊天的電腦無法使用 {{targetAgent}}，因此聊天會繼續使用 {{agent}}。請在該電腦安裝 {{targetAgent}} 或選擇其他代理程式。",
+      "agentSwitchNoAccount": "這裡尚未登入 {{targetAgent}}，無法切換。請登入 {{targetAgent}} 後重新傳送這則訊息。這個聊天仍使用 {{agent}}。",
+      "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此在 {{agent}} 請求核准期間，這個聊天會繼續使用原本的代理程式。",
+      "agentSwitchFailed": "無法切換代理程式，這個聊天會繼續使用 {{agent}}。",
       "signInFirst": "請先登入。",
       "signInThenRunCommand": "請登入，然後重新執行 /{{command}}。",
       "signInThenSend": "請登入，然後重新傳送你的訊息。",
@@ -3719,7 +3726,8 @@
       "steerHint": "提交且不中斷模型",
       "interrupt": "中斷並傳送",
       "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
-      "sendNow": "立即傳送"
+      "sendNow": "立即傳送",
+      "switchesTo": "會切換到 {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "無法將命令儲存在排隊中的訊息內。",
@@ -4061,6 +4069,7 @@
       "notDoneStopTasks": "背景任務未停止。",
       "openCurrentConversation": "請開啟目前對話以繼續。",
       "optionRejected": "代理程式未接受此設定。",
+      "pickUnavailable": "執行這個聊天的電腦無法使用選定的代理程式，因此會繼續使用目前的代理程式。請在該電腦安裝選定的代理程式或選擇其他代理程式。",
       "outcomeUnknown": "Orca 無法確認發生了什麼。請檢視聊天。",
       "ownerUnproven": "此聊天之前的代理程式可能仍在執行。",
       "pendingWork": "請等候待處理的工作和訊息處理完畢，再使用此命令。",

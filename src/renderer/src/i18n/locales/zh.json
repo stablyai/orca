@@ -20482,6 +20482,10 @@
         "usageLimitSendAfterReset": "重置后发送消息即可继续",
         "previousExitUnverifiable": "无法停止之前的 {{agent}}",
         "sessionNotRestored": "{{agent}} 无法重新打开之前的会话，因此此聊天将在新会话中继续，{{agent}} 不记得之前的消息",
+        "agentSwitchUnavailable": "运行此聊天的电脑无法使用 {{targetAgent}}，因此聊天将继续使用 {{agent}}。请在该电脑上安装 {{targetAgent}} 或选择其他智能体。",
+        "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
+        "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天会继续使用当前智能体。",
+        "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
         "agentCommandNotSignedIn": "请在运行此聊天的电脑上使用 `{{loginCommand}}` 登录 {{agent}}",
         "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
         "agentNotSignedIn": "请登录 {{agent}}",
@@ -20562,6 +20566,7 @@
         "messageTooLarge": "超过了单条消息 256 KB 的上限",
         "shortenMessage": "请缩短或拆分后再发送",
         "optionRejected": "智能体未接受此设置",
+        "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
         "goalsUnsupported": "此智能体不支持目标",
         "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",
         "agentRefused": "智能体拒绝了此请求",
@@ -20642,6 +20647,14 @@
         "modelAndEffort": "模型和推理强度",
         "modelsLoading": "正在加载模型…",
         "signInForModels": "登录以查看你可以使用的模型",
+        "uploadFailed": "上传失败",
+        "waitingForUpload": "正在等待上传完成…",
+        "pasteSaving": "正在保存粘贴的文本…",
+        "mentionUnavailable": "无法向此聊天发送消息",
+        "mentionChecking": "正在检查 bot 的聊天…",
+        "clearingHold": "正在清空此聊天…",
+        "sendingPreviousMessage": "正在发送上一条消息…",
+        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成",
         "draftNotSaved": "此草稿尚未保存成功，Orca 会继续尝试",
         "imageNotBroughtBack": "无法随此草稿恢复 {{name}}，请重新附加或将其移除",
         "pastedImageNotBroughtBack": "无法随此草稿恢复这张粘贴的图片，请将其移除，如仍需要请重新粘贴",
@@ -21319,7 +21332,8 @@
         "editReturned": "你编辑的内容已放入聊天输入框",
         "commandsUnsupported": "排队的消息中无法保存命令",
         "tooLongToSave": "内容太长，无法保存。请缩短内容。",
-        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。"
+        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。",
+        "switchesTo": "将切换到 {{agent}}"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -22266,6 +22280,13 @@
         "replyingToYouLabel": "正在回复你的消息",
         "replyingToYouName": "正在回复<name>你的消息</name>"
       },
+      "harnessSwitch": {
+        "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
+        "thisServer": "此服务器",
+        "hostOff": "{{host}} 暂不支持切换智能体",
+        "serverOff": "此服务器暂不支持切换智能体",
+        "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体"
+      },
       "htmlPreview": "HTML 预览",
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
@@ -22356,6 +22377,9 @@
       },
       "attachment": {
         "preview": "预览附件"
+      },
+      "steer": {
+        "unread": "立即发送 · 等待读取"
       }
     },
     "tab": {

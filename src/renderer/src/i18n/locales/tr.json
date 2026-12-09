@@ -21543,6 +21543,10 @@
         "usageLimitSendAfterReset": "Devam etmek için sınır sıfırlandıktan sonra bir mesaj gönderin.",
         "previousExitUnverifiable": "Önceki {{agent}} durdurulamadı.",
         "sessionNotRestored": "{{agent}} önceki oturumunu yeniden açamadığı için bu sohbet yeni bir oturumda devam ediyor. {{agent}} önceki mesajları hatırlamıyor.",
+        "agentSwitchUnavailable": "{{targetAgent}} bu sohbetin çalıştığı bilgisayarda kullanılamıyor. Bu yüzden sohbet {{agent}} ile devam ediyor. {{targetAgent}} ajanını o bilgisayara yükleyin veya başka bir ajan seçin.",
+        "agentSwitchNoAccount": "{{targetAgent}} için burada oturum açık olmadığından bu ajana geçilemedi. {{targetAgent}} için oturum açın, ardından bu mesajı tekrar gönderin. Bu sohbet hâlâ {{agent}} ile devam ediyor.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor. Bu yüzden {{agent}} onay isterken sohbet onunla devam eder.",
+        "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
         "argumentsUnsupportedOption": "Kayıtlı Argümanlar desteklenmeyen bir seçenek içeriyor ({{option}}).",
         "argumentsMissingValue": "Kayıtlı Argümanlar içinde {{option}} için bir değer gerekli.",
         "argumentsMultipleValues": "Kayıtlı Argümanlar içinde {{option}} için birden fazla değer var.",
@@ -21626,6 +21630,7 @@
         "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
         "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
         "optionRejected": "Ajan bu ayarı kabul etmedi.",
+        "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamadığı için sohbet mevcut ajanla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
         "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",
         "goalsDisabled": "Bu ajanın yapılandırmasında hedefler devre dışı olduğu için hedef değiştirilmedi.",
         "agentRefused": "Ajan bunu reddetti.",
@@ -21897,7 +21902,15 @@
         "modelAndEffort": "Model ve akıl yürütme düzeyi",
         "modelsLoading": "Modeller yükleniyor…",
         "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın.",
-        "uploadStalled": "Yükleme takıldı — bağlantınızı kontrol edip yeniden deneyin"
+        "uploadFailed": "Yükleme tamamlanamadı",
+        "uploadStalled": "Yükleme takıldı — bağlantınızı kontrol edip yeniden deneyin",
+        "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",
+        "pasteSaving": "Yapıştırılan metin kaydediliyor…",
+        "mentionUnavailable": "Bu sohbete mesaj gönderilemiyor",
+        "mentionChecking": "Botun sohbeti kontrol ediliyor…",
+        "clearingHold": "Bu sohbet temizleniyor…",
+        "sendingPreviousMessage": "Önceki mesajınız gönderiliyor…",
+        "sendTemporarilyBlocked": "Şu anda mesaj gönderilemiyor. Devam eden işlemin bitmesini bekleyin."
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",
@@ -22463,6 +22476,7 @@
         "queuedCount_other": "{{count}} kuyrukta",
         "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
         "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın.",
+        "switchesTo": "{{agent}} ajanına geçilir",
         "sendAll": "Tümünü gönder"
       },
       "thought": "Düşündü",
@@ -23491,8 +23505,16 @@
         "notesCopied": "Notlar kopyalandı. Sil, notları mesaja eklemeden kapatır.",
         "notesCopyFailed": "Notlar kopyalanamadı."
       },
+      "steer": {
+        "unread": "Yönlendir · okunması bekleniyor"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}"
+        "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}",
+        "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
+        "thisServer": "bu sunucu",
+        "hostOff": "{{host}} üzerinde henüz ajan değiştirilemiyor",
+        "serverOff": "Bu sunucuda henüz ajan değiştirilemiyor",
+        "hostUnreachable": "{{host}} ile bağlantı kurulamadığı için şu anda ajan değiştirilemiyor"
       },
       "attachment": {
         "preview": "Eki önizle"

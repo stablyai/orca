@@ -20946,6 +20946,10 @@
         "usageLimitSendAfterReset": "Envía un mensaje cuando se restablezca para continuar.",
         "previousExitUnverifiable": "No se pudo detener la ejecución anterior de {{agent}}.",
         "sessionNotRestored": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una nueva. {{agent}} no recuerda los mensajes anteriores.",
+        "agentSwitchUnavailable": "{{targetAgent}} no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con {{agent}}. Instala {{targetAgent}} en ese equipo o elige otro agente.",
+        "agentSwitchNoAccount": "No se pudo cambiar a {{targetAgent}} porque no hay una sesión iniciada aquí. Inicia sesión en {{targetAgent}} y vuelve a enviar este mensaje. Este chat sigue con {{agent}}.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
+        "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
         "agentCommandNotSignedIn": "Inicia sesión en {{agent}} con `{{loginCommand}}` en el equipo donde se ejecuta este chat.",
         "interactiveAgentNotSignedIn": "Inicia sesión en {{agent}} ejecutando `{{loginCommand}}` y usando `{{slashCommand}}` en el equipo donde se ejecuta este chat.",
         "agentNotSignedIn": "Inicia sesión en {{agent}}.",
@@ -21014,6 +21018,7 @@
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
         "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
         "optionRejected": "El agente no aceptó este ajuste.",
+        "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente.",
         "goalsUnsupported": "Este agente no admite objetivos.",
         "goalsDisabled": "Los objetivos están desactivados en la configuración de este agente, así que el objetivo no se cambió.",
         "agentRefused": "El agente lo rechazó.",
@@ -21184,6 +21189,14 @@
         "modelAndEffort": "Modelo y esfuerzo",
         "modelsLoading": "Cargando modelos…",
         "signInForModels": "Inicia sesión para ver los modelos que puedes usar.",
+        "uploadFailed": "Error de subida",
+        "waitingForUpload": "Esperando a que termine la subida…",
+        "pasteSaving": "Guardando el texto pegado…",
+        "mentionUnavailable": "No se puede enviar a este chat",
+        "mentionChecking": "Comprobando el chat del bot…",
+        "clearingHold": "Vaciando este chat…",
+        "sendingPreviousMessage": "Enviando tu mensaje anterior…",
+        "sendTemporarilyBlocked": "No se puede enviar ahora. Espera a que termine la acción en curso.",
         "bots": "Bots",
         "files": "Archivos",
         "skillPillLabel": "Habilidad: {{name}}",
@@ -21606,6 +21619,7 @@
         "moreRows": "+{{value0}} más",
         "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
         "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita.",
+        "switchesTo": "Cambia a {{agent}}",
         "sendAll": "Enviar todo"
       },
       "thought": "Pensó",
@@ -22925,8 +22939,16 @@
         "notesCopied": "Notas copiadas. Descartar cierra sin añadirlas al mensaje.",
         "notesCopyFailed": "No se pudieron copiar las notas."
       },
+      "steer": {
+        "unread": "Enviar ahora · pendiente de lectura"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "Se cambiará a {{agent}} para tu próximo mensaje"
+        "pendingNextTurn": "Se cambiará a {{agent}} para tu próximo mensaje",
+        "queuedMessageSwitchesTo": "El mensaje en cola cambia a {{agent}}",
+        "thisServer": "este servidor",
+        "hostOff": "En {{host}} todavía no se puede cambiar de agente",
+        "serverOff": "En este servidor todavía no se puede cambiar de agente",
+        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente"
       },
       "attachment": {
         "preview": "Previsualizar archivo adjunto"

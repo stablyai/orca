@@ -22728,6 +22728,14 @@
         "modelAndEffort": "Modelo e esforço",
         "modelsLoading": "Carregando modelos…",
         "signInForModels": "Entre para ver os modelos que você pode usar.",
+        "uploadFailed": "Falha no upload",
+        "waitingForUpload": "Aguardando a conclusão do upload…",
+        "pasteSaving": "Salvando o texto colado…",
+        "mentionUnavailable": "Não é possível enviar mensagens para este chat",
+        "mentionChecking": "Verificando o chat do bot…",
+        "clearingHold": "Limpando este chat…",
+        "sendingPreviousMessage": "Enviando sua mensagem anterior…",
+        "sendTemporarilyBlocked": "Não é possível enviar agora. Aguarde a conclusão da ação em andamento.",
         "bots": "Bots",
         "files": "Arquivos",
         "skillPillLabel": "Skill: {{name}}",
@@ -23287,6 +23295,10 @@
         "usageLimitSendAfterReset": "Envie uma mensagem após a redefinição para continuar.",
         "previousExitUnverifiable": "Não foi possível parar a instância anterior de {{agent}}.",
         "sessionNotRestored": "{{agent}} não conseguiu reabrir sua sessão anterior, por isso este chat continua em uma nova sessão. {{agent}} não se lembra das mensagens anteriores.",
+        "agentSwitchUnavailable": "{{targetAgent}} não está disponível no computador que executa este chat, então o chat continua com {{agent}}. Instale {{targetAgent}} nesse computador ou escolha outro agente.",
+        "agentSwitchNoAccount": "Não foi possível trocar para {{targetAgent}} porque não há uma sessão iniciada aqui. Entre na conta de {{targetAgent}} e envie esta mensagem novamente. Este chat continua com {{agent}}.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} não pode pedir aprovação antes de agir, então este chat continua com {{agent}} enquanto este solicita aprovação.",
+        "agentSwitchFailed": "Não foi possível trocar de agente, então este chat continua com {{agent}}.",
         "argumentsUnsupportedOption": "Os Argumentos salvos contêm uma opção não aceita ({{option}}).",
         "argumentsMissingValue": "Os Argumentos salvos precisam de um valor para {{option}}.",
         "argumentsMultipleValues": "Os Argumentos salvos atribuem mais de um valor a {{option}}.",
@@ -23362,6 +23374,7 @@
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
         "shortenMessage": "Encurte ou divida a mensagem e envie novamente.",
         "optionRejected": "O agente não aceitou esta configuração.",
+        "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat mantém o agente atual. Instale o agente nesse computador ou escolha outro.",
         "goalsUnsupported": "Este agente não aceita objetivos.",
         "goalsDisabled": "Os objetivos estão desativados na configuração deste agente, por isso o objetivo não foi alterado.",
         "agentRefused": "O agente recusou esta ação.",
@@ -23587,6 +23600,7 @@
         "moreRows": "+{{value0}} mais",
         "tooLongToSave": "Longo demais para salvar. Encurte o texto.",
         "tooLongToSaveQuoted": "Longo demais para salvar. Encurte o texto ou remova a citação.",
+        "switchesTo": "Muda para {{agent}}",
         "sendAll": "Enviar tudo"
       },
       "thought": "Raciocínio",
@@ -24629,8 +24643,16 @@
         "notesCopied": "Notas copiadas. Descartar fecha sem adicioná-las à mensagem.",
         "notesCopyFailed": "Não foi possível copiar as notas."
       },
+      "steer": {
+        "unread": "Orientar · aguardando leitura"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
+        "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem",
+        "queuedMessageSwitchesTo": "A mensagem na fila muda o agente para {{agent}}",
+        "thisServer": "este servidor",
+        "hostOff": "Ainda não é possível trocar de agente em {{host}}",
+        "serverOff": "Ainda não é possível trocar de agente neste servidor",
+        "hostUnreachable": "Não foi possível conectar a {{host}}, então não é possível trocar de agente agora"
       },
       "attachment": {
         "preview": "Visualizar anexo"

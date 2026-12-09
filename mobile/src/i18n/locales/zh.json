@@ -1951,6 +1951,9 @@
         "effort": "选择推理强度",
         "planSwitch": "切换到计划模式"
       },
+      "steer": {
+        "unread": "立即发送 · 等待读取"
+      },
       "turnDiff": {
         "partial": "部分差异",
         "changed_one": "{{count}} 个已更改的文件",
@@ -3553,6 +3556,10 @@
       "sendAgainToTryOnceMore": "请重新发送你的消息，再试一次",
       "sendToTryAgain": "请发送你的消息以重试",
       "sessionNotRestored": "{{agent}} 无法重新打开之前的会话，因此此聊天将在新会话中继续。{{agent}} 不记得之前的消息",
+      "agentSwitchUnavailable": "运行此聊天的电脑无法使用 {{targetAgent}}，因此聊天将继续使用 {{agent}}。请在该电脑上安装 {{targetAgent}} 或选择其他智能体。",
+      "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
+      "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天会继续使用当前智能体。",
+      "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
       "signInFirst": "请先登录",
       "signInThenRunCommand": "请登录，然后重新运行 /{{command}}",
       "signInThenSend": "请登录，然后重新发送你的消息",
@@ -3697,7 +3704,8 @@
       "steerHint": "提交且不中断模型",
       "interrupt": "中断并发送",
       "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
-      "sendNow": "立即发送"
+      "sendNow": "立即发送",
+      "switchesTo": "将切换到 {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",
@@ -4039,6 +4047,7 @@
       "notDoneStopTasks": "后台任务未停止",
       "openCurrentConversation": "请打开当前对话以继续",
       "optionRejected": "智能体未接受此设置",
+      "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
       "outcomeUnknown": "Orca 无法确认发生了什么。请查看聊天",
       "ownerUnproven": "此聊天之前的智能体可能仍在运行",
       "pendingWork": "在使用此命令之前，请等待挂起的工作和消息完成",

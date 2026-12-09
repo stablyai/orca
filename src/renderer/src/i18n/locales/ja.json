@@ -20534,6 +20534,10 @@
         "usageLimitSendAfterReset": "リセット後にメッセージを送信すると続行できます。",
         "previousExitUnverifiable": "以前の {{agent}} を停止できませんでした。",
         "sessionNotRestored": "{{agent}} は以前のセッションを再開できなかったため、このチャットは新しいセッションで続行します。{{agent}} は以前のメッセージを覚えていません。",
+        "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使います。そのコンピューターに {{targetAgent}} をインストールするか、別のエージェントを選んでください。",
+        "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送してください。このチャットでは引き続き {{agent}} を使います。",
+        "agentSwitchDropsApprovals": "{{targetAgent}} は操作前に承認を求められないため、{{agent}} が承認を求めている間は、このチャットでは現在のエージェントを使い続けます。",
+        "agentSwitchFailed": "エージェントを切り替えられなかったため、このチャットでは引き続き {{agent}} を使います。",
         "agentCommandNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を使って {{agent}} にサインインしてください。",
         "interactiveAgentNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を起動し、`{{slashCommand}}` を使って {{agent}} にサインインしてください。",
         "agentNotSignedIn": "{{agent}} にサインインしてください。",
@@ -20601,6 +20605,7 @@
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
         "shortenMessage": "短くするか分割してから、もう一度送信してください。",
         "optionRejected": "Agent はこの設定を受け入れませんでした。",
+        "pickUnavailable": "このチャットを実行しているコンピューターでは、選んだエージェントを利用できないため、現在のエージェントを使い続けます。そのコンピューターにインストールするか、別のエージェントを選んでください。",
         "goalsUnsupported": "この Agent は目標に対応していません。",
         "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
         "agentRefused": "Agent がこれを拒否しました。",
@@ -20768,6 +20773,14 @@
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
         "signInForModels": "使用できるモデルを表示するにはサインインしてください。",
+        "uploadFailed": "アップロードに失敗しました",
+        "waitingForUpload": "アップロードの完了を待っています…",
+        "pasteSaving": "貼り付けたテキストを保存中…",
+        "mentionUnavailable": "このチャットには送信できません",
+        "mentionChecking": "bot のチャットを確認中…",
+        "clearingHold": "このチャットを消去中…",
+        "sendingPreviousMessage": "前のメッセージを送信中…",
+        "sendTemporarilyBlocked": "現在は送信できません。実行中の操作が終わるまでお待ちください",
         "bots": "ボット",
         "files": "ファイル",
         "skillPillLabel": "スキル: {{name}}",
@@ -21353,6 +21366,7 @@
         "moreRows": "+{{value0}} 件",
         "tooLongToSave": "長すぎるため保存できません。短くしてください。",
         "tooLongToSaveQuoted": "長すぎるため保存できません。短くするか、引用を削除してください。",
+        "switchesTo": "{{agent}} に切り替わります",
         "sendAll": "すべて送信"
       },
       "thought": "考えました",
@@ -22393,8 +22407,16 @@
         "notesCopied": "メモをコピーしました。破棄すると、メッセージに追加せずに閉じます。",
         "notesCopyFailed": "メモをコピーできませんでした。"
       },
+      "steer": {
+        "unread": "今すぐ送信 · 未読"
+      },
       "harnessSwitch": {
-        "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります"
+        "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります",
+        "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
+        "thisServer": "このサーバー",
+        "hostOff": "{{host}} ではまだエージェントを切り替えられません",
+        "serverOff": "このサーバーではまだエージェントを切り替えられません",
+        "hostUnreachable": "{{host}} に接続できないため、現在はエージェントを切り替えられません"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"

@@ -1965,6 +1965,9 @@
         "effort": "推論レベルを選択",
         "planSwitch": "プランモードに切り替え"
       },
+      "steer": {
+        "unread": "今すぐ送信 · 未読"
+      },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
@@ -3582,6 +3585,10 @@
       "sendAgainToTryOnceMore": "メッセージをもう一度送信して、再度お試しください。",
       "sendToTryAgain": "もう一度試すには、メッセージを送信してください。",
       "sessionNotRestored": "{{agent}} は以前のセッションを再開できなかったため、このチャットは新しいセッションで続行します。{{agent}} は以前のメッセージを覚えていません。",
+      "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使います。そのコンピューターに {{targetAgent}} をインストールするか、別のエージェントを選んでください。",
+      "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送してください。このチャットでは引き続き {{agent}} を使います。",
+      "agentSwitchDropsApprovals": "{{targetAgent}} は操作前に承認を求められないため、{{agent}} が承認を求めている間は、このチャットでは現在のエージェントを使い続けます。",
+      "agentSwitchFailed": "エージェントを切り替えられなかったため、このチャットでは引き続き {{agent}} を使います。",
       "signInFirst": "先にサインインしてください。",
       "signInThenRunCommand": "サインインしてから、/{{command}} をもう一度実行してください。",
       "signInThenSend": "サインインしてから、メッセージをもう一度送信してください。",
@@ -3721,7 +3728,8 @@
       "steerHint": "モデルを中断せずに送信します",
       "interrupt": "中断して送信",
       "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
-      "sendNow": "今すぐ送信"
+      "sendNow": "今すぐ送信",
+      "switchesTo": "{{agent}} に切り替わります"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "キュー内のメッセージにコマンドは保存できません。",
@@ -4063,6 +4071,7 @@
       "notDoneStopTasks": "バックグラウンドタスクは停止されませんでした。",
       "openCurrentConversation": "続けるには、現在の会話を開いてください。",
       "optionRejected": "Agent はこの設定を受け入れませんでした。",
+      "pickUnavailable": "このチャットを実行しているコンピューターでは、選んだエージェントを利用できないため、現在のエージェントを使い続けます。そのコンピューターにインストールするか、別のエージェントを選んでください。",
       "outcomeUnknown": "Orca は何が起きたかを確認できませんでした。チャットを確認してください。",
       "ownerUnproven": "このチャットの以前の Agent がまだ実行中の可能性があります。",
       "pendingWork": "このコマンドを使用する前に、保留中の作業とメッセージの送信が完了するまでお待ちください。",
