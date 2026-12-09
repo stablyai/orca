@@ -630,8 +630,9 @@ describe('what an app’s address needs', () => {
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
 
-  it('probes plain-http off-loopback servers for open MCP, refuses 401 and non-http schemes, and short-circuits saved-tool probes', async () => {
-    const initialize = JSON.stringify({
+  it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {
+    const lan = 'http://lan-mcp.internal:49374/mcp'
+    const init = JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
       result: {
@@ -640,32 +641,23 @@ describe('what an app’s address needs', () => {
         serverInfo: { name: 'lan', version: '1' }
       }
     })
-    const openFetch = async () =>
-      new Response(initialize, { status: 200, headers: { 'content-type': 'application/json' } })
-    expect(
-      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: openFetch })
-    ).toEqual({
-      kind: 'none'
-    })
-
-    const unauthorizedFetch = async () => new Response('unauthorized', { status: 401 })
-    expect(
-      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: unauthorizedFetch })
-    ).toEqual({ kind: 'unsupported' })
-
-    let called = false
-    const spyFetch = async () => {
-      called = true
-      return new Response('ok', { status: 200 })
+    const open = async () =>
+      new Response(init, { status: 200, headers: { 'content-type': 'application/json' } })
+    expect(await discoverBotToolAuth(lan, { fetch: open })).toEqual({ kind: 'none' })
+    for (const status of [401, 403]) {
+      const denied = async () => new Response('denied', { status })
+      expect(await discoverBotToolAuth(lan, { fetch: denied })).toEqual({ kind: 'unsupported' })
     }
-    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spyFetch })).toEqual({
+    expect(
+      await discoverBotToolAuth(lan, { fetch: async () => new Response('miss', { status: 404 }) })
+    ).toEqual({ kind: 'unavailable' })
+    let called = false
+    const spy = async () => ((called = true), new Response('ok', { status: 200 }))
+    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spy })).toEqual({
       kind: 'unsupported'
     })
     expect(
-      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', {
-        clientRefusalIsUnsupported: true,
-        fetch: spyFetch
-      })
+      await discoverBotToolAuth(lan, { clientRefusalIsUnsupported: true, fetch: spy })
     ).toEqual({ kind: 'unsupported' })
     expect(called).toBe(false)
   })

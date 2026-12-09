@@ -199,15 +199,19 @@ export async function discoverBotToolAuth(
       return { kind: 'unavailable' }
     }
     const open = answer.status >= 200 && answer.status < 300 && answer.mcp
+    if (!secure) {
+      return open
+        ? { kind: 'none' }
+        : answer.status === 401 || answer.status === 403
+          ? { kind: 'unsupported' }
+          : { kind: 'unavailable' }
+    }
     const clientRefusal =
       options.clientRefusalIsUnsupported === true &&
       (answer.status === 400 || answer.status === 403)
     if (!open && answer.status !== 401 && !clientRefusal) {
       // A 404, a refusal or a web page is not an MCP server answering without a sign-in.
       return { kind: 'unavailable' }
-    }
-    if (!secure) {
-      return open ? { kind: 'none' } : { kind: 'unsupported' }
     }
     // Some apps list tools to anyone and ask for a sign-in only when one runs: metadata decides.
     const server = await findAuthServer(
