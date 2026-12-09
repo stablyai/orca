@@ -226,8 +226,8 @@ export type AcpDialect = {
   effortChangesModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
-  /** Model listing switches models on demand to learn model-specific effort menus. */
-  probesModelEfforts?: true
+  /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
+  probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
   wireEffortValue?: { toOrca(value: string): string; toWire(value: string): string }
   subagentStop?: {
