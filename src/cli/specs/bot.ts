@@ -31,6 +31,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'context-tokens',
       'save-open-items'
     ],
+    booleanFlags: ['on', 'off'],
     notes: [
       'Owner-authorized host/paired connection only; shared teammates are refused. Off by default. Daily time uses the bot host’s local timezone. Triggers are alternatives; unknown context never satisfies a token threshold.',
       'Uses the existing scheduler while Orca runs. Busy, queued or uncertain chats defer. save-open-items saves a bounded item index, without inference or transcript summarization.'
