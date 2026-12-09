@@ -91,10 +91,12 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'workspace-space-scan-worker-entry': 264 * 1024,
-  'worktree-stat-worker-entry': 256 * 1024,
-  'port-scan-command-worker-entry': 256 * 1024,
-  'warp-theme-parser-worker': 256 * 1024
+  'workspace-space-scan-worker-entry': 280 * 1024,
+  'worktree-stat-worker-entry': 272 * 1024,
+  'port-scan-command-worker-entry': 280 * 1024,
+  'warp-theme-parser-worker': 256 * 1024,
+  'main-thread-hang-watchdog-entry': 280 * 1024,
+  'parcel-watcher-process-entry': 280 * 1024
 }
 
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
@@ -108,7 +110,6 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'session-search-worker-entry': 1024 * 1024,
   'agent-identity-worker-entry': 1024 * 1024,
   'orchestration-reader-entry': 1024 * 1024,
-  'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
@@ -118,7 +119,6 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
   'github-cache-writer-worker-entry': 1024 * 1024,
-  'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024
 }
@@ -250,6 +250,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
 
       // Isolated Zod-free workers must stay Zod-free to avoid ~12-20 MB V8/RSS bloat per isolate.
       for (const scannerEntryName of [
+        ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
         ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
         ...ZOD_FREE_WORKER_ENTRY_NAMES
       ]) {

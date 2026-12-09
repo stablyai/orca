@@ -43,7 +43,9 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
-  'worker-thread-child-process-entry'
+  'worker-thread-child-process-entry',
+  'main-thread-hang-watchdog-entry',
+  'parcel-watcher-process-entry'
 ] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
@@ -58,7 +60,6 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
-  'main-thread-hang-watchdog-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
@@ -66,7 +67,6 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'codex-rollout-history-references-worker-entry',
   'computer-sidecar',
   'github-cache-writer-worker-entry',
-  'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
   'stt-worker'
 ] as const
