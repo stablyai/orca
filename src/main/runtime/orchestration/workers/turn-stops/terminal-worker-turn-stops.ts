@@ -154,7 +154,10 @@ export class TerminalWorkerTurnStops {
       ? null
       : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
+    if (
+      switchOutcome?.outcome === 'superseded' ||
+      (switchOutcome?.outcome === 'moved' && switchOutcome.continued)
+    ) {
       return
     }
     const moved = switchOutcome?.outcome === 'moved'

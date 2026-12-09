@@ -22,6 +22,7 @@ import {
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
   | { outcome: 'unmoved'; reasonText?: string }
+  | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
   isSwitchingEnabled: () => boolean
@@ -51,7 +52,7 @@ const isAccountSpent = (
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<
     string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome> }
+    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
   >()
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly inFlightSwitchByProvider = new Map<
@@ -62,6 +63,14 @@ export class TerminalUsageLimit {
   constructor(private readonly deps: TerminalUsageLimitDeps) {}
 
   observe(change: AgentPaneChange): void {
+    const beganWorking =
+      (change.kind === 'moved' && change.to === 'working') ||
+      (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
+    const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
+    // A working title can arrive before the replacement's hook row.
+    if (previousStop && !this.deps.readHookRow(change.paneKey)) {
+      previousStop.superseded = true
+    }
     const isTurnEnd =
       change.kind === 'moved' &&
       isAgentPaneIdlePhase(change.to) &&
@@ -125,9 +134,14 @@ export class TerminalUsageLimit {
     void promise
   }
 
-  awaitLimitSwitch(paneKey: string, stateStartedAt: number) {
+  awaitLimitSwitch(
+    paneKey: string,
+    stateStartedAt: number
+  ): Promise<TerminalLimitSwitchOutcome> | null {
     const entry = this.outcomeByPane.get(paneKey)
-    return entry?.stateStartedAt === stateStartedAt ? entry.promise : null
+    return entry?.stateStartedAt === stateStartedAt
+      ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+      : null
   }
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
     const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
