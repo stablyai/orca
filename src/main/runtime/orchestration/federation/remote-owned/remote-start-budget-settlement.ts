@@ -1,3 +1,4 @@
+import { readBotBudgetRemoteSource } from '../../../../../shared/bots/bot-budget-remote-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
@@ -7,19 +8,15 @@ export async function reconcileRefusedRemoteStartBudget(
   botId: string,
   sourceId: string
 ): Promise<void> {
-  if (!sourceId.startsWith('remote-task:')) {
-    return
-  }
-  const suffix = sourceId.slice('remote-task:'.length)
-  const separator = suffix.indexOf(':')
-  if (separator < 1) {
+  const source = readBotBudgetRemoteSource(sourceId)
+  if (!source) {
     return
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selected numeric columns come from the persisted, host-proven refusal witness.
   const proofs = db.db
     .prepare(`SELECT send_attempt,refused_at FROM remote_placement_send_attempts
-    WHERE task_id=? AND request_key=? AND state='refused' AND refused_at IS NOT NULL`)
-    .all(suffix.slice(0, separator), suffix.slice(separator + 1)) as {
+    WHERE task_id=? AND request_key=? AND conversation_id=? AND state='refused' AND refused_at IS NOT NULL`)
+    .all(source.taskId, source.requestKey, source.conversationId) as {
     send_attempt: number
     refused_at: number
   }[]

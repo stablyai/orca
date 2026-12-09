@@ -1,3 +1,4 @@
+import { botBudgetRemoteSourceId } from '../../shared/bots/bot-budget-remote-source'
 import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/remote-owned/remote-start-budget-settlement'
 import { reconcileUnstartedFederatedBudget } from './orchestration/legacy-remote-home/federated-start-failure'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -56,7 +57,7 @@ export async function reconcileBotBudgetUnsupportedWork(
     }
     const remoteObservedAt = Date.now()
     for (const work of activeBotBudgetRemoteWork(db)) {
-      const sourceId = `remote-task:${work.taskId}:${work.requestKey}`
+      const sourceId = botBudgetRemoteSourceId(work)
       if (sources.has(sourceId)) {
         continue
       }
@@ -75,7 +76,7 @@ export async function reconcileBotBudgetUnsupportedWork(
       if (
         owners.includes(botId) &&
         !botBudgetRemoteWorkEnded(db, sourceId) &&
-        botBudgetRemoteAttemptCurrent(db, work.taskId, work.requestKey)
+        botBudgetRemoteAttemptCurrent(db, work.taskId, work.requestKey, work.conversationId)
       ) {
         await store.botBudgets.markUnavailable({
           botId,

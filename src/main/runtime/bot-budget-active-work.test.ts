@@ -1,3 +1,4 @@
+import { botBudgetRemoteSourceId } from '../../shared/bots/bot-budget-remote-source'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +47,7 @@ it('keeps active children after their creator closes and retains unproven remote
       .run()
     expect(activeBotBudgetRemoteWork(db)).toEqual([
       {
+        conversationId: 'conversation',
         taskId: 'task-remote',
         requestKey: 'request-1',
         sendAttempt: 1,
@@ -54,7 +56,16 @@ it('keeps active children after their creator closes and retains unproven remote
         creatorPaneKey: null
       }
     ])
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task-remote',
+          requestKey: 'request-1'
+        })
+      )
+    ).toBe(false)
     db.db
       .prepare(`INSERT INTO remote_dispatches(dispatch_id,conversation_id,run_id,environment_id,task_id,status,worker_state)
       VALUES('remote-dispatch','conversation','run-remote','environment','task-remote','completed','succeeded')`)
@@ -65,22 +76,50 @@ it('keeps active children after their creator closes and retains unproven remote
       )
       .run()
     expect(activeBotBudgetRemoteWork(db).map((work) => work.taskId)).toEqual(['task-remote'])
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task-remote',
+          requestKey: 'request-1'
+        })
+      )
+    ).toBe(false)
     db.db
       .prepare(
         "UPDATE remote_dispatches SET worker_state='failed' WHERE dispatch_id='remote-dispatch'"
       )
       .run()
     expect(activeBotBudgetRemoteWork(db).map((work) => work.taskId)).toEqual(['task-remote'])
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task-remote',
+          requestKey: 'request-1'
+        })
+      )
+    ).toBe(false)
     db.db
       .prepare(
         "UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='remote-dispatch'"
       )
       .run()
     expect(activeBotBudgetRemoteWork(db)).toEqual([])
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(true)
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task-remote',
+          requestKey: 'request-1'
+        })
+      )
+    ).toBe(true)
     expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-older')).toBe(false)
+    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
   } finally {
     db.close()
   }
@@ -135,30 +174,70 @@ it('retains an old remote source identity across replacement and restart until i
   try {
     db.db
       .prepare(`INSERT INTO remote_dispatches(dispatch_id,conversation_id,run_id,environment_id,task_id,status,worker_state)
-      VALUES('old-worker','conversation','run','environment','task','failed','failed'),('new-worker','conversation','run','environment','task','dispatched','ready')`)
+      VALUES('old-worker','conversation','run','environment','task','failed','failed'),('new-worker','new-conversation','run','environment','task','dispatched','ready')`)
       .run()
     db.db
       .prepare(`INSERT INTO remote_placements(task_id,run_id,environment_id,conversation_id,state,request_key,prior_task_status,dispatch_id,send_attempt)
       VALUES('task','run','environment','conversation','accepted','request-old','ready','old-worker',3)`)
       .run()
-    expect(retainBotBudgetRemoteAttempt(db, 'task', 'request-new')).toBe(
-      'remote-task:task:request-old'
+    expect(retainBotBudgetRemoteAttempt(db, 'task', 'request-old', 'new-conversation')).toBe(
+      botBudgetRemoteSourceId({
+        conversationId: 'conversation',
+        taskId: 'task',
+        requestKey: 'request-old'
+      })
     )
     db.db
       .prepare(
-        "UPDATE remote_placements SET request_key='request-new',dispatch_id='new-worker',send_attempt=1 WHERE task_id='task'"
+        "UPDATE remote_placements SET conversation_id='new-conversation',dispatch_id='new-worker',send_attempt=1 WHERE task_id='task'"
       )
       .run()
     db.close()
     db = new OrchestrationDb(path)
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-old')).toBe(false)
-    expect(botBudgetRemoteWorkIncarnation(db, 'remote-task:task:request-old')).toBe('3')
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task',
+          requestKey: 'request-old'
+        })
+      )
+    ).toBe(false)
+    expect(
+      botBudgetRemoteWorkIncarnation(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task',
+          requestKey: 'request-old'
+        })
+      )
+    ).toBe('3')
     db.db
       .prepare("UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='old-worker'")
       .run()
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-old')).toBe(true)
-    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task:request-new')).toBe(false)
-    expect(activeBotBudgetRemoteWork(db).map((work) => work.requestKey)).toEqual(['request-new'])
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'conversation',
+          taskId: 'task',
+          requestKey: 'request-old'
+        })
+      )
+    ).toBe(true)
+    expect(
+      botBudgetRemoteWorkEnded(
+        db,
+        botBudgetRemoteSourceId({
+          conversationId: 'new-conversation',
+          taskId: 'task',
+          requestKey: 'request-old'
+        })
+      )
+    ).toBe(false)
+    expect(activeBotBudgetRemoteWork(db).map((work) => work.requestKey)).toEqual(['request-old'])
   } finally {
     db.close()
     rmSync(root, { recursive: true, force: true })

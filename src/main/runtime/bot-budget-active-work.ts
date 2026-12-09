@@ -1,3 +1,7 @@
+import {
+  botBudgetRemoteSourceId,
+  readBotBudgetRemoteSource
+} from '../../shared/bots/bot-budget-remote-source'
 import type { OrcaRuntimeService } from './orca-runtime'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 
@@ -28,6 +32,7 @@ export function activeBotBudgetDispatchIds(db: OrchestrationDb): string[] {
 }
 
 export type BotBudgetRemoteWork = {
+  conversationId: string
   taskId: string
   requestKey: string
   sendAttempt: number
@@ -38,7 +43,7 @@ export type BotBudgetRemoteWork = {
 
 export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteWork[] {
   const columns =
-    'p.task_id,p.request_key,p.send_attempt,p.creator_orca_session_id,p.creator_handle,p.creator_pane_key'
+    'p.conversation_id,p.task_id,p.request_key,p.send_attempt,p.creator_orca_session_id,p.creator_handle,p.creator_pane_key'
   return db.db
     .prepare(`
     SELECT ${columns} FROM remote_placements p INDEXED BY idx_remote_placement_budget_reserved
@@ -52,9 +57,12 @@ export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteW
   `)
     .all()
     .flatMap((row) =>
-      typeof row.task_id === 'string' && typeof row.request_key === 'string'
+      typeof row.conversation_id === 'string' &&
+      typeof row.task_id === 'string' &&
+      typeof row.request_key === 'string'
         ? [
             {
+              conversationId: row.conversation_id,
               taskId: row.task_id,
               requestKey: row.request_key,
               sendAttempt: Number(row.send_attempt),
@@ -71,14 +79,6 @@ export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteW
 }
 
 export function botBudgetRemoteWorkEnded(db: OrchestrationDb, sourceId: string): boolean {
-  if (!sourceId.startsWith('remote-task:')) {
-    return false
-  }
-  const suffix = sourceId.slice('remote-task:'.length)
-  const colon = suffix.indexOf(':')
-  if (colon < 1) {
-    return false
-  }
   const row = readBotBudgetRemoteAttempt(db, sourceId)
   return Boolean(row && (row.never_sent_at !== null || row.worker_state === 'stopped'))
 }
@@ -86,23 +86,29 @@ export function botBudgetRemoteWorkEnded(db: OrchestrationDb, sourceId: string):
 export function botBudgetRemoteAttemptCurrent(
   db: OrchestrationDb,
   taskId: string,
-  requestKey: string
+  requestKey: string,
+  conversationId: string
 ): boolean {
   return Boolean(
     db.db
-      .prepare('SELECT 1 FROM remote_placements WHERE task_id=? AND request_key=?')
-      .get(taskId, requestKey)
+      .prepare(
+        'SELECT 1 FROM remote_placements WHERE task_id=? AND request_key=? AND conversation_id=?'
+      )
+      .get(taskId, requestKey, conversationId)
   )
 }
 
 export async function settlePriorBotBudgetRemoteAttempt(
   runtime: OrcaRuntimeService,
   taskId: string,
-  nextKey: string
+  nextKey: string,
+  nextConversationId: string
 ): Promise<void> {
   const observedAt = Date.now()
   const db = runtime.getExistingOrchestrationDbForReceipts()
-  const sourceId = db ? retainBotBudgetRemoteAttempt(db, taskId, nextKey) : undefined
+  const sourceId = db
+    ? retainBotBudgetRemoteAttempt(db, taskId, nextKey, nextConversationId)
+    : undefined
   if (!db || !sourceId) {
     return
   }
@@ -120,15 +126,26 @@ export async function settlePriorBotBudgetRemoteAttempt(
 export function retainBotBudgetRemoteAttempt(
   db: OrchestrationDb,
   taskId: string,
-  nextKey: string
+  nextKey: string,
+  nextConversationId: string
 ): string | undefined {
   const row = db.db
-    .prepare('SELECT request_key,dispatch_id,send_attempt FROM remote_placements WHERE task_id=?')
+    .prepare(
+      'SELECT conversation_id,request_key,dispatch_id,send_attempt FROM remote_placements WHERE task_id=?'
+    )
     .get(taskId)
-  if (typeof row?.request_key !== 'string' || row.request_key === nextKey) {
+  if (
+    typeof row?.request_key !== 'string' ||
+    typeof row.conversation_id !== 'string' ||
+    (row.request_key === nextKey && row.conversation_id === nextConversationId)
+  ) {
     return
   }
-  const sourceId = `remote-task:${taskId}:${row.request_key}`
+  const sourceId = botBudgetRemoteSourceId({
+    taskId,
+    requestKey: row.request_key,
+    conversationId: row.conversation_id
+  })
   if (typeof row.dispatch_id === 'string') {
     db.db
       .prepare(`INSERT INTO bot_budget_remote_attempts(source_id,dispatch_id,send_attempt) VALUES(?,?,?)
@@ -158,27 +175,27 @@ export function botBudgetDispatchWorkEnded(db: OrchestrationDb, dispatchId: stri
 }
 
 function readBotBudgetRemoteAttempt(db: OrchestrationDb, sourceId: string) {
-  if (!sourceId.startsWith('remote-task:')) {
-    return undefined
-  }
-  const suffix = sourceId.slice('remote-task:'.length)
-  const colon = suffix.indexOf(':')
-  if (colon < 1) {
+  const source = readBotBudgetRemoteSource(sourceId)
+  if (!source) {
     return undefined
   }
   return db.db
     .prepare(`SELECT p.send_attempt,p.never_sent_at,r.worker_state
     FROM remote_placements p LEFT JOIN remote_dispatches r ON p.state='accepted' AND r.dispatch_id=p.dispatch_id
-    WHERE p.task_id=? AND p.request_key=?
+    WHERE p.task_id=? AND p.request_key=? AND p.conversation_id=?
     UNION ALL SELECT retained.send_attempt,NULL AS never_sent_at,r.worker_state
-    FROM bot_budget_remote_attempts retained LEFT JOIN remote_dispatches r ON r.dispatch_id=retained.dispatch_id
-    WHERE retained.source_id=? AND NOT EXISTS(SELECT 1 FROM remote_placements p WHERE p.task_id=? AND p.request_key=?)
+    FROM bot_budget_remote_attempts retained LEFT JOIN remote_dispatches r
+      ON r.dispatch_id=retained.dispatch_id AND r.conversation_id=?
+    WHERE retained.source_id=? AND NOT EXISTS(SELECT 1 FROM remote_placements p WHERE p.task_id=? AND p.request_key=? AND p.conversation_id=?)
     LIMIT 1`)
     .get(
-      suffix.slice(0, colon),
-      suffix.slice(colon + 1),
+      source.taskId,
+      source.requestKey,
+      source.conversationId,
+      source.conversationId,
       sourceId,
-      suffix.slice(0, colon),
-      suffix.slice(colon + 1)
+      source.taskId,
+      source.requestKey,
+      source.conversationId
     )
 }

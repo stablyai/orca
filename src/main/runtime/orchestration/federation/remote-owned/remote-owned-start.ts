@@ -1,3 +1,4 @@
+import { botBudgetRemoteSourceId } from '../../../../../shared/bots/bot-budget-remote-source'
 import { remoteStartTaskCreation, remoteOwnedStartPayload } from './remote-owned-start-payload'
 import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
 import { assertRemotePlacementSend } from '../../db/remote-owned/remote-placement-send'
@@ -149,10 +150,11 @@ export async function startRemoteOwnedWorker(
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
-  await settlePriorBotBudgetRemoteAttempt(runtime, taskId, forward.key)
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
+  const remoteIdentity = { taskId, requestKey: forward.key, conversationId: link.conversation_id }
+  await settlePriorBotBudgetRemoteAttempt(runtime, taskId, forward.key, link.conversation_id)
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
@@ -193,7 +195,7 @@ export async function startRemoteOwnedWorker(
     cleanup = await recordBotBudgetUnstartedWork(
       runtime,
       budgetBotIds,
-      `remote-task:${taskId}:${forward.key}`,
+      botBudgetRemoteSourceId(remoteIdentity),
       { now: Date.now(), incarnation: String(sendAttempt) }
     )
     await admitRemoteBudget(runtime, coordinator, params, helperCreator)
@@ -210,12 +212,7 @@ export async function startRemoteOwnedWorker(
           requestId: forward.key,
           whileLink: ['open'],
           beforeSend: () => {
-            assertRemotePlacementSend(db, {
-              taskId,
-              requestKey: forward.key,
-              conversationId: link.conversation_id,
-              sendAttempt
-            })
+            assertRemotePlacementSend(db, { ...remoteIdentity, sendAttempt })
             sent = true
           }
         })

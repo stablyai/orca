@@ -83,7 +83,12 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
           assertRemotePlacementSend(f.db, f.identity(second.sendAttempt))
           f.release(second.sendAttempt)
           expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
-          guard()
+          if (typeof guard === 'function') {
+            guard()
+          } else {
+            guard.validate()
+            guard.beforeSend?.()
+          }
           wireSends++
           return {}
         }

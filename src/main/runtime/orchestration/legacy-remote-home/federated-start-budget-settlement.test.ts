@@ -1,3 +1,4 @@
+import { botBudgetRemoteSourceId } from '../../../../shared/bots/bot-budget-remote-source'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,7 +143,11 @@ it('zeros only the refused incarnation while another transmitted send remains un
         creator: { kind: 'system' },
         create: { spec: 'work' }
       })
-    const sourceId = 'remote-task:task:request'
+    const sourceId = botBudgetRemoteSourceId({
+      conversationId: link.conversation_id,
+      taskId: 'task',
+      requestKey: 'request'
+    })
     const first = reserve()
     const cleanupFirst = await recordBotBudgetUnstartedWork(runtime, ['bot'], sourceId, {
       now: NOW,
