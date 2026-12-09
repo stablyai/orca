@@ -15,7 +15,7 @@ import {
   removeWorkspaceFromGridView,
   shownGridColumns
 } from './grid-view-store'
-import { gridCellHost } from './grid-view-core-store'
+import { gridCellHost, setEmptiedGridCellHandOver } from './grid-view-core-store'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 function activeWorkspaceId(): string | null {
@@ -44,10 +44,14 @@ function openCell(workspaceId: string): boolean {
   return true
 }
 
-function activate(workspaceId: string): void {
-  if (!isActiveOnCellHost(workspaceId)) {
-    openCell(workspaceId)
-  }
+/** True when the cell's workspace is active afterwards (it already was, or it opened). */
+function activate(workspaceId: string): boolean {
+  return isActiveOnCellHost(workspaceId) || openCell(workspaceId)
+}
+
+/** The first of `candidates` that opens; false when every one is refused. */
+function activateFirst(candidates: readonly string[]): boolean {
+  return candidates.some(activate)
 }
 
 /** A press inside a grid cell makes its workspace the active one (keyboard, sidebar, shortcuts). */
@@ -61,10 +65,11 @@ export function activateGridCell(workspaceId: string): void {
   }
 }
 
-/** Focus mode on one cell: it shows alone (with the right sidebar) until "Back to view". */
+/** Focus mode on one cell: it shows alone (with the right sidebar) until "Back to view"; only once it opens. */
 export function focusGridCell(workspaceId: string): void {
-  activate(workspaceId)
-  enterGridViewFocus(workspaceId)
+  if (activate(workspaceId)) {
+    enterGridViewFocus(workspaceId)
+  }
 }
 
 /** ⌥⌘1–9: makes that cell (numbered as in the headers) active, in the grid; false when there is none. */
@@ -125,15 +130,12 @@ export function backToGridView(): void {
   enterGridViewFocus(activeWorkspaceId())
 }
 
-/** × on a cell: the workspace leaves the view but keeps running. */
+/** × on a cell: the workspace leaves the view but keeps running; the active one hands over to a cell that opens. */
 export function removeGridCell(workspaceId: string): void {
   if (activeWorkspaceId() === workspaceId) {
-    const next = gridViewWorkspaceIds(gridViewStore.getState().columns).find(
-      (id) => id !== workspaceId
+    activateFirst(
+      gridViewWorkspaceIds(gridViewStore.getState().columns).filter((id) => id !== workspaceId)
     )
-    if (next) {
-      activate(next)
-    }
   }
   removeWorkspaceFromGridView(workspaceId)
 }
@@ -164,8 +166,9 @@ export function toggleRightSidebarFromGrid(actions: {
 }
 
 /**
- * The active cell's last tab closed: activate its nearest neighbour so the grid stays on screen (the
- * emptied cell stays, empty). False when the workspace is not a cell of the grid on screen.
+ * The active cell's last tab closed: activate its nearest neighbour that opens so the grid stays on
+ * screen (the emptied cell stays, empty). False when the workspace is not a cell of the grid on screen,
+ * or no other cell opens.
  */
 export function activateNeighbourOfEmptiedCell(workspaceId: string): boolean {
   const { activeView } = useAppStore.getState()
@@ -173,13 +176,13 @@ export function activateNeighbourOfEmptiedCell(workspaceId: string): boolean {
   if (activeView !== 'terminal' || !columns) {
     return false
   }
-  const next =
-    (['down', 'up', 'right', 'left'] as const)
-      .map((direction) => gridViewNeighbour(columns, workspaceId, direction))
-      .find((id) => id !== null) ?? null
-  if (!next) {
-    return false
-  }
-  openCell(next)
-  return true
+  const neighbours = (['down', 'up', 'right', 'left'] as const)
+    .map((direction) => gridViewNeighbour(columns, workspaceId, direction))
+    .filter((id): id is string => id !== null)
+  const others = gridViewWorkspaceIds(columns).filter(
+    (id) => id !== workspaceId && !neighbours.includes(id)
+  )
+  return activateFirst([...new Set(neighbours), ...others])
 }
+
+setEmptiedGridCellHandOver(activateNeighbourOfEmptiedCell)

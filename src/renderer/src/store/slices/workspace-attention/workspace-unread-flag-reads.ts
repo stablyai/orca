@@ -5,6 +5,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { AppState } from '../../types'
+import { gridCellHost } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Read-only lookups of the persisted workspace flag and the row it lives on.
@@ -31,12 +32,17 @@ export function folderRowOnHost(
   )
 }
 
-/** The host whose row is on screen: the active workspace's, else null (every same-id row). */
+/** The host whose row is on screen: the active workspace's, a grid cell's, else null (every same-id row). */
 export function onScreenHostId(
   state: Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>,
   worktreeId: string
 ): ExecutionHostId | null {
-  return worktreeId === state.activeWorktreeId ? state.activeWorkspaceExecutionHostId : null
+  if (worktreeId === state.activeWorktreeId) {
+    return state.activeWorkspaceExecutionHostId
+  }
+  // A grid cell on screen beside the active workspace is on the host it was added from; without it, a
+  // folder workspace with copies on two hosts would settle the flags of both.
+  return gridCellHost(worktreeId) ?? null
 }
 
 /** The flag {@link clearWorkspaceUnreadFlag} would clear. */

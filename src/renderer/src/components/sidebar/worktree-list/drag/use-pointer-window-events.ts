@@ -15,7 +15,6 @@ import {
 } from './drag-pointer-match'
 import {
   commitGridViewSidebarDrop,
-  endGridViewSidebarDrag,
   trackGridViewSidebarDrag
 } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 
@@ -99,7 +98,6 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
       }
-      endGridViewSidebarDrag()
       clearWorktreeDrag()
     }
 
@@ -109,7 +107,6 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
-      endGridViewSidebarDrag()
       clearWorktreeDrag()
     }
 

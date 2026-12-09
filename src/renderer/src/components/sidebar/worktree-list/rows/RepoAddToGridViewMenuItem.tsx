@@ -1,24 +1,22 @@
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useCanUseGridView } from '@/lib/workspace/grid-view/grid-view-store'
+import { onlyWorkspaceIdOfRepoOnHost } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { AddToGridViewMenuItem } from '../../workspace-actions/context-menu/AddToGridViewMenuItem'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 
-/** A project with a single workspace offers "Add to View" on its header too, where people look first. */
+/** A project with a single workspace on this header's host offers "Add to View" on its header too. */
 export function RepoAddToGridViewMenuItem({
-  repoId
+  repo
 }: {
-  repoId: string
+  repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 }): React.JSX.Element | null {
-  const onlyWorkspaceId = useAppStore((state) => {
-    const worktrees = selectWorktreesByRepo(state)[repoId] ?? []
-    return worktrees.length === 1 ? worktrees[0]!.id : null
-  })
-  const executionHostId = useAppStore((state) => {
-    const repo = state.repos.find((candidate) => candidate.id === repoId)
-    return repo ? getRepoExecutionHostId(repo) : undefined
-  })
+  const onlyWorkspaceId = useAppStore((state) => onlyWorkspaceIdOfRepoOnHost(state, repo))
+  const executionHostId: ExecutionHostId = getRepoExecutionHostId(repo)
   const available = useCanUseGridView()
   if (!onlyWorkspaceId || !available) {
     return null

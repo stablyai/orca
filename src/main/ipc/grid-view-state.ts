@@ -25,6 +25,8 @@ async function readBounded(path: string): Promise<string | null> {
 }
 
 async function readGridViewState(): Promise<string | null> {
+  // A reload can read while an earlier write is still renaming; read what that write left.
+  await gridViewWritesSettled()
   return readBounded(gridViewPath())
 }
 

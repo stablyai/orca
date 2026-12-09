@@ -165,6 +165,8 @@ export function GridViewCellChrome({
             size="icon-xs"
             aria-label={t('gridView.cell.remove', 'Remove from view')}
             title={t('gridView.cell.remove', 'Remove from view')}
+            // Removing a cell must not first make it active, or the removal picks the wrong neighbour.
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => removeGridCell(rect.workspaceId)}
             data-grid-view-cell-remove=""
           >

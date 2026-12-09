@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import {
   commitGridViewSidebarDrop,
   endGridViewSidebarDrag,
@@ -13,6 +13,9 @@ const DRAG_THRESHOLD_PX = 4
 export function useGridCellHeaderDrag(
   workspaceId: string
 ): (event: React.PointerEvent<HTMLElement>) => void {
+  // A cell that unmounts mid-drag (grid closed, focus mode) cancels it: no listener may commit it later.
+  const cancelRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelRef.current?.(), [])
   return useCallback(
     (event) => {
       // The number badge and × keep their own clicks.
@@ -25,6 +28,7 @@ export function useGridCellHeaderDrag(
       const { clientX: startX, clientY: startY, pointerId } = event
       let dragging = false
       const stop = (): void => {
+        cancelRef.current = null
         window.removeEventListener('pointermove', onMove, true)
         window.removeEventListener('pointerup', onUp, true)
         window.removeEventListener('pointercancel', onCancel, true)
@@ -61,6 +65,8 @@ export function useGridCellHeaderDrag(
           onCancel()
         }
       }
+      cancelRef.current?.()
+      cancelRef.current = onCancel
       window.addEventListener('pointermove', onMove, true)
       window.addEventListener('pointerup', onUp, true)
       window.addEventListener('pointercancel', onCancel, true)
