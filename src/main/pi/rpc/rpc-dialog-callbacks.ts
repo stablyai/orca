@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -134,17 +133,16 @@ export class PiRpcDialogCallbacks {
 
   /** Slash commands such as `/mcp` report only through notify in RPC mode; Pi expects no reply. */
   private showNotice(frame: JsonlRpcRecord): void {
-    const text = typeof frame.message === 'string' ? frame.message.trim() : ''
-    if (!text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
+    // Keyed by Pi's per-notify id so a replayed frame updates its row instead of adding one.
+    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
+    const text = typeof frame.message === 'string' ? frame.message.trimEnd() : ''
+    if (id === null || !text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
       return
     }
     const type = frame.notifyType
     const tone = type === 'warning' || type === 'error' ? type : 'notice'
-    // Pi mints a unique id per notify, so a reattached session cannot reuse an earlier row.
-    const key =
-      typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : randomUUID()
     this.lane.apply([
-      { type: 'item.close', item: `pi-notify:${key}`, body: { kind: 'status', tone, text } }
+      { type: 'item.close', item: `pi-notify:${id}`, body: { kind: 'status', tone, text } }
     ])
   }
 

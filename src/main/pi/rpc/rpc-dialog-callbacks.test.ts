@@ -44,40 +44,46 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
 }
 
 describe('PiRpcDialogCallbacks notify', () => {
-  const notify = (id: string, message: string, notifyType?: string): JsonlRpcRecord => ({
+  const notify = (fields: Record<string, unknown>): JsonlRpcRecord => ({
     type: 'extension_ui_request',
-    id,
     method: 'notify',
-    message,
-    ...(notifyType ? { notifyType } : {})
+    ...fields
   })
-  type Step = { resolution: { identity: { recordId: string }; body: unknown } }
-  const statusRows = (transitions: unknown[]): { recordId: string; body: unknown }[] =>
-    JSON.parse(JSON.stringify(transitions)).flatMap((transition: { steps: Step[] }) =>
-      transition.steps.map(({ resolution }) => ({
-        recordId: resolution.identity.recordId,
-        body: resolution.body
-      }))
+
+  it('shows each notify once as a toned status row keyed by the frame id, without replying', () => {
+    const h = harness()
+    h.dialogs.receive(notify({ id: 'n-1', message: '  MCP servers:\n  docs  connected\n' }))
+    h.dialogs.receive(notify({ id: 'n-2', message: 'Downloaded qwen', notifyType: 'info' }))
+    h.dialogs.receive(notify({ id: 'n-3', message: 'Sign-in cancelled.', notifyType: 'warning' }))
+    h.dialogs.receive(
+      notify({ id: 'n-4', message: 'No MCP server named "x".', notifyType: 'error' })
     )
+    h.dialogs.receive(notify({ id: 'n-1', message: '  MCP servers:\n  docs  connected\n' }))
+    h.dialogs.receive(notify({ id: 'n-5', message: ' \n ' }))
+    h.dialogs.receive(notify({ id: 'n-6', message: { text: 'not a string' } }))
+    h.dialogs.receive(notify({ message: 'no id' }))
+    h.dialogs.receive(notify({ id: 'n-7', message: 'x'.repeat(PI_RPC_MAX_DIALOG_BYTES + 1) }))
 
-  it('shows slash-command feedback as toned status rows keyed by the frame id', () => {
-    const first = harness()
-    first.dialogs.receive(notify('n-1', 'MCP server "docs" reconnected.'))
-    first.dialogs.receive(notify('n-2', 'No MCP server named "x".', 'error'))
-    first.dialogs.receive(notify('n-3', '   '))
-    first.dialogs.receive(notify('n-1', 'MCP server "docs" reconnected.'))
-    // A reattached session gets a fresh callback object on the same chat.
-    const second = harness()
-    second.dialogs.receive(notify('n-4', 'Sign-in cancelled.', 'warning'))
-
-    expect([...first.sent, ...second.sent]).toEqual([])
-    const rows = [...statusRows(first.transitions), ...statusRows(second.transitions)]
-    expect(rows.map((row) => row.body)).toEqual([
-      { kind: 'status', tone: 'notice', text: 'MCP server "docs" reconnected.' },
-      { kind: 'status', tone: 'error', text: 'No MCP server named "x".' },
-      { kind: 'status', tone: 'warning', text: 'Sign-in cancelled.' }
-    ])
-    expect(new Set(rows.map((row) => row.recordId)).size).toBe(3)
+    expect(h.sent).toEqual([])
+    expect(h.transitions).toEqual(
+      [
+        ['n-1', 'notice', '  MCP servers:\n  docs  connected'],
+        ['n-2', 'notice', 'Downloaded qwen'],
+        ['n-3', 'warning', 'Sign-in cancelled.'],
+        ['n-4', 'error', 'No MCP server named "x".']
+      ].map(([id, tone, text]) =>
+        expect.objectContaining({
+          steps: [
+            expect.objectContaining({
+              resolution: expect.objectContaining({
+                identity: expect.objectContaining({ recordId: expect.stringContaining(id) }),
+                body: { kind: 'status', tone, text }
+              })
+            })
+          ]
+        })
+      )
+    )
   })
 })
 
