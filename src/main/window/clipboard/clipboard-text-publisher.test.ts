@@ -39,6 +39,12 @@ describe('clipboard text publisher cache clearing', () => {
     expect(events).toEqual(['clear', 'helper', 'clear', 'helper'])
   })
 
+  it('under WSLg still rejects a failed helper write after clearing first', async () => {
+    const { events, publisher } = harness(true, 70)
+    await expect(publisher.publishText('copied')).rejects.toThrow('Wayland clipboard write failed')
+    expect(events).toEqual(['clear', 'helper'])
+  })
+
   it('does not clear after a failed helper write outside WSLg', async () => {
     const { events, publisher } = harness(false, 70)
     await expect(publisher.publishText('copied')).rejects.toThrow('Wayland clipboard write failed')
@@ -53,5 +59,11 @@ describe('isWslgSession', () => {
     expect(isWslgSession({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux')).toBe(false)
     expect(isWslgSession({ WSL_DISTRO_NAME: ' ' }, 'linux')).toBe(false)
     expect(isWslgSession({ WSL_DISTRO_NAME: 'Ubuntu' }, 'win32')).toBe(false)
+  })
+
+  it('detects WSL from the kernel release when the environment was scrubbed', () => {
+    expect(isWslgSession({}, 'linux', '6.6.87.2-microsoft-standard-WSL2\n')).toBe(true)
+    expect(isWslgSession({}, 'linux', '6.8.0-49-generic\n')).toBe(false)
+    expect(isWslgSession({}, 'darwin', '6.6.87.2-microsoft-standard-WSL2')).toBe(false)
   })
 })
