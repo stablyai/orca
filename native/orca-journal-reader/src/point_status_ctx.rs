@@ -3884,10 +3884,10 @@ fn read_open_async_question(
         p.push(floor.into());
     }
     let pref: Vec<&str> = preds.iter().map(String::as_str).collect();
-    let candidates = ctx.select_items(false, &pref, &p, "", false, false, None)?;
+    let mut candidates = ctx.item_stream(&pref, &p, "", false);
     let mut later: Vec<(Value, Option<Value>)> = Vec::new();
     let mut before: Option<Pos> = None;
-    for (cand, pos) in candidates {
+    while let Some((cand, pos)) = candidates.next(ctx)? {
         let ciid = cand["itemId"].as_str().unwrap_or("");
         let Some(question) = ctx.displayed(ciid)? else {
             continue;
@@ -3916,9 +3916,9 @@ fn read_open_async_question(
             up.push(bf.ordinal.into());
         }
         let upref: Vec<&str> = upreds.iter().map(String::as_str).collect();
-        let user_rows = ctx.select_items(false, &upref, &up, "", true, false, None)?;
+        let mut user_rows = ctx.item_stream(&upref, &up, "", true);
         let mut seg = Vec::new();
-        for (u, _) in user_rows {
+        while let Some((u, _)) = user_rows.next(ctx)? {
             let uiid = u["itemId"].as_str().unwrap_or("");
             let Some(disp) = ctx.displayed(uiid)? else {
                 continue;
