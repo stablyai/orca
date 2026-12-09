@@ -1179,7 +1179,6 @@
       "title": "Bots",
       "description": "你的 AI 队友，拥有名字、记忆和自动化",
       "slackConnected": "已连接",
-      "permissionSameAsChats": "与聊天相同",
       "enable": "启用 bots",
       "enableDescription": "在此电脑上显示 bots（包括你服务器上的 bots），并允许此电脑上的 bots 接收消息和运行自动化。关闭后会隐藏它们；它们的文件夹、记忆和聊天仍保留在原处",
       "slackStatus": {
@@ -20290,6 +20289,10 @@
         "codexSystemNotSignedIn": "Codex 尚未登录，请运行 `{{loginCommand}}`",
         "codexManagedNotSignedIn": "此 Codex 账户尚未登录，请在 Codex 账户设置中重新登录",
         "antigravityNotSignedIn": "尚未登录 Antigravity，请在设置 → 账户 → Antigravity 中登录，然后重新发送消息",
+        "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
+        "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
+        "antigravityApiKeyUnreadable": "无法在此计算机上读取为 Antigravity 保存的 Gemini API 密钥。请在设置 → 账户 → Antigravity 中重新保存。",
+        "antigravityApiKeyMissing": "尚未为 Antigravity 保存 Gemini API 密钥，也未设置 GEMINI_API_KEY。请在设置 → 账户 → Antigravity 中添加密钥。",
         "cliMissing": "在运行此聊天的计算机上找不到 {{agent}}，请安装它，或检查设置 → 代理中的命令",
         "cliMissingInWslDistro": "WSL 发行版 {{distro}} 中未安装 {{agent}}。请在 {{distro}} 中安装它，或检查设置 → 智能体中的命令",
         "signInFirst": "请先登录",

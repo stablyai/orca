@@ -48,6 +48,11 @@ import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps
 } from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isCodexPaneAccountsWarm,
+  peekCodexPaneAccount,
+  warmCodexPaneAccounts
+} from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -210,6 +215,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         listClaudePanes: () => this.listClaudePanes(),
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
+        codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        isCodexPaneAccountsWarm,
+        warmCodexPaneAccounts,
+        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
+          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+            paneKey
+          ],
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),

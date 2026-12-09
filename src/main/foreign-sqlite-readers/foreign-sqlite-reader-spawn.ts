@@ -18,6 +18,7 @@ import type {
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
+import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
@@ -142,6 +143,14 @@ export function readCodexStateDbBackfillFromWorker(
   generation: number
 ): Promise<CodexStateDbBackfillRead | null> {
   return sharedClient.readCodexStateDbBackfill(request, generation)
+}
+
+export function readCodexStateDbIndexedThreadsFromWorker(request: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
+}): Promise<CodexStateDbIndexedThreadsResult | null> {
+  return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 
 export function readForeignBrowserHistory(

@@ -62,12 +62,16 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
   }
 
-  private readPairingDevices(): readonly DeviceEntry[] {
+  protected readPairingDevices(): readonly DeviceEntry[] {
     const registry = this.deviceRegistry
     if (!registry?.isReadable()) {
       throw new Error('The server could not read its saved pairings.')
     }
     return registry.listDevices({ fresh: true })
+  }
+
+  protected revokeDeviceEntry(device: DeviceEntry): boolean {
+    return this.revokeDevicesNow([device])
   }
 
   async revokeMobileDevice(deviceId: string): Promise<boolean> {

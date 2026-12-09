@@ -1,6 +1,5 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import type { LinearClient } from '@linear/sdk'
-import { createLinearClient, loadLinearSdk } from '../requests/linear-sdk'
+import { createLinearClient, loadLinearSdk, type LinearClient } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
 import {
   clearLegacyViewerOnDisk,
