@@ -78,5 +78,8 @@ export function ensureJournalConnectorRepliesSchema(db: {
     ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS journal_connector_replies_ack
     ON journal_connector_replies(session_id, epoch, external_id)
+    WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL;
+  CREATE INDEX IF NOT EXISTS journal_connector_replies_ack_message
+    ON journal_connector_replies(session_id, epoch, ack_message_id)
     WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL`)
 }

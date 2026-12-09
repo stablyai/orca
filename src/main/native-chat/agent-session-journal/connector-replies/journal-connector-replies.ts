@@ -103,17 +103,13 @@ export function repointJournalConnectorClaim(
     target.sessionId,
     cardId
   )
-  // Keyed by the card's own row or an earlier handed-over card id, through the ack partial index.
-  db.prepare(`UPDATE journal_connector_replies INDEXED BY journal_connector_replies_ack
-    SET ack_message_id=?
-    WHERE session_id=? AND epoch=? AND outcome IS NULL
-      AND directed_slack_ref IS NOT NULL AND (message_id=? OR ack_message_id=?)`).run(
-    messageId,
-    target.sessionId,
-    target.epoch,
-    cardId,
-    cardId
-  )
+  // Indexed lookups for both the card's own row and any earlier handed-over card id.
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
 /** The first fill wins (O7): a row already filled keeps its outcome, and a row in another state than

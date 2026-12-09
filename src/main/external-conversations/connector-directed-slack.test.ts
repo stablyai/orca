@@ -95,21 +95,20 @@ function ingress(p: ReturnType<typeof start>) {
       bot: { kind: 'bot', botId: 'bot' },
       createdAt: NOW
     }
-    const sendToProvider: ConversationChat['send'] = async (_caller, command) => {
-      await command.beforeRun?.()
-      admit(p.db, id, command.body)
-      return {
-        ok: true,
-        replayed: false,
-        fence: 1,
-        cursor: { epoch: target.epoch, sequence: 1 },
-        value: { clientMessageId: id, submission: submissionOf(id) }
-      }
-    }
     const chat = {
       deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
       conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } }),
-      send: sendToProvider
+      send: async (_c: unknown, command: Parameters<ConversationChat['send']>[1]) => {
+        await command.beforeRun?.()
+        admit(p.db, id, command.body)
+        return {
+          ok: true as const,
+          replayed: false,
+          fence: 1,
+          cursor: { epoch: target.epoch, sequence: 1 },
+          value: { clientMessageId: id, submission: submissionOf(id) }
+        }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provider transport is the only stub.
     return deliverToChat(chat as unknown as ConversationChat, link, {
@@ -128,11 +127,53 @@ function ingress(p: ReturnType<typeof start>) {
         throw new Error('expected a Slack delivery batch')
       }
       return Promise.all(
-        dispatchBatch(seam, host, machine, unit.batch, () => 60_000, ACCOUNT).map(
-          ({ done }) => done
-        )
+        dispatchBatch(seam, host, machine, unit.batch, () => 60_000, ACCOUNT).map((d) => d.done)
       )
     }
+  }
+}
+
+function installBotRuntime(
+  p: ReturnType<typeof start>,
+  opener: ReturnType<ReturnType<typeof start>['message']>,
+  cloud: unknown
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this chat's published turn and journal are in play.
+  setStructuredAgentSessionHost({
+    publishedWork: () => ({
+      activeTurn: { item: { itemId: 'turn' } },
+      activeTurnOpener: opener,
+      promptStandings: { cursor: { epoch: target.epoch, sequence: 1 } }
+    }),
+    deps: {
+      store: {
+        getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('workspace') } }),
+        connectorReplies: () => ({
+          acknowledge: async (
+            evidence: Parameters<typeof updateJournalConnectorAcknowledgement>[1]
+          ) => updateJournalConnectorAcknowledgement(p.db, evidence)
+        })
+      }
+    }
+  } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
+  return {
+    getRuntimeId: () => 'test-runtime',
+    bots: {
+      enabled: () => true,
+      list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+    },
+    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+    servesWithoutWindow: () => false,
+    getConnectorCloud: () => cloud,
+    getExternalConversationSeam: () => ({
+      replyTarget: () => ({
+        key: { source: 'slack', externalId: CHANNEL },
+        turnId: NOW,
+        worktreeId: folderWorkspaceKey('workspace'),
+        bot: { kind: 'bot' as const, botId: 'bot' },
+        place: 'Slack'
+      })
+    })
   }
 }
 
@@ -140,12 +181,13 @@ function liveEnd(
   p: ReturnType<typeof start>,
   openerId: string,
   turnItemId: string,
-  fields: Partial<EndedTurnReplies> = {}
+  fields: Partial<EndedTurnReplies> = {},
+  fillTurn = p.fillTurn
 ) {
   const opener = p.message(openerId)
   const stamps = connectorReplyTurnStamps({ items: p.items(), submissions: [] }, opener, turnItemId)
   const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(p.items(), turnItemId)
-  return p.fillTurn({
+  return fillTurn({
     sessionId: target.sessionId,
     openerItemId: opener.itemId,
     turnItemId,
@@ -233,17 +275,16 @@ describe('directed human Slack requests', () => {
       request('ordinary'),
       request('tagged', CHANNEL, 'member', { mentioned: true })
     ])
-    const pending = await p.journal.read()
-    expect(pending.map(({ deliveryId, directedSlack }) => [deliveryId, directedSlack])).toEqual([
+    expect(
+      (await p.journal.read()).map(({ deliveryId, directedSlack }) => [deliveryId, directedSlack])
+    ).toEqual([
       ['ordinary', undefined],
       ['tagged', true]
     ])
     p.show([p.message('ordinary'), ...p.turn('turn', 'ordinary', 'completed', 'NO_REPLY')])
     await p.recovery.boot()
-    expect(p.outcomes()).toEqual({
-      ordinary: { outcome: 'no_answer', head: 'ordinary' },
-      tagged: { outcome: 'no_answer', head: 'ordinary' }
-    })
+    const notice = { outcome: 'no_answer', head: 'ordinary' }
+    expect(p.outcomes()).toEqual({ ordinary: notice, tagged: notice })
   })
 
   it.each(['none', 'current', 'upgraded', 'upgraded-handed', 'rehanded', 'nested-card'] as const)(
@@ -317,9 +358,7 @@ describe('directed human Slack requests', () => {
     const recovered = start({ bot: true })
     recovered.show(p.items())
     await recovered.recovery.boot()
-    expect(recovered.outcomes()).toEqual({
-      ask: { outcome: 'no_answer', head: 'ask', toolsRan: true }
-    })
+    expect(recovered.outcomes().ask).toEqual({ outcome: 'no_answer', head: 'ask', toolsRan: true })
   })
 
   it.each([
@@ -330,12 +369,10 @@ describe('directed human Slack requests', () => {
     await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
     p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', prose)])
     await liveEnd(p, 'ask', 'turn', left ? { left: true } : {})
-    expect(p.outcomes()).toEqual({
-      ask: {
-        outcome,
-        head: 'ask',
-        ...(outcome === 'answered' ? { prose: 'The build passed.' } : {})
-      }
+    expect(p.outcomes().ask).toEqual({
+      outcome,
+      head: 'ask',
+      ...(outcome === 'answered' ? { prose: 'The build passed.' } : {})
     })
   })
 
@@ -344,7 +381,7 @@ describe('directed human Slack requests', () => {
     async (action) => {
       const p = start({ bot: true })
       await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
-      const evidence = {
+      const recorded = updateJournalConnectorAcknowledgement(p.db, {
         ...target,
         externalId: CHANNEL,
         turnItemId: 'turn',
@@ -352,8 +389,7 @@ describe('directed human Slack requests', () => {
         ...(action === 'wrong-epoch' ? { epoch: 'previous-epoch' } : {}),
         ...(action === 'reaction' ? { messageRef: REF } : {}),
         ...(action === 'other-message' ? { messageRef: 'slack:T1:C1:1.1:1.2' } : {})
-      }
-      const recorded = updateJournalConnectorAcknowledgement(p.db, evidence)
+      })
       if (action === 'refused') {
         updateJournalConnectorAcknowledgement(p.db, { ...target, refused: recorded })
       }
@@ -363,11 +399,9 @@ describe('directed human Slack requests', () => {
         ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')
       ])
       await restarted.recovery.boot()
-      expect(restarted.outcomes()).toEqual({
-        ask: {
-          outcome: action === 'reaction' || action === 'text' ? 'quiet' : 'no_answer',
-          head: 'ask'
-        }
+      expect(restarted.outcomes().ask).toEqual({
+        outcome: action === 'reaction' || action === 'text' ? 'quiet' : 'no_answer',
+        head: 'ask'
       })
     }
   )
@@ -377,12 +411,7 @@ describe('directed human Slack requests', () => {
     async (action) => {
       const p = start({ bot: true })
       await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
-      const bot = { kind: 'bot' as const, botId: 'bot' }
-      const turnItemId = 'turn'
       const opener = p.message('ask')
-      const record = async (
-        evidence: Parameters<typeof updateJournalConnectorAcknowledgement>[1]
-      ) => updateJournalConnectorAcknowledgement(p.db, evidence)
       const controller = new AbortController()
       const cloud = Object.assign(
         new ConnectorAccountTransport(
@@ -391,55 +420,17 @@ describe('directed human Slack requests', () => {
             if (action === 'aborted') {
               controller.abort()
             }
-            return {
-              ok: true,
-              value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 }
-            }
+            return { ok: true, value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 } }
           },
           async (_input, options) => {
             options?.signal?.throwIfAborted()
-            return Response.json({
-              ok: true,
-              result: { v: 1, source: 'slack', verb: action === 'attachment' ? 'reply' : 'react' }
-            })
+            const verb = action === 'attachment' ? 'reply' : 'react'
+            return Response.json({ ok: true, result: { v: 1, source: 'slack', verb } })
           }
         ),
         { cloudFeatures: () => new Set(['actions']), status: () => 'ready' }
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this chat's published turn and journal are in play.
-      setStructuredAgentSessionHost({
-        publishedWork: () => ({
-          activeTurn: { item: { itemId: turnItemId } },
-          activeTurnOpener: opener,
-          promptStandings: { cursor: { epoch: target.epoch, sequence: 1 } }
-        }),
-        deps: {
-          store: {
-            getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('workspace') } }),
-            connectorReplies: () => ({ acknowledge: record })
-          }
-        }
-      } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
-      const context = {
-        signal: controller.signal,
-        runtime: {
-          bots: {
-            enabled: () => true,
-            list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
-          },
-          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-          servesWithoutWindow: () => false,
-          getConnectorCloud: () => cloud,
-          getExternalConversationSeam: () => ({
-            replyTarget: () => ({
-              key: { source: 'slack', externalId: CHANNEL },
-              turnId: NOW,
-              bot,
-              place: 'Slack'
-            })
-          })
-        }
-      }
+      const context = { signal: controller.signal, runtime: installBotRuntime(p, opener, cloud) }
       const input =
         action === 'attachment'
           ? {
@@ -468,13 +459,11 @@ describe('directed human Slack requests', () => {
         setStructuredAgentSessionHost(null)
       }
       const restarted = start({ bot: true })
-      restarted.show([opener, ...restarted.turn(turnItemId, 'ask', 'completed', 'NO_REPLY')])
+      restarted.show([opener, ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')])
       await restarted.recovery.boot()
-      expect(restarted.outcomes()).toEqual({
-        ask: {
-          outcome: action === 'aborted' || action === 'removed' ? 'no_answer' : 'quiet',
-          head: 'ask'
-        }
+      expect(restarted.outcomes().ask).toEqual({
+        outcome: action === 'aborted' || action === 'removed' ? 'no_answer' : 'quiet',
+        head: 'ask'
       })
     }
   )
@@ -517,57 +506,23 @@ describe('directed human Slack requests', () => {
           throw new TypeError('network lost')
         }
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this chat's published turn and journal are in play.
-      setStructuredAgentSessionHost({
-        publishedWork: () => ({
-          activeTurn: { item: { itemId: 'turn' } },
-          activeTurnOpener: opener,
-          promptStandings: { cursor: { epoch: target.epoch, sequence: 1 } }
-        }),
-        deps: {
-          store: {
-            getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('workspace') } }),
-            connectorReplies: () => ({
-              acknowledge: async (
-                evidence: Parameters<typeof updateJournalConnectorAcknowledgement>[1]
-              ) => updateJournalConnectorAcknowledgement(p.db, evidence)
-            })
-          }
+      const runtime = installBotRuntime(p, opener, {
+        cloudFeatures: () => new Set(),
+        reply: (
+          body: ConnectorReplyBody,
+          proceed?: () => boolean,
+          observe?: (sent: ConnectorTransport) => ConnectorTransport
+        ) => {
+          seen.replies++
+          return postConnectorReply(
+            observe ? observe(transport) : transport,
+            body,
+            stopped.signal,
+            () => 0,
+            proceed
+          )
         }
-      } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
-      const runtime = {
-        getRuntimeId: () => 'test-runtime',
-        bots: {
-          enabled: () => true,
-          list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
-        },
-        getExternalConversationSeam: () => ({
-          replyTarget: () => ({
-            key: { source: 'slack', externalId: CHANNEL },
-            turnId: NOW,
-            worktreeId: folderWorkspaceKey('workspace'),
-            bot: { kind: 'bot', botId: 'bot' },
-            place: 'Slack'
-          })
-        }),
-        getConnectorCloud: () => ({
-          cloudFeatures: () => new Set(),
-          reply: (
-            body: ConnectorReplyBody,
-            proceed?: () => boolean,
-            observe?: (sent: ConnectorTransport) => ConnectorTransport
-          ) => {
-            seen.replies++
-            return postConnectorReply(
-              observe ? observe(transport) : transport,
-              body,
-              stopped.signal,
-              () => 0,
-              proceed
-            )
-          }
-        })
-      }
+      })
       try {
         const dispatcher = new RpcDispatcher({
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provides the reply route's bot, conversation and cloud seams.
@@ -589,9 +544,7 @@ describe('directed human Slack requests', () => {
       const restarted = start({ bot: true })
       restarted.show([opener, ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')])
       await restarted.recovery.boot()
-      expect(restarted.outcomes()).toEqual({
-        ask: { outcome, head: 'ask' }
-      })
+      expect(restarted.outcomes().ask).toEqual({ outcome, head: 'ask' })
       expect(seen).toEqual(calls)
     }
   )
@@ -627,91 +580,66 @@ describe('directed human Slack requests', () => {
       if (release === 'after-fill') {
         updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
       }
-      expect(p.outcomes()).toEqual({
-        ask:
-          release === 'none'
-            ? { outcome: 'quiet', head: 'ask' }
-            : { outcome: 'no_answer', head: 'ask', toolsRan: true }
-      })
+      expect(p.outcomes().ask).toEqual(
+        release === 'none'
+          ? { outcome: 'quiet', head: 'ask' }
+          : { outcome: 'no_answer', head: 'ask', toolsRan: true }
+      )
     }
   )
 
   it.each([
     ['Started a worker to check the build.', false],
     ['NO_REPLY', true]
-  ] as const)(
-    'keeps pre-tool prose when an acting turn wrote words before its last tool, and retries when pre-tool prose was quiet (%j)',
-    async (earlierProse, retried) => {
-      let asks = 0
-      const p = start({
-        bot: true,
-        retry: {
-          send: async () => {
-            asks += 1
-            return 'accepted'
-          }
-        }
-      })
-      await ingress(p).send(request('ask', DM, 'member'))
-      p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', '')])
-      await liveEnd(p, 'ask', 'turn', { toolsRan: true, prose: '', earlierProse })
-      expect(asks).toBe(retried ? 1 : 0)
-      expect(p.outcomes()).toEqual(
-        retried
-          ? { ask: { outcome: null } }
-          : { ask: { outcome: 'answered', prose: earlierProse, head: 'ask' } }
-      )
-    }
-  )
+  ] as const)('handles pre-tool prose on acting empty turn (%j)', async (earlierProse, retried) => {
+    let asks = 0
+    const p = start({ bot: true, retry: { send: async () => (asks++, 'accepted') } })
+    await ingress(p).send(request('ask', DM, 'member'))
+    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', '')])
+    await liveEnd(p, 'ask', 'turn', { toolsRan: true, prose: '', earlierProse })
+    expect(asks).toBe(retried ? 1 : 0)
+    expect(p.outcomes().ask).toEqual(
+      retried ? { outcome: null } : { outcome: 'answered', prose: earlierProse, head: 'ask' }
+    )
+  })
 
-  it('reads only the stamped delivery keys during fill instead of unrelated unsent backlog prose', async () => {
+  it('uses indexed reads and repoints without scanning unrelated unsent backlog prose', async () => {
     const p = start({ bot: true })
-    const backlogProse = 'x'.repeat(16 * 1024)
     const insert = p.db.prepare(`INSERT INTO journal_connector_replies
       (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at)
       VALUES(?,?,'slack',?,?,?,?,'0','answered',?,?,?)`)
-    for (let i = 0; i < 100; i += 1) {
+    const prose = 'x'.repeat(16 * 1024)
+    for (let i = 0; i < 100; i++) {
       insert.run(
         ACCOUNT,
         `old-${i}`,
         CHANNEL,
         target.sessionId,
         target.epoch,
-        `old-msg-${i}`,
+        `m-${i}`,
         `old-${i}`,
-        backlogProse,
+        prose,
         NOW - 1000 + i
       )
     }
     await ingress(p).send(request('ask', DM, 'member'))
     p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', 'Started working on it.')])
     const reads: number[] = []
-    const fill = conversationReplyFill(
-      () => ({
-        ...p.journal,
-        read: async (sessionId, options) => {
-          const rows = readJournalConnectorReplies(p.db, sessionId, options)
-          reads.push(rows.length)
-          return rows
-        }
-      }),
-      () => {}
+    const read = async (id?: string, opts?: Parameters<typeof readJournalConnectorReplies>[2]) => {
+      const rows = readJournalConnectorReplies(p.db, id, opts)
+      reads.push(rows.length)
+      return rows
+    }
+    await liveEnd(
+      p,
+      'ask',
+      'turn',
+      { toolsRan: true },
+      conversationReplyFill(
+        () => ({ ...p.journal, read }),
+        () => {}
+      )
     )
-    const opener = p.message('ask')
-    const stamps = connectorReplyTurnStamps({ items: p.items(), submissions: [] }, opener, 'turn')
-    await fill({
-      sessionId: target.sessionId,
-      openerItemId: opener.itemId,
-      turnItemId: 'turn',
-      stamps,
-      bot: true,
-      outcome: 'success',
-      prose: 'Started working on it.',
-      toolsRan: true,
-      links: [],
-      turnStartedAt: NOW,
-      live: true
-    })
     expect(reads).toEqual([1])
     expect(
       readJournalConnectorReplies(p.db, target.sessionId, { unfilledOnly: true })
@@ -721,20 +649,30 @@ describe('directed human Slack requests', () => {
       prose: 'Started working on it.',
       head: 'ask'
     })
-    const pkPlan = p.db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
-      )
-      .all(ACCOUNT, 'ask', target.sessionId)
-      .map((row) => String(row.detail))
-    expect(pkPlan.some((line) => line.includes('PRIMARY KEY'))).toBe(true)
-    const openPlan = p.db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
-      )
-      .all(target.sessionId)
-      .map((row) => String(row.detail))
-    expect(openPlan.some((line) => line.includes('journal_connector_replies_open'))).toBe(true)
+    for (const [sql, args, idx] of [
+      [
+        'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL',
+        [ACCOUNT, 'ask', target.sessionId],
+        'PRIMARY KEY'
+      ],
+      [
+        'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL',
+        [target.sessionId],
+        'journal_connector_replies_open'
+      ],
+      [
+        'UPDATE journal_connector_replies SET ack_message_id=? WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL AND directed_slack_ref IS NOT NULL',
+        ['m2', target.sessionId, target.epoch, 'm1'],
+        'journal_connector_replies_ack_message'
+      ]
+    ] as const) {
+      expect(
+        p.db
+          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .all(...args)
+          .some((r) => String(r.detail).includes(idx))
+      ).toBe(true)
+    }
   })
 
   it.each([
