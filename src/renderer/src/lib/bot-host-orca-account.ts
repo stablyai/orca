@@ -132,7 +132,7 @@ export function refreshBotHostOrcaAccount(
   return reading.then(() => undefined)
 }
 
-// Back from away: its last read is unproven until one sent since lands, and any prior sign-in flow is gone.
+// Back from away: its last read is unproven until one sent since lands, and one still out is dropped.
 onBotHostCameBack((hostId) => {
   const entry = hosts.get(hostId)
   if (!entry) {
@@ -140,10 +140,6 @@ onBotHostCameBack((hostId) => {
   }
   entry.reading = null
   entry.settled = false
-  if (entry.flowId !== null) {
-    entry.flowId = null
-    entry.signIn = IDLE
-  }
   notify()
 })
 
@@ -281,13 +277,11 @@ async function follow(
   bot: BotRef | undefined
 ): Promise<void> {
   const entry = entryOf(hostId)
-  const generation = botHostGeneration(hostId)
   const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
   let opened = false
   let lastPrompt: OrcaAccountApprovalPrompt | null = null
-  const isCurrent = (): boolean =>
-    entry.flowId === flow.flowId && botHostGeneration(hostId) === generation
+  const isCurrent = (): boolean => entry.flowId === flow.flowId
   while (isCurrent()) {
     if (flow.phase === 'signedIn') {
       entry.flowId = null
