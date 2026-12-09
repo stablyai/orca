@@ -325,8 +325,11 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
 
 export function adfToMarkdownText(value: unknown, options?: AdfToMarkdownOptions): string {
   if (typeof value === 'string') {
+    // Keep normalization linear even when a whitespace run is not followed by LF.
     return value
-      .replace(/[ \t]+\n/g, '\n')
+      .replace(/[ \t]+/g, (spaces: string, offset: number) =>
+        value[offset + spaces.length] === '\n' ? '' : spaces
+      )
       .replace(/\n{3,}/g, '\n\n')
       .trim()
   }
