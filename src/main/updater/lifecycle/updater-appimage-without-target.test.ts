@@ -359,6 +359,25 @@ describe('explicit actions on a copy the updater cannot replace', () => {
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.280' })
   })
 
+  it('ends a background check still in preflight when a chosen build is offered', async () => {
+    let releasePreflight: (result: FetchNewerReleaseTagsResult) => void = () => {}
+    feed.newer.mockReturnValueOnce(new Promise((resolve) => (releasePreflight = resolve)))
+    const updater = await createUpdater(extracted)
+    updater.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(0)
+
+    updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.275' })
+    await settle()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.275' })
+    releasePreflight({ state: 'ready', tags: ['v1.4.280'] })
+    await settle()
+
+    // A later menu check runs to a result instead of joining the displaced background check.
+    updater.checkForUpdatesFromMenu()
+    await settle()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.280' })
+  })
+
   it('clears a dismissed chosen build, and offers it again when chosen again', async () => {
     const updater = await createUpdater(extracted)
     updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.275' })

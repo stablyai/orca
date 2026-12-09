@@ -16,6 +16,7 @@ import { UpdaterMenuChecks } from '../lifecycle/updater-menu-checks'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '../lifecycle/updater-state'
 
 export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
   private readonly releaseBuildCache = new ReleaseBuildListCache((channel) =>
@@ -95,6 +96,13 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
    * leave the release feed and its schedule as they were.
    */
   private offerPinnedBuildForManualInstall(version: string): void {
+    if (this.backgroundCheckLaunchPending) {
+      // This offer ends a background check still in release preflight; left pending, it would
+      // block later checks, so end it and schedule the next one.
+      this.clearBackgroundCheckLaunchPending()
+      this.backgroundCheckPromotedToUserInitiated = false
+      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+    }
     this.restoreReleaseUpdateSource()
     this.clearAvailableUpdateContext()
     // A fresh user-initiated cycle, like a launched selection, so choosing it again after a
