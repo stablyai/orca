@@ -10,7 +10,6 @@ import {
 } from '../../../../../shared/execution-host/host-setting-overrides'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
-import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -94,7 +93,7 @@ export function WorkspaceDirectorySetting({
 
   const commitDraftValue = (): void => {
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
-    const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
+    const next = normalizeWorkspaceDirInput(draftValueRef.current)
     setDraft(next)
     if (next === value) {
       return

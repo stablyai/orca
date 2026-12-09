@@ -24,7 +24,7 @@ export function normalizeWorkspaceDirSetting(
     ? {
         ...settings,
         workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+          normalizeWorkspaceDirInput(settings.workspaceDir),
           homedir()
         )
       }

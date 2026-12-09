@@ -1,5 +1,31 @@
 import { expect, it } from 'vitest'
-import { stripRetiredGlobalSettings } from './terminal-settings-migrations'
+import { createGlobalSettingsFixture } from '../../../shared/settings/global-settings-test-fixture'
+import {
+  normalizeLoadedWorkspaceDirSetting,
+  stripRetiredGlobalSettings
+} from './terminal-settings-migrations'
+import { computeWorkspaceRoot } from '../../ipc/worktrees/paths/worktree-logic'
+
+it('resolves a padded relative workspace directory to the clean folder inside the repo', () => {
+  const defaults = createGlobalSettingsFixture()
+  const { workspaceDir } = normalizeLoadedWorkspaceDirSetting(
+    { workspaceDir: ' .orca/worktrees' },
+    defaults
+  )
+  expect(computeWorkspaceRoot('E:\\StudyNote', { workspaceDir })).toBe(
+    'E:/StudyNote/.orca/worktrees'
+  )
+})
+
+it('loads a padded relative workspace directory clean and keeps its old root in history', () => {
+  const defaults = createGlobalSettingsFixture()
+  const loaded = normalizeLoadedWorkspaceDirSetting({ workspaceDir: ' .orca/worktrees' }, defaults)
+  expect(loaded.workspaceDir).toBe('.orca/worktrees')
+  expect(loaded.workspaceDirHistory).toContainEqual({
+    path: ' .orca/worktrees',
+    nestWorkspaces: defaults.nestWorkspaces
+  })
+})
 
 it("drops only an Antigravity Command whose program is Orca's deleted agy copy", () => {
   const orcaCopies = [
