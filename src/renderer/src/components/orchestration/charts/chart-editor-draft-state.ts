@@ -94,12 +94,13 @@ export function selectActiveChartDraft(state: {
   return state.draftsByShape[state.activeShape]
 }
 
+export function hasUnappliedYamlErrors(draft: Pick<ShapeDraftState, 'yamlEdit'>): boolean {
+  return draft.yamlEdit !== null && draft.yamlEdit.errors.length > 0
+}
+
 export function isShapeDraftDirty(draft: ShapeDraftState): boolean {
   const reference = draft.savedSignature ?? draft.baselineSignature
-  return (
-    blueprintSignature(draft.blueprint) !== reference ||
-    (draft.yamlEdit !== null && draft.yamlEdit.errors.length > 0)
-  )
+  return blueprintSignature(draft.blueprint) !== reference || hasUnappliedYamlErrors(draft)
 }
 
 export function isActiveChartDirty(state: {
@@ -120,7 +121,8 @@ export function reconcileSavedDraft(
   if (draft.revision === expectedRevision) {
     return applyDraftUpdate(draftsByShape, shape, savedBlueprint, {
       recordHistory: false,
-      markSaved: true
+      markSaved: true,
+      yamlEdit: hasUnappliedYamlErrors(draft) ? draft.yamlEdit : null
     })
   }
   return {

@@ -7,6 +7,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Translate } from '@/i18n/use-translate'
 import { rpcSaveChart, rpcStartChart, type ActiveChartWorkspaceContext } from './chart-rpc-client'
+import { hasUnappliedYamlErrors } from './chart-editor-draft-state'
 import { blueprintSignature } from './orchestration-chart-defaults'
 import { useOrchestrationChartEditorStore } from './orchestration-chart-editor-store'
 
@@ -20,6 +21,15 @@ export async function performChartSave(args: {
 }): Promise<boolean> {
   const store = useOrchestrationChartEditorStore.getState()
   const draft = store.draftsByShape[args.targetShape]
+  if (hasUnappliedYamlErrors(draft)) {
+    toast.error(
+      args.t(
+        'orchestrationCharts.yaml.fixErrorsBeforeSave',
+        'Fix YAML errors before saving this chart.'
+      )
+    )
+    return false
+  }
   const expectedRevision = draft.revision
   const nextBp: OrchestrationChartBlueprint = {
     ...draft.blueprint,

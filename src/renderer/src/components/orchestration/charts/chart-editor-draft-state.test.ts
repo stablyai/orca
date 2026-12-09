@@ -140,4 +140,52 @@ describe('orchestration chart draft state invariants', () => {
     useOrchestrationChartEditorStore.getState().undo()
     expect(useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy.yamlEdit).toBeNull()
   })
+
+  it('preserves unapplied invalid YAML when an in-flight save completes, while clearing valid applied buffers', () => {
+    resetStore()
+    const store = useOrchestrationChartEditorStore.getState()
+    store.updateMeta({ name: 'Saved Team' })
+    const submitted = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    const expectedRevision = submitted.revision
+    const submittedSig = blueprintSignature(submitted.blueprint)
+
+    // User types invalid YAML while the save RPC is in flight (revision stays unchanged).
+    store.setYamlEdit({
+      base: serializeChartToYaml(submitted.blueprint),
+      text: 'seats:\n  - id: [broken',
+      errors: [{ path: '$', message: 'Unexpected token', line: 2 }]
+    })
+
+    const savedBlueprint = {
+      ...submitted.blueprint,
+      updatedAt: '2026-12-09T12:00:00.000Z'
+    }
+    store.reconcileSavedChart('hierarchy', expectedRevision, submittedSig, savedBlueprint)
+
+    const afterSaveWithErrors = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(afterSaveWithErrors.yamlEdit?.text).toBe('seats:\n  - id: [broken')
+    expect(afterSaveWithErrors.yamlEdit?.errors).toHaveLength(1)
+    expect(afterSaveWithErrors.yamlEdit?.base).toBe(
+      serializeChartToYaml(afterSaveWithErrors.blueprint)
+    )
+    expect(isShapeDraftDirty(afterSaveWithErrors)).toBe(true)
+
+    // Reconciling with a valid (error-free) buffer clears yamlEdit and marks draft clean.
+    store.setYamlEdit({
+      base: serializeChartToYaml(afterSaveWithErrors.blueprint),
+      text: serializeChartToYaml(afterSaveWithErrors.blueprint),
+      errors: []
+    })
+    const expectedCleanRevision =
+      useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy.revision
+    store.reconcileSavedChart(
+      'hierarchy',
+      expectedCleanRevision,
+      blueprintSignature(savedBlueprint),
+      savedBlueprint
+    )
+    const afterCleanSave = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(afterCleanSave.yamlEdit).toBeNull()
+    expect(isShapeDraftDirty(afterCleanSave)).toBe(false)
+  })
 })

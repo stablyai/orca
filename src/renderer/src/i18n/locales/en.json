@@ -33824,7 +33824,8 @@
       "synced": "Synced",
       "reset": "Reset",
       "hide": "Hide",
-      "linePrefix": "Line {{line}}: "
+      "linePrefix": "Line {{line}}: ",
+      "fixErrorsBeforeSave": "Fix YAML errors before saving this chart."
     },
     "ai": {
       "title": "Describe team with AI",
