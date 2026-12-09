@@ -115,6 +115,8 @@ async function createAgyHarness(
     keychainReadbackTimeout?: boolean
     onVaultRead?: () => void
     onSwitched?: () => void
+    onFlushState?: () => void
+    now?: () => number
   } = {}
 ) {
   const home = antigravityHostAccountHome(root)
@@ -237,9 +239,9 @@ async function createAgyHarness(
         saveState: (patch) => {
           settings = { ...settings, ...patch }
         },
-        flushState: async () => {},
+        flushState: async () => options.onFlushState?.(),
         launchEnvironment: async () => ({ HOME: root }),
-        now: () => now,
+        now: options.now ?? (() => now),
         service
       }
     )
@@ -500,16 +502,13 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
   })
 })
 
-it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
-  const onSwitched = vi.fn<() => void>()
-  const h = await createAgyHarness({ onSwitched })
-  const home = antigravityHostAccountHome(root)
-  const makeTerminalCut = (
-    id: string,
-    accountId: string,
-    model?: string,
-    resetsAt: number | null = RESET
-  ): HostAutomaticAccountSwitchRequest['cuts'][number] => ({
+function makeTerminalCut(
+  id: string,
+  accountId: string,
+  model?: string,
+  resetsAt: number | null = RESET
+): HostAutomaticAccountSwitchRequest['cuts'][number] {
+  return {
     id: `terminal:${id}`,
     subject: {
       kind: 'terminal',
@@ -518,7 +517,7 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
       ...(model ? { model } : {}),
       resumes: true
     },
-    home,
+    home: antigravityHostAccountHome(root),
     launchedAccountId: accountId,
     cut: {
       chain: 0,
@@ -526,8 +525,12 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
       turnEndedAt: NOW - 1,
       ...(resetsAt !== null ? { resetsAt } : {})
     }
-  })
+  }
+}
 
+it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
+  const onSwitched = vi.fn<() => void>()
+  const h = await createAgyHarness({ onSwitched })
   const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
   const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
   let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
@@ -576,4 +579,27 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
     'a:3p': RESET + 120_000,
     'b:all': RESET
   })
+})
+
+it('rechecks a waiting terminal cut after an expired chat selection rolls back', async () => {
+  let now = NOW
+  const onFlushState = vi.fn<() => void>()
+  const h = await createAgyHarness({ now: () => now, onFlushState })
+  const chatCut = await h.makeCut('chat-expiring', 'a', 'gemini-4-neon-high')
+  const paneCut = makeTerminalCut(
+    'tab-rollback:leaf-1',
+    'a',
+    'claude-opus-5-5-high',
+    RESET + 60_000
+  )
+  let waiting: ReturnType<typeof h.runSwitch> | undefined
+  onFlushState.mockImplementationOnce(() => {
+    waiting = h.runSwitch([paneCut])
+    now = RESET
+  })
+
+  await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
+  await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
 })

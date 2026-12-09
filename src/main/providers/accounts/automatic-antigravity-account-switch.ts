@@ -1,8 +1,6 @@
 import {
-  automaticAccountSwitchAfter,
   cutCooldownResetAt,
-  nextAutomaticAccountSwitchState,
-  readAutomaticAccountSwitchHandledCuts
+  nextAutomaticAccountSwitchState
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
@@ -18,7 +16,6 @@ import {
   antigravitySignInHoldsNativeLogin,
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import {
@@ -45,8 +42,8 @@ import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   agyCutAccount as sourceOf,
   agyCutId as cutIdOf,
-  eligibleAgyCuts,
   queuedAgyCooldowns,
+  readAgySwitchCuts,
   saveLateAgyCooldowns,
   withQueuedAgyCuts
 } from './automatic-antigravity-quota-cuts'
@@ -71,31 +68,24 @@ export async function switchAntigravityAfterLimit(
     service?: Awaited<ReturnType<typeof getAntigravityAccountService>>
   }
 ): Promise<AutomaticAccountSwitchResult | undefined> {
-  let settings = deps.settings()
-  const now = deps.now()
-  const after = automaticAccountSwitchAfter(settings, 'antigravity')
-  if (
-    after >= now ||
-    !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
-    antigravitySignInHoldsNativeLogin()
-  ) {
-    return undefined
-  }
-  const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
-  const eligibleCuts = eligibleAgyCuts(input, after, now, handled)
-  if (!eligibleCuts.length) {
+  const { cuts } = readAgySwitchCuts(input, deps.settings(), deps.now())
+  if (!cuts.length) {
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  const sameSettings = (latest = deps.settings()) =>
-    !antigravitySignInHoldsNativeLogin() &&
-    sameAutomaticSwitchSettings('antigravity', settings, latest) &&
-    latest.antigravityChatAuth === settings.antigravityChatAuth &&
-    latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
-    latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
-  const request = { cuts: eligibleCuts, isCurrent: input.isCurrent }
+  const request = { cuts, isCurrent: input.isCurrent }
   return withQueuedAgyCuts(service, request, async (waiting) => {
-    if (!(await service.automaticSelectionReady()) || !sameSettings()) {
+    // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
+    let settings = deps.settings()
+    const now = deps.now()
+    const { cuts: eligibleCuts, handled } = readAgySwitchCuts(input, settings, now)
+    const sameSettings = (latest = deps.settings()) =>
+      !antigravitySignInHoldsNativeLogin() &&
+      sameAutomaticSwitchSettings('antigravity', settings, latest) &&
+      latest.antigravityChatAuth === settings.antigravityChatAuth &&
+      latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+      latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
+    if (!eligibleCuts.length || !(await service.automaticSelectionReady()) || !sameSettings()) {
       return undefined
     }
     const signIn = antigravityChatSignIn.get().revision

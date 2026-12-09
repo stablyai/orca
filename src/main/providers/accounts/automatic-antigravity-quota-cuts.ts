@@ -1,8 +1,11 @@
 import {
   automaticAccountSwitchAfter,
-  cutCooldownResetAt
+  cutCooldownResetAt,
+  readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import { agyCooldownKey, parseEligibleAgySwitchCut } from '../../antigravity/agy-quota-group'
+import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
 import {
   sameAccountHome,
@@ -24,13 +27,21 @@ export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
 export const agyCutAccount = ({ record, cut, launchedAccountId }: AutomaticAccountSwitchCut) =>
   record ? usageLimitCutLaunch(record.launchedAccount, cut.fence).accountId : launchedAccountId
 
-export function eligibleAgyCuts(
+export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,
-  after: number,
-  now: number,
-  handled: ReadonlySet<string>
+  settings: AccountSwitchSettings,
+  now: number
 ) {
-  return input.cuts.flatMap((trigger) => {
+  const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
+  const after = automaticAccountSwitchAfter(settings, 'antigravity')
+  if (
+    after >= now ||
+    !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
+    antigravitySignInHoldsNativeLogin()
+  ) {
+    return { cuts: [], handled }
+  }
+  const cuts = input.cuts.flatMap((trigger) => {
     if (!trigger.record && trigger.subject?.kind !== 'terminal') {
       return []
     }
@@ -42,10 +53,11 @@ export function eligibleAgyCuts(
     })
     return parsed ? [parsed] : []
   })
+  return { cuts, handled }
 }
 
 type QueuedCuts = {
-  cuts: ReturnType<typeof eligibleAgyCuts>
+  cuts: ReturnType<typeof readAgySwitchCuts>['cuts']
   isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
 }
 
