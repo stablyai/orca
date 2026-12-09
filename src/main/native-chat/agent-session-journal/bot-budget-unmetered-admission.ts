@@ -1,6 +1,47 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { readBotBudgetStatus, recordBotBudgetUnavailable } from './bot-budget-policy'
+import type { BotBudgetUnmeteredSource } from '../../../shared/bots/bot-daily-budget'
+import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { requireBotBudgetTimestamp } from '../../../shared/bots/bot-budget-calendar'
+
+export function beginBotBudgetUnmeteredSource(
+  db: Database.Database,
+  input: BotBudgetUnmeteredSource
+): string[] {
+  if (!db.isTransaction) {
+    throw new Error('Source admission requires the journal writer transaction')
+  }
+  requireBotBudgetTimestamp(input.observedAt)
+  if (
+    !input.sessionId ||
+    input.sessionId.length > 256 ||
+    !Number.isSafeInteger(input.fence) ||
+    input.fence < 0
+  ) {
+    throw new Error('Invalid physical source identity')
+  }
+  const botIds = unmeteredBotBudgetOwners(db, input.sessionId, input.owner)
+  const now = Date.now()
+  for (const botId of botIds) {
+    const status = readBotBudgetStatus(db, botId, now)
+    if (status.reason !== 'disabled') {
+      throw botBudgetAdmissionRefusal({
+        ...status,
+        reason: status.reason === 'budget_exhausted' ? 'budget_exhausted' : 'accounting_unavailable'
+      })
+    }
+  }
+  return botIds.filter((botId) =>
+    recordBotBudgetUnavailable(db, {
+      botId,
+      sourceId: `structured-session:${input.sessionId}`,
+      incarnation: String(input.fence),
+      now: input.observedAt,
+      active: true
+    })
+  )
+}
 
 export function unmeteredBotBudgetOwners(
   db: Database.Database,

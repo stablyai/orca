@@ -150,6 +150,7 @@ export function applyJournalSqlMaintenance(
     case 'bot-budget-owners':
     case 'bot-budget-owner-sessions':
     case 'bot-budget-unavailable':
+    case 'bot-budget-source-begin':
     case 'bot-budget-unavailable-end':
       return applyJournalBotBudgetMaintenance(db, operation)
     case 'prompt-eligibility-page':

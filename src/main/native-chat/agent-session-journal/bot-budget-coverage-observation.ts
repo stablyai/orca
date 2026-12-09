@@ -71,8 +71,23 @@ export function recordBotBudgetCoverageObservation(
       /^\d+$/.test(incarnation) ? Number(incarnation) : -1,
       /^\d+$/.test(incarnation) ? Number(incarnation) : -1
     )
-  if (input.active && ended && (previous || input.now > Number(ended.observed_at))) {
-    return false
+  if (input.active && ended) {
+    if (input.now > Number(ended.observed_at)) {
+      return false
+    }
+    if (previous) {
+      if (previous.incarnation !== incarnation) {
+        db.prepare(`INSERT OR IGNORE INTO bot_budget_unavailable_history(bot_id,source_id,incarnation,started_at,completed_at)
+          VALUES(?,?,?,?,?)`).run(
+          input.botId,
+          input.sourceId,
+          incarnation,
+          input.now,
+          ended.never_started ? input.now : Number(ended.observed_at)
+        )
+      }
+      return false
+    }
   }
   if (!previous) {
     db.prepare(`INSERT INTO bot_budget_unavailable(bot_id,source_id,started_at,completed_at,incarnation,observed_at)
@@ -109,7 +124,7 @@ export function recordBotBudgetCoverageObservation(
     ).run(input.now, input.botId, input.sourceId)
     return false
   }
-  if (input.now < Number(previous.observed_at)) {
+  if (previous.incarnation === incarnation && input.now < Number(previous.observed_at)) {
     return false
   }
   if (previous.incarnation !== incarnation) {
@@ -123,9 +138,6 @@ export function recordBotBudgetCoverageObservation(
         )
         .get(input.botId, input.sourceId, incarnation)
     ) {
-      return false
-    }
-    if (input.now <= Number(previous.observed_at)) {
       return false
     }
     db.prepare(`INSERT OR IGNORE INTO bot_budget_unavailable_history(bot_id,source_id,incarnation,started_at,completed_at)

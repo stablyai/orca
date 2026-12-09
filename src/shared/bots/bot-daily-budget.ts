@@ -1,3 +1,12 @@
+import type { AgentJournalBotUsageOwner } from '../agent-session/journal/agent-journal-bot-usage-owner'
+
+export type BotBudgetUnmeteredSource = {
+  sessionId: string
+  fence: number
+  owner: AgentJournalBotUsageOwner | null
+  observedAt: number
+}
+
 export type BotDailyBudgetPolicy = {
   botId: string
   enabled: boolean

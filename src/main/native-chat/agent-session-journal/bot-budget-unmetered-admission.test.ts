@@ -8,6 +8,7 @@ import {
 } from './bot-budget-policy'
 import { botBudgetSubmissionStatus, requireBotBudgetAdmission } from './bot-budget-admission'
 import { recordUnmeteredBotBudgetSubmission } from './bot-budget-unmetered-admission'
+import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 
 it('refuses direct native work by durable origin and carries resumed unmetered coverage across midnight', () => {
   const db = new Database(':memory:')
@@ -100,6 +101,92 @@ it('refuses direct native work by durable origin and carries resumed unmetered c
     ).toMatchObject({ botId: 'bot-a', reason: 'accounting_unavailable' })
     db.exec('COMMIT')
   } finally {
+    db.close()
+  }
+})
+
+it('checks physical source owners atomically before opening only disabled-owner coverage at the reserved fence', () => {
+  const db = new Database(':memory:')
+  const now = Date.now()
+  ensureJournalBotBudgetSchema(db, 0)
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const owner = {
+      kind: 'unknown' as const,
+      reason: 'worker' as const,
+      unmeteredSources: ['bot-owner:bot']
+    }
+    const begin = (
+      sessionId: string,
+      fence: number,
+      captured:
+        | typeof owner
+        | { kind: 'none' }
+        | { kind: 'bot'; botId: string; chatSessionId: string }
+    ) =>
+      applyJournalSqlMaintenance(db, {
+        kind: 'bot-budget-source-begin',
+        input: { sessionId, fence, owner: captured, observedAt: now }
+      })
+    expect(begin('worker', 1, owner)).toEqual({ kind: 'bot-budget-source-begin', botIds: ['bot'] })
+    expect(begin('worker', 1, owner)).toEqual({ kind: 'bot-budget-source-begin', botIds: [] })
+    expect(
+      db
+        .prepare('SELECT bot_id,source_id,incarnation,completed_at FROM bot_budget_unavailable')
+        .get()
+    ).toEqual({
+      bot_id: 'bot',
+      source_id: 'structured-session:worker',
+      incarnation: '1',
+      completed_at: null
+    })
+    writeBotBudgetPolicy(
+      db,
+      {
+        botId: 'bot',
+        enabled: true,
+        limitMicrousd: 1_000_000,
+        timezone: 'UTC',
+        expectedRevision: 0
+      },
+      now
+    )
+    expect(() => begin('worker', 2, owner)).toThrow('agent_session_operation_invalid')
+    expect(db.prepare('SELECT incarnation FROM bot_budget_unavailable').get()).toEqual({
+      incarnation: '1'
+    })
+    expect(begin('ordinary-human', 1, { kind: 'none' })).toEqual({
+      kind: 'bot-budget-source-begin',
+      botIds: []
+    })
+    expect(
+      begin('qualified-home', 1, { kind: 'bot', botId: 'bot', chatSessionId: 'qualified-home' })
+    ).toEqual({ kind: 'bot-budget-source-begin', botIds: [] })
+    expect(() =>
+      begin('mixed-owners', 2, {
+        ...owner,
+        unmeteredSources: ['bot-owner:disabled', 'bot-owner:bot']
+      })
+    ).toThrow('agent_session_operation_invalid')
+    expect(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM bot_budget_session_owners WHERE session_id='mixed-owners'"
+        )
+        .get()
+    ).toEqual({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bot_budget_unavailable').get()).toEqual({ n: 1 })
+    recordBotBudgetUnavailable(db, {
+      botId: 'bot',
+      sourceId: 'structured-session:worker',
+      incarnation: '1',
+      active: false,
+      neverStarted: true,
+      now: now + 1
+    })
+    expect(readBotBudgetStatus(db, 'bot', Date.now()).reason).toBe('available')
+  } finally {
+    db.exec('ROLLBACK')
     db.close()
   }
 })

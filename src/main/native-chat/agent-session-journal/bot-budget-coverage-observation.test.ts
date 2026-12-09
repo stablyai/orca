@@ -159,6 +159,38 @@ it('keeps certified ends monotonic per incarnation and preserves debt while allo
         .prepare('SELECT incarnation,completed_at FROM bot_budget_unavailable WHERE source_id=?')
         .get(remote.sourceId)
     ).toEqual({ incarnation: '3', completed_at: null })
+    const delayed = { botId: 'bot', sourceId: 'structured-session:delayed' }
+    recordBotBudgetUnavailable(db, { ...delayed, incarnation: '1', now, active: true })
+    recordBotBudgetUnavailable(db, { ...delayed, incarnation: '1', now: now + 2, active: false })
+    expect(
+      recordBotBudgetUnavailable(db, { ...delayed, incarnation: '2', now: now + 1, active: true })
+    ).toBe(true)
+    expect(
+      db
+        .prepare('SELECT incarnation,completed_at FROM bot_budget_unavailable WHERE source_id=?')
+        .get(delayed.sourceId)
+    ).toEqual({ incarnation: '2', completed_at: null })
+    const late = { botId: 'bot', sourceId: 'structured-session:late-owner' }
+    applyJournalBotBudgetMaintenance(db, {
+      kind: 'bot-budget-unavailable-end',
+      sourceId: late.sourceId,
+      incarnation: '1',
+      now: now + 2
+    })
+    recordBotBudgetUnavailable(db, { ...late, incarnation: '2', now: now + 3, active: true })
+    recordBotBudgetUnavailable(db, { ...late, incarnation: '1', now, active: true })
+    expect(
+      db
+        .prepare(
+          'SELECT incarnation,started_at,completed_at FROM bot_budget_unavailable_history WHERE source_id=?'
+        )
+        .get(late.sourceId)
+    ).toEqual({ incarnation: '1', started_at: now, completed_at: now + 2 })
+    expect(
+      db
+        .prepare('SELECT incarnation,completed_at FROM bot_budget_unavailable WHERE source_id=?')
+        .get(late.sourceId)
+    ).toEqual({ incarnation: '2', completed_at: null })
   } finally {
     db.exec('ROLLBACK')
     db.close()

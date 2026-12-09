@@ -1,9 +1,11 @@
 import type Database from '../../sqlite/sync-database'
 import { rememberBotBudgetSourceEnd } from './bot-budget-coverage-observation'
+import { beginBotBudgetUnmeteredSource } from './bot-budget-unmetered-admission'
 import type {
   BotBudgetOperation,
   BotBudgetUnavailable,
-  BotBudgetOperationResult
+  BotBudgetOperationResult,
+  BotBudgetUnmeteredSource
 } from '../../../shared/bots/bot-daily-budget'
 import {
   readBotBudgetStatus,
@@ -17,6 +19,7 @@ export type JournalBotBudgetMaintenance =
   | { kind: 'bot-budget-active-sources'; botId: string }
   | { kind: 'bot-budget-owner-sessions'; botId: string }
   | { kind: 'bot-budget-unavailable'; input: BotBudgetUnavailable }
+  | { kind: 'bot-budget-source-begin'; input: BotBudgetUnmeteredSource }
   | {
       kind: 'bot-budget-unavailable-end'
       sourceId: string
@@ -30,6 +33,7 @@ export type JournalBotBudgetMaintenanceResult =
   | { kind: 'bot-budget-unavailable'; inserted: boolean }
   | { kind: 'bot-budget-active-sources'; sourceIds: string[] }
   | { kind: 'bot-budget-owner-sessions'; sessionIds: string[] }
+  | { kind: 'bot-budget-source-begin'; botIds: string[] }
   | BotBudgetOperationResult
   | null
 
@@ -38,6 +42,11 @@ export function applyJournalBotBudgetMaintenance(
   operation: JournalBotBudgetMaintenance
 ): JournalBotBudgetMaintenanceResult {
   switch (operation.kind) {
+    case 'bot-budget-source-begin':
+      return {
+        kind: 'bot-budget-source-begin',
+        botIds: beginBotBudgetUnmeteredSource(db, operation.input)
+      }
     case 'bot-budget-active-sources':
       return {
         kind: 'bot-budget-active-sources',

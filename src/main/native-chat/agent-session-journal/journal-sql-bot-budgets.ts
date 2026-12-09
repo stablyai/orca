@@ -1,12 +1,25 @@
 import type {
   BotBudgetOperation,
   BotBudgetUnavailable,
-  BotDailyBudgetStatus
+  BotDailyBudgetStatus,
+  BotBudgetUnmeteredSource
 } from '../../../shared/bots/bot-daily-budget'
 import type { JournalSqlOwner } from './journal-sql-owner'
 
 export class JournalSqlBotBudgets {
   constructor(private readonly writer: Pick<JournalSqlOwner, 'maintain'>) {}
+  async beginUnmeteredSource(input: BotBudgetUnmeteredSource): Promise<string[]> {
+    const result = await this.writer.maintain({ kind: 'bot-budget-source-begin', input })
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('kind' in result) ||
+      result.kind !== 'bot-budget-source-begin'
+    ) {
+      throw new Error('Source admission was not committed')
+    }
+    return result.botIds
+  }
   async apply(operation: BotBudgetOperation): Promise<BotDailyBudgetStatus> {
     const result = await this.writer.maintain({ kind: 'bot-budget', operation })
     if (
