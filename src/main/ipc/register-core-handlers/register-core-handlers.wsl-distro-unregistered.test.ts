@@ -119,7 +119,6 @@ it('registers the channel a window uses to report an unregistered WSL distro', a
     {},
     {},
     {},
-    null,
     undefined,
     undefined,
     undefined,

@@ -9,8 +9,8 @@ const page = vi.hoisted(() => {
   return current
 })
 
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWindow: () => ({ isDestroyed: () => false, webContents: page.contents })
+vi.mock('../../window/app-window-registry', () => ({
+  mainWindow: () => ({ isDestroyed: () => false, webContents: page.contents })
 }))
 
 let sleptPanes: typeof SleptPanesApi
