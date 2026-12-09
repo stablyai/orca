@@ -7,6 +7,9 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { terminalHandleTarget, type TerminalHandleTarget } from './terminal-handle-target'
 import {
   buildWrappedLogicalLine,
@@ -144,6 +147,15 @@ export function focusRendererTerminalHandle(
 
   if (target.executionHostId) {
     store.setActiveWorktree(target.worktreeId, target.executionHostId)
+  } else if (
+    findIndexedWorktreeOwnerForHost(
+      selectWorktreesByRepo(store),
+      target.worktreeId,
+      LOCAL_EXECUTION_HOST_ID
+    )
+  ) {
+    // A local PTY under a remote twin's selection must leave that twin, not reveal its host.
+    store.setActiveWorktree(target.worktreeId, LOCAL_EXECUTION_HOST_ID)
   }
   // Re-read after the host selection so reveal keeps it instead of clearing it.
   revealWorkspaceSurface(useAppStore.getState(), target.worktreeId)
