@@ -2,6 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { aiVaultScanErrorText } from './ai-vault-scan-issue-copy'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
+import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
+import {
+  useAiVaultPartialSessions,
+  type PartialSessionsState
+} from './use-ai-vault-partial-sessions'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
@@ -74,8 +79,10 @@ export function useAiVaultSessionRefresh(
   const mountedRef = useRef(true)
   const publicationGateRef = useRef<AiVaultSessionPublicationGate>(undefined!)
   publicationGateRef.current ??= new AiVaultSessionPublicationGate()
+  const partialStateRef = useRef<PartialSessionsState | null>(null)
   // Workspace or Project rows would pass for All's list while it loads or after it fails; the filter narrows the rest.
   const shown = scan?.scopeOnly && !scopeOnly ? null : scan
+  const shownRef = useRef(shown)
   // Kept through rescans so a repeat failure doesn't blink; shown only for the scope that failed.
   const error = failure?.scopeKey === scanScopeKey ? aiVaultScanErrorText(failure.cause) : null
   const scopePathsRef = useRef<readonly string[]>(scopePaths)
@@ -89,7 +96,8 @@ export function useAiVaultSessionRefresh(
     sessionLimitRef.current = sessionLimit
     scopeOnlyRef.current = scopeOnly
     associationsRef.current = associations
-  }, [associations, scopeOnly, sessionLimit])
+    shownRef.current = shown
+  }, [associations, scopeOnly, sessionLimit, shown])
   const currentScanScopeKey = useCallback(
     () =>
       `${aiVaultSessionResultCacheKey(
@@ -97,6 +105,17 @@ export function useAiVaultSessionRefresh(
         scopePathsRef.current,
         scopeOnlyRef.current
       )}\n${sessionLimitRef.current}`,
+    []
+  )
+  const currentLocalScanKey = useCallback(
+    () =>
+      aiVaultLocalScanKey({
+        scopePaths: scopePathsRef.current,
+        scopeOnly: scopeOnlyRef.current,
+        includeAntigravityIdeSessions: true,
+        limit: sessionLimitRef.current === 'unlimited' ? undefined : sessionLimitRef.current,
+        unlimited: sessionLimitRef.current === 'unlimited'
+      }),
     []
   )
   const refresh = useCallback(
@@ -198,6 +217,7 @@ export function useAiVaultSessionRefresh(
           return
         }
         setFailure(null)
+        partialStateRef.current = null
         cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
         publicationGateRef.current.publish(result, (published) => {
           if (requestCurrent()) {
@@ -240,6 +260,7 @@ export function useAiVaultSessionRefresh(
     const publicationGate = publicationGateRef.current
     return () => {
       mountedRef.current = false
+      partialStateRef.current = null
       publicationGate.cancel()
       pendingRefreshRef.current = false
       pendingForceRef.current = false
@@ -252,6 +273,7 @@ export function useAiVaultSessionRefresh(
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {
+    partialStateRef.current = null
     publicationGateRef.current.cancel()
     pendingRefreshRef.current = false
     pendingForceRef.current = false
@@ -263,6 +285,20 @@ export function useAiVaultSessionRefresh(
     }
     void refresh({ force: false, reuseLoadedDepth: true })
   }, [associations, executionHostScope, refresh, scanScopeKey])
+
+  useAiVaultPartialSessions({
+    executionHostScope,
+    mountedRef,
+    refreshInFlightRef,
+    executionHostScopeRef,
+    sessionLimitRef,
+    scopeOnlyRef,
+    shownRef,
+    partialStateRef,
+    currentLocalScanKey,
+    currentScanScopeKey,
+    applyScan
+  })
 
   useEffect(
     () =>
