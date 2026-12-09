@@ -11,7 +11,7 @@ import type {
   PairedDesktopRevokeMobileResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
-import { isPairedMobileDevice, isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'
+import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import {
   getDefaultPairingAddress,
   pinnedListenerAddress,
@@ -89,7 +89,10 @@ export async function createPairedDesktopMobileOffer(
     lookup
   )
   if (offered.available && originClientInstanceId) {
-    server.getDeviceRegistry()?.setOriginClientInstance(offered.deviceId, originClientInstanceId)
+    const registry = server.getDeviceRegistry()
+    if (registry?.getDevice(offered.deviceId)?.originClientInstanceId !== originClientInstanceId) {
+      registry?.setOriginClientInstance(offered.deviceId, originClientInstanceId)
+    }
   }
   return offered
 }
@@ -207,9 +210,12 @@ export function listPairedDesktopMobileDevices(
   callerDeviceId: string
 ): PairedDesktopListMobileResult {
   const byId = new Map(devices.map((device) => [device.deviceId, device]))
+  const supersededAnchorIds = buildSupersededMobileAnchorIds(devices)
   return {
     devices: devices
-      .filter((device) => isPairedDesktopOwnedMobile(device, callerDeviceId, devices, byId))
+      .filter((device) =>
+        isPairedDesktopOwnedMobile(device, callerDeviceId, byId, supersededAnchorIds)
+      )
       .sort((a, b) => b.pairedAt - a.pairedAt)
       .map(({ deviceId, name, pairedAt, lastSeenAt }) => ({
         deviceId,
@@ -227,32 +233,51 @@ export function revokePairedDesktopMobileDevice(
   revoke: (device: DeviceEntry) => boolean
 ): PairedDesktopRevokeMobileResult {
   const byId = new Map(devices.map((device) => [device.deviceId, device]))
-  const device = devices.find(
-    (candidate) =>
-      candidate.deviceId === deviceId &&
-      isPairedDesktopOwnedMobile(candidate, callerDeviceId, devices, byId)
-  )
-  if (!device) {
+  const candidate = byId.get(deviceId)
+  if (
+    !candidate ||
+    !isPairedDesktopOwnedMobile(
+      candidate,
+      callerDeviceId,
+      byId,
+      buildSupersededMobileAnchorIds(devices)
+    )
+  ) {
     return { status: 'not_found' }
   }
-  return { status: revoke(device) ? 'revoked' : 'cleanup_failed' }
+  return { status: revoke(candidate) ? 'revoked' : 'cleanup_failed' }
+}
+
+function buildSupersededMobileAnchorIds(devices: readonly DeviceEntry[]): ReadonlySet<string> {
+  const superseded = new Set<string>()
+  for (const candidate of devices) {
+    if (
+      candidate.scope === 'mobile' &&
+      candidate.credentialKind === 'device-key' &&
+      candidate.ephemeral !== true &&
+      candidate.forkedFrom !== undefined
+    ) {
+      superseded.add(candidate.forkedFrom)
+    }
+  }
+  return superseded
 }
 
 function isPairedDesktopOwnedMobile(
   device: DeviceEntry,
   callerDeviceId: string,
-  allDevices: readonly DeviceEntry[],
-  byId: ReadonlyMap<string, DeviceEntry>
+  byId: ReadonlyMap<string, DeviceEntry>,
+  supersededAnchorIds: ReadonlySet<string>
 ): boolean {
-  if (!isPairedMobileDevice(device) || isSupersededMobileTokenRow(device, allDevices)) {
+  if (!isPairedMobileDevice(device)) {
     return false
   }
-  if (device.createdByDeviceId === callerDeviceId) {
-    return true
+  const owned =
+    device.createdByDeviceId === callerDeviceId ||
+    (device.forkedFrom !== undefined &&
+      byId.get(device.forkedFrom)?.createdByDeviceId === callerDeviceId)
+  if (!owned) {
+    return false
   }
-  // Keyed mobile forks inherit provenance from their ticket/bearer anchor.
-  return (
-    device.forkedFrom !== undefined &&
-    byId.get(device.forkedFrom)?.createdByDeviceId === callerDeviceId
-  )
+  return !(device.credentialKind === undefined && supersededAnchorIds.has(device.deviceId))
 }
