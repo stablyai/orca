@@ -23,7 +23,9 @@ type HostStore = {
   subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
 }
 
-type Reader = (environmentId: string) => Promise<{ prAutoRefresh?: unknown }>
+type Reader = (
+  environmentId: string
+) => Promise<{ prAutoRefresh?: unknown; privacyModeEnabled?: boolean }>
 
 const defaultReader: Reader = async (environmentId) => {
   const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
@@ -77,7 +79,10 @@ function startHostRead(environmentId: string, reader: Reader): HostRead {
         if (settings.prAutoRefresh === undefined) {
           noteHostLacksPRAutoRefresh(environmentId)
         } else {
-          rememberHostPRAutoRefreshCadence(environmentId, settings.prAutoRefresh)
+          rememberHostPRAutoRefreshCadence(
+            environmentId,
+            settings.privacyModeEnabled === true ? 'off' : settings.prAutoRefresh
+          )
         }
       }
     })

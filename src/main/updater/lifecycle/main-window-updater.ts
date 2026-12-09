@@ -129,8 +129,14 @@ function buildUpdaterSetupOptions(
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
-    getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
-    getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
+    getAutomaticUpdateMode: () => {
+      const settings = nativeSettings.getSettings()
+      return settings.privacyModeEnabled === true ? 'off' : resolveAutomaticUpdateMode(settings)
+    },
+    getAutomaticUpdates: () => {
+      const settings = nativeSettings.getSettings()
+      return settings.privacyModeEnabled !== true && resolveAutomaticUpdateMode(settings) === 'auto'
+    },
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }
@@ -178,6 +184,12 @@ export function setupHeadlessServeAutoUpdater(
   runtime: Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'>,
   options: UpdaterSetupHooks
 ): void {
+  const stopPrivacySync = nativeSettings.onSettingsChanged((updates) => {
+    if ('privacyModeEnabled' in updates) {
+      void loadUpdaterService().then((service) => service.applyAutomaticUpdatesSetting())
+    }
+  })
+  app.once('will-quit', stopPrivacySync)
   setImmediate(() => {
     void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,

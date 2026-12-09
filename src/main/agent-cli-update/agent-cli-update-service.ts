@@ -168,7 +168,7 @@ export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS
 ): Promise<Required<AgentCliUpdateCheckResult>> {
-  if (settings.checkAgentCliUpdates === false) {
+  if (settings.privacyModeEnabled === true || settings.checkAgentCliUpdates === false) {
     return { updates: [], current: [] }
   }
   const agents = [...new Set(requested)].filter(

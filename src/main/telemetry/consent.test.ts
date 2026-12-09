@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import { telemetryAtLaunch, telemetryWithOptIn } from './consent'
+import { resolveConsent, telemetryAtLaunch, telemetryWithOptIn } from './consent'
 
 const ENV = [
   'DO_NOT_TRACK',
@@ -23,6 +23,18 @@ const settings = (telemetry: GlobalSettings['telemetry']): GlobalSettings => ({
 const noon = (day: number) => new Date(2026, 10, day, 12)
 
 afterEach(() => vi.unstubAllEnvs())
+
+it('blocks telemetry in privacy mode without changing consent', () => {
+  for (const name of ENV) {
+    vi.stubEnv(name, '')
+  }
+  const optedIn = settings({ optedIn: true, installId: 'i', existedBeforeTelemetryRelease: false })
+  expect(resolveConsent({ ...optedIn, privacyModeEnabled: true })).toEqual({
+    effective: 'disabled',
+    reason: 'privacy_mode'
+  })
+  expect(resolveConsent(optedIn)).toEqual({ effective: 'enabled' })
+})
 
 describe('sharing resumed day', () => {
   it('stamps the day sharing is on again after any launch or toggle saw it off', () => {

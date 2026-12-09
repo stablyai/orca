@@ -86,7 +86,11 @@ export function loadPostHogSdk(): Promise<void> {
 
 export const isPostHogSdkLoaded = (): boolean => sdk !== null
 
-export function createPostHogClient(writeKey: string, consent: ConsentState): PostHogSdk.PostHog {
+export function createPostHogClient(
+  writeKey: string,
+  consent: ConsentState,
+  isPrivacyModeEnabled = (): boolean => false
+): PostHogSdk.PostHog {
   if (!sdk) {
     throw new Error('PostHog SDK is not loaded')
   }
@@ -100,7 +104,12 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
     maxQueueSize: 5000,
     // The SDK's default global fetch skips the desktop session's proxy; resolved per send.
     // Omit credentials so the desktop session never attaches its cookies to telemetry.
-    fetch: (url, options) => getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
+    fetch: (url, options) => {
+      if (isPrivacyModeEnabled()) {
+        return Promise.reject(new DOMException('Privacy mode', 'AbortError'))
+      }
+      return getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
+    }
   })
 
   if (shouldOptOutSdkAtInit(consent)) {
@@ -179,5 +188,14 @@ export function observeTeamPolicyConsentSync(args: {
         })
     }
   }
-  return onTeamCapabilitiesInvalidated(sync)
+  const stopTeamSync = onTeamCapabilitiesInvalidated(sync)
+  const stopPrivacySync = args.getStore()?.onSettingsChanged?.((updates) => {
+    if ('privacyModeEnabled' in updates) {
+      sync()
+    }
+  })
+  return () => {
+    stopTeamSync()
+    stopPrivacySync?.()
+  }
 }

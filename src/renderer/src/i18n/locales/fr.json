@@ -453,6 +453,12 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "Mode confidentialité",
+      "description": "Suspend les vérifications de quotas, la télémétrie et les requêtes facultatives en arrière-plan sur cet hôte Orca. Les conversations et les agents de travail restent disponibles.",
+      "keywords": "confidentialité requêtes arrière-plan interrogations quotas crédits",
+      "saveFailed": "Impossible d’enregistrer le mode confidentialité."
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",

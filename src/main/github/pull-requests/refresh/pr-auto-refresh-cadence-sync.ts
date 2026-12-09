@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  effectivePRAutoRefreshCadence,
   getPRAutoRefreshCadence,
   setPRAutoRefreshCadence
 } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -13,13 +14,13 @@ export function syncPRAutoRefreshCadence(
   if (!store?.getSettings) {
     return
   }
-  setPRAutoRefreshCadence(store.getSettings().prAutoRefresh)
+  setPRAutoRefreshCadence(effectivePRAutoRefreshCadence(store.getSettings()))
   store.onSettingsChanged?.((updates, settings) => {
-    if (!('prAutoRefresh' in updates)) {
+    if (!('prAutoRefresh' in updates) && !('privacyModeEnabled' in updates)) {
       return
     }
     const before = getPRAutoRefreshCadence()
-    setPRAutoRefreshCadence(settings.prAutoRefresh)
+    setPRAutoRefreshCadence(effectivePRAutoRefreshCadence(settings))
     if (getPRAutoRefreshCadence() !== before) {
       retimePRRefreshesForCadence()
     }

@@ -8,7 +8,9 @@ const STARTUP_CHECK_DELAY_MS = 15_000
 /** Checks this computer's CLIs shortly after launch, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts there. */
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const enabled = useAppStore((s) => s.settings?.checkAgentCliUpdates !== false)
+  const enabled = useAppStore(
+    (s) => s.settings?.privacyModeEnabled !== true && s.settings?.checkAgentCliUpdates !== false
+  )
   const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
   const clearAgentCliUpdates = useAppStore((s) => s.clearAgentCliUpdates)
   useEffect(() => {

@@ -38,6 +38,12 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "隐私模式",
+      "description": "暂停此 Orca 主机上的配额查询、遥测和可选的后台请求。Agent 对话和 worker 仍可使用。",
+      "keywords": "纯净模式 后台请求 轮询 配额 余额 隐私",
+      "saveFailed": "无法保存隐私模式设置。"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",

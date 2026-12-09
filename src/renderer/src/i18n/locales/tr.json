@@ -783,6 +783,12 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "Gizlilik modu",
+      "description": "Bu Orca ana makinesindeki kota denetimlerini, telemetriyi ve isteğe bağlı arka plan isteklerini duraklatır. Ajan sohbetleri ve çalışan ajanlar kullanılabilir kalır.",
+      "keywords": "gizlilik arka plan istekleri yoklama kota kredi",
+      "saveFailed": "Gizlilik modu kaydedilemedi."
+    },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",

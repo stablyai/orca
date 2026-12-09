@@ -66,7 +66,12 @@ export function firstWorkRenameDeps(
           ].join('\u0000')
         : null
     },
-    getSettings: () => store.getSettings(),
+    getSettings: () => {
+      const settings = store.getSettings()
+      return settings.privacyModeEnabled === true
+        ? { ...settings, autoRenameBranchFromWork: false }
+        : settings
+    },
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
     getCurrentDisplayName: (worktreeId) => {

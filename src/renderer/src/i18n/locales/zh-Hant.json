@@ -755,6 +755,12 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "隱私模式",
+      "description": "暫停此 Orca 主機上的配額查詢、遙測和選用的背景請求。Agent 對話和 worker 仍可使用。",
+      "keywords": "純淨模式 背景請求 輪詢 配額 餘額 隱私",
+      "saveFailed": "無法儲存隱私模式設定。"
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",

@@ -65,10 +65,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
   }
   const applicable = (request: NamingRequest) => {
     const store = deps.getStore()
+    const settings = deps.getSettings()
     return (
       !!store &&
       generationStillCurrent(store, request.record) &&
-      (!request.automatic || deps.getSettings().nativeChatAutoName !== false)
+      (!request.automatic ||
+        (settings.privacyModeEnabled !== true && settings.nativeChatAutoName !== false))
     )
   }
   const work = createStructuredChatNamingWork({

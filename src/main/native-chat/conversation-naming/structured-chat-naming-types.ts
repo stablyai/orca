@@ -17,7 +17,7 @@ export type StructuredChatNamingDeps = {
   > | null
   getSettings: () => Pick<
     GlobalSettings,
-    'nativeChatAutoName' | 'sourceControlAi' | 'antigravityChatNaming'
+    'nativeChatAutoName' | 'sourceControlAi' | 'antigravityChatNaming' | 'privacyModeEnabled'
   >
   readFirstPrompt: (sessionId: string, hostStartedAt: number) => Promise<string>
   /** The current context's first prompt, for a name the user asked for again. */

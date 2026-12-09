@@ -46,6 +46,7 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
 
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */
 export class ProviderUsageGate {
+  private paused = false
   private museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
   private providerUsagePolicyResolver: ProviderUsagePolicyResolver | null = null
   private readonly abortControllers = new Map<GatedUsageProvider, AbortController>()
@@ -62,6 +63,19 @@ export class ProviderUsageGate {
     const previous = this.lastPolicies.get(provider)
     this.lastPolicies.set(provider, next)
     return previous
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused
+    if (paused) {
+      for (const provider of this.abortControllers.keys()) {
+        this.abort(provider)
+      }
+    }
+  }
+
+  isPaused(): boolean {
+    return this.paused
   }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
@@ -81,7 +95,7 @@ export class ProviderUsageGate {
     hasPairedViewer: boolean,
     nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
   ): ProviderUsagePolicy {
-    if (provider === 'muse' && this.hasDisabledMuseOverride()) {
+    if (this.paused || (provider === 'muse' && this.hasDisabledMuseOverride())) {
       return 'disabled'
     }
     return (
@@ -162,6 +176,9 @@ export class ProviderUsageGate {
   }
 
   signal(provider: GatedUsageProvider): AbortSignal {
+    if (this.paused) {
+      return AbortSignal.abort()
+    }
     let controller = this.abortControllers.get(provider)
     if (!controller) {
       controller = new AbortController()

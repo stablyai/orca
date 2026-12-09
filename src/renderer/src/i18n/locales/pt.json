@@ -1686,6 +1686,12 @@
     }
   },
   "settings": {
+    "privacyMode": {
+      "title": "Modo de privacidade",
+      "description": "Pausa as consultas de cota, a telemetria e as solicitações opcionais em segundo plano neste host do Orca. Os chats e workers de agentes continuam disponíveis.",
+      "keywords": "privacidade solicitações em segundo plano consultas cotas créditos",
+      "saveFailed": "Não foi possível salvar o modo de privacidade."
+    },
     "appearance": {
       "language": {
         "title": "Idioma",

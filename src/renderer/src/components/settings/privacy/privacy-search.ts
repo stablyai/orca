@@ -1,14 +1,34 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const PRIVACY_SETTING_ANCHORS = {
   overview: 'privacy-overview',
+  mode: 'privacy-mode',
   usageData: 'privacy-usage-data',
   diagnostics: 'privacy-diagnostics'
 } as const
 
+export const privacyModeTitle = (t: Translate = translate): string =>
+  t('settings.privacyMode.title', 'Privacy mode')
+
+export const privacyModeDescription = (t: Translate = translate): string =>
+  t(
+    'settings.privacyMode.description',
+    'Pause quota checks, telemetry and optional background requests on this Orca host. Agent chats and workers stay available.'
+  )
+
 export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: PRIVACY_SETTING_ANCHORS.mode,
+    title: privacyModeTitle(),
+    description: privacyModeDescription(),
+    keywords: translateSearchKeyword(
+      'settings.privacyMode.keywords',
+      'clean mode background requests polling quotas credits privacy'
+    )
+  },
   {
     targetSectionId: PRIVACY_SETTING_ANCHORS.overview,
     title: translate('auto.components.settings.privacy.search.a966af0840', 'Privacy & telemetry'),

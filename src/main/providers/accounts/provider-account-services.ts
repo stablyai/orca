@@ -46,6 +46,7 @@ export function createProviderAccountServices(
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
   }
+  rateLimits.setUsageNetworkPaused(store.getSettings().privacyModeEnabled === true)
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
@@ -114,6 +115,9 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
+    if ('privacyModeEnabled' in updates) {
+      rateLimits.setUsageNetworkPaused(settings.privacyModeEnabled === true)
+    }
     void agentView.reconcile(settings)
     if (
       'disabledTuiAgents' in updates ||

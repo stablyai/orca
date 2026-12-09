@@ -37,7 +37,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   protected syncPollTimer(): void {
     this.pollScheduler.sync({
       isStopped: () => this.publicationStopped,
-      isWatched: () => this.shouldBackgroundPoll(),
+      isWatched: () => !this.providerUsageGate.isPaused() && this.shouldBackgroundPoll(),
       pollInterval: this.pollInterval,
       nextFailureRetryAt: (now) =>
         computeNextFailureRetryAt({
@@ -299,8 +299,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
 
   protected async refreshIfWatched(options?: { allowVisibleBootstrap?: boolean }): Promise<void> {
     const isAllowed = (): boolean =>
-      this.shouldBackgroundPoll() ||
-      (options?.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow())
+      !this.providerUsageGate.isPaused() &&
+      (this.shouldBackgroundPoll() ||
+        (options?.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow()))
     if (isAllowed()) {
       await this.refreshChangedCredentialProviders(isAllowed)
       if (!this.publicationStopped && isAllowed()) {

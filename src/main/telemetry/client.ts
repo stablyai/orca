@@ -146,7 +146,11 @@ function ensurePostHogClient(): PostHog | null {
   }
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    posthog = createPostHogClient(
+      start.writeKey,
+      resolveConsent(storeRef.getSettings()),
+      () => storeRef?.getSettings().privacyModeEnabled === true
+    )
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
     // Callers include opt-out and quit, which must still complete without a client.
@@ -291,7 +295,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
 
   const client = posthog
   if (optedIn) {
-    if (client && !isConsentEnvOverridden()) {
+    if (client && !isConsentEnvOverridden() && settings.privacyModeEnabled !== true) {
       await client.optIn()
     }
     // Settings opt-in also starts an observable session that needs an adoption denominator.
@@ -299,7 +303,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     track('telemetry_opted_in', { via })
     telemetryAdmissionListeners.forEach((listener) => listener())
   } else {
-    if (!client || isConsentEnvOverridden()) {
+    if (!client || isConsentEnvOverridden() || settings.privacyModeEnabled === true) {
       return
     }
     try {
@@ -324,7 +328,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
     { telemetry: telemetryWithOptIn(settings, true) },
     { notifyListeners: true }
   )
-  if (posthog && !isConsentEnvOverridden()) {
+  if (posthog && !isConsentEnvOverridden() && settings.privacyModeEnabled !== true) {
     await posthog.optIn()
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.

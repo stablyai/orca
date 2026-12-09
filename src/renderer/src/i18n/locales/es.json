@@ -38,6 +38,12 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "Modo de privacidad",
+      "description": "Pausa las consultas de cuota, la telemetría y las solicitudes opcionales en segundo plano en este host de Orca. Los chats de agentes y los workers siguen disponibles.",
+      "keywords": "privacidad solicitudes en segundo plano consultas cuotas créditos",
+      "saveFailed": "No se pudo guardar el modo de privacidad."
+    },
     "chat": {
       "permissionsAgentsLink": "Configuración → Agentes",
       "permissionsTitle": "Permisos para chats nuevos",

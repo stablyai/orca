@@ -113,7 +113,11 @@ export class LazyPluginAutoUpdater {
               firstSeen: new PluginReleaseFirstSeenStore(pluginsDataDir),
               isEnabled: () => {
                 const settings = store.getSettings()
-                return settings.pluginSystemEnabled === true && isPluginAutoUpdateOn(settings)
+                return (
+                  settings.privacyModeEnabled !== true &&
+                  settings.pluginSystemEnabled === true &&
+                  isPluginAutoUpdateOn(settings)
+                )
               },
               refreshCatalogs: () => marketplace.refreshAll(),
               refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),

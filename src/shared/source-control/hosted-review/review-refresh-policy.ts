@@ -10,6 +10,12 @@ export const PR_AUTO_REFRESH_CADENCES = ['default', 'reduced', 'minimal', 'off']
 export type PRAutoRefreshCadence = (typeof PR_AUTO_REFRESH_CADENCES)[number]
 
 /** The global-settings group this feature owns, composed into GlobalSettings. */
+export function effectivePRAutoRefreshCadence(
+  settings?: (PRAutoRefreshSettings & { privacyModeEnabled?: boolean }) | null
+): PRAutoRefreshCadence | undefined {
+  return settings?.privacyModeEnabled === true ? 'off' : settings?.prAutoRefresh
+}
+
 export type PRAutoRefreshSettings = {
   /** Timed PR/review/checks refresh cadence on this host; absent means 'default'. */
   prAutoRefresh?: PRAutoRefreshCadence

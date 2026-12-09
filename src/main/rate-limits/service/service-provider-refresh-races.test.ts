@@ -490,6 +490,33 @@ describe('RateLimitService provider refresh races', () => {
     expect(signal?.aborted).toBe(true)
   })
 
+  it('cancels an in-flight quota probe and blocks even forced refresh while paused', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex', 'antigravity'] })
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const finished = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce((options) => {
+      started.resolve(options?.signal)
+      return finished.promise
+    })
+    const pending = service.refresh(['codex'])
+    const signal = await started.promise
+    service.setUsageNetworkPaused(true)
+    finished.resolve(okReading('codex', 30))
+    expect(signal?.aborted).toBe(true)
+    expect((await pending).codex?.session).toBeNull()
+
+    await Promise.all([service.refresh(['codex']), service.refreshIfStale()])
+    vi.mocked(fetchAntigravityRateLimits).mockClear()
+    await service.refreshAntigravity({ allowDisabled: true })
+    expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+
+    service.setUsageNetworkPaused(false)
+    expect((await service.refresh(['codex'])).codex?.session?.usedPercent).toBe(22)
+    service.stop()
+  })
+
   it('drops the previous Codex bars once the login has no usage to read', async () => {
     const service = new RateLimitService()
     wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex'] })

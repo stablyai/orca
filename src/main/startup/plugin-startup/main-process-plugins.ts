@@ -66,6 +66,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginsDataDir,
     // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
     isFetchAllowed: () =>
+      store.getSettings().privacyModeEnabled !== true &&
       store.getSettings().pluginSystemEnabled === true &&
       (app.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
   })
@@ -89,6 +90,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
   const requestOfficialMarketplaceSeed = (): void => {
     if (
+      store.getSettings().privacyModeEnabled === true ||
       store.getSettings().pluginSystemEnabled !== true ||
       core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
     ) {
@@ -96,7 +98,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
     void ensureMarketplaceServices()
       .then(({ marketplace }) => {
-        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
+        if (
+          store.getSettings().privacyModeEnabled === true ||
+          core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
+        ) {
           return
         }
         void marketplace
@@ -164,8 +169,11 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     if (!autoUpdateScheduled) {
       return
     }
+    const settings = store.getSettings()
     const enabled =
-      store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
+      settings.privacyModeEnabled !== true &&
+      settings.pluginSystemEnabled === true &&
+      isPluginAutoUpdateOn(settings)
     pluginAutoUpdater.sync(enabled, runNow)
   }
   let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
@@ -210,7 +218,11 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     if (app.isPackaged && updates.pluginSystemEnabled !== undefined) {
       core.pluginKillListService?.syncPeriodicRefresh(updates.pluginSystemEnabled === true)
     }
-    if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
+    if (
+      updates.pluginSystemEnabled !== undefined ||
+      updates.pluginUpdatePolicy !== undefined ||
+      'privacyModeEnabled' in updates
+    ) {
       syncPluginAutoUpdate(true)
     }
     if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {

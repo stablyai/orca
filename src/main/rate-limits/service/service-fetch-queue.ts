@@ -8,6 +8,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected onFetchQueueSettled(): void {}
 
   protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
+    if (this.providerUsageGate.isPaused()) {
+      return
+    }
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -176,12 +179,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchAntigravityOnly(options?: {
-    force?: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
-    const allowDisabled = options?.allowDisabled === true
-    if (!allowDisabled && !this.isProviderUsageEnabled('antigravity')) {
+  protected async fetchAntigravityOnly({
+    force = false,
+    allowDisabled = false
+  }: { force?: boolean; allowDisabled?: boolean } = {}): Promise<void> {
+    const blocked = !allowDisabled && !this.isProviderUsageEnabled('antigravity')
+    if (blocked || this.providerUsageGate.isPaused()) {
       const disabledSnapshot = providerDisabledUsageSnapshot('antigravity')
       if (this.state.antigravity !== disabledSnapshot) {
         this.updateState({ ...this.state, antigravity: disabledSnapshot })
@@ -189,7 +192,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return
     }
     if (this.isAntigravityFetching) {
-      if (options?.force) {
+      if (force) {
         this.antigravityFetchQueued = {
           force: true,
           allowDisabled: this.antigravityFetchQueued?.allowDisabled || allowDisabled
@@ -201,7 +204,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
       return
     }
-    return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
+    return this.runAntigravityFetchQueue({ force, allowDisabled })
   }
 
   protected isWithinRefetchLimit(since: number): boolean {
@@ -237,6 +240,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   private async runFetchQueue(first: FetchCycle): Promise<void> {
+    if (this.providerUsageGate.isPaused()) {
+      return
+    }
     this.isFetching = true
     try {
       let cycle: FetchCycle | null = first

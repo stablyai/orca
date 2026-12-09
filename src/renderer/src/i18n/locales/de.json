@@ -783,6 +783,12 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "Privatsphärenmodus",
+      "description": "Pausiert Kontingentabfragen, Telemetrie und optionale Hintergrundanfragen auf diesem Orca-Host. Agenten-Chats und Worker bleiben verfügbar.",
+      "keywords": "Privatsphäre Hintergrundanfragen Abfragen Kontingente Guthaben",
+      "saveFailed": "Privatsphärenmodus konnte nicht gespeichert werden."
+    },
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",

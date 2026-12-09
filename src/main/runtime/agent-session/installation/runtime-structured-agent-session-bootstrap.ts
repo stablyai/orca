@@ -182,7 +182,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         onTick: context.onIdleSweepTick
       },
       idleCompaction: {
-        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+        enabled: () => {
+          const settings = context.requireStore().getSettings()
+          return settings.privacyModeEnabled !== true && settings.nativeChatIdleCompaction !== false
+        }
       },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false

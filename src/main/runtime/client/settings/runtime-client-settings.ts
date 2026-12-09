@@ -125,6 +125,7 @@ export class RuntimeClientSettingsController {
       sourceControlGroupOrder: normalizeSourceControlGroupOrder(settings.sourceControlGroupOrder),
       sourceControlCompareAgainstUpstream: settings.sourceControlCompareAgainstUpstream === true,
       prAutoRefresh: normalizePRAutoRefreshCadence(settings.prAutoRefresh),
+      privacyModeEnabled: settings.privacyModeEnabled === true,
       diffShowWhitespace: settings.diffShowWhitespace === true,
       // Paired clients render the same + menu customization they can edit.
       newTabMenuLayout: normalizeNewTabMenuLayout(settings.newTabMenuLayout),
