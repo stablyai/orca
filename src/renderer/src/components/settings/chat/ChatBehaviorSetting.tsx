@@ -11,6 +11,7 @@ import { useAppStore } from '../../../store/index'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { NativeChatIdleCompactionMinTokensSetting } from './NativeChatIdleCompactionMinTokensSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import {
@@ -177,6 +178,11 @@ export function ChatBehaviorSetting({
             'components.settings.nativeChat.idleCompactionToggleLabel',
             'Toggle compacting idle Claude chats'
           )}
+        />
+        <NativeChatIdleCompactionMinTokensSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

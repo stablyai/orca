@@ -70,7 +70,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.idleCompactionCopy',
-      "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal."
+      "When a large Claude chat sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal."
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -81,7 +81,14 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         'components.settings.nativeChat.idleCompactionSearchCache',
         'cache'
       ),
-      ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchUsage',
+        'usage'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchTokens',
+        'tokens'
+      )
     ]
   },
   queueFollowUps: {

@@ -217,7 +217,7 @@ export type StructuredAgentSessionHostDeps = {
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: { enabled: () => boolean; minTokens?: () => number }
   usageLimitAutoContinue?: UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

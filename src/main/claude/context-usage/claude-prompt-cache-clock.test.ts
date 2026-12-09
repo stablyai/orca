@@ -44,4 +44,27 @@ describe('idle compaction timing from the prompt cache Claude reports', () => {
     expect(fresh({ at: 0, read: 250_000, written: 1_000, ttl: '5m' })).toBeNull()
     expect(fresh({ at: 0, read: 150_000, written: 1_000, ttl: '1h' })).toBeNull()
   })
+
+  it('compacts a smaller context once the minimum is lowered', () => {
+    const clock = new ClaudePromptCacheClock()
+    observe(clock, { at: 0, read: 150_000, written: 10_000, ttl: '1h' })
+    expect(idleCompactionDue(clock.current, 150_000)).toEqual({
+      dueAt: 3_240_000,
+      expiresAt: 3_600_000
+    })
+  })
+
+  it('forgets the cache when Claude compacts, even for a /compact Orca did not send', () => {
+    const clock = new ClaudePromptCacheClock()
+    observe(clock, { at: 0, read: 210_000, written: 11_000, ttl: '1h' })
+    clock.observe({
+      message: {
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'manual', pre_tokens: 221_000, post_tokens: 23_800 }
+      },
+      observedAt: 3_000_000
+    })
+    expect(idleCompactionDue(clock.current)).toBeNull()
+  })
 })

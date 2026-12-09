@@ -1,5 +1,5 @@
 // Compact a long idle chat before its prompt cache expires, as Claude Code does in a terminal:
-// one-hour caches only, from 200k tokens, at 90% of the cache's life.
+// one-hour caches only, from the configured size (200k by default), at 90% of the cache's life.
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_TOKENS } from '../../../../shared/native-chat/settings/native-chat-idle-compaction'
 
 const ONE_HOUR_MS = 60 * 60_000
 // A timer that wakes late (after sleep) must still leave time to resume a stopped agent.
@@ -26,9 +27,10 @@ export type AgentSessionPromptCacheClock = {
 }
 
 export function idleCompactionDue(
-  clock: AgentSessionPromptCacheClock | null
+  clock: AgentSessionPromptCacheClock | null,
+  minTokens: number = DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_TOKENS
 ): { dueAt: number; expiresAt: number } | null {
-  if (!clock || clock.ttlMs !== ONE_HOUR_MS || clock.contextTokens < 200_000) {
+  if (!clock || clock.ttlMs !== ONE_HOUR_MS || clock.contextTokens < minTokens) {
     return null
   }
   return {
@@ -49,6 +51,9 @@ export function startStructuredAgentSessionIdleCompaction(
   const releaseAfter = new Map<string, 'sent' | 'running'>()
   let disposed = false
   const enabled = () => !disposed && ctx().deps.idleCompaction?.enabled() === true
+  const minTokens = () =>
+    ctx().deps.idleCompaction?.minTokens?.() ?? DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_TOKENS
+  const cacheClock = (sessionId: string) => ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null
   const tooLate = (expiresAt: number) => ctx().now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS
   const warn = (message: string, sessionId: string, error: unknown) =>
     ctx().deps.logger.warn(message, { scope: 'idle-compaction', sessionId, error })
@@ -143,14 +148,20 @@ export function startStructuredAgentSessionIdleCompaction(
   }
 
   const arm = (sessionId: string, turnId: string) => {
-    const due = enabled()
-      ? idleCompactionDue(ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null)
-      : null
-    if (!due || tooLate(due.expiresAt)) {
+    const armedClock = cacheClock(sessionId)
+    const armedDue = enabled() ? idleCompactionDue(armedClock, minTokens()) : null
+    if (!armedDue || tooLate(armedDue.expiresAt)) {
       return
     }
     const armed = conversation(sessionId)
-    const wanted = () => enabled() && !tooLate(due.expiresAt) && conversation(sessionId) === armed
+    // Live agents' clocks forget compactions Orca didn't send; stopped agents keep the armed clock.
+    const stillDue = () =>
+      idleCompactionDue(
+        ctx().sessions.get(sessionId)?.child ? cacheClock(sessionId) : armedClock,
+        minTokens()
+      )?.expiresAt === armedDue.expiresAt
+    const wanted = () =>
+      enabled() && !tooLate(armedDue.expiresAt) && conversation(sessionId) === armed && stillDue()
     const fire = async () => {
       timers.delete(sessionId)
       try {
@@ -168,7 +179,7 @@ export function startStructuredAgentSessionIdleCompaction(
         warn('idle compaction was not sent', sessionId, error)
       }
     }
-    const timer = setTimeout(() => void fire(), Math.max(0, due.dueAt - ctx().now()))
+    const timer = setTimeout(() => void fire(), Math.max(0, armedDue.dueAt - ctx().now()))
     timer.unref?.()
     timers.set(sessionId, timer)
   }
