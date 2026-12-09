@@ -17,7 +17,7 @@ const EXPANDED_SUGGESTION_MAX_LINES = 3
 const HINT_ICON_SIZE = 14
 const HINT_WIDTH = HINT_ICON_SIZE + 2 * spacing.xs
 const MIN_TOUCH_TARGET = 44
-// The glyph draws where the row's hint slot always put it.
+// Centres the glyph on the first line’s hint slot.
 const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_SIZE) / 2
 const GLYPH_RIGHT = MESSAGE_PADDING_HORIZONTAL + spacing.xs
 
