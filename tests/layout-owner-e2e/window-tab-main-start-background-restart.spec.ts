@@ -62,13 +62,25 @@ test('account-switch restart of a background pane after a window reload restarts
     await expect.poll(() => readLaunches(log, before.paneKey).length, { timeout: 30_000 }).toBe(1)
     const firstPid = readLaunches(log, before.paneKey)[0]!.pid
 
-    // Reload with no workspace shown, so no pane mounts and the restart takes the detached path.
-    await page.evaluate(() => window.__store!.getState().setActiveWorktree(null))
+    // Reload with no workspace shown (and no active repo fallback), so no pane mounts and the restart takes the detached path.
+    await page.evaluate(() => {
+      const store = window.__store!.getState()
+      store.setActiveWorktree(null)
+      store.setActiveRepo(null)
+    })
     await expect
-      .poll(() => page.evaluate(async () => (await window.api.session.get()).activeWorktreeId), {
-        timeout: 15_000
-      })
-      .toBeNull()
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const sessionState = await window.api.session.get()
+            return {
+              activeWorktreeId: sessionState.activeWorktreeId,
+              activeRepoId: sessionState.activeRepoId
+            }
+          }),
+        { timeout: 15_000 }
+      )
+      .toEqual({ activeWorktreeId: null, activeRepoId: null })
     await page.reload()
     await waitForSessionReady(page)
     expect(await page.evaluate(() => window.__store!.getState().activeWorktreeId)).toBeNull()
