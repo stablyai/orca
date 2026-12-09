@@ -24,6 +24,7 @@ import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
+import { restateKeptClaudeBackgroundTasks } from '../claude/relay/claude-kept-background-tasks'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import {
@@ -798,34 +799,83 @@ describe('automation runs with late Claude background work', () => {
     ])
   })
 
-  it('settles immediately across both #62107 race orders (coalesced UI drop and readRunTurn microtask gap)', async () => {
-    const r1a = createRunHarness()
-    const send1a = r1a.openRunPrompt('run-r1a', 'Quick background check')
+  it('holds on background check --wait (incl. PowerShell), local_workflow, and kept-restart Bash; skips wrapped worker-start', async () => {
+    const h = createRunHarness()
+    const send = h.openRunPrompt('run-hold-types', 'Dispatch workers and workflow')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const p1a = watchBotTurnEnds(r1a.host as never, { waitForBackgroundWork: true }).next(send1a)
-    r1a.launchSubagentTurn('r1a', 'Started quick scan.')
-    r1a.notifyTurnEnd()
-    await vi.waitFor(() => expect(r1a.readsCount()).toBeGreaterThanOrEqual(1))
-    r1a.setAgentExited()
-    expect(await p1a).toEqual({ outcome: 'success', message: 'Started quick scan.' })
+    const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+    let settled = false
+    const done = watch.next(send).finally(() => (settled = true))
 
-    const r1b = createRunHarness()
-    const send1b = r1b.openRunPrompt('run-r1b', 'Race microtask gap')
-    let clearedInGap = false
-    const origReadBg = r1b.host.reads.readBackgroundWork
-    r1b.host.reads.readBackgroundWork = (id: string) => {
-      const result = origReadBg(id)
-      if (!clearedInGap && result.blocking) {
-        clearedInGap = true
-        r1b.setAgentExited()
+    h.frame({
+      type: 'assistant',
+      uuid: 'a-ht-1',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_cw_ps',
+            name: 'PowerShell',
+            input: {
+              command: 'timeout 60 orca orchestration check --wait',
+              run_in_background: true
+            }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_ws_wrap',
+            name: 'Bash',
+            input: {
+              command: 'timeout 30 orca orchestration worker-start --spec "a"',
+              run_in_background: true
+            }
+          }
+        ]
       }
-      return result
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const p1b = watchBotTurnEnds(r1b.host as never, { waitForBackgroundWork: true }).next(send1b)
-    r1b.launchSubagentTurn('r1b', 'Started gap scan.')
-    r1b.notifyTurnEnd()
-    expect(await p1b).toEqual({ outcome: 'success', message: 'Started gap scan.' })
-    expect(clearedInGap).toBe(true)
+    })
+    h.frame(taskStarted('bash_cw_ps', 'toolu_cw_ps', 'local_bash'))
+    h.frame(taskStarted('bash_ws_wrap', 'toolu_ws_wrap', 'local_bash'))
+    h.frame({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'wf_1',
+      task_type: 'local_workflow',
+      is_backgrounded: true,
+      uuid: 'ts-wf-1'
+    })
+    restateKeptClaudeBackgroundTasks(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate in this test
+      { childWork: h.childWork, backgroundTasks: { restate: () => {} } as never },
+      ['bash_kept'],
+      false
+    )
+    h.admitEvidence(h.childWork.drain(NOW + 10))
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 1, blocking: true })
+    h.frame(assistantText('a-ht-2', 'Waiting on workers and workflow.'))
+    h.frame(successResult('r-ht-1'))
+    h.notifyTurnEnd()
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
+    expect(settled).toBe(false)
+
+    // Ending kept Bash leaves check --wait + workflow blocking (count=0, blocking=true).
+    h.frame(taskNotif('tn-kept', 'bash_kept', 'toolu_kept'))
+    h.frame(successResult('r-ht-kept'))
+    h.notifyTurnEnd()
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
+    expect(settled).toBe(false)
+
+    // Ending check --wait leaves workflow blocking (count=0, blocking=true).
+    h.frame(taskNotif('tn-cw', 'bash_cw_ps', 'toolu_cw_ps'))
+    h.frame(assistantText('a-ht-3', 'Workers done.'))
+    h.frame(successResult('r-ht-2'))
+    h.notifyTurnEnd()
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
+    expect(settled).toBe(false)
+
+    // Ending workflow settles even while wrapped worker-start is still live.
+    h.frame(taskNotif('tn-wf', 'wf_1', 'toolu_wf'))
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: false })
+    expect(await done).toEqual({ outcome: 'success', message: 'Workers done.' })
   })
 })

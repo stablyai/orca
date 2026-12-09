@@ -1,4 +1,7 @@
-import { runsOrcaOrchestrationBackgroundCommand } from '../../cli/orca-cli-invocations'
+import {
+  runsOrcaOrchestrationWait,
+  runsOrcaOrchestrationWorkerStart
+} from '../../cli/orca-cli-invocations'
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
@@ -9,19 +12,39 @@ export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = { count: 0,
 export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined
 ): LiveBackgroundWorkSummary {
-  const count = (records ?? []).filter(
-    (r) =>
-      r.provider === 'claude' &&
-      r.membership === 'live' &&
-      isLiveChildWork(r) &&
-      r.residency === 'background' &&
-      r.parentChildWorkId === undefined &&
-      (r.kind === 'agent' ||
-        ((r.kind === 'command' || r.kind === 'unknown') &&
-          !runsOrcaOrchestrationBackgroundCommand(r.operation?.input) &&
-          !runsOrcaOrchestrationBackgroundCommand(r.description)))
-  ).length
-  return { count, blocking: count > 0 }
+  let count = 0
+  let blocking = false
+  for (const r of records ?? []) {
+    if (
+      r.provider !== 'claude' ||
+      r.membership !== 'live' ||
+      !isLiveChildWork(r) ||
+      r.residency !== 'background' ||
+      r.parentChildWorkId !== undefined ||
+      r.kind === 'monitor'
+    ) {
+      continue
+    }
+    if (r.kind === 'workflow') {
+      blocking = true
+      continue
+    }
+    if (
+      r.kind !== 'agent' &&
+      (runsOrcaOrchestrationWorkerStart(r.operation?.input) ||
+        runsOrcaOrchestrationWorkerStart(r.description))
+    ) {
+      continue
+    }
+    blocking = true
+    if (
+      r.kind === 'agent' ||
+      (!runsOrcaOrchestrationWait(r.operation?.input) && !runsOrcaOrchestrationWait(r.description))
+    ) {
+      count += 1
+    }
+  }
+  return { count, blocking }
 }
 
 /** Edge-triggered per-chat live background-work signal; wakes listeners only when count or blocking changes. */

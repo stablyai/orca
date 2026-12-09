@@ -19,7 +19,7 @@ export class ClaudeAgentWaitCalls {
   observe(message: Record<string, unknown>): void {
     const envelope = readClaudeMessageEnvelope(message)
     for (const tool of envelope ? claudeToolUses(envelope) : []) {
-      const cmd = tool.name.toLowerCase() === 'bash' ? claudeRecord(tool.input)?.command : undefined
+      const cmd = claudeRecord(tool.input)?.command
       if (runsOrcaOrchestrationWait(cmd)) {
         this.pending.set(tool.id, ORCA_ORCHESTRATION_WAIT_COMMAND)
       } else if (runsOrcaOrchestrationWorkerStart(cmd)) {

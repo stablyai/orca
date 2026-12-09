@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
-import { isOrcaOrchestrationBackgroundTool } from '../../../../shared/cli/orca-cli-invocations'
+import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -207,7 +207,7 @@ export function journalClaudeMessage(
     } else {
       ctx.toolOrigins.recordTopLevel(
         tool.id,
-        ctx.turn.identity && !isOrcaOrchestrationBackgroundTool(tool.name, tool.input)
+        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
           ? agentJournalItemKey(ctx.turn.identity)
           : undefined
       )

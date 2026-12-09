@@ -3,10 +3,10 @@ import {
   getCommandTokenPathBasename
 } from '../shell/command-resolution/command-token-scanner'
 import { tokenizeCommandLine } from '../agent-status/process/agent-command-line-entrypoint'
+import { orcaCliDisplayToolInput } from './orca-cli-display-command'
 
-// The published launcher names per platform, plus channel builds and shell launcher var.
-const ORCA_CLI_BASENAME = /^orca(?:-[a-z0-9-]+)?(?:\.(?:cmd|exe))?$/i
-const ORCA_CLI_ENV_LAUNCHER = /^\$\{?ORCA_CLI_COMMAND(?::-[^}]+)?\}?$/
+// The published launcher names per platform, plus the dev build's.
+const ORCA_CLI_BASENAME = /^orca(?:-dev|-ide)?(?:\.cmd|\.exe)?$/i
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const TIMEOUT_VALUE_FLAG = /^(?:-[sk]|--signal|--kill-after)$/
 
@@ -18,7 +18,7 @@ export function orcaCliInvocations(command: string): string[][] {
     let index = 0
     while (index < tokens.length) {
       const base = getCommandTokenPathBasename(tokens[index]!)
-      if (ENV_ASSIGNMENT.test(tokens[index]!) || base === 'env') {
+      if (ENV_ASSIGNMENT.test(tokens[index]!)) {
         index += 1
       } else if (base === 'timeout' || base === 'gtimeout') {
         for (index += 1; index < tokens.length && tokens[index]!.startsWith('-');) {
@@ -34,11 +34,7 @@ export function orcaCliInvocations(command: string): string[][] {
       }
     }
     const binary = tokens[index]
-    if (
-      binary !== undefined &&
-      (ORCA_CLI_ENV_LAUNCHER.test(binary) ||
-        ORCA_CLI_BASENAME.test(getCommandTokenPathBasename(binary)))
-    ) {
+    if (binary !== undefined && ORCA_CLI_BASENAME.test(getCommandTokenPathBasename(binary))) {
       invocations.push(tokens.slice(index + 1))
     }
   }
@@ -55,7 +51,7 @@ export function runsOrcaOrchestrationWait(command: unknown): boolean {
   return (
     typeof command === 'string' &&
     command.includes('orchestration') &&
-    orcaCliInvocations(command).some(
+    orcaCliInvocations(orcaCliDisplayToolInput('Bash', command)).some(
       (args) => args[0] === 'orchestration' && args[1] === 'check' && args.includes('--wait')
     )
   )
@@ -64,20 +60,17 @@ export function runsOrcaOrchestrationWait(command: unknown): boolean {
 export const runsOrcaOrchestrationWorkerStart = (command: unknown): boolean =>
   typeof command === 'string' &&
   command.includes('orchestration') &&
-  orcaCliInvocations(command).some(
+  orcaCliInvocations(orcaCliDisplayToolInput('Bash', command)).some(
     (args) => args[0] === 'orchestration' && args[1] === 'worker-start'
   )
 
-export const runsOrcaOrchestrationBackgroundCommand = (command: unknown): boolean =>
-  runsOrcaOrchestrationWorkerStart(command) || runsOrcaOrchestrationWait(command)
-
-export const isOrcaOrchestrationBackgroundTool = (name: unknown, input: unknown): boolean =>
+export const isOrcaWorkerStartTool = (name: unknown, input: unknown): boolean =>
   typeof name === 'string' &&
   name.toLowerCase() === 'bash' &&
   input !== null &&
   typeof input === 'object' &&
   'command' in input &&
-  runsOrcaOrchestrationBackgroundCommand(input.command)
+  runsOrcaOrchestrationWorkerStart(input.command)
 
 /** Splits a command line at `&&`, `||`, `;`, `|` and newlines outside quotes. */
 function splitUnquotedSegments(commandLine: string): string[] {
