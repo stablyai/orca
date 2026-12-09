@@ -114,16 +114,15 @@ export function useEditorGroupFileDropOwner({
           toast.error(fileOwnerUnresolvedMessage())
           return
         }
-        const open = captureEditorFileDropOpen({ worktreeId, groupId }, source)
+        // File Explorer HTML rows follow the Default HTML view and open as pages in this pane.
+        const open = captureEditorFileDropOpen(
+          { worktreeId, groupId },
+          source,
+          (paths, openSource) =>
+            openFileExplorerHtmlPreviewDrops(worktreeId, groupId, paths, openSource)
+        )
         sequence.deliveryTail = sequence.deliveryTail
-          // File Explorer HTML rows follow the Default HTML view and open as pages in this pane.
-          .then(() =>
-            open(
-              openFileExplorerHtmlPreviewDrops(worktreeId, groupId, result.paths, (paths) => {
-                void open(paths)
-              })
-            )
-          )
+          .then(() => open(result.paths))
           .catch((error: unknown) => console.error('Workspace file drop failed', error))
       }
       root.addEventListener('dragover', claimWorkspaceDrag, true)
