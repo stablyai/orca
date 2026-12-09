@@ -217,6 +217,26 @@ export async function recheckWslMove(): Promise<void> {
   }
 }
 
+/**
+ * The dialog's Check again. "Not moving" refusals come from the whole-distro preview, so they
+ * clear only when the distro is checked again; the selection stays, and a project that can now
+ * move starts checked.
+ */
+export async function checkWslMoveAgain(): Promise<void> {
+  const dialog = getDialog()
+  const refused = dialog.stage === 'preview' ? (dialog.distroPreview.refused ?? []) : []
+  // With nothing listed, recheckWslMove already checks the whole distro again.
+  if (dialog.stage !== 'preview' || !refused.length || !refsOf(dialog.candidates).length) {
+    await recheckWslMove()
+    return
+  }
+  const retry = refused.map((entry): WslMoveRowRef => ({
+    kind: entry.kind === 'repo' ? 'repo' : 'folder',
+    id: entry.id
+  }))
+  await openWslMoveDialog({ distro: dialog.distro, only: [...dialog.selected, ...retry] })
+}
+
 export function setWslMoveSelection(selected: WslMoveRowRef[]): void {
   const dialog = getDialog()
   if (dialog.stage !== 'preview') {
