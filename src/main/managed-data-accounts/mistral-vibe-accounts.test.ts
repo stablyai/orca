@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ManagedDataAccountService } from './service'
 import { captureMistralVibeCredentials } from './mistral-vibe-credentials'
+import { loadWindowsSecurity } from '../../shared/secure-storage/windows-security-addon'
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
@@ -43,7 +44,20 @@ it('keeps saved credentials isolated, pins the original account, and restores th
   expect(readFileSync(join(selected.VIBE_HOME, '.env'), 'utf8')).toBe(
     'MISTRAL_API_KEY="test-key"\n'
   )
-  if (process.platform !== 'win32') {
+  if (process.platform === 'win32') {
+    const security = loadWindowsSecurity()
+    if ('error' in security) {
+      throw new Error(security.error)
+    }
+    const allowed = new Set(['S-1-5-18', 'S-1-5-32-544', security.userSid])
+    for (const name of ['', '.env', 'auth_mechanism.json']) {
+      const dacl = security.addon.getDaclAces(join(selected.VIBE_HOME, name))
+      expect(dacl?.protected).toBe(true)
+      const principals = dacl?.aces.map((ace) => ace.sid)
+      expect(principals).toContain(security.userSid)
+      expect(principals?.every((sid) => sid !== null && allowed.has(sid))).toBe(true)
+    }
+  } else {
     expect(statSync(selected.VIBE_HOME).mode & 0o777).toBe(0o700)
     expect(statSync(join(selected.VIBE_HOME, '.env')).mode & 0o777).toBe(0o600)
   }
@@ -68,6 +82,25 @@ it('keeps saved credentials isolated, pins the original account, and restores th
     'Managed account not found'
   )
   expect(readFileSync(join(source, '.env'), 'utf8')).toContain('UNRELATED_SECRET=do-not-copy')
+})
+
+it('publishes exactly one login when two captures target the same private directory', async () => {
+  const first = fixture()
+  const second = fixture()
+  const destination = join(first.root, 'copy')
+  const keys = ['first-key', 'second-key']
+  const results = await Promise.allSettled(
+    [first, second].map(({ source }, index) => {
+      writeFileSync(join(source, '.env'), `MISTRAL_API_KEY=${keys[index]}\n`)
+      return captureMistralVibeCredentials(source, destination)
+    })
+  )
+  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+  const winner = results.findIndex((result) => result.status === 'fulfilled')
+  const path = join(destination, '.env')
+  expect(readFileSync(path, 'utf8')).toBe(`MISTRAL_API_KEY="${keys[winner]}"\n`)
+  expect(statSync(path).nlink).toBe(1)
+  expect(readdirSync(destination).sort()).toEqual(['.env', 'auth_mechanism.json'])
 })
 
 it('rejects symlinked credentials and never includes malformed tokens in errors', async () => {
