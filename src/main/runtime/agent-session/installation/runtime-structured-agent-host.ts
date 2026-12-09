@@ -39,8 +39,14 @@ import {
 } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  AutomaticPaneMover,
+  type AutomaticPaneMoveDeps
+} from '../../session-lifecycle/projection/automatic-pane-move'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -49,6 +55,9 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
+  private cachedAutomaticSwitch?: ReturnType<
+    RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
+  >
   /** The bots every record-store open of this runtime titles teammates' Homes by. */
   protected readonly teammateHomeBots: TeammateHomeBots = () => this.store?.getBots?.() ?? []
 
@@ -117,8 +126,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  /** Read the setting live so turning it off stops every pending automatic continuation. */
-  protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+  protected getAutomaticSwitchRuntime() {
+    return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
+  }
+
+  private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
     let agyHost = process.platform !== 'linux'
     if (process.platform === 'linux') {
@@ -142,7 +154,16 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         .join(',')
       return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
     }
-    const automaticSwitchAdapters = createHostAutomaticSwitchAdapters({
+    const paneMove: AutomaticPaneMoveDeps = {
+      isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
+      continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
+      beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
+      phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
+      restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
+    }
+    const paneMover = new AutomaticPaneMover(paneMove)
+    const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
       stateKey,
@@ -151,6 +172,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       usageRateLimits: () => this.accounts.usageRateLimits(),
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
       launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+      hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
       resolveWorkspacePath: async (id) =>
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
@@ -158,13 +180,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       onAutomaticClaudeAccountSelected: () => {
         this.claudeSelectionEpoch += 1
       },
-      paneMove: {
-        isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
-        phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-        restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
-        restartAgentPaneInPlace: (ptyId, session, stillCurrent, beforeStop) =>
-          this.restartAgentPaneInPlace(ptyId, session, stillCurrent, beforeStop)
-      },
+      paneMover,
+      paneMove,
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,
@@ -177,6 +194,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         accounts: this.accounts,
         store: () => this.store ?? undefined,
         isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
+        getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
         paneOfPty: (pty) => this.paneOfPty(pty),
         listClaudePanes: () => this.listClaudePanes(),
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
@@ -187,6 +205,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         forgetAgyInvocation: (ptyId) => this.forgetAgyInvocation(ptyId)
       }
     })
+    return {
+      adapters,
+      paneMover,
+      accountSources,
+      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+    }
+  }
+
+  /** Read the setting live so turning it off stops every pending automatic continuation. */
+  protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+    const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => this.requireStore().getSettings(),

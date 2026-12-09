@@ -67,6 +67,9 @@ function beginAccountSwitch(
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
+      if (!record) {
+        return false
+      }
       const live = store.getRecord(id)
       return (
         active() &&
