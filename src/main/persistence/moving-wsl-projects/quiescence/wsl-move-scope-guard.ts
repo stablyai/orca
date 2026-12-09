@@ -169,13 +169,13 @@ export type WslMoveProjectUpdate = Readonly<Record<string, unknown>> & {
   readonly lastActivityAt?: number
 }
 
-// Activity/read clears are passive; bare isUnread:true is an explicit user edit.
+// Activity stamps and read clears are passive; an unread raise must refuse, never vanish.
 export function isPassiveWorkspaceUpdate(updates: WslMoveProjectUpdate): boolean {
   const keys = Object.keys(updates)
   if (keys.length === 0 || !keys.every((key) => PASSIVE_WORKSPACE_UPDATE_KEYS.has(key))) {
     return false
   }
-  return 'lastActivityAt' in updates || updates.isUnread === false
+  return updates.isUnread !== true && ('lastActivityAt' in updates || updates.isUnread === false)
 }
 
 /** Only local projects move; same-ID remote projects are independent. */

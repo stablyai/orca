@@ -127,7 +127,10 @@ export class ChatHistorySweepSchedule {
         chatHistory: {
           deleted: transcripts.deleted + orcaChats.deleted,
           failed: transcripts.failed + orcaChats.failed,
-          freedBytes: transcripts.freedBytes + orcaChats.freedBytes
+          freedBytes: transcripts.freedBytes + orcaChats.freedBytes,
+          ...(transcripts.codexReconciliation
+            ? { codexReconciliation: transcripts.codexReconciliation }
+            : {})
         }
       }
     } catch (error) {

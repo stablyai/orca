@@ -8,6 +8,8 @@ import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
+import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
+import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -20,23 +22,63 @@ export function handleForeignSqliteReaderRequest(
       case 'cursorProfile':
         return { id, ok: true, value: readCursorProfile(request.dbPath) }
       case 'openCodeBinderSessions':
-        return { id, ok: true, value: readOpenCodeBinderSessions(request.dbPath, request.cursor) }
+        return {
+          id,
+          ok: true,
+          value: readOpenCodeBinderSessions(request.dbPath, request.cursor)
+        }
       case 'openCodePromptFailure':
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
       case 'openCodeGoCredential':
-        return { id, ok: true, value: readOpenCodeGoStoredCredential(request.dbPath) }
+        return {
+          id,
+          ok: true,
+          value: readOpenCodeGoStoredCredential(request.dbPath)
+        }
       case 'codexStateThreadInfo':
-        return { id, ok: true, value: readCodexStateThreadInfo(request.dbPath, request.threadId) }
+        return {
+          id,
+          ok: true,
+          value: readCodexStateThreadInfo(request.dbPath, request.threadId)
+        }
+      case 'codexStateDbBackfill':
+        return {
+          id,
+          ok: true,
+          value: readCodexStateDbBackfillInWorker(request)
+        }
+      case 'codexStateDbIndexedThreads':
+        return {
+          id,
+          ok: true,
+          value: readCodexStateDbIndexedThreads(
+            request.codexHomePath,
+            request.sqliteHomeEnv,
+            request.threadIds
+          )
+        }
       case 'browserHistory':
-        return { id, ok: true, value: readBrowserHistorySqlite(request.dbPath, request.format) }
+        return {
+          id,
+          ok: true,
+          value: readBrowserHistorySqlite(request.dbPath, request.format)
+        }
     }
     return unknownKind(id, kind)
   } catch (err) {
-    return { id, ok: false, error: err instanceof Error ? err.message : String(err) }
+    return {
+      id,
+      ok: false,
+      error: err instanceof Error ? err.message : String(err)
+    }
   }
 }
 
 // never makes new unhandled request kinds a compile error.
 function unknownKind(id: number, kind: never): ForeignSqliteReaderResponse {
-  return { id, ok: false, error: `Unknown foreign SQLite reader kind: ${String(kind)}` }
+  return {
+    id,
+    ok: false,
+    error: `Unknown foreign SQLite reader kind: ${String(kind)}`
+  }
 }

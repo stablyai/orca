@@ -6,8 +6,9 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from './agent-session/open/chat-open-intent'
+import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
 import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
 import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -47,6 +48,39 @@ export const openBotHome = (bot: Bot): boolean =>
     // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
     providesInitialSurface: true
   }) !== false
+
+/**
+ * Opens the bot's workspace on its last active tab, falling back to Home only when the workspace
+ * isn't in the catalog yet or has no live active tab.
+ */
+export async function openBotWorkspace(
+  bot: Bot,
+  options?: Omit<BotHomeOpenOptions, 'draft'>
+): Promise<boolean> {
+  // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
+  if (isSharedBotPlaceholder(bot)) {
+    return rememberSharedBotOpen(bot, (listed, current) =>
+      openBotWorkspace(listed, { ...options, current })
+    )
+  }
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  if (options?.current?.() === false) {
+    return false
+  }
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const activeTab =
+    useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId) && openBotHome(bot)
+      ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId)
+      : null
+  if (activeTab) {
+    if (activeTab.contentType === 'agent-session') {
+      requestNativeChatComposerFocus(activeTab.id)
+    }
+    return true
+  }
+  return openBotHomeTab(bot, options)
+}
 
 /**
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.

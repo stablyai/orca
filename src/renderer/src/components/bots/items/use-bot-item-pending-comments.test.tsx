@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
@@ -191,4 +192,31 @@ it('reads the later ask in the same view, and leaves other failures to Retry', a
   hostAsks(uid, askEvent('e3', 'Merge PR #22 and #23?'))
   await act(async () => settle!.refuse('item_changed'))
   await shown(view, (read) => read.item?.waitingAsk === 'e3')
+})
+
+it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {
+  const uid = 'shared-pending'
+  const sharedBot = {
+    ...bot,
+    shareViewer: {
+      accountId: 'acct-quinn',
+      ownerName: 'Sam Rivera',
+      teammates: [{ accountId: 'acct-quinn', name: 'Quinn Lee' }]
+    }
+  }
+  hostAsks(uid, askEvent('e2', 'Ready to release?'))
+  const view = renderHook(() => {
+    const read = useBotItemView(sharedBot, uid)
+    const pending = useBotItemPendingComments(sharedBot, uid, read.events)
+    return { view: read, pending }
+  })
+  await waitFor(() => expect(view.result.current.view.eventsRead).toBe(true))
+  act(() => view.result.current.pending.send('Yes, go ahead.', [], 'e2', 'e2'))
+  const pendingEvent = view.result.current.pending.shown[0]?.event
+  expect(pendingEvent?.actor).toEqual({
+    kind: 'owner',
+    person: { accountId: 'acct-quinn', name: 'Quinn Lee' }
+  })
+  const t = (_key: string, fallback: string) => fallback
+  expect(botItemActorName(pendingEvent!, view.result.current.view.item!, t, sharedBot)).toBe('You')
 })

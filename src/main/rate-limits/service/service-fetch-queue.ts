@@ -5,7 +5,9 @@ import { MIN_REFETCH_MS } from './service-types'
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
-  protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+  protected onFetchQueueSettled(): void {}
+
+  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -21,6 +23,18 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         return this.waitForFetchIdle()
       }
       return
+    }
+    const startedAt = options?.startedAt ?? Date.now()
+    this.pollScheduler.markRegularPoll(startedAt)
+    if (options?.force) {
+      for (const provider of ['claude', 'codex', 'grok', 'antigravity'] as const) {
+        if (
+          this.state[provider]?.status === 'error' &&
+          this.lastActiveFailureRetryAtByProvider[provider] > 0
+        ) {
+          this.lastActiveFailureRetryAtByProvider[provider] = startedAt
+        }
+      }
     }
     // Only user-forced refreshes bypass Retry-After.
     return this.runFetchQueue((signal) =>
@@ -201,6 +215,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.antigravityFetchQueued = null
       this.resolveAntigravityFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 
@@ -219,7 +234,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.fetchThrewAt = 0
     } catch (error) {
       this.fetchThrewAt = Date.now()
-      this.clearSharedQueuedFetches()
       const waiters = this.fetchIdleWaiters
       this.fetchIdleWaiters = []
       for (const { reject } of waiters) {
@@ -228,7 +242,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       throw error
     } finally {
       this.isFetching = false
+      // A request queued after stop() or before a throw would otherwise strand its waiters.
+      this.clearSharedQueuedFetches()
       this.resolveFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 

@@ -44,7 +44,7 @@ export type TerminalCreateOptions = {
   /** Main-internal: whether `startupPrompt` rode the launch command. Called once the plan is built. */
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
-  startupFollowup?: { agent: TuiAgent; prompt: string }
+  startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */
   agentArgs?: string | null
   extraAgentArgs?: string
@@ -95,6 +95,8 @@ export type TerminalCreateOptions = {
   requireFreshPane?: boolean
   sessionId?: string
   isNewSession?: boolean
+  /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
+  historySeedFromSessionId?: string
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
   /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any
