@@ -199,7 +199,7 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (host.startsWith('*.')) {
-      if (!scheme) {
+      if (!scheme && port === null) {
         parsed.push({ kind: 'no-proxy', entry: host.slice(1) })
       }
       continue
@@ -208,7 +208,7 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (host.startsWith('.')) {
-      if (!scheme) {
+      if (!scheme && port === null) {
         parsed.push({ kind: 'no-proxy', entry: host })
       }
       continue
