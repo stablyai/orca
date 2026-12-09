@@ -7,8 +7,12 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
+import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { isMac } from '../../app-shell/chrome/app-window-chrome'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
@@ -38,12 +42,18 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(
       window.api.ui.onOpenWorkspaceBoard(() => {
         const store = useAppStore.getState()
-        if (store.activeView === 'settings') {
+        if (store.activeView === 'settings' || !isWorkspaceBoardAvailable(store.settings)) {
           return
         }
         runBuiltInOrReplacement('workspace.openBoard', () => {
+          const toggleBoard = (): void => {
+            window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          }
+          if (showWorkspaceListThen(useAppStore, toggleBoard)) {
+            return
+          }
           store.setSidebarOpen(true)
-          window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          toggleBoard()
         })
       })
     )
@@ -106,8 +116,11 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
-      // Why: mirror button visibility — worktree history nav is only meaningful in the terminal view, so no-op elsewhere.
-      if (store.activeView !== 'terminal' || !canNavigateWorktreeHistory(store)) {
+      // Why: on macOS, mirror the title-bar arrows, in-renderer shortcut, and swipe availability; preserve non-macOS shortcut gating.
+      if (
+        (isMac ? selectWorktreeCreationSurfaceShown(store) : store.activeView !== 'terminal') ||
+        !canNavigateWorktreeHistory(store)
+      ) {
         return
       }
       if (direction === 'back') {

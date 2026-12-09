@@ -8,17 +8,22 @@ import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
   resolveTerminalCursorInactiveStyle,
+  resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildLocalConptyTerminalOptions } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { pluginFontFamilyWhenLoaded } from '@/store/plugins/appearance/plugin-fonts'
-import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
+import {
+  resolveAppearanceMinimumContrastRatio,
+  type EffectiveTerminalAppearance
+} from '@/lib/terminal/appearance/terminal-theme'
 
 /** Options a live settings change can write onto an open preview terminal. */
 export function buildPreviewAppearanceOptions(
   settings: GlobalSettings | null,
-  macOptionIsMeta: boolean
+  macOptionIsMeta: boolean,
+  forcedColors = false
 ): Partial<ITerminalOptions> {
   const cursorStyle = settings?.terminalCursorStyle ?? 'block'
   const fontWeights = resolveTerminalFontWeights(
@@ -38,13 +43,17 @@ export function buildPreviewAppearanceOptions(
       settings?.terminalFastScrollSensitivity
     ),
     scrollOnUserInput: resolveTerminalScrollOnUserInput(settings?.terminalScrollOnUserInput),
+    drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(settings?.terminalBoldBrightColors),
     lineHeight: normalizeTerminalLineHeight(settings?.terminalLineHeight),
     wordSeparator: settings?.terminalWordSeparator,
     // Why only 'true': 'left'/'right' are handled by the keydown policy, which needs Option composable at the xterm level.
     macOptionIsMeta,
     // Why: xterm renders an alpha background opaque unless transparency is on (matches applyTerminalAppearance).
+    // Why forced colors: the OS canvas stays opaque.
     allowTransparency:
-      settings?.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1
+      !forcedColors &&
+      settings?.terminalBackgroundOpacity !== undefined &&
+      settings.terminalBackgroundOpacity < 1
   }
 }
 
@@ -61,7 +70,7 @@ export function buildPreviewTerminalOptions(args: {
   terminalInput: DashboardCardTerminalInput | null
   macOptionIsMeta: boolean
   theme: ITheme | null
-  themeMode: 'dark' | 'light'
+  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>
   cols: number
   rows: number
   scrollback: number
@@ -76,15 +85,19 @@ export function buildPreviewTerminalOptions(args: {
   }
   return {
     ...buildDefaultTerminalOptions(),
-    ...buildPreviewAppearanceOptions(args.settings, args.macOptionIsMeta),
+    ...buildPreviewAppearanceOptions(
+      args.settings,
+      args.macOptionIsMeta,
+      args.appearance.forcedColors
+    ),
     ...hostCompatibility,
     cols: args.cols,
     rows: args.rows,
     scrollback: args.scrollback,
     theme: args.theme ?? undefined,
-    minimumContrastRatio: resolveTerminalMinimumContrastRatio(
+    minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
+      args.appearance,
       args.theme?.background,
-      args.themeMode,
       args.settings?.terminalMinimumContrastRatio
     )
   }

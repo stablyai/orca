@@ -10,11 +10,13 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
-import { decodeClaudeChatTranscriptLine } from './transcript-decoding/transcript-line-decoders-claude'
-import { decodeCodexTranscriptLine } from './transcript-decoding/transcript-line-decoders-codex'
-import { decodeGrokTranscriptLine } from './transcript-decoding/transcript-line-decoders-grok'
-import { decodeOmpTranscriptLine } from './transcript-decoding/transcript-line-decoders-omp'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
+import {
+  isZstdTranscriptPath,
+  MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES,
+  zstdTranscriptStream
+} from './transcript-streaming/transcript-zstd-decompression'
 
 export type ReadTranscriptResult =
   | {
@@ -29,6 +31,7 @@ export type ReadTranscriptResult =
 export type ReadTranscriptOptions = ResolveSessionFileOptions & {
   filePath?: string
   sourceOrder?: boolean
+  onDecodedBytes?: (bytes: number) => void
 }
 
 /** Read the full transcript with no message cap; skip malformed/unknown records using the tailer’s decoders. */
@@ -47,7 +50,8 @@ export async function readNativeChatTranscript(
   }
   let filePath: string | null
   try {
-    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
+    const opts = { ...options, includeCompressedCodex: options.includeCompressedCodex ?? true }
+    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, opts))
   } catch (err) {
     // Gate refusal is unavailable, never evidence that the transcript is missing.
     return { error: wslTranscriptFsRefusal(err).message }
@@ -56,29 +60,10 @@ export async function readNativeChatTranscript(
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
   try {
-    const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
-    if (transcriptAgent === 'claude') {
+    const decode = nativeChatLineDecoderForAgent(agent)
+    if (decode) {
       return {
-        messages: await readTranscript(
-          filePath,
-          decodeClaudeChatTranscriptLine,
-          options.sourceOrder
-        )
-      }
-    }
-    if (transcriptAgent === 'codex') {
-      return {
-        messages: await readTranscript(filePath, decodeCodexTranscriptLine, options.sourceOrder)
-      }
-    }
-    if (transcriptAgent === 'grok') {
-      return {
-        messages: await readTranscript(filePath, decodeGrokTranscriptLine, options.sourceOrder)
-      }
-    }
-    if (transcriptAgent === 'omp') {
-      return {
-        messages: await readTranscript(filePath, decodeOmpTranscriptLine, options.sourceOrder)
+        messages: await readTranscript(filePath, decode, options)
       }
     }
     return { error: `Unsupported agent for Chat UI transcript: ${agent}` }
@@ -94,17 +79,27 @@ export async function readNativeChatTranscript(
 async function readTranscript(
   filePath: string,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  sourceOrder = false
+  options: Pick<ReadTranscriptOptions, 'sourceOrder' | 'onDecodedBytes'> = {}
 ): Promise<NativeChatMessage[]> {
-  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'exact')
-  const { messages } = await decodeTranscriptStream(
-    stream,
-    filePath,
-    0,
-    decode,
-    true,
-    Infinity,
-    sourceOrder
-  )
-  return messages
+  const compressed = isZstdTranscriptPath(filePath)
+  const raw = openTranscriptReadStream(filePath, compressed ? {} : { encoding: 'utf-8' }, 'exact')
+  const stream = compressed
+    ? zstdTranscriptStream(raw, MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES)
+    : raw
+  try {
+    const decoded = await decodeTranscriptStream(
+      stream,
+      filePath,
+      0,
+      decode,
+      true,
+      Infinity,
+      options.sourceOrder ?? false
+    )
+    options.onDecodedBytes?.(decoded.consumedBytes)
+    return decoded.messages
+  } finally {
+    stream.destroy()
+    raw.destroy()
+  }
 }

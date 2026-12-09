@@ -7,26 +7,104 @@ import type {
 
 import {
   closedApproval,
-  type WorkerApprovalAnswerer,
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
-/** The outcome of a chat prompt Orca answered: its reason is told only when it went to the worker
- *  as mail. */
-export function chatAnswerOutcome(input: {
-  by: WorkerApprovalAnswerer
-  decision: WorkerApprovalDecision
-  reason: string | null
-  reasonMailed: boolean
-}): WorkerApprovalOutcome {
+/** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
+export function redactApprovalSummaryFields(summary: WorkerApprovalPayload['summary']): {
+  summary: WorkerApprovalPayload['summary']
+  wrapped: boolean
+} {
+  const title = replaceWrappedDispatchCapabilities(summary.title)
+  const tool = summary.tool !== undefined ? replaceWrappedDispatchCapabilities(summary.tool) : null
+  const detail = summary.detail === null ? null : replaceWrappedDispatchCapabilities(summary.detail)
+  const reason = summary.reason === null ? null : replaceWrappedDispatchCapabilities(summary.reason)
   return {
-    by: input.by,
-    decision: input.decision,
-    reason: input.reasonMailed ? input.reason : null,
-    reasonDelivered: false
+    summary: {
+      title: title.value,
+      ...(tool ? { tool: tool.value } : {}),
+      detail: detail?.value ?? null,
+      reason: reason?.value ?? null
+    },
+    wrapped:
+      title.wrapped ||
+      tool?.wrapped === true ||
+      detail?.wrapped === true ||
+      reason?.wrapped === true
   }
+}
+
+/** Masks dispatch capability tokens in an approval summary before it leaves the worker. */
+export function redactWorkerApprovalSummary(
+  summary: WorkerApprovalPayload['summary']
+): WorkerApprovalPayload['summary'] {
+  return redactApprovalSummaryFields(summary).summary
+}
+
+/** True when capability masking on this chat prompt collapsed text across a line break. */
+export function chatApprovalRedactedAcrossLines(item: AgentJournalApprovalItem): boolean {
+  return redactApprovalSummaryFields({
+    title: item.displayName ? `Allow ${item.displayName}?` : item.title,
+    ...(item.toolName ? { tool: item.toolName } : {}),
+    detail: item.detail,
+    reason: item.decisionReason ?? null
+  }).wrapped
+}
+
+export function redactWorkerApprovalPayload(
+  approval: WorkerApprovalPayload
+): WorkerApprovalPayload {
+  return {
+    ...approval,
+    summary: redactWorkerApprovalSummary(approval.summary),
+    ...(approval.outcome
+      ? {
+          outcome: {
+            ...approval.outcome,
+            reason:
+              approval.outcome.reason === null
+                ? null
+                : replaceWrappedDispatchCapabilities(approval.outcome.reason).value
+          }
+        }
+      : {})
+  }
+}
+
+export function antigravityApprovalPayload(
+  hold: {
+    approvalId: string
+    handle: string
+    dispatch: { id: string; task_id: string }
+    prompt: {
+      title: string
+      tool?: string
+      detail: string | null
+      reason: string | null
+      allow: unknown
+      deny: unknown
+    }
+  },
+  outcome?: WorkerApprovalOutcome
+): WorkerApprovalPayload {
+  const { prompt, handle, dispatch } = hold
+  const open: WorkerApprovalPayload = {
+    v: 1,
+    approvalId: hold.approvalId,
+    state: 'open',
+    worker: { handle, dispatchId: dispatch.id, taskId: dispatch.task_id },
+    summary: {
+      title: prompt.title,
+      ...(prompt.tool ? { tool: prompt.tool } : {}),
+      detail: prompt.detail,
+      reason: prompt.reason
+    },
+    allowedActions: (['allow', 'deny'] as const).filter((action) => Boolean(prompt[action]))
+  }
+  return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
 const INTENT_OF: Record<WorkerApprovalDecision, AgentJournalPromptOption['intent']> = {
@@ -74,23 +152,33 @@ export function workerApprovalPayload(input: {
   outcome?: WorkerApprovalOutcome
 }): WorkerApprovalPayload {
   const { item, outcome } = input
+  const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
   const detail =
-    item.detail && item.detail.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${item.detail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : item.detail
+    detailMask && detailMask.value.length > SUMMARY_DETAIL_MAX_CHARS
+      ? `${detailMask.value.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
+      : (detailMask?.value ?? null)
+  const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
+  const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
+  const reasonMask =
+    item.decisionReason !== undefined
+      ? replaceWrappedDispatchCapabilities(item.decisionReason)
+      : null
+  const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
+  const actions = workerApprovalActions(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
     state: 'open',
     worker: input.worker,
     summary: {
-      title: item.displayName ? `Allow ${item.displayName}?` : item.title,
-      ...(item.toolName ? { tool: item.toolName } : {}),
+      title: titleMask.value,
+      ...(item.toolName ? { tool: replaceWrappedDispatchCapabilities(item.toolName).value } : {}),
       detail,
-      reason: item.decisionReason ?? null
+      reason: reasonMask?.value ?? null
     },
-    allowedActions: workerApprovalActions(item.options),
-    ...(item.personOnly ? { personOnly: true } : {})
+    // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
+    allowedActions: wrapped ? actions.filter((action) => action !== 'allow') : actions,
+    ...(item.personOnly || wrapped ? { personOnly: true } : {})
   }
-  return outcome ? closedApproval(open, outcome) : open
+  return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open
 }

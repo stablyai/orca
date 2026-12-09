@@ -27,6 +27,7 @@ export type BrowserLinkDestination = {
   profileHostId: ExecutionHostId
   sessionProfileId: string | null
   sessionPartition: string | null
+  reuseWebsite?: boolean
   resource:
     | { kind: 'website'; url: string }
     | { kind: 'local-file'; url: string }
@@ -44,20 +45,26 @@ export type BrowserOpenResult = {
 
 export type BrowserOpenOutcome =
   | { status: 'opened'; result: BrowserOpenResult }
-  | { status: 'refused' | 'unsupported' | 'superseded' | 'failed' }
+  | { status: 'refused' | 'unsupported' | 'superseded' }
+  /** `cause` names a failure the toast can show; only fixed tags, never an error's text. */
+  | { status: 'failed'; cause?: 'client-create-rejected' }
 
 export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  onBeforeReveal?: () => void
+  /** An explicit browser choice presents the tab even when ordinary links open in background. */
+  foreground?: boolean
+  /** Setup pages may reopen an existing tab with the same URL and browser profile. */
+  reuseWebsite?: boolean
+  /** Wait for the initial remote navigation while the caller still owns the open. */
+  initialNavigationSignal?: AbortSignal
 }
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */
 export function browserLinkUrlIdentity(url: string): string | null {
-  if (!/^https?:\/\//i.test(url.trim())) {
-    return null
-  }
-  const normalized = normalizeBrowserNavigationUrl(url)
+  const normalized = /^https?:\/\//i.test(url.trim()) ? normalizeBrowserNavigationUrl(url) : null
   if (!normalized || redactKagiSessionToken(normalized) !== normalized) {
     return null
   }
@@ -106,7 +113,7 @@ export function createBrowserLinkPageMatcher(
     if (resource.kind === 'document') {
       return browserPageDocLocationsEqual(page.docLocation ?? null, resource.docLocation)
     }
-    if (page.docLocation) {
+    if (page.docLocation || (destination.reuseWebsite && page.loadError)) {
       return false
     }
     return resource.kind === 'local-file'
@@ -207,6 +214,7 @@ export function selectBrowserLinkDestination(
     return { status: 'refused' }
   }
   const reusePage =
+    destination.reuseWebsite ||
     destination.resource.kind !== 'website' ||
     (destination.browserRuntimeEnvironmentId !== null && !!intent?.targetGroupId)
   if (intent?.targetGroupId && !reusePage) {

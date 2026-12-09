@@ -2,6 +2,7 @@
 import type { RuntimeRpcStartErrorClass } from '../../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import { translateMain } from '../../../i18n/main-i18n'
 import { track } from '../../../telemetry/client'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_VISIBLE_CAUSE_LENGTH = 500
 
@@ -58,7 +59,7 @@ function describeRuntimeRpcStartFailure(error: unknown): string {
     )
   return normalized.length <= MAX_VISIBLE_CAUSE_LENGTH
     ? normalized
-    : `${normalized.slice(0, MAX_VISIBLE_CAUSE_LENGTH - 1)}…`
+    : `${sliceAtCodeUnitLimit(normalized, MAX_VISIBLE_CAUSE_LENGTH - 1)}…`
 }
 
 // Restart fixes only address_in_use; permissions, full disks and missing directories need specific repair.

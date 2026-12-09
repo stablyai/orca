@@ -12,10 +12,15 @@ import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
 } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+import type { TcpClientOwner } from '@orca/windows-security'
 import {
+  assertSocksClientOwnerLookup,
   findProcNetTcpClientUid,
   verifySocksClientOwner
 } from './remote-browser-socks-client-owner'
+
+// Orca's own Electron processes: the main process and its browser network process.
+vi.mock('electron', () => ({ app: { getAppMetrics: () => [{ pid: 100 }, { pid: 101 }] } }))
 
 // Rows follow the kernel's tcp4_seq_show / get_timewait4_sock formats. Orca is uid 1000 with its
 // SOCKS listener on 127.0.0.1:40000 (9C40); its browser connects from 127.0.0.1:54321 (D431).
@@ -108,7 +113,7 @@ describe('verifySocksClientOwner on Windows', () => {
     remoteAddress: '127.0.0.1',
     remotePort: 54321
   }
-  const withOwner = (lookup: () => Promise<{ pid: number; sid: string } | null>) => {
+  const withOwner = (lookup: () => Promise<TcpClientOwner | null>) => {
     const fake = createFakeWindowsSecurity()
     fake.tcpClientOwnerAsync = lookup
     setWindowsSecurityForTests(fake)
@@ -122,7 +127,7 @@ describe('verifySocksClientOwner on Windows', () => {
     resetWindowsSecurityLoadForTests()
   })
 
-  it('admits only this SID, refuses when a lookup that ran finds no owner, and admits unchecked only without the lookup', async () => {
+  it('admits only this SID and refuses every connection it cannot attribute', async () => {
     withOwner(async () => ({ pid: 7, sid: FAKE_USER_SID }))
     await expect(verifySocksClientOwner(socket)).resolves.toEqual({ allowed: true })
     withOwner(async () => ({ pid: 8, sid: 'S-1-5-21-1-2-3-1002' }))
@@ -137,26 +142,48 @@ describe('verifySocksClientOwner on Windows', () => {
       reason: 'lookup-failed'
     })
     withOwner(async () => {
-      throw new Error('OpenProcess failed with Win32 error 5')
+      throw new Error('GetExtendedTcpTable failed with Win32 error 8')
     })
+    await expect(verifySocksClientOwner(socket)).resolves.toEqual({
+      allowed: false,
+      reason: 'lookup-failed',
+      detail: 'GetExtendedTcpTable failed with Win32 error 8'
+    })
+    // An unreadable owner is refused unless it is one of this app's own processes.
+    withOwner(async () => ({ pid: 9, error: 'OpenProcess failed with Win32 error 5' }))
     await expect(verifySocksClientOwner(socket)).resolves.toEqual({
       allowed: false,
       reason: 'lookup-failed',
       detail: 'OpenProcess failed with Win32 error 5'
     })
+    withOwner(async () => ({ pid: 101, error: 'OpenProcessToken failed with Win32 error 5' }))
+    await expect(verifySocksClientOwner(socket)).resolves.toEqual({
+      allowed: true,
+      unreadableOwnProcess: 'pid 101: OpenProcessToken failed with Win32 error 5'
+    })
+    // A readable owner is judged by its SID even when its PID is in the app's list.
+    withOwner(async () => ({ pid: 100, sid: 'S-1-5-21-1-2-3-1002' }))
+    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
+      allowed: false,
+      reason: 'foreign-owner'
+    })
 
+    await expect(assertSocksClientOwnerLookup('port forward')).resolves.toBeUndefined()
+  })
+
+  it('refuses connections and listener starts when the owner lookup is missing', async () => {
     const stale = createFakeWindowsSecurity()
     stale.hasNativeExport = (name) => name !== 'tcpClientOwnerAsync'
-    setWindowsSecurityForTests(stale)
-    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
-      allowed: true,
-      unchecked: expect.any(String)
-    })
-    setWindowsSecurityForTests(null)
-    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
-      allowed: true,
-      unchecked: expect.any(String)
-    })
+    for (const addon of [stale, null]) {
+      setWindowsSecurityForTests(addon)
+      await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
+        allowed: false,
+        reason: 'lookup-failed'
+      })
+      await expect(assertSocksClientOwnerLookup('port forward')).rejects.toThrow(
+        /can't confirm which account/
+      )
+    }
   })
 })
 

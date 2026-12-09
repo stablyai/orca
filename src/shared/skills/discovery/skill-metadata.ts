@@ -1,14 +1,33 @@
+import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
 type FrontmatterValue = string | string[]
 
+// Captures the optional indentation indicator, which YAML allows before or after the chomping one.
+const BLOCK_SCALAR_HEADER = /^[|>](?:([1-9])[+-]?|[+-]([1-9])?)?(?:\s+#.*)?$/
+const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
+const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
+const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
+
+const unescapeDoubleQuoted = (inner: string): string => inner.replace(/\\(["\\])/g, '$1')
+const unescapeSingleQuoted = (inner: string): string => inner.replace(/''/g, "'")
+
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1)
+  const doubleQuoted = DOUBLE_QUOTED_SCALAR.exec(trimmed)
+  if (doubleQuoted) {
+    return unescapeDoubleQuoted(doubleQuoted[1])
+  }
+  const singleQuoted = SINGLE_QUOTED_SCALAR.exec(trimmed)
+  if (singleQuoted) {
+    return unescapeSingleQuoted(singleQuoted[1])
+  }
+  // Malformed quoting (e.g. 'Don't do this') keeps the lenient outer-quote strip.
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return unescapeDoubleQuoted(trimmed.slice(1, -1))
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return unescapeSingleQuoted(trimmed.slice(1, -1))
   }
   return trimmed
 }
@@ -26,42 +45,76 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
     }
 
     const key = match[1]
-    const value = match[2].trim()
-    if (value === '|' || value === '|-' || value === '>' || value === '>-') {
-      const block: string[] = []
-      index += 1
-      while (index < lines.length && /^(?:\s{2,}|\s*$)/.test(lines[index])) {
-        block.push(lines[index].replace(/^\s{2}/, ''))
-        index += 1
-      }
-      data[key] = block
-        .join(value.startsWith('>') ? ' ' : '\n')
-        .replace(/\s+/g, ' ')
-        .trim()
-      continue
-    }
-
-    if (value === '') {
+    let value = match[2].trim()
+    if (value === '' || value.startsWith('#')) {
       const items: string[] = []
       index += 1
+      // YAML allows blank and comment lines between a key and its next-line value.
+      while (index < lines.length && /^\s*(?:#.*)?$/.test(lines[index])) {
+        index += 1
+      }
       while (index < lines.length) {
-        const itemMatch = /^\s*-\s*(.+)$/.exec(lines[index])
+        // A sequence dash needs whitespace or end of line after it, so `--flag` stays a scalar.
+        const itemMatch = /^\s*-(?:\s(.*))?$/.exec(lines[index])
         if (!itemMatch) {
           break
         }
-        items.push(stripQuotePair(itemMatch[1]))
+        items.push(stripQuotePair(itemMatch[1] ?? ''))
         index += 1
       }
       if (items.length > 0) {
         data[key] = items
         continue
       }
-      data[key] = ''
+      if (
+        index >= lines.length ||
+        !/^\s/.test(lines[index]) ||
+        NESTED_MAPPING_KEY.test(lines[index].trim())
+      ) {
+        data[key] = ''
+        continue
+      }
+      value = lines[index].trim()
+    }
+
+    const blockHeader = BLOCK_SCALAR_HEADER.exec(value)
+    if (blockHeader) {
+      const block: string[] = []
+      // YAML takes the body indent from the indicator, else from the first non-blank line. The body
+      // ends at a column-0 line or a less-indented comment; other less-indented lines are
+      // invalid YAML and stay in the body so a mistyped indent never empties the description.
+      let bodyIndent = Number(blockHeader[1] ?? blockHeader[2] ?? 0)
+      index += 1
+      while (index < lines.length) {
+        const indent = lines[index].search(/\S/)
+        if (indent !== -1) {
+          bodyIndent ||= indent
+          if (indent === 0 || (indent < bodyIndent && lines[index][indent] === '#')) {
+            break
+          }
+        }
+        block.push(lines[index])
+        index += 1
+      }
+      data[key] = block.join(' ').replace(/\s+/g, ' ').trim()
       continue
     }
 
-    data[key] = stripQuotePair(value)
-    index += 1
+    const isPlainScalar = !/^["']/.test(value)
+    const folded: string[] = []
+    let segment: string | null = value
+    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
+    // a plain scalar ends at an inline ' #' comment.
+    while (segment !== null) {
+      const commentStart = isPlainScalar ? segment.search(/\s#/) : -1
+      folded.push(commentStart === -1 ? segment : segment.slice(0, commentStart))
+      index += 1
+      segment =
+        commentStart === -1 && index < lines.length && /^\s+[^\s#]/.test(lines[index])
+          ? lines[index].trim()
+          : null
+    }
+    data[key] = stripQuotePair(folded.join(' '))
   }
   return data
 }
@@ -103,9 +156,10 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
     typeof descriptionValue === 'string' && descriptionValue.trim()
       ? descriptionValue.trim()
       : firstParagraph(body)
+  // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
-    name: name || null,
-    description: description || null
+    name: name ? ownRetainedString(name) : null,
+    description: description ? ownRetainedString(description) : null
   }
 }
 
@@ -123,6 +177,6 @@ export function declaredSkillMetadata(
     name.trim() &&
     typeof description === 'string' &&
     description.trim()
-    ? { name: name.trim(), description: description.trim() }
+    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
     : null
 }

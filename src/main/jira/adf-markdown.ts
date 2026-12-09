@@ -1,6 +1,7 @@
+import { formatMarkdownTable } from './adf-markdown-table'
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
+import { renderTaskList } from './adf-task-list'
 import { renderAdfInline } from './adf-text-marks'
-import { markdownTable } from 'markdown-table'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -225,7 +226,7 @@ function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): str
       rows.push(cells)
     }
   }
-  return rows.length ? markdownTable(rows, { alignDelimiters: false }) : ''
+  return rows.length ? formatMarkdownTable(rows) : ''
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
@@ -274,11 +275,30 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
   }
+  if (type === 'taskList') {
+    const renderItem = (item: unknown, prefix: string) => renderListItem(item, prefix, options)
+    return { kind: 'list', text: renderTaskList(record, renderItem) }
+  }
   if (type === 'codeBlock') {
     return renderCodeBlock(record)
   }
   if (type === 'blockquote') {
     return renderBlockquote(record, options)
+  }
+  if (type === 'expand' || type === 'nestedExpand') {
+    const title = asString(asRecord(record.attrs).title).trim()
+    return {
+      kind: 'block',
+      text: joinBlocks([
+        {
+          kind: 'block',
+          text: title
+            ? renderInline([{ type: 'text', text: title, marks: [{ type: 'strong' }] }], options)
+            : ''
+        },
+        ...renderBlocks(record.content, options)
+      ])
+    }
   }
   if (type === 'table') {
     const table = renderTable(record, options)

@@ -25,7 +25,8 @@ function flattenCatalogEntries(value, prefix = '', entries = new Map()) {
 
 // Retain catalog entries when plural-suffixed, lacking literal defaults or differing from any call-site default.
 // Catalog wins over defaults; only entries identical at every literal-default call site are redundant in the boot bundle.
-export function collectRuntimeRequiredKeys(catalogEntries, references) {
+// sourceDefaulted keys have no literal call site, but every call passes English a test pins to en.json.
+export function collectRuntimeRequiredKeys(catalogEntries, references, sourceDefaulted = []) {
   const literalFallbacksByKey = new Map()
   const dynamicFallbackKeys = new Set()
 
@@ -46,6 +47,13 @@ export function collectRuntimeRequiredKeys(catalogEntries, references) {
       continue
     }
     const fallbacks = literalFallbacksByKey.get(key)
+    if (
+      !fallbacks &&
+      !dynamicFallbackKeys.has(key) &&
+      sourceDefaulted.some((pattern) => pattern.test(key))
+    ) {
+      continue
+    }
     if (!fallbacks || dynamicFallbackKeys.has(key)) {
       required.add(key)
       continue
@@ -102,7 +110,11 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2), s
   )
   const references =
     sharedReferences ?? (await collectLocalizationReferences(root, surface.sourceRoots))
-  const requiredKeys = collectRuntimeRequiredKeys(catalogEntries, references)
+  const requiredKeys = collectRuntimeRequiredKeys(
+    catalogEntries,
+    references,
+    surface.sourceDefaultedKeys
+  )
   const outputPath = path.join(root, surface.runtimeRequiredPath)
   const outputLabel = path.relative(root, outputPath).split(path.sep).join('/')
 

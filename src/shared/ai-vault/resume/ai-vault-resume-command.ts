@@ -4,7 +4,8 @@ import {
   isAntigravityReferenceSession,
   antigravityTranscriptReferencePrompt
 } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
 import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
@@ -56,14 +57,37 @@ export function buildAiVaultResumeCommand(args: {
       ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
       : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
 
+  const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
+  const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
   return buildAiVaultResumeShellCommand({
     resumeCommand,
     cwd,
     platform,
     codexHome,
+    kiroHome,
+    dshHome,
     shell,
     clearEnvNames: args.clearEnvNames
   })
+}
+
+type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME'; value: string }
+
+function resolveHomeEnvPin(
+  codexHome: string | null | undefined,
+  kiroHome: string | null | undefined,
+  dshHome: string | null | undefined
+): HomeEnvPin | null {
+  const codex = codexHome?.trim()
+  if (codex) {
+    return { name: 'CODEX_HOME', value: codex }
+  }
+  const kiro = kiroHome?.trim()
+  if (kiro) {
+    return { name: 'KIRO_HOME', value: kiro }
+  }
+  const dsh = dshHome?.trim()
+  return dsh ? { name: 'DSH_HOME', value: dsh } : null
 }
 
 export function buildAiVaultResumeShellCommand(args: {
@@ -71,33 +95,35 @@ export function buildAiVaultResumeShellCommand(args: {
   cwd: string | null
   platform: NodeJS.Platform
   codexHome?: string | null
+  kiroHome?: string | null
+  dshHome?: string | null
   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
   clearEnvNames?: readonly string[]
   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
   shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, shell, clearEnvNames } = args
+  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
+  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
 
   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
   if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
     return buildResumeShellCommandForShell({
       resumeCommand: args.resumeCommand,
       cwd,
-      codexHome: codexHome?.trim() || null,
+      homeEnv,
       shell,
       clearEnvNames
     })
   }
 
-  const resolvedCodexHome = codexHome?.trim() || null
   // Filter assignments from env -u so the explicitly pinned home stays authoritative, matching legacy clear-then-assign ordering.
-  const clearNames = resolvedCodexHome
-    ? clearEnvNames?.filter((name) => name !== 'CODEX_HOME')
+  const clearNames = homeEnv
+    ? clearEnvNames?.filter((name) => name !== homeEnv.name)
     : clearEnvNames
   // POSIX set -u rejects the clear statement's unbound fish_pid: remove env on the agent. cmd can clear before cd, preserving cd-failure short-circuiting. Choose by shell, not host.
   const dialect = shell ?? (platform === 'win32' ? 'cmd' : 'posix')
   const clearsOnAgent = clearNames?.length && isPosixStartupShell(dialect)
-  const resumeCommand = `${codexHomeEnvPrefix(resolvedCodexHome, platform, shell)}${
+  const resumeCommand = `${homeEnvPrefix(homeEnv, platform, shell)}${
     clearsOnAgent ? withoutEnvCommand(clearNames, args.resumeCommand, dialect) : args.resumeCommand
   }`
   const clearPrefix =
@@ -123,17 +149,17 @@ export function buildAiVaultResumeShellCommand(args: {
 function buildResumeShellCommandForShell(args: {
   resumeCommand: string
   cwd: string | null
-  codexHome: string | null
+  homeEnv: HomeEnvPin | null
   shell: Exclude<AgentStartupShell, 'cmd'>
   clearEnvNames?: readonly string[]
 }): string {
-  const { cwd, codexHome, shell, clearEnvNames } = args
+  const { cwd, homeEnv, shell, clearEnvNames } = args
   if (isPosixStartupShell(shell)) {
     // Windows Git Bash needs POSIX inline env and cd quoting.
-    const envPrefix = codexHome ? `CODEX_HOME=${quoteStartupArg(codexHome, shell)} ` : ''
+    const envPrefix = homeEnv ? `${homeEnv.name}=${quoteStartupArg(homeEnv.value, shell)} ` : ''
     // Do not let env -u remove the explicitly assigned home.
-    const clearNames = codexHome
-      ? clearEnvNames?.filter((name) => name !== 'CODEX_HOME')
+    const clearNames = homeEnv
+      ? clearEnvNames?.filter((name) => name !== homeEnv.name)
       : clearEnvNames
     const command = `${envPrefix}${
       clearNames?.length
@@ -152,8 +178,8 @@ function buildResumeShellCommandForShell(args: {
   if (cwd) {
     segments.push(`Set-Location -LiteralPath ${quoteStartupArg(cwd, shell)}`)
   }
-  if (codexHome) {
-    segments.push(`$env:CODEX_HOME=${quoteStartupArg(codexHome, shell)}`)
+  if (homeEnv) {
+    segments.push(`$env:${homeEnv.name}=${quoteStartupArg(homeEnv.value, shell)}`)
   }
   segments.push(args.resumeCommand)
   return segments.join(separator)
@@ -229,22 +255,24 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --conversation ${sessionArg}`
     case 'kiro':
       return `${baseCommand} --resume-id ${sessionArg}`
+    case 'dsh':
+      return `${baseCommand} --backend=dsh --resume ${sessionArg}`
   }
 }
 
-function codexHomeEnvPrefix(
-  codexHome: string | null,
+function homeEnvPrefix(
+  homeEnv: HomeEnvPin | null,
   platform: NodeJS.Platform,
   shell?: AgentStartupShell
 ): string {
-  if (!codexHome) {
+  if (!homeEnv) {
     return ''
   }
   if (platform === 'win32') {
-    return `set ${quoteCmdDoubleQuoted(`CODEX_HOME=${codexHome}`)} && `
+    return `set ${quoteCmdDoubleQuoted(`${homeEnv.name}=${homeEnv.value}`)} && `
   }
   // fish accepts the `NAME=value cmd` prefix (3.1+), but not sh's quoting.
-  return `CODEX_HOME=${quoteResumeArg(codexHome, platform, shell)} `
+  return `${homeEnv.name}=${quoteResumeArg(homeEnv.value, platform, shell)} `
 }
 
 /** Quotes for the live shell when one is known, else for the platform's default. */

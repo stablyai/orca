@@ -1,5 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
+import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environment'
 import {
   isCompleteClaudeModelListing,
   listedModels,
@@ -30,10 +31,16 @@ export function readClaudeCatalogObservation(
     throw new Error('claude listed no models')
   }
   const fastModeSupport = claudeFastModeSupport(models)
+  const usesKeychain =
+    process.platform === 'darwin' && !CLAUDE_AUTH_ENV_VARS.some((key) => env[key])
   return {
     models: wireClaudeModels(models),
     origin: 'probe',
     complete: isCompleteClaudeModelListing(listing) && configured !== undefined,
+    accountKnown:
+      record(record(replies.get('orca-signin-discovery'))?.account) !== null &&
+      record(record(settings)?.effective) !== null,
+    ...(usesKeychain ? { canPersistVerification: false } : {}),
     ...(fastModeSupport ? { fastModeSupport } : {}),
     ...(configured ? { configured } : {}),
     ...(claudeCatalogSignedOut(replies.get('orca-signin-discovery'), settings, env)

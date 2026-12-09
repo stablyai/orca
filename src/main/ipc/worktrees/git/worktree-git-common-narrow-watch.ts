@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
@@ -8,8 +7,10 @@ import type {
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
+import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { createSingleFlight } from './single-flight-promise'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
+import { onRepoActivity } from './worktree-activity-signal'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createNativeUpgradePoll } from './worktree-git-common-native-upgrade-poll'
 
@@ -24,11 +25,13 @@ export async function startGitCommonNarrowWatch(
   onFullScan?: () => void,
   onWatchError?: (error: Error) => void,
   // Overflow proves lost events and must bypass the transient watcher-error cooldown.
-  onOverflow?: () => void
-): Promise<WorktreeBaseSubscription> {
+  onOverflow?: () => void,
+  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
+): Promise<WorktreeBaseSubscription & { syncRepos: () => void }> {
   const worktreesDir = join(target.path, 'worktrees')
   const watcherOptions = platform === 'win32' ? { backend: 'windows' as const } : {}
   let disposed = false
+  const stop = new AbortController()
   let subscription: WorktreeBaseSubscription | null = null
   let existenceTimer: ReturnType<typeof setInterval> | null = null
   const pollingFallback = createSingleFlight()
@@ -51,7 +54,9 @@ export async function startGitCommonNarrowWatch(
       }
       armExistencePoll()
     },
-    onEvents
+    onEvents,
+    subscribeRepoActivity: onRepoActivity,
+    getRepoIds: () => getRepos().keys()
   })
 
   const stopExistencePoll = (): void => {
@@ -176,22 +181,19 @@ export async function startGitCommonNarrowWatch(
     reconciliation.notifyWindowBecameVisible()
   })
 
-  const trySubscribe = async (): Promise<boolean> => {
-    try {
-      const s = await stat(worktreesDir)
-      if (!s.isDirectory()) {
-        return false
-      }
-    } catch {
+  const trySubscribe = async (bootstrap = false): Promise<boolean> => {
+    const result = await readWorktreeStats(
+      { type: 'directory', path: worktreesDir },
+      stop.signal,
+      bootstrap
+    ).catch(() => null)
+    if (disposed || result?.type !== 'directory' || !result.exists) {
       return false
     }
     const generation = ++nativeSubscriptionGeneration
-    let errored = false
     let active = true
-    // Root deletion kills native streams; notify, retire, and let existence polling rearm after recreation.
     const teardown = (): void => {
       active = false
-      errored = true
       if (generation === nativeSubscriptionGeneration) {
         nativeSubscriptionGeneration++
       }
@@ -271,10 +273,10 @@ export async function startGitCommonNarrowWatch(
         void sub.unsubscribe().catch(() => {})
         return false
       }
-      if (disposed || errored) {
+      if (disposed || !active) {
         void sub.unsubscribe().catch(() => {})
         await pollingFallback.pending()?.catch(() => {})
-        return !errored || subscription !== null
+        return active || subscription !== null
       }
       subscription = { unsubscribe: () => sub.unsubscribe() }
       return true
@@ -293,15 +295,17 @@ export async function startGitCommonNarrowWatch(
     }
   }
 
-  if (!(await trySubscribe())) {
+  if (!(await trySubscribe(true))) {
     // Repos may have no linked worktree directory yet; upgrade to native events when it appears.
     armExistencePoll()
   }
   await reconciliation.ensureStarted()
 
   return {
+    syncRepos: () => reconciliation.syncRepoIds(),
     unsubscribe: async () => {
       disposed = true
+      stop.abort()
       stopExistencePoll()
       upgradePoll.stop()
       unsubscribeVisibility()

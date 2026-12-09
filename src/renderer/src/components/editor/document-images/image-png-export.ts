@@ -106,14 +106,19 @@ export async function renderImagePngDataUrl(
   const canvas = document.createElement('canvas')
   canvas.width = layout.width
   canvas.height = layout.height
-  const context = canvas.getContext('2d')
-  if (!context) {
-    throw new Error('Canvas is unavailable')
+  try {
+    const context = canvas.getContext('2d')
+    if (!context) {
+      throw new Error('Canvas is unavailable')
+    }
+    if (background) {
+      context.fillStyle = background
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png')
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  if (background) {
-    context.fillStyle = background
-    context.fillRect(0, 0, canvas.width, canvas.height)
-  }
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/png')
 }

@@ -12,6 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']
@@ -109,14 +110,20 @@ export function claudeConversationForkBoundary(
     }
     return next > 0 ? String(chain[next - 1]!.uuid) : unavailable()
   }
+  // Claude Code writes one row per content block; builds before `apiBlockIndex` imply it by order.
+  const blockPositions = new Map<string, number>()
   const selected = chain.findIndex((row) => {
+    if (row.uuid === checkpoint.throughMessage?.uuid) {
+      return true
+    }
     const message = claudeRecord(row.message)
-    return (
-      row.uuid === checkpoint.throughMessage?.uuid ||
-      (typeof message?.id === 'string' &&
-        typeof row.apiBlockIndex === 'number' &&
-        claudeSourceBlockId(message.id, row.apiBlockIndex) === checkpoint.throughMessage?.uuid)
-    )
+    if (typeof message?.id !== 'string') {
+      return false
+    }
+    const position = blockPositions.get(message.id) ?? 0
+    blockPositions.set(message.id, position + 1)
+    const index = typeof row.apiBlockIndex === 'number' ? row.apiBlockIndex : position
+    return claudeSourceBlockId(message.id, index) === checkpoint.throughMessage?.uuid
   })
   const opener = checkpoint.rootMessage
     ? chain.findIndex(
@@ -145,9 +152,22 @@ export function claudeConversationForkBoundary(
       decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
     )
   })
-  const message = claudeRecord(endpoint?.message)
+  const completionRow = root.findLast((row) => {
+    if (row.type === 'assistant') {
+      return claudeMessageWithoutSyntheticText(row) !== null
+    }
+    if (row.type === 'user') {
+      return !isLocalCommandCaveatRow(row)
+    }
+    return (
+      row.type === 'attachment' &&
+      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
+    )
+  })
+  const strippedCompletion = completionRow ? claudeMessageWithoutSyntheticText(completionRow) : null
+  const message = claudeRecord(strippedCompletion?.message)
   const terminalStop =
-    endpoint?.type === 'assistant' &&
+    strippedCompletion?.type === 'assistant' &&
     ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(message?.stop_reason)) &&
     (!Array.isArray(message?.content) ||
       !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))

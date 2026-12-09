@@ -43,6 +43,9 @@ type Produced = {
 }
 
 type Joined = { join?: ProviderTimelineJoin }
+/** A call update whose start this run never read (its replay was cut): the saved row's name and
+ *  input stand, as does its output when the update has none. */
+type SavedCall = { keepsSavedCall?: true }
 
 export type ProviderTimelineEvent =
   /** Bind the send to an unclaimed open turn, otherwise the next; join.turn names its opener. */
@@ -62,10 +65,14 @@ export type ProviderTimelineEvent =
       state: 'completed' | 'interrupted'
       /** Absent provider verdict remains unknown. */
       outcome?: AgentJournalTurnOutcome
+      /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
+      steered?: true
       durationMs?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
-  | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
+  | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced &
+      Joined &
+      SavedCall)
   /** Full snapshot; settled tools retain terminal bodies. */
   | ({
       type: 'item.update'
@@ -74,9 +81,12 @@ export type ProviderTimelineEvent =
       /** ACP startup retries a lost-session warning by visible semantic identity. */
       lossWarning?: true
     } & Produced &
-      Joined)
+      Joined &
+      SavedCall)
   /** Terminal snapshot replaces text streamed under the same item ID. */
-  | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
+  | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced &
+      Joined &
+      SavedCall)
   | ({
       type: 'text.delta'
       item: ProviderTimelineTextItem
@@ -102,7 +112,7 @@ export type ProviderTimelineEvent =
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
   | { type: 'activity'; text: string | null }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Joined)
+  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

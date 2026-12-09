@@ -1,4 +1,5 @@
 import {
+  canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupReason,
@@ -26,7 +27,17 @@ const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'unknown-base'
 ])
 
+// Targeted scans also refresh open-pr and bot holds without forcing Git reads for those filters.
+const EVIDENCE_REFRESHED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  ...GIT_DERIVED_BLOCKERS,
+  'open-pr',
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
+])
+
 const GIT_DERIVED_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
+  'bot-workspace',
   'merged',
   'unchanged',
   'orchestration-worker'
@@ -50,26 +61,76 @@ export function selectWorkspaceCleanupGitEvidenceTargets(
   candidates: readonly WorkspaceCleanupCandidate[],
   options: {
     resolvedWorktreeIds?: ReadonlySet<string>
+    resolvedIdentities?: ReadonlySet<string>
     maxTargets?: number
   } = {}
 ): string[] {
-  const resolved = options.resolvedWorktreeIds ?? new Set<string>()
+  const resolvedWorktreeIds = options.resolvedWorktreeIds ?? new Set<string>()
+  const resolvedIdentities = options.resolvedIdentities ?? new Set<string>()
   const max = options.maxTargets ?? WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS
   const targets: string[] = []
+  const seenWorktreeIds = new Set<string>()
   for (const candidate of candidates) {
     if (targets.length >= max) {
       break
     }
-    // An unreachable host has no evidence to give until a fresh scan reaches it.
+    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+    // Non-queueable rows (main, folder, unreachable host) never produce Git evidence.
     if (
+      canQueueWorkspaceCleanupCandidate(candidate) &&
       !hasWorkspaceCleanupGitEvidence(candidate) &&
-      !resolved.has(candidate.worktreeId) &&
-      !candidate.blockers.includes('ssh-disconnected')
+      !resolvedWorktreeIds.has(candidate.worktreeId) &&
+      !resolvedIdentities.has(identity) &&
+      !seenWorktreeIds.has(candidate.worktreeId)
     ) {
+      seenWorktreeIds.add(candidate.worktreeId)
       targets.push(candidate.worktreeId)
     }
   }
   return targets
+}
+
+export type QueuedWorkspaceCleanupGitEvidenceTarget = {
+  worktreeId: string
+  identities: string[]
+}
+
+/** Group unchecked queueable candidates by worktreeId alongside their host-qualified identities. */
+export function buildQueuedWorkspaceCleanupGitEvidenceTargets(
+  candidates: readonly WorkspaceCleanupCandidate[],
+  options: {
+    resolvedWorktreeIds?: ReadonlySet<string>
+    resolvedIdentities?: ReadonlySet<string>
+    maxTargets?: number
+  } = {}
+): QueuedWorkspaceCleanupGitEvidenceTarget[] {
+  const targets = selectWorkspaceCleanupGitEvidenceTargets(candidates, options)
+  if (targets.length === 0) {
+    return []
+  }
+  const targetSet = new Set(targets)
+  const resolvedIdentities = options.resolvedIdentities ?? new Set<string>()
+  const identitiesByWorktreeId = new Map<string, string[]>()
+  for (const candidate of candidates) {
+    if (
+      !targetSet.has(candidate.worktreeId) ||
+      !canQueueWorkspaceCleanupCandidate(candidate) ||
+      hasWorkspaceCleanupGitEvidence(candidate)
+    ) {
+      continue
+    }
+    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+    if (resolvedIdentities.has(identity)) {
+      continue
+    }
+    const list = identitiesByWorktreeId.get(candidate.worktreeId) ?? []
+    list.push(identity)
+    identitiesByWorktreeId.set(candidate.worktreeId, list)
+  }
+  return targets.map((worktreeId) => ({
+    worktreeId,
+    identities: identitiesByWorktreeId.get(worktreeId) ?? []
+  }))
 }
 
 // A merged row is rebuilt only when its evidence entry changes. Fresh objects for every
@@ -108,8 +169,8 @@ export function applyWorkspaceCleanupGitEvidence(
         ...evidence.reasons.filter((reason) => GIT_DERIVED_REASONS.has(reason))
       ],
       blockers: [
-        ...candidate.blockers.filter((blocker) => !GIT_DERIVED_BLOCKERS.has(blocker)),
-        ...evidence.blockers.filter((blocker) => GIT_DERIVED_BLOCKERS.has(blocker))
+        ...candidate.blockers.filter((blocker) => !EVIDENCE_REFRESHED_BLOCKERS.has(blocker)),
+        ...evidence.blockers.filter((blocker) => EVIDENCE_REFRESHED_BLOCKERS.has(blocker))
       ],
       git: evidence.git
     }

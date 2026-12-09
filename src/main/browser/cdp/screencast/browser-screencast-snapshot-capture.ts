@@ -1,21 +1,31 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import type { Debugger, WebContents } from 'electron'
+import {
+  createDeferredCleanMarkTracker,
+  isCleanMarkExpired,
+  type CleanMarkDeadline
+} from './browser-screencast-clean-frame'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
-import {
-  holdPaintUntilCdpCaptureSettles,
-  holdPaintUntilSettled
-} from '../debugger/guest-paint-hold'
+import { holdPaintUntilCdpCaptureSettles } from '../debugger/guest-paint-hold'
 import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
 import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  captureScreencastNativePageImage,
+  hasActiveScreencastOffscreenCapture
+} from './browser-screencast-offscreen-capture'
 
 // Bound capture time so queued viewport updates and stop can proceed.
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
+// Clean-frame native capture leaves room for CDP fallback inside the remote clean-frame budget.
+const CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS = 2_000
+const MAX_UNCONFIRMED_APPLY_RETRIES = 3
+
+export type CleanSnapshotOptions = CleanMarkDeadline
 
 type BrowserScreencastSnapshotCaptureDeps = {
   webContents: WebContents
@@ -25,15 +35,22 @@ type BrowserScreencastSnapshotCaptureDeps = {
   isStopping: () => boolean
   // Stop must not wait out a capturePage a non-drawing guest leaves pending; its result is stale anyway.
   stopSignal: AbortSignal
+  /** Aborts hung capturePage calls when a viewer resize supersedes them so metrics apply promptly. */
+  getResizeAbortSignal?: () => AbortSignal
   getSeq: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
-  applyDeviceMetricsOverride: () => Promise<void>
+  applyDeviceMetricsOverride: () => Promise<boolean>
   /** One capture at a time per page: clipped CDP captures swap the page's emulation while they run. */
-  runExclusive: (capture: () => Promise<void>) => Promise<void>
+  runExclusive: <T>(capture: () => Promise<T>) => Promise<T>
 }
 
 export type BrowserScreencastSnapshotCapture = {
-  emitSnapshotFrame: (initialOnly: boolean, generation?: number) => Promise<void>
+  emitSnapshotFrame: (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number,
+    cleanOptions?: CleanSnapshotOptions
+  ) => Promise<boolean>
   /** A capture that a newer live frame makes stale, so it never replaces one. */
   emitStillFrame: () => Promise<void>
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
@@ -49,8 +66,19 @@ export function createBrowserScreencastSnapshotCapture(
   const { holdPaint } = options
 
   let snapshotGeneration = 0
+  let generationAbort: AbortController | null = null
+  const deferredCleanMarks = createDeferredCleanMarkTracker(() => isClosed() || isStopping())
+  let navigationRetryCount = 0
   let navigationCaptureTimer: ReturnType<typeof setTimeout> | null = null
   let navigationCaptureGeneration: number | null = null
+
+  const advanceGeneration = (): number => {
+    snapshotGeneration += 1
+    const current = generationAbort
+    generationAbort = null
+    current?.abort()
+    return snapshotGeneration
+  }
 
   const clearNavigationCaptureTimer = (): void => {
     if (navigationCaptureTimer) {
@@ -61,16 +89,25 @@ export function createBrowserScreencastSnapshotCapture(
   }
 
   const scheduleNavigationFrameCapture = (
-    reason: 'navigation' | 'viewport-recovery' = 'navigation'
+    reason: 'navigation' | 'viewport-recovery' = 'navigation',
+    isApplyRetry = false
   ): void => {
     if (isClosed() || isStopping()) {
       return
+    }
+    if (isApplyRetry) {
+      if (navigationRetryCount >= MAX_UNCONFIRMED_APPLY_RETRIES) {
+        return
+      }
+      navigationRetryCount += 1
+    } else {
+      navigationRetryCount = 0
     }
     if (reason === 'viewport-recovery' && navigationCaptureGeneration === snapshotGeneration) {
       return
     }
     clearNavigationCaptureTimer()
-    const generation = ++snapshotGeneration
+    const generation = advanceGeneration()
     navigationCaptureGeneration = generation
     // Static pages may finish navigation without emitting a live frame.
     navigationCaptureTimer = setTimeout(() => {
@@ -83,98 +120,164 @@ export function createBrowserScreencastSnapshotCapture(
     }, 250)
   }
 
-  const isSnapshotStale = (initialOnly: boolean, generation?: number): boolean =>
+  const isSnapshotStale = (
+    initialOnly: boolean,
+    generation?: number,
+    resizeSignal?: AbortSignal,
+    cleanOptions?: CleanSnapshotOptions
+  ): boolean =>
     isClosed() ||
     isStopping() ||
+    resizeSignal?.aborted === true ||
+    isCleanMarkExpired(cleanOptions) ||
     (initialOnly && getSeq() > 0) ||
     (generation !== undefined && generation !== snapshotGeneration)
 
-  const emitSnapshotFrame = (initialOnly: boolean, generation?: number): Promise<void> =>
-    deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation))
+  const emitSnapshotFrame = (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number,
+    cleanOptions?: CleanSnapshotOptions
+  ): Promise<boolean> => {
+    // Capture resize epoch at enqueue time so superseding resizes abort queued captures immediately.
+    const resizeSignal = deps.getResizeAbortSignal?.()
+    if (isSnapshotStale(initialOnly, generation, resizeSignal, cleanOptions)) {
+      return Promise.resolve(
+        resizeSignal?.aborted === true && deferredCleanMarks.defer(cleanMark, cleanOptions)
+      )
+    }
+    return deps.runExclusive(() =>
+      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal, cleanOptions)
+    )
+  }
 
-  const captureSnapshotFrame = async (initialOnly: boolean, generation?: number): Promise<void> => {
-    if (isSnapshotStale(initialOnly, generation)) {
-      return
+  const captureSnapshotFrame = async (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number,
+    resizeSignal?: AbortSignal,
+    cleanOptions?: CleanSnapshotOptions
+  ): Promise<boolean> => {
+    const isStale = (): boolean =>
+      isSnapshotStale(initialOnly, generation, resizeSignal, cleanOptions)
+    const bailIfStale = (): boolean | null => {
+      if (!isStale()) {
+        return null
+      }
+      // Carry a still-live cleanMark onto the superseding resize snapshot; aborted or expired marks never leak.
+      return resizeSignal?.aborted === true && deferredCleanMarks.defer(cleanMark, cleanOptions)
+    }
+    const bailedAtStart = bailIfStale()
+    if (bailedAtStart !== null) {
+      return bailedAtStart
     }
     try {
+      let image: Uint8Array | null = null
+      const applied = await applyDeviceMetricsOverride()
+      const bailedAfterApply = bailIfStale()
+      if (bailedAfterApply !== null) {
+        return bailedAfterApply
+      }
+      if (!applied) {
+        if (cleanMark === undefined) {
+          scheduleNavigationFrameCapture('navigation', true)
+        }
+        return false
+      }
+      navigationRetryCount = 0
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
-      let image: Uint8Array | null = null
-      await applyDeviceMetricsOverride()
-      if (isSnapshotStale(initialOnly, generation)) {
-        return
-      }
+      const offscreen = webContents.isOffscreen?.() === true
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
+        const remainingMs =
+          cleanOptions?.deadlineAt !== undefined
+            ? cleanOptions.deadlineAt - Date.now()
+            : SNAPSHOT_CAPTURE_TIMEOUT_MS
+        if (remainingMs <= 0) {
+          return false
+        }
+        const nativeTimeoutMs =
+          cleanOptions?.deadlineAt !== undefined
+            ? Math.min(CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS, remainingMs)
+            : SNAPSHOT_CAPTURE_TIMEOUT_MS
+        const generationSignal =
+          generation !== undefined ? (generationAbort ??= new AbortController()).signal : undefined
+        const signals = [stopSignal, resizeSignal, generationSignal, cleanOptions?.signal].filter(
+          (signal): signal is AbortSignal => signal !== undefined
+        )
+        const captureSignal = signals.length === 1 ? stopSignal : AbortSignal.any(signals)
         try {
-          // Prefer capturePage to avoid CDP tiling; stopped compositing can leave it pending.
-          const nativeImage = await withTimeout(
-            waitForPromiseWithSignal(
-              holdPaintUntilSettled(holdPaint, () =>
-                webContents.capturePage({
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight
-                })
-              ),
-              stopSignal
-            ),
-            SNAPSHOT_CAPTURE_TIMEOUT_MS,
-            null
-          )
-          if (isSnapshotStale(initialOnly, generation)) {
-            return
-          }
-          if (nativeImage) {
+          const nativeImage = await captureScreencastNativePageImage({
+            webContents,
+            holdPaint,
+            viewportWidth,
+            viewportHeight,
+            captureSignal,
+            timeoutMs: nativeTimeoutMs,
+            isStale
+          })
+          if (nativeImage && !isStale()) {
             const capture = scaleSnapshotToFit(nativeImage, options)
             const buffer =
               options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
             if (buffer.byteLength > 0) {
-              image = new Uint8Array(buffer)
+              // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
+              image =
+                buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
             }
           }
         } catch {
           image = null
         }
+        // Recheck after capture/catch so a stop, abort, or superseding resize does not fall through into Page.captureScreenshot.
+        const bailedAfterNative = bailIfStale()
+        if (bailedAfterNative !== null) {
+          return bailedAfterNative
+        }
       }
       if (!image) {
+        // Skip fallback while our own offscreen capturePage holds the lane; abandoned or foreign captures fall through.
+        if (offscreen && hasActiveScreencastOffscreenCapture(webContents)) {
+          return false
+        }
+        if (cleanOptions?.deadlineAt !== undefined && Date.now() >= cleanOptions.deadlineAt) {
+          return false
+        }
         const screenshotParams = {
           format: options.format,
           ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
+          // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
           ...(viewportWidth && viewportHeight
-            ? {
-                // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
-                clip: {
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight,
-                  scale: 1
-                }
-              }
+            ? { clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale: 1 } }
             : {}),
           captureBeyondViewport: false
         }
-        // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.
+        // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
         const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
           holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
-            dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            captureOffscreenPage(webContents, () =>
+              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            )
           )
         )
-        if (isSnapshotStale(initialOnly, generation)) {
-          return
+        const bailedAfterCdp = bailIfStale()
+        if (bailedAfterCdp !== null) {
+          return bailedAfterCdp
         }
         const payload =
           result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
         const data = typeof payload.data === 'string' ? payload.data : null
         if (!data) {
-          return
+          return false
         }
-        image = new Uint8Array(Buffer.from(data, 'base64'))
+        const decoded = Buffer.from(data, 'base64')
+        image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
       }
-      if (isSnapshotStale(initialOnly, generation)) {
-        return
+      const bailedBeforeQueue = bailIfStale()
+      if (bailedBeforeQueue !== null) {
+        return bailedBeforeQueue
       }
+      const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
       const imageSize = readBrowserScreencastImageSize(image, options.format)
       const baseMetadata =
         viewportWidth && viewportHeight
@@ -186,22 +289,26 @@ export function createBrowserScreencastSnapshotCapture(
         // Include dimensions so mobile clients do not stretch static-page fallback frames.
         metadata: {
           ...baseMetadata,
-          ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {})
+          ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
+          ...(effectiveCleanMark === undefined ? {} : { cleanMark: effectiveCleanMark })
         },
         image
       })
+      deferredCleanMarks.clearIfCovered(effectiveCleanMark)
+      return true
     } catch {
       // Live frames can still arrive after a fallback capture fails.
+      return false
     }
   }
 
   return {
     emitSnapshotFrame,
-    emitStillFrame: () => emitSnapshotFrame(false, ++snapshotGeneration),
-    scheduleNavigationFrameCapture,
+    emitStillFrame: async () => {
+      await emitSnapshotFrame(false, advanceGeneration())
+    },
+    scheduleNavigationFrameCapture: (reason) => scheduleNavigationFrameCapture(reason),
     clearNavigationCaptureTimer,
-    bumpGeneration: () => {
-      snapshotGeneration += 1
-    }
+    bumpGeneration: () => void advanceGeneration()
   }
 }

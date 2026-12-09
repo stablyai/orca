@@ -41,6 +41,7 @@ export const appApi = {
     ),
   getFeatureWallAssetBaseUrl: (): Promise<string> =>
     ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
+  getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
   relaunch: (): Promise<void> =>
@@ -55,6 +56,13 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restart'),
       awaitBeforeUnloadCheckpoint
     ),
+  isInstalledBundleReplaced: (): Promise<boolean> =>
+    ipcRenderer.invoke('app:isInstalledBundleReplaced'),
+  onRestartRequested: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('app:restartRequested', listener)
+    return () => ipcRenderer.removeListener('app:restartRequested', listener)
+  },
   quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),
   reload: (): Promise<void> => invokeRendererRequestedReload(),
   stageBeforeUnloadSync: (args: Parameters<PreloadApi['app']['stageBeforeUnloadSync']>[0]) => {
@@ -101,6 +109,8 @@ export const appApi = {
     ipcRenderer.on(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
   },
+  setUnreadDockBadgeCount: (count: number): Promise<void> =>
+    ipcRenderer.invoke('app:setUnreadDockBadgeCount', count),
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest): Promise<string> =>
     ipcRenderer.invoke('app:getFloatingTerminalCwd', args),
   getFloatingMarkdownDirectory: (): Promise<string> =>

@@ -13,30 +13,301 @@ const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
   ''
 ].join('\r\n')
 
+// cmd decodes each batch line in the console code page, but the runner is written as UTF-8.
+// Read a non-ASCII script as UTF-8, then restore the caller's page: a pane console outlives the runner.
+// chcp prints "<localized text>: <page>" (some locales end with "."); skip the switch if that fails.
+const NON_ASCII_PATTERN = /[\u0080-\uffff]/
+const UTF8_CODE_PAGE_ENTRY =
+  'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
+  'if defined orca_code_page chcp 65001 >nul\r\n'
+
 export function buildWindowsRunnerScript(script: string): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
   const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
-  let runnerScript = header
+  // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
+  // Running the script as a subroutine makes the top-level exit /b report what the script set.
+  let runnerScript = NON_ASCII_PATTERN.test(script)
+    ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
+    : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
   let isFirstLine = true
+  let state: CmdParseState = { blockDepth: 0, inForSet: false }
+  let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
-    const command = rawLine.trim()
     if (isFirstLine) {
       isFirstLine = false
-      if (isShebangLine(command)) {
+      if (isShebangLine(rawLine.trim())) {
         return `${header}${WINDOWS_RUNNER_SHEBANG_REFUSAL}`
       }
     }
-    if (!command) {
-      runnerScript += '\r\n'
+    // cmd joins a line ending in ^ with the next one, and that ^ escapes the next line's first
+    // character, so the joined line keeps it. A rem line does not continue; a :: line does.
+    // A ^ before a trailing blank escapes it and ends the line; the emitted line drops both, as cmd does.
+    const segment = continuedCommand ? rawLine : rawLine.trimStart()
+    const command = `${continuedCommand}${segment}`
+    const continues = continuedCommand
+      ? segment === '' || continuesOnNextLine(segment, 1)
+      : continuesOnNextLine(segment, 0) && (state.inForSet || !startsWithRem(segment))
+    continuedCommand = continues ? command : ''
+    if (continues) {
+      continue
+    }
+    const emitted = command.trimEnd()
+    const line = buildRunnerLine(
+      emitted !== command && continuesOnNextLine(emitted, 0)
+        ? emitted.slice(0, -1).trimEnd()
+        : emitted,
+      state
+    )
+    runnerScript += line.text
+    state = line.state
+  }
+
+  // A ^ on the last line continues into nothing, so cmd drops it.
+  return continuedCommand
+    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state).text}`
+    : runnerScript
+}
+
+type CmdParseState = { blockDepth: number; inForSet: boolean }
+
+// if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
+const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
+
+function buildRunnerLine(
+  command: string,
+  state: CmdParseState
+): { text: string; state: CmdParseState } {
+  if (!command) {
+    return { text: '\r\n', state }
+  }
+  const line = callEachCommand(command, state)
+  // exit /b keeps ERRORLEVEL. No check before a block's body, inside a for set, or after a comment.
+  const skipCheck = line.isComment || line.opensBlock || line.state.inForSet
+  return {
+    text: `${line.text}\r\n${skipCheck ? '' : `${NONZERO_ERRORLEVEL_CHECK}\r\n`}`,
+    state: line.state
+  }
+}
+
+const IF_UNARY_OPERATORS = new Set(['exist', 'defined', 'errorlevel', 'cmdextversion'])
+const IF_COMPARISON_OPERATORS = new Set(['==', 'equ', 'neq', 'lss', 'leq', 'gtr', 'geq'])
+const IF_ARGUMENT_SEPARATORS = ' \t,;='
+const IF_OPERATOR_SEPARATORS = ' \t,;'
+const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
+const COMMAND_PREFIX_CHARS = ' \t@('
+const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
+
+// call returns from npm/pnpm batch shims but cannot run if, for, rem, labels or ( ) blocks,
+// so call each command those statements run instead of the whole line.
+function callEachCommand(
+  line: string,
+  state: CmdParseState
+): {
+  text: string
+  state: CmdParseState
+  isComment: boolean
+  opensBlock: boolean
+} {
+  let { blockDepth, inForSet } = state
+  let text = ''
+  let copied = 0
+  let index = 0
+  let atCommandStart = true
+  let opensBlock = false
+  let reachedStatement = false
+  let isComment = false
+
+  while (index < line.length) {
+    if (inForSet) {
+      // A for set can span lines; its items are data up to the ) before do.
+      const setEnd = scanUntil(line, index, ')')
+      if (setEnd === line.length) {
+        break
+      }
+      inForSet = false
+      const doEnd = forDoEnd(line, setEnd)
+      if (doEnd === -1) {
+        // cmd rejects a for it cannot parse; leave the rest as written so each line is scanned once.
+        break
+      }
+      index = doEnd
       continue
     }
 
-    // call returns from npm/pnpm batch shims; stop immediately on failure.
-    runnerScript += `call ${command}\r\nif errorlevel 1 exit /b %errorlevel%\r\n`
+    if (!atCommandStart) {
+      // ) ends a command only inside a block; cmd reads ( in arguments as text.
+      index = scanUntil(line, index, blockDepth > 0 ? ')&|' : '&|')
+      if (index === line.length) {
+        continue
+      }
+      if (line[index] === ')') {
+        blockDepth--
+        const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
+        atCommandStart = elseEnd !== -1
+        index = atCommandStart ? elseEnd : index + 1
+      } else {
+        const separatorEnd = commandSeparatorEnd(line, index)
+        atCommandStart = separatorEnd !== -1
+        index = atCommandStart ? separatorEnd : index + 1
+      }
+      continue
+    }
+
+    const char = line[index]
+    if (COMMAND_PREFIX_CHARS.includes(char)) {
+      if (char === '(') {
+        blockDepth++
+        opensBlock = true
+      }
+      index++
+      continue
+    }
+    const { word, wordEnd } = firstCommandWord(line, index)
+    if (char === ':' || word === 'rem') {
+      isComment = !reachedStatement
+      break
+    }
+    opensBlock = false
+    reachedStatement = true
+    if (word === 'for') {
+      const setStart = scanUntil(line, wordEnd, '(')
+      if (setStart === line.length) {
+        break
+      }
+      inForSet = true
+      index = setStart + 1
+      continue
+    }
+    const conditionEnd = word === 'if' ? ifConditionEnd(line, wordEnd) : -1
+    if (conditionEnd !== -1) {
+      index = conditionEnd
+      continue
+    }
+    atCommandStart = false
+    if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
+      text += `${line.slice(copied, index)}call `
+      copied = index
+    }
   }
 
-  return runnerScript
+  return {
+    text: text + line.slice(copied),
+    state: { blockDepth, inForSet },
+    isComment,
+    opensBlock
+  }
+}
+
+// A ^ continuation escapes the first character; cmd still reads the keyword after it.
+function firstCommandWord(line: string, index: number): { word: string; wordEnd: number } {
+  const wordStart = line[index] === '^' ? index + 1 : index
+  const wordEnd = scanUntil(line, wordStart, CMD_WORD_TERMINATORS)
+  return { word: line.slice(wordStart, wordEnd).toLowerCase(), wordEnd }
+}
+
+// End of a &, && or || that starts a new command, or -1 for a pipe or a >&/<& handle redirect.
+function commandSeparatorEnd(line: string, index: number): number {
+  const next = line[index + 1]
+  if (line[index] === '|') {
+    return next === '|' ? index + 2 : -1
+  }
+  if (line[index - 1] === '>' || line[index - 1] === '<') {
+    return -1
+  }
+  return next === '&' ? index + 2 : index + 1
+}
+
+// cmd ends a rem comment at the line break, so a rem line ending in ^ does not continue.
+function startsWithRem(line: string): boolean {
+  let start = 0
+  while (start < line.length && COMMAND_PREFIX_CHARS.includes(line[start])) {
+    start++
+  }
+  return firstCommandWord(line, start).word === 'rem'
+}
+
+function ifConditionEnd(line: string, from: number): number {
+  let { token, end } = cmdToken(line, from, IF_ARGUMENT_SEPARATORS)
+  if (token === '/i') {
+    ;({ token, end } = cmdToken(line, end, IF_ARGUMENT_SEPARATORS))
+  }
+  if (token === 'not') {
+    ;({ token, end } = cmdToken(line, end, IF_ARGUMENT_SEPARATORS))
+  }
+  if (!token) {
+    return -1
+  }
+  if (!IF_UNARY_OPERATORS.has(token)) {
+    // The left operand is read; == may carry the right operand with it.
+    const operator = cmdToken(line, end, IF_OPERATOR_SEPARATORS)
+    if (operator.token.length > 2 && operator.token.startsWith('==')) {
+      return operator.end
+    }
+    if (!IF_COMPARISON_OPERATORS.has(operator.token)) {
+      return -1
+    }
+    end = operator.end
+  }
+  const rightOperand = cmdToken(line, end, IF_ARGUMENT_SEPARATORS)
+  return rightOperand.token ? rightOperand.end : -1
+}
+
+// End of the do after a for set's closing ), or -1 when cmd cannot parse it.
+function forDoEnd(line: string, setEnd: number): number {
+  const doEnd = keywordEnd(line, skipBlanks(line, setEnd + 1), 'do')
+  return doEnd !== -1 && (line[doEnd] === ' ' || line[doEnd] === '\t') ? doEnd : -1
+}
+
+// Reads the lowercased token after the separators and returns the index after it.
+function cmdToken(line: string, from: number, separators: string): { token: string; end: number } {
+  let start = from
+  while (start < line.length && separators.includes(line[start])) {
+    start++
+  }
+  const end = scanUntil(line, start, `${separators}&|<>()`)
+  return { token: line.slice(start, end).toLowerCase(), end }
+}
+
+// Index of the first terminator outside quotes and ^ escapes, or line.length.
+function scanUntil(line: string, from: number, terminators: string): number {
+  return Math.min(walkCmdText(line, from, terminators), line.length)
+}
+
+// cmd continues a line only when its very last character is a ^ outside quotes and not escaped.
+function continuesOnNextLine(line: string, from: number): boolean {
+  return line.endsWith('^') && walkCmdText(line, from, '') > line.length
+}
+
+// Steps over quoted text and ^ escapes up to a terminator. A ^ on the last character steps
+// over the line break it escapes, one past line.length.
+function walkCmdText(line: string, from: number, terminators: string): number {
+  let index = from
+  while (index < line.length && !terminators.includes(line[index])) {
+    if (line[index] === '"') {
+      const closingQuote = line.indexOf('"', index + 1)
+      index = closingQuote === -1 ? line.length : closingQuote + 1
+    } else {
+      index += line[index] === '^' ? 2 : 1
+    }
+  }
+  return index
+}
+
+function skipBlanks(line: string, from: number): number {
+  let index = from
+  while (line[index] === ' ' || line[index] === '\t') {
+    index++
+  }
+  return index
+}
+
+function keywordEnd(line: string, from: number, keyword: string): number {
+  const end = from + keyword.length
+  if (line.slice(from, end).toLowerCase() !== keyword) {
+    return -1
+  }
+  return end === line.length || ' \t('.includes(line[end]) ? end : -1
 }
 
 export function* iterateLfScriptLines(script: string): Generator<string> {

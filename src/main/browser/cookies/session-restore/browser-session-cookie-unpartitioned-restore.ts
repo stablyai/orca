@@ -1,9 +1,20 @@
 import type { Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import { cdpCookieScopeKey, cookieScopeKey } from '../browser-cookie-clear-store'
-import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy'
+import {
+  cdpCookieScopeKey,
+  cookieScopeKey,
+  openCookieClearStore
+} from '../browser-cookie-clear-store'
+import {
+  mergeCdpCookiesIntoSession,
+  planBrowserPartitionCookieCopy
+} from '../browser-partition-cookie-copy'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
-import { liveCookieScopeKey } from './browser-session-cookie-scopes'
+import {
+  exactCookieIdentity,
+  exactCookieIdentitySet,
+  liveCookieScopeKey
+} from './browser-session-cookie-scopes'
 
 /**
  * Why Electron's cookies API: it needs no hidden renderer per profile, which made launch wait
@@ -51,4 +62,38 @@ export async function restoreUnpartitionedCookies(
       (cookie) => cookie.partitionKey || !restored.has(cdpCookieScopeKey(cookie) ?? '')
     )
   })
+}
+
+/**
+ * Writes over CDP what Electron's API could not. Returns the saved cookies the jar still lacks
+ * afterwards, by exact identity, so a twin that did land isn't kept over its live value; all of
+ * them when that can't be checked. Why never one without an exact identity: nothing can write it
+ * back or show it live, so it would be kept as saved, and added to, on every launch.
+ */
+export async function restoreLeftoverCookies(
+  target: Session,
+  saved: CdpCookie[],
+  label: string
+): Promise<CdpCookie[]> {
+  try {
+    const { copied } = await mergeCdpCookiesIntoSession(saved, target, { sameJar: true })
+    if (copied === saved.length) {
+      return []
+    }
+  } catch (error) {
+    console.warn('[browser-session-cookies] Restore failed for', label, error)
+  }
+  const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
+  try {
+    const store = openCookieClearStore(target)
+    try {
+      const live = await store.readAllCdpCookies()
+      const present = exactCookieIdentitySet(live)
+      return restorable.filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
+    } finally {
+      store.dispose()
+    }
+  } catch {
+    return restorable
+  }
 }

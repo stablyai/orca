@@ -30,6 +30,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/termi
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
+import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(
@@ -59,6 +60,30 @@ export function stripRetiredWebChatSettings(
     'experimentalNativeChat',
     'experimentalStructuredNativeChat',
     'openAgentTabsInChatByDefault'
+  ]) {
+    Reflect.deleteProperty(current, key)
+  }
+  return current
+}
+
+/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+export function stripBrowserLocalRuntimeSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const current = stripRetiredWebChatSettings(settings)
+  for (const key of [
+    'nativeChatAutoContinueAfterUsageLimit',
+    'agentDefaultSurface',
+    'nativeChatProviders',
+    'voice',
+    'hostNotifications',
+    'newTabMenuLayout',
+    'floatingTerminalNewTabMenuLayout',
+    'terminalThemeDark',
+    'terminalThemeLight',
+    'terminalUseSeparateLightTheme',
+    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
+    'hostSettingWrites'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -165,7 +190,22 @@ export function mergeSettings(
         ? updates.nativeChatAppearance
         : base.nativeChatAppearance
     ),
-    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage)
+    newTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'newTabMenuLayout') ? updates.newTabMenuLayout : base.newTabMenuLayout
+    ),
+    floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'floatingTerminalNewTabMenuLayout')
+        ? updates.floatingTerminalNewTabMenuLayout
+        : base.floatingTerminalNewTabMenuLayout
+    ),
+    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage),
+    experimentalActivityCenter:
+      (Object.hasOwn(updates, 'experimentalAppRail')
+        ? updates.experimentalAppRail === true
+        : base.experimentalAppRail === true) &&
+      (Object.hasOwn(updates, 'experimentalActivityCenter')
+        ? updates.experimentalActivityCenter === true
+        : base.experimentalActivityCenter === true)
   }
   return {
     ...merged,

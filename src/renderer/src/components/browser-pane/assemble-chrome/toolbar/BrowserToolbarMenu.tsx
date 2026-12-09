@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
@@ -8,15 +8,7 @@ import type {
   BrowserSessionProfile,
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  BrowserPageSiteDisplay,
-  BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
-import {
-  addBrowserPageSiteDisplayListener,
-  publishBrowserPageSiteDisplay
-} from '../../host-guest/viewport/browser-page-zoom'
+import { useBrowserMenuSiteDisplay } from './use-browser-page-site-display'
 import {
   BrowserToolbarMenuDropdown,
   type BrowserToolbarPageActions
@@ -38,6 +30,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -83,10 +76,11 @@ export function BrowserToolbarMenu({
   overflow
 }: BrowserToolbarMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const { pageRoute, detectedBrowsers, fetchDetectedBrowsers } = useBrowserPageCookieImport(
-    worktreeId,
-    clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
-  )
+  const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
+    useBrowserPageCookieImport(
+      worktreeId,
+      clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
+    )
   // The page's own host, not the one Settings › Browser shows.
   const profileEnvironmentId = clientHostEnvironmentId ?? streamedPage?.environmentId ?? null
   const profileHostId = profileEnvironmentId
@@ -109,8 +103,14 @@ export function BrowserToolbarMenu({
   // Force the menu open for the tour unless a new tab page is already showing the Import hint.
   const importHintOnPage =
     isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })
+  // The picker replaces the menu it opened from, so the tour stops holding the menu while it shows.
+  const [importPickerOpen, setImportPickerOpen] = useState(false)
   const shouldForceMenuOpen =
-    showsCookieImport && browserCookieTourStepActive && isActive && !importHintOnPage
+    showsCookieImport &&
+    browserCookieTourStepActive &&
+    isActive &&
+    !importHintOnPage &&
+    !importPickerOpen
 
   const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
   const [newProfileName, setNewProfileName] = useState('')
@@ -137,49 +137,16 @@ export function BrowserToolbarMenu({
     setPrevShouldForceMenuOpen(shouldForceMenuOpen)
     setMenuOpen(shouldForceMenuOpen)
   }
-  const [siteDisplay, setSiteDisplay] = useState<BrowserPageSiteDisplay | null>(null)
   const mountedRef = useMountedRef()
-
-  const showSiteDisplay = (request: Promise<BrowserPageSiteDisplay | null>): void => {
-    void request.then(
-      (display) => {
-        // Tell the address field's zoom chip too; main has no push event for site display.
-        publishBrowserPageSiteDisplay({ browserPageId, display })
-        if (mountedRef.current) {
-          setSiteDisplay(display)
-        }
-      },
-      // A host that dropped the call leaves the menu showing the last value it reported.
-      () => undefined
-    )
-  }
-  const zoomPage = siteDisplaySource
-    ? (direction: BrowserPageZoomDirection): void =>
-        showSiteDisplay(siteDisplaySource.zoom(direction))
-    : null
-  const setSiteColorScheme = siteDisplaySource
-    ? (colorScheme: BrowserSiteColorScheme | null): void =>
-        showSiteDisplay(siteDisplaySource.setColorScheme(colorScheme))
-    : null
-
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    return addBrowserPageSiteDisplayListener(browserPageId, (display) => {
-      if (mountedRef.current) {
-        setSiteDisplay(display)
-      }
-    })
-  }, [browserPageId, menuOpen, mountedRef])
+  const { siteDisplay, zoomPage, setSiteColorScheme, setSiteFitWidth } = useBrowserMenuSiteDisplay(
+    browserPageId,
+    siteDisplaySource,
+    menuOpen
+  )
 
   const handleMenuOpenChange = (open: boolean): void => {
     if (shouldForceMenuOpen && !open) {
       return
-    }
-    if (open && siteDisplaySource) {
-      // Why on open: the site changes with every navigation and keyboard zoom, so a cached value goes stale.
-      showSiteDisplay(siteDisplaySource.read())
     }
     // A failed listing lands as [], since a real one always has Default.
     if (open && showsProfileSub && !listedProfiles?.length) {
@@ -266,41 +233,44 @@ export function BrowserToolbarMenu({
     }
 
     setIsCreatingProfile(true)
-    try {
-      const profile = await createBrowserSessionProfile('isolated', trimmed, profileHostId)
-      if (!profile) {
-        if (mountedRef.current) {
-          toast.error(
+    await runWithFinally(
+      async () => {
+        const profile = await createBrowserSessionProfile('isolated', trimmed, profileHostId)
+        if (!profile) {
+          if (mountedRef.current) {
+            toast.error(
+              t(
+                'auto.components.browser.pane.BrowserToolbarMenu.4d2f9f13a7',
+                'Failed to create profile.'
+              )
+            )
+          }
+          return
+        }
+
+        if (!mountedRef.current) {
+          return
+        }
+
+        setNewProfileDialogOpen(false)
+        setNewProfileName('')
+
+        if (await switchPageProfile(profile.id, profile.partition)) {
+          toast.success(
             t(
-              'auto.components.browser.pane.BrowserToolbarMenu.4d2f9f13a7',
-              'Failed to create profile.'
+              'auto.components.browser.pane.BrowserToolbarMenu.a7a86702b3',
+              'Created and switched to {{value0}} profile',
+              { value0: profile.label }
             )
           )
         }
-        return
+      },
+      () => {
+        if (mountedRef.current) {
+          setIsCreatingProfile(false)
+        }
       }
-
-      if (!mountedRef.current) {
-        return
-      }
-
-      setNewProfileDialogOpen(false)
-      setNewProfileName('')
-
-      if (await switchPageProfile(profile.id, profile.partition)) {
-        toast.success(
-          t(
-            'auto.components.browser.pane.BrowserToolbarMenu.a7a86702b3',
-            'Created and switched to {{value0}} profile',
-            { value0: profile.label }
-          )
-        )
-      }
-    } finally {
-      if (mountedRef.current) {
-        setIsCreatingProfile(false)
-      }
-    }
+    )
   }
 
   const handleImportFromBrowser = async (
@@ -384,9 +354,12 @@ export function BrowserToolbarMenu({
                 browserPageId,
                 effectiveProfileId,
                 detectedBrowsers,
+                detectedBrowsersLoaded,
                 onFetchDetectedBrowsers: () => void fetchDetectedBrowsers(),
                 browserSessionImportState,
                 pageRoute,
+                pickerOpen: importPickerOpen,
+                onPickerOpenChange: setImportPickerOpen,
                 onImportFromBrowser: (browserFamily, browserProfile) =>
                   void handleImportFromBrowser(browserFamily, browserProfile),
                 onImportFromFile: () => void handleImportFromFile()
@@ -400,6 +373,7 @@ export function BrowserToolbarMenu({
         siteDisplay={siteDisplay}
         onZoomPage={zoomPage}
         onSetSiteColorScheme={setSiteColorScheme}
+        onSetSiteFitWidth={setSiteFitWidth}
         overflow={overflow}
       />
 

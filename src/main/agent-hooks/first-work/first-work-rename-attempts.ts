@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/worktree/branch-auto-rename-attempt'
 import {
   clearFirstWorkGenerationFailures,
+  pauseFirstWorkAutomaticAttempts,
   recordFirstWorkGenerationFailure,
   resetFirstWorkGenerationBackoff
 } from './first-work-generation-backoff'
@@ -14,6 +15,8 @@ export type FirstWorkRenameVerdict = {
   settles: boolean
   /** Counts toward the automatic backoff. */
   generationFailed?: true
+  /** No checked-out branch: pauses automatic attempts without counting as a failure. */
+  noBranch?: true
 }
 
 export type FirstWorkAttemptResult = {
@@ -80,6 +83,12 @@ export function isFirstWorkRenameSettled(worktreeId: string, incarnation: string
   return settledIncarnation === incarnation
 }
 
+/** Stops automatic attempts for this incarnation, as a definitive verdict would. */
+export function settleFirstWorkRename(worktreeId: string, incarnation: string): void {
+  clearFirstWorkGenerationFailures(worktreeId)
+  rememberSettled(worktreeId, incarnation)
+}
+
 /** The running attempt a click may join: same incarnation and still able to generate. */
 export function runningFirstWorkAttempt(
   worktreeId: string,
@@ -87,6 +96,15 @@ export function runningFirstWorkAttempt(
 ): { attemptId: number; promise: Promise<FirstWorkAttemptResult> } | null {
   const entry = inFlight.get(worktreeId)
   return entry && entry.incarnation === incarnation && !entry.lookupExpired ? entry : null
+}
+
+/** Attempt `attemptId`'s result once it settles; null when it is not the one running (already finished). */
+export function waitForFirstWorkAttempt(
+  worktreeId: string,
+  attemptId: number
+): Promise<FirstWorkAttemptResult> | null {
+  const entry = inFlight.get(worktreeId)
+  return entry?.attemptId === attemptId ? entry.promise : null
 }
 
 function rememberSettled(worktreeId: string, incarnation: string): void {
@@ -158,16 +176,20 @@ async function settleAttempt(
       settles: false
     }
   }
-  // A replaced workspace's verdict must not gate or back off its successor.
-  if (incarnationCurrent()) {
+  // A replaced or superseded attempt's verdict must not gate, pause or back off its successor.
+  const isEntry = inFlight.get(worktreeId) === entry
+  if (isEntry && incarnationCurrent()) {
     if (verdict.settles) {
       clearFirstWorkGenerationFailures(worktreeId)
       rememberSettled(worktreeId, entry.incarnation)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
+    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+      // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
+      pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }
   }
-  if (inFlight.get(worktreeId) === entry) {
+  if (isEntry) {
     inFlight.delete(worktreeId)
   }
   const result = { attemptId: entry.attemptId, outcome: verdict.outcome, finishedAt: Date.now() }

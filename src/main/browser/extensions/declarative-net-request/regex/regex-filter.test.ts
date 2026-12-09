@@ -94,13 +94,38 @@ describe('2KB program limit estimate', () => {
     ['[a-z0-9]{37}', 'ok'],
     ['[a-z0-9]{38}', 'memoryLimitExceeded'],
     ['a{1000}', 'memoryLimitExceeded'],
-    // Case-insensitive classes cost the same with or without the upper-case range.
+    // Case-closed classes like [a-zA-Z0-9] cost the same as [a-z0-9].
     ['[a-zA-Z0-9]{37}', 'ok'],
+    ['(?i:[^A-Fg-z]){22}', 'ok'],
+    ['(?i:[^A-Fg-z]){23}', 'memoryLimitExceeded'],
+    ['(?i:[^\\xC0-\\xDE]){37}', 'ok'],
+    ['(?i:[^\\xC0-\\xDE]){38}', 'memoryLimitExceeded'],
+    ['(?i:[\\xC0-\\xDE]){112}', 'ok'],
+    ['(?i:[\\xC0-\\xDE]){113}', 'memoryLimitExceeded'],
     // Assertions are never repeated, and a literal after ^ is not compiled.
     ['\\b{50}x{111}', 'ok'],
     [`^${'x'.repeat(200)}`, 'ok']
   ])('%s → %s', (pattern, expected) => {
     expect(verdict(pattern)).toBe(expected)
+  })
+})
+
+describe('isDnrRegexSupported case sensitivity', () => {
+  it('checks the regex as case sensitive unless told otherwise, as Chrome does', () => {
+    const regex = '[A-Fg-z]{50}'
+
+    expect(isDnrRegexSupported({ regex })).toEqual({
+      isSupported: false,
+      reason: 'memoryLimitExceeded'
+    })
+    expect(isDnrRegexSupported({ regex, isCaseSensitive: true })).toEqual({
+      isSupported: false,
+      reason: 'memoryLimitExceeded'
+    })
+    expect(isDnrRegexSupported({ regex, isCaseSensitive: false })).toEqual({ isSupported: true })
+    // An inline (?i) folds the class to [A-Za-z] in RE2, so the default stays supported.
+    expect(isDnrRegexSupported({ regex: `(?i)${regex}` })).toEqual({ isSupported: true })
+    expect(isDnrRegexSupported({ regex: `(?i:${regex})` })).toEqual({ isSupported: true })
   })
 })
 
@@ -132,7 +157,7 @@ describe('translated regex semantics', () => {
     ['(?i:ab)c', true, 'ABC', false],
     ['(?:ab){2,3}$', false, 'xABaBab', true],
     ['^a{0}b', false, 'b', true],
-    ['\\xc0', false, '\u00e0', true]
+    ['\\xc0', false, '\u00e0', false]
   ])('%s (caseSensitive=%s) on %s → %s', (pattern, caseSensitive, url, expected) => {
     expect(compile(pattern, caseSensitive).test(url)).toBe(expected)
   })

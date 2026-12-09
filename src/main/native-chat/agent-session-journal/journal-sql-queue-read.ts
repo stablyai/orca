@@ -20,6 +20,9 @@ import {
   readJournalDomainQueueHead,
   readJournalDomainQueueList,
   readJournalDomainQueuePauses,
+  readJournalDomainReturnedCards,
+  type JournalQueueReadCard,
+  type JournalReturnedCard,
   readJournalDomainUserStopInForce
 } from './journal-domain-queue-reads'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
@@ -46,6 +49,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
   | { kind: 'next-input-card'; automatic: boolean; steer: boolean; now: number }
   | { kind: 'failure-holds' }
   | { kind: 'edit-held'; messageId: string; now: number }
+  | { kind: 'returned'; now: number }
   | { kind: 'pauses' }
   | { kind: 'user-stop-in-force' }
   | { kind: 'reopen-mark' }
@@ -53,13 +57,14 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
 
 export type JournalSqlQueueReadResult =
   | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
-  | { kind: 'list'; cards: QueuedMessageRow[] }
+  | { kind: 'list'; cards: JournalQueueReadCard[] }
   | { kind: 'get'; card: QueuedMessageRow | null }
   | { kind: 'revision'; revision: string }
   | { kind: 'cleared-through'; sequence: number }
   | { kind: 'next-input-card'; card: QueuedMessageRow | null }
   | { kind: 'failure-holds'; held: boolean }
   | { kind: 'edit-held'; held: boolean }
+  | { kind: 'returned'; cards: JournalReturnedCard[] }
   | { kind: 'pauses'; pauses: DerivedQueuePause[] }
   | { kind: 'user-stop-in-force'; stop: JournalLatestStop | null }
   /** Whether this handle owes a reopen mark, and where one written now would begin. */
@@ -167,6 +172,8 @@ export function readJournalSqlQueue(
                 AND lease.expires_at>?`)
             .get(target.sessionId, target.epoch, operation.messageId, operation.now) !== undefined
       }
+    case 'returned':
+      return { kind: 'returned', cards: readJournalDomainReturnedCards(db, target, operation.now) }
     case 'pauses':
       return {
         kind: 'pauses',
