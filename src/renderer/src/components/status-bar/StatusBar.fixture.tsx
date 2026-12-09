@@ -8,8 +8,8 @@ function LocalResourcesFixture(): React.JSX.Element {
   useLayoutEffect(() => {
     const original = window.api.memory.readLocalSystemUsage
     window.api.memory.readLocalSystemUsage = async () => ({
-      cpuPercent: 12,
-      memory: { usedKiB: 33 * 1024 ** 2, totalKiB: 64 * 1024 ** 2 }
+      cpuPercent: 2,
+      memory: { usedKiB: 13 * 1024 ** 2, totalKiB: 64 * 1024 ** 2 }
     })
     return () => {
       window.api.memory.readLocalSystemUsage = original
@@ -52,7 +52,9 @@ export const localResources = defineFixture({
   interact: async (frame) => {
     const deadline = performance.now() + 10_000
     while (
-      !frame.querySelector('[data-resource-manager-trigger]')?.textContent?.includes('33/64 GiB')
+      !frame
+        .querySelector('[data-resource-manager-trigger]')
+        ?.textContent?.includes('CPU 2% · RAM 20%')
     ) {
       if (performance.now() > deadline) {
         throw new Error('Local system usage did not appear')
