@@ -180,7 +180,9 @@ describe('STA-25020: Claude needs-auth cache launch performance', () => {
     await vi.waitFor(() => {
       expect(settled).toBe(true)
     })
-    expect((await launchPromise).command).toMatch(/^claude '--mcp-config=[^']+'$/)
+    const launched = await launchPromise
+    expect(launched.command).toContain('--mcp-config=')
+    expect(launched.pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
 
     releaseGate()
     await vi.waitFor(() => {
@@ -208,7 +210,7 @@ describe('STA-25020: Claude needs-auth cache launch performance', () => {
       },
       { relay, hostFolder }
     )
-    expect(wslResult.command).toMatch(/^claude '--mcp-config=\/mnt\/c\/orca-test\/claude-[^']+'$/)
+    expect(wslResult.command).toMatch(/^claude '--mcp-config=\/mnt\/.+\/claude-[0-9a-f]+\.json'$/)
     expect(probeState.wslHomeProbes).toBe(0)
   })
 
