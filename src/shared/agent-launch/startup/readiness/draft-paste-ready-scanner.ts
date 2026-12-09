@@ -58,12 +58,19 @@ type DraftPasteReadySignalSpec = {
 
 // Signals that read the screen's structure, not one marker; a Record so none lacks its scanner.
 type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt'
+type StructuralScannerOptions = {
+  /** OpenCode only: the provider its model row must name before the row counts as loaded. */
+  expectedOpenCodeProvider?: string
+}
 const STRUCTURAL_SCANNERS: Record<
   StructuralSignal,
-  () => { observe: (data: string) => { ready: boolean; readyAfterMs?: number | null } }
+  (options?: StructuralScannerOptions) => {
+    observe: (data: string) => { ready: boolean; readyAfterMs?: number | null }
+  }
 > = {
-  'opencode-agent-row': createOpenCodeAgentRowScanner,
-  'codex-composer-prompt': createCodexComposerReadyScanner
+  'opencode-agent-row': (options) =>
+    createOpenCodeAgentRowScanner({ expectedProvider: options?.expectedOpenCodeProvider }),
+  'codex-composer-prompt': () => createCodexComposerReadyScanner()
 }
 
 type SingleSignal = Exclude<DraftPasteReadySignal, StructuralSignal>
@@ -160,12 +167,13 @@ export function resolvePasteReadySignal(
 
 /** Share bounded incremental PTY parsing across local/SSH/runtime waiters; callers own transport and timers. Marker ownership and quiet fallback remain independent so inline builds retain delivery without allowing shell prompts to claim agent input. */
 export function createDraftPasteReadyScanner(
-  readySignal: DraftPasteReadySignal
+  readySignal: DraftPasteReadySignal,
+  options?: StructuralScannerOptions
 ): DraftPasteReadyScanner {
   if (isSingleSignal(readySignal)) {
     return createSingleSignalScanner(readySignal)
   }
-  const scanner = STRUCTURAL_SCANNERS[readySignal]()
+  const scanner = STRUCTURAL_SCANNERS[readySignal](options)
   return {
     observe: (data) => ({ ...scanner.observe(data), armQuietTimer: false })
   }

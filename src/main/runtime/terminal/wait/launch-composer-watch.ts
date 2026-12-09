@@ -27,6 +27,8 @@ export type FreshComposerPtyHost = {
   readiness: WorktreeStartupReadinessHost
   readHold: (ptyId: string) => 'dialog' | 'starting' | null
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
+  /** The provider an OpenCode worker's row must name before its prompt is delivered. */
+  readExpectedOpenCodeProvider: (ptyId: string) => string | undefined
 }
 
 /** An agent ready signal on one PTY with no startup dialog and no shell in front; null on timeout or stop. */
@@ -48,6 +50,7 @@ export function waitForFreshComposerOnPty(
       // Every caller pastes and then presses Enter: a worker brief, a launch prompt or a send.
       submit: true,
       signal: stop.signal,
+      ...(ptyId ? { expectedOpenCodeProvider: host.readExpectedOpenCodeProvider(ptyId) } : {}),
       isShellInFront: async (ownerPtyId) =>
         (await host.readForeground(ownerPtyId, agent)) === 'shell',
       accept: (readyPtyId) => {
