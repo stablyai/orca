@@ -33,6 +33,7 @@ import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-hand
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { explainUnregisteredWslDistroRead } from '../../../wsl/discovery/wsl-distro-unregistered-read'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -98,7 +99,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw error
+        throw await explainUnregisteredWslDistroRead(error, args)
       }
     }
   )
