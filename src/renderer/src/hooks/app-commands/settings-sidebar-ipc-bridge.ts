@@ -32,9 +32,31 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
+  let deferredMobilePairingUnsub: (() => void) | null = null
+  const clearDeferredMobilePairing = (): void => {
+    deferredMobilePairingUnsub?.()
+    deferredMobilePairingUnsub = null
+  }
+  unsubs.push(clearDeferredMobilePairing)
+
   const openMobilePairingFromMain = (environmentId?: string): void => {
+    clearDeferredMobilePairing()
     const store = useAppStore.getState()
     const requested = environmentId?.trim()
+    if (
+      requested &&
+      requested !== 'local' &&
+      !store.runtimeEnvironmentCatalogSettled &&
+      store.runtimeEnvironments.length === 0
+    ) {
+      deferredMobilePairingUnsub = useAppStore.subscribe((state) => {
+        if (state.runtimeEnvironmentCatalogSettled || state.runtimeEnvironments.length > 0) {
+          clearDeferredMobilePairing()
+          openMobilePairingFromMain(environmentId)
+        }
+      })
+      return
+    }
     let matched: string | null = null
     if (requested && requested !== 'local') {
       const exactId = store.runtimeEnvironments.find((env) => env.id === requested)
