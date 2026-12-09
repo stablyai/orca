@@ -70,8 +70,13 @@ describe('one-line parts', () => {
     const kelvin = member({ name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' })
     expect(phonePersonSentenceParts((p) => `${p} просит доступ`, russian, kelvin)).toEqual({
       name: 'Kelvin',
-      rest: ' (гость) просит доступ'
+      label: ' (гость)',
+      tail: ' просит доступ'
     })
+    // An ordinary member has no label; the sentence's words still shorten before the name.
+    expect(
+      phonePersonSentenceParts((p) => `${p} просит доступ`, russian, member({ name: 'Dana' }))
+    ).toEqual({ name: 'Dana', label: '', tail: ' просит доступ' })
     expect(phonePersonSentenceParts((p) => `Access for ${p}`, russian, kelvin)).toBeNull()
   })
 })
