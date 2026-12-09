@@ -110,7 +110,13 @@ export class AcpStructuredTurns {
   }
 
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
-    for (const flight of this.flight.steering.toReversed().concat(this.flight.active ?? [])) {
+    const { steering, joined, active } = this.flight
+    // Newest first, with the steers released into the active turn until that turn ends.
+    for (const flight of [
+      ...steering.toReversed(),
+      ...joined.toReversed(),
+      ...(active ? [active] : [])
+    ]) {
       const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
       if (title !== null) {
         return { requestId: flight.send.clientMessageId, title }
@@ -250,6 +256,7 @@ export class AcpStructuredTurns {
     const inFlight = { active: this.flight.active, steering: this.flight.steering }
     this.flight.active = null
     this.flight.steering = []
+    this.flight.joined = []
     this.stopAt = null
     this.stopCancel = null
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)

@@ -117,23 +117,28 @@ export async function carryOnKeptAcpAgent<Opened>(
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
-    const steerId = work?.unansweredSendIds?.find((id) => id !== clientMessageId)
-    const multi = kept.earlierPrompts?.(steerId ? 2 : 1)
+    // A prompt-steered dialect can have steers already on the wire behind the active prompt. The
+    // newest prompts answer the newest sends, so each binds from the end; one left without a prompt
+    // stays unbound.
+    const steerIds = work?.unansweredSendIds?.filter((id) => id !== clientMessageId) ?? []
+    const multi = kept.earlierPrompts?.(steerIds.length + 1) ?? []
+    const promptFor = (index: number) => multi[multi.length - steerIds.length + index]
     const answered = (
       received?: (response: PromptResponse) => void,
       rejected?: (error: unknown) => void
     ) =>
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
-      multi?.[0]?.answered(received, rejected) ??
+      promptFor(-1)?.answered(received, rejected) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
-    // A prompt-steered dialect can have an overlapping steer already on the wire behind the active prompt.
-    const steerPrompt = multi?.[1]
-    if (steerPrompt && steerId) {
-      child.turns.adoptEarlier(steerId, (received, rejected) =>
-        steerPrompt.answered(received, rejected)
-      )
-    }
+    steerIds.forEach((steerId, index) => {
+      const prompt = promptFor(index)
+      if (prompt) {
+        child.turns.adoptEarlier(steerId, (received, rejected) =>
+          prompt.answered(received, rejected)
+        )
+      }
+    })
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.

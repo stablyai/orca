@@ -30,8 +30,8 @@ export class AcpTurnFlight {
   active: AcpInFlightTurn | null = null
   steering: AcpInFlightTurn[] = []
   cancelPromoted: AcpPromptCancel | null = null
-  /** The last steer released into the active turn; its answer ends that turn. */
-  private released: AcpInFlightTurn | null = null
+  /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
+  joined: readonly AcpInFlightTurn[] = []
   private readonly readPoint = new AcpSteerReadPoint()
 
   constructor(private readonly ctx: AcpTurnFlightContext) {}
@@ -82,7 +82,7 @@ export class AcpTurnFlight {
   private begin(send: AcpTurnSend): AcpInFlightTurn {
     this.ctx.clearStop()
     this.cancelPromoted = null
-    this.released = null
+    this.joined = []
     this.readPoint.promptStarted()
     this.active = { send, sent: false }
     return this.active
@@ -114,7 +114,7 @@ export class AcpTurnFlight {
   launchSteer(send: AcpTurnSend): void {
     const entry: AcpInFlightTurn = { send, sent: false }
     this.steering.push(entry)
-    this.readPoint.steerSent()
+    this.readPoint.steerSent(this.steering.length === 1)
     this.send(entry, acpPromptTurnId(send.clientMessageId))
   }
 
@@ -175,7 +175,7 @@ export class AcpTurnFlight {
     const group = this.steering.splice(0)
     const last = group.at(-1)!
     this.active = group[0]!
-    this.released = last === this.active ? null : last
+    this.joined = group.slice(1)
     const interrupted = this.cancelPromoted
     this.cancelPromoted = null
     const stopCancel = this.ctx.stopCancel()
@@ -208,7 +208,7 @@ export class AcpTurnFlight {
   private onResult(entry: AcpInFlightTurn, result: PromptResponse): void {
     if (this.steering.includes(entry)) {
       this.onSteerAnswer(entry, { ok: true, result })
-    } else if (this.active && entry === (this.released ?? this.active)) {
+    } else if (this.active && entry === (this.joined.at(-1) ?? this.active)) {
       this.answerActive(result)
     }
     // Otherwise a steer already released into the active turn, or one Stop settled: no-op.
@@ -237,7 +237,7 @@ export class AcpTurnFlight {
     }
     const { active } = this
     // Only the answer that ends the active turn counts: the last steer released into it, if any.
-    if (!active || entry !== (this.released ?? active)) {
+    if (!active || entry !== (this.joined.at(-1) ?? active)) {
       return
     }
     const loss =
@@ -320,7 +320,7 @@ export class AcpTurnFlight {
     }
     if (this.active === entry) {
       this.active = null
-      this.released = null
+      this.joined = []
     }
     this.ctx.steerCancel.clear(entry.send)
     if (this.ctx.isEnded()) {

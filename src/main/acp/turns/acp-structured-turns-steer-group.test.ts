@@ -144,6 +144,34 @@ describe('several messages sent while agy is replying', () => {
     expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'in m2' })
   })
 
+  it('a message sent after every waiting one was refused sets its own read point', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('Looking.')
+    h.usage()
+    await tick()
+    h.send('m2', 'follow-up')
+    await tick()
+    h.toolCall()
+    h.toolDone()
+    h.agent.fail(h.prompts[1]!, -32602, 'Invalid prompt')
+    await tick()
+    // The agent is generating again, so this message alone waits out the step in progress.
+    h.send('m3', 'another')
+    await tick()
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    h.reply('Still the first answer.')
+    await tick()
+    expect(h.endedTurns()).toEqual([])
+
+    h.usage()
+    h.reply('The answer to m3.')
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'rejected', m3: 'sent' })
+  })
+
   it('sends messages that waited behind an answered one in order, as soon as it can', async () => {
     const h = await createAgyHarness({ answersEarlier: false })
     await sendWhileReplying(h, ['m2'])

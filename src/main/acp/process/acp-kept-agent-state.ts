@@ -209,13 +209,9 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
     (request) =>
       request.method === PROMPT && (sessionId === undefined || request.sessionId === sessionId)
   )
-  const unanswered = matching.filter((request) => request.answered !== true)
-  const prompts =
-    sessionId === undefined
-      ? matching.slice(-1)
-      : unanswered.length >= 2
-        ? unanswered.slice(-2)
-        : matching.slice(-2)
+  // Answered prompts are listed before the ones still owed, so the newest owed come last. A
+  // prompt-steered session keeps every one: each message on the wire binds its own.
+  const prompts = sessionId === undefined ? matching.slice(-1) : matching
   const earlierPromptIds = prompts
     .map((request) => request.id)
     .filter((id): id is number => typeof id === 'number')
@@ -240,7 +236,7 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
       .map((entry) => entry.update),
     earlierPromptId: earlierPromptIds.at(-1) ?? null,
     earlierPromptIds,
-    earlierPromptWhole: prompts[0]?.replayedWhole === true,
+    earlierPromptWhole: (prompts.at(-2) ?? prompts[0])?.replayedWhole === true,
     modelId: model && model.seq > startSeq ? model.id : null
   }
 }
