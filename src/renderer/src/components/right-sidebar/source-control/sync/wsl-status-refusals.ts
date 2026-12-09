@@ -4,10 +4,12 @@ import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-st
 
 // Per worktree, the stopped WSL distro that refused its last status read (STA-25107).
 type WorktreeReads = {
+  // The distro this worktree lives on, if a `\\wsl.localhost` path; a signal for it mid-read matters.
+  pathDistro: string | null
   reads: number
   refused: string | null
   // Signals that landed while main was still answering, which a refusal of that distro replays.
-  ranDuringRead: Set<string | null>
+  ranDuringRead: Set<string>
   // A signal for this worktree's own distro landed mid-read: replay it unless the read answers.
   replayUnlessAnswered: boolean
 }
@@ -28,13 +30,12 @@ function settle(worktreeId: string, entry: WorktreeReads, error: unknown): void 
   const replay =
     error !== null &&
     (entry.replayUnlessAnswered ||
-      (entry.refused !== null &&
-        (entry.ranDuringRead.has(entry.refused) || entry.ranDuringRead.has(null))))
+      (entry.refused !== null && entry.ranDuringRead.has(entry.refused)))
   const listeners = ranListeners.get(worktreeId)
   if (entry.reads === 0) {
     entry.ranDuringRead = new Set()
     entry.replayUnlessAnswered = false
-    // Only refused worktrees a local observer still watches stay tracked; nothing else re-reads.
+    // Only refused worktrees an observer still watches stay tracked; nothing else re-reads.
     if (entry.refused === null || !listeners) {
       worktrees.delete(worktreeId)
     }
@@ -47,14 +48,17 @@ function settle(worktreeId: string, entry: WorktreeReads, error: unknown): void 
 /** Runs one status read for `worktreeId`, noting whether a stopped WSL distro refused it. */
 export async function trackWslStatusRead<T>(
   worktreeId: string,
+  worktreePath: string,
   read: () => Promise<T>
 ): Promise<T> {
   const entry = worktrees.get(worktreeId) ?? {
+    pathDistro: null,
     reads: 0,
     refused: null,
     ranDuringRead: new Set(),
     replayUnlessAnswered: false
   }
+  entry.pathDistro = parseWslUncPath(worktreePath)?.distro.toLowerCase() ?? null
   entry.reads += 1
   worktrees.set(worktreeId, entry)
   try {
@@ -71,37 +75,26 @@ export async function trackWslStatusRead<T>(
 export function getRuntimeGitStatusNotingWslRefusal(
   ...args: Parameters<typeof getRuntimeGitStatus>
 ): ReturnType<typeof getRuntimeGitStatus> {
-  const { worktreeId } = args[0]
-  return worktreeId
-    ? trackWslStatusRead(worktreeId, () => getRuntimeGitStatus(...args))
+  const { target, worktreeId, worktreePath } = args[0]
+  // Only main's own gate refuses a local read, and only main's running signal reaches this window.
+  return worktreeId && target.kind === 'local'
+    ? trackWslStatusRead(worktreeId, worktreePath, () => getRuntimeGitStatus(...args))
     : getRuntimeGitStatus(...args)
 }
 
-/** Whether `distro`'s running signal (null: unnamed) re-reads this status now; mid-read it waits. */
-export function hearWslDistroRunning(
-  worktreeId: string,
-  worktreePath: string | null,
-  distro: string | null
-): boolean {
+/** Whether `distro`'s running signal re-reads this worktree's status now; mid-read it waits. */
+export function hearWslDistroRunning(worktreeId: string, distro: string): boolean {
   const entry = worktrees.get(worktreeId)
-  const pathDistro = worktreePath
-    ? (parseWslUncPath(worktreePath)?.distro.toLowerCase() ?? null)
-    : null
   if (entry && entry.reads > 0) {
     entry.ranDuringRead.add(distro)
-    const ownDistro = distro === null ? pathDistro !== null : distro === pathDistro
-    entry.replayUnlessAnswered ||= ownDistro || (entry.refused !== null && distro === entry.refused)
+    entry.replayUnlessAnswered ||= distro === entry.pathDistro || distro === entry.refused
     return false
   }
-  if (distro !== null) {
-    return entry?.refused === distro
-  }
-  // An older main names no distro: keep its re-read, but only where WSL could have refused.
-  return entry !== undefined || pathDistro !== null
+  return entry?.refused === distro
 }
 
 /** Watches one worktree's status for WSL refusals; hears a mid-read signal's replay. Returns a stop. */
-export function onWslStatusRanDuringRead(worktreeId: string, listener: () => void): () => void {
+export function watchWslStatusRefusals(worktreeId: string, listener: () => void): () => void {
   const listeners = ranListeners.get(worktreeId) ?? new Set()
   listeners.add(listener)
   ranListeners.set(worktreeId, listeners)

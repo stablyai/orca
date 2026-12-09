@@ -8,16 +8,21 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
 }))
 
 import { refreshGitStatusForWorktree } from './git-status-refresh'
-import { useRefreshOnHostContact } from './use-refresh-on-host-contact'
-import { resetWslStatusRefusalsForTests } from './wsl-status-refusals'
+import { useWslStatusRecovery } from './use-refresh-on-host-contact'
+import {
+  resetWslStatusRefusalsForTests,
+  trackedWslStatusRefusalCountForTests
+} from './wsl-status-refusals'
+import { wslDistroStoppedMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-const listeners = new Set<(distro: unknown) => void>()
+const listeners = new Set<(distro: string) => void>()
 const PATH = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\proj'
 
 beforeEach(() => {
   vi.stubGlobal('api', {
     preflight: {
-      onWslDistroRunning: (listener: (distro: unknown) => void) => {
+      onWslDistroRunning: (listener: (distro: string) => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       }
@@ -33,32 +38,41 @@ afterEach(() => {
   getRuntimeGitStatus.mockReset()
 })
 
-it("a refused status refresh recovers on its distro's running signal, end to end", async () => {
-  const refreshNow = vi.fn()
-  renderHook(() =>
-    useRefreshOnHostContact('local', { current: { refreshNow } }, { current: true }, 'wt', PATH)
-  )
-  getRuntimeGitStatus.mockRejectedValue(
-    new Error(
-      "WSL distro 'orca-qa-f4' is not running. Retry, or open a terminal in it, to start it."
-    )
-  )
+function refresh(target: RuntimeClientTarget) {
+  return refreshGitStatusForWorktree({
+    target,
+    ownerHostId: null,
+    worktreeId: 'wt',
+    worktreePath: PATH,
+    deps: {
+      setGitStatus: vi.fn(),
+      updateWorktreeGitIdentity: vi.fn(),
+      setUpstreamStatus: vi.fn(),
+      fetchUpstreamStatus: vi.fn()
+    }
+  })
+}
 
-  await expect(
-    refreshGitStatusForWorktree({
-      target: { kind: 'local' },
-      ownerHostId: null,
-      worktreeId: 'wt',
-      worktreePath: PATH,
-      deps: {
-        setGitStatus: vi.fn(),
-        updateWorktreeGitIdentity: vi.fn(),
-        setUpstreamStatus: vi.fn(),
-        fetchUpstreamStatus: vi.fn()
-      }
-    })
-  ).rejects.toThrow('is not running')
+function observe() {
+  const refreshNow = vi.fn()
+  renderHook(() => useWslStatusRecovery('wt', { current: { refreshNow } }, { current: true }))
+  getRuntimeGitStatus.mockRejectedValue(new Error(wslDistroStoppedMessage('orca-qa-f4')))
+  return refreshNow
+}
+
+it("a refused status refresh recovers on its distro's running signal, end to end", async () => {
+  const refreshNow = observe()
+  await expect(refresh({ kind: 'local' })).rejects.toThrow('is not running')
 
   listeners.forEach((listener) => listener('orca-qa-f4'))
   expect(refreshNow).toHaveBeenCalledTimes(1)
+})
+
+it("records no refusal from a remote runtime's read, which main's signal never speaks for", async () => {
+  const refreshNow = observe()
+  await expect(refresh({ kind: 'environment', environmentId: 'env-1' })).rejects.toThrow()
+
+  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
+  listeners.forEach((listener) => listener('orca-qa-f4'))
+  expect(refreshNow).not.toHaveBeenCalled()
 })

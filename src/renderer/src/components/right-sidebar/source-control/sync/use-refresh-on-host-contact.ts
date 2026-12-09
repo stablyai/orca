@@ -3,15 +3,15 @@ import { isWindowVisible } from '@/lib/window-activity/window-visibility-interva
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
-import { hearWslDistroRunning, onWslStatusRanDuringRead } from './wsl-status-refusals'
+import { hearWslDistroRunning, watchWslStatusRefusals } from './wsl-status-refusals'
+
+type StatusScheduler = { readonly current: { refreshNow: () => void } | null }
 
 /** A status read before the runtime host answered (a relaunch) came back empty; read again once it does. */
 export function useRefreshOnHostContact(
   executionHostId: string | null | undefined,
-  scheduler: { readonly current: { refreshNow: () => void } | null },
-  canFetch: { readonly current: boolean },
-  worktreeId: string | null | undefined,
-  worktreePath: string | null
+  scheduler: StatusScheduler,
+  canFetch: { readonly current: boolean }
 ): void {
   const host = parseExecutionHostId(executionHostId)
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
@@ -25,9 +25,16 @@ export function useRefreshOnHostContact(
       }
     })
   }, [environmentId, scheduler, canFetch])
-  const local = host?.kind === 'local'
+}
+
+/** Re-reads a status a stopped WSL distro refused once that distro runs (maybe started outside Orca). */
+export function useWslStatusRecovery(
+  worktreeId: string | null | undefined,
+  scheduler: StatusScheduler,
+  canFetch: { readonly current: boolean }
+): void {
   useEffect(() => {
-    if (!local || !worktreeId) {
+    if (!worktreeId) {
       return
     }
     const refresh = (): void => {
@@ -35,16 +42,16 @@ export function useRefreshOnHostContact(
         scheduler.current?.refreshNow()
       }
     }
-    // Only the distro that refused this status re-reads it (maybe started outside Orca).
+    // Only the distro that refused this status re-reads it, never every observed worktree.
     const stopListening = subscribeWslDistroRunning((distro) => {
-      if (hearWslDistroRunning(worktreeId, worktreePath, distro)) {
+      if (hearWslDistroRunning(worktreeId, distro)) {
         refresh()
       }
     })
-    const stopRan = onWslStatusRanDuringRead(worktreeId, refresh)
+    const stopWatching = watchWslStatusRefusals(worktreeId, refresh)
     return () => {
       stopListening()
-      stopRan()
+      stopWatching()
     }
-  }, [local, worktreeId, worktreePath, scheduler, canFetch])
+  }, [worktreeId, scheduler, canFetch])
 }

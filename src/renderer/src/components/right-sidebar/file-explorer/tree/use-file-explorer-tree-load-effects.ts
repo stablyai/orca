@@ -131,7 +131,7 @@ export function useFileExplorerTreeLoadEffects({
     runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey)
   )
   const retryAfterContactRef = useRef(() => {})
-  const retryOnDistroRunningRef = useRef<(distro: string | null) => void>(() => {})
+  const retryOnDistroRunningRef = useRef<(distro: string) => void>(() => {})
   // Kept current from an effect, not render; the subscription below outlives renders.
   useEffect(() => {
     retryAfterContactRef.current = () => {
@@ -249,11 +249,9 @@ export function useFileExplorerTreeLoadEffects({
 }
 
 /** Only the distro that refused this root, or that it lives on, may reset its error (STA-25107). */
-function explorerWaitsOnDistro(root: string, rootError: string, distro: string | null): boolean {
-  const rootDistro = parseWslUncPath(root)?.distro.toLowerCase() ?? null
-  if (distro === null) {
-    // An older main names no distro: keep its relist, but only for a root WSL could refuse.
-    return rootDistro !== null
-  }
-  return wslNotRunningRefusalDistro(rootError) === distro || rootDistro === distro
+function explorerWaitsOnDistro(root: string, rootError: string, distro: string): boolean {
+  return (
+    wslNotRunningRefusalDistro(rootError) === distro ||
+    parseWslUncPath(root)?.distro.toLowerCase() === distro
+  )
 }
