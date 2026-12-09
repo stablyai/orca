@@ -29,12 +29,10 @@ import {
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
-  enqueueProfileStateExport,
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
   type ProfileStateMaintenanceOptions
@@ -211,49 +209,11 @@ export class Store {
     }
   }
 
-  writeProfileStateJsonExport(targetPath: string): number {
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (authority?.writeJsonExport) {
-      return authority.writeJsonExport(targetPath)
-    }
-
-    throw new Error('Profile state exports require a SQLite profile-state authority')
-  }
-
   peekWorktreeMetaForHost(
     worktreeId: string,
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
     return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
-  }
-
-  writeLatestProfileStateJsonExport(): number | undefined {
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (!authority?.writeJsonExport) {
-      return undefined
-    }
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-
-    const writeExport = authority.writeJsonExport.bind(authority)
-    return writeVersionedProfileStateExport(this.runtime.dataFile, writeExport)
-  }
-
-  writeLatestProfileStateJsonExportAsync(): Promise<number | undefined> {
-    if (!this.runtime.profileStateAuthority?.asynchronous) {
-      return Promise.resolve(this.writeLatestProfileStateJsonExport())
-    }
-    return enqueueProfileStateExport(this.runtime, this.domains, (authority) =>
-      authority.writeLatestJsonExport(this.runtime.dataFile)
-    )
   }
 
   quarantineProfileStateDatabase(
