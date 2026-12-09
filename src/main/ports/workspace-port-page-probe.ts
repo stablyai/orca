@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import { extractHtmlTitle, findIconHref } from '../network/page-metadata/html-head-tags'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   LOOPBACK_LOCALHOST_HOSTS,
   connectableLoopbackHost,
@@ -55,7 +56,7 @@ export async function probeWorkspacePortPage(
     const html = response.body.toString('utf8')
     return {
       kind: 'page',
-      title: extractHtmlTitle(html)?.slice(0, 120) ?? null,
+      title: sliceAtCodeUnitLimit(extractHtmlTitle(html) ?? '', 120) || null,
       faviconDataUrl: await fetchFaviconDataUrl(html, url)
     }
   }
