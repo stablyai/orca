@@ -20,10 +20,15 @@ import {
 } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
-import { probeOpenCodeLaunchCapabilities } from './opencode-launch-capabilities'
+import { getOpenCodeLaunchExecutable } from './opencode-launch-capabilities'
+import { probeOpenCodeCliVersion } from './opencode-cli-version'
+import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { refreshAgentCommandSearchPath } from '../../ipc/command-path/agent-detection-shell-path'
+import { hasPathSeparatorToken } from '../../../shared/agent-launch/installation/managed-agent-command-token'
 import { resolveOpenCodeDirectModelExecutable } from './opencode-model-executable'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
@@ -47,18 +52,34 @@ export async function resolveOpenCodeModelLaunchRoute(
   const command =
     inputs.cmdOverrides.opencode ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode, inputs.platform)
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries({ ...process.env, ...inputs.agentEnv })) {
-    if (value !== undefined) {
-      env[key] = value
+  const executable = getOpenCodeLaunchExecutable(command, 'opencode')
+  const resolveLaunch = async () => {
+    const env: Record<string, string> = {}
+    for (const [key, value] of Object.entries({ ...process.env, ...inputs.agentEnv })) {
+      if (value !== undefined) {
+        env[key] = value
+      }
     }
+    applyManagedDataAccountEnvironment(env, { launchAgent: 'opencode' })
+    const executablePath = executable
+      ? await resolveCommandOnLocalPath(executable, { env, cwd: options.cwd })
+      : null
+    return { env, executablePath }
   }
-  applyManagedDataAccountEnvironment(env, { launchAgent: 'opencode' })
-  const capabilities = await probeOpenCodeLaunchCapabilities({
-    command,
-    agent: 'opencode',
-    cwd: options.cwd,
+  let launch = await resolveLaunch()
+  if (!launch.executablePath && executable && !hasPathSeparatorToken(executable)) {
+    // Orca's PATH can lag the terminal's: a pending or failed startup probe, or a CLI installed since.
+    await refreshAgentCommandSearchPath('if-idle')
+    launch = await resolveLaunch()
+  }
+  const { env, executablePath } = launch
+  if (!executablePath) {
+    refuseModel(OPENCODE_MODEL_NOT_FOUND_REFUSAL)
+  }
+  const capabilities = await probeOpenCodeCliVersion({
+    executablePath,
     env,
+    cwd: options.cwd,
     hostIdentity: options.hostIdentity
   }).catch(() => null)
   const legacy = isVerifiedOpenCodeLegacyModelVersion(capabilities?.version)
