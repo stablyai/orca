@@ -211,6 +211,8 @@ const bunArgs = [
   '--no-compile-autoload-bunfig',
   '--define',
   `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
+  '--define',
+  `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
   ...(enableAot
     ? [
         '--aot',

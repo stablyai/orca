@@ -3,11 +3,15 @@ import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
+  isBunAotExecutable,
   isBunCompiledExecutable,
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
+  resolveDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
   buildOrcaInternalChildArgs,
   resolveOrcaInternalChildName
@@ -111,7 +115,7 @@ export function spawnDaemonChildProcess(
       ? resolveDesktopBunAotRuntimePath()
       : null
   const internalChild =
-    (isBunCompiledExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
+    (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
       ? resolveOrcaInternalChildName(forkEntryPath)
       : null
   const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
@@ -124,6 +128,7 @@ export function spawnDaemonChildProcess(
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath
   }
+  deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
   if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   }

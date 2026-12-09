@@ -13,7 +13,7 @@ async function bootOrcadBunBinary(): Promise<void> {
       process.exit(1)
     }
     if (childName === 'cli') {
-      process.argv = [process.argv[0] ?? 'orca', 'orca', ...remainingArgs]
+      process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...remainingArgs]
       const cliCwd =
         typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
           ? process.env.ORCA_CLI_CWD

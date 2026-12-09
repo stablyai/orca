@@ -1,7 +1,7 @@
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { existsSync } from 'node:fs'
@@ -77,7 +77,7 @@ export function aiVaultServiceExecArgv(options: {
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const internalRuntimeExec = isBunCompiledExecutable()
+  const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
     : resolveDesktopBunAotRuntimePath()
   const child = internalRuntimeExec

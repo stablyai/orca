@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
-  isBunCompiledExecutable,
+  isBunAotExecutable,
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
@@ -152,7 +152,7 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    const internalRuntimeExec = isBunCompiledExecutable()
+    const internalRuntimeExec = isBunAotExecutable()
       ? process.execPath
       : resolveDesktopBunAotRuntimePath()
     if (!internalRuntimeExec) {

@@ -52,6 +52,8 @@ const bunArgs = [
   ...(explainKind ? [`--explain=${explainKind}`] : []),
   '--define',
   `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
+  '--define',
+  '__ORCA_BUN_AOT__=true',
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
   '--outfile',

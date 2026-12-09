@@ -54,10 +54,13 @@ const bunArgs = [
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
   '--aot',
+  '--aot-allow-code-from-disk',
   ...(disableTrim ? [] : ['--trim']),
   ...(keepFunctionSource ? [] : ['--no-compile-function-source']),
   '--define',
   `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
+  '--define',
+  '__ORCA_BUN_AOT__=true',
   '--outfile',
   runtimeBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])
