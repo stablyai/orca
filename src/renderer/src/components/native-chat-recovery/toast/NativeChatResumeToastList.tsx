@@ -53,8 +53,10 @@ export function NativeChatResumeToastList({
   const scrollerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
+  const [overflows, setOverflows] = useState(false)
   const grouped = view.phase !== 'offer' && view.rows.some((row) => row.state !== 'resumed')
   const listed = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
+  const listLabel = t('auto.components.NativeChatResumeToast.listLabel', 'Agents')
   const stateCounts = new Map<ResumeToastRowState, number>()
   if (grouped) {
     for (const row of listed) {
@@ -66,9 +68,13 @@ export function NativeChatResumeToastList({
     const list = listRef.current
     if (!expanded || !scroller || !list) {
       setMoreBelow(false)
+      setOverflows(false)
       return
     }
-    const sync = (): void => setMoreBelow(hasMoreBelow(scroller))
+    const sync = (): void => {
+      setOverflows(hasOverflow(scroller))
+      setMoreBelow(hasMoreBelow(scroller))
+    }
     sync()
     if (typeof ResizeObserver === 'undefined') {
       return
@@ -81,17 +87,16 @@ export function NativeChatResumeToastList({
 
   return (
     <>
-      <div className="relative">
+      <div className="relative last:rounded-b-lg">
         <div
           ref={scrollerRef}
-          className="scrollbar-sleek max-h-64 overflow-y-auto"
+          role={overflows ? 'region' : undefined}
+          aria-label={overflows ? listLabel : undefined}
+          tabIndex={overflows ? 0 : undefined}
+          className="peer scrollbar-sleek max-h-64 overflow-y-auto rounded-b-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onScroll={(event) => setMoreBelow(hasMoreBelow(event.currentTarget))}
         >
-          <ul
-            ref={listRef}
-            aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
-            className="p-1"
-          >
+          <ul ref={listRef} aria-label={listLabel} className="p-1">
             {listed.flatMap((row, index) => {
               const rowEl = (
                 <NativeChatResumeToastRow
@@ -122,7 +127,7 @@ export function NativeChatResumeToastList({
           </ul>
         </div>
         {moreBelow && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-popover to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 rounded-b-[inherit] bg-gradient-to-t from-popover to-transparent peer-focus-visible:inset-x-0.5 peer-focus-visible:bottom-0.5" />
         )}
       </div>
       {grouped && view.counts.resumed > 0 && (
@@ -140,6 +145,10 @@ export function NativeChatResumeToastList({
       )}
     </>
   )
+}
+
+function hasOverflow(list: HTMLElement): boolean {
+  return list.scrollHeight - list.clientHeight > 2
 }
 
 function hasMoreBelow(list: HTMLElement): boolean {

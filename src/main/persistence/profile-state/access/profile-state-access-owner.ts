@@ -164,7 +164,10 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   try {
     process.kill(owner.pid, 0)
   } catch (error) {
-    return hasCode(error, 'ESRCH')
+    // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
+    if (!hasCode(error, 'EPERM')) {
+      return hasCode(error, 'ESRCH')
+    }
   }
   const recordedStart = owner.processStartIdentity
   // Absolute Windows creation times also detect PID reuse across reboots.

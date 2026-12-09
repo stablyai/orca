@@ -3,6 +3,16 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
+import {
+  fetchGrokUnifiedLatest,
+  grokUnifiedFeed,
+  grokUnifiedPointer,
+  mapUnifiedGrokChannel,
+  readGrokChannelPolicy,
+  type GrokUnifiedFeed
+} from './grok-unified-release'
+
+export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -20,6 +30,13 @@ export type AgentCliReleaseSource =
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
+  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). When `fallbackNpm`
+   *  is set, only an explicit unified channel selects the unified feed; otherwise it falls back to npm. */
+  | {
+      kind: 'grok-unified'
+      env?: Readonly<Record<string, string | undefined>>
+      fallbackNpm?: string
+    }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
@@ -84,6 +101,17 @@ async function fetchJson(url: string, accept?: string): Promise<unknown> {
     throw new Error(`${url} answered ${response.status}`)
   }
   return response.json()
+}
+
+async function fetchText(url: string): Promise<string> {
+  const response = await getMainHttpClient().fetch(url, {
+    signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  })
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new Error(`${url} answered ${response.status}`)
+  }
+  return response.text()
 }
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
@@ -166,6 +194,28 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
     case 'agy': {
       const platform = agyManifestPlatform()
       return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : null
+    }
+    case 'grok-unified': {
+      const policy = await readGrokChannelPolicy(source.env)
+      if (policy.artifactBase) {
+        return null
+      }
+      const feed = source.fallbackNpm
+        ? policy.channel
+          ? mapUnifiedGrokChannel(policy.channel, true)
+          : null
+        : policy.channel
+          ? mapUnifiedGrokChannel(policy.channel)
+          : 'unified'
+      if (!feed) {
+        return source.fallbackNpm
+          ? lookUpVersion(`npm ${source.fallbackNpm}`, () => npmDistTagVersion(source.fallbackNpm!))
+          : null
+      }
+      const pointer = grokUnifiedPointer()
+      return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
+        fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
+      )
     }
   }
 }

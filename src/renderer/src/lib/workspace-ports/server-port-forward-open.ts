@@ -93,21 +93,30 @@ export async function openServerLoopbackInSystemBrowser(
     return
   }
   const api = window.api.runtimeEnvironments.portForwards
-  let supported = false
-  if (api) {
-    try {
-      supported = await runtimeEnvironmentSupportsCapability(
-        environmentId,
-        NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
+  if (!api) {
+    // Only the web client lacks it: a browser page cannot listen on a local port.
+    toast.error(
+      translate(
+        'auto.lib.workspace.ports.serverPortForward.unavailableInWeb',
+        "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
+        { port, host }
       )
-    } catch (error) {
-      // An unreachable server is not an old one: "Update Orca" would mislead.
-      console.error(`Failed to check port forwarding capability for ${host}:`, error)
-      showPortForwardFailure(port, host, readIpcErrorMessage(error))
-      return
-    }
+    )
+    return
   }
-  if (!api || !supported) {
+  let supported: boolean
+  try {
+    supported = await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
+    )
+  } catch (error) {
+    // An unreachable server is not an old one: "Update Orca" would mislead.
+    console.error(`Failed to check port forwarding capability for ${host}:`, error)
+    showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    return
+  }
+  if (!supported) {
     toast.error(
       translate(
         'auto.lib.workspace.ports.serverPortForward.updateServer',
