@@ -10,6 +10,7 @@ import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree
 import type { RuntimeWorkspaceCatalog } from '../workspaces/catalog/workspace-catalog'
 import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
+import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
 import {
   localGitOptionsForTarget,
@@ -165,7 +166,8 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
 
   /** Rows PR cache backfill reads; targeted calls resolve only the requested repos so slow unrelated repos cannot stall them. */
   async listHostPRCacheWorktrees(
-    worktreeIds?: readonly string[]
+    worktreeIds?: readonly string[],
+    options?: { includeClosedUnlinked?: boolean }
   ): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
     const repos = runtimeVisibleRepos(this.store)
     if (worktreeIds === undefined) {
@@ -177,6 +179,14 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     if (this.hasFreshResolvedWorktreeCache()) {
       return { worktrees: await this.listResolvedWorktrees(), repos }
     }
+    const prCache = this.store?.getGitHubCache?.().pr
+    const openPrRepoIds = prCache
+      ? repoIdsWithCachedOpenPR(
+          repos,
+          prCache,
+          options?.includeClosedUnlinked ? { includeClosed: true } : undefined
+        )
+      : null
     const targetRepoIds = new Set<string>()
     const uniqueIds: string[] = []
     const seen = new Set<string>()
@@ -186,16 +196,20 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
       }
       seen.add(id)
       const repoId = splitWorktreeId(id)?.repoId
-      if (repoId) {
-        targetRepoIds.add(repoId)
-      }
       const meta = this.store
         ? (readWorktreeMetaForHost(this.store, id, LOCAL_EXECUTION_HOST_ID) ??
           this.store.getWorktreeMeta(id))
         : undefined
-      // Known metadata without a linked PR needs no Git listing; missing metadata still resolves in case of path aliases.
-      if (meta && (typeof meta.linkedPR !== 'number' || meta.linkedPR <= 0)) {
+      // Known metadata without a linked PR needs no Git listing unless its repo has a cached open/draft PR to refresh.
+      if (
+        meta &&
+        (typeof meta.linkedPR !== 'number' || meta.linkedPR <= 0) &&
+        (!repoId || !openPrRepoIds?.has(repoId))
+      ) {
         continue
+      }
+      if (repoId) {
+        targetRepoIds.add(repoId)
       }
       uniqueIds.push(id)
     }

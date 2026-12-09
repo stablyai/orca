@@ -3,7 +3,10 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectLineageStoreInstallationId,
+  selectSidebarLineageParentIdentities
+} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -11,6 +14,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -20,7 +25,7 @@ import {
   notificationWorkspaceExecutionHostForOwner,
   type NotificationWorkspaceOwner
 } from '../../../shared/notifications/notification-source'
-import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { createBotOwnerMatcher, isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 import {
   agreedBotWorkspacePlace,
   isCrossStoreParentBotOwned,
@@ -183,6 +188,22 @@ export function readBotWorkspacePlace(
   const owners: readonly BotHomeOwner[] =
     groups.length === 0 ? bots : bots.length === 0 ? groups : [...bots, ...groups]
   const { statuses } = options
+  const matchOwner =
+    bots.length > 0
+      ? createBotOwnerMatcher(
+          bots.map((bot) => {
+            const storeKey = lineageStoreKeyOfRow({ id: '', hostId: bot.hostId })
+            return {
+              botId: bot.id,
+              hostId: bot.hostId,
+              installationId:
+                storeKey !== undefined
+                  ? selectLineageStoreInstallationId(state, statuses, storeKey)
+                  : undefined
+            }
+          })
+        )
+      : null
   const folderAncestorsByIdentity = hasOwners
     ? selectFolderAncestorsByIdentity(state, statuses)
     : null
@@ -195,8 +216,8 @@ export function readBotWorkspacePlace(
   const folders = selectFolderWorkspaces(state)
   const folderIndex = folders && folders.length > 0 ? getFolderIndex(folders) : null
 
-  const hasRemoteBotOwnedAncestor = (startIdentity: string): boolean => {
-    if (!hasCrossStore) {
+  const hasStampedOrRemoteBotAncestor = (startIdentity: string): boolean => {
+    if (!hasCrossStore && !matchOwner) {
       return false
     }
     const parents = selectSidebarLineageParentIdentities(state, statuses)
@@ -206,20 +227,45 @@ export function readBotWorkspacePlace(
       seen.add(current)
       const worktree = worktreeIndex.byIdentity.get(current)
       if (worktree) {
-        const storeKey = lineageStoreKeyOfRow(worktree)
-        const raw =
-          storeKey !== undefined
-            ? state.crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]
-            : undefined
-        if (
-          isCrossStoreWorkspaceLineage(raw) &&
-          (!worktree.instanceId || raw.childInstanceId === worktree.instanceId) &&
-          isCrossStoreParentBotOwned(raw)
-        ) {
+        if (worktree.botOwner && matchOwner?.(worktree)) {
           return true
         }
+        if (hasCrossStore) {
+          const storeKey = lineageStoreKeyOfRow(worktree)
+          const raw =
+            storeKey !== undefined
+              ? state.crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]
+              : undefined
+          if (
+            isCrossStoreWorkspaceLineage(raw) &&
+            (!worktree.instanceId || raw.childInstanceId === worktree.instanceId) &&
+            isCrossStoreParentBotOwned(raw)
+          ) {
+            return true
+          }
+        }
       }
-      current = parents?.get(current)
+      if (parents) {
+        current = parents.get(current)
+      } else {
+        const edge = worktree ? state.worktreeLineageById[worktree.id] : undefined
+        const parentId =
+          worktree &&
+          edge &&
+          (!worktree.instanceId || edge.worktreeInstanceId === worktree.instanceId)
+            ? composeWorktreeHostIdentity(
+                worktree.hostId ?? LOCAL_EXECUTION_HOST_ID,
+                edge.parentWorktreeId
+              )
+            : undefined
+        const parentRow = parentId ? worktreeIndex.byIdentity.get(parentId) : undefined
+        current =
+          edge &&
+          parentRow &&
+          (!parentRow.instanceId || edge.parentWorktreeInstanceId === parentRow.instanceId)
+            ? parentId
+            : undefined
+      }
     }
     return false
   }
@@ -228,11 +274,20 @@ export function readBotWorkspacePlace(
     if (hasOwners && isHome(folder, owners)) {
       return 'home'
     }
+    if (
+      folder.botOwner &&
+      matchOwner?.({ botOwner: folder.botOwner, hostId: getRepoExecutionHostId(folder) })
+    ) {
+      return 'below-home'
+    }
     return hasBotFolderAncestor(getFolderWorkspaceHostIdentity(folder)) ? 'below-home' : null
   }
   const placeOfWorktree = (worktree: Worktree): BotWorkspacePlace => {
+    if (worktree.botOwner && matchOwner?.(worktree)) {
+      return 'below-home'
+    }
     const identity = getWorktreeHostIdentity(worktree)
-    return hasBotFolderAncestor(identity) || hasRemoteBotOwnedAncestor(identity)
+    return hasBotFolderAncestor(identity) || hasStampedOrRemoteBotAncestor(identity)
       ? 'below-home'
       : null
   }

@@ -1,6 +1,6 @@
 import {
   comparablePath,
-  findInterpreterEntrypointToken,
+  findInterpreterEntrypoint,
   isInterpreterProcessName
 } from './agent-command-line-entrypoint'
 
@@ -66,11 +66,11 @@ export function isDsbHeadlessOneShotCommand(tokens: readonly string[]): boolean 
       ?.replace(/\.(?:exe|cmd|bat|ps1)$/i, '') ?? ''
   let commandIndex = 0
   if (isInterpreterProcessName(command)) {
-    const entrypoint = findInterpreterEntrypointToken([...tokens], command)
-    if (!entrypoint || !isDsbScriptEntrypoint(entrypoint)) {
+    const entrypoint = findInterpreterEntrypoint(tokens, command)
+    if (!entrypoint || !isDsbScriptEntrypoint(entrypoint.token)) {
       return false
     }
-    commandIndex = tokens.indexOf(entrypoint, 1)
+    commandIndex = entrypoint.index
   }
   let forwardsNativeArgs = false
   let outerCommandSeen = command === 'deepseek-build-agent'

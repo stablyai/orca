@@ -298,7 +298,7 @@ export function DiffCommentCard({
                   handleCancel()
                   return
                 }
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
                   e.preventDefault()
                   if (!canSubmit) {
                     return

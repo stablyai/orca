@@ -35,6 +35,12 @@ export type RepoWorkspaceCleanupPolicy =
   | { mode: 'off' }
   | { mode: 'custom'; rules: WorkspaceCleanupRules }
 
+/** Hypothetical per-project policy for read-only preview; `null` previews inheriting global rules. */
+export type WorkspaceCleanupRepoOverride = {
+  repoId: string
+  policy: RepoWorkspaceCleanupPolicy | null
+}
+
 export type ResolvedWorkspaceCleanupPolicy = {
   source: 'global' | 'project-off' | 'project-custom'
   rules: WorkspaceCleanupRules

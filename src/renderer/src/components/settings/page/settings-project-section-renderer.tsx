@@ -1,69 +1,51 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import {
+  formatProjectHeaderSummary,
+  ProjectSettingsOverviewPane
+} from '../repository/project/ProjectSettingsOverviewPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
+import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
-  getSettingsProjectHostRepo,
-  getSettingsProjectSelectedSetup
+  getSettingsProjectHostRepo
 } from '../navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
-import { RepositoryCheckoutsSection } from '../repository/hosts/RepositoryHostSetupsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
-
-function formatProjectHeaderSummary(project: Project, repo: Repo, t: Translate): string {
-  const members = project.members
-  if (members && members.length > 0) {
-    const repoCount = members.filter((member) => member.kind === 'git').length
-    const folderCount = members.length - repoCount
-    const parts: string[] = []
-    if (repoCount > 0) {
-      parts.push(
-        t('settings.project.header.repoCount', '{{count}} repositories', {
-          count: repoCount,
-          defaultValue_one: '{{count}} repository'
-        })
-      )
-    }
-    if (folderCount > 0) {
-      parts.push(
-        t('settings.project.header.folderCount', '{{count}} folders', {
-          count: folderCount,
-          defaultValue_one: '{{count}} folder'
-        })
-      )
-    }
-    return parts.join(' · ')
-  }
-  return isFolderRepo(repo)
-    ? t('settings.project.header.folderCount', '{{count}} folders', {
-        count: 1,
-        defaultValue_one: '{{count}} folder'
-      })
-    : t('settings.project.header.repoCount', '{{count}} repositories', {
-        count: 1,
-        defaultValue_one: '{{count}} repository'
-      })
-}
 
 export function renderProjectSettingsSections(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.ReactNode {
-  const { model, navigation, terminal, view, interactions } = context
+  const { model, navigation, terminal, view, interactions, actions } = context
   return (
     <>
+      <SettingsSection
+        id={PROJECT_SETTINGS_SECTION_ID}
+        title={t('settings.breadcrumb.projectSettings', 'Project Settings')}
+        description={t(
+          'settings.projects.overviewDescription',
+          'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
+      >
+        {view.isSectionMounted(PROJECT_SETTINGS_SECTION_ID) ? (
+          <ProjectSettingsOverviewPane
+            projectTree={view.projectTree}
+            repoSections={view.repoNavSections}
+            repos={model.repos}
+            projectByRepoId={navigation.projectByRepoId}
+            onSelectSection={(sectionId) => void actions.scrollToSection(sectionId)}
+          />
+        ) : null}
+      </SettingsSection>
       {model.hookSettingsGroups.map((group) => {
         const owner = projectGroupHookOwner(group)
         if (!owner) {
@@ -90,11 +72,6 @@ export function renderProjectSettingsSections(
           settingsProject,
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
-        )
-        const selectedSetup = getSettingsProjectSelectedSetup(
-          settingsProject.setups,
-          hostSelection.hostId,
-          hostSelection.setupId
         )
         const repo = getSettingsProjectHostRepo(
           settingsProject,
@@ -129,16 +106,6 @@ export function renderProjectSettingsSections(
             description={formatProjectHeaderSummary(project, repo, t)}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
-            {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (
-              <RepositoryCheckoutsSection
-                repo={repo}
-                setups={settingsProject.setups}
-                selectedSetup={selectedSetup}
-                selectionKey={settingsProject.selectionKey}
-                removeCheckout={(setup) => model.removeProjectAllHosts([setup])}
-                searchQuery={model.settingsSearchQuery}
-              />
-            ) : null}
             {view.isSectionMounted(repoSectionId) ? (
               // Re-key by host so same-ID hosts cannot inherit drafts/effects.
               <RepositoryPane
@@ -152,13 +119,14 @@ export function renderProjectSettingsSections(
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
                 removalSetups={settingsProject.setups}
-                isLocalWindowsProject={
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  terminal.isWindowsTerminalHost
-                }
-                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                // Local projects live on this desktop, whichever host the Settings scope shows.
+                isLocalWindowsProject={showsProjectRuntimeSetting(
+                  repo,
+                  terminal.localWslSupportedPlatform
+                )}
+                wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+                wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
                 updateProject={(projectId, updates) =>
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }

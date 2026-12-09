@@ -16,6 +16,7 @@ export const AI_REVIEW_METHODS = [
   defineMethod({
     name: 'review.reviewers',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorktreeSelector,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -33,6 +34,7 @@ export const AI_REVIEW_METHODS = [
   defineMethod({
     name: 'review.run',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiReviewRunParams,
     handler: async (params, { runtime }) => {
       const [{ startAiReview }, { runtimeAiReviewHost }] = await Promise.all([
@@ -53,6 +55,7 @@ export const AI_REVIEW_METHODS = [
   defineMethod({
     name: 'review.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiReviewStatusParams,
     handler: async (params, { runtime }): Promise<AiReviewStatusResult> => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -68,6 +71,7 @@ export const AI_REVIEW_METHODS = [
   defineMethod({
     name: 'review.findings',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiReviewFindingsParams,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -86,6 +90,7 @@ export const AI_REVIEW_METHODS = [
   defineMethod({
     name: 'review.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiReviewCancelParams,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -97,6 +102,7 @@ export const AI_REVIEW_METHODS = [
   defineStreamingMethod({
     name: 'review.subscribe',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiReviewStatusParams,
     handler: async (params, ctx, emit) => {
       const target = await ctx.runtime.resolveAiReviewTarget(params.worktree)

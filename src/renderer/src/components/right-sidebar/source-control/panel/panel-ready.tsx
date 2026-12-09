@@ -18,6 +18,7 @@ import { useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 import { AiReviewButton } from '@/components/ai-review/AiReviewButton'
 
@@ -73,6 +74,12 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const embedded = scope !== null
   // A folder card's Graph opens in the folder workspace that shows the card.
   const placementWorkspaceId = scope?.placementWorkspaceId
+  const { activeWorktree } = props
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
+    activeWorktree.taskFolderRoot && (activeWorktree.taskFolderMembers?.length ?? 0) > 1
+      ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
+      : null
+  )
   const openGraph = (event?: SourceControlRowOpenEvent): void => {
     void openGitGraph(
       currentWorktreeId,
@@ -205,12 +212,10 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          {props.activeWorktree.taskFolderRoot &&
-          (props.activeWorktree.taskFolderMembers?.length ?? 0) > 1 &&
-          (!props.activeWorktree.hostId || props.activeWorktree.hostId === 'local') ? (
+          {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
             <TaskFolderUnifiedSourceControl
               key={props.activeWorktree.id}
-              worktreeId={props.activeWorktree.id}
+              route={taskFolderRoute}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}
               anchorCheckoutPath={worktreePath}

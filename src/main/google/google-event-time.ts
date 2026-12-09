@@ -34,6 +34,16 @@ export function parseEventTime(value: string, timeZone: string, flag: string): E
   )
 }
 
+/** A day start needs --all-day unless the event is already all-day; --all-day needs a day. */
+export function checkAllDayStart(start: EventTime, allDay: boolean | undefined, wasAllDay = false) {
+  if (allDay && start.kind !== 'day') {
+    throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
+  }
+  if (!allDay && !wasAllDay && start.kind === 'day') {
+    throw new GoogleToolError('--start is a day: add --all-day, or give a time (2026-11-05T10:00).')
+  }
+}
+
 /** Minutes in "30m", "1h", "1h30m", "90" (minutes). */
 export function parseDuration(value: string): number {
   const match = /^(?:(\d+)h)?\s*(?:(\d+)m?)?$/i.exec(value.trim())

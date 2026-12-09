@@ -9,10 +9,11 @@ export function runtimeAiReviewHost(runtime: OrcaRuntimeService): AiReviewHost {
     readNotes: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.diffComments,
     // Same shape worktree.set sends: the base lets the store merge edits made while the reviewer ran.
     writeNotes: (selector, next, base) =>
-      runtime.updateManagedWorktreeMeta(selector, {
-        diffComments: next,
-        ...(base !== undefined ? { diffCommentsBase: base } : {})
-      }),
+      runtime.updateManagedWorktreeMeta(
+        selector,
+        { diffComments: next, ...(base !== undefined ? { diffCommentsBase: base } : {}) },
+        undefined
+      ),
     notify: (title, body) => {
       getRuntimeDesktopSurface().showNotification({ title, body })
     }

@@ -2,9 +2,11 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
+  applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
   folderGroupByKey,
   folderGroupOf,
+  repoWithFolderSiblings,
   summaryIdentity,
   type FolderMembershipIndex
 } from './workspace-cleanup-folder-membership'
@@ -23,9 +25,11 @@ import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type {
-  ResolvedWorkspaceCleanupPolicy,
-  WorkspaceCleanupRules
+import {
+  hasEnabledGeneralWorkspaceCleanupRule,
+  type ResolvedWorkspaceCleanupPolicy,
+  type WorkspaceCleanupRepoOverride,
+  type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
@@ -35,7 +39,6 @@ import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
   collectBotCleanupPreGitContext,
-  findBotBackfillTargetIds,
   resolveWorkspaceCleanupPolicyScope
 } from './workspace-cleanup-bot-evidence-collection'
 import {
@@ -46,6 +49,7 @@ import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanu
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
+  findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
@@ -93,7 +97,10 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
+        findAutomationRun: (runId) => {
+          const runRead = readAutomationIndex().readRun(runId)
+          return runRead.status === 'ok' ? runRead.run : undefined
+        },
         gitEvidenceReuse
       }
     )
@@ -124,17 +131,25 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   readPairedFolderChildren?: () => Promise<PairedFolderChildren>
   /** Pass-scoped automation index reader reused across initial scan, backfill refresh, and rechecks. */
   readAutomationIndex?: () => BotAutomationIndex
+  /** Scopes a preview pass to one repo with a hypothetical policy without mutating the store. */
+  repoOverride?: WorkspaceCleanupRepoOverride
   /** Background runner pass only; removal rechecks never pass it, so they always read fresh. */
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupWorkspace[]> {
-  const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
+  const { store, runtime, globalRules, now, worktreeId, folderKey, repoOverride, signal } = args
   const localAutomationIndex = args.readAutomationIndex
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
   try {
-    const repos = listWorkspaceCleanupOwnedRepos(store)
+    const repos = applyWorkspaceCleanupRepoOverride(
+      listWorkspaceCleanupOwnedRepos(store),
+      repoOverride
+    )
+    if (!repos) {
+      return []
+    }
     // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
     const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
     const scopedWorktreeId = needsFullListing ? undefined : worktreeId
@@ -144,7 +159,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       scopedWorktreeId
     })
     // When general rules are on, backfill before getWorktreePs so active/live blockers reflect post-backfill state.
-    if (anyGeneralRuleEnabled) {
+    if (anyGeneralRuleEnabled && !repoOverride) {
       await backfillWorkspaceCleanupPRCache({
         store,
         runtime,
@@ -159,43 +174,59 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }
-      const membership = buildFolderMembership(store, ps.worktrees)
+      const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
       const summaries =
         folderKey !== undefined
           ? folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
           : args.withFolderSiblings && worktreeId !== undefined
             ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
-            : owned
+            : repoOverride !== undefined
+              ? repoWithFolderSiblings(owned, repoOverride.repoId, membership.siblingsOf)
+              : owned
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
-    let preGit = await collectBotCleanupPreGitContext({
+    const scopedIds = repoOverride
+      ? summaries
+          .filter((s) => hasEnabledGeneralWorkspaceCleanupRule(policies.get(s.repoId)!.rules))
+          .map((s) => s.worktreeId)
+      : []
+    if (scopedIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
+      ;({ membership, summaries } = await loadSummaries())
+    }
+    const basePre = { store, runtime, anyRuleEnabled, readAutomationIndex, signal }
+    let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
+
+    // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
+    const backfillIds = await findBotCleanupPRBackfillIds({
+      summaries,
+      repos,
+      policies,
       store,
       runtime,
-      summaries,
+      preGit,
       anyRuleEnabled,
-      readAutomationIndex
+      anyGeneralRuleEnabled,
+      hasRepoOverride: repoOverride !== undefined,
+      alreadyBackfilledIds: scopedIds,
+      now: args.reviewNow ? args.reviewNow() : now,
+      signal
     })
-
-    // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
-    if (!anyGeneralRuleEnabled && anyRuleEnabled && preGit.potentialBotIds.size > 0) {
-      const backfillIds = findBotBackfillTargetIds({
-        summaries,
-        policies,
-        potentialBotIds: preGit.potentialBotIds
+    const isRecheck = worktreeId !== undefined || folderKey !== undefined
+    if (backfillIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({
+        store,
+        runtime,
+        worktreeIds: backfillIds,
+        includeClosedUnlinked: true,
+        signal
       })
-      if (backfillIds.length > 0) {
-        await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
+      // Full passes reuse the first inventory (removals always run a fresh pre-removal recheck); rechecks refresh after backfill.
+      if (isRecheck) {
         ;({ membership, summaries } = await loadSummaries())
-        // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-        preGit = await collectBotCleanupPreGitContext({
-          store,
-          runtime,
-          summaries,
-          anyRuleEnabled,
-          readAutomationIndex
-        })
+        preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
       }
     }
 
@@ -217,11 +248,20 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       readAutomationIndex,
       args.gitEvidenceReuse
     )
+    // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
+    const freshSummaries = summaries.map((summary) => {
+      const candidate = candidates.get(summary.worktreeId)
+      if (!candidate) {
+        return summary
+      }
+      const liveBranch = candidate.branch === 'HEAD' ? '' : `refs/heads/${candidate.branch}`
+      return liveBranch !== summary.branch ? { ...summary, branch: liveBranch } : summary
+    })
     const botCtx = await collectBotCleanupPostGitContext({
       store,
       runtime,
       repos,
-      summaries,
+      summaries: freshSummaries,
       anyGeneralRuleEnabled,
       preGit
     })
@@ -229,9 +269,10 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
-    return summaries.map((summary) => {
+    return summaries.map((summary, index) => {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
+      const freshSummary = freshSummaries[index]!
       const agentLive = summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))
       const paneAgentStates = new Map(summary.agents.map((agent) => [agent.paneKey, agent.state]))
       // A target Git no longer lists carries no evidence, so it can only be kept.
@@ -249,7 +290,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
       const input = applyBotWorkspaceEvidence({
-        summary,
+        summary: freshSummary,
         repo,
         store,
         runtime,
@@ -265,7 +306,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           repoId: repo.id,
           repoName: repo.displayName,
           displayName: summary.displayName,
-          branch: shortWorkspaceCleanupBranchName(summary.branch),
+          branch: shortWorkspaceCleanupBranchName(freshSummary.branch),
           path: summary.path
         },
         repo,

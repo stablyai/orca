@@ -10,6 +10,8 @@ export const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 // One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
+// LAN replies in <50ms; bound half-open post-background LAN sockets well inside the 5s calm window.
+export const LAN_RESUME_PROBE_TIMEOUT_MS = 1_500
 
 // Older desktops ignore the probe flag and answer the full status; either reply proves liveness.
 export function livenessProbeFrame(id: string): { id: string; method: string; params: object } {
@@ -50,7 +52,7 @@ export class RpcSessionLivenessWatchdog {
   private timer: ReturnType<typeof setTimeout> | null = null
   private probeId: string | null = null
   private probeSequence = 0
-  private probingDecisively = false
+  private activeDecisiveTimeoutMs: number | null = null
   private activeDecisiveMissedLimit = 1
   private missedProbes = 0
   private lastInboundAt = 0
@@ -75,13 +77,7 @@ export class RpcSessionLivenessWatchdog {
   }
 
   start(identity: RpcSessionIdentity): void {
-    this.clearActiveTimer()
-    this.identity = identity
-    this.probeId = null
-    this.missedProbes = 0
-    this.lastInboundAt = this.now()
-    this.lastVoluntaryProbeAt = null
-    this.lastDecisiveProbeAt = null
+    this.resetSession(identity, this.now())
     this.armIdle(identity)
   }
 
@@ -101,17 +97,17 @@ export class RpcSessionLivenessWatchdog {
   }
 
   // A decisive probe ends the session quickly when suspension or a network handoff may have killed the link.
-  probeNow(
+  probeNow = (
     identity: RpcSessionIdentity,
     decisiveTimeoutMs: number | null = null,
     decisiveMissedLimit = 1
-  ): void {
-    this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
-  }
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
 
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
-  probeAfterBackground = (identity: RpcSessionIdentity): void =>
-    this.requestProbe(identity, DECISIVE_PROBE_TIMEOUT_MS, true, 1)
+  probeAfterBackground = (
+    identity: RpcSessionIdentity,
+    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, 1)
 
   private requestProbe(
     identity: RpcSessionIdentity,
@@ -123,13 +119,17 @@ export class RpcSessionLivenessWatchdog {
     if (this.identity !== identity) {
       return
     }
-    if (this.probeId !== null && (!decisive || this.probingDecisively)) {
-      // Returning from background tightens an active multi-strike network check without extending its deadline.
-      if (afterBackground && this.probingDecisively) {
+    const decisiveRunning = this.activeDecisiveTimeoutMs !== null
+    if (this.probeId !== null && (!decisive || decisiveRunning)) {
+      // Returning from background tightens an active multi-strike or slower network check.
+      if (afterBackground && decisiveRunning) {
         this.activeDecisiveMissedLimit = Math.min(
           this.activeDecisiveMissedLimit,
           decisiveMissedLimit
         )
+        if (decisiveTimeoutMs !== null && decisiveTimeoutMs < this.activeDecisiveTimeoutMs!) {
+          this.startProbe(identity, decisiveTimeoutMs, this.activeDecisiveMissedLimit)
+        }
       }
       return
     }
@@ -168,7 +168,7 @@ export class RpcSessionLivenessWatchdog {
   // For a caller that stopped hearing back: a session heard from within the window is not suspect, no foreground rate limit applies, and a tolerant probe already running is cut short.
   probeCurrentDecisively(): void {
     const identity = this.identity
-    const decisiveRunning = this.probeId !== null && this.probingDecisively
+    const decisiveRunning = this.probeId !== null && this.activeDecisiveTimeoutMs !== null
     if (
       identity &&
       !decisiveRunning &&
@@ -179,16 +179,18 @@ export class RpcSessionLivenessWatchdog {
   }
 
   stop(identity: RpcSessionIdentity): void {
-    if (this.identity !== identity) {
-      return
+    if (this.identity === identity) {
+      this.resetSession(null, 0)
     }
+  }
+
+  private resetSession(identity: RpcSessionIdentity | null, lastInboundAt: number): void {
     this.clearActiveTimer()
-    this.identity = null
-    this.probeId = null
+    this.identity = identity
+    this.probeId = this.activeDecisiveTimeoutMs = null
     this.missedProbes = 0
-    this.lastInboundAt = 0
-    this.lastVoluntaryProbeAt = null
-    this.lastDecisiveProbeAt = null
+    this.lastInboundAt = lastInboundAt
+    this.lastVoluntaryProbeAt = this.lastDecisiveProbeAt = null
   }
 
   private settleProbe(identity: RpcSessionIdentity): void {
@@ -226,7 +228,7 @@ export class RpcSessionLivenessWatchdog {
     }
     this.clearActiveTimer()
     this.probeId = `${LIVENESS_REQUEST_ID_PREFIX}${++this.probeSequence}`
-    this.probingDecisively = decisiveTimeoutMs !== null
+    this.activeDecisiveTimeoutMs = decisiveTimeoutMs
     this.activeDecisiveMissedLimit = decisiveMissedLimit
     const sentAt = this.now()
     let sent = false
@@ -256,7 +258,8 @@ export class RpcSessionLivenessWatchdog {
     }
     const timeoutMs = decisiveTimeoutMs ?? this.probeTimeoutMs
     const elapsedMs = this.now() - sentAt
-    if (elapsedMs < 0 || elapsedMs > timeoutMs * 1.5) {
+    // Keep at least 2s of JS-stall slack so shorter LAN resume probes are not discarded on hydration stalls.
+    if (elapsedMs < 0 || elapsedMs > Math.max(timeoutMs * 1.5, timeoutMs + 2_000)) {
       console.log('[net] activity-probe unfair window skipped', {
         transport: this.options.transport,
         elapsedMs,
