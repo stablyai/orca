@@ -117,7 +117,6 @@ export function useAgentHistoryWorkspaceContext(
               rows: (catalog.value.worktrees ?? []) as Worktree[],
               loaded: true
             })
-            return
           }
         }
       } catch {
