@@ -219,7 +219,17 @@ fn serve(
                                         unavailable_search_status(search_enabled)
                                     },
                                 ),
-                                Some("searchReconcile") => result(id, operation, Value::Null),
+                                Some("searchReconcile") => {
+                                    if search_enabled {
+                                        publish_search_state(
+                                            &writer,
+                                            &last_status,
+                                            search_epoch,
+                                            true,
+                                        );
+                                    }
+                                    result(id, operation, Value::Null)
+                                }
                                 Some("searchClear") => {
                                     error(id, "Agent Session History search is not available.")
                                 }
@@ -421,6 +431,7 @@ fn scan_jobs(
         let reply = match message["type"].as_str() {
             Some("init") => {
                 scanner.configure_cache(&message["sessionParseCache"]);
+                scanner.invalidate(&message["pendingInvalidations"]);
                 continue;
             }
             Some("invalidate") => {
@@ -584,11 +595,18 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixStream;
 
+    fn isolate_provider_homes(home: &std::path::Path) {
+        std::env::set_var("HOME", home);
+        std::env::set_var("XDG_DATA_HOME", home.join("xdg"));
+        std::env::set_var("DEVIN_HOME", home.join("devin"));
+    }
+
     #[test]
     fn search_requests_do_not_wait_and_clear_works_while_disabled() {
         let home = std::env::temp_dir().join(format!("orca-ipc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&home).unwrap();
         let database = home.join("index.db");
+        isolate_provider_homes(&home);
         let (client, server) = UnixStream::pair().unwrap();
         client
             .set_read_timeout(Some(Duration::from_secs(10)))
@@ -630,9 +648,50 @@ mod tests {
     }
 
     #[test]
+    fn reconcile_on_an_unavailable_index_settles_search() {
+        let home = std::env::temp_dir().join(format!("orca-ipc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).unwrap();
+        isolate_provider_homes(&home);
+        let (client, server) = UnixStream::pair().unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let reader = BufReader::new(server.try_clone().unwrap());
+        let running = std::thread::spawn(move || {
+            serve(reader, server, Arc::default()).map_err(|e| e.to_string())
+        });
+        let mut answers = BufReader::new(client.try_clone().unwrap()).lines();
+        let say = |message: Value| writeln!(&client, "{message}").unwrap();
+        let mut next = |kind: &str| loop {
+            let message: Value = serde_json::from_str(&answers.next().unwrap().unwrap()).unwrap();
+            if message["type"] == kind {
+                return message;
+            }
+        };
+        let mut roots = json!({"claudeProjectsDir":home,"opencodeDbPaths":[]});
+        for (_, key, _) in crate::provider_transcript::FILE_PROVIDERS {
+            roots[key] = json!(home.join("none"));
+        }
+        let database = home.join("index-is-a-directory");
+        std::fs::create_dir_all(&database).unwrap();
+        say(json!({"type":"init","protocol":PROTOCOL,"sessionSearch":{
+            "databasePath":database,"roots":roots,"settings":{"enabled":true},"epoch":4}}));
+        assert_eq!(next("searchState")["idle"], true);
+        say(json!({"type":"request","id":1,"operation":"searchReconcile"}));
+        let settled = next("searchState");
+        assert_eq!(settled["idle"], true);
+        assert_eq!(settled["epoch"], 4);
+        assert_eq!(next("result")["id"], 1);
+        say(json!({"type":"shutdown"}));
+        running.join().unwrap().unwrap();
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn indexer_stays_responsive_during_a_scan_and_hands_v1_stores_to_node() {
         let home = std::env::temp_dir().join(format!("orca-ipc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&home).unwrap();
+        isolate_provider_homes(&home);
         let v1 = home.join("opencode.db");
         rusqlite::Connection::open(&v1)
             .unwrap()
