@@ -41,7 +41,7 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
-import { useCollapseTestSections } from './review-controls/use-collapse-test-sections'
+import { toggled, useCollapseTestSections } from './review-controls/use-collapse-test-sections'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { appStoreActions } from '@/store/actions'
 
@@ -61,11 +61,6 @@ export default function CombinedDiffViewer({
     (settings) => settings?.combinedDiffFileTreeVisibleByDefault
   )
   const diffDefaultView = useAppStoreKey('settings', (settings) => settings?.diffDefaultView)
-  const sidebarHidesTests = useAppStoreKey(
-    'settings',
-    (settings) => settings?.sourceControlHideTestFiles === true
-  )
-  const [treeHidesTests, setTreeHidesTests] = useState(false)
   const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
   const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
   const gitStatusEntries = useAppStoreEntry(
@@ -205,21 +200,14 @@ export default function CombinedDiffViewer({
         // The offset points into the body being removed; restore would land on later sections.
         anchor.offset = 0
       }
-      setSections((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
-      )
+      setSections((prev) => prev.map((s, i) => (i === index ? toggled(s) : s)))
       if (shouldLoadAfterExpand) {
         registry.loadSchedulerRef.current.request(index)
       }
     },
     [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
   )
-  useCollapseTestSections({
-    hide: sidebarHidesTests || treeHidesTests,
-    sections,
-    setSections,
-    toggleSection
-  })
+  const setTreeHidesTests = useCollapseTestSections({ sections, setSections, toggleSection })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
