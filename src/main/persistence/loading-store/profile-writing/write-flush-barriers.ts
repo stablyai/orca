@@ -1,5 +1,5 @@
 import {
-  drainGithubCacheWrites,
+  freezeAndDrainGithubCacheWrites,
   persistGithubCache,
   saveGithubCacheNow,
   suspendGithubCachePersistence
@@ -121,10 +121,9 @@ export class WriteFlushBarrierOperations {
       .finally(async () => {
         // A rejected drain skips the final save; no retry may outlive quit.
         suspendGithubCachePersistence(runtime)
-        // The off-main save's connection must close before the profile can be moved.
-        await drainGithubCacheWrites(runtime)
+        // Quit is final: nothing may write after it, and no cache save may outlive it.
+        await freezeAndDrainGithubCacheWrites(runtime)
         if (runtime.profileStateAuthority?.asynchronous) {
-          runtime.writesFrozen = true
           await runtime.profileStateAuthority.close()
         }
       })

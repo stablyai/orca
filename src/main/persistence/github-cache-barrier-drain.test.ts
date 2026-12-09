@@ -51,7 +51,7 @@ async function openStoreWithSaveInFlight(heldSaves = 1) {
   const { writeGitHubCacheRowsOffMain: commit } =
     await import('./loading-store/github-cache/github-cache-writer-client')
   initDataPath()
-  const held: (() => void)[] = []
+  const held: { resolve: () => void; reject: (error: Error) => void }[] = []
   // The first `heldSaves` saves stay in flight until finished in order; later ones commit for real.
   const writer = vi.fn((...args: Parameters<typeof commit>) => {
     if (writer.mock.calls.length > heldSaves) {
@@ -59,10 +59,16 @@ async function openStoreWithSaveInFlight(heldSaves = 1) {
       return commit(...args)
     }
     probe.saveInFlight = true
-    return new Promise<void>((resolve) => held.push(resolve))
+    return new Promise<void>((resolve, reject) => held.push({ resolve, reject }))
   })
   const finishSave = () => {
-    held.shift()?.()
+    held.shift()?.resolve()
+    probe.saveInFlight = held.length > 0
+  }
+  // Fails the held save and the wait for its writer to exit, so the drain itself rejects.
+  const failSaveAndDrain = () => {
+    _internals.setOffMainWriterForTests(writer, () => Promise.reject(new Error('exit wait failed')))
+    held.shift()?.reject(new Error('write failed'))
     probe.saveInFlight = held.length > 0
   }
   _internals.setOffMainWriterForTests(writer)
@@ -73,7 +79,7 @@ async function openStoreWithSaveInFlight(heldSaves = 1) {
   store.setGitHubCache({ pr: { 'o/r#1': entry(1) }, issue: {} })
   expect(writer).toHaveBeenCalledTimes(1)
   store.setGitHubCache({ pr: { 'o/r#1': entry(2) }, issue: {} })
-  return { Store, store, writer, finishSave }
+  return { Store, store, writer, finishSave, failSaveAndDrain }
 }
 
 type SaveInFlight = Awaited<ReturnType<typeof openStoreWithSaveInFlight>>
@@ -105,7 +111,11 @@ async function ranBesideSave(
 
 /** Store internals the fatal-stop and rejected-quit paths need to reach. */
 type StoreInternals = {
-  runtime: { pendingProfileFlushes: Set<Promise<void>> }
+  runtime: {
+    pendingProfileFlushes: Set<Promise<void>>
+    profileStateAuthority: { close?: () => unknown } | null
+    writesFrozen: boolean
+  }
 }
 
 function internalsOf(store: SaveInFlight['store']): StoreInternals {
@@ -241,6 +251,31 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
     controller.abort()
 
     expect(await ranBesideSave(saving, maintenance)).toBe(false)
+  })
+
+  it('an async freeze still closes the profile when the cache drain rejects', async () => {
+    const saving = await openStoreWithSaveInFlight()
+    const authority = internalsOf(saving.store).runtime.profileStateAuthority
+    const close = vi.spyOn(authority!, 'close')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const freeze = saving.store.freezeWritesAsync()
+    freeze.catch(() => {})
+    // Fail only once the freeze has frozen writes and is waiting on the cache drain.
+    await vi.waitFor(() => expect(internalsOf(saving.store).runtime.writesFrozen).toBe(true), {
+      timeout: SETTLE_TIMEOUT_MS
+    })
+    saving.failSaveAndDrain()
+
+    await expect(freeze).resolves.toBeUndefined()
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('quit freezes writes so no cache save can start after it', async () => {
+    const saving = await openStoreWithSaveInFlight()
+
+    expect(await ranBesideSave(saving, saving.store.flushFinalOrThrowAsync())).toBe(false)
+    expect(internalsOf(saving.store).runtime.writesFrozen).toBe(true)
   })
 
   it('a thrown durable mutation stops persistence only after the save', async () => {

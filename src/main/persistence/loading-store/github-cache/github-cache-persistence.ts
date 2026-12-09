@@ -43,7 +43,7 @@ let writerRetired = githubCacheWriterRetired
 type GitHubCacheWriteOwner = Pick<StoreRuntimeState, 'githubCachePersistTimer'>
 const inFlightWrites = new WeakMap<GitHubCacheWriteOwner, Promise<void>>()
 
-/** Resolves once the save in flight (if any) has finished; it never rejects. */
+/** Resolves once the save in flight (if any) has finished; rejects only if waiting for a failed writer to exit fails. */
 export function drainGithubCacheWrites(runtime: GitHubCacheWriteOwner): Promise<void> {
   return inFlightWrites.get(runtime) ?? Promise.resolve()
 }
@@ -74,14 +74,18 @@ export function persistGithubCache(runtime: GitHubCachePersistenceRuntime): void
 }
 
 /**
- * Freezes profile writes, then waits out any cache save already started. saveGithubCacheNow
- * starts nothing once frozen, so no save holds the file after this resolves (profile moves).
+ * Every exit that hands the profile off (quit, freeze, maintenance, fatal stop) calls this before
+ * closing: it freezes profile writes, then waits out any cache save already started.
+ * saveGithubCacheNow starts nothing once frozen, so no save holds the file after this resolves.
+ * It never rejects, so callers always reach their close.
  */
 export async function freezeAndDrainGithubCacheWrites(
   runtime: Pick<StoreRuntimeState, 'writesFrozen' | 'githubCachePersistTimer'>
 ): Promise<void> {
   runtime.writesFrozen = true
-  await drainGithubCacheWrites(runtime)
+  await drainGithubCacheWrites(runtime).catch((error: unknown) => {
+    console.warn('[persistence] GitHub cache drain failed before closing the profile:', error)
+  })
 }
 
 /**
@@ -191,6 +195,8 @@ function writeGithubCacheOffMain(
         }
       }
     })
+  // Drains observe a rejection; with none waiting it must not surface as unhandled.
+  write.catch(() => {})
   inFlightWrites.set(runtime, write)
 }
 

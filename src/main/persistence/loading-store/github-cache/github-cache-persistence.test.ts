@@ -4,6 +4,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   _internals,
   drainGithubCacheWrites,
+  freezeAndDrainGithubCacheWrites,
   persistGithubCache,
   saveGithubCacheNow
 } from './github-cache-persistence'
@@ -248,6 +249,17 @@ describe('persistGithubCache routine saves', () => {
     held.shift()?.()
     await save
     expect(maxInFlight).toBe(1)
+  })
+
+  it('freezing never rejects, even when the drain does, so callers always close', async () => {
+    writer.mockRejectedValue(new GitHubCacheWriteError('disk I/O error', false))
+    _internals.setOffMainWriterForTests(writer, () => Promise.reject(new Error('exit wait failed')))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = runtime()
+    persistGithubCache(r)
+
+    await expect(freezeAndDrainGithubCacheWrites(r)).resolves.toBeUndefined()
+    expect(r.writesFrozen).toBe(true)
   })
 
   it('an explicit save with nothing dirty writes nothing', async () => {
