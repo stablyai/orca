@@ -93,7 +93,10 @@ vi.mock('../../window/capture/lazy-native-chat-frame-capture', () => ({
 vi.mock('../../window/clipboard/clipboard-ipc-sender-trust', () => ({
   setTrustedClipboardRendererWebContentsId: vi.fn()
 }))
-vi.mock('../../window/dashboard-popout-window', () => ({ isDashboardPopoutRenderer: vi.fn() }))
+vi.mock('../../window/dashboard-popout-window', () => ({
+  isDashboardPopoutRenderer: vi.fn(),
+  isAnyDashboardPopoutRenderer: vi.fn()
+}))
 vi.mock('./core-handler-lifecycle', () => ({ closeNotificationDismissalsBeforeRelaunch: vi.fn() }))
 vi.mock('./lazy-rare-ipc-handlers', () => ({ registerLazyRareIpcHandlers: vi.fn() }))
 vi.mock('./lazy-account-and-diagnostic-ipc-handlers', () => ({
