@@ -108,7 +108,12 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
             const state = useAppStore.getState()
             return mirroredPaneResumeHint(
               session.getSleepingRecordForPane(state),
-              session.cacheKey,
+              {
+                paneKey: session.cacheKey,
+                tabId: session.deps.tabId,
+                worktreeId: session.deps.worktreeId,
+                connectionId: session.worktreeConnectionId
+              },
               state.paneForegroundAgentByPaneKey
             )
           }

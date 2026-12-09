@@ -1,16 +1,24 @@
 // A client's saved conversation for a host pane (#9827): the host resumes it only when it holds no
 // record or hook row of its own, so a lost host state still restores what the client last saw.
 
-import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import { getAgentResumeArgv } from '../../../agent-launch/startup/agent-resume-argv'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
+  type ResumableTuiAgent,
   type SleepingAgentSessionRecord
 } from '../agent-session-resume'
 
+// Why excluded: these resume from a file path or profile a hint never carries.
+const PATH_RESUMED_AGENTS: ReadonlySet<string> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
+
+/** An agent a hint may name: resumable from its session id alone. */
+export function isHintResumableAgent(agent: unknown): agent is ResumableTuiAgent {
+  return isResumableTuiAgent(agent) && !PATH_RESUMED_AGENTS.has(agent)
+}
+
 export type PaneResumeHint = {
-  agent: TuiAgent
+  agent: ResumableTuiAgent
   providerSession: {
     key: 'session_id' | 'conversation_id'
     id: string
@@ -30,7 +38,7 @@ export function paneResumeHintRecord(
   })
   if (
     !providerSession ||
-    !isResumableTuiAgent(hint.agent) ||
+    !isHintResumableAgent(hint.agent) ||
     !getAgentResumeArgv(hint.agent, providerSession)
   ) {
     return null
@@ -53,8 +61,11 @@ export function paneResumeHintRecord(
 export function paneResumeHintFromRecord(
   record: Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession'>
 ): PaneResumeHint | undefined {
-  const providerSession = normalizeAgentProviderSession(record.providerSession)
-  if (!providerSession || !isResumableTuiAgent(record.agent)) {
+  const providerSession = normalizeAgentProviderSession({
+    key: record.providerSession.key,
+    id: record.providerSession.id
+  })
+  if (!providerSession || !isHintResumableAgent(record.agent)) {
     return undefined
   }
   return {

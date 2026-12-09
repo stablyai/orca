@@ -134,4 +134,22 @@ describe('opening a host pane whose host lost its record of the agent (#9827)', 
     expect(command).toMatch(/host-own-session/)
     expect(command).not.toMatch(RESUMES)
   })
+
+  it('ignores the hint while the host holds any provider row for the pane, even a relayed one naming the same conversation', async () => {
+    const rows: AgentStatusIpcPayload[] = []
+    const host = await hostAfterReboot(rows)
+    rows.push({
+      paneKey: host.paneKey,
+      agentType: 'codex',
+      providerSession: HINT.providerSession,
+      prompt: '',
+      state: 'done',
+      receivedAt: 1,
+      stateStartedAt: 1,
+      connectionId: 'ssh-relay-1'
+    })
+    await host.open('user', HINT)
+    const command = reopenCommand(host.spawn)
+    expect(command).not.toMatch(RESUMES)
+  })
 })

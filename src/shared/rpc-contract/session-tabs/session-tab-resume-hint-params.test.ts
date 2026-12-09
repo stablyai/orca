@@ -20,8 +20,11 @@ describe('session.tabs.activate resume hint params', () => {
     expect(hintOf('claude')).toBeUndefined()
   })
 
-  it('rejects an unknown or non-resumable agent', () => {
+  it('rejects an unknown agent, and agents that resume from a path', () => {
     expect(hintOf({ ...HINT, agent: 'not-an-agent' })).toBeUndefined()
+    for (const agent of ['pi', 'prime-agent', 'omp', 'hermes']) {
+      expect(hintOf({ ...HINT, agent })).toBeUndefined()
+    }
   })
 
   it('rejects an id that is too long, starts with a dash or carries control characters', () => {
@@ -35,11 +38,18 @@ describe('session.tabs.activate resume hint params', () => {
     })
   })
 
-  it('strips path fields from the hint', () => {
+  it('keeps only the agent and session id', () => {
     expect(
       hintOf({
         ...HINT,
-        providerSession: { ...HINT.providerSession, cwd: '/elsewhere', transcriptPath: '/t.jsonl' }
+        launchConfig: { agentArgs: ['--x'] },
+        providerSession: {
+          ...HINT.providerSession,
+          cwd: '/elsewhere',
+          transcriptPath: '-t.jsonl',
+          permissionMode: 'bypassPermissions',
+          effort: 'high'
+        }
       })
     ).toEqual(HINT)
   })

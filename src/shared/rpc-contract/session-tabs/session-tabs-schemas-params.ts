@@ -8,11 +8,7 @@ import { OptionalBoolean } from '../rpc-param-primitives'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import {
-  isResumableTuiAgent,
-  normalizeAgentProviderSession,
-  type ResumableTuiAgent
-} from '../../agent-session/lifecycle/agent-session-resume'
+import { SessionTabResumeHint } from './session-tab-resume-hint-params'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../../terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   ResumeProviderSessionParam,
@@ -49,25 +45,6 @@ export const ActivateTab = lazyZodSchema(() =>
     navigation: z.enum(RUNTIME_NAVIGATION_TARGETS).optional(),
     // Absent means user intent for old clients; only automatic activation may refuse a slept pane.
     intent: z.enum(TAB_ACTIVATION_INTENTS).optional()
-  })
-)
-
-// A client's saved conversation for the pane, which the host resumes only when it holds none.
-// Only the agent and session id cross: the host starts it in the pane's own cwd.
-export const SessionTabResumeHint = lazyZodSchema(() =>
-  z.object({
-    agent: z.custom<ResumableTuiAgent>(isResumableTuiAgent, { message: 'Unknown agent preset' }),
-    providerSession: z.object({
-      key: z.enum(['session_id', 'conversation_id']),
-      id: z
-        .string()
-        .min(1)
-        .max(512)
-        .refine(
-          (id) => normalizeAgentProviderSession({ key: 'session_id', id })?.id === id,
-          'invalid session id'
-        )
-    })
   })
 )
 

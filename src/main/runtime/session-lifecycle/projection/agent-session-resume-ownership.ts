@@ -85,27 +85,32 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     if (refusesPaneResume(identity)) {
       return {}
     }
-    const record = stored
-      ? this.isPaneOwnedResumeRecord(stored)
-        ? stored
-        : null
+    const rows = this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []
+    const fromHookRows = stored
+      ? null
       : // Resume the hook store's conversation, never replay the pane's original launch.
-        (hookRowPaneResumeRecord({
-          rows: this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? [],
+        hookRowPaneResumeRecord({
+          rows,
           worktreeId,
           tab: this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.find(
             (candidate) => candidate.id === tab.parentTabId
           )
-        }) ??
-        // Why last: a host that lost its own state (#9827) still resumes what the opening client
-        // saved; the vetoes below still apply, and its own record or hook row always wins.
-        (clientHint
-          ? paneResumeHintRecord(
-              clientHint,
-              { paneKey: stablePaneKey, tabId: tab.parentTabId, worktreeId },
-              Date.now()
-            )
-          : null))
+        })
+    // Why last, and only with no provider row at all: a host that lost its own state (#9827) still
+    // resumes what the opening client saved, but any row it holds (relayed, ineligible) outranks it.
+    const fromHint =
+      !stored && !fromHookRows && clientHint && !rows.some((row) => row.providerSession)
+        ? paneResumeHintRecord(
+            clientHint,
+            { paneKey: stablePaneKey, tabId: tab.parentTabId, worktreeId },
+            Date.now()
+          )
+        : null
+    const record = stored
+      ? this.isPaneOwnedResumeRecord(stored)
+        ? stored
+        : null
+      : (fromHookRows ?? fromHint)
     if (!record) {
       return undefined
     }
@@ -132,7 +137,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       worktreeId,
       stablePaneKey,
       record,
-      !stored
+      record === fromHookRows
     ).catch(() => null)
     if (!resume) {
       resumeClaim.settleFailure(false)
