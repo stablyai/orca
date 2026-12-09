@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { readAgentSessionExecutionOptions } from '../../agent-session/options/protocol/agent-session-execution-options'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
   CrossStoreParentRefSchema,
@@ -13,6 +15,31 @@ export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
     .max(512)
     .refine((value) => value === value.trim(), 'Surrounding whitespace is invalid')
     .optional()
+)
+
+const BOT_WORKER_LAUNCH_SEED_KEYS: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
+
+const BotWorkerLaunchOptionValue = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(512)
+    .refine(
+      (value) => !value.includes('\0') && value === value.trim(),
+      'Invalid bot worker launch option value'
+    )
+)
+
+const BotWorkerLaunchOptionsSchema = lazyZodSchema(() =>
+  z
+    .record(
+      z.string().refine((key) => BOT_WORKER_LAUNCH_SEED_KEYS.has(key), 'Unsupported seed option'),
+      BotWorkerLaunchOptionValue
+    )
+    .refine(
+      (value) => Object.keys(value).length > 0 && readAgentSessionExecutionOptions(value) !== null,
+      'Invalid bot worker launch options'
+    )
 )
 
 export const WorkerStartParams = lazyZodSchema(() =>
@@ -54,7 +81,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: sanitized launch seed options from the originating bot's `workerLaunch`. */
+      botWorkerLaunchOptions: BotWorkerLaunchOptionsSchema.optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

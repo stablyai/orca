@@ -7,3 +7,14 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
 }
+
+export function stripInternalWorkerStartInput(
+  params: WorkerStartInput
+): z.infer<typeof WorkerStartParams> {
+  const {
+    inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    inheritedWorktree: _inheritedWorktree,
+    ...publicParams
+  } = params
+  return publicParams
+}

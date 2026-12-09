@@ -44,20 +44,22 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  /** Internal retry inheritance allows effort-only choices recorded from effort-only bot defaults. */
+  allowEffortWithoutModel?: boolean
 }): AgentLaunchModelPreferenceCheck {
-  if (args.effort && !args.model) {
+  if (args.effort && !args.model && !args.allowEffortWithoutModel) {
     return refuse('invalid_argument', '--effort requires --model.')
   }
-  if (!args.model) {
+  if (!args.model && !args.effort) {
     return { preferences: undefined }
   }
-  if (args.agent === 'opencode' && args.createsWorktree) {
+  if (args.model && args.agent === 'opencode' && args.createsWorktree) {
     return refuse(
       'capability_unsupported',
       'OpenCode model selection requires an existing worktree. Use --worktree current or an existing worktree selector, or omit --model.'
     )
   }
-  if (args.agent === 'opencode' && args.openCodeModelLaunchSupported !== true) {
+  if (args.model && args.agent === 'opencode' && args.openCodeModelLaunchSupported !== true) {
     return refuse(
       'capability_unsupported',
       'OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
@@ -76,13 +78,14 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
+  const piRefusal =
+    args.model && args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
   if (piRefusal) {
     return refuse('invalid_argument', piRefusal)
   }
 
   if (args.effort) {
-    const model = findCatalogModel(catalog, args.model)
+    const model = args.model ? findCatalogModel(catalog, args.model) : undefined
     const option =
       findCatalogOption(model, 'effort') ??
       (!model
@@ -94,13 +97,15 @@ export function checkAgentLaunchModelPreferences(args: {
     ) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
+        args.model
+          ? `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
+          : `Agent ${args.agent} does not support effort ${args.effort}.`
       )
     }
   }
 
   const requested: AgentLaunchPreferences = {
-    model: args.model,
+    ...(args.model ? { model: args.model } : {}),
     ...(args.effort ? { effort: args.effort } : {})
   }
   if (structuredOnly) {

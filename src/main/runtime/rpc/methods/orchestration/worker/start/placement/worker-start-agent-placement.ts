@@ -24,6 +24,7 @@ import {
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
+import { resolveWorkerTerminalLaunchPreferences } from '../worker-bot-launch-defaults'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -140,6 +141,11 @@ async function launchWorkerAgent(
   startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
   const agent = requireAgent(args.agent)
+  const terminalLaunchPreferences = resolveWorkerTerminalLaunchPreferences(
+    agent,
+    args.launch.preferences,
+    args.params.botWorkerLaunchOptions
+  )
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let structuredSession: WorkerStructuredSession | null = null
   let terminalCreation: RuntimeTerminalCreate | undefined
@@ -194,7 +200,7 @@ async function launchWorkerAgent(
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
             onWorkspaceCreated,
-            ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+            ...(terminalLaunchPreferences ? { launchPreferences: terminalLaunchPreferences } : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
@@ -232,7 +238,7 @@ async function launchWorkerAgent(
   const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
   return {
     mode: launched.receipt,
-    launch: launchedWorkerReceipt(args, structuredSession),
+    launch: launchedWorkerReceipt(args, structuredSession, terminalLaunchPreferences),
     worktree: existing ?? requirePlacement(created?.worktree),
     terminalHandle: launched.outcome.handle,
     terminalCreation: created?.terminalCreation ?? terminalCreation,
@@ -245,14 +251,26 @@ async function launchWorkerAgent(
 
 function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
-  session: WorkerStructuredSession | null
+  session: WorkerStructuredSession | null,
+  terminalLaunchPreferences: AgentLaunchPreferences | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  if (!session) {
-    return args.launch.receipt
+  if (session) {
+    const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
+    recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
+    return receipt
   }
-  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
-  recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
-  return receipt
+  if (!args.launch.preferences && terminalLaunchPreferences?.effort) {
+    const receipt: OrchestrationWorkerLaunchReceipt = {
+      ...args.launch.receipt,
+      effective: {
+        ...(args.launch.receipt.effective ?? args.launch.receipt.requested),
+        effort: terminalLaunchPreferences.effort
+      }
+    }
+    recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
+    return receipt
+  }
+  return args.launch.receipt
 }
 
 const requireResolved = <T>(value: T | undefined, label: string): T => {

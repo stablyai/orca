@@ -14,7 +14,7 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
+import { stripInternalWorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
@@ -105,7 +105,7 @@ export async function forwardedChatLineage(
 
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
  *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
+export function serverStartOptions(params: Parameters<typeof stripInternalWorkerStartInput>[0]) {
   const {
     from: _from,
     run: _run,
@@ -114,10 +114,8 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    inheritedWorktree: _inheritedWorktree,
     ...options
-  } = params
+  } = stripInternalWorkerStartInput(params)
   return options
 }
 

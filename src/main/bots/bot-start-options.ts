@@ -26,3 +26,14 @@ export function botStartOptions(
     ...own
   }
 }
+
+/** Seed options from a bot's `workerLaunch` when the worker runs on the bot's own agent. */
+export function botWorkerLaunchSeedOptions(
+  bot: Pick<Bot, 'agent' | 'workerLaunch'>,
+  workerAgent: string | undefined
+): Record<string, string> | undefined {
+  if (!workerAgent || workerAgent !== bot.agent) {
+    return undefined
+  }
+  return botLaunchSeedOptions(bot.workerLaunch)
+}

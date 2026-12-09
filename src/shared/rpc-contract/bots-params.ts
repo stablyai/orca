@@ -198,6 +198,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    workerLaunch,
     projectId,
     removeMember,
     removeMembers,
@@ -286,6 +287,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (workerLaunch) {
+    next.workerLaunch = workerLaunch
+  } else if (workerLaunch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
+    delete next.workerLaunch
   }
   return next
 }
