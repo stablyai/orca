@@ -69,6 +69,8 @@ function makeGuild(guildId: string, name: string, connectedAt = 100): ConnectorD
 function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
   let guilds = [...initialGuilds]
   let stateGate: Promise<void> | null = null
+  const stateGateQueue: Promise<void>[] = []
+  let clipboardGate: Promise<void> | null = null
   let failNextUpdate = false
   const copied: string[] = []
   const updated: { botId: string; discordServers: BotDiscordServer[] }[] = []
@@ -88,6 +90,9 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
   Reflect.set(window, 'api', {
     ui: {
       writeClipboardText: vi.fn(async (text: string) => {
+        if (clipboardGate) {
+          await clipboardGate
+        }
         copied.push(text)
       })
     },
@@ -99,8 +104,9 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
             return { ok: true, result: { bots: [...botMap.values()] } }
           }
           if (method === 'bots.discord.state') {
-            if (stateGate) {
-              await stateGate
+            const gate = stateGateQueue.shift() ?? stateGate
+            if (gate) {
+              await gate
             }
             stateCalls += 1
             return { ok: true, result: { ok: true, value: discordState() } }
@@ -179,6 +185,12 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
     },
     setStateGate: (gate: Promise<void> | null) => {
       stateGate = gate
+    },
+    enqueueStateGate: (gate: Promise<void>) => {
+      stateGateQueue.push(gate)
+    },
+    setClipboardGate: (gate: Promise<void> | null) => {
+      clipboardGate = gate
     },
     setFailNextUpdate: (fail: boolean) => {
       failNextUpdate = fail
@@ -514,5 +526,105 @@ describe('Discord setup auto-attach paths', () => {
       }
     ])
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+  })
+
+  it('does not lock a stale cached baseline when a superseded mount refresh settles first', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    // Cached state has no guilds; remotely, Legacy Guild is already installed.
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+    const legacy = makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)
+    runtime.setGuilds([legacy])
+
+    const mountGate = Promise.withResolvers<void>()
+    const pollGate = Promise.withResolvers<void>()
+    runtime.enqueueStateGate(mountGate.promise)
+    runtime.enqueueStateGate(pollGate.promise)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    // Copy starts a watch while mount refresh is still pending; focus triggers a newer refresh.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await flush()
+
+    // Older mount refresh resolves first (superseded, so host state is NOT published yet).
+    mountGate.resolve()
+    await flush()
+
+    // Newer watch refresh now publishes Legacy Guild; it must land in baseline, not auto-attach.
+    pollGate.resolve()
+    await flush()
+
+    expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+  })
+
+  it('exposes existing-server Add recovery when a live regular-browser auto-attach fails', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    // Open in regular browser -> enters waiting screen.
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Discord' }))
+    await flush()
+    expect(screen.getByText('Finish adding Orca to your server in Discord…')).toBeTruthy()
+
+    // Approval arrives, but bots.update fails once.
+    runtime.setGuilds([makeGuild(GUILD_HARBOR, 'Harbor Ops', 200)])
+    runtime.setFailNextUpdate(true)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_100)
+    })
+    await flush()
+
+    // Must leave waiting mode and show the newly installed server's Add button for recovery.
+    expect(screen.queryByText('Finish adding Orca to your server in Discord…')).toBeNull()
+    expect(screen.getByText('Harbor Ops')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: cedar.id,
+        discordServers: [{ guildId: GUILD_HARBOR, guildName: 'Harbor Ops' }]
+      }
+    ])
+    expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+  })
+
+  it('does not start an orphaned watch if the dialog closes before clipboard copy resolves', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    const clipGate = Promise.withResolvers<void>()
+    runtime.setClipboardGate(clipGate.promise)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    runtime.setClipboardGate(null)
+    clipGate.resolve()
+    await flush()
+
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
   })
 })

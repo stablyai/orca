@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,6 +16,13 @@ export function CopyTextButton({
   onCopied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(text)
   const accessibleLabel =
     status === 'copied'
@@ -37,7 +44,7 @@ export function CopyTextButton({
           disabled={!canCopy}
           onClick={() => {
             void copyText().then((copied) => {
-              if (copied) {
+              if (copied && mountedRef.current) {
                 onCopied?.()
               }
             })

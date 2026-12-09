@@ -140,7 +140,7 @@ export const useBotDiscordRead = discord.useRead
 export const useBotDiscord = discord.useView
 export const useDiscordAwait = discord.useAwait
 
-/** Subscribes to `hostId`'s Discord state and reports once a fresh read for `key` has settled. */
+/** Subscribes to `hostId`'s Discord state and reports once a fresh snapshot for `key` is published. */
 export function useBotDiscordFresh(
   hostId: ExecutionHostId,
   key: string
@@ -150,13 +150,18 @@ export function useBotDiscordFresh(
   const [readyToken, setReadyToken] = useState<string | null>(null)
   useEffect(() => {
     let active = true
-    void refreshBotDiscord(hostId).then(() => {
-      if (active) {
+    const before = readBotDiscord(hostId)
+    const markIfPublished = (next: BotDiscordView): void => {
+      if (active && next !== before && next.status !== 'loading') {
         setReadyToken(token)
+        unsubscribe()
       }
-    })
+    }
+    const unsubscribe = subscribeBotDiscord(() => markIfPublished(readBotDiscord(hostId)))
+    void refreshBotDiscord(hostId).then(markIfPublished)
     return () => {
       active = false
+      unsubscribe()
     }
   }, [hostId, token])
   return { view, freshReady: readyToken === token }

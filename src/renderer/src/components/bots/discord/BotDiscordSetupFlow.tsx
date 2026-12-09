@@ -215,6 +215,8 @@ export function BotDiscordSetupFlow({
         aside.comeBack()
       } catch (error) {
         attachingRef.current = false
+        fetchedGuildsRef.current = false
+        patch({ waiting: false })
         setAttachFailed(true)
         toast.error(botErrorMessage(error))
       }
