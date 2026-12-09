@@ -49,6 +49,8 @@ export type PersistedUIState = {
   /** Active top-level view at save time, restored on relaunch; sanitized to 'terminal' if unknown or now-gated. */
   activeView: TopLevelView
   sidebarWidth: number
+  /** This client's left-sidebar resize handle stays disabled until unlocked. */
+  sidebarWidthLocked?: boolean
   sidebarOpen?: boolean
   rightSidebarOpen: boolean
   rightSidebarTab: RightSidebarTab

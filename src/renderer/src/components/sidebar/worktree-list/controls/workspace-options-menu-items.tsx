@@ -2,6 +2,7 @@ import { Fragment, type ComponentType, type JSX } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -216,6 +217,8 @@ export function WorkspaceOptionsMenuItems({
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
+  const sidebarWidthLocked = useAppStore((s) => s.sidebarWidthLocked)
+  const setSidebarWidthLocked = useAppStore((s) => s.setSidebarWidthLocked)
   const repoCount = useUserManagedRepos().length
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
@@ -273,6 +276,13 @@ export function WorkspaceOptionsMenuItems({
           {section === 'filters' && <HideBotCreatedFilterRow />}
         </Fragment>
       ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem
+        checked={sidebarWidthLocked}
+        onCheckedChange={(locked) => setSidebarWidthLocked(locked === true)}
+      >
+        {t('sidebar.lockWidth', 'Lock sidebar width')}
+      </DropdownMenuCheckboxItem>
     </>
   )
 }

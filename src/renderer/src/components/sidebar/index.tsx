@@ -101,6 +101,7 @@ function Sidebar({
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
+  const sidebarWidthLocked = useAppStore((s) => s.sidebarWidthLocked)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
   const repos = useAppStore((s) => s.repos)
   const botsEnabled = useBotsEnabled()
@@ -375,7 +376,7 @@ function Sidebar({
           ) : null}
         </div>
 
-        {sidebarOpen && (
+        {sidebarOpen && !sidebarWidthLocked && (
           <div
             data-sidebar-resize-handle=""
             // No highlight on hover or drag: the resize cursor is the only cue.

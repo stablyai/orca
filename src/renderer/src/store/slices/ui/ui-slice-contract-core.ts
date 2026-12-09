@@ -155,9 +155,11 @@ export type DiffNotesSendMenuOpenRequest = {
 export type UISliceCore = {
   sidebarOpen: boolean
   sidebarWidth: number
+  sidebarWidthLocked: boolean
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   setSidebarWidth: (width: number) => void
+  setSidebarWidthLocked: (locked: boolean) => void
   agentSendPopoverTargetMode: AgentSendPopoverTargetMode | null
   openAgentSendPopoverTargetMode: (args: OpenAgentSendPopoverTargetModeArgs) => void
   closeAgentSendPopoverTargetMode: (id?: string, instanceId?: string) => void
