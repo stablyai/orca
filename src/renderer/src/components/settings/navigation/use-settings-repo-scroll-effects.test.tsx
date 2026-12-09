@@ -239,4 +239,19 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
     expect(harness.setHighlightedSettingsTarget).not.toHaveBeenCalled()
     expect(harness.scrollToCalls).toEqual([0])
   })
+
+  it('cancels the pending wait without scrolling when the user wheels during the wait', async () => {
+    vi.useFakeTimers()
+    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 320 })
+
+    document.dispatchEvent(new Event('wheel', { bubbles: true }))
+    harness.setInventoryState('ready')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+
+    expect(harness.setHighlightedSettingsTarget).not.toHaveBeenCalled()
+    expect(harness.pendingScrollTargetRef.current).toBeNull()
+    expect(harness.scrollToCalls).toEqual([0])
+  })
 })

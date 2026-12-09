@@ -91,6 +91,7 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
     root,
     timeoutMs: remaining,
     cancelOnUserInput: true,
+    cancelOnWheel: true,
     waitForLayout: true,
     observeAttributes: true,
     isTargetPresent: () =>
