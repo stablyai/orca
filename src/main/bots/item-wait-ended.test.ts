@@ -614,4 +614,123 @@ describe('a linked automation ending', () => {
       'Wait on PR #48061 woke when CI finished · item-chat'
     ])
   })
+
+  function botService(
+    botDispatcher: NonNullable<ConstructorParameters<typeof AutomationService>[1]>['botDispatcher']
+  ) {
+    const bot = makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1' })
+    const home: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'Bot',
+      folderPath: '/bot-home',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    vi.spyOn(store, 'getBots').mockReturnValue([bot])
+    vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([home])
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      },
+      botDispatcher
+    })
+    service.once = waitEndEffects(runtime(), async () => undefined)
+    return service
+  }
+
+  it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    const eventAt = Date.now()
+    const run = store.createAutomationRun(automation, eventAt, 'event', {
+      triggerId: automation.on![0]!.id,
+      source: 'github',
+      event: 'ci_finished',
+      key: 'ci-retry-1',
+      subject: PR,
+      occurredAt: eventAt
+    })
+    store.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      sessionKind: 'chat',
+      chatSessionId: 'item-chat',
+      launchedAt: eventAt,
+      notStarted: true,
+      retryableStartFailure: true,
+      error: "Orca can't reach this chat's agent"
+    })
+    // Record an intervening skipped_unavailable retry with the same event key; next retry must still create a fresh pending row.
+    const skip = store.createAutomationRun(automation, eventAt, 'event', run.event)
+    store.updateAutomationRun({ runId: skip.id, status: 'skipped_unavailable', error: 'Paused' })
+
+    const dispatches: string[] = []
+    const service = botService(async ({ run: dispatched }) => {
+      dispatches.push(dispatched.id)
+      return {
+        sessionKind: 'chat',
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({ status: 'completed', outputSnapshot: null })
+      }
+    })
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(store.listAutomations().map((e) => e.id)).toEqual([automation.id])
+      expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
+      expect(dispatches).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(dispatches).toHaveLength(1)
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(store.listAutomations()).toEqual([])
+      expect(lines()).toEqual([
+        'set wait on PR #48061',
+        'Wait on PR #48061 woke when CI finished · item-chat'
+      ])
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('retires a one-time wait after 5 transient start failures with no zombie row and no false wake', async () => {
+    watch(Date.now() + TICK_MS)
+    let attempts = 0
+    const service = botService(async () => {
+      attempts += 1
+      return {
+        sessionKind: 'chat' as const,
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({
+          status: 'dispatch_failed' as const,
+          notStarted: true as const,
+          retryableStartFailure: true as const,
+          error: "Orca can't reach this chat's agent"
+        })
+      }
+    })
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * HOUR)
+      expect(attempts).toBe(5)
+      expect(store.listAutomations()).toEqual([])
+      expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
+      expect(lines()).toEqual(['set wait on PR #48061'])
+    } finally {
+      service.stop()
+    }
+  })
 })

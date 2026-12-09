@@ -16,6 +16,7 @@ import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agen
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 import { resolveRunBackgroundWork } from './bot-run-background-work'
@@ -40,10 +41,27 @@ export type BotTurnEnd =
       error?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
+      /** True when the send was rejected before opening any turn. */
+      refused?: true
       /** Run-owned background work outlasted the awake-time wait cap; settled with latest prose. */
       backgroundTimedOut?: true
     }
   | { unavailable: BotRunUnavailable }
+
+/** Pre-start failure flags for a bot turn end rejected before any turn opened. */
+export function botTurnStartFailureFlags(
+  ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
+): { notStarted?: true; retryableStartFailure?: true } {
+  if (ended.refused !== true && ended.refusal === undefined) {
+    return {}
+  }
+  return {
+    notStarted: true,
+    ...(refusalIsTransientStartFailure(ended.refusal)
+      ? { retryableStartFailure: true as const }
+      : {})
+  }
+}
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -105,6 +123,7 @@ async function readRunTurn(
       return {
         outcome: 'failure',
         message: '',
+        refused: true,
         ...(placed.rejection ? { refusal: placed.rejection } : {})
       }
     case 'none':

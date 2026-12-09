@@ -165,6 +165,10 @@ export type AutomationRun = {
   eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
   handledInTurn?: true
+  /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
+  notStarted?: true
+  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
@@ -188,7 +192,10 @@ export type AutomationRunsPage = {
   nextCursor: string | null
 }
 
-export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
+export type AutomationDispatchResult = Pick<
+  AutomationRun,
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+> & {
   runId: string
   /** When set, the update requires the target run to belong to this automation. */
   expectedAutomationId?: string
@@ -214,4 +221,17 @@ export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+}
+
+/** Merge durable pre-start failure flags onto a run update without dropping prior flags. */
+export function runStartFailureFlags(
+  result: Pick<AutomationDispatchResult, 'notStarted' | 'retryableStartFailure'>,
+  current: Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'>
+): Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'> {
+  return {
+    ...(result.notStarted || current.notStarted ? { notStarted: true as const } : {}),
+    ...(result.retryableStartFailure || current.retryableStartFailure
+      ? { retryableStartFailure: true as const }
+      : {})
+  }
 }
