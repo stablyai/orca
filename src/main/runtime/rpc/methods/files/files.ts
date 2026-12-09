@@ -216,7 +216,7 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.createServerDirectory',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ServerDirectoryCreate,
     handler: (params, { runtime }) => runtime.createServerDirectory(params.parent, params.name)
   }),
