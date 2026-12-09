@@ -13503,7 +13503,14 @@
           "usageLabel": "사용량",
           "usageTitle": "AI 크레딧",
           "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
-          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})"
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})",
+          "signedIn": "로그인됨",
+          "signedInFrom": "로그인되었습니다. Orca는 {{source}}에서 AI 크레딧을 읽습니다.",
+          "signedInGeneric": "이 컴퓨터에서 Copilot CLI를 통해 로그인했습니다.",
+          "signedOut": "이 컴퓨터에서 GitHub Copilot CLI 로그인 정보를 찾을 수 없습니다",
+          "source": {
+            "cliCache": "Copilot CLI 캐시"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
