@@ -261,7 +261,9 @@ export class ClaudeProfileRouter {
     return run
   }
 
-  private async runSetup(profile: profilePaths.ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+  private async runSetup(
+    profile: profilePaths.ClaudeProfileDescriptor
+  ): Promise<ClaudeProfileSetupReport> {
     await this.envReady
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null

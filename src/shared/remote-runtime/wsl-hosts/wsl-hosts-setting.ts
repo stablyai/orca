@@ -12,6 +12,11 @@ export type WslDriveLegacyGitSetting = {
   wslDriveLegacyGitRepoIds?: readonly string[]
 }
 
+/** Dismissed heads-ups that a future update removes the `\\wsl.localhost` bridge, per distro and cohort (`distro:<key>:<cohort>`). */
+export type WslBridgeRemovalNoticeSetting = {
+  wslBridgeRemovalNoticesDismissed?: readonly string[]
+}
+
 export function isWslDriveLegacyGitRepo(
   settings: WslDriveLegacyGitSetting | null | undefined,
   repoId: string

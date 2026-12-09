@@ -5689,7 +5689,12 @@
             "notYetUpdated": "아직 업데이트되지 않음",
             "rateLimitResetsAvailable_one": "요청 한도 초기화 {{count}}회 사용 가능",
             "rateLimitResetsAvailable_other": "속도 제한 재설정 {{count}}회 사용 가능",
-            "unsupportedOwner": "{{server}}의 사용량을 볼 수 없습니다"
+            "unsupportedOwner": "{{server}}의 사용량을 볼 수 없습니다",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"
@@ -14512,7 +14517,8 @@
           "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중",
           "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요.",
           "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
-          "keySaveFailed": "DeepSeek API 키를 업데이트하지 못했습니다."
+          "keySaveFailed": "DeepSeek API 키를 업데이트하지 못했습니다.",
+          "subtitle": "상태 표시줄과 모바일에서 DeepSeek API 선불 잔액을 확인하세요."
         }
       },
       "right": {
@@ -27594,7 +27600,22 @@
       "notNow": "나중에",
       "dontAskAgain": "다시 묻지 않기",
       "choiceFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
-      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
+      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요.",
+      "moveFailed": "{{distro}} 호스트를 설정하지 못했습니다."
+    },
+    "removalNotice": {
+      "label": "{{distro}}에서 Windows로 연 WSL 프로젝트",
+      "titleOne": "{{distro}}의 프로젝트 1개를 Windows에서 열고 있습니다",
+      "titleMany": "{{distro}}의 프로젝트 {{n}}개를 Windows에서 열고 있습니다",
+      "why": "향후 업데이트에서는 WSL 프로젝트를 Windows에서 열 수 없게 됩니다. 파일은 그대로 유지됩니다.",
+      "switchOff": "WSL 호스트를 켠 다음 {{distro}} 호스트로 옮기세요.",
+      "declined": "Orca에서 계속 사용하려면 {{distro}} 호스트로 옮기세요.",
+      "copyCommand": "명령 복사",
+      "copied": "명령을 복사했습니다",
+      "turnOn": "WSL 호스트 켜기",
+      "dismiss": "닫기",
+      "wsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 프로젝트를 호스트로 옮기거나 Orca에서 제거하세요.",
+      "checkAgain": "다시 확인"
     }
   },
   "automations": {

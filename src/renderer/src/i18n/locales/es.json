@@ -5777,7 +5777,12 @@
             "473d45cd0f": "Saldo {{value0}}",
             "f21b2ba897": "Créditos",
             "56c0d70577": "Ilimitado",
-            "87b5bda4d3": "{{value0}} créditos disponibles"
+            "87b5bda4d3": "{{value0}} créditos disponibles",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clave API de DeepSeek fue rechazada. Reemplázala en Configuración."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"
@@ -14708,7 +14713,8 @@
           "usingEnv": "Se usa la variable de entorno DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Guarda una clave API de DeepSeek a continuación o define DEEPSEEK_API_KEY en tu entorno.",
           "usingEnvHelp": "Orca lee DEEPSEEK_API_KEY del entorno de este equipo. Guarda una clave a continuación para usarla en su lugar.",
-          "keySaveFailed": "No se pudo actualizar la clave de API de DeepSeek."
+          "keySaveFailed": "No se pudo actualizar la clave de API de DeepSeek.",
+          "subtitle": "Consulta tu saldo prepago de la API de DeepSeek en la barra de estado y en el móvil."
         }
       },
       "right": {
@@ -28100,7 +28106,22 @@
       "notNow": "Ahora no",
       "dontAskAgain": "No volver a preguntar",
       "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
-      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento."
+      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento.",
+      "moveFailed": "No se pudo configurar el host {{distro}}."
+    },
+    "removalNotice": {
+      "label": "Proyectos de WSL abiertos desde Windows en {{distro}}",
+      "titleOne": "1 proyecto de {{distro}} se abre desde Windows",
+      "titleMany": "{{n}} proyectos de {{distro}} se abren desde Windows",
+      "why": "Una futura actualización dejará de abrir proyectos de WSL desde Windows. Tus archivos se quedan donde están.",
+      "switchOff": "Activa los hosts de WSL y luego muévelos al host {{distro}}.",
+      "declined": "Muévelos al host {{distro}} para seguir usándolos en Orca.",
+      "copyCommand": "Copiar comando",
+      "copied": "Comando copiado",
+      "turnOn": "Activar hosts de WSL",
+      "dismiss": "Descartar",
+      "wsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve los proyectos a su host, o quítalos de Orca.",
+      "checkAgain": "Volver a comprobar"
     }
   },
   "automations": {

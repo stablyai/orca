@@ -21,7 +21,11 @@ import {
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
+import {
+  collectRecoveryHistorySubjects,
+  hasClaudeNonSubscriptionSettingsEnv,
+  type RecoveryTranscriptReader
+} from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
 import { hostSelectionId } from './host-account-mutation-queue'
@@ -46,7 +50,6 @@ import {
 } from './automatic-switch-reason'
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
-
 export type { AutomaticAccountSwitchCut }
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
@@ -79,11 +82,8 @@ type Deps = {
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
-  transcript: (
-    record: AgentSessionRecord,
-    env: NodeJS.ProcessEnv,
-    assertCurrent: () => void
-  ) => Promise<string | undefined>
+  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
+  transcript: RecoveryTranscriptReader
   canPrepare: () => boolean
   select: (
     id: string,
@@ -108,7 +108,6 @@ export async function switchAccountAfterLimit(
   if (after >= now || !deps.canPrepare()) {
     return
   }
-  const claude = provider === 'claude'
   const id = deps.lane.hostId(settings)
   let accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
@@ -124,7 +123,11 @@ export async function switchAccountAfterLimit(
     cutCooldownResetAt,
     isCurrent
   )
-  const launch = pending.length ? await deps.launchHome(pending[0].record) : null
+  const launch = pending[0]?.record
+    ? await deps.launchHome(pending[0].record)
+    : pending[0]
+      ? ((await deps.hostLaunchHome?.()) ?? null)
+      : null
   if (
     !launch ||
     !isLegacyAgentSessionAccountHome(launch) ||
@@ -141,7 +144,7 @@ export async function switchAccountAfterLimit(
   if (
     !trigger ||
     (id !== null && !active) ||
-    (claude &&
+    (provider === 'claude' &&
       (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim()) ||
         (await hasClaudeNonSubscriptionSettingsEnv(launch.path))))
   ) {
@@ -180,7 +183,7 @@ export async function switchAccountAfterLimit(
   if (otherReason) {
     return reasonResult(otherReason)
   }
-  const router = claude ? getClaudeProfileRouter() : undefined
+  const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const covered =
     active && router && !('managedHomePath' in active)
       ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
@@ -194,15 +197,15 @@ export async function switchAccountAfterLimit(
       throw superseded
     }
   }
-  const affectedChats: { record: AgentSessionRecord; transcriptPath?: string }[] = []
   try {
-    for (const { record } of affected) {
-      assertCurrent()
-      const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
-      affectedChats.push({ record, transcriptPath })
-      if (!transcriptPath) {
-        return reasonResult('history-cannot-move')
-      }
+    const affectedChats = await collectRecoveryHistorySubjects(
+      affected,
+      deps.transcript,
+      launchEnv,
+      assertCurrent
+    )
+    if (!affectedChats) {
+      return reasonResult('history-cannot-move')
     }
     const next = await resolveNextHostAccount({
       provider,
