@@ -13,6 +13,14 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
 
+export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
+
+export function isMobilePushDeliveryMode(value: unknown): value is MobilePushDeliveryMode {
+  return value === 'full' || value === 'redacted' || value === 'disabled'
+}
+
+export type MobilePushPolicy = { mode: MobilePushDeliveryMode; overridden: boolean }
+
 export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */

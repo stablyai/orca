@@ -43,6 +43,7 @@ function createService(registry: DeviceRegistry) {
   const service = DesktopPushService.create({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the push service dependencies exercised here.
     runtime: {
+      requireStore: () => ({ getSettings: () => ({}) }),
       setMobilePushRegistrar: vi.fn(),
       onNotificationDispatched: vi.fn(() => () => {}),
       onClientEvent: vi.fn(() => () => {}),
@@ -61,6 +62,7 @@ function createService(registry: DeviceRegistry) {
     client: client as unknown as PushGatewayClient,
     scheduleRetry: vi.fn()
   })
+  service!.start()
   return { service: service!, deletedIds }
 }
 

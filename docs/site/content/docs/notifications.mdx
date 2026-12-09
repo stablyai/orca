@@ -43,12 +43,19 @@ Supported formats: MP3, WAV, OGG, M4A, AAC, FLAC. One file applies to all delive
 
 When you use a custom sound, set its playback volume from the same settings pane.
 
-## Disable mobile push from a host
+## Mobile push content
 
-Set `ORCA_MOBILE_PUSH_MODE` in the environment of each desktop or remote runtime
+In **Settings → Notifications**, select the sending host and choose **Mobile push content**.
+The host uses your choice for subsequent phone pushes without a restart. Choose **Full** for detailed alerts,
+**Redacted** for generic alerts without project names, agent output or worktree paths, or **Off**
+to stop mobile pushes. Off leaves previously delivered alerts and the last icon badge in place.
+When re-enabling pushes, a phone with an expired registration must reconnect to renew it.
+
+To override the saved choice, set `ORCA_MOBILE_PUSH_MODE` in the environment of each desktop or remote runtime
 that sends mobile push, then restart that host:
 
 - `full` (default): existing notification titles, bodies and navigation identifiers.
+- `redacted`: generic titles and bodies, opaque notification IDs, and no worktree, pane or execution host fields.
 - `disabled`: no alert or test sends and no new push registration from that host.
   Existing registration deletion and queued cleanup still run. This does not
   itself erase historical gateway/provider records or disable live in-app events.
@@ -60,6 +67,5 @@ notifications or direct/Relay application content. Every sending host needs the
 setting; older Orca versions do not implement it. OS notification permissions and
 lock-screen preview settings are separate controls.
 
-There is no generic-content mode: enabled push may include project/agent text and
-identifiers. Disabling phone lock-screen previews does not stop that content from
+Full mode may include project/agent text and identifiers. Disabling phone lock-screen previews does not stop that content from
 reaching the push gateway and APNs/FCM.

@@ -18,8 +18,8 @@ type HostSettingsRead = { result: Promise<HostSettings>; release: () => void }
 
 /** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
  *  no row waits for any more from reaching the host, unless it was already sent. */
-function joinHostSettingsRead(environmentId: string): HostSettingsRead {
-  const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+function joinHostSettingsRead(environmentId: string | null): HostSettingsRead {
+  const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const key = `${environmentId}@${pairingRevision ?? ''}`
   let read = inFlightReads.get(key)
   if (!read) {
@@ -30,7 +30,7 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
       sent: false
     }
     started.result = callRuntimeRpc<HostSettings>(
-      { kind: 'environment', environmentId },
+      environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
       'settings.get',
       undefined,
       {
@@ -67,8 +67,11 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
 }
 
 /** `afterPending`: a retry wants an answer newer than the read already under way. */
-export function readHostSettings(environmentId: string, afterPending = false): HostSettingsRead {
-  const key = `${environmentId}@${getRuntimeEnvironmentRevision(environmentId) ?? ''}`
+export function readHostSettings(
+  environmentId: string | null,
+  afterPending = false
+): HostSettingsRead {
+  const key = `${environmentId}@${(environmentId && getRuntimeEnvironmentRevision(environmentId)) ?? ''}`
   if (!afterPending || !inFlightReads.has(key)) {
     return joinHostSettingsRead(environmentId)
   }

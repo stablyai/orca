@@ -15,7 +15,10 @@ import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtim
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import type {
+  MobilePushPolicy,
+  HostNotificationSettings
+} from '../../../../../shared/notifications/notification-settings-types'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
@@ -33,6 +36,7 @@ export type HostSetting<V> =
 
 /** What settings.get/update answer with: this host's client-visible settings. */
 export type HostSettingsReply = Partial<GlobalSettings> & {
+  mobilePushPolicy?: MobilePushPolicy
   hostNotifications?: Partial<HostNotificationSettings>
 }
 
@@ -40,6 +44,7 @@ export type HostSettingsReply = Partial<GlobalSettings> & {
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
   environmentId: string | null
+  includeLocal?: boolean
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
 }): {
@@ -54,7 +59,11 @@ export function useServerSettingValue<T>(args: {
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
   )
-  const ownerKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
+  const ownerKey = environmentId
+    ? `${environmentId}@${pairingRevision ?? ''}`
+    : args.includeLocal
+      ? 'local'
+      : null
   const [remote, setRemote] = useState<{
     ownerKey: string
     confirmed: HostSetting<T>
@@ -122,7 +131,7 @@ export function useServerSettingValue<T>(args: {
     // The re-read stands in for its failed write, so a later edit still outranks it.
     // Bumped for this computer too: a failed write for the host just left must not re-read it.
     const loaded = rereading ? owed.written : ++generation.current
-    if (!environmentId || !ownerKey) {
+    if (!ownerKey) {
       return
     }
     let current = true
@@ -155,7 +164,7 @@ export function useServerSettingValue<T>(args: {
         : (selected?.confirmed ?? { state: 'loading' }),
     retry,
     update: async (updates, shown, onFailure) => {
-      if (!environmentId || !ownerKey) {
+      if (!ownerKey) {
         return
       }
       const written = ++generation.current
@@ -168,7 +177,7 @@ export function useServerSettingValue<T>(args: {
       }
       try {
         const result = await callRuntimeRpc<HostSettings>(
-          { kind: 'environment', environmentId },
+          environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
           'settings.update',
           updates,
           {

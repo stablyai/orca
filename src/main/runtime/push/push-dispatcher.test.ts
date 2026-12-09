@@ -75,6 +75,45 @@ describe('PushDispatcher', () => {
     expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
   })
 
+  it('drops a pending full-content retry after the host switches to redacted', async () => {
+    const retries: (() => void)[] = []
+    const bodies: string[] = []
+    const registration = {
+      registrationId: 'phone',
+      filter: { onlyWhenDesktopAway: false },
+      expiresAt: NOW + 60_000
+    }
+    const dispatcher = new PushDispatcher({
+      registry: {
+        listDevices: () => [{ deviceId: 'phone', pushRegistration: registration }],
+        setPushRegistration: () => true
+      },
+      client: {
+        send: async ({ notification }) => {
+          bodies.push(notification.body)
+          return { ok: false, reason: 'unreachable' }
+        }
+      },
+      scheduleRetry: (retry) => retries.push(retry)
+    })
+    const event = {
+      type: 'notification' as const,
+      source: 'terminal-bell' as const,
+      title: 'Workspace',
+      body: 'Private preview',
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    }
+    dispatcher.enqueue(event)
+    await Promise.resolve()
+    expect(retries).toHaveLength(1)
+    dispatcher.setDeliveryMode('redacted')
+    retries[0]()
+    dispatcher.enqueue(event)
+    expect(bodies).toEqual(['Private preview', 'New notification. Open Orca to view.'])
+  })
+
   it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
     const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {

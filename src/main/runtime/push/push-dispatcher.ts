@@ -18,10 +18,10 @@ import {
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
-  redactedMobilePushNotificationId,
-  type MobilePushDeliveryMode
+  redactedMobilePushNotificationId
 } from './mobile-push-delivery-policy'
 
+import type { MobilePushDeliveryMode } from '../../../shared/notifications/notification-settings-types'
 import {
   dropDeadPushRegistrations,
   livePushTargets,
@@ -60,7 +60,8 @@ export class PushDispatcher {
   private stopped = false
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
-  private readonly deliveryMode: MobilePushDeliveryMode
+  private modeRevision = 0
+  private deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
   private readonly onRegistrationsDropped: (() => void) | undefined
@@ -79,6 +80,19 @@ export class PushDispatcher {
       })
   }
 
+  get enabled(): boolean {
+    return this.deliveryMode !== 'disabled'
+  }
+
+  setDeliveryMode(mode: MobilePushDeliveryMode): void {
+    if (mode !== this.deliveryMode) {
+      this.deliveryMode = mode
+      if (mode !== 'full') {
+        this.modeRevision++
+      }
+    }
+  }
+
   start(): void {
     this.stopped = false
   }
@@ -92,6 +106,7 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    const queuedMode = this.deliveryMode
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
     const tokenDigests = executionHost
       ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
@@ -116,8 +131,8 @@ export class PushDispatcher {
         return NO_COVERAGE
       })
       .then((covered) => {
-        if (!this.stopped) {
-          this.send(event, covered)
+        if (!this.stopped && this.enabled) {
+          this.send(event, covered, queuedMode === 'redacted' ? queuedMode : this.deliveryMode)
         }
       })
   }
@@ -129,9 +144,13 @@ export class PushDispatcher {
       : []
   }
 
-  private send(event: MobileNotificationEvent, covered: ReadonlySet<string>): void {
+  private send(
+    event: MobileNotificationEvent,
+    covered: ReadonlySet<string>,
+    mode = this.deliveryMode
+  ): void {
     try {
-      const plan = this.planSend(event, covered)
+      const plan = this.planSend(event, covered, mode)
       if (!plan) {
         return
       }
@@ -165,7 +184,8 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered: ReadonlySet<string>
+    covered: ReadonlySet<string>,
+    mode: MobilePushDeliveryMode
   ): { targets: PushTarget[]; notification: PushSendNotification } | null {
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
@@ -178,7 +198,7 @@ export class PushDispatcher {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
           notificationId:
-            this.deliveryMode === 'redacted'
+            mode === 'redacted'
               ? redactedMobilePushNotificationId(target.notificationId)
               : target.notificationId,
           notificationSeq: target.notificationSeq,
@@ -215,7 +235,7 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+      notification: buildMobilePushNotificationPayload(mode, event, content)
     }
   }
 
@@ -224,6 +244,7 @@ export class PushDispatcher {
     notification: PushSendNotification,
     attempt: number
   ): Promise<ReadonlySet<string>> {
+    const revision = this.modeRevision
     if (this.stopped) {
       return NOTHING_QUEUED
     }
@@ -267,7 +288,9 @@ export class PushDispatcher {
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
         this.scheduleRetry(() => {
-          void this.deliver(targets, notification, attempt + 1)
+          if (revision === this.modeRevision) {
+            void this.deliver(targets, notification, attempt + 1)
+          }
         }, PUSH_RETRY_DELAY_MS)
       }
     } catch (error) {
