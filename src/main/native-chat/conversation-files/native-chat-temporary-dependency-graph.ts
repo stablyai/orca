@@ -3,7 +3,7 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { lstat, readFile, realpath, readdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { bundledRipgrepCommand } from '../../ripgrep/bundled-ripgrep-path'
+import { bundledRipgrepCommandAsync } from '../../ripgrep/bundled-ripgrep-path'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path.ts'
 
 export async function temporaryGitDependents(
@@ -25,7 +25,7 @@ export async function temporaryGitDependents(
     throw new Error('Git dependency roots unavailable')
   }
   const scan = await runProcess({
-    program: bundledRipgrepCommand(),
+    program: await bundledRipgrepCommandAsync(),
     signal,
     args: [
       '--threads',

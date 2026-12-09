@@ -13,6 +13,7 @@ import { ownedByOrca, OWNER_MARKER } from './native-chat-temporary-folder.ts'
 import {
   durableTemporaryArchiveFile,
   preserveTemporaryArchiveFiles,
+  validateTemporaryArchiveFiles,
   temporaryArchiveDirectory,
   type TemporaryArchiveFile
 } from './native-chat-temporary-archive-files.ts'
@@ -207,6 +208,7 @@ export async function archiveTemporaryCheckout(
     reserve,
     stopped
   )
+  validateTemporaryArchiveFiles(path, restorationFiles)
   const sourceIndex = join(snapshot.gitDirectory, 'index')
   if (await lstat(sourceIndex).catch(() => null)) {
     await copyFile(sourceIndex, join(store, 'index'))
@@ -242,7 +244,7 @@ export async function archiveTemporaryCheckout(
     throw new Error('Checkout changed while preserving files')
   }
   const metadata = {
-    version: 1,
+    version: 1 as const,
     originalPath: path,
     files: restorationFiles,
     ...(snapshot.administrativeFiles
@@ -270,7 +272,6 @@ export async function archiveTemporaryCheckout(
   )
   const record: TemporaryCheckoutArchiveRecord = {
     ...metadata,
-    version: 1,
     ...checkpoint,
     bundle: relative(archive.directory, checkpoint.bundle)
   }

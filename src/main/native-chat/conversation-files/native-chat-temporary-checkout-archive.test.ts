@@ -9,6 +9,7 @@ import { reclaimChatTemporaryBudget } from './native-chat-temporary-budget'
 import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkout-restore'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 
+// Real Git packing and verified filesystem recovery can exceed the default test timeout.
 it('archives a whole dirty shared clone with unpublished refs, staged data, ignored bytes and dangling Git objects before removing it, and restores it without its supplier', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-checkout-archive-'))
   try {
@@ -138,6 +139,7 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
   }
 }, 120_000)
 
+// Real Git packing and verified filesystem recovery can exceed the default test timeout.
 it('restores a parked checkout when a new Git dependent or a late edit appears, retaining the latest bytes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-checkout-race-'))
   try {
@@ -210,6 +212,7 @@ it('restores a parked checkout when a new Git dependent or a late edit appears, 
   }
 }, 120_000)
 
+// Real Git packing and verified filesystem recovery can exceed the default test timeout.
 it('archives a dirty linked worktree, removes only its private registration and restores independently at a new path', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-linked-archive-'))
   try {
@@ -286,6 +289,7 @@ it('archives a dirty linked worktree, removes only its private registration and 
   }
 }, 120_000)
 
+// Real Git packing and verified filesystem recovery can exceed the default test timeout.
 it('preserves staged and unstaged files in a temporary repository before its first commit', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-unborn-archive-'))
   try {

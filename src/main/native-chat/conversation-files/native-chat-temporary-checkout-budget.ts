@@ -64,6 +64,28 @@ export async function reclaimTemporaryCheckouts(
   if (!checkouts.length || stopped()) {
     return result
   }
+  const candidates: string[] = []
+  for (const path of checkouts) {
+    if (stopped()) {
+      return result
+    }
+    try {
+      if ((await options.canRemoveCheckout?.(key, path, path)) !== true) {
+        throw new Error('Checkout is active or its activity cannot be verified')
+      }
+      candidates.push(path)
+    } catch (error) {
+      result.held.push({
+        path,
+        originalPath: path,
+        reason: error instanceof Error ? error.message : String(error)
+      })
+      options.onCheckoutHeld?.(path, error)
+    }
+  }
+  if (stopped()) {
+    return result
+  }
   const roots = [
     ...new Set([
       root,
@@ -75,7 +97,9 @@ export async function reclaimTemporaryCheckouts(
       ])
     ])
   ]
-  const dependents = await temporaryGitDependents(roots, checkouts, undefined, options.signal)
+  const dependents = candidates.length
+    ? await temporaryGitDependents(roots, candidates, undefined, options.signal)
+    : new Set<string>()
   const archive = options.apply
     ? await openTemporaryCheckoutArchive(stateDirectory, key, options.runGit)
     : null
@@ -94,10 +118,10 @@ export async function reclaimTemporaryCheckouts(
   }[] = []
   let attempted = 0
   try {
-    for (let index = 0; index < checkouts.length; index++) {
-      const path = checkouts[index]
+    for (let index = 0; index < candidates.length; index++) {
+      const path = candidates[index]
       if ((selecting() && attempted > 0) || stopped() || parked.length >= 8) {
-        cursor.pending.push(...checkouts.slice(index))
+        cursor.pending.push(...candidates.slice(index))
         options.onIncomplete?.()
         break
       }

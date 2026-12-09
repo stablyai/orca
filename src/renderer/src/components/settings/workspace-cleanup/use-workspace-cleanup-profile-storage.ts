@@ -1,3 +1,4 @@
+import { settleTemporaryStorageRequest } from './workspace-cleanup-storage-request'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -36,7 +37,6 @@ export function useWorkspaceCleanupProfileStorage(owner: RuntimeClientTarget): {
   const environmentId = runtimeTargetEnvironmentId(owner)
   const ownerKey = environmentId ?? 'local'
   const currentOwner = useRef<string | null>(ownerKey)
-  currentOwner.current = ownerKey
   const requestEpoch = useRef(0)
   const reviewedHost = useRef<{
     ownerKey: string
@@ -155,6 +155,14 @@ export function useWorkspaceCleanupProfileStorage(owner: RuntimeClientTarget): {
     },
     [environmentId, ownerKey]
   )
+  const onRequestFailure = useCallback(
+    (error: unknown) => {
+      if (currentOwner.current === ownerKey && hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        setReclaimUnsupported(true)
+      }
+    },
+    [ownerKey]
+  )
   const previewTemporaryCleanup = useCallback(
     async (
       discardGeneratedOutputs: boolean,
@@ -170,7 +178,7 @@ export function useWorkspaceCleanupProfileStorage(owner: RuntimeClientTarget): {
       if (signal.aborted) {
         throw new DOMException('Preview cancelled.', 'AbortError')
       }
-      try {
+      return settleTemporaryStorageRequest(async () => {
         const result = await callRuntimeRpc<WorkspaceCleanupTemporaryPreview>(
           runtimeTargetForOwnerEnvironment(environmentId),
           'workspaceCleanup.profileStorage.temporaryPreview',
@@ -204,17 +212,9 @@ export function useWorkspaceCleanupProfileStorage(owner: RuntimeClientTarget): {
           }
         }
         return result
-      } catch (error) {
-        if (
-          currentOwner.current === ownerKey &&
-          hasRuntimeRpcErrorCode(error, 'method_not_found')
-        ) {
-          setReclaimUnsupported(true)
-        }
-        throw error
-      }
+      }, onRequestFailure)
     },
-    [environmentId, ownerKey, requireCleanupCapability]
+    [environmentId, ownerKey, requireCleanupCapability, onRequestFailure]
   )
   const cleanupTemporary = useCallback(
     async (
@@ -227,60 +227,56 @@ export function useWorkspaceCleanupProfileStorage(owner: RuntimeClientTarget): {
       }
       const epoch = ++requestEpoch.current
       setBusy(true)
-      try {
-        const reviewed = reviewedHost.current
-        const proof = await requireCleanupCapability(
-          epoch,
-          includeLegacyScratch || expireGitSandboxes
-        )
-        if (
-          !reviewed ||
-          reviewed.ownerKey !== ownerKey ||
-          reviewed.discardGeneratedOutputs !== discardGeneratedOutputs ||
-          reviewed.includeLegacyScratch !== includeLegacyScratch ||
-          reviewed.expireGitSandboxes !== expireGitSandboxes ||
-          reviewed.proof?.runtimeId !== proof?.runtimeId
-        ) {
-          throw new Error('The selected computer changed. Review temporary cleanup again.')
-        }
-        const next = await callRuntimeRpc<WorkspaceCleanupProfileStorageStatus>(
-          runtimeTargetForOwnerEnvironment(environmentId),
-          'workspaceCleanup.profileStorage.temporaryCleanup',
-          {
-            discardGeneratedOutputs,
-            ...(includeLegacyScratch ? { includeLegacyScratch: true } : {}),
-            ...(expireGitSandboxes ? { expireGitSandboxes: true } : {})
-          },
-          {
-            wake: true,
-            ...(reviewed.proof
-              ? {
-                  expectedEnvironmentRuntimeId: reviewed.proof.runtimeId,
-                  expectedEnvironmentPairingRevision: reviewed.proof.pairingRevision
-                }
-              : {})
+      return settleTemporaryStorageRequest(
+        async () => {
+          const reviewed = reviewedHost.current
+          const proof = await requireCleanupCapability(
+            epoch,
+            includeLegacyScratch || expireGitSandboxes
+          )
+          if (
+            !reviewed ||
+            reviewed.ownerKey !== ownerKey ||
+            reviewed.discardGeneratedOutputs !== discardGeneratedOutputs ||
+            reviewed.includeLegacyScratch !== includeLegacyScratch ||
+            reviewed.expireGitSandboxes !== expireGitSandboxes ||
+            reviewed.proof?.runtimeId !== proof?.runtimeId
+          ) {
+            throw new Error('The selected computer changed. Review temporary cleanup again.')
           }
-        )
-        if (currentOwner.current !== ownerKey || requestEpoch.current !== epoch) {
-          return false
+          const next = await callRuntimeRpc<WorkspaceCleanupProfileStorageStatus>(
+            runtimeTargetForOwnerEnvironment(environmentId),
+            'workspaceCleanup.profileStorage.temporaryCleanup',
+            {
+              discardGeneratedOutputs,
+              ...(includeLegacyScratch ? { includeLegacyScratch: true } : {}),
+              ...(expireGitSandboxes ? { expireGitSandboxes: true } : {})
+            },
+            {
+              wake: true,
+              ...(reviewed.proof
+                ? {
+                    expectedEnvironmentRuntimeId: reviewed.proof.runtimeId,
+                    expectedEnvironmentPairingRevision: reviewed.proof.pairingRevision
+                  }
+                : {})
+            }
+          )
+          if (currentOwner.current !== ownerKey || requestEpoch.current !== epoch) {
+            return false
+          }
+          setState({ ownerKey, status: next })
+          return true
+        },
+        onRequestFailure,
+        () => {
+          if (currentOwner.current === ownerKey && requestEpoch.current === epoch) {
+            setBusy(false)
+          }
         }
-        setState({ ownerKey, status: next })
-        return true
-      } catch (error) {
-        if (
-          currentOwner.current === ownerKey &&
-          hasRuntimeRpcErrorCode(error, 'method_not_found')
-        ) {
-          setReclaimUnsupported(true)
-        }
-        throw error
-      } finally {
-        if (currentOwner.current === ownerKey && requestEpoch.current === epoch) {
-          setBusy(false)
-        }
-      }
+      )
     },
-    [busy, environmentId, ownerKey, requireCleanupCapability]
+    [busy, environmentId, ownerKey, requireCleanupCapability, onRequestFailure]
   )
   return {
     status,

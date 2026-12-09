@@ -240,11 +240,7 @@ export function checkedTemporaryArchivePath(root: string, part: string): string 
   return target
 }
 
-export async function restoreTemporaryArchiveFiles(
-  root: string,
-  archive: string,
-  files: TemporaryArchiveFile[]
-): Promise<void> {
+export function validateTemporaryArchiveFiles(root: string, files: TemporaryArchiveFile[]): void {
   const indexed = new Map(files.map((file) => [file.path, file]))
   if (
     indexed.size !== files.length ||
@@ -266,6 +262,14 @@ export async function restoreTemporaryArchiveFiles(
       throw new Error('Recovery objects must use the verified archive')
     }
   }
+}
+
+export async function restoreTemporaryArchiveFiles(
+  root: string,
+  archive: string,
+  files: TemporaryArchiveFile[]
+): Promise<void> {
+  validateTemporaryArchiveFiles(root, files)
   await mkdir(root, { mode: 0o700 })
   for (const file of files
     .filter((entry) => entry.kind === 'directory')

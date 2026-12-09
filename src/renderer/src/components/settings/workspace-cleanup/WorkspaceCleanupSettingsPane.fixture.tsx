@@ -108,7 +108,7 @@ async function settle(): Promise<void> {
 
 function ProofPane(): React.JSX.Element {
   return (
-    <div className="h-[840px] space-y-6 overflow-y-auto">
+    <div className="h-[840px] space-y-6 overflow-y-auto scrollbar-sleek">
       <Pane />
     </div>
   )
