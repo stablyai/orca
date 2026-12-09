@@ -43,7 +43,10 @@ export function createWorkspaceCleanupPRBackfill(
 ): HostPRCache {
   const cache: HostPRCache = createHostPRCache({
     store,
-    listWorktrees: (worktreeIds) => runtime.listHostPRCacheWorktrees(worktreeIds),
+    listWorktrees: (worktreeIds, options) =>
+      options
+        ? runtime.listHostPRCacheWorktrees(worktreeIds, options)
+        : runtime.listHostPRCacheWorktrees(worktreeIds),
     // Desktop's served reads record nothing, so cleanup backfill records its own answers.
     readPR: async (repo, branch, linkedPR, head, signal, linkedPRUrl) => {
       const outcome = await readHostPRForBackfill(
@@ -75,15 +78,22 @@ export async function backfillWorkspaceCleanupPRCache(args: {
   runtime?: WorkspaceCleanupPRBackfillRuntime | null
   worktreeId?: string
   worktreeIds?: readonly string[]
+  includeClosedUnlinked?: boolean
   signal?: AbortSignal
 }): Promise<void> {
-  const { store, runtime, worktreeId, worktreeIds, signal } = args
+  const { store, runtime, worktreeId, worktreeIds, includeClosedUnlinked, signal } = args
   if (!runtime) {
     return
   }
   const targetIds = worktreeId ? [worktreeId] : worktreeIds
+  const options = {
+    wait: true as const,
+    signal,
+    worktreeIds: targetIds,
+    ...(includeClosedUnlinked ? { includeClosedUnlinked: true } : {})
+  }
   if (runtime.hostPRCache) {
-    await runtime.hostPRCache.backfill({ wait: true, signal, worktreeIds: targetIds })
+    await runtime.hostPRCache.backfill(options)
     return
   }
   if (!isWritablePRCacheStore(store) || !isHostPRBackfillRuntime(runtime)) {
@@ -94,7 +104,7 @@ export async function backfillWorkspaceCleanupPRCache(args: {
     entry = { runtime, cache: createWorkspaceCleanupPRBackfill(store, runtime) }
     desktopBackfills.set(store, entry)
   }
-  await entry.cache.backfill({ wait: true, signal, worktreeIds: targetIds })
+  await entry.cache.backfill(options)
 }
 
 /** Timestamp of the last answered backfill read for a PR, even when unchanged state skipped disk write. */

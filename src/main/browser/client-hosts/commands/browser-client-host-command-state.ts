@@ -197,6 +197,25 @@ export function removeActiveCommandRecord(page: PageState, record: CommandRecord
   return true
 }
 
+export function findOldestRetiredPageBefore(
+  pages: ReadonlyMap<string, PageState>,
+  incomingGeneration: number
+): PageState | undefined {
+  let oldest: PageState | undefined
+  for (const page of pages.values()) {
+    if (
+      page.retired &&
+      !page.retiring &&
+      page.queue.length === 0 &&
+      page.generation < incomingGeneration &&
+      (!oldest || page.generation < oldest.generation)
+    ) {
+      oldest = page
+    }
+  }
+  return oldest
+}
+
 function positiveCommandLimit(value: number | undefined, fallback: number): number {
   const resolved = value ?? fallback
   if (!Number.isInteger(resolved) || resolved < 1) {

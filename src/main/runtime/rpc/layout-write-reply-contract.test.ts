@@ -465,6 +465,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.restartResumable',
   'agentSession.restartResumableDismiss',
   'agentSession.restartResume',
+  'agentSession.resumeUsageLimitContinue',
   'agentSession.rewind',
   'agentSession.rewindCheckpoint',
   'agentSession.send',
@@ -472,7 +473,6 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.setOption',
   'agentSession.signInEnv',
   'agentSession.skipAsyncQuestions',
-  'agentSession.switchProvider',
   'agentSession.threadGoal',
   'agentSession.toolCaller',
   'agentSession.unsubscribe'

@@ -93,9 +93,9 @@ export class ProfileStateWriterConnection {
     this.draining = true
   }
 
-  close(options: { refreshLegacyDocuments?: boolean } = {}): Promise<void> {
+  close(options: { compactOnClose?: boolean } = {}): Promise<void> {
     this.stopAdmission()
-    this.closePromise ??= this.finishClose(options.refreshLegacyDocuments === true)
+    this.closePromise ??= this.finishClose(options.compactOnClose === true)
     return this.closePromise
   }
 
@@ -118,12 +118,12 @@ export class ProfileStateWriterConnection {
     return this.thread?.exited ?? true
   }
 
-  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
+  private async finishClose(compactOnClose: boolean): Promise<void> {
     await this.active?.promise.catch(() => {})
     if (!this.failure && !this.didExit) {
       const closeRequestId = this.nextId
       try {
-        await this.dispatch({ command: 'close', refreshLegacyDocuments })
+        await this.dispatch({ command: 'close', compactOnClose })
       } finally {
         // Ownership requires observed exit, not timeout or termination request.
         await this.awaitExit(closeRequestId)

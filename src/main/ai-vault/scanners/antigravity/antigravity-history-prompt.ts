@@ -64,7 +64,7 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
     return index
   }
   const internedWorkspaces = new Map<string, string>()
-  for (const line of content?.split(/\r?\n/).slice(0, 10_000) ?? []) {
+  for (const line of content?.split(/\r?\n/).slice(-10_000) ?? []) {
     const record = parseJsonObject(line)
     const promptHash = antigravityHistoryPromptHash(record?.display)
     const rawWorkspace = typeof record?.workspace === 'string' ? record.workspace.trim() : ''
