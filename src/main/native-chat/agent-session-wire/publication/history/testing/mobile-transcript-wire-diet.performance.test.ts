@@ -82,6 +82,7 @@ const msg = (text: string): AgentJournalItemBody => ({
   blocks: [{ type: 'text', text }]
 })
 
+// Guards the mobile wire-diet bounds from PR #62401 (Part A of #59627).
 describe('mobile transcript & status wire diet', () => {
   it('trims settled tool outputs to 256 B with fullOutputItemId hydration while keeping running output intact', async () => {
     const full = 'line-of-tool-output-0123456789abcdef\n'.repeat(450)
