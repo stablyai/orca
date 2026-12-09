@@ -1,4 +1,8 @@
-import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
+import type {
+  WindowClaim,
+  WindowOwnershipSnapshot
+} from '../../../../../shared/window-ownership/window-claims'
+import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
   ClaimResult,
   ClaimTarget,
@@ -112,4 +116,36 @@ export async function focusWindowByKey(windowKey: string): Promise<boolean> {
     windowKey
   })
   return result.focused === true
+}
+
+/** Subscribe to main's ownership snapshot pushes and hydrate on boot. */
+export function attachWindowOwnershipClientSync(
+  unsubs: (() => void)[],
+  applySnapshot: (snapshot: WindowOwnershipSnapshot) => void
+): void {
+  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
+  if (!ownership) {
+    return
+  }
+  let disposed = false
+  let receivedPush = false
+  const stopChanged = ownership.onChanged((snapshot) => {
+    if (!isValidOwnershipSnapshot(snapshot)) {
+      return
+    }
+    receivedPush = true
+    applySnapshot(snapshot)
+  })
+  unsubs.push(() => {
+    disposed = true
+    stopChanged()
+  })
+  void ownership
+    .get()
+    .then((snapshot) => {
+      if (!disposed && !receivedPush && isValidOwnershipSnapshot(snapshot)) {
+        applySnapshot(snapshot)
+      }
+    })
+    .catch(() => {})
 }

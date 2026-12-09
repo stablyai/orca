@@ -102,6 +102,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   installPluginDesktopFrameServices,
@@ -574,4 +575,101 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
       ipc.dispose()
     }
   })
+
+  it.skipIf(!ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'ownership:get waits for claimsReady without blocking on slow worktree scans, then broadcasts expanded project ownership (N2/N4)',
+    async () => {
+      const { WindowOwnershipService } =
+        await import('../../runtime/window-ownership/window-ownership')
+      const { createNoopWindowOwnershipPorts } =
+        await import('../../runtime/window-ownership/window-ownership-validation')
+      const { WINDOW_OWNERSHIP_PAYLOAD_VERSION, projectIdentityOf } =
+        await import('../../../shared/window-ownership/window-claims')
+      const { wt } = await import('../../../shared/window-ownership/window-ownership.test-fixture')
+      const main = makeWindow('main')
+      const wsKey = 'repo-1::/ws/popout'
+      let scannedRows: ReturnType<typeof wt>[] = []
+      let resolveInitialRows!: () => void
+      const initialRowsPromise = new Promise<void>((resolve) => {
+        resolveInitialRows = resolve
+      })
+      const broadcasts: unknown[] = []
+      const noopPorts = createNoopWindowOwnershipPorts()
+      const ownership = new WindowOwnershipService({
+        windows: {
+          ...noopPorts.windows,
+          broadcastChanged: (snapshot) => {
+            broadcasts.push(snapshot)
+          }
+        },
+        catalog: {
+          ...noopPorts.catalog,
+          getRestoreCatalogSnapshot: () => ({
+            registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-1')]),
+            existingFolderWorkspaces: new Set()
+          }),
+          getMembershipInput: () => ({ rows: scannedRows }),
+          waitForInitialRows: () => initialRowsPromise
+        }
+      })
+      let resolveLoad!: (
+        records: {
+          windowKey: string
+          kind: 'project'
+          payload: {
+            v: typeof WINDOW_OWNERSHIP_PAYLOAD_VERSION
+            claims: [{ kind: 'project'; hostId: typeof LOCAL_EXECUTION_HOST_ID; repoId: string }]
+            view: { activeWorkspace: null; activeRepoId: null }
+          }
+        }[]
+      ) => void
+      const loadPromise = new Promise<Parameters<typeof resolveLoad>[0]>((resolve) => {
+        resolveLoad = resolve
+      })
+      const restoreRun = ownership.beginRestore(loadPromise)
+
+      const ipc = installDesktopWindowOwnershipIpc({
+        runtime: asRuntime({ windowOwnership: ownership })
+      })
+      try {
+        const getHandler = electron.ipcHandlers.get('ownership:get')!
+        const pendingSnapshot = getHandler(invokeEvent(main))
+        resolveLoad([
+          {
+            windowKey: 'win-restored-project',
+            kind: 'project',
+            payload: {
+              v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+              claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-1' }],
+              view: { activeWorkspace: null, activeRepoId: null }
+            }
+          }
+        ])
+        // ownership:get resolves immediately once claims load — while waitForInitialRows is still pending!
+        const earlySnapshot = await pendingSnapshot
+        expect(earlySnapshot).toMatchObject({
+          claims: [
+            {
+              windowKey: 'win-restored-project',
+              claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-1' }]
+            }
+          ]
+        })
+        expect(broadcasts).toHaveLength(1)
+
+        // Once initial worktree rows finish scanning, ready resolves and broadcasts expanded ownerByWorkspace.
+        scannedRows = [wt(wsKey, 'repo-1', { hostId: LOCAL_EXECUTION_HOST_ID })]
+        resolveInitialRows()
+        await restoreRun
+        expect(broadcasts).toHaveLength(2)
+        expect(broadcasts[1]).toMatchObject({
+          ownerByWorkspace: {
+            [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsKey)]: 'win-restored-project'
+          }
+        })
+      } finally {
+        ipc.dispose()
+      }
+    }
+  )
 })

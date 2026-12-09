@@ -97,7 +97,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       hostId,
       view,
       reconnectFactsFor,
-      store
+      store,
+      entries
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {

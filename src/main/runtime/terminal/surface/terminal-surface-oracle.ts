@@ -50,6 +50,7 @@ function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Recor
 export function verifyTerminalSurfaceIndexResult(
   actual: MainTerminalSurfaces,
   actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspace>,
+  actualRoutes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
   homeOf: (key: string) => WorkspaceSessionPartitionId | null,
@@ -85,6 +86,7 @@ export function verifyTerminalSurfaceIndexResult(
       summarizePaneFacts(actual.paneFacts),
       summarizePaneFacts(expected.paneFacts)
     ),
+    ...diffJsonValues('routes', Object.fromEntries(actualRoutes), Object.fromEntries(freshRoutes)),
     ...diffJsonValues(
       'projectedWorkspaces',
       summarizeProjectedWorkspaces(actualProjectedWorkspaces),

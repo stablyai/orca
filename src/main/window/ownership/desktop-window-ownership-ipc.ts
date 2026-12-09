@@ -14,6 +14,7 @@ import {
   type OwnershipReleaseRequest,
   type OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
@@ -197,8 +198,11 @@ export function installDesktopWindowOwnershipIpc(deps: {
     ipcMain.handle(channel, handler)
   }
 
-  bindHandler('ownership:get', (event) => {
+  bindHandler('ownership:get', async (event) => {
     assertFullTrust('ownership:get', event.sender)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      await runtime.windowOwnership.claimsReady
+    }
     return runtime.windowOwnership.claimsSnapshot()
   })
 

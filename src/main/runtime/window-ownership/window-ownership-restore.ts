@@ -4,7 +4,10 @@ import {
   type PrunedRestoreClaimsResult
 } from '../../../shared/window-ownership/window-claim-restore'
 import { hasMembershipClaim } from '../../../shared/window-ownership/window-claims'
-import { applyRestoreReserveToState } from './window-ownership-lifecycle'
+import {
+  applyRestoreReserveToState,
+  refreshRestoreMembershipToState
+} from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -30,7 +33,8 @@ function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<void> 
 export async function runBeginRestore(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  loadRecordsPromise: Promise<readonly PersistedOwnershipWindowRecord[]>
+  loadRecordsPromise: Promise<readonly PersistedOwnershipWindowRecord[]>,
+  onClaimsLoaded?: () => void
 ): Promise<PrunedRestoreClaimsResult> {
   const records = await loadRecordsPromise.catch(
     (): readonly PersistedOwnershipWindowRecord[] => []
@@ -40,12 +44,15 @@ export async function runBeginRestore(
   for (const record of pruned.restorable) {
     state.restoredRecordsByKey.set(record.windowKey, record)
   }
-  // Hold main's first snapshot until initial worktree rows load when restoring a project or bot window (F2).
+  // Apply restored claims immediately so `ownership:get` never blocks on a slow worktree scan (N2).
+  applyRestoreReserveToState(state, ports, pruned.restorable)
+  onClaimsLoaded?.()
+  // Hold main's first snapshot (`ready`) until initial worktree rows load when restoring a project or bot window (F2).
   // Folder workspaces (such as a bot's home) are present synchronously before git worktrees scan, so always
   // let waitForInitialRows() check whether the initial worktree scan is still pending.
   if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
     await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
+    refreshRestoreMembershipToState(state, ports)
   }
-  applyRestoreReserveToState(state, ports, pruned.restorable)
   return pruned
 }

@@ -163,3 +163,14 @@ export type WindowOwnershipPorts = {
 export type PersistedRestoreSource = Promise<readonly PersistedOwnershipWindowRecord[]>
 
 export type ProjectRootLookup = WorkspaceMembershipRoots
+
+export const TARGET_READY_TIMEOUT_MS = 10_000
+export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
+export const INITIAL_ROWS_WAIT_TIMEOUT_MS = 300
+
+export type WindowOwnershipServiceOptions = {
+  readonly targetReadyTimeoutMs?: number
+  readonly quiesceTimeoutMs?: number
+  readonly initialRowsWaitTimeoutMs?: number
+  readonly onQuitAborted?: () => void
+}

@@ -1,24 +1,35 @@
 // Incremental updates for TerminalSurfaceIndex when partitions come from partial reloads.
 
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import {
+  addedMatchingPty,
   buildNextAssembledShares,
-  removedHeldTabOrPty,
+  removedMatchingHeldTabOrPty,
+  shareMatchesHeldTabOrPty,
   type AssembledSurfaces
 } from './terminal-surface-splice'
-import { partialReloadKeysBetween } from './workspace-layout-partition-merge'
+import {
+  applyRouteChanges,
+  applyRuntimeSpillChanges,
+  collectTouchedPartitions,
+  commitIncrementalIndexMutations,
+  planRuntimeIncrementalKey,
+  type RuntimeProjectedUpdate,
+  type RuntimeSpillUpdate
+} from './terminal-surface-incremental-runtime'
 
 export type IncrementalSurfaceState = {
   assembledFrom: readonly WorkspaceSurfaces[]
   shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
   tabOwnerByTabId: Map<string, string>
   worktreeKeyCount: Map<string, number>
-  hasRuntimeSpillCandidates: boolean
+  spillCandidateTabIds: Set<string>
+  spillCandidatePtyIds: Set<string>
+  spillHeldPtyIds: Set<string>
 }
 
 export type IncrementalSurfaceUpdateArgs = {
@@ -41,6 +52,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
   current: AssembledSurfaces
   assembledFrom: readonly WorkspaceSurfaces[]
   shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
   routes: Map<string, WorkspaceSessionPartitionId | null> | null
   changedWorktreeIds: string[]
 } | null {
@@ -57,95 +69,91 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     state: {
       assembledFrom,
       shareIndexByKey,
+      spillIndexByKey,
       tabOwnerByTabId,
       worktreeKeyCount,
-      hasRuntimeSpillCandidates
+      spillCandidateTabIds,
+      spillCandidatePtyIds,
+      spillHeldPtyIds
     },
     current,
     homeOf
   } = args
-  if (
-    hostIds.length !== projectedHostIds.length ||
-    !hostIds.every((id, i) => id === projectedHostIds[i])
-  ) {
+  const touched = collectTouchedPartitions(hostIds, projectedHostIds, loaded, projectedFrom)
+  if (!touched) {
     return null
-  }
-  const touched: {
-    partitionIndex: number
-    hostId: WorkspaceSessionPartitionId
-    partition: LoadedWorkspaceLayoutRead
-    keys: Set<string>
-  }[] = []
-  for (let i = 0; i < hostIds.length; i++) {
-    const next = loaded[i]
-    const prev = projectedFrom[i]
-    if (next === prev) {
-      continue
-    }
-    const hostId = hostIds[i]!
-    // Any runtime partition change may add/remove spilled local tabs; recompute whole.
-    if (!prev || !next || parseExecutionHostId(hostId)?.kind === 'runtime') {
-      return null
-    }
-    const keys = partialReloadKeysBetween(prev, next)
-    if (!keys) {
-      return null
-    }
-    touched.push({ partitionIndex: i, hostId, partition: next, keys })
   }
   if (touched.length === 0) {
     return {
       current,
       assembledFrom,
       shareIndexByKey,
+      spillIndexByKey,
       routes: null,
       changedWorktreeIds: []
     }
   }
-  const ownedChanges: {
-    partitionIndex: number
+  const ownedChanges: (RuntimeProjectedUpdate & {
     hostId: WorkspaceSessionPartitionId
-    partition: LoadedWorkspaceLayoutRead
-    key: string
-    workspace: WorkspaceLayout
     slot: number
     oldShare: WorkspaceSurfaces
-  }[] = []
+  })[] = []
+  const runtimeProjectedUpdates: RuntimeProjectedUpdate[] = []
+  const spillChanges: RuntimeSpillUpdate[] = []
   const ownedDeletions: {
     key: string
     slot: number
     oldShare: WorkspaceSurfaces
   }[] = []
   const routesToDelete = new Set<string>()
-  const existsInOtherPartition = (partitionIndex: number, key: string): boolean => {
-    for (let j = 0; j < loaded.length; j++) {
-      if (j !== partitionIndex && loaded[j] && Object.hasOwn(loaded[j]!.layout.workspaces, key)) {
-        return true
-      }
-    }
-    return false
-  }
-  for (const { partitionIndex, hostId, partition, keys } of touched) {
+  const routesToSet = new Map<string, WorkspaceSessionPartitionId | null>()
+  const addedRuntimeWorktrees = new Set<string>()
+  const existsInOtherPartition = (partitionIndex: number, key: string): boolean =>
+    loaded.some(
+      (part, j) =>
+        j !== partitionIndex && Boolean(part && Object.hasOwn(part.layout.workspaces, key))
+    )
+  for (const { partitionIndex, hostId, isRuntime, prev, partition, keys } of touched) {
     for (const key of keys) {
       const workspace = partition.layout.workspaces[key]
+      if (isRuntime) {
+        if (
+          !planRuntimeIncrementalKey({
+            partitionIndex,
+            hostId,
+            prev,
+            partition,
+            key,
+            workspace,
+            routes,
+            projectedWorkspaces,
+            projectedPartitionByWorktree,
+            assembledFrom,
+            spillIndexByKey,
+            homeOf,
+            existsInOtherPartition,
+            addedRuntimeWorktrees,
+            runtimeProjectedUpdates,
+            spillChanges,
+            routesToDelete,
+            routesToSet
+          })
+        ) {
+          return null
+        }
+        continue
+      }
       const slot = shareIndexByKey.get(key)
       if (!workspace) {
         const elsewhere = existsInOtherPartition(partitionIndex, key)
         if (slot !== undefined) {
-          if (routes.get(key) !== hostId) {
-            return null
-          }
-          if (elsewhere && homeOf(key) !== hostId) {
-            return null
-          }
           const oldShare = assembledFrom[slot]!
           if (
-            hasRuntimeSpillCandidates &&
-            (oldShare.tabs.length > 0 || oldShare.leaves.some((leaf) => leaf.ptyId !== null))
+            routes.get(key) !== hostId ||
+            (elsewhere && homeOf(key) !== hostId) ||
+            shareMatchesHeldTabOrPty(oldShare, spillCandidateTabIds, spillCandidatePtyIds) ||
+            (worktreeKeyCount.get(oldShare.worktreeId) ?? 0) > 1
           ) {
-            return null
-          }
-          if ((worktreeKeyCount.get(oldShare.worktreeId) ?? 0) > 1) {
             return null
           }
           ownedDeletions.push({ key, slot, oldShare })
@@ -172,14 +180,19 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
       if (home !== hostId) {
         continue
       }
-      if (slot === undefined) {
+      const oldShare = slot !== undefined ? assembledFrom[slot] : undefined
+      if (!oldShare || workspace.worktreeId !== oldShare.worktreeId) {
         return null
       }
-      const oldShare = assembledFrom[slot]!
-      if (workspace.worktreeId !== oldShare.worktreeId) {
-        return null
-      }
-      ownedChanges.push({ partitionIndex, hostId, partition, key, workspace, slot, oldShare })
+      ownedChanges.push({
+        partitionIndex,
+        hostId,
+        partition,
+        key,
+        workspace,
+        slot: slot!,
+        oldShare
+      })
     }
   }
   const replaced: {
@@ -198,8 +211,16 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
       titles
     )
     if (newShare !== change.oldShare) {
-      if (hasRuntimeSpillCandidates && removedHeldTabOrPty(change.oldShare, newShare)) {
-        // Dropping a local tab or pty can unmask a previously shadowed spilled copy in a runtime partition.
+      if (
+        removedMatchingHeldTabOrPty(
+          change.oldShare,
+          newShare,
+          spillCandidateTabIds,
+          spillCandidatePtyIds
+        ) ||
+        addedMatchingPty(change.oldShare, newShare, spillHeldPtyIds)
+      ) {
+        // Dropping/adding a tab or pty overlapping runtime spill candidates can unmask or shadow a spill.
         return null
       }
       for (const tab of newShare.tabs) {
@@ -222,62 +243,57 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     }
   }
   const changedWorktreeIds: string[] = []
-  for (const { partitionIndex, partition, key, workspace } of ownedChanges) {
-    changedWorktreeIds.push(workspace.worktreeId)
-    const existing = projectedWorkspaces.get(workspace.worktreeId)
-    if (existing?.key === key) {
-      projectedWorkspaces.set(workspace.worktreeId, {
-        key,
-        workspace,
-        desktopView: partition.desktopView,
-        facts: partition.facts
-      })
-      projectedPartitionByWorktree.set(workspace.worktreeId, partitionIndex)
+  applyRuntimeSpillChanges({
+    spillChanges,
+    workspaceSurfaces,
+    titles,
+    replaced,
+    changedWorktreeIds
+  })
+  const recordProjected = (u: RuntimeProjectedUpdate): void => {
+    const { desktopView, facts } = u.partition
+    projectedWorkspaces.set(u.workspace.worktreeId, {
+      key: u.key,
+      workspace: u.workspace,
+      desktopView,
+      facts
+    })
+    projectedPartitionByWorktree.set(u.workspace.worktreeId, u.partitionIndex)
+  }
+  for (const u of ownedChanges) {
+    changedWorktreeIds.push(u.workspace.worktreeId)
+    if (projectedWorkspaces.get(u.workspace.worktreeId)?.key === u.key) {
+      recordProjected(u)
     }
   }
-  let nextRoutes: Map<string, WorkspaceSessionPartitionId | null> | null = null
-  if (routesToDelete.size > 0) {
-    nextRoutes = new Map(routes)
-    for (const key of routesToDelete) {
-      nextRoutes.delete(key)
-    }
-  }
+  runtimeProjectedUpdates.forEach(recordProjected)
+  const nextRoutes = applyRouteChanges(routes, routesToDelete, routesToSet)
   if (ownedDeletions.length === 0 && replaced.length === 0) {
     return {
       current,
       assembledFrom,
       shareIndexByKey,
+      spillIndexByKey,
       routes: nextRoutes,
       changedWorktreeIds
     }
   }
-  for (const { key, oldShare } of ownedDeletions) {
-    changedWorktreeIds.push(oldShare.worktreeId)
-    for (const tab of oldShare.tabs) {
-      if (tabOwnerByTabId.get(tab.tabId) === key) {
-        tabOwnerByTabId.delete(tab.tabId)
-      }
-    }
-    projectedWorkspaces.delete(oldShare.worktreeId)
-    projectedPartitionByWorktree.delete(oldShare.worktreeId)
-    worktreeKeyCount.delete(oldShare.worktreeId)
-    workspaceSurfaces.delete(key)
-  }
-  for (const { key, oldShare, newShare } of replaced) {
-    for (const tab of oldShare.tabs) {
-      if (tabOwnerByTabId.get(tab.tabId) === key) {
-        tabOwnerByTabId.delete(tab.tabId)
-      }
-    }
-    for (const tab of newShare.tabs) {
-      tabOwnerByTabId.set(tab.tabId, key)
-    }
-  }
+  commitIncrementalIndexMutations({
+    ownedDeletions,
+    replaced,
+    changedWorktreeIds,
+    tabOwnerByTabId,
+    projectedWorkspaces,
+    projectedPartitionByWorktree,
+    worktreeKeyCount,
+    workspaceSurfaces
+  })
   return {
     ...buildNextAssembledShares({
       current,
       assembledFrom,
       shareIndexByKey,
+      spillIndexByKey,
       replaced,
       ownedDeletions
     }),
