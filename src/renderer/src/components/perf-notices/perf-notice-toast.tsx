@@ -68,7 +68,7 @@ function copyFor(notice: PerfNotice): Copy {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
           'perfNotices.disk.descriptionWithFreeSpace',
-          '{{size}} left. Delete workspaces you no longer need to free up space.',
+          'Your disk has {{size}} left. Delete workspaces you no longer need to free up space.',
           { size: formatBytes(notice.freeBytes) }
         ),
         action: {

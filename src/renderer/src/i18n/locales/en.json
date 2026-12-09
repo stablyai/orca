@@ -33498,7 +33498,7 @@
     },
     "disk": {
       "title": "Your disk is almost full",
-      "descriptionWithFreeSpace": "{{size}} left. Delete workspaces you no longer need to free up space.",
+      "descriptionWithFreeSpace": "Your disk has {{size}} left. Delete workspaces you no longer need to free up space.",
       "reviewWorkspaces": "Review workspaces"
     },
     "dontShowAgain": "Don't show again",
