@@ -35,6 +35,8 @@ export function getBashStartupCommandPromptBlock(): string {
     builtin printf "\\033]133;C\\007"
     eval "$__orca_command"
     __orca_status=$?
+    builtin printf "\\033]133;D;%s\\007" "$__orca_status"
+    unset __orca_in_command
     unset -f __orca_run_startup_command
     return "$__orca_status"
   }

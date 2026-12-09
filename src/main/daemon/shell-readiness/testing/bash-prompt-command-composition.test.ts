@@ -16,6 +16,10 @@ const bashMinor = hasBash
   : 0
 const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const bashPreservesOddTerminalBackslash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4)
+const STARTUP_LIFECYCLE = new RegExp(
+  `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
+  'g'
+)
 const START_BEFORE_PROMPT = new RegExp(
   `${String.fromCharCode(27)}]133;A${String.fromCharCode(7)}(?:(?!ORCA_PS1> )[\\s\\S])*${String.fromCharCode(27)}]133;C`
 )
@@ -80,28 +84,6 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
   afterEach(() => {
     rmSync(tempHome, { recursive: true, force: true })
   })
-
-  itWithBash.each(['', 'set -T\n'])(
-    'marks the local startup command after its echo (profile: %j)',
-    (profile) => {
-      const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
-      const output = runInteractiveBash(
-        profile,
-        tempHome,
-        'exit 0\n',
-        getBashShellReadyRcfileContent(),
-        'bash',
-        { ORCA_POSIX_SHELL_STARTUP_COMMAND: startup, ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT' }
-      )
-      const echo = output.indexOf(startup)
-      const start = output.indexOf('\x1b]133;C\x07')
-      const paint = output.indexOf('PROGRAM_OUTPUT')
-      expect(echo).toBeGreaterThanOrEqual(0)
-      expect(start).toBeGreaterThan(echo)
-      expect(paint).toBeGreaterThan(start)
-      expect(output.slice(0, paint).split('\x1b]133;C\x07')).toHaveLength(2)
-    }
-  )
 
   itWithBash('normalizes trailing separators with errexit enabled', () => {
     const output = runInteractiveBash(
@@ -310,6 +292,38 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   // Why: macOS /bin/bash 3.2 also reverts DEBUG traps set inside functions.
   const legacyBashes = process.platform === 'darwin' ? ['bash', '/bin/bash'] : ['bash']
+  itWithBash.each(legacyBashes.flatMap((bash) => ['', 'set -T'].map((profile) => [bash, profile])))(
+    'brackets the local startup command after its echo (%s, profile `%s`)',
+    (bash, profile) => {
+      const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
+      const output = runInteractiveBash(
+        `${profile}\n`,
+        tempHome,
+        'true\nexit 0\n',
+        getBashShellReadyRcfileContent(),
+        bash,
+        { ORCA_POSIX_SHELL_STARTUP_COMMAND: startup, ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT' }
+      )
+      const echo = output.indexOf(startup)
+      const start = output.indexOf('\x1b]133;C\x07')
+      const paint = output.indexOf('PROGRAM_OUTPUT')
+      const finish = output.indexOf('\x1b]133;D;1\x07')
+      expect(echo).toBeGreaterThanOrEqual(0)
+      expect(start).toBeGreaterThan(echo)
+      expect(paint).toBeGreaterThan(start)
+      expect(finish).toBeGreaterThan(paint)
+      // The next typed command keeps its own start: the hook closed the startup command itself.
+      expect(output.match(STARTUP_LIFECYCLE)).toEqual([
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;1\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;0\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07'
+      ])
+    }
+  )
   // bash-preexec 0.5/0.6 (Atuin's hooks) defer install to a PROMPT_COMMAND string that runs `trap - DEBUG`.
   const bashPreexecStub = [
     '__bp_inside_precmd=0 __bp_inside_preexec=0 __bp_preexec_interactive_mode=""',

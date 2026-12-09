@@ -18,16 +18,15 @@ export function observeTerminalCommandPaint(
   record: TerminalCommandPaintRecord,
   data: string,
   normalizedText: string,
-  at: number,
-  pendingAnsi = ''
+  at: number
 ): CommandPaintMarks {
   record.commandPaint ??= new TerminalCommandPaint()
-  return record.commandPaint.observe(data, normalizedText, at, record, pendingAnsi)
+  return record.commandPaint.observe(data, normalizedText, at, record)
 }
 
-export function waitForExplicitTerminalStartupPaint(record: TerminalCommandPaintRecord): void {
+export function awaitTerminalLaunchPaint(record: TerminalCommandPaintRecord): void {
   record.commandPaint ??= new TerminalCommandPaint()
-  record.commandPaint.waitForExplicitStartupPaint()
+  record.commandPaint.awaitLaunchPaint()
 }
 
 export function awaitReattachedTerminalPaint(
