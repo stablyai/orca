@@ -37,9 +37,8 @@ export function RemoteBrowserNewFolder({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setPending(false)
     }
+    setPending(false)
   }
 
   return name === null ? (
