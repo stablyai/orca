@@ -17,8 +17,6 @@ export type CodexSessionBackfillSummary = {
   skippedUnsupportedFilesystemFiles: number
   failedDirectories: number
   failedFiles: number
-  /** Legacy audit field removed with the unused audit modules in the follow-up cleanup PR. */
-  failedHealAuditRecords: number
   healOutcome?: CodexSessionIndexHealSummary['outcome']
   healedThreads?: number
   missingHealThreads?: number

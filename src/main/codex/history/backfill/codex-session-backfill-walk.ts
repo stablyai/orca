@@ -30,8 +30,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
     skippedSymlinkFiles: 0,
     skippedUnsupportedFilesystemFiles: 0,
     failedDirectories: 0,
-    failedFiles: 0,
-    failedHealAuditRecords: 0
+    failedFiles: 0
   }
   const ensuredTargetDirectories = new Set<string>()
   const managedSessionsRootExists = await checkManagedSessionsRoot(paths, summary)
