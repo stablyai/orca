@@ -26,6 +26,22 @@ export function relaunchApp(
   runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
 }
 
+export function scheduleAppRelaunchExit(beforeExit: () => void): void {
+  setTimeout(() => {
+    try {
+      relaunchApp('renderer-request')
+    } catch (error) {
+      console.warn('[app] Could not schedule relaunch:', error)
+      return
+    }
+    try {
+      beforeExit()
+    } finally {
+      app.exit(0)
+    }
+  }, 150)
+}
+
 // The user restarted Orca, so the new window comes forward even when `orca open` started this one.
 function defaultRelaunchOptions(): Electron.RelaunchOptions | undefined {
   const administrator = getWindowsAdministratorRelaunchOptions()
