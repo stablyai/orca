@@ -7,14 +7,22 @@ Git worktree on a branch of its own.
 
 ## Requirements
 
-- **Windows 11 24H2 or later** (build 26100+) and the workspace on a **ReFS volume**, normally a Dev
-  Drive. There, Windows block-clones every copied file, so a copy of an ~80 GB Unity workspace takes
-  about 1 GB until files change. On NTFS a copy would duplicate every byte, so Orca refuses.
-- **macOS** is switched off (`MAC_COPIES_ENABLED` in `workspace-copy-platform.ts`) until a smoke
-  test passes on a Mac. When on, it needs the workspace on a **case-insensitive APFS volume**, and
-  `<root>.wt` on the same volume (the workspace root is not a mount point). Every file is an APFS clone (`clonefile`), so a
-  copy costs metadata only. Perforce and Unity projects assume case-insensitive paths, so a
-  case-sensitive volume is refused.
+Copies work on Windows, macOS and Linux. Each needs the workspace on a drive that clones files, so a
+copy of an ~80 GB Unity workspace takes about 1 GB until files change; on any other drive a copy would
+duplicate every byte, so Orca refuses:
+
+- **Windows:** Windows 11 24H2 or later (build 26100+) and the workspace on a **ReFS volume**, normally
+  a Dev Drive, where robocopy block-clones every file. NTFS cannot clone.
+- **macOS:** the workspace on a **case-insensitive APFS volume**. Every file is an APFS clone
+  (`clonefile`). Perforce and Unity projects assume case-insensitive paths, so a case-sensitive volume
+  is refused.
+- **Linux:** the workspace on a file system with reflinks: **Btrfs**, or **XFS** formatted with
+  `reflink=1` (the default in current mkfs.xfs). Every file is a reflink (`cp --reflink=always`).
+  ext4 cannot clone.
+
+On macOS and Linux, `<root>.wt` must also be on the workspace's volume (the workspace root is not a
+mount point), since a clone cannot cross volumes.
+
 - A **stream** client whose `P4CLIENT` comes from a **P4CONFIG file inside the client root**
   (`p4config.txt` with `P4CLIENT=...`). Each copy gets its own p4config naming its own client, and the
   check guarantees Orca acts on the folder's own client.
@@ -22,13 +30,13 @@ Git worktree on a branch of its own.
   in Create from.
 
 The requirement is the host's, not the desktop's: the readiness check runs where the workspace is, so
-a Mac connected to a Windows 11 SSH host that runs a managed Orca server, or paired with a Windows 11
-Orca server, makes copies there. Every SSH host is served by its managed Orca server. Everywhere else (Linux, older
-Windows, a drive that does not clone) Perforce source control works as usual and a new
-workspace shares the project folder. The UI says so before anyone tries: the Create workspace option
+a desktop connected to an SSH host that runs a managed Orca server, or paired with an Orca server,
+makes copies there whatever the desktop runs. Every SSH host is served by its managed Orca server.
+Everywhere else (Windows before 24H2, a drive that does not clone, a host older than this support)
+Perforce source control works as usual and a new workspace shares the project folder. The UI says so before anyone tries: the Create workspace option
 replaces its stream picker with the requirement when the host cannot make copies, and Manage Perforce
-copies and Settings › Perforce › Workspace Copies state it, with a **Set up a Dev Drive** link
-(`PerforceCopyRequirement`).
+copies and Settings › Perforce › Workspace Copies state it, with a **Set up a Dev Drive on Windows**
+link (`PerforceCopyRequirement`).
 
 ## Perforce projects
 
@@ -67,8 +75,8 @@ agent working there, an Explorer window, Unity Hub's watcher). The second asks t
 list (`FileProcessIdsUsingFileInformation`, what Restart Manager uses) through
 `getProcessIdsUsingPaths` in Orca's patch of `@vscode/windows-process-tree`; it opens only the
 folders, never another process, so it is not the handle walk security software scores as an attack.
-On macOS only the command line names a program (`ps`); a shell working in the copy does not
-hold it, since macOS deletes a folder a program has open. Each folder costs the kernel a walk of every handle on the system (about 50 ms at 200,000 handles,
+On macOS and Linux only the command line names a program (`ps`); a shell working in the copy does
+not hold it, since both delete a folder a program has open. Each folder costs the kernel a walk of every handle on the system (about 50 ms at 200,000 handles,
 on NTFS and ReFS alike), so the check stops at 64 folders, shallowest first, and asks them on up to
 eight threads: about 0.8 s for a Unity project's top two levels. A program holding only a deeper
 folder is not named; the delete then refuses before touching Perforce and says a program has the
@@ -76,8 +84,8 @@ folder open. A shell and what it started show as one entry. The user closes them
 opts in to ending them. Consent covers the exact processes shown (pid and start time); a process
 whose start time cannot be read is never ended. Ending re-reads the process table and signals the
 pid only if its name, command line and start time still match. A pid reused in the moment between
-that check and the signal is not ruled out (Node has no handle-based kill): macOS hands out pids in
-sequence up to 99,999, so reuse within that moment is practically impossible, and on Windows it is
+that check and the signal is not ruled out (Node has no handle-based kill): macOS and Linux hand out
+pids in sequence, so reuse within that moment is practically impossible, and on Windows it is
 very unlikely; the daemon's stale-process kill makes the same trade-off. Orca never
 ends itself or Explorer, and leaves its own terminals out of the list because removal closes them.
 The generic worktree delete, the CLI and batch delete refuse a copy
@@ -90,22 +98,25 @@ Settings › Perforce › Workspace Copies: minimum free space (default 10 GB), 
 
 `createWorkspaceCopy` (`src/shared/perforce/workspace-copy/`):
 
-1. **Check.** Windows build, the P4CONFIG binding, a stream client, `<root>.wt` not a junction or
+1. **Check.** The Windows build on Windows, the P4CONFIG binding, a stream client, `<root>.wt` not a junction or
    link, free space, and a **clone probe**: copy a 64 MB file next to the workspace with the host's
    `copyTree` and check that free space did not drop by its size. Asking Windows whether a volume is a
    Dev Drive (`fsutil devdrv query`) needs an elevated shell, and macOS's `cp -c` silently copies bytes
-   where it cannot clone, so the probe measures the property copies rely on. The host remembers a
+   where it cannot clone, so the probe measures the property copies rely on. On Linux
+   `cp --reflink=always` fails where it cannot clone, which the probe reads as a drive that does not
+   clone. The host remembers a
    volume's answer (a negative one for five minutes), since each probe writes about 256 MB. On macOS
-   also `<root>.wt` on the workspace's volume and a case-insensitivity probe
+   and Linux also `<root>.wt` on the workspace's volume, and on macOS a case-insensitivity probe
    (`workspace-copy-volume.ts`).
 2. **Copy.** The host's `copyTree`. Windows: `robocopy /E /COPY:DAT /DCOPY:DAT /MT:32` into
-   `<root>.wt\<name>`. macOS: `macCloneTree` (`workspace-copy-mac-clone.ts`) runs `/bin/cp -cpR` over
-   whole subtrees, six at a time, and lists only the folders that hold an excluded path. Node's
-   `copyFile` cannot clone on macOS (libuv's `COPYFILE_FICLONE_FORCE` is Linux-only and returns
-   `ENOSYS`); `cp -c` uses `clonefile`, which copies a file's data and times in one call, so a file
+   `<root>.wt\<name>`. macOS and Linux: `cpCloneTree` (`workspace-copy-cp-clone.ts`) runs the system's
+   cp over whole subtrees, six at a time, and lists only the folders that hold an excluded path:
+   `/bin/cp -cpR` on macOS, `cp --reflink=always -pR --no-dereference` on Linux. Node's `copyFile`
+   cannot clone on macOS (libuv's `COPYFILE_FICLONE_FORCE` is Linux-only and returns `ENOSYS`);
+   `cp -c` uses `clonefile`, which copies a file's data and times in one call, so a file
    saved during the copy never ends up with one version's content and another's time. `-R` keeps
-   symbolic links as links. `<root>.wt` gets `.metadata_never_index` and a Time Machine exclusion
-   (`tmutil addexclusion`). Both keep file and folder timestamps so Unity does not reimport. Each
+   symbolic links as links. On macOS `<root>.wt` gets `.metadata_never_index` and a Time Machine
+   exclusion (`tmutil addexclusion`). Both keep file and folder timestamps so Unity does not reimport. Each
    Unity project's `Temp`, `Logs`, `obj` and editor lock files stay behind.
 3. **Stream and client.** The copy's own sparsedev stream `<parent>_wt_<name>` (`stream -o -t sparsedev
    -P <parent>` → `stream -i`), branched at the parent's latest change; an earlier copy's stream of the
