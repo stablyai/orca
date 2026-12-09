@@ -134,8 +134,26 @@ export async function createTemporaryRecoveryBundle(
       ])
     ]
     const parents: string[] = []
-    for (const oid of roots) {
-      const type = (await git(store, ['cat-file', '-t', oid])).trim()
+    const types = roots.length
+      ? (
+          await git(
+            store,
+            ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+            roots.map((oid) => `${oid}\n`).join('')
+          )
+        )
+          .trim()
+          .split('\n')
+      : []
+    if (types.length !== roots.length) {
+      throw new Error('Recovery object classification is incomplete')
+    }
+    for (const [index, oid] of roots.entries()) {
+      const match = /^([0-9a-f]{40}) (commit|tag|tree|blob)$/.exec(types[index])
+      if (!match || match[1] !== oid) {
+        throw new Error('Recovery object is unavailable or unverified')
+      }
+      const type = match[2]
       if (type === 'commit') {
         parents.push(oid)
       } else if (type === 'tag') {
