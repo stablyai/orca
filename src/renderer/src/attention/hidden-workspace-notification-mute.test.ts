@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -7,6 +7,11 @@ import type { Worktree } from '../../../shared/worktree/types'
 import { isWorkspaceNotificationMutedBySidebarFilters } from './hidden-workspace-notification-mute'
 
 const DAY = 86_400_000
+const NOW = Date.UTC(2026, 11, 8, 12)
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const repo: Repo = {
   id: 'repo',
@@ -39,6 +44,8 @@ function worktree(id: string, lastActivityAt: number): Worktree {
 }
 
 it('keeps notifying a workspace "Hide inactive" hides, so its news can bring it back', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
   const settings = getDefaultSettings('/home/fixture')
   useAppStore.setState({
     settings: {
@@ -48,7 +55,7 @@ it('keeps notifying a workspace "Hide inactive" hides, so its news can bring it 
     persistedUIReady: true,
     workspaceSessionReady: true,
     repos: [repo],
-    worktreesByRepo: { [repo.id]: [worktree('old', Date.now() - 30 * DAY)] },
+    worktreesByRepo: { [repo.id]: [worktree('old', NOW - 30 * DAY)] },
     hideInactiveWorkspaces: true,
     inactiveWorkspaceDays: 7
   })

@@ -4,6 +4,7 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
+import { DEFAULT_INACTIVE_WORKSPACE_DAYS } from '../../../../../../shared/workspace-view/inactive-workspace-visibility'
 import type { AppState } from '../../../../store/types'
 import type {
   ExecutionHostId,
@@ -18,8 +19,9 @@ export type SidebarFilterState = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
-  hideInactiveWorkspaces: boolean
-  inactiveWorkspaceDays: number
+  /** Absent means off. */
+  hideInactiveWorkspaces?: boolean
+  inactiveWorkspaceDays?: number
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep; absent means on. */
   alwaysShowDefaultBranchWorkspace?: boolean
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
@@ -30,8 +32,8 @@ export function sidebarWorkspaceRowFilters(state: SidebarFilterState): Workspace
   return {
     hideSleepingWorkspaces: !state.showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
-    hideInactiveWorkspaces: state.hideInactiveWorkspaces,
-    inactiveWorkspaceDays: state.inactiveWorkspaceDays,
+    hideInactiveWorkspaces: state.hideInactiveWorkspaces === true,
+    inactiveWorkspaceDays: state.inactiveWorkspaceDays ?? DEFAULT_INACTIVE_WORKSPACE_DAYS,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,

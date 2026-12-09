@@ -38,10 +38,11 @@ export type VisibleWorktreeOptions = {
   hideWorkspacesFromOtherDevices: boolean
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   alwaysShowDefaultBranchWorkspace?: boolean
-  hideInactiveWorkspaces: boolean
-  inactiveWorkspaceDays: number
+  /** Absent means off, so callers that predate "Hide inactive" list every row. */
+  hideInactiveWorkspaces?: boolean
+  inactiveWorkspaceDays?: number
   /** The clock "Hide inactive" measures from (inactiveWorkspaceClock); 0 while that filter is off. */
-  inactiveWorkspaceNow: number
+  inactiveWorkspaceNow?: number
   /** This window's visits, which count as activity for "Hide inactive". */
   lastVisitedAtByWorktreeId?: Readonly<Record<string, number>>
   /** The workspace on screen, never swept as inactive. */

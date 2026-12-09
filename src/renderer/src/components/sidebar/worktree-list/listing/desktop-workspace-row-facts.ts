@@ -39,8 +39,8 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
-  /** The clock "Hide inactive" measures from (inactiveWorkspaceClock); 0 while that filter is off. */
-  inactiveWorkspaceNow: number
+  /** The clock "Hide inactive" measures from (inactiveWorkspaceClock); absent or 0 while that filter is off. */
+  inactiveWorkspaceNow?: number
   /** This window's visits, which count as activity for "Hide inactive". */
   lastVisitedAtByWorktreeId?: Readonly<Record<string, number>>
   /** The workspace on screen, never swept as inactive. */
@@ -94,7 +94,7 @@ export function buildDesktopWorkspaceRowFactReader(
           worktree.id === inputs.activeWorktreeId ||
           inputs.worktreeIdsWithLiveAgent.has(worktree.id) ||
           inputs.worktreeIdsWithUnfinishedAgent?.has(worktree.id) === true,
-        now: inputs.inactiveWorkspaceNow
+        now: inputs.inactiveWorkspaceNow ?? 0
       })
   }
 }

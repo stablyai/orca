@@ -239,7 +239,7 @@ export function advanceIncrementalVisibleWorktrees(
     worktreesByRepo,
     checkBranchAndHead,
     // New activity can bring a row back, but only while "Hide inactive" is sweeping.
-    options.hideInactiveWorkspaces
+    options.hideInactiveWorkspaces === true
   )
   if (replacements === 'fallback') {
     return fullComputeVisibleWorktrees(worktreesByRepo, sortedIds, options, hiddenVmCheckouts)
