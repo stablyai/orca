@@ -1,10 +1,11 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { SettledProviderResult } from './service-sibling-provider-result'
-import { resolveDeepSeekCycleState, resolveMuseCycleState } from './service-deepseek-usage-fetch'
+import { resolveDeepSeekCycleState } from './service-deepseek-usage-fetch'
+import { resolveMuseCycleState } from './service-muse-usage-fetch'
 
 /** Resolves the muse and deepseek settle legs; extracted so the full-cycle file stays in budget. */
 export function resolveMuseAndDeepseekLegs(options: {
-  museResultPromise: Promise<PromiseSettledResult<ProviderRateLimits>>
+  museSettled: SettledProviderResult
   museEnabled: boolean
   museProviderSignalAborted: boolean
   museBeforeFetch: ProviderRateLimits | null
@@ -32,7 +33,7 @@ export function resolveMuseAndDeepseekLegs(options: {
     museEnabledAtStart: options.museEnabled,
     museEnabledNow: options.isMuseEnabledNow,
     aborted: options.museProviderSignalAborted,
-    settled: options.museResultPromise,
+    settled: options.museSettled,
     beforeFetch: options.museBeforeFetch,
     current: options.museCurrent,
     hasDisabledMuseOverride: options.hasDisabledMuseOverride,

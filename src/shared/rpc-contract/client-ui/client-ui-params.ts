@@ -69,7 +69,6 @@ export const WorkspaceStatusDefinition = lazyZodSchema(() =>
     label: z.string(),
     color: z.string().optional(),
     icon: z.string().optional()
-
   })
 )
 
@@ -99,7 +98,6 @@ export const FeatureInteractions = lazyZodSchema(() =>
 export const FeatureInteractionIdParam = lazyZodSchema(() =>
   z.custom<FeatureInteractionId>(isFeatureInteractionId, {
     message: 'Unknown feature interaction id'
-
   })
 )
 

@@ -185,15 +185,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
-  invalidateOllamaCredentialState(): void {
-    this.ollamaFetchGeneration += 1
-    // Clear before an old-key fetch can return.
-    this.updateState({
-      ...this.state,
-      ollama: this.withFetchingStatus(null, 'ollama')
-    })
-  }
-
   async refreshForCodexAccountChange(
     outgoingAccountId?: string | null,
     target?: CodexAccountSelectionTarget

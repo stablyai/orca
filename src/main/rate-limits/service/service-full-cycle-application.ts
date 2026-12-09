@@ -274,7 +274,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [, deepseekFetch, copilotSettled] = await Promise.all([
+    const [museSettled, deepseekFetch, copilotSettled] = await Promise.all([
       museResultPromise,
       deepseekTask.promise,
       copilotTask.promise
@@ -284,7 +284,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const { muse, deepseek } = resolveMuseAndDeepseekLegs({
-      museResultPromise,
+      museSettled,
       museEnabled,
       museProviderSignalAborted: museProviderSignal.aborted,
       museBeforeFetch,

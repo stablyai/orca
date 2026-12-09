@@ -2,11 +2,11 @@ import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
+import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
 import {
   hasOllamaCloudApiKey,
   hasOllamaCloudApiKeyAsync
 } from '../../ollama/ollama-cloud-api-key-store'
-import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -259,7 +259,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
-    // A saved Ollama key pushes its state once the seed read finishes after a prior stop().
+    // A saved Ollama key pushes its state when the seed read finishes after a prior stop().
     void hasOllamaCloudApiKeyAsync().then(() => this.pushToRenderer())
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()

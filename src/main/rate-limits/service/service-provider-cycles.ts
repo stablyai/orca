@@ -304,4 +304,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       ollama: this.applyStalePolicy(ollama, previousState.ollama)
     })
   }
+  invalidateOllamaCredentialState(): void {
+    this.ollamaFetchGeneration += 1
+    // Clear before an old-key fetch can return.
+    this.updateState({ ...this.state, ollama: this.withFetchingStatus(null, 'ollama') })
+  }
 }
