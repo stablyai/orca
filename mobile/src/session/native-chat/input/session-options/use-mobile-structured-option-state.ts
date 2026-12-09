@@ -100,15 +100,6 @@ export function useMobileStructuredOptionState(args: {
     [readers, chatKey, agent, optionCatalog]
   )
   useEffect(() => () => reader.markAway(), [reader])
-  // Retire any pending in-flight read when leaving a chat, disabling visibility, or swapping client.
-  useEffect(
-    () => () => {
-      if (enabled) {
-        clearInFlightSessionOptions(client, sessionId)
-      }
-    },
-    [client, sessionId, enabled]
-  )
   // An older fence's report is stale from the render its fence changes in, before re-attach clears it.
   const projectRuntimeReports = <
     T extends {
@@ -206,6 +197,14 @@ export function useMobileStructuredOptionState(args: {
     enabled &&
     !!optionCatalog &&
     (!providerStarting || !newLaunch || !!sendSelection)
+  const attachmentKey = `${clientGeneration}:${agent ?? ''}:${contextKey}`
+  // Retire any pending in-flight read when leaving a chat or changing any reader attachment boundary.
+  useEffect(() => {
+    if (!enabled || !attachmentKey) {
+      return
+    }
+    return () => clearInFlightSessionOptions(client, sessionId)
+  }, [client, sessionId, enabled, attachmentKey])
   useEffect(
     () =>
       reader.attach({
@@ -225,7 +224,7 @@ export function useMobileStructuredOptionState(args: {
           if (!client || !sessionId) {
             throw new Error('Options reader is not attached')
           }
-          const lease = `${fence ?? ''}:${newLaunch ? 1 : 0}:${coherentCatalog ? 1 : 0}:${clientGeneration}:${contextKey}`
+          const lease = `${fence ?? ''}:${newLaunch ? 1 : 0}:${coherentCatalog ? 1 : 0}:${attachmentKey}`
           return readInFlightSessionOptions(client, sessionId, lease)
         },
         accepted: () => {
@@ -242,6 +241,7 @@ export function useMobileStructuredOptionState(args: {
       controller,
       contextKey,
       clientGeneration,
+      attachmentKey,
       enabled,
       optionCatalog,
       fence,
