@@ -116,6 +116,7 @@ export async function runScenarioPairedHostUpdates(
         const pairedHosts = [...new Set(pairedRepos.map((r) => r.executionHostId))];
         const partitions = {};
         const samples = [];
+        const spilledSamples = [];
         for (const hostId of pairedHosts) {
           const hostRepoIds = new Set(
             pairedRepos.filter((r) => r.executionHostId === hostId).map((r) => r.id)
@@ -129,7 +130,11 @@ export async function runScenarioPairedHostUpdates(
           const activeTabIdByWorktree = {};
           const activeGroupIdByWorktree = {};
           for (const [wtId, tabs] of Object.entries(saved?.tabsByWorktree ?? {})) {
-            if (!hostRepoIds.has(wtId.split('::')[0]) || !Array.isArray(tabs) || tabs.length === 0) {
+            if (!Array.isArray(tabs) || tabs.length === 0) {
+              continue;
+            }
+            if (!hostRepoIds.has(wtId.split('::')[0])) {
+              spilledSamples.push({ hostId, wtId, tabs });
               continue;
             }
             tabsByWorktree[wtId] = tabs;
@@ -181,7 +186,7 @@ export async function runScenarioPairedHostUpdates(
           )
           .slice(0, 3)
           .map((w) => ({ wtId: w.id, tabId: s.tabsByWorktree[w.id][0].id }));
-        return { pairedHosts, partitions, samples, localWts };
+        return { pairedHosts, partitions, samples, spilledSamples, localWts };
       })()`,
       { timeoutMs: 25_000 }
     )
@@ -252,6 +257,7 @@ export async function runScenarioPairedHostUpdates(
     await app.rendererClient.evalJson('globalThis.__largeProfileRendererProbe.reset()')
 
     const samples = pairedBundle?.samples ?? []
+    const spilledSamples = pairedBundle?.spilledSamples ?? []
     const localWts = pairedBundle?.localWts ?? []
     if (samples.length === 0) {
       return {
@@ -264,6 +270,7 @@ export async function runScenarioPairedHostUpdates(
     }
 
     let pairedTicks = 0
+    let spilledRewrites = 0
     let localEdits = 0
     let errors = 0
     for (let r = 0; r < rounds; r += 1) {
@@ -324,6 +331,39 @@ export async function runScenarioPairedHostUpdates(
       }
       pairedTicks += 1
 
+      // Model the paired server rewriting a legacy local-routed ("spilled") entry on every tick (S4).
+      if (spilledSamples.length > 0) {
+        const spill = spilledSamples[r % spilledSamples.length]
+        const nextTabs = spill.tabs.map((tab, idx) =>
+          idx === 0
+            ? {
+                ...tab,
+                title: `Spilled Legacy Tab — tick ${r}`
+              }
+            : tab
+        )
+        const patchResult = await app.rendererClient
+          .evalJson(
+            `window.api.session.patchEntries(
+              {
+                fields: {},
+                entries: {
+                  tabsByWorktree: {
+                    set: { [${JSON.stringify(spill.wtId)}]: ${JSON.stringify(nextTabs)} },
+                    remove: []
+                  }
+                }
+              },
+              ${JSON.stringify(spill.hostId)}
+            )`,
+            { timeoutMs: 10_000 }
+          )
+          .catch(() => null)
+        if (patchResult?.status === 'applied') {
+          spilledRewrites += 1
+        }
+      }
+
       // Interleave a local workspace title edit every 5 rounds on the main window.
       if (r % 5 === 4 && localWts.length > 0) {
         const localPick = localWts[localEdits % localWts.length]
@@ -379,7 +419,9 @@ export async function runScenarioPairedHostUpdates(
       })),
       pairedHosts: pairedBundle.pairedHosts,
       sampleCount: samples.length,
+      spilledSampleCount: spilledSamples.length,
       pairedTicks,
+      spilledRewrites,
       localEdits,
       errors,
       sessionWrites

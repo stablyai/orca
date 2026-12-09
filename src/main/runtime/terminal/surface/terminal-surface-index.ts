@@ -146,6 +146,7 @@ export class TerminalSurfaceIndex {
       verifyTerminalSurfaceIndexResult(
         result,
         this.projectedWorkspaces,
+        this.routes,
         hostIds,
         loaded,
         (key) => this.homeOf(key),
@@ -222,6 +223,7 @@ export class TerminalSurfaceIndex {
         }
         this.projectedHomes = this.routes
         this.incremental.shareIndexByKey = updated.shareIndexByKey
+        this.incremental.spillIndexByKey = updated.spillIndexByKey
         if (updated.current !== this.current) {
           this.current = updated.current
           this.incremental.assembledFrom = updated.assembledFrom

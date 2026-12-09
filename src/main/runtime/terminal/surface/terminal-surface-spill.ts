@@ -1,20 +1,134 @@
 // Cached projection of legacy spilled local terminal tabs inside runtime:* partitions.
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
+import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
+import { bindingOf } from './pane-live-facts'
 import {
   pairedRuntimeHostOfBinding,
   spilledTerminalTab,
   type RuntimeSpillCandidate
 } from './terminal-surface-routing'
-import type { WorkspaceSurfaces } from './terminal-surface-workspaces'
+import type { MainPaneFacts, WorkspaceSurfaces } from './terminal-surface-workspaces'
+
+export function collectWorkspacePaneFacts(
+  workspace: WorkspaceLayout,
+  held?: { tabIds: Set<string>; ptyIds: Set<string> }
+): (readonly [string, MainPaneFacts])[] {
+  const paneFacts: (readonly [string, MainPaneFacts])[] = []
+  for (const tab of workspace.tabs) {
+    if (tab.kind !== 'terminal') {
+      continue
+    }
+    held?.tabIds.add(tab.entityId)
+    for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+      const leaf = workspace.leaves?.[leafId] ?? {}
+      if (leaf.ptyId) {
+        held?.ptyIds.add(leaf.ptyId)
+      }
+      paneFacts.push([
+        `${tab.entityId}::${leafId}`,
+        {
+          binding: bindingOf(leaf),
+          sleeping: leaf.sleeping !== undefined,
+          ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
+        }
+      ])
+    }
+  }
+  return paneFacts
+}
+
+export function toRuntimeSyncedLeaves(
+  projected: ReturnType<typeof projectRuntimeSurfaces>
+): RuntimeSyncedLeaf[] {
+  return projected.panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
+    tabId: tab.entityId,
+    worktreeId,
+    leafId,
+    paneRuntimeId: -1,
+    ptyId,
+    paneTitle: null,
+    title: projected.tabs.get(tab.entityId)?.title ?? liveTitle
+  }))
+}
+
+/** The workspace's surfaces, projected as the whole-partition projection does them. */
+export function projectWorkspaceSurfaces(
+  partition: LoadedWorkspaceLayoutRead,
+  key: string,
+  workspace: WorkspaceLayout,
+  generatedTitlesEnabled: boolean
+): WorkspaceSurfaces {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { worktreeId: workspace.worktreeId, tabs: [], leaves: [], paneFacts: [] }
+  }
+  const paneFacts = collectWorkspacePaneFacts(workspace)
+  const projected = projectRuntimeSurfaces(
+    [{ ...partition, layout: { ...partition.layout, workspaces: { [key]: workspace } } }],
+    generatedTitlesEnabled
+  )
+  return {
+    worktreeId: workspace.worktreeId,
+    tabs: [...projected.tabs.values()].map(markImmutableSyncedTab),
+    leaves: toRuntimeSyncedLeaves(projected),
+    paneFacts
+  }
+}
 
 export type CachedSurfaceEntry = {
   inputs: unknown[]
   json: string
   surfaces: WorkspaceSurfaces
+}
+
+export function spillKeyOf(hostId: WorkspaceSessionPartitionId, key: string): string {
+  return `spill\0${hostId}\0${key}`
+}
+
+/** True when two versions of a local-routed runtime:* workspace have identical terminal tab/leaf/pty topology. */
+export function sameSpillTerminalSignature(a: WorkspaceLayout, b: WorkspaceLayout): boolean {
+  let ai = 0
+  let bi = 0
+  const aTabs = a.tabs
+  const bTabs = b.tabs
+  while (true) {
+    while (ai < aTabs.length && aTabs[ai]!.kind !== 'terminal') {
+      ai += 1
+    }
+    while (bi < bTabs.length && bTabs[bi]!.kind !== 'terminal') {
+      bi += 1
+    }
+    const aTab = aTabs[ai]
+    const bTab = bTabs[bi]
+    if (!aTab && !bTab) {
+      return true
+    }
+    if (!aTab || !bTab || aTab.kind !== 'terminal' || bTab.kind !== 'terminal') {
+      return false
+    }
+    if (aTab.entityId !== bTab.entityId) {
+      return false
+    }
+    const aLeaves = collectLayoutLeafIdsInOrder(aTab.panes.root)
+    const bLeaves = collectLayoutLeafIdsInOrder(bTab.panes.root)
+    if (aLeaves.length !== bLeaves.length) {
+      return false
+    }
+    for (let i = 0; i < aLeaves.length; i++) {
+      const leafId = aLeaves[i]!
+      if (leafId !== bLeaves[i] || a.leaves?.[leafId]?.ptyId !== b.leaves?.[leafId]?.ptyId) {
+        return false
+      }
+    }
+    ai += 1
+    bi += 1
+  }
 }
 
 /** Project and append spilled runtime shares after owned shares, tracking candidate/held sets for incremental updates. */
@@ -35,6 +149,7 @@ export function appendSpilledRuntimeShares(args: {
     generatedTitlesEnabled: boolean
   ) => WorkspaceSurfaces
 }): {
+  spillIndexByKey: Map<string, number>
   spillCandidateTabIds: Set<string>
   spillCandidatePtyIds: Set<string>
   spillHeldPtyIds: Set<string>
@@ -51,6 +166,7 @@ export function appendSpilledRuntimeShares(args: {
     sameInputs,
     projectShare
   } = args
+  const spillIndexByKey = new Map<string, number>()
   const spillCandidateTabIds = new Set<string>()
   const spillCandidatePtyIds = new Set<string>()
   const spillHeldPtyIds = new Set<string>()
@@ -78,7 +194,7 @@ export function appendSpilledRuntimeShares(args: {
       if (spilledTabs.length === 0) {
         continue
       }
-      const spillKey = `spill\0${hostId}\0${key}`
+      const spillKey = spillKeyOf(hostId, key)
       const share = cachedSpillShare({
         spillByKey,
         spillKey,
@@ -102,6 +218,7 @@ export function appendSpilledRuntimeShares(args: {
       }
       worktreeKeyCount.set(share.worktreeId, (worktreeKeyCount.get(share.worktreeId) ?? 0) + 1)
       activeSpillKeys.add(spillKey)
+      spillIndexByKey.set(spillKey, shares.length)
       shares.push(share)
     }
   }
@@ -111,10 +228,10 @@ export function appendSpilledRuntimeShares(args: {
       spillByKey.delete(spillKey)
     }
   }
-  return { spillCandidateTabIds, spillCandidatePtyIds, spillHeldPtyIds }
+  return { spillIndexByKey, spillCandidateTabIds, spillCandidatePtyIds, spillHeldPtyIds }
 }
 
-function cachedSpillShare(args: {
+export function cachedSpillShare(args: {
   spillByKey: Map<string, CachedSurfaceEntry>
   spillKey: string
   hostId: WorkspaceSessionPartitionId

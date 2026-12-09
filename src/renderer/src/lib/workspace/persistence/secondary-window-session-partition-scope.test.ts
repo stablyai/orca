@@ -14,6 +14,7 @@ import {
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import * as hostSplit from './workspace-session-host-split'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
@@ -103,7 +104,7 @@ function createSatelliteMainHarness(
   }
 }
 
-describe('secondary window session partition scoping', () => {
+describe.skipIf(!ORCA_LAYOUT_OWNER_IS_MAIN)('secondary window session partition scoping', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     forgetWindowLayoutCopies()
@@ -247,6 +248,35 @@ describe('secondary window session partition scoping', () => {
       expect(main.partitions.get(rt1Host)?.tabsByWorktree[rt1Wt]?.[0]?.title).toBe(
         'Codex — Now Owned On RT1'
       )
+    } finally {
+      stop()
+    }
+  })
+
+  it('hydrated secondary window with 0 claims still skips unowned runtime:* writes (N1)', async () => {
+    const winKey = 'win-empty-secondary'
+    const rt1Wt = 'repo-6::/wt-6-0'
+    setWindowOwnership({ windowKey: winKey, windowKind: 'workspace' })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    const store = createTestStore()
+    const main = createSatelliteMainHarness(winKey, new Map())
+    seedMultiPartitionFleet(store, 2, new Set([rt1Wt]))
+    seedMainPartitionsFromStore(store, main.partitions, ALL_HOSTS)
+
+    const stop = subscribeWorkspaceSessionHostWrites({
+      store,
+      api: main.api,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      debounceMs: DEBOUNCE_MS
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(main.stats.hostsCalled.every((host) => host === LOCAL_EXECUTION_HOST_ID)).toBe(true)
+      main.resetStats()
+
+      store.getState().updateTabTitle('tab-6-0-a', 'Remote Update Seen By Empty Secondary')
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(main.stats.totalCalls).toBe(0)
     } finally {
       stop()
     }

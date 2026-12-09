@@ -220,14 +220,17 @@ export function buildNextAssembledShares(args: {
   current: AssembledSurfaces
   assembledFrom: readonly WorkspaceSurfaces[]
   shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
   replaced: readonly { slot: number; oldShare: WorkspaceSurfaces; newShare: WorkspaceSurfaces }[]
   ownedDeletions: readonly { slot: number; oldShare: WorkspaceSurfaces }[]
 }): {
   current: AssembledSurfaces
   assembledFrom: readonly WorkspaceSurfaces[]
   shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
 } {
-  const { current, assembledFrom, shareIndexByKey, replaced, ownedDeletions } = args
+  const { current, assembledFrom, shareIndexByKey, spillIndexByKey, replaced, ownedDeletions } =
+    args
   if (ownedDeletions.length === 0) {
     const nextShares = [...assembledFrom]
     for (const { slot, newShare } of replaced) {
@@ -244,7 +247,7 @@ export function buildNextAssembledShares(args: {
             replaced[0]!.newShare
           )
         : assembleWorkspaceSurfaces(nextShares)
-    return { current: nextCurrent, assembledFrom: nextShares, shareIndexByKey }
+    return { current: nextCurrent, assembledFrom: nextShares, shareIndexByKey, spillIndexByKey }
   }
   const deletedSlots = new Set(ownedDeletions.map((deletion) => deletion.slot))
   const replacedBySlot = new Map(replaced.map((item) => [item.slot, item.newShare]))
@@ -259,7 +262,12 @@ export function buildNextAssembledShares(args: {
   }
   // Preserve trailing spilled runtime shares appended after all owned workspace slots.
   for (let slot = shareIndexByKey.size; slot < assembledFrom.length; slot++) {
-    nextShares.push(assembledFrom[slot]!)
+    nextShares.push(replacedBySlot.get(slot) ?? assembledFrom[slot]!)
+  }
+  const nextSpillIndexByKey = new Map<string, number>()
+  const shift = ownedDeletions.length
+  for (const [spillKey, oldSlot] of spillIndexByKey) {
+    nextSpillIndexByKey.set(spillKey, oldSlot - shift)
   }
   const nextCurrent =
     replaced.length === 0
@@ -268,6 +276,7 @@ export function buildNextAssembledShares(args: {
   return {
     current: nextCurrent,
     assembledFrom: nextShares,
-    shareIndexByKey: nextShareIndexByKey
+    shareIndexByKey: nextShareIndexByKey,
+    spillIndexByKey: nextSpillIndexByKey
   }
 }

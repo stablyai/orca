@@ -265,6 +265,11 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
   }
 
+  /** Last value acknowledged by main for a single host partition field (used by write-parity oracle). */
+  acknowledgedField(hostId: ExecutionHostId, field: string): unknown {
+    return this.byHost.get(hostId)?.get(field)
+  }
+
   /** Drop hosts this window no longer routes to; forgetting a live one only makes its next write whole. */
   retainHosts(hostIds: ReadonlySet<ExecutionHostId>): void {
     for (const hostId of this.byHost.keys()) {

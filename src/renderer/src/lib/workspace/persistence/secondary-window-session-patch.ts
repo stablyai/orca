@@ -2,6 +2,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
   isSecondaryAppWindow
 } from '../ownership/window-ownership-client'
 import { claimsForWindowKey } from '../ownership/window-ownership-snapshot-queries'
@@ -41,6 +42,7 @@ const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
 
 let cachedOwnedSnapshot: WindowOwnershipSnapshot | null = null
 let cachedOwnedWindowKey = ''
+let cachedOwnedHydrated = false
 let cachedOwnedHosts: ReadonlySet<ExecutionHostId> | null = null
 
 function hostIdOfWorkspaceIdentity(identity: string): ExecutionHostId | null {
@@ -50,9 +52,14 @@ function hostIdOfWorkspaceIdentity(identity: string): ExecutionHostId | null {
 
 function ownedHostsForSecondaryWindow(
   windowKey: string,
-  snapshot: WindowOwnershipSnapshot
+  snapshot: WindowOwnershipSnapshot,
+  hydrated: boolean
 ): ReadonlySet<ExecutionHostId> | null {
-  if (snapshot === cachedOwnedSnapshot && windowKey === cachedOwnedWindowKey) {
+  if (
+    snapshot === cachedOwnedSnapshot &&
+    windowKey === cachedOwnedWindowKey &&
+    hydrated === cachedOwnedHydrated
+  ) {
     return cachedOwnedHosts
   }
   const hosts = new Set<ExecutionHostId>()
@@ -75,11 +82,19 @@ function ownedHostsForSecondaryWindow(
       }
     }
   }
-  // Fail open before ownership hydration (or in tests without a snapshot) so legitimate writes are never dropped.
+  // Fail open only before ownership hydration (or in tests with an empty unhydrated snapshot); once hydrated, an empty secondary window owns no non-local partition.
+  const hasKnownOwnership =
+    hydrated ||
+    snapshot.claims.length > 0 ||
+    Object.keys(snapshot.ownerByWorkspace).length > 0 ||
+    Object.keys(snapshot.splitByWorkspace ?? {}).length > 0
   const resolved =
-    hosts.size > 0 ? new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, ...hosts]) : null
+    hosts.size > 0 || hasKnownOwnership
+      ? new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, ...hosts])
+      : null
   cachedOwnedSnapshot = snapshot
   cachedOwnedWindowKey = windowKey
+  cachedOwnedHydrated = hydrated
   cachedOwnedHosts = resolved
   return resolved
 }
@@ -89,7 +104,11 @@ export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return true
   }
-  const owned = ownedHostsForSecondaryWindow(currentWindowKey(), getWindowOwnershipSnapshot())
+  const owned = ownedHostsForSecondaryWindow(
+    currentWindowKey(),
+    getWindowOwnershipSnapshot(),
+    hasWindowOwnershipSnapshotHydrated()
+  )
   return owned === null || owned.has(hostId)
 }
 
@@ -98,7 +117,11 @@ export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): Ho
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow()) {
     return slices
   }
-  const owned = ownedHostsForSecondaryWindow(currentWindowKey(), getWindowOwnershipSnapshot())
+  const owned = ownedHostsForSecondaryWindow(
+    currentWindowKey(),
+    getWindowOwnershipSnapshot(),
+    hasWindowOwnershipSnapshotHydrated()
+  )
   if (owned === null) {
     return slices
   }

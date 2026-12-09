@@ -21,7 +21,14 @@ import type {
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import { WindowGroupOwnership } from './window-group-service'
-import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
+import {
+  INITIAL_ROWS_WAIT_TIMEOUT_MS,
+  QUIESCE_RELEASE_TIMEOUT_MS,
+  TARGET_READY_TIMEOUT_MS,
+  type PersistedRestoreSource,
+  type WindowOwnershipPorts,
+  type WindowOwnershipServiceOptions
+} from './window-ownership-ports'
 import { computeWindowMoveDestinations } from './window-move-destinations'
 import {
   buildWindowOwnershipList,
@@ -59,15 +66,11 @@ import {
   mergeWindowOwnershipPorts
 } from './window-ownership-validation'
 
-export const TARGET_READY_TIMEOUT_MS = 10_000
-export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
-export const INITIAL_ROWS_WAIT_TIMEOUT_MS = 300
-
-export type WindowOwnershipServiceOptions = {
-  readonly targetReadyTimeoutMs?: number
-  readonly quiesceTimeoutMs?: number
-  readonly initialRowsWaitTimeoutMs?: number
-  readonly onQuitAborted?: () => void
+export {
+  INITIAL_ROWS_WAIT_TIMEOUT_MS,
+  QUIESCE_RELEASE_TIMEOUT_MS,
+  TARGET_READY_TIMEOUT_MS,
+  type WindowOwnershipServiceOptions
 }
 
 export class WindowOwnershipService {
@@ -82,6 +85,7 @@ export class WindowOwnershipService {
   readonly groups: WindowGroupOwnership
   readonly runtimeRehydration: RuntimeRehydrationBarrier
 
+  private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
 
@@ -108,18 +112,19 @@ export class WindowOwnershipService {
     })
   }
 
+  /** Resolves as soon as persisted window claims are loaded, before any slow initial worktree scan. */
+  get claimsReady(): Promise<void> {
+    return this.claimsReadyPromise
+  }
   get ready(): Promise<void> {
     return this.readyPromise
   }
-
   setPorts(ports: Partial<WindowOwnershipPorts>): void {
     this.ports = mergeWindowOwnershipPorts(this.ports, ports)
   }
-
   setBotHomeTabGuard(guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
   }
-
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
     this.state.setOnHasClaimsChanged(listener)
   }
@@ -136,21 +141,14 @@ export class WindowOwnershipService {
 
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
 
-  waitForOwnershipSettled(): Promise<void> {
-    return this.mutationQueue
-  }
+  waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
 
-  claimsSnapshot(): WindowOwnershipSnapshot {
-    return this.state.claimsSnapshot()
-  }
+  claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
 
-  listWindows(): WindowOwnershipListResult {
-    return buildWindowOwnershipList(this.state, this.ports)
-  }
+  listWindows = (): WindowOwnershipListResult => buildWindowOwnershipList(this.state, this.ports)
 
-  listMoveDestinations(item: unknown): WindowMoveDestinationsResult {
-    return computeWindowMoveDestinations(this.state, this.ports, item)
-  }
+  listMoveDestinations = (item: unknown): WindowMoveDestinationsResult =>
+    computeWindowMoveDestinations(this.state, this.ports, item)
 
   describeClaimTitle = (claim: WindowClaim): string | null =>
     describeOwnedClaimsTitle(this.ports, [claim])
@@ -158,17 +156,13 @@ export class WindowOwnershipService {
   describeClaimsTitle = (claims: readonly WindowClaim[]): string | null =>
     describeOwnedClaimsTitle(this.ports, claims)
 
-  describeWindowTitle(windowKey: string): string {
-    return describeOwnedWindowTitle(this.state, this.ports, windowKey)
-  }
+  describeWindowTitle = (windowKey: string): string =>
+    describeOwnedWindowTitle(this.state, this.ports, windowKey)
 
-  describeAllWindowTitles(): Map<string, string> {
-    return describeAllOwnedWindowTitles(this.state, this.ports)
-  }
+  describeAllWindowTitles = (): Map<string, string> =>
+    describeAllOwnedWindowTitles(this.state, this.ports)
 
-  onStateChanged(listener: () => void): () => void {
-    return this.state.onStateChanged(listener)
-  }
+  onStateChanged = (listener: () => void): (() => void) => this.state.onStateChanged(listener)
 
   focusWindow(windowKey: string): boolean {
     return (
@@ -176,19 +170,16 @@ export class WindowOwnershipService {
     )
   }
 
-  focusWindowOrReopenMain(windowKey: string): Promise<boolean> {
-    return runFocusWindowOrReopenMain(this.ports, windowKey)
-  }
+  focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>
+    runFocusWindowOrReopenMain(this.ports, windowKey)
 
-  activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null {
-    return windowViewOf(this.state, this.ports, windowKey).activeWorkspace
-  }
+  activeWorkspaceOf = (windowKey: string): WindowWorkspaceRef | null =>
+    windowViewOf(this.state, this.ports, windowKey).activeWorkspace
 
-  getWindowView(windowKey: string): WindowOwnershipView {
-    return windowViewOf(this.state, this.ports, windowKey)
-  }
+  getWindowView = (windowKey: string): WindowOwnershipView =>
+    windowViewOf(this.state, this.ports, windowKey)
 
-  updateWindowView(windowKey: string, patch: Partial<WindowOwnershipView>): void {
+  updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void => {
     this.state.updateWindowView(this.ports, windowKey, patch)
   }
 
@@ -217,11 +208,12 @@ export class WindowOwnershipService {
   }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
-    const run = runBeginRestore(this.state, this.ports, loadRecordsPromise)
-    this.readyPromise = run.then(
-      () => {},
-      () => {}
-    )
+    let resolveClaimsReady = (): void => {}
+    this.claimsReadyPromise = new Promise<void>((resolve) => {
+      resolveClaimsReady = resolve
+    })
+    const run = runBeginRestore(this.state, this.ports, loadRecordsPromise, resolveClaimsReady)
+    this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run
   }
 

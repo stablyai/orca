@@ -1,5 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -17,6 +18,12 @@ import {
   isRendererLayoutCacheOracleEnabled
 } from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isSecondaryAppWindow
+} from '../ownership/window-ownership-client'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import type {
@@ -37,7 +44,6 @@ import {
 } from './workspace-session-host-split'
 import {
   completeSecondarySelectionFields,
-  secondaryWindowOwnsPartition,
   withoutNonLocalMainOwnedGlobals,
   withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
@@ -59,6 +65,56 @@ function isWorkspaceSessionSnapshot(
     candidate.browserPagesByWorkspace !== undefined &&
     candidate.unifiedTabsByWorktree !== undefined
   )
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isEmptyPlainRecord(value: unknown): boolean {
+  return isPlainRecord(value) && Object.keys(value).length === 0
+}
+
+/** Independent oracle for secondary-window non-local skips; reads raw ownership snapshot without reusing production predicates. */
+function independentSecondaryMaySkipHost(hostId: ExecutionHostId): boolean {
+  if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  const winKey = currentWindowKey()
+  const snapshot = getWindowOwnershipSnapshot()
+  const hasSnapshotState =
+    hasWindowOwnershipSnapshotHydrated() ||
+    snapshot.claims.length > 0 ||
+    Object.keys(snapshot.ownerByWorkspace).length > 0 ||
+    Object.keys(snapshot.splitByWorkspace ?? {}).length > 0
+  if (!hasSnapshotState) {
+    return false
+  }
+  const windowRecord = snapshot.claims.find((entry) => entry.windowKey === winKey)
+  if (windowRecord?.claims.some((claim) => claim.hostId === hostId)) {
+    return false
+  }
+  for (const [identity, ownerKey] of Object.entries(snapshot.ownerByWorkspace)) {
+    const sep = identity.indexOf('|')
+    if (
+      ownerKey === winKey &&
+      sep > 0 &&
+      normalizeExecutionHostId(identity.slice(0, sep)) === hostId
+    ) {
+      return false
+    }
+  }
+  for (const [identity, entries] of Object.entries(snapshot.splitByWorkspace ?? {})) {
+    const sep = identity.indexOf('|')
+    if (
+      sep > 0 &&
+      normalizeExecutionHostId(identity.slice(0, sep)) === hostId &&
+      entries.some((entry) => entry.windowKey === winKey)
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 /** In test/e2e with the layout-cache oracle enabled, check the keyed per-host diffs match a fresh whole split. */
@@ -89,19 +145,28 @@ export function verifyKeyedSessionWriteOracle(
     routing,
     splitWorkspaceSessionByHostForOracle
   )
+  const actualByHost: Record<string, WorkspaceSessionEntriesPatch> = {}
+  for (const [hostId, diff] of keyedDiffs) {
+    if (!isEmptyEntriesPatch(diff.patch)) {
+      actualByHost[hostId] = diff.patch
+    }
+  }
   const expectedByHost: Record<string, WorkspaceSessionEntriesPatch> = {}
   const localSlice: WorkspaceSessionPatch = slices[LOCAL_EXECUTION_HOST_ID] ?? patch
   const localDiff = acknowledged.diff(LOCAL_EXECUTION_HOST_ID, localSlice)
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     completeSecondarySelectionFields(localDiff.patch, state)
-    // Switch-on keyed writes skip untouched `local`; ignore empty-container fields splitWorkspaceSessionByHost seeded for remote-only keys.
-    if (!keyedDiffs.some(([hostId]) => hostId === LOCAL_EXECUTION_HOST_ID)) {
+    // Switch-on keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
+    if (!Object.hasOwn(actualByHost, LOCAL_EXECUTION_HOST_ID)) {
+      const patchRecord: Readonly<Record<string, unknown>> = patch
       for (const [field, value] of Object.entries(localDiff.patch.fields)) {
+        const rawValue = patchRecord[field]
+        const prevLocal = acknowledged.acknowledgedField(LOCAL_EXECUTION_HOST_ID, field)
         if (
-          value &&
-          typeof value === 'object' &&
-          !Array.isArray(value) &&
-          Object.keys(value).length === 0
+          isEmptyPlainRecord(value) &&
+          isPlainRecord(rawValue) &&
+          Object.keys(rawValue).length > 0 &&
+          (prevLocal === undefined || isEmptyPlainRecord(prevLocal))
         ) {
           Reflect.deleteProperty(localDiff.patch.fields, field)
         }
@@ -112,20 +177,19 @@ export function verifyKeyedSessionWriteOracle(
     expectedByHost[LOCAL_EXECUTION_HOST_ID] = localDiff.patch
   }
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
-      continue
-    }
     const adjusted = ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice
     const hostDiff = acknowledged.diff(hostId, adjusted)
-    if (!isEmptyEntriesPatch(hostDiff.patch)) {
-      expectedByHost[hostId] = hostDiff.patch
+    if (isEmptyEntriesPatch(hostDiff.patch)) {
+      continue
     }
-  }
-  const actualByHost: Record<string, WorkspaceSessionEntriesPatch> = {}
-  for (const [hostId, diff] of keyedDiffs) {
-    if (!isEmptyEntriesPatch(diff.patch)) {
-      actualByHost[hostId] = diff.patch
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      !Object.hasOwn(actualByHost, hostId) &&
+      independentSecondaryMaySkipHost(hostId)
+    ) {
+      continue
     }
+    expectedByHost[hostId] = hostDiff.patch
   }
   const diffs = diffJsonValues('keyedSessionWrite', actualByHost, expectedByHost)
   if (diffs.length > 0) {

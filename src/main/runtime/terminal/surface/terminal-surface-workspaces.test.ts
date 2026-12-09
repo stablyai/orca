@@ -605,6 +605,83 @@ describe('multi-host small fixture with active layout-cache oracles (<= 64 works
     expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
     expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
 
+    // 4b. Paired server rewrites legacy spilled entries on every tick (active spill rename, unchanged rewrite, and shadowed rt2 rewrite): 0 fallbacks even after local deletion shifted spill indices!
+    const spillRename = applyCommandToSession(rt1, rt1Session, {
+      type: 'renameTab',
+      workspace: spilledFolderWs,
+      tabId: 'tab-spill-folder',
+      kind: 'custom',
+      title: 'Spilled Folder Updated'
+    })
+    rt1Session = spillRename.session!
+    rt1Load = reloadWorkspaces(
+      rt1,
+      rt1Load,
+      rt1Session,
+      new Set(spillRename.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const afterSpillRename = assertMatchesOracle('rt1-spill-rename')
+    expect(afterSpillRename.tabs.find((t) => t.tabId === 'tab-spill-folder')?.title).toBe(
+      'Spilled Folder Updated'
+    )
+    expect(readLayoutFallbackCounter('surface_index.routes_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
+
+    // Unchanged rewrite of a spilled entry on rt1 -> identical surfaces object and 0 fallbacks.
+    rt1Load = reloadWorkspaces(
+      rt1,
+      rt1Load,
+      rt1Session,
+      new Set([spilledOnlyWs]),
+      nameBasedLoadContext()
+    )!.load
+    expect(assertMatchesOracle('rt1-spill-noop-rewrite')).toBe(afterSpillRename)
+    expect(readLayoutFallbackCounter('surface_index.routes_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
+
+    // Rewrite of shadowed duplicate spilled entry on rt2 -> identical surfaces object and 0 fallbacks.
+    const rt2ShadowRename = applyCommandToSession(rt2, rt2Session, {
+      type: 'renameTab',
+      workspace: spilledFolderWs,
+      tabId: 'tab-spill-folder',
+      kind: 'custom',
+      title: 'Shadowed Duplicate Title'
+    })
+    rt2Session = rt2ShadowRename.session!
+    rt2Load = reloadWorkspaces(
+      rt2,
+      rt2Load,
+      rt2Session,
+      new Set(rt2ShadowRename.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    expect(assertMatchesOracle('rt2-shadowed-spill-rewrite')).toBe(afterSpillRename)
+    expect(readLayoutFallbackCounter('surface_index.routes_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
+    expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
+
+    // 4c. Adding a brand-new terminal tab to a spilled entry changes terminal topology -> safe rebuild matching oracle.
+    const spillAdd = applyCommandToSession(rt1, rt1Session, {
+      type: 'createTerminalTab',
+      workspace: spilledOnlyWs,
+      tabId: 'tab-spill-added',
+      leafId: leaf(212)
+    })
+    rt1Session = spillAdd.session!
+    rt1Load = reloadWorkspaces(
+      rt1,
+      rt1Load,
+      rt1Session,
+      new Set(spillAdd.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const afterSpillAdd = assertMatchesOracle('rt1-spill-add-tab')
+    expect(afterSpillAdd.tabs.some((t) => t.tabId === 'tab-spill-added')).toBe(true)
+    expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
+
     // 5. Closing tab-l2-shadow locally unmasks rt1's spilled copy, then immediately resumes incremental mode (0 fallbacks on next rt2 update)!
     const localClose = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
       type: 'closeTabs',

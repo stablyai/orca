@@ -2,7 +2,6 @@
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -11,13 +10,19 @@ import type {
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
-import { bindingOf } from './pane-live-facts'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
 import { collectRuntimeSpillCandidates } from './terminal-surface-routing'
-import { appendSpilledRuntimeShares, type CachedSurfaceEntry } from './terminal-surface-spill'
+import {
+  appendSpilledRuntimeShares,
+  cachedSpillShare,
+  collectWorkspacePaneFacts,
+  projectWorkspaceSurfaces,
+  toRuntimeSyncedLeaves,
+  type CachedSurfaceEntry
+} from './terminal-surface-spill'
+
+export { collectWorkspacePaneFacts, projectWorkspaceSurfaces, toRuntimeSyncedLeaves }
 
 export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
 
@@ -27,71 +32,6 @@ export type WorkspaceSurfaces = {
   tabs: readonly RuntimeSyncedTab[]
   leaves: readonly RuntimeSyncedLeaf[]
   paneFacts: readonly (readonly [string, MainPaneFacts])[]
-}
-
-export function collectWorkspacePaneFacts(
-  workspace: WorkspaceLayout,
-  held?: { tabIds: Set<string>; ptyIds: Set<string> }
-): (readonly [string, MainPaneFacts])[] {
-  const paneFacts: (readonly [string, MainPaneFacts])[] = []
-  for (const tab of workspace.tabs) {
-    if (tab.kind !== 'terminal') {
-      continue
-    }
-    held?.tabIds.add(tab.entityId)
-    for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
-      const leaf = workspace.leaves?.[leafId] ?? {}
-      if (leaf.ptyId) {
-        held?.ptyIds.add(leaf.ptyId)
-      }
-      paneFacts.push([
-        `${tab.entityId}::${leafId}`,
-        {
-          binding: bindingOf(leaf),
-          sleeping: leaf.sleeping !== undefined,
-          ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
-        }
-      ])
-    }
-  }
-  return paneFacts
-}
-
-export function toRuntimeSyncedLeaves(
-  projected: ReturnType<typeof projectRuntimeSurfaces>
-): RuntimeSyncedLeaf[] {
-  return projected.panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
-    tabId: tab.entityId,
-    worktreeId,
-    leafId,
-    paneRuntimeId: -1,
-    ptyId,
-    paneTitle: null,
-    title: projected.tabs.get(tab.entityId)?.title ?? liveTitle
-  }))
-}
-
-/** The workspace's surfaces, projected as the whole-partition projection does them. */
-export function projectWorkspaceSurfaces(
-  partition: LoadedWorkspaceLayoutRead,
-  key: string,
-  workspace: WorkspaceLayout,
-  generatedTitlesEnabled: boolean
-): WorkspaceSurfaces {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { worktreeId: workspace.worktreeId, tabs: [], leaves: [], paneFacts: [] }
-  }
-  const paneFacts = collectWorkspacePaneFacts(workspace)
-  const projected = projectRuntimeSurfaces(
-    [{ ...partition, layout: { ...partition.layout, workspaces: { [key]: workspace } } }],
-    generatedTitlesEnabled
-  )
-  return {
-    worktreeId: workspace.worktreeId,
-    tabs: [...projected.tabs.values()].map(markImmutableSyncedTab),
-    leaves: toRuntimeSyncedLeaves(projected),
-    paneFacts
-  }
 }
 
 /** What a workspace's surfaces read, as identities: the workspace and its terminal tabs' pane views and row facts. */
@@ -148,6 +88,28 @@ export class WorkspaceSurfaceCache {
     return this.surfacesOf(hostId, partition, key, workspace, generatedTitlesEnabled)
   }
 
+  /** Recompute one spilled runtime share in-place when its terminal tab/pty topology is unchanged. */
+  updateSpillOne(
+    hostId: WorkspaceSessionPartitionId,
+    partition: LoadedWorkspaceLayoutRead,
+    spillKey: string,
+    sourceWorkspace: WorkspaceLayout,
+    spilledTabs: WorkspaceLayout['tabs'],
+    generatedTitlesEnabled: boolean
+  ): WorkspaceSurfaces {
+    return cachedSpillShare({
+      spillByKey: this.spillByKey,
+      spillKey,
+      hostId,
+      partition,
+      sourceWorkspace,
+      spilledTabs,
+      generatedTitlesEnabled,
+      sameInputs: sameItems,
+      projectShare: projectWorkspaceSurfaces
+    })
+  }
+
   /** Drop one workspace's cached share after incremental removal. */
   delete(key: string): void {
     this.byKey.delete(key)
@@ -181,6 +143,7 @@ export class WorkspaceSurfaceCache {
   ): {
     assembledFrom: WorkspaceSurfaces[]
     shareIndexByKey: Map<string, number>
+    spillIndexByKey: Map<string, number>
     tabOwnerByTabId: Map<string, string>
     worktreeKeyCount: Map<string, number>
     spillCandidateTabIds: Set<string>
@@ -228,7 +191,7 @@ export class WorkspaceSurfaceCache {
         shares.push(share)
       }
     }
-    const { spillCandidateTabIds, spillCandidatePtyIds, spillHeldPtyIds } =
+    const { spillIndexByKey, spillCandidateTabIds, spillCandidatePtyIds, spillHeldPtyIds } =
       appendSpilledRuntimeShares({
         candidateSpills,
         heldTabIds,
@@ -249,6 +212,7 @@ export class WorkspaceSurfaceCache {
     return {
       assembledFrom: shares,
       shareIndexByKey,
+      spillIndexByKey,
       tabOwnerByTabId,
       worktreeKeyCount,
       spillCandidateTabIds,
