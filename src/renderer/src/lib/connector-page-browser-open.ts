@@ -12,6 +12,7 @@ import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-li
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
 import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
+import { findFolderWorkspaceOwner } from './workspace/ownership/folder-workspace-runtime-owner'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import {
   connectorBrowserChoices,
@@ -124,7 +125,21 @@ async function openInFloatingWorkspace(
     : null
 }
 
-function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<boolean> {
+async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<boolean> {
+  const host = parseRoutableExecutionHostId(bot.hostId)
+  const listed = readBots().find((candidate) => isSameBot(candidate, bot))
+  const state = useAppStore.getState()
+  if (
+    host?.kind === 'runtime' &&
+    listed &&
+    !findFolderWorkspaceOwner(state, listed.folderWorkspaceId, host.id)
+  ) {
+    // The bot list can arrive before its home's catalog row, which the page opens in.
+    await state.fetchFolderWorkspaces({ runtimeEnvironmentId: host.environmentId })
+    if (signal.aborted) {
+      return false
+    }
+  }
   return new Promise((resolve) => {
     const cancel = (): void => finish(false)
     const finish = (opened: boolean): void => {

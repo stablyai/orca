@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
+import {
+  buildUsageFormatValues,
+  getUsageFormatResetTimestamps,
+  renderUsageFormatTemplate
+} from './usage-format-template'
 import { AlertTriangle } from 'lucide-react'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
@@ -269,7 +273,7 @@ export function ProviderSegment({
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
   const tightest = p
-    ? mode === 'compact'
+    ? mode === 'compact' || p.provider === 'antigravity'
       ? getUsageHeadlineSection(p, t, 'all')
       : getTightestUsageSection(p, t, 'all')
     : null
@@ -281,7 +285,7 @@ export function ProviderSegment({
     !countdownActive
       ? []
       : template && p
-        ? [p.session?.resetsAt, p.weekly?.resetsAt, p.fableWeekly?.resetsAt, p.monthly?.resetsAt]
+        ? getUsageFormatResetTimestamps(p)
         : mode === 'verbose'
           ? groupedBuckets
               .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)

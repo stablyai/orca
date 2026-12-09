@@ -216,7 +216,7 @@ describe('a linked automation ending', () => {
     expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
   })
 
-  it('wakes a bot wait with no deadline once at 30-day expiry instead of expiring silently', async () => {
+  it('wakes a bot wait with no deadline once at 7-day expiry instead of expiring silently', async () => {
     const bot = makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1' })
     const home: FolderWorkspace = {
       id: 'f1',
@@ -276,7 +276,7 @@ describe('a linked automation ending', () => {
         expect(store.listAutomationRuns(automation.id)[0]?.status).toBe('completed')
       })
       expect(sent[0]).toContain('Read the PR fresh.')
-      expect(sent[0]).toContain('nothing you were waiting for came within 30 days')
+      expect(sent[0]).toContain('nothing you were waiting for came within 7 days')
 
       await vi.advanceTimersByTimeAsync(TICK_MS)
       await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
@@ -360,7 +360,7 @@ describe('a linked automation ending', () => {
           store.listAutomationRuns(automation.id).some((run) => run.status === 'completed')
         ).toBe(true)
       })
-      expect(sent[0]).toContain('nothing you were waiting for came within 30 days')
+      expect(sent[0]).toContain('nothing you were waiting for came within 7 days')
 
       await vi.advanceTimersByTimeAsync(TICK_MS)
       await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))

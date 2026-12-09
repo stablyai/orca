@@ -1,6 +1,7 @@
 import { getFileOpenPosition } from './file-open-position'
 import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
 import { isRuntimePathAbsolute } from '../../shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
 import type { RuntimeNavigationTarget } from '../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -118,13 +119,15 @@ async function openFileDiff(
   worktree: string,
   path: string,
   staged: boolean,
-  navigation: RuntimeNavigationTarget
+  navigation: RuntimeNavigationTarget,
+  oldPath: string | undefined
 ): Promise<FileOpenRecord> {
   const result = await callFileOpen(ctx, 'files.openDiff', {
     worktree,
     relativePath: path,
     staged,
-    navigation
+    navigation,
+    oldPath
   })
   return {
     path,
@@ -235,7 +238,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
           })
         } else {
           const record = await openWithFocusOnce(() =>
-            openFileDiff(ctx, worktree, entry.path, staged, navigation)
+            openFileDiff(ctx, worktree, entry.path, staged, navigation, stagedRenameSource(entry))
           )
           const records = record.opened ? opened : skipped
           records.push(record)

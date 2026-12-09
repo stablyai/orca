@@ -43,16 +43,7 @@ import {
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-
-/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
-export function acpProcessEnvironment(
-  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
-): { env: Record<string, string>; envToDelete: string[] } {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
-}
+export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -65,6 +56,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     env: Record<string, string>
     envToDelete: string[]
     fullAccess: boolean
+    /** False for read-only/tool-free launches that must not inherit host user overrides. */
+    allowUserOverrides?: boolean
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
@@ -79,6 +72,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     toolsKey?: string
     /** The saved model the launch line carries. */
     launchModel?: string
+    /** The chat's saved model and effort picks, carried for replacement restoration. */
+    intendedOptions?: { model?: string; effort?: string }
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
     kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
@@ -221,7 +216,7 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
+    const { userArgs, kept, fullAccess, allowUserOverrides } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
       deps.resolveLaunchArgs,
@@ -291,6 +286,7 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
+        ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
@@ -299,6 +295,9 @@ export function acpStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
+        ...(record.options?.model || record.options?.effort
+          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
+          : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),

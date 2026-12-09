@@ -13,7 +13,7 @@ import type {
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { CodexUsagePersistedState } from './types'
-import type { AutomationUsageLookupInput } from './codex-automation-run-attribution'
+import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import { CODEX_USAGE_SCHEMA_VERSION, codexUsageProvider } from './codex-usage-provider'
 import { resolveCodexAutomationRunUsage } from './codex-automation-run-attribution'
 import { buildRecentSessions } from './codex-usage-session-rows'
@@ -125,7 +125,7 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
     return buildRecentSessions(this.state, scope, range, limit)
   }
 
-  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage> {
+  async getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage> {
     await this.whenLoaded()
     return resolveCodexAutomationRunUsage(input, {
       getState: () => this.state,
