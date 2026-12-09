@@ -1085,75 +1085,24 @@ body[data-modal-overlay-open]
   }
 }
 
-@keyframes activity-count-in-down {
-  from {
-    opacity: 0;
-    transform: translateY(-55%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+@property --activity-count {
+  syntax: '<integer>';
+  initial-value: 0;
+  inherits: false;
 }
 
-@keyframes activity-count-out-down {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(55%);
-  }
+.activity-count-tween {
+  counter-reset: activity-count var(--activity-count);
+  transition: --activity-count 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes activity-count-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(55%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes activity-count-out-up {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-55%);
-  }
-}
-
-.activity-count-in-down {
-  animation: activity-count-in-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.activity-count-out-down {
-  animation: activity-count-out-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.activity-count-in-up {
-  animation: activity-count-in-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.activity-count-out-up {
-  animation: activity-count-out-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.activity-count-tween::after {
+  content: counter(activity-count);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity-count-in-down,
-  .activity-count-in-up {
-    animation: none;
-  }
-
-  .activity-count-out-down,
-  .activity-count-out-up {
-    display: none;
+  .activity-count-tween {
+    transition: none;
   }
 }
 
