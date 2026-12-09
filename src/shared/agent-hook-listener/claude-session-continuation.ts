@@ -197,7 +197,7 @@ async function readContinuationPointer(
           const record = parseRecord(text.trim())
           if (
             record?.type === 'continued-in' &&
-            record.sessionId === sessionId &&
+            (record.sessionId === undefined || record.sessionId === sessionId) &&
             isClaudeSessionId(record.continuedInSessionId)
           ) {
             return { pointer: record.continuedInSessionId }

@@ -17,7 +17,7 @@ it('follows a persisted continuation, rejects a stale pane read, and notices a l
   try {
     await writeFile(
       transcriptPath,
-      `${JSON.stringify({ type: 'continued-in', sessionId: id, continuedInSessionId: nextId })}\n`
+      `${JSON.stringify({ type: 'continued-in', continuedInSessionId: nextId })}\n`
     )
     await writeFile(nextPath, `${JSON.stringify({ type: 'system', sessionId: nextId })}\n`)
     const tracker = new ClaudeSessionContinuationTracker()
