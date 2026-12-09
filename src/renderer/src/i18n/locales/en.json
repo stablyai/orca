@@ -26288,9 +26288,7 @@
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
       "memberInputAria": "Base branch for {{name}}",
-      "unknownBranch": "Branch not found in this repository",
-      "unknownBlockTitle": "Unknown member base branch",
-      "unknownBlockMessage": "These members have a base branch that does not exist: {{names}}. Fix or clear it to continue."
+      "unknownBranch": "No branch with this name in this repository"
     }
   },
   "sourceControl": {

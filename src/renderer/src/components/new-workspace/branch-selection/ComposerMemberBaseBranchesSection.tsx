@@ -81,17 +81,19 @@ export function ComposerMemberBaseBranchesSection({
     }
     let stale = false
     const timer = window.setTimeout(() => {
-      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts).then((unknown) => {
-        if (!stale) {
-          setUnknownMemberIds(unknown)
+      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts, executionHostId).then(
+        (unknown) => {
+          if (!stale) {
+            setUnknownMemberIds(unknown)
+          }
         }
-      })
+      )
     }, 300)
     return () => {
       stale = true
       window.clearTimeout(timer)
     }
-  }, [activeProjectId, drafts])
+  }, [activeProjectId, drafts, executionHostId])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
@@ -162,7 +164,7 @@ export function ComposerMemberBaseBranchesSection({
                   <span role="alert" className="text-right text-2xs text-destructive">
                     {t(
                       'newWorkspace.memberBaseBranches.unknownBranch',
-                      'Branch not found in this repository'
+                      'No branch with this name in this repository'
                     )}
                   </span>
                 ) : null}

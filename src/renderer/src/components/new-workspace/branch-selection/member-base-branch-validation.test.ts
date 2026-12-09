@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '../../../../../shared/git/refs/repo-search-limits'
 import { findUnknownMemberBaseBranches } from './member-base-branch-validation'
 
 const members: ProjectMember[] = [
@@ -60,6 +61,35 @@ describe('findUnknownMemberBaseBranches', () => {
       search: async () => {
         throw new Error('host offline')
       }
+    })
+    expect(result).toEqual(new Set())
+  })
+
+  it('does not flag a commit id, which a branch search never lists', async () => {
+    const { result } = run({ api: 'a1b2c3d4e5f6' })
+    expect(await result).toEqual(new Set())
+  })
+
+  it('does not flag a miss when the result page was full', async () => {
+    const full = Array.from(
+      { length: REPO_SEARCH_REFS_MAX_LIMIT },
+      (_, index) => `feature/main-${index}`
+    )
+    const result = await findUnknownMemberBaseBranches({
+      members,
+      overrides: { api: 'main-x' },
+      resolveHostId: () => 'local',
+      search: async () => full
+    })
+    expect(result).toEqual(new Set())
+  })
+
+  it('does not flag an empty result from a repo that lists no branches at all', async () => {
+    const result = await findUnknownMemberBaseBranches({
+      members,
+      overrides: { api: 'whatever' },
+      resolveHostId: () => 'local',
+      search: async () => []
     })
     expect(result).toEqual(new Set())
   })
