@@ -8463,6 +8463,25 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
+    },
+    "homeRotation": {
+      "ownerOnly": "Only the bot owner can manage Home rotation.",
+      "title": "Home rotation",
+      "description": "Starts a fresh Home Chat when any configured limit is reached, once the chat is idle and not being viewed. Previous chats and tabs stay available.",
+      "enabled": "Rotate Home automatically",
+      "daily": "Daily at",
+      "timePlaceholder": "HH:mm",
+      "turns": "After ended turns",
+      "unset": "Not set",
+      "context": "Context tokens",
+      "checkpoint": "Save open items before rotating",
+      "mobileLimits": "Daily time uses HH:mm on the bot computer. Turn range: 1–100,000. Context range: 1,024–10,000,000 tokens; unknown context cannot trigger rotation. Clear a field to skip it.",
+      "checkpointHelp": "Saves up to 20 item titles in memory. This is not a summary of the conversation. A save failure postpones rotation.",
+      "invalid": "Use the ranges above and choose at least one trigger before enabling rotation.",
+      "saving": "Saving…",
+      "save": "Save changes",
+      "on": "On",
+      "off": "Off"
     }
   },
   "mobileWebShell": {

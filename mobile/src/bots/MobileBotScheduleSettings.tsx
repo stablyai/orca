@@ -1,3 +1,4 @@
+import { MobileBotHomeRotation } from './MobileBotHomeRotation'
 // Settings' Schedule: Memory upkeep for every agent, Look around for one that can run it, and their pages.
 import { useState, type ReactNode } from 'react'
 import {
@@ -33,6 +34,7 @@ export function useBotScheduleSettings(
     showToast: (message: string, durationMs?: number) => void
     /** Look now, for an agent that looks around. */
     upNext: { lookNow: () => void; busy: boolean }
+    hostName: string
     online: boolean
   },
   context: {
@@ -107,6 +109,41 @@ export function useBotScheduleSettings(
       )
     }
   ]
+  if (!bot.shareViewer) {
+    rows.push({
+      key: 'home-rotation',
+      group: 'schedule',
+      node: (
+        <DrillRow
+          label={t('bots.homeRotation.title', 'Home rotation')}
+          value={
+            bot.homeRotation?.setting.on
+              ? t('bots.homeRotation.on', 'On')
+              : t('bots.homeRotation.off', 'Off')
+          }
+          detail
+          onPress={() => setPage('home-rotation')}
+        />
+      )
+    })
+  }
+  if (page === 'home-rotation') {
+    return {
+      rows,
+      page: (
+        <MobileBotHomeRotation
+          key={`${settings.routeBot.hostKey}:${bot.id}`}
+          routeBot={settings.routeBot}
+          client={settings.client}
+          disabled={locked}
+          hostName={settings.hostName}
+          showToast={settings.showToast}
+          banner={banner}
+          onBack={backToSettings}
+        />
+      )
+    }
+  }
   if (page === 'tidy-up') {
     return {
       rows,
