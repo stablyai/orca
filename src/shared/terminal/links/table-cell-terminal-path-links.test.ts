@@ -46,4 +46,14 @@ describe('file links wrapped inside a table cell', () => {
     expect(pathsAt(8, 4)).toContain('docs/one.md')
     expect([...pathsAt(10, 1), ...pathsAt(8, 4)].join('\n')).not.toMatch(/│|anddocs|md-/)
   })
+
+  it('still reads the next row when many earlier rows share the cell', () => {
+    const row = (text: string): string => `│ ${text.padEnd(9)} │ x │`
+    const rows = [...Array.from({ length: 19 }, () => row('a')), row('docs/very'), row('-items.md')]
+    const lines = rows.map((text) => makeBufferLine(text))
+    const buffer = { getLine: (y: number) => lines[y] }
+    const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x: 4, y: 20 }, 20)
+
+    expect([...links, ...guesses].map((link) => link.pathText)).toContain('docs/very-items.md')
+  })
 })
