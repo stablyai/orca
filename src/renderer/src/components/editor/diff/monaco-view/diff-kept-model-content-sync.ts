@@ -1,14 +1,10 @@
 import type { editor } from 'monaco-editor'
 import type { RefObject } from 'react'
 import { syncContentOnMount } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { withoutBom } from './diff-text-bom'
 
 // Read-only tabs refuse drafts, so their Changes typing lives only in the kept model, never in the props.
 const lastShownModifiedContent = new WeakMap<editor.ITextModel, string>()
-
-/** Monaco keeps a leading BOM out of model text, so comparing with it would make every mount look stale. */
-function withoutBom(content: string): string {
-  return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
-}
 
 /** Kept models are reused without @monaco-editor/react's initial value sync, so a remount would show stale text. */
 export function syncKeptDiffModelsOnMount(
