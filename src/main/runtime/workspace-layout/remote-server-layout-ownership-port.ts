@@ -2,25 +2,62 @@
 
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
+import {
+  LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_REMOTE_CLIENT_CAPABILITY
+} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
+  LayoutApplyReply,
   LayoutCommand,
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { serverTabIdOf } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
+import type { RemoteServerUpstreamSession } from './remote-server-upstream-session'
+
+const APPLY_SEQ_WAIT_TIMEOUT_MS = 5_000
+
+export function hasRemoteClientCapability(snapshot: RuntimeHostStatusSnapshot): boolean {
+  if (snapshot.retired || snapshot.verification === 'blocked') {
+    return false
+  }
+  const caps = snapshot.status?.capabilities
+  return (
+    Array.isArray(caps) &&
+    caps.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY) &&
+    caps.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)
+  )
+}
+
+export function statusIdentityOf(snapshot: RuntimeHostStatusSnapshot): string {
+  return `${snapshot.pairingRevision}:${snapshot.status?.runtimeId ?? ''}`
+}
+
+export function environmentIdOfHost(hostId: ExecutionHostId | null | undefined): string | null {
+  const parsed = hostId ? parseExecutionHostId(hostId) : null
+  return parsed?.kind === 'runtime' ? parsed.environmentId : null
+}
+
+export function environmentIdOfWorkspace(ws: WorkspaceIdentity): string | null {
+  return environmentIdOfHost(getExecutionHostIdFromWorktreeHostIdentity(ws))
+}
 
 function fileBaseName(filePath: string): string {
   const normalized = filePath.replaceAll('\\', '/').replace(/\/+$/, '')
@@ -171,4 +208,49 @@ export function translateServerResultForDesktop(
   return result.tabId === undefined
     ? result
     : { ...result, tabId: cache.desktopTabId(workspaceKey, result.tabId) }
+}
+
+/** Run an ownership-port group command on the server while holding fanout until commit() updates window shares. */
+export async function applyRemoteOwnershipCommand(
+  session: RemoteServerUpstreamSession,
+  transport: RemoteServerLayoutTransport,
+  ws: WorkspaceIdentity,
+  command: GroupLayoutCommand,
+  commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
+): Promise<LayoutApplyReply> {
+  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  if (!serverCommand) {
+    return { ok: false, code: 'workspace_not_found' }
+  }
+  const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+  const releaseHold = session.fanout.holdWorkspace(workspaceKey)
+  let holdReleased = false
+  try {
+    const reply = await transport.applyLayout(session.environmentId, serverCommand)
+    if (!reply) {
+      return { ok: false, code: 'group_set_changed' }
+    }
+    if (!reply.ok) {
+      return reply
+    }
+    if (reply.frameSeq !== undefined) {
+      const reached = await session.waitForSeq(reply.frameSeq, APPLY_SEQ_WAIT_TIMEOUT_MS)
+      if (!reached) {
+        return { ok: false, code: 'group_set_changed' }
+      }
+    }
+    const desktopResult = translateServerResultForDesktop(session.cache, workspaceKey, reply.result)
+    const updatedLayout = session.cache.desktopLayout(workspaceKey)?.layout
+    if (commit(desktopResult, updatedLayout)) {
+      holdReleased = true
+      releaseHold(false)
+      session.fanout.publishOwnerChange([ws])
+      return { ...reply, result: desktopResult }
+    }
+    return { ok: false, code: 'group_set_changed' }
+  } finally {
+    if (!holdReleased) {
+      releaseHold(true)
+    }
+  }
 }

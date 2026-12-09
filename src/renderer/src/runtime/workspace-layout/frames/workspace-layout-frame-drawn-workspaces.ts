@@ -8,7 +8,10 @@ import {
   subscribeWindowOwnershipSnapshot,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
@@ -119,7 +122,8 @@ export function onWorkspaceStartsDrawing(
     const { arrived, departed } = diffWindowOwnershipArrivals(
       prevSnapshot,
       nextSnapshot,
-      currentWindowKey()
+      currentWindowKey(),
+      (hostId) => hostId === LOCAL_EXECUTION_HOST_ID
     )
     prevSnapshot = nextSnapshot
     if (departed.length > 0) {

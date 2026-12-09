@@ -1,7 +1,10 @@
 // In-memory layout cache for one paired server's single upstream layout.subscribe stream.
 // Never written to profile-state.db runtime:* partitions; feeds window fanout and splitWorkspaceLayoutPort.
 
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  LAYOUT_CACHE_ORACLE_ENV,
+  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+} from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -18,8 +21,8 @@ import type {
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
-  stripLivePaneBindings,
-  verifyRemoteCacheIndexes
+  verifyRemoteCacheIndexes,
+  verifyRemoteDesktopTranslation
 } from './remote-server-layout-cache-oracle'
 
 export { verifyRemoteServerLayoutCacheOracle } from './remote-server-layout-cache-oracle'
@@ -61,7 +64,6 @@ export class RemoteServerLayoutCache {
   private _epoch: string | undefined
   private _seq: number | undefined
   private _hadLiveSnapshot = false
-  private _lastSeenOnly = false
 
   constructor(readonly environmentId: string) {}
 
@@ -76,9 +78,6 @@ export class RemoteServerLayoutCache {
   }
   get hadLiveSnapshot(): boolean {
     return this._hadLiveSnapshot
-  }
-  get lastSeenOnly(): boolean {
-    return this._lastSeenOnly
   }
 
   get(key: string): PublishedWorkspaceLayout | undefined {
@@ -114,29 +113,6 @@ export class RemoteServerLayoutCache {
     this._status = 'closed'
   }
 
-  /** Seed display-only offline tabs before the first server snapshot; never feeds ownership ports. */
-  seedLastSeenSnapshot(workspaces: readonly WorkspaceLayoutSnapshotEntry[]): void {
-    if (this._hadLiveSnapshot) {
-      return
-    }
-    this.layouts.clear()
-    this.indexed.clear()
-    this.desktop.clear()
-    for (const { key, layout } of workspaces) {
-      const displayOnly = stripLivePaneBindings(layout)
-      this.layouts.set(key, displayOnly)
-      this.indexed.set(key, indexPublishedLayout(displayOnly))
-    }
-    this._lastSeenOnly = this.layouts.size > 0
-  }
-
-  exportLastSeenSnapshot(): WorkspaceLayoutSnapshotEntry[] {
-    return [...this.layouts.entries()].map(([key, layout]) => ({
-      key,
-      layout: stripLivePaneBindings(layout)
-    }))
-  }
-
   applyFrame(frame: WorkspaceLayoutChangeFrame): RemoteCacheApplyResult {
     switch (frame.type) {
       case 'snapshot':
@@ -157,7 +133,7 @@ export class RemoteServerLayoutCache {
   }
 
   desktopLayout(key: string): DesktopTranslatedLayout | undefined {
-    if (!this._hadLiveSnapshot || this._lastSeenOnly) {
+    if (!this._hadLiveSnapshot) {
       return undefined
     }
     const raw = this.layouts.get(key)
@@ -175,6 +151,13 @@ export class RemoteServerLayoutCache {
       )
       cached = { published, layout: workspaceLayoutFromPublished(published) }
       this.desktop.set(key, cached)
+    }
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      process.env[LAYOUT_CACHE_ORACLE_ENV] === '1' &&
+      this.layouts.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    ) {
+      verifyRemoteDesktopTranslation(this, key, cached)
     }
     return cached
   }
@@ -204,7 +187,6 @@ export class RemoteServerLayoutCache {
   ): RemoteCacheApplyResult {
     const liveEpoch =
       this._hadLiveSnapshot &&
-      !this._lastSeenOnly &&
       this._epoch !== undefined &&
       frame.epoch !== undefined &&
       frame.epoch === this._epoch
@@ -221,7 +203,6 @@ export class RemoteServerLayoutCache {
       this._seq = frame.seq
       this._status = 'live'
       this._hadLiveSnapshot = true
-      this._lastSeenOnly = false
       return {
         kind: 'reset',
         ...(frame.epoch !== undefined ? { epoch: frame.epoch } : {}),
@@ -301,6 +282,7 @@ export class RemoteServerLayoutCache {
     this._seq = frame.seq
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      process.env[LAYOUT_CACHE_ORACLE_ENV] === '1' &&
       this.layouts.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
     ) {
       verifyRemoteCacheIndexes(this, staged.keys())

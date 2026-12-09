@@ -514,5 +514,31 @@ describe('layout.remoteClient.v1 server contract', () => {
         () => {}
       )
     ).rejects.toThrow('forbidden')
+
+    // S2: when remoteServerLayouts refuses a subscription, layout.subscribe rejects with the refusal code (not silent end).
+    const refusedFrames: unknown[] = []
+    const runtimeWithRefusal = Object.create(fixture.runtime, {
+      remoteServerLayouts: {
+        value: {
+          subscribeForWindow: (opts: { onRefused?: (code: string) => void }) => {
+            opts.onRefused?.('method_not_found')
+            return { unsubscribe: () => {} }
+          }
+        }
+      }
+    })
+    await expect(
+      subscribe.handler(
+        { workspaces: 'all', environmentId: 'env-refused' },
+        makeContext(runtimeWithRefusal, {
+          windowKey: 'main',
+          connectionId: 'desktop-sender-1'
+        }),
+        (frame) => {
+          refusedFrames.push(frame)
+        }
+      )
+    ).rejects.toThrow('method_not_found')
+    expect(refusedFrames).toEqual([])
   })
 })

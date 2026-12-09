@@ -38,10 +38,13 @@ type WindowSubscription = {
   localSeq: number
   sentSnapshot: boolean
   readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
+  readonly onRefused?: (code: string) => void
 }
 
 export class RemoteServerWindowFanout {
   private readonly subscriptions = new Set<WindowSubscription>()
+  private readonly heldWorkspaces = new Map<string, number>()
+  private readonly heldDirty = new Set<string>()
   private readonly hostId: ReturnType<typeof toRuntimeExecutionHostId>
 
   constructor(
@@ -61,6 +64,7 @@ export class RemoteServerWindowFanout {
     readonly windowKey: string
     readonly wanted?: (key: string) => boolean
     readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
+    readonly onRefused?: (code: string) => void
   }): { unsubscribe: () => void } {
     const wanted = options.wanted ?? (() => true)
     const shareOf = (key: string): WorkspaceShare =>
@@ -85,7 +89,8 @@ export class RemoteServerWindowFanout {
       shareFrames,
       localSeq: 0,
       sentSnapshot: false,
-      emit: options.emit
+      emit: options.emit,
+      onRefused: options.onRefused
     }
     this.subscriptions.add(sub)
     if (this.cache.hadLiveSnapshot) {
@@ -98,32 +103,61 @@ export class RemoteServerWindowFanout {
     }
   }
 
+  /** Hold fanout for `workspaceKey` while an ownership commit is in flight so windows never see pre-commit shares. */
+  holdWorkspace(workspaceKey: string): (flushIfDirty: boolean) => void {
+    this.heldWorkspaces.set(workspaceKey, (this.heldWorkspaces.get(workspaceKey) ?? 0) + 1)
+    let released = false
+    return (flushIfDirty: boolean) => {
+      if (released) {
+        return
+      }
+      released = true
+      const next = (this.heldWorkspaces.get(workspaceKey) ?? 1) - 1
+      if (next > 0) {
+        this.heldWorkspaces.set(workspaceKey, next)
+        return
+      }
+      this.heldWorkspaces.delete(workspaceKey)
+      const wasDirty = this.heldDirty.delete(workspaceKey)
+      if (flushIfDirty && wasDirty) {
+        this.publishOwnerChange([workspaceIdentityOf(this.hostId, workspaceKey)])
+      }
+    }
+  }
+
   /** Deliver a cache transition from the single upstream stream to every subscribed desktop window. */
   fanout(result: Exclude<RemoteCacheApplyResult, { kind: 'resync' }>): void {
     if (this.subscriptions.size === 0) {
       return
     }
     if (result.kind === 'reset') {
+      this.heldDirty.clear()
       for (const sub of this.subscriptions) {
         this.sendSnapshot(sub)
       }
       return
     }
-    for (const sub of this.subscriptions) {
-      if (!sub.sentSnapshot) {
-        this.sendSnapshot(sub)
-        continue
+    if (result.kind === 'records') {
+      let heldAny = false
+      const unheld: WorkspaceLayoutRecordChange[] = []
+      for (const change of result.workspaces) {
+        if (this.heldWorkspaces.has(change.key)) {
+          this.heldDirty.add(change.key)
+          heldAny = true
+        } else {
+          unheld.push(change)
+        }
       }
-      try {
-        if (result.kind === 'records') {
-          const filtered: WorkspaceLayoutRecordChange[] = []
-          for (const change of result.workspaces) {
-            const projected = sub.shareFrames.project(change)
-            if (projected) {
-              filtered.push(projected)
-            }
-          }
-          // Satellite windows owning zero workspaces on this server stay completely silent.
+      if (heldAny && unheld.length === 0) {
+        return
+      }
+      for (const sub of this.subscriptions) {
+        if (!sub.sentSnapshot) {
+          this.sendSnapshot(sub)
+          continue
+        }
+        try {
+          const filtered = unheld.flatMap((change) => sub.shareFrames.project(change) ?? [])
           if (filtered.length === 0 && sub.drawn.size === 0) {
             continue
           }
@@ -134,36 +168,28 @@ export class RemoteServerWindowFanout {
             sourceSeq: result.seq,
             workspaces: filtered
           })
-          continue
+        } catch (error) {
+          this.logFailure(`remote fanout (${this.cache.environmentId}:${sub.windowKey})`, error)
         }
-        if (result.kind === 'workspace') {
-          const share = sub.shareOf(result.key)
-          if (share.kind !== 'none') {
-            sub.emit({
-              type: 'workspace',
-              key: result.key,
-              layout: sub.shareFrames.whole(result.key, share, result.layout),
-              seq: ++sub.localSeq,
-              ...(result.seq !== undefined ? { sourceSeq: result.seq } : {})
-            })
-          } else if (sub.shareFrames.drop(result.key)) {
-            sub.emit({
-              type: 'removed',
-              key: result.key,
-              seq: ++sub.localSeq,
-              ...(result.seq !== undefined ? { sourceSeq: result.seq } : {})
-            })
-          }
-          continue
-        }
-        if (sub.shareFrames.drop(result.key)) {
-          sub.emit({
-            type: 'removed',
-            key: result.key,
-            seq: ++sub.localSeq,
-            ...(result.seq !== undefined ? { sourceSeq: result.seq } : {})
-          })
-        }
+      }
+      return
+    }
+    if (this.heldWorkspaces.has(result.key)) {
+      this.heldDirty.add(result.key)
+      return
+    }
+    for (const sub of this.subscriptions) {
+      if (!sub.sentSnapshot) {
+        this.sendSnapshot(sub)
+        continue
+      }
+      try {
+        this.emitSingleWorkspace(
+          sub,
+          result.key,
+          result.kind === 'workspace' ? result.layout : undefined,
+          result.seq
+        )
       } catch (error) {
         this.logFailure(`remote fanout (${this.cache.environmentId}:${sub.windowKey})`, error)
       }
@@ -175,23 +201,17 @@ export class RemoteServerWindowFanout {
     if (!this.cache.hadLiveSnapshot || this.subscriptions.size === 0) {
       return
     }
-    const keys: string[] = []
-    const seen = new Set<string>()
-    for (const identity of workspaces) {
-      if (getExecutionHostIdFromWorktreeHostIdentity(identity) !== this.hostId) {
-        continue
-      }
-      const key = getWorktreeIdFromHostIdentity(identity)
-      if (!seen.has(key)) {
-        seen.add(key)
-        keys.push(key)
-      }
-    }
+    const keys = [
+      ...new Set(
+        workspaces
+          .filter((ws) => getExecutionHostIdFromWorktreeHostIdentity(ws) === this.hostId)
+          .map(getWorktreeIdFromHostIdentity)
+      )
+    ]
     if (keys.length === 0) {
       return
     }
-    const epoch = this.cache.epoch
-    const sourceSeq = this.cache.seq
+    const { epoch, seq: sourceSeq } = this.cache
     for (const sub of this.subscriptions) {
       if (!sub.sentSnapshot) {
         continue
@@ -199,42 +219,19 @@ export class RemoteServerWindowFanout {
       try {
         if (!epoch) {
           for (const key of keys) {
-            const share = sub.shareOf(key)
-            const layout = this.cache.get(key)
-            if (share.kind !== 'none' && layout) {
-              sub.emit({
-                type: 'workspace',
-                key,
-                layout: sub.shareFrames.whole(key, share, layout),
-                seq: ++sub.localSeq,
-                ...(sourceSeq !== undefined ? { sourceSeq } : {})
-              })
-            } else if (share.kind === 'none' && sub.shareFrames.drop(key)) {
-              sub.emit({
-                type: 'removed',
-                key,
-                seq: ++sub.localSeq,
-                ...(sourceSeq !== undefined ? { sourceSeq } : {})
-              })
-            }
+            this.emitSingleWorkspace(sub, key, this.cache.get(key), sourceSeq)
           }
           continue
         }
-        const filtered: WorkspaceLayoutRecordChange[] = []
-        for (const key of keys) {
+        const filtered = keys.flatMap((key): WorkspaceLayoutRecordChange[] => {
           const share = sub.shareOf(key)
-          const layout = this.cache.get(key)
           if (share.kind === 'none') {
-            if (sub.shareFrames.drop(key)) {
-              filtered.push({ key, change: 'removed' })
-            }
-          } else if (layout) {
-            const change = sub.shareFrames.ownerChange(key, share, layout)
-            if (change) {
-              filtered.push(change)
-            }
+            return sub.shareFrames.drop(key) ? [{ key, change: 'removed' }] : []
           }
-        }
+          const layout = this.cache.get(key)
+          const change = layout ? sub.shareFrames.ownerChange(key, share, layout) : null
+          return change ? [change] : []
+        })
         if (filtered.length > 0) {
           sub.emit({
             type: 'records',
@@ -251,15 +248,41 @@ export class RemoteServerWindowFanout {
   }
 
   /** End every downstream window subscription (capability loss, refusal, or server removal). */
-  closeAll(): void {
+  closeAll(refusedCode?: string): void {
     const subs = [...this.subscriptions]
     this.subscriptions.clear()
+    this.heldDirty.clear()
     for (const sub of subs) {
       try {
-        sub.emit({ type: 'end' })
+        if (refusedCode !== undefined && sub.onRefused) {
+          sub.onRefused(refusedCode)
+        } else {
+          sub.emit({ type: 'end' })
+        }
       } catch (error) {
         this.logFailure(`remote fanout close (${this.cache.environmentId}:${sub.windowKey})`, error)
       }
+    }
+  }
+
+  private emitSingleWorkspace(
+    sub: WindowSubscription,
+    key: string,
+    layout: PublishedWorkspaceLayout | undefined,
+    sourceSeq: number | undefined
+  ): void {
+    const share = sub.shareOf(key)
+    const seqField = sourceSeq !== undefined ? { sourceSeq } : {}
+    if (share.kind !== 'none' && layout) {
+      sub.emit({
+        type: 'workspace',
+        key,
+        layout: sub.shareFrames.whole(key, share, layout),
+        seq: ++sub.localSeq,
+        ...seqField
+      })
+    } else if (sub.shareFrames.drop(key)) {
+      sub.emit({ type: 'removed', key, seq: ++sub.localSeq, ...seqField })
     }
   }
 

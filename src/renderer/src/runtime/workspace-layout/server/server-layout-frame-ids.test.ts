@@ -227,11 +227,15 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     ])
   })
 
-  it('consumes PublishedPane.terminalHandle directly and skips handle-wait polling for layout.remoteClient.v1 frames', () => {
+  it('consumes PublishedPane.terminalHandle directly and uses a bounded wait when ptyId has no handle yet on layout.remoteClient.v1 frames (S3)', () => {
+    let clock = 5_000
     const handleLookup = vi.fn(() => 'should-not-be-called')
-    const translator = createServerLayoutFrameTranslator(ENV, () => handleLookup, Date.now, {
-      usesFrameHandles: true
-    })
+    const translator = createServerLayoutFrameTranslator(
+      ENV,
+      () => handleLookup,
+      () => clock,
+      { usesFrameHandles: true }
+    )
     const withHandle = serverLayout([
       {
         ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
@@ -256,18 +260,29 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(handleLookup).not.toHaveBeenCalled()
     expect(translator.handleWaitDeadline()).toBeNull()
 
-    // Dead persisted ptyId without terminalHandle or status draws unbound immediately (no 5s wait).
-    const rebootDead = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-dead')])
-    const snapDead = translator.translate({
+    // S3: pane with ptyId but no terminalHandle yet draws starting (preventing duplicate terminal spawn)
+    // and expires to unbound/startable after SERVER_HANDLE_WAIT_MS if no handle ever arrives (dead persisted ptyId).
+    const noHandleYet = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-pending')])
+    const snapPending = translator.translate({
       type: 'snapshot',
-      workspaces: [{ key: WT, layout: rebootDead }],
+      workspaces: [{ key: WT, layout: noHandleYet }],
       seq: 2,
       epoch: 'ep-remote-2'
     })
-    expect(snapDead.type).toBe('snapshot')
-    if (snapDead.type === 'snapshot') {
-      expect(desktopPanes(snapDead.workspaces[0]?.layout)).toEqual([{ leafId: LEAF_ID }])
+    expect(snapPending.type).toBe('snapshot')
+    if (snapPending.type === 'snapshot') {
+      expect(desktopPanes(snapPending.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, status: 'starting' }
+      ])
     }
+    expect(handleLookup).not.toHaveBeenCalled()
+    expect(translator.handleWaitDeadline()).toBe(5_000 + SERVER_HANDLE_WAIT_MS)
+
+    clock += SERVER_HANDLE_WAIT_MS
+    const expired = translator.rebind(WT)
+    expect(expired?.workspaces).toEqual([
+      { key: WT, change: 'records', bindings: { removed: [LEAF_ID] } }
+    ])
     expect(translator.handleWaitDeadline()).toBeNull()
   })
 })

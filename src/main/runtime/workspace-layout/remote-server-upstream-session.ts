@@ -7,7 +7,7 @@ import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutStreamFrame
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import { RemoteServerLayoutCache, type RemoteCacheApplyResult } from './remote-server-layout-cache'
 import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
 
@@ -18,14 +18,31 @@ const REFUSAL_CODES = ['method_not_found', 'forbidden'] as const
 
 type SeqWaiter = {
   readonly seq: number
-  readonly resolve: () => void
+  readonly expectedEpoch: string | undefined
+  readonly resolve: (reached: boolean) => void
   readonly timer: ReturnType<typeof setTimeout>
+}
+
+function isStructuralAppliedChange(
+  applied: Exclude<RemoteCacheApplyResult, { kind: 'resync' }>
+): boolean {
+  if (applied.kind !== 'records') {
+    return true
+  }
+  return applied.workspaces.some(
+    (change) =>
+      change.change !== 'records' ||
+      change.workspace !== undefined ||
+      (change.tabs?.set?.length ?? 0) > 0 ||
+      (change.tabs?.removed?.length ?? 0) > 0
+  )
 }
 
 export class RemoteServerUpstreamSession {
   readonly cache: RemoteServerLayoutCache
   readonly fanout: RemoteServerWindowFanout
   pairingRevision: number
+  statusIdentity: string
   private upstreamGen = 0
   private upstream: { close: () => void } | null = null
   private upstreamAbort: AbortController | null = null
@@ -38,16 +55,18 @@ export class RemoteServerUpstreamSession {
   constructor(
     readonly environmentId: string,
     pairingRevision: number,
+    statusIdentity: string,
     private readonly deps: {
       readonly getTransport: () => RemoteServerLayoutTransport | null
       readonly isActive: () => boolean
       readonly shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
       readonly logFailure: (what: string, error: unknown) => void
-      readonly onRefused: () => void
+      readonly onRefused: (code: string) => void
       readonly onCommitted: () => void
     }
   ) {
     this.pairingRevision = pairingRevision
+    this.statusIdentity = statusIdentity
     this.cache = new RemoteServerLayoutCache(environmentId)
     this.fanout = new RemoteServerWindowFanout(this.cache, deps.shareForWindow, deps.logFailure)
   }
@@ -60,38 +79,51 @@ export class RemoteServerUpstreamSession {
   }
 
   reconnectNowIfIdle(): void {
-    if (!this.upstream && !this.upstreamAbort && this.fanout.size > 0) {
+    if (!this.upstream && !this.upstreamAbort && this.deps.isActive()) {
       this.clearReopenTimer()
       this.openUpstream()
     }
   }
 
-  restart(pairingRevision: number): void {
+  restart(pairingRevision: number, statusIdentity: string): void {
     this.pairingRevision = pairingRevision
+    this.statusIdentity = statusIdentity
     this.releaseUpstream()
     this.clearReopenTimer()
     this.reopenDelay = REOPEN_DELAY_MS
     this.resyncs = 0
     this.storm = false
-    if (this.fanout.size > 0) {
+    this.failSeqWaiters()
+    if (this.deps.isActive()) {
       this.openUpstream()
     }
   }
 
-  waitForSeq(seq: number, timeoutMs: number): Promise<void> {
-    if (this.cache.hadLiveSnapshot && this.cache.seq !== undefined && this.cache.seq >= seq) {
-      return Promise.resolve()
+  /** Wait until `cache.seq >= seq` on the current live epoch; resolves false on timeout, loss, or epoch reset. */
+  waitForSeq(seq: number, timeoutMs: number): Promise<boolean> {
+    if (
+      this.cache.status === 'live' &&
+      this.cache.hadLiveSnapshot &&
+      this.cache.seq !== undefined &&
+      this.cache.seq >= seq
+    ) {
+      return Promise.resolve(true)
     }
+    if (this.cache.status === 'refused' || this.cache.status === 'closed') {
+      return Promise.resolve(false)
+    }
+    const expectedEpoch = this.cache.epoch
     return new Promise((resolve) => {
       const waiter: SeqWaiter = {
         seq,
+        expectedEpoch,
         resolve,
         timer: setTimeout(() => {
           const idx = this.seqWaiters.indexOf(waiter)
           if (idx !== -1) {
             this.seqWaiters.splice(idx, 1)
           }
-          resolve()
+          resolve(false)
         }, timeoutMs)
       }
       waiter.timer.unref?.()
@@ -103,7 +135,7 @@ export class RemoteServerUpstreamSession {
     this.releaseUpstream()
     this.clearReopenTimer()
     this.cache.markClosed()
-    this.flushSeqWaiters(true)
+    this.failSeqWaiters()
     this.fanout.closeAll()
   }
 
@@ -178,8 +210,8 @@ export class RemoteServerUpstreamSession {
       }
     }
     this.fanout.fanout(applied)
-    this.flushSeqWaiters(applied.kind === 'reset')
-    if (applied.kind !== 'records' || applied.workspaces.length > 0) {
+    this.settleSeqWaiters(applied.kind === 'reset')
+    if (isStructuralAppliedChange(applied)) {
       this.deps.onCommitted()
     }
   }
@@ -203,16 +235,17 @@ export class RemoteServerUpstreamSession {
       return
     }
     this.releaseUpstream()
-    if (REFUSAL_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))) {
+    const refusedCode = REFUSAL_CODES.find((code) => hasRuntimeRpcErrorCode(error, code))
+    if (refusedCode !== undefined) {
       this.cache.markRefused()
-      this.flushSeqWaiters(true)
-      this.deps.onRefused()
-      this.fanout.closeAll()
+      this.failSeqWaiters()
+      this.deps.onRefused(refusedCode)
+      this.fanout.closeAll(refusedCode)
       return
     }
     // Transient disconnect: keep cached layouts read-only and never handBack to legacy mirror.
     this.cache.markReconnecting()
-    this.flushSeqWaiters(true)
+    this.failSeqWaiters()
     if (!this.deps.isActive() || !this.deps.getTransport()) {
       return
     }
@@ -241,16 +274,32 @@ export class RemoteServerUpstreamSession {
     }
   }
 
-  private flushSeqWaiters(releaseAll: boolean): void {
+  private failSeqWaiters(): void {
+    if (this.seqWaiters.length === 0) {
+      return
+    }
+    const pending = this.seqWaiters.splice(0)
+    for (const waiter of pending) {
+      clearTimeout(waiter.timer)
+      waiter.resolve(false)
+    }
+  }
+
+  private settleSeqWaiters(reset: boolean): void {
     if (this.seqWaiters.length === 0) {
       return
     }
     const currentSeq = this.cache.seq
+    const currentEpoch = this.cache.epoch
     const remaining: SeqWaiter[] = []
     for (const waiter of this.seqWaiters) {
-      if (releaseAll || (currentSeq !== undefined && currentSeq >= waiter.seq)) {
+      const sameEpoch = waiter.expectedEpoch === undefined || waiter.expectedEpoch === currentEpoch
+      if (sameEpoch && currentSeq !== undefined && currentSeq >= waiter.seq) {
         clearTimeout(waiter.timer)
-        waiter.resolve()
+        waiter.resolve(true)
+      } else if (reset || !sameEpoch) {
+        clearTimeout(waiter.timer)
+        waiter.resolve(false)
       } else {
         remaining.push(waiter)
       }

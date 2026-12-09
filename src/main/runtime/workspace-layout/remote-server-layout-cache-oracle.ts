@@ -1,37 +1,19 @@
-// Pure oracle and display-only stripping helpers for RemoteServerLayoutCache (oracle tree-shaken in production).
+// Pure oracle helpers for RemoteServerLayoutCache (tree-shaken in production).
 
 import {
   diffJsonValues,
   formatOracleMismatch,
   LayoutCacheOracleError
 } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   indexPublishedLayout
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutChangeFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
-
-/** Strips live terminal bindings so an offline display-only snapshot never attaches or spawns stale PTYs. */
-export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
-  return {
-    ...layout,
-    tabs: layout.tabs.map((tab) =>
-      tab.terminal
-        ? {
-            ...tab,
-            terminal: {
-              ...tab.terminal,
-              panes: tab.terminal.panes.map(
-                ({ ptyId: _ptyId, ptyGeneration: _gen, terminalHandle: _handle, ...pane }) => pane
-              )
-            }
-          }
-        : tab
-    )
-  }
-}
+import type { DesktopTranslatedLayout, RemoteServerLayoutCache } from './remote-server-layout-cache'
 
 /** Top-level oracle helper (tree-shaken in production) verifying incremental indexed cache against fresh recompute. */
 export function verifyRemoteCacheIndexes(
@@ -48,6 +30,37 @@ export function verifyRemoteCacheIndexes(
         formatOracleMismatch('RemoteServerLayoutCache.indexed', key, diffs)
       )
     }
+  }
+}
+
+/** Top-level oracle helper (tree-shaken in production) verifying cached desktop translation against fresh recompute. */
+export function verifyRemoteDesktopTranslation(
+  cache: RemoteServerLayoutCache,
+  key: string,
+  actual: DesktopTranslatedLayout
+): void {
+  const raw = cache.get(key)
+  if (!raw) {
+    throw new LayoutCacheOracleError(
+      formatOracleMismatch('RemoteServerLayoutCache.desktop', key, ['missing raw layout'])
+    )
+  }
+  const expectedPublished = serverLayoutForDesktop(
+    raw,
+    cache.environmentId,
+    () => null,
+    () => false,
+    true
+  )
+  const expected: DesktopTranslatedLayout = {
+    published: expectedPublished,
+    layout: workspaceLayoutFromPublished(expectedPublished)
+  }
+  const diffs = diffJsonValues(`desktop[${key}]`, actual, expected)
+  if (diffs.length > 0) {
+    throw new LayoutCacheOracleError(
+      formatOracleMismatch('RemoteServerLayoutCache.desktop', key, diffs)
+    )
   }
 }
 
