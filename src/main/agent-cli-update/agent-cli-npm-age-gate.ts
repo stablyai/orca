@@ -10,7 +10,7 @@ import { resolveWindowsCommand } from '../windows/windows-command-paths'
 // Read only after a failed update, so a slow npm delays its failure view by at most this.
 const NPM_CONFIG_READ_MS = 5_000
 
-type NpmAgeGate = { setting: 'min-release-age'; days: number } | { setting: 'before'; date: string }
+type NpmAgeGate = { days: number | null; date: string | null }
 
 // Only single keys: `npm config list` can print registry tokens.
 async function readNpmConfig(
@@ -36,7 +36,7 @@ async function readNpmConfig(
   }
 }
 
-/** The age setting the npm on `env`'s PATH applies to installs; null when none is set or npm can't say. */
+/** The age settings of the npm on `env`'s PATH; null when neither is set or npm can't say. */
 export async function readNpmAgeGate(
   env: Record<string, string>,
   cwd: string
@@ -47,12 +47,13 @@ export async function readNpmAgeGate(
   ])
   // npm reads a bare `before` date as UTC midnight and prints it as a local Date string.
   const cutoff = before === null ? Number.NaN : Date.parse(before)
-  // npm lets `before` win when both are set in one source, and `config get` can't name sources.
-  if (!Number.isNaN(cutoff)) {
-    return { setting: 'before', date: new Date(cutoff).toISOString().slice(0, 10) }
-  }
   const days = Number(minReleaseAge)
-  return minReleaseAge !== null && days > 0 ? { setting: 'min-release-age', days } : null
+  // Which of the two npm applies depends on the config source each came from, which `config get` hides.
+  const gate = {
+    days: minReleaseAge !== null && days > 0 ? days : null,
+    date: Number.isNaN(cutoff) ? null : new Date(cutoff).toISOString().slice(0, 10)
+  }
+  return gate.days === null && gate.date === null ? null : gate
 }
 
 /**
@@ -64,16 +65,23 @@ export function npmAgeGateNote(agent: AgentCliUpdateAgent, gate: NpmAgeGate | nu
     return ''
   }
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-  const product = AGENT_CLI_PRODUCT_NAMES[agent]
-  return gate.setting === 'min-release-age'
+  const values = { days: gate.days, date: gate.date, agent: AGENT_CLI_PRODUCT_NAMES[agent] }
+  if (gate.days !== null && gate.date !== null) {
+    return translate(
+      'agentCliUpdate.npmMinReleaseAgeAndBefore',
+      'Your npm config sets min-release-age={{days}} and before={{date}}, which block versions published in the last {{days}} days or after that date, depending on which one npm applies; the latest {{agent}} release may be too new.',
+      values
+    )
+  }
+  return gate.days !== null
     ? translate(
         'agentCliUpdate.npmMinReleaseAge',
         'Your npm config sets min-release-age={{days}}, which blocks versions published in the last {{days}} days; the latest {{agent}} release may be too new.',
-        { days: gate.days, agent: product }
+        values
       )
     : translate(
         'agentCliUpdate.npmBefore',
         'Your npm config sets before={{date}}, which blocks versions published after that date; the latest {{agent}} release may be too new.',
-        { date: gate.date, agent: product }
+        values
       )
 }

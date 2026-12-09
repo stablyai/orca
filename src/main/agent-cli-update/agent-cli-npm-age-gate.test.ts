@@ -22,16 +22,17 @@ beforeEach(() => {
 describe('readNpmAgeGate', () => {
   it('reads each age setting as npm prints it', async () => {
     npmPrints({ 'min-release-age': '30' })
-    expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'min-release-age', days: 30 })
+    expect(await readNpmAgeGate({}, '/home')).toEqual({ days: 30, date: null })
 
     npmPrints({
       'min-release-age': 'undefined',
       before: 'Tue Nov 10 2026 08:00:00 GMT+0800 (Taiwan Standard Time)'
     })
-    expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'before', date: '2026-11-10' })
+    expect(await readNpmAgeGate({}, '/home')).toEqual({ days: null, date: '2026-11-10' })
 
+    // Both are reported: npm's choice between them depends on where each is set.
     npmPrints({ 'min-release-age': '7', before: 'Tue Nov 10 2026 08:00:00 GMT+0800' })
-    expect(await readNpmAgeGate({}, '/home')).toEqual({ setting: 'before', date: '2026-11-10' })
+    expect(await readNpmAgeGate({}, '/home')).toEqual({ days: 7, date: '2026-11-10' })
 
     npmPrints({ 'min-release-age': 'undefined' })
     expect(await readNpmAgeGate({}, '/home')).toBeNull()
