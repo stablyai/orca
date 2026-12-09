@@ -26,7 +26,8 @@ const Context = lazyZodSchema(() =>
     publicationId: z.string(),
     clientId: z.string(),
     sessionId: z.string(),
-    runtime: z.string().optional()
+    runtime: z.string().optional(),
+    sessionInterrupted: z.boolean().optional()
   })
 )
 const Receipt = lazyZodSchema(() =>
@@ -286,7 +287,9 @@ export class BotA2aStore {
               committedContext && entry.id === committedContext.id ? committedContext : entry
             ),
         receipts: minimizeReceiptInputs(
-          this.state.receipts.map((entry) => (entry.key === key ? { ...entry, ...result } : entry))
+          this.state.receipts.map((entry) =>
+            entry.key === key ? { ...entry, reply: undefined, error: undefined, ...result } : entry
+          )
         )
       })
     })

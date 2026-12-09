@@ -44,6 +44,24 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
       generation.current = current + 1
     }
   }, [ref])
+  const refresh = async () => {
+    const current = generation.current
+    setBusy(true)
+    setError(null)
+    try {
+      const value = await callBotRpc<BotA2aStatus>(ref, 'bots.a2a.status', { botId: ref.id })
+      if (generation.current === current) {
+        setStatus(value)
+      }
+    } catch (reason) {
+      if (generation.current === current) {
+        setError(String(reason))
+      }
+    }
+    if (generation.current === current) {
+      setBusy(false)
+    }
+  }
   const change = async (method: string, params: Record<string, string> = {}) => {
     const current = generation.current
     setBusy(true)
@@ -89,9 +107,14 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
             </p>
           ) : null}
           {error ? (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
+            <>
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+              <Button variant="outline" disabled={busy} onClick={() => void refresh()}>
+                {t('common.retry', 'Retry')}
+              </Button>
+            </>
           ) : null}
           {status?.discoveryUrl ? (
             <>

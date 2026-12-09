@@ -205,7 +205,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       throw new Error('WebSocket transport requires an initialized pairing identity')
     }
     const wsTransport = new WebSocketTransport({
-      handleHttp: botA2aIngress(this.runtime),
+      handleHttp: botA2aIngress(this.runtime, (work) => this.trackClientRequest(work)),
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,

@@ -1,3 +1,4 @@
+import { requireExternalClaudePolicy } from './claude-external-managed-policy'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -167,6 +168,7 @@ export function claudeStructuredLaunchPart(
     }
     if (external) {
       await requireExternalClaudeLaunch(deps.cliFlags, probeLaunch)
+      await requireExternalClaudePolicy(cwd, accountHome.path, probeLaunch.env)
     }
     const launchFlags = resolveClaudeLaunchFlags(
       {

@@ -14,11 +14,11 @@ export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.
   runtime: {
     lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
-    getOrchestrationDb?: () => {
+    getExistingOrchestrationDbForReceipts?: () => {
       getBotConversationActsFor: (
         sessionId: string
       ) => { actsFor: readonly BotRequestAsker[] } | null | undefined
-    }
+    } | null
   },
   request: { method: string; orchestrationCompatibilityEvidence?: { agentSessionId?: string } },
   pairedDeviceId: string | undefined,
@@ -36,8 +36,8 @@ export function assertLookAroundMayCall(
     if (
       typeof id === 'string' &&
       runtime
-        .getOrchestrationDb?.()
-        .getBotConversationActsFor(createChatOrcaSessionIdResolver()(id))
+        .getExistingOrchestrationDbForReceipts?.()
+        ?.getBotConversationActsFor(createChatOrcaSessionIdResolver()(id))
         ?.actsFor.some((asker) => asker.kind === 'external')
     ) {
       throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')

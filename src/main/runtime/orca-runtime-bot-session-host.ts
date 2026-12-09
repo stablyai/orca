@@ -22,6 +22,10 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+  abstract getExistingOrchestrationDbForReceipts(): ReturnType<
+    OrcaRuntimeService['getOrchestrationDb']
+  > | null
+
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
@@ -56,8 +60,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         store,
         a2a: {
           isSession: (sessionId) =>
-            this.getOrchestrationDb()
-              .getBotConversationActsFor(sessionId)
+            this.getExistingOrchestrationDbForReceipts()
+              ?.getBotConversationActsFor(sessionId)
               ?.actsFor.some((asker) => asker.kind === 'external') === true,
           instructions: async (botId) => {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this base is instantiated only as OrcaRuntimeService.

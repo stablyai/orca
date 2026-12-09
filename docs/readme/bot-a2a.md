@@ -40,7 +40,7 @@ it can load the Bot's normal instructions and tools.
 
 | Configured runtime | External execution                                                                                                                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude             | Verified version >=2.1.248; literal SDK prompts, no tools/MCP/hooks/skills/plugins, no filesystem settings/automatic memory/connectors.                                                                                    |
+| Claude             | Verified version >=2.1.248; literal SDK prompts, no tools/MCP/hooks/skills/plugins, no filesystem settings/automatic memory/connectors; inherited or unverifiable managed policy is refused.                               |
 | Pi                 | Verified version >=1.0.4; no tools/MCP/extensions/skills/templates/context files, no project approval, explicit public system prompt and empty append (no APPEND_SYSTEM.md), no inherited launch resources.                |
 | Codex              | Refused: existing feature switches do not eliminate model-defined tools such as `apply_patch`; filesystem preparation can precede approval, and the installed 0.174.0 app-server has no public deny-all tool-policy field. |
 | Other Bot runtimes | Refused until their startup inputs and pre-execution boundary are verified; generic ACP cancellation after `tool_call` is too late to guarantee this grant.                                                                |
@@ -60,7 +60,11 @@ recorded must start a new context when switching; same-runtime follow-up still
 works. Unsupported runtimes preserve discovery and revocation and reject new
 execution. Their cards contain an explicit empty skills array and an unavailable
 description; returning to a supported runtime restores the conversation skill.
-A migration commits its new internal session only with a successful reply. Failed
+A migration commits its new internal session only with a successful reply.
+An interrupted same-runtime session is retired and never reused: the next turn
+uses a fresh session with only the successful portable conversation. Retirement
+failure is logged, never treated as proof of child exit; cleanup cannot target
+a subsequent request's session. Failed
 or interrupted migrations preserve the previous context, including after host
 restart; retry a new turn with the original context ID and a new message ID.
 
@@ -81,6 +85,14 @@ portable window are removed, while reply receipts remain for idempotency.
 Retention is bounded per key to 25 contexts
 and 100 requests; replace the client key to reset its retained A2A history. At most
 two requests per key run concurrently, with one active request per context.
+
+Claude managed policy is checked in a fresh SDK worker with the selected account's
+environment before each launch. Any configured managed tier, policy helper,
+unreadable policy or account remote-policy cache refuses execution. This is
+deliberately conservative: CLI-level `disableAllHooks` cannot disable organization
+hooks ([Claude documentation](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)).
+Administrators and the installed CLI remain trusted; this preflight is a policy
+snapshot, not an OS sandbox against subsequent administrative changes.
 
 ## Supported scope and verification
 

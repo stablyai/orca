@@ -208,8 +208,25 @@ it.skipIf(process.platform === 'win32')(
       expect(pi.prompts()[0]).toContain('Healthy Claude reply')
       expect(pi.prompts()[0]).toContain('Review this supplied diff')
       expect(pi.spawns()).toBe(1)
+      const blocked = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const realSend = current.host.send.bind(current.host)
+      vi.spyOn(current.host, 'send').mockImplementationOnce(async (...args) => {
+        blocked.resolve()
+        await release.promise
+        return realSend(...args)
+      })
+      const interrupted = expect(
+        client.sendMessage(request('pending', 'Pending admission', first.contextId))
+      ).rejects.toThrow('will not be repeated')
+      await blocked.promise
       bot.agent = 'codex'
       service.refreshAuthorization()
+      try {
+        await interrupted
+      } finally {
+        release.resolve()
+      }
       await expect(
         client.sendMessage(request('unsupported', 'No fallback', first.contextId))
       ).rejects.toThrow('reply-only boundary')
@@ -229,12 +246,20 @@ it.skipIf(process.platform === 'win32')(
           request('switch', 'Continue on the configured runtime.', first.contextId)
         )
       ).toEqual(switched)
-      expect(pi.spawns()).toBe(1)
+      const previousSession = store.context(first.contextId, publication.id, key.id)?.sessionId
+      const resumed = await client.sendMessage(
+        request('resume-isolated', 'Continue safely', first.contextId)
+      )
+      expect('contextId' in resumed && resumed.contextId).toBe(first.contextId)
+      expect(store.context(first.contextId, publication.id, key.id)?.sessionId).not.toBe(
+        previousSession
+      )
+      expect(pi.spawns()).toBe(2)
       await store.revokeClient(bot.id, key.id)
       await expect(
         client.sendMessage(request('revoked', 'Continue', first.contextId))
       ).rejects.toThrow()
-      expect(pi.spawns()).toBe(1)
+      expect(pi.spawns()).toBe(2)
     } finally {
       service.stop()
       server.closeAllConnections()
@@ -243,3 +268,7 @@ it.skipIf(process.platform === 'win32')(
   },
   20_000
 )
+
+vi.mock('../../claude/structured/launch/claude-external-managed-policy', () => ({
+  requireExternalClaudePolicy: async () => {}
+}))

@@ -1,7 +1,8 @@
+import { requireExternalClaudePolicy } from '../../claude/structured/launch/claude-external-managed-policy'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { botStructuredSessionWiring } from '../bot-structured-session-wiring'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
@@ -111,6 +112,14 @@ it('keeps private startup inputs and every tool out of external sessions, includ
       },
       persistSession: true
     })
+    await expect(
+      claudeBotSessionOptions(
+        { instructions: async () => prompt, readOnly: 'external-a2a' },
+        [],
+        SessionMcpTools.none,
+        { refused: { mcpConfig: true, envToDelete: [] }, mcpServersDelivery: 'argv' }
+      )
+    ).rejects.toThrow('managed policy refuses isolated MCP')
     const hook = options.hooks!.PreToolUse![0]!.hooks[0]!
     for (const tool of ['Read', 'Bash', 'Write', 'mcp__owner__secrets', 'Agent']) {
       const result = await hook(
@@ -130,7 +139,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     }
     expect(() =>
       assertLookAroundMayCall(
-        { getOrchestrationDb: () => db },
+        { getExistingOrchestrationDbForReceipts: () => db },
         {
           method: 'bots.items.list',
           orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
@@ -212,6 +221,12 @@ it('enforces the external boundary in final launch resolution without stripping 
       agent: 'claude' as const,
       providerHandle: null
     }
+    vi.mocked(requireExternalClaudePolicy).mockRejectedValueOnce(
+      new Error('Managed policy refused')
+    )
+    await expect(claudeStructuredLaunchPart(deps)(basis, identity)).rejects.toThrow(
+      'Managed policy refused'
+    )
     const external = await claudeStructuredLaunchPart(deps)(basis, identity)
     expect(external.launch.options).toMatchObject({
       additionalDirectories: [],
@@ -271,3 +286,7 @@ it('enforces the external boundary in final launch resolution without stripping 
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+vi.mock('../../claude/structured/launch/claude-external-managed-policy', () => ({
+  requireExternalClaudePolicy: vi.fn(async () => {})
+}))

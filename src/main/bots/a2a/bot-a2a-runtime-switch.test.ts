@@ -108,6 +108,23 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
       { user: 'Alice data', assistant: 'Reply to Alice data' },
       { user: 'Continue', assistant: 'Reply to Continue' }
     ])
+    const beforeFailure = store.context(first.contextId, publication.id, alice.id)!
+    await expect(send(alice.id, 'failed-current', 'fail', first.contextId)).rejects.toThrow(
+      'will not be repeated'
+    )
+    service.stop()
+    store = await BotA2aStore.open(directory)
+    service = createService()
+    const afterFailure = await send(
+      alice.id,
+      'recover-current',
+      'Fresh after failure',
+      first.contextId
+    )
+    expect(afterFailure.contextId).toBe(first.contextId)
+    expect(calls.at(-1)?.fresh).toBe(true)
+    expect(calls.at(-1)?.context.sessionId).not.toBe(beforeFailure.sessionId)
+    expect(calls.at(-1)?.history?.some((entry) => entry.user === 'fail')).toBe(false)
     runtime = 'codex'
     await expect(send(alice.id, 'a4', 'No fallback', first.contextId)).rejects.toThrow(
       'reply-only boundary'

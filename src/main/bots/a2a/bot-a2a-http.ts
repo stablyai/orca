@@ -16,7 +16,7 @@ function json(response: ServerResponse, status: number, body: unknown): void {
 }
 
 export function botA2aHttp(service: BotA2aHandler, nameOf: (botId: string) => string | undefined) {
-  return (request: IncomingMessage, response: ServerResponse): boolean => {
+  return (request: IncomingMessage, response: ServerResponse): false | Promise<void> => {
     if (!request.url?.startsWith('/a2a/')) {
       return false
     }
@@ -26,7 +26,7 @@ export function botA2aHttp(service: BotA2aHandler, nameOf: (botId: string) => st
     const name = botId && nameOf(botId)
     if (!publication || !name || !service.isAvailable(publication.botId)) {
       json(response, 404, { error: 'Agent is unavailable' })
-      return true
+      return Promise.resolve()
     }
     if (match?.[2] && request.method === 'GET') {
       const card = service.agentCard(publication, name)
@@ -36,26 +36,26 @@ export function botA2aHttp(service: BotA2aHandler, nameOf: (botId: string) => st
         200,
         Object.assign({}, AgentCard.toJSON(card), card.skills.length ? {} : { skills: [] })
       )
-      return true
+      return Promise.resolve()
     }
     if (match?.[2] || request.method !== 'POST') {
       json(response, 405, { error: 'Method not allowed' })
-      return true
+      return Promise.resolve()
     }
     const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1]
     const auth = token && service.store.authenticate(publication.botId, token)
     if (!auth) {
       response.setHeader('WWW-Authenticate', 'Bearer')
       json(response, 401, { error: 'Authentication required' })
-      return true
+      return Promise.resolve()
     }
     if (
       request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
     ) {
       json(response, 415, { error: 'application/json is required' })
-      return true
+      return Promise.resolve()
     }
-    void (async () => {
+    return (async () => {
       const chunks: Buffer[] = []
       let bytes = 0
       request.setTimeout(10_000, () => request.destroy())
@@ -117,6 +117,5 @@ export function botA2aHttp(service: BotA2aHandler, nameOf: (botId: string) => st
         response.destroy()
       }
     })
-    return true
   }
 }

@@ -210,10 +210,16 @@ export class BotA2aHandler {
     if (!previous) {
       throw new RequestMalformedError('Context is unavailable')
     }
-    const switched = (previous.runtime ?? 'claude') !== runtime
+    const switched =
+      (previous.runtime ?? 'claude') !== runtime || previous.sessionInterrupted === true
     const fresh = !message.contextId || switched
     const history = switched ? this.store.conversation(previous) : undefined
-    const context = { ...previous, runtime, ...(switched ? { sessionId: randomUUID() } : {}) }
+    const context = {
+      ...previous,
+      runtime,
+      sessionInterrupted: undefined,
+      ...(switched ? { sessionId: randomUUID() } : {})
+    }
     if (
       this.busy.has(context.id) ||
       [...this.active.values()].filter((entry) => entry.clientId === clientId).length >= 2
@@ -232,10 +238,12 @@ export class BotA2aHandler {
     this.busy.add(context.id)
     const abort = new AbortController()
     this.active.set(key, { clientId, wanted, abort })
+    let admitted = false
     const execution = this.store
       .admit(context, receipt)
-      .then(() =>
-        this.execute({
+      .then(() => {
+        admitted = true
+        return this.execute({
           botId: publication.botId,
           context,
           fresh,
@@ -244,7 +252,7 @@ export class BotA2aHandler {
           wanted,
           signal: AbortSignal.any([this.abort.signal, abort.signal])
         })
-      )
+      })
       .then(async (text) => {
         if (!wanted()) {
           throw new Error('Access was revoked')
@@ -258,14 +266,18 @@ export class BotA2aHandler {
         }
         return reply(context.id, receipt.replyId, text)
       })
-      .catch(async () => {
+      .catch(async (error: unknown) => {
+        if (!admitted) {
+          throw error
+        }
         try {
           await this.store.settle(
             key,
             {
               error: 'Execution did not return an isolated reply; it will not be repeated'
             },
-            !message.contextId ? context.id : undefined
+            !message.contextId ? context.id : undefined,
+            message.contextId && !fresh ? { ...previous, sessionInterrupted: true } : undefined
           )
         } catch {
           /* The admitted receipt remains non-replayable. */

@@ -46,3 +46,13 @@ export const unsupported = defineFixture({
     </div>
   )
 })
+
+export const unavailable = defineFixture({
+  width: 520,
+  setup: () => stubBots([]),
+  render: () => (
+    <div className="bg-background p-6">
+      <BotA2aGroup bot={bot} />
+    </div>
+  )
+})

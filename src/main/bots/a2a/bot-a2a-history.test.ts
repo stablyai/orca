@@ -44,6 +44,9 @@ it('bounds persisted portable inputs without breaking receipt replay or legacy d
     expect(reloaded.conversation(context)).toEqual([
       { user: 'c'.repeat(32_000), assistant: 'd'.repeat(64_000) }
     ])
+    await reloaded.settle('old', { error: 'Access revoked during settlement' })
+    expect(reloaded.receipt('old')?.reply).toBeUndefined()
+    expect(reloaded.receipt('old')?.error).toBe('Access revoked during settlement')
     const legacy = { ...context, id: 'legacy' }
     await reloaded.admit(legacy, { ...receipt('legacy'), contextId: legacy.id })
     await reloaded.settle('legacy', { reply: 'Legacy reply' })

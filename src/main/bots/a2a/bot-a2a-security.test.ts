@@ -167,6 +167,25 @@ it('bounds history per client, reclaims revoked/deleted state and interrupts in-
     await admit(alice.id, index)
   }
   await expect(admit(alice.id, 25)).rejects.toThrow('Client history limit')
+  const limited = new BotA2aHandler(
+    store,
+    () => true,
+    async () => {
+      throw new Error('Admission limit must prevent execution')
+    }
+  )
+  try {
+    await expect(
+      limited.handler(publication, alice.id, 'Bot').sendMessage(
+        SendMessageRequest.fromJSON({
+          message: { messageId: 'over-limit', role: 'ROLE_USER', parts: [{ text: 'Hello' }] }
+        }),
+        new ServerCallContext()
+      )
+    ).rejects.toThrow('replace this client key to reset')
+  } finally {
+    limited.stop()
+  }
   await expect(admit(bob.id, 0)).resolves.toBeUndefined()
   await store.revokeClient('bot-a', alice.id)
   expect(store.context(`${alice.id}-0`, publication.id, alice.id)).toBeUndefined()
