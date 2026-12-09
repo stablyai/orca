@@ -3,7 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
-  type NativeChatContextUsageSummary
+  hasKnownContextUsage,
+  type NativeChatContextUsageSummary,
+  type NativeChatKnownContextUsage
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow, SectionHeader } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -33,8 +35,8 @@ export type MobileNativeChatContext = {
 /** The context line is showing, which keeps the composer whole so its warning and Compact stay in view. */
 export function mobileNativeChatContextNearLimit(
   usage: NativeChatContextUsageSummary | null
-): boolean {
-  return usage !== null && usage.percentage >= NEAR_LIMIT_PERCENTAGE
+): usage is NativeChatKnownContextUsage {
+  return hasKnownContextUsage(usage) && usage.percentage >= NEAR_LIMIT_PERCENTAGE
 }
 
 function contextTint(percentage: number, colors: MobilePalette): string {
@@ -53,7 +55,7 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  if (!usage || !mobileNativeChatContextNearLimit(usage)) {
+  if (!mobileNativeChatContextNearLimit(usage)) {
     return null
   }
   const { filled } = contextUsageRingReadout(usage)
@@ -117,7 +119,7 @@ export function MobileNativeChatContextSection({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  if (!usage) {
+  if (!hasKnownContextUsage(usage)) {
     return null
   }
   const { filled } = contextUsageRingReadout(usage)

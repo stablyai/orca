@@ -18,6 +18,7 @@ import {
 } from '../../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
+import { NativeChatMessageTokenUsage } from '../../usage/NativeChatMessageTokenUsage'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
@@ -160,6 +161,9 @@ export function NativeChatAssistantMessageRow({
                 : 'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100')
           )}
         />
+      ) : null}
+      {!isSystem && !streaming && (shownWords || hasImages || quiet.nothingToReport) ? (
+        <NativeChatMessageTokenUsage message={message} />
       ) : null}
     </div>
   )

@@ -137,9 +137,10 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({ workspaceFooter }: { workspaceFooter?: React.ReactNode } = {}) {
   return (
     <NativeChatComposerField
+      workspaceFooter={workspaceFooter}
       draftScopeKey="fixture:dock-alignment"
       textareaRef={{ current: null }}
       draft=""

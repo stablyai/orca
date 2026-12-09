@@ -29,6 +29,8 @@ export type AgentSessionContextUsageCategory = {
 
 /** The provider's own `/context` answer. */
 export type AgentSessionContextReport = {
+  /** Cumulative provider accounting for this thread, including cached input. */
+  totalUsage?: AgentSessionTokenUsage
   /** Model the report was measured for. */
   model: string
   usedTokens: number
@@ -56,12 +58,27 @@ export type AgentSessionContextUsed =
   /** The provider states only the share of its window in use, e.g. Kiro. */
   | { kind: 'percentage'; percentage: number; capturedAt: number }
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
-  | { kind: 'unknown'; capturedAt: number }
+  | { kind: 'unknown'; capturedAt: number; totalUsage?: AgentSessionTokenUsage }
 
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+}
+
+function sameTokenUsage(
+  left: AgentSessionTokenUsage | undefined,
+  right: AgentSessionTokenUsage | undefined
+): boolean {
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.inputTokens === right.inputTokens &&
+      left.outputTokens === right.outputTokens &&
+      left.cacheCreationInputTokens === right.cacheCreationInputTokens &&
+      left.cacheReadInputTokens === right.cacheReadInputTokens)
+  )
 }
 
 function sameContextUsed(
@@ -80,8 +97,8 @@ function sameContextUsed(
   ) {
     return false
   }
-  if (left.kind === 'unknown') {
-    return true
+  if (left.kind === 'unknown' && right.kind === 'unknown') {
+    return sameTokenUsage(left.totalUsage, right.totalUsage)
   }
   if (left.kind === 'estimate' && right.kind === 'estimate') {
     return (
@@ -96,6 +113,7 @@ function sameContextUsed(
   }
   if (left.kind === 'report' && right.kind === 'report') {
     return (
+      sameTokenUsage(left.totalUsage, right.totalUsage) &&
       left.model === right.model &&
       left.usedTokens === right.usedTokens &&
       left.windowTokens === right.windowTokens &&

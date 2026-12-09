@@ -64,11 +64,30 @@ export function journalItemRevisionValue(
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : revisedMessageUsage(existing.body, next.body),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
     turnScope: existing.turnScope ?? next.turnScope
+  }
+}
+
+function revisedMessageUsage(
+  previous: AgentJournalItemBody,
+  next: AgentJournalItemBody
+): AgentJournalItemBody {
+  if (
+    previous.kind !== 'message' ||
+    next.kind !== 'message' ||
+    previous.role !== next.role ||
+    (!previous.usage && !previous.usageContext)
+  ) {
+    return next
+  }
+  return {
+    ...next,
+    ...(previous.usage && !next.usage ? { usage: previous.usage } : {}),
+    ...(previous.usageContext && !next.usageContext ? { usageContext: previous.usageContext } : {})
   }
 }
 

@@ -3,20 +3,45 @@ import type { StructuredAgentContextUsage } from '../agent-session/conversation-
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
 export type NativeChatContextUsageSummary = {
-  /** Null, with the window, when the provider states only a percentage. */
+  tokenUsage?: StructuredAgentContextUsage['tokenUsage']
   usedTokens: number | null
   windowTokens: number | null
-  percentage: number
+  percentage: number | null
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
+}
+
+export type NativeChatKnownContextUsage = NativeChatContextUsageSummary & { percentage: number }
+
+export function hasKnownContextUsage(
+  usage: NativeChatContextUsageSummary | null | undefined
+): usage is NativeChatKnownContextUsage {
+  return usage != null && usage.percentage !== null
+}
+
+export type NativeChatMeasuredContextUsage = NativeChatContextUsageSummary & {
+  usedTokens: number
+  windowTokens: number
+  percentage: number
+}
+
+export function hasMeasuredContextUsage(
+  usage: NativeChatContextUsageSummary | null | undefined
+): usage is NativeChatMeasuredContextUsage {
+  return (
+    usage != null &&
+    usage.usedTokens !== null &&
+    usage.windowTokens !== null &&
+    usage.percentage !== null
+  )
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
 const CRITICAL_PERCENTAGE = 90
 
 /** What a ring draws: its fill clamped to 0-100, the red state, and the token counts as shown. */
-export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
+export function contextUsageRingReadout(usage: NativeChatKnownContextUsage): {
   filled: number
   critical: boolean
   /** Null when the provider states only a percentage. */
@@ -46,6 +71,7 @@ export function summarizeContextUsage(
 ): NativeChatContextUsageSummary {
   return {
     usedTokens: usage.usedTokens,
+    ...(usage.tokenUsage ? { tokenUsage: usage.tokenUsage } : {}),
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
     estimated: usage.estimated,
@@ -54,7 +80,7 @@ export function summarizeContextUsage(
       .map((row) => ({
         name: row.name,
         tokens: row.tokens,
-        percentage: rowPercentage(row.tokens, usage.windowTokens),
+        percentage: usage.windowTokens === null ? 0 : rowPercentage(row.tokens, usage.windowTokens),
         ...(row.deferred === true ? { deferred: true as const } : {})
       }))
       .sort((left, right) => right.tokens - left.tokens)

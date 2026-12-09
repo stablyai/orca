@@ -1,6 +1,7 @@
 import {
   sameAgentSessionContextUsageFacts,
-  type AgentSessionContextUsage
+  type AgentSessionContextUsage,
+  type AgentSessionTokenUsage
 } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -22,6 +23,26 @@ function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
+function tokenCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+export function readCodexTokenUsage(value: unknown): AgentSessionTokenUsage | null {
+  const total = readRecord(value)
+  const input = tokenCount(total.inputTokens)
+  const output = tokenCount(total.outputTokens)
+  const cached = tokenCount(total.cachedInputTokens ?? 0)
+  if (input === null || output === null || cached === null || cached > input) {
+    return null
+  }
+  return {
+    inputTokens: input - cached,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: cached,
+    outputTokens: output
+  }
+}
+
 // last.totalTokens measures context, including after compaction; total is cumulative thread spend.
 export function readCodexContextUsage(
   params: unknown,
@@ -30,17 +51,19 @@ export function readCodexContextUsage(
   const usage = readRecord(readRecord(params).tokenUsage)
   // Every request reads at least the instructions, so zero is no measurement.
   const usedTokens = positiveCount(readRecord(usage.last).totalTokens)
-  if (usedTokens === null) {
+  const windowTokens = positiveCount(usage.modelContextWindow)
+  const totalUsage = readCodexTokenUsage(usage.total)
+  if (usedTokens === null && !totalUsage) {
     return null
   }
-  const windowTokens = positiveCount(usage.modelContextWindow)
-  if (windowTokens === null) {
+  if (usedTokens === null || windowTokens === null) {
     // The reading the journal already holds may be measured against another model's window.
-    return { used: { kind: 'unknown', capturedAt } }
+    return { used: { kind: 'unknown', capturedAt, ...(totalUsage ? { totalUsage } : {}) } }
   }
   return {
     used: {
       kind: 'report',
+      ...(totalUsage ? { totalUsage } : {}),
       // The frame names no model.
       model: 'unknown',
       usedTokens,

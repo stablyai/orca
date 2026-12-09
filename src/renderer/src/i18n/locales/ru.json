@@ -23549,6 +23549,14 @@
         "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}",
         "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca"
       },
+      "tokenUsage": {
+        "title": "Токены",
+        "session": "Токены сессии",
+        "response": "Токены последнего ответа",
+        "used": "Всего",
+        "input": "Вход",
+        "output": "Выход"
+      },
       "contextUsage": {
         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",
         "title": "Контекст",

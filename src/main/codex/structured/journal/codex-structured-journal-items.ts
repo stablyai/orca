@@ -1,4 +1,5 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
+import { CodexMessageTokenUsage } from './codex-message-token-usage'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRowAttribution } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
@@ -34,16 +35,20 @@ import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structu
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
-import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
+import {
+  codexCompletedItem,
+  interruptedCodexItemBody,
+  withItemLifecycle
+} from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle,
   type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
 
 export class CodexJournalItems {
+  readonly tokenUsage = new CodexMessageTokenUsage()
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
@@ -163,6 +168,7 @@ export class CodexJournalItems {
       return { handled: true, admission }
     }
     if (event.method === 'item/completed') {
+      this.tokenUsage.remember(event, turnId, identity, translated.body, source)
       this.streams.forget(event.threadId, item.id)
       this.activeItems.delete(itemKey)
     } else {
@@ -176,6 +182,7 @@ export class CodexJournalItems {
   }
 
   dispose(): void {
+    this.tokenUsage.clear()
     this.streams.dispose()
     this.identities.clear()
     this.details.clear()
@@ -311,11 +318,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
