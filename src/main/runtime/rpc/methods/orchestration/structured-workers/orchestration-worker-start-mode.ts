@@ -10,6 +10,7 @@ import {
   type AgentLaunchModeVocabulary
 } from '../../../../../agent-launch/agent-launch-mode'
 
+import type { AgentLaunchSurface } from '../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { AgentLaunchModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -38,12 +39,15 @@ type WorkerStartModePlacement = {
 
 export function decideWorkerStartMode(args: {
   params: WorkerStartModePlacement
+  surface?: AgentLaunchSurface
   settings: AgentLaunchModeSettings | null | undefined
   /** The caller's lineage starts its workers as chats, whatever the settings say. */
   chatLineage?: boolean
 }): WorkerStartModeReceipt {
   return decideAgentLaunchMode({
     placement: args.params,
+    surface: args.surface,
+    requiresOrcaIdentity: args.surface === 'chat',
     settings: args.settings,
     chatLineage: args.chatLineage,
     vocabulary: WORKER_START_VOCABULARY
@@ -56,7 +60,10 @@ export async function resolveWorkerStartModeOnHost(
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined
 ): Promise<WorkerStartModeReceipt> {
-  return resolveAgentLaunchModeOnHost(runtime, mode, place, agent, WORKER_START_VOCABULARY)
+  return resolveAgentLaunchModeOnHost(runtime, mode, place, agent, WORKER_START_VOCABULARY, {
+    phase: 'before-effects',
+    agent
+  })
 }
 
 export function downgradeWorkerStartModeForHost(

@@ -88,6 +88,7 @@ export function decideAgentLaunchMode(args: {
   placement: AgentLaunchModePlacement
   settings: AgentLaunchModeSettings | null | undefined
   terminalOnly?: boolean
+  requiresOrcaIdentity?: boolean
   surface?: AgentLaunchSurface
   /** Prefer a chat whatever the settings say, falling back (never refusing) where none can run. */
   chatLineage?: boolean
@@ -145,7 +146,10 @@ export function decideAgentLaunchMode(args: {
   if (placement.callerRendersStructured === false) {
     return blocked(BLOCKER_REASON['client-capability'])
   }
-  if (preference === 'lineage' && CHATS_WITHOUT_ORCA_IDENTITY.includes(agent)) {
+  if (
+    (preference === 'lineage' || args.requiresOrcaIdentity) &&
+    CHATS_WITHOUT_ORCA_IDENTITY.includes(agent)
+  ) {
     return blocked('chat_cannot_run_orca_commands')
   }
   if (preference === 'lineage') {

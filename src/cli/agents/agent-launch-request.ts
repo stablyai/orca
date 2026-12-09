@@ -5,10 +5,7 @@ import type {
   AgentLaunchPrompt,
   AgentLaunchResult
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  AGENT_LAUNCH_SURFACES,
-  type AgentLaunchSurface
-} from '../../shared/agent-launch/contracts/agent-launch-surface'
+import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -26,9 +23,9 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalStringFlag,
-  getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty,
-  rejectValuelessFlag
+  rejectValuelessFlag,
+  readSurfaceFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -48,18 +45,6 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
-}
-
-function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
-  if (!flags.has('surface')) {
-    return undefined
-  }
-  const surface = getRequiredStringFlag(flags, 'surface')
-  const known = AGENT_LAUNCH_SURFACES.find((candidate) => candidate === surface)
-  if (!known) {
-    throw new RuntimeClientError('invalid_argument', '--surface must be one of: chat, terminal')
-  }
-  return known
 }
 
 export function parseCliAgent(value: string): TuiAgent {
