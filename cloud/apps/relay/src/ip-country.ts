@@ -24,11 +24,15 @@ export function forwardedClientIp(header: string | undefined, trustedProxyHops =
 }
 
 // The ask's country: null when unknown (no table, no usable hop, or not in the table).
+// `trustedProxyHops` as in forwardedClientIp (ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS): 1 when the
+// director is reached through an external HTTPS load balancer, which appends `<client>, <lb>`; a
+// header too short to hold that hop is unknown, never an entry the client sent.
 export function requestCountry(
   lookup: IpCountryLookup | undefined,
-  forwardedFor: string | undefined
+  forwardedFor: string | undefined,
+  trustedProxyHops = 0
 ): string | null {
-  const ip = lookup ? forwardedClientIp(forwardedFor) : undefined
+  const ip = lookup ? forwardedClientIp(forwardedFor, trustedProxyHops) : undefined
   return (ip !== undefined && lookup?.country(ip)) || null
 }
 

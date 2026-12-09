@@ -465,4 +465,18 @@ describe('relay edge configuration', () => {
     expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: '1' }).edge?.regionlessDrainCohort).toBe(true)
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: 'yes' })).toThrow()
   })
+
+  it('skips a load balancer hop before the ask country only for ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS=1 (default 0)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('ipCountryTrustedProxyHops')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS: '0' }).edge).not.toHaveProperty(
+      'ipCountryTrustedProxyHops'
+    )
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS: '1' }).edge?.ipCountryTrustedProxyHops).toBe(1)
+    expect(() => loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS: '2' })).toThrow()
+  })
 })

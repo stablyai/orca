@@ -169,4 +169,28 @@ describe('requestCountry', () => {
     expect(requestCountry(table, undefined)).toBeNull()
     expect(requestCountry(undefined, '192.0.2.1')).toBeNull()
   })
+
+  it('with 0 trusted hops (the default) is exactly the last hop', () => {
+    for (const header of ['198.51.100.7, 192.0.2.1', '192.0.2.1, 198.51.100.7', '192.0.2.1', '', undefined]) {
+      expect(requestCountry(table, header, 0)).toBe(requestCountry(table, header))
+    }
+    // Behind a load balancer, 0 hops geolocates the balancer: the bug the setting fixes.
+    expect(requestCountry(table, '192.0.2.1, 198.51.100.9', 0)).toBe('US')
+  })
+
+  it('with 1 trusted hop is the client before the load balancer, never a forged entry', () => {
+    // `<client>, <lb>` from a load balancer.
+    expect(requestCountry(table, '192.0.2.1, 198.51.100.9', 1)).toBe('CN')
+    expect(requestCountry(table, '2001:db8:1::5, 198.51.100.9', 1)).toBe('JP')
+    // Client-supplied entries before the client do not count, whichever country they claim.
+    expect(requestCountry(table, '192.0.2.1, 192.0.2.200, 198.51.100.9', 1)).toBe('HK')
+    expect(requestCountry(table, '198.51.100.7, 10.0.0.1, 192.0.2.1, 198.51.100.9', 1)).toBe('CN')
+    // A header too short to hold the balancer's hop fails to unknown, not to its only entry.
+    expect(requestCountry(table, '192.0.2.1', 1)).toBeNull()
+    expect(requestCountry(table, ' 192.0.2.1 , ', 1)).toBeNull()
+    expect(requestCountry(table, undefined, 1)).toBeNull()
+    // An unusable client hop is unknown, not the next entry along.
+    expect(requestCountry(table, '192.0.2.1, unknown, 198.51.100.9', 1)).toBeNull()
+    expect(requestCountry(undefined, '192.0.2.1, 198.51.100.9', 1)).toBeNull()
+  })
 })

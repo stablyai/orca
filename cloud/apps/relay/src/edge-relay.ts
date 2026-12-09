@@ -112,6 +112,9 @@ export type EdgeRelayConfig = {
   regions: ReadonlySet<RelayRegion>
   // Offline IP → country (ORCA_RELAY_IP_COUNTRY_DB); absent: every ask's country is unknown.
   ipCountry?: IpCountryLookup
+  // ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS=1: X-Forwarded-For hops of ours after the client
+  // (requestCountry). Absent: 0, the last entry, exactly as before.
+  ipCountryTrustedProxyHops?: 1
   // How long the edge's export must keep failing (unavailable) before a leaving host is placed
   // without it; default EDGE_EXPORT_SKIP_AFTER_MS, 0 skips on the first failure.
   exportSkipAfterMs?: number

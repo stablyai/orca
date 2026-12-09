@@ -195,6 +195,11 @@ const EnvSchema = z.object({
   // Path of an IP → country table baked into the image (ip-country.ts); unset: every ask's
   // country is unknown, so no country exclusion of director/edge.json removes anyone.
   ORCA_RELAY_IP_COUNTRY_DB: z.preprocess((value) => (value === '' ? undefined : value), z.string().optional()),
+  // Proxies of ours that append to X-Forwarded-For after the client, skipped before the ask's
+  // country is looked up (ip-country.ts forwardedClientIp). '1': the director is reached through an
+  // external HTTPS load balancer (it appends `<client>, <lb>`). '0' (default): the last entry, as
+  // for a director reached straight through Cloud Run's front end.
+  ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS: z.enum(['0', '1']).default('0'),
   DATABASE_URL: z.string().optional(),
   ORCA_RELAY_DATA_DIR: z.string().default('./data/relay')
 })
@@ -526,6 +531,7 @@ function parseEdgeConfig(
     ...(parsed.ORCA_RELAY_IP_COUNTRY_DB === undefined
       ? {}
       : { ipCountry: loadIpCountryTable(parsed.ORCA_RELAY_IP_COUNTRY_DB) }),
+    ...(parsed.ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS === '1' ? { ipCountryTrustedProxyHops: 1 } : {}),
     ...(parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS === undefined
       ? {}
       : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),
