@@ -485,3 +485,21 @@ it('does not mislabel an unnoted healthy B terminal as A during a same-selection
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
 })
+
+it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is pruned without onPtyExit', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+    runtime.noteAntigravityTerminalLaunched(AGY, 'a', null)
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: invokes protected prune method in unit test
+    ;(
+      runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
+    ).dropDisconnectedPtyRecord(AGY)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
+  }
+})

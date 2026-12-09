@@ -28,7 +28,7 @@ type RestartedClaudeEntry = {
   session: AgentProviderSessionMetadata
   accountId: string | null | undefined
 }
-type AgyNote = { account: string; conversationId: string | null; exit: () => void }
+type AgyNote = { account: string; conversationId: string | null; exit: () => void; inferred?: true }
 
 export type AutomaticTerminalRuntime = {
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -261,12 +261,11 @@ export function createAntigravityAutomaticTerminalAdapter(
       })
     },
     paneAccount: (pane) => {
-      const ptyId = pane.pty.ptyId
-      const account =
-        !explicitlyNotedPtyIds.has(ptyId) && rt.isReattachedPty(pane.pty)
-          ? undefined
-          : rt.agyTerminalNotes.get(ptyId)?.account
-      return account && account !== '' ? account : undefined
+      const id = pane.pty.ptyId
+      const noted = rt.agyTerminalNotes.get(id)
+      const ok =
+        noted && !noted.inferred && (explicitlyNotedPtyIds.has(id) || !rt.isReattachedPty(pane.pty))
+      return ok && noted.account !== '' ? noted.account : undefined
     },
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)

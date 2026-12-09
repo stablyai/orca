@@ -102,8 +102,9 @@ export async function buildRuntimePtySpawnOptions(
         envToDelete: deletions.envToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
-        onAccountPrepared: (accountId) => {
+        onAccountPrepared: (accountId, hostSelection) => {
           ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelection = hostSelection
         }
       })
   ctx.provisionalPtySize = seedPtySpawnSize({

@@ -25,7 +25,12 @@ type AgyTerminal = {
   session: AgentProviderSessionMetadata | null
   account: string
 }
-type AgyTerminalNote = { account: string; conversationId: string | null; exit: () => void }
+type AgyTerminalNote = {
+  account: string
+  conversationId: string | null
+  exit: () => void
+  inferred?: true
+}
 
 export type AntigravityHostSwitch = {
   from: string | null
@@ -167,7 +172,6 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     return runningSessions ? { runningSessions } : {}
   }
 
-  /** As in a window, only the terminals on the account just left move; others were kept on theirs. */
   private moveAgyTerminals(
     terminals: readonly AgyTerminal[],
     move: {
@@ -186,15 +190,11 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     if (move.policy === 'restart') {
       return this.restartAgyTerminals(onPrevious)
     }
-    // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
     const canRestart = onPrevious.filter(this.canRestartAgy).length
-    if (canRestart > 0) {
-      this.askedAgyMove = {
-        from: move.from,
-        to: move.to,
-        ...(move.ptyIds ? { ptyIds: move.ptyIds } : {})
-      }
-    }
+    this.askedAgyMove =
+      canRestart > 0
+        ? { from: move.from, to: move.to, ...(move.ptyIds ? { ptyIds: move.ptyIds } : {}) }
+        : this.askedAgyMove
     return { restarting: 0, notMoved: onPrevious.length, ...(canRestart > 0 ? { canRestart } : {}) }
   }
 
@@ -231,39 +231,31 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       )
       if (r.ok) {
         this.forgetAgyInvocation(ptyId)
-      } else {
-        console.warn('[runtime] an agy terminal did not move to the selected account', {
-          ptyId,
-          reason: r.reason
-        })
+        return
       }
+      console.warn('[runtime] an agy terminal did not move to the selected account', {
+        ptyId,
+        reason: r.reason
+      })
     } catch (error) {
       console.warn('[runtime] could not move a running agy terminal', { ptyId, error })
     }
   }
 
-  /** Last before the stop: earlier restarts take seconds, in which the pane can leave agy, start
-   *  another conversation, or a later switch can bring the host back to its account. */
-  private async agyTerminalStillMoves(
-    ptyId: string,
-    session: AgentProviderSessionMetadata | null
-  ): Promise<boolean> {
+  private async agyTerminalStillMoves(ptyId: string, session: AgentProviderSessionMetadata | null) {
     const pty = this.ptysById.get(ptyId)
     const terminal = pty?.connected ? this.agyTerminalOf(pty) : null
     const selected = AGY_HOST_SELECTION.current()
     const noted = this.agyTerminalNotes.get(ptyId)
-    if (
-      !terminal ||
-      (terminal.session?.id ?? null) !== (session?.id ?? null) ||
-      !selected ||
-      !noted ||
-      noted.account === selected
-    ) {
-      return false
-    }
-    const paneKey = this.paneOfPty(terminal.pty).paneKey
-    return (
-      !(paneKey && (await agyTerminalIsForeign(paneKey))) && (await this.agyInFront(ptyId)) === true
+    const paneKey = terminal ? this.paneOfPty(terminal.pty).paneKey : null
+    return Boolean(
+      terminal &&
+      (terminal.session?.id ?? null) === (session?.id ?? null) &&
+      selected &&
+      noted &&
+      noted.account !== selected &&
+      !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
+      (await this.agyInFront(ptyId)) === true
     )
   }
 
@@ -302,7 +294,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       this.agyTerminalNotes.set(pty.ptyId, {
         account,
         conversationId: conversationId ?? noted?.conversationId ?? null,
-        exit
+        exit,
+        ...(!sameInvocation || noted?.inferred ? { inferred: true as const } : {})
       })
       listed.push({ ...terminal, account })
     }
@@ -316,8 +309,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       : readAgentPaneForeground(this.ptyController, ptyId, 'antigravity')
   }
 
-  protected snapshotAgyHostPtys = (): RuntimePtyWorktreeRecord[] =>
-    Array.from(this.ptysById.values())
+  protected snapshotAgyHostPtys = () => Array.from(this.ptysById.values())
 
   protected agyTerminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
     const recorded = this.paneOfPty(pty).paneKey

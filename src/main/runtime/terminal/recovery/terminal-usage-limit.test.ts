@@ -704,9 +704,13 @@ describe('TerminalUsageLimit', () => {
     const pty = makePty('pty-agy-limit')
     let [hostAccount, reattached, currentPty]: [string | null, boolean, RuntimePtyWorktreeRecord] =
       ['agy-a', false, pty]
-    const notes = new Map([
-      [pty.ptyId, { account: 'agy-a', conversationId: 'conv-agy-1', exit: () => {} }]
-    ])
+    const note = (account: string, inferred?: true) => ({
+      account,
+      conversationId: 'conv-agy-1',
+      exit: () => {},
+      ...(inferred && { inferred })
+    })
+    const notes = new Map([[pty.ptyId, note('agy-a')]])
     const agyRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
       makeRow({
         agentType: 'antigravity',
@@ -732,35 +736,23 @@ describe('TerminalUsageLimit', () => {
         agyTerminalOf: (c) => ({ pty: c, session: { key: 'conversation_id', id: 'conv-agy-1' } })
       })
     )
-    const expectedReset = NOW - 1000 + 2.5 * 3600_000
-    for (const [model, group] of [
-      ['gemini-4-neon-high', 'gemini'],
-      ['claude-opus-5-5-high', '3p'],
-      [undefined, 'all']
-    ] as const) {
-      expect(realAgy.limit?.(agyRow({ model }), NOW)).toEqual({ resetsAt: expectedReset, group })
-    }
+    const lim = (o: Partial<AgentStatusIpcPayload>) => realAgy.limit?.(agyRow(o), NOW)
+    const exp = NOW - 1000 + 2.5 * 3600_000
+    expect(lim({ model: 'gemini-4-neon-high' })).toEqual({ resetsAt: exp, group: 'gemini' })
+    expect(lim({ model: 'claude-opus-5-5-high' })).toEqual({ resetsAt: exp, group: '3p' })
+    expect(lim({ model: undefined })).toEqual({ resetsAt: exp, group: 'all' })
     expect(
-      realAgy.limit?.(
-        agyRow({
-          mainAgent: {
-            state: 'done',
-            outcome: 'failure',
-            stateStartedAt: NOW - 1000,
-            failure: { error: 'error', message: 'Upstream reset' }
-          }
-        }),
-        NOW
-      )
+      lim({
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: NOW - 1000,
+          failure: { error: 'error', message: 'Upstream reset' }
+        }
+      })
     ).toBeNull()
     expect(
-      realAgy.limit?.(
-        agyRow({
-          lastAssistantMessage: 'Individual quota reached. Resets in 2h30m0s.',
-          mainAgent: undefined
-        }),
-        NOW
-      )
+      lim({ lastAssistantMessage: 'Individual quota reached.', mainAgent: undefined })
     ).toBeNull()
 
     const restarted: { ptyId: string; followupPrompt?: string }[] = []
@@ -810,26 +802,30 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone())
     await flush()
     expect(switchSpy).not.toHaveBeenCalled()
-
     reattached = false
+    notes.set(pty.ptyId, note('agy-a', true))
+    expect(realAgy.paneAccount(realAgy.paneForKey!(PANE_KEY)!)).toBeUndefined()
+    notes.set(pty.ptyId, note('agy-a'))
+
     currentRow = agyRow({ stateStartedAt: NOW - 500 })
     trigger.observe(movedToDone())
-    expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW - 500)).toEqual({
-      outcome: 'moved',
-      continued: true
+    expect({
+      outcome: await trigger.awaitLimitSwitch(PANE_KEY, NOW - 500),
+      cut: switchSpy.mock.calls[0]?.[0].cuts[0],
+      restarted
+    }).toMatchObject({
+      outcome: { outcome: 'moved', continued: true },
+      cut: {
+        id: `terminal:${PANE_KEY}`,
+        launchedAccountId: 'agy-a',
+        subject: {
+          kind: 'terminal',
+          paneKey: PANE_KEY,
+          ptyId: pty.ptyId,
+          model: 'gemini-4-neon-high'
+        }
+      },
+      restarted: [{ ptyId: pty.ptyId, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
     })
-    expect(switchSpy.mock.calls[0]?.[0].cuts[0]).toMatchObject({
-      id: `terminal:${PANE_KEY}`,
-      launchedAccountId: 'agy-a',
-      subject: {
-        kind: 'terminal',
-        paneKey: PANE_KEY,
-        ptyId: pty.ptyId,
-        model: 'gemini-4-neon-high'
-      }
-    })
-    expect(restarted).toEqual([
-      { ptyId: pty.ptyId, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
   })
 })

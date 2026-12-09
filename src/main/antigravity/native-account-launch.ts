@@ -276,14 +276,14 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
   spawnOptions: { antigravityAccountPrepared?: true }
-  onAccountPrepared?: (accountId: string) => void
+  onAccountPrepared?: (accountId: string, hostSelection: string | null) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
   }
   if (prepared && !('foreign' in prepared) && prepared.key && prepared.key !== UNNAMED_LOGIN) {
-    args.onAccountPrepared?.(prepared.key)
+    args.onAccountPrepared?.(prepared.key, AGY_HOST_SELECTION.current())
   }
   return antigravityTerminalAccountNotice(prepared)
 }

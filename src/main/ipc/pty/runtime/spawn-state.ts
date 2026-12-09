@@ -66,6 +66,7 @@ export type RuntimePtySpawnState = {
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
+  antigravityLaunchSelection?: string | null
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
