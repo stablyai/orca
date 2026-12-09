@@ -28,6 +28,7 @@ import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
+import { BOT_HOME_ROTATION_METHOD } from './bots-home-rotation'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
@@ -65,6 +66,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  BOT_HOME_ROTATION_METHOD,
   defineMethod({
     name: 'bots.list',
     permission: 'workspace',

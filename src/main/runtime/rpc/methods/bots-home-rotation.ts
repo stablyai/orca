@@ -1,0 +1,12 @@
+import { BotHomeRotationSet } from '../../../../shared/rpc-contract/bots-home-rotation-params'
+import { defineMethod, notShared } from '../core'
+
+export const BOT_HOME_ROTATION_METHOD = defineMethod({
+  name: 'bots.homeRotation.set',
+  ...notShared('workspace'),
+  params: BotHomeRotationSet,
+  handler: async (params, { runtime }) => {
+    runtime.bots.assertEnabled()
+    return { bot: await runtime.bots.update(params.botId, { homeRotation: params.setting }) }
+  }
+})

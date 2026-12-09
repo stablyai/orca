@@ -4,7 +4,7 @@ This implements item 1 of [#60580](https://github.com/stablyai/orca/issues/60580
 
 ## Policy contract
 
-The host persists `homeRotation: { setting, since }` on the bot through the existing bot store. Missing or malformed settings are off. Only the owner may update them; clearing the policy removes it. Enabling requires at least one trigger:
+The host persists `homeRotation: { setting, since }` on the bot through the existing bot store. Missing or malformed settings are off. The owner’s host connection, including its CLI, can update them through a non-shared RPC; teammate share connections cannot. Generic bot edits keep the existing owner-surface gate; clearing the policy removes it. Enabling requires at least one trigger:
 
 - `dailyAt`: `HH:mm` in the execution host's local timezone, using the existing automation calendar and DST rules.
 - `afterTurns`: completed turns in the current Home session, using the journal's maintained turn count.

@@ -58,9 +58,9 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
         parsed.error.issues.map((issue) => issue.message).join('; ')
       )
     }
-    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+    const result = await callBots<{ bot: Bot }>(client, 'bots.homeRotation.set', {
       botId: bot.id,
-      updates: { homeRotation: parsed.data }
+      setting: parsed.data
     })
     printResult(result, json, (value) => JSON.stringify(value.bot.homeRotation?.setting, null, 2))
   }
