@@ -81,7 +81,7 @@ export function FirstLaunchBanner({
           {notice === 'fresh'
             ? t(
                 'telemetry.notice.fresh.body',
-                'Official desktop builds share usage counts with a random installation ID. File contents, prompts, and terminal output are excluded. You can opt out here or in Settings → Privacy. Environment and organization settings can also disable sharing.'
+                'Official desktop builds share usage counts with a random installation ID. File contents, prompts, and terminal output are excluded. You can opt out here or in Settings → Privacy & Telemetry. Environment and organization settings can also disable sharing.'
               )
             : t(
                 'auto.components.FirstLaunchBanner.958d2cc31b',
