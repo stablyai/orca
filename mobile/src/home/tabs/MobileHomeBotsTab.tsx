@@ -81,7 +81,6 @@ export function MobileHomeBotsTab(props: {
     hosts: data.sortedHosts,
     bots: data.bots,
     hostStates: data.hostStates,
-    botsByHost: data.botsByHost,
     clientOf,
     router: data.router,
     active: props.active

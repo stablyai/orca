@@ -120,3 +120,13 @@ export function fetchAntigravityReadingForTarget(options: {
       usageMetadata: { authProvenance: options.targetKey }
     }))
 }
+
+/** Preserve signed-out provenance across switch refreshes so remote hosts do not flicker hidden. */
+export function withSwitchProvenance(
+  pending: ProviderRateLimits,
+  previous: ProviderRateLimits | null | undefined
+): ProviderRateLimits {
+  return previous?.usageMetadata?.failureKind === 'missing-credentials'
+    ? { ...pending, usageMetadata: { failureKind: 'missing-credentials' } }
+    : pending
+}

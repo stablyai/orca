@@ -14,6 +14,8 @@ export type SecretStore = {
   /** Seals off the caller's thread where the host can; absent stores seal through encryptString. */
   encryptStringAsync?(plainText: string): Promise<Buffer>
   decryptString(cipher: Buffer): string
+  /** Unseals off the caller's thread where the host can; absent stores unseal through decryptString. */
+  decryptStringAsync?(cipher: Buffer): Promise<string>
   /** Report weak/no protection separately from capability: marking weak backends unavailable would skip decryption
    * and hide existing credentials. Null means protected; a message describes the gap. */
   describeProtectionGap(): string | null

@@ -34,7 +34,8 @@ import {
 } from './structured-agent-session-start-failure-row'
 import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
+import { fallBackFromRefusedAuto } from './structured-agent-session-refused-auto-fallback'
 
 export function registerStructuredAgentSessionStart(
   context: StructuredAgentSessionAttachContext,
@@ -93,6 +94,8 @@ export function registerStructuredAgentSessionStart(
         }
         // A replay launches only on the account it was allowed for; any other ends it as its answer.
         result = replay.fenced(await run(lock, attemptId, replay.accountFence()))
+        // An acquisition's refusal arrives only once its cleanup proved the child gone.
+        let opened: StructuredAgentSessionProviderChildIdentity | null = null
         if (result.ok) {
           // The child's open owns its outcome; readiness ends once that open gave it.
           const ready = await lock.wait(handle.ended)
@@ -101,6 +104,7 @@ export function registerStructuredAgentSessionStart(
             return replay.settled(result)
           }
           const owned = handle.result
+          opened = owned.child
           const generation = owned.child?.generation
           // A kept agent that had ended before it was reattached only showed its output: no
           // start failed, and a send waiting on it goes to a fresh agent.
@@ -112,19 +116,26 @@ export function registerStructuredAgentSessionStart(
                 )
         }
         replay.settled(result)
-        if (result.ok || result.aborted || result.expired || !result.retry) {
+        // The last attempt has none after it to start in Ask.
+        const fellBack =
+          number < 4 && (await fallBackFromRefusedAuto(context, sessionId, result, lock, opened))
+        if (result.ok || result.aborted || result.expired || (!result.retry && !fellBack)) {
           break
         }
         // An allowance already spent ends the start before the attempt cap or a new key does.
         const refused =
-          result.replayOnce !== undefined ? replay.admission(result, number, children) : undefined
-        if (refused || (result.replayOnce === undefined && number === 4)) {
+          !fellBack && result.replayOnce !== undefined
+            ? replay.admission(result, number, children)
+            : undefined
+        if (refused || (!fellBack && result.replayOnce === undefined && number === 4)) {
           result = refused ?? result
           break
         }
         attempts.abandon(sessionId, attemptId)
-        await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
-        throwIfSignalAborted(acquire.signal)
+        if (!fellBack) {
+          await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
+          throwIfSignalAborted(acquire.signal)
+        }
         // Rechecked here, where the next attempt starts, so the backoff cannot hide an account switch.
         const unconfirmed = await replay.confirm(result)
         if (unconfirmed) {
@@ -201,9 +212,9 @@ function stoppedStructuredAgentSessionStartSignal(
     const stopped = (): void => resolve(stoppedStructuredAgentSessionStart(signal.reason))
     if (signal.aborted) {
       stopped()
-    } else {
-      signal.addEventListener('abort', stopped, { once: true })
+      return
     }
+    signal.addEventListener('abort', stopped, { once: true })
   })
 }
 
@@ -277,12 +288,7 @@ function structuredAgentSessionOpenFailure(
     failure?: AgentSessionStartFailure
   }
 ): StructuredAgentSessionResumeOutcome {
-  const ended = session?.lastEndedChild
-  const exitProven =
-    !!child &&
-    !!ended?.rootGone &&
-    sameProviderChild(ended, child) &&
-    !(session?.child && sameProviderChild(session.child, child))
+  const exitProven = providerChildExitProven(session, child)
   // A verdict replayed at most once needs no exit proof to end as its own answer.
   if (
     !child ||
@@ -309,14 +315,10 @@ function structuredAgentSessionOpenFailure(
 function stoppedStructuredAgentSessionStart(
   reason: unknown
 ): Extract<StructuredAgentSessionResumeOutcome, { ok: false }> {
-  if (isStructuredAgentSessionStartupExpired(reason)) {
-    return { ...failedStructuredAgentSessionStart(), expired: true }
-  }
-  if (isStructuredAgentSessionStartupContractBreach(reason)) {
-    return {
-      ...failedStructuredAgentSessionStart(),
-      failure: agentSessionFailureFact('providerStartFailed')
-    }
-  }
-  return { ...failedStructuredAgentSessionStart(), aborted: true }
+  const base = failedStructuredAgentSessionStart()
+  return isStructuredAgentSessionStartupExpired(reason)
+    ? { ...base, expired: true }
+    : isStructuredAgentSessionStartupContractBreach(reason)
+      ? { ...base, failure: agentSessionFailureFact('providerStartFailed') }
+      : { ...base, aborted: true }
 }

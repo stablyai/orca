@@ -32,6 +32,7 @@ import type { ClaudeInitializeFacts } from './startup/claude-structured-session-
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
+import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
 import type {
   ClaudeDispatchWaiter,
@@ -164,6 +165,9 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
+  /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
+   *  next root status, a result or idle. */
+  compacting?: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
   cliFlag?: ClaudeCliFlagCheck
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
@@ -175,6 +179,7 @@ export type ClaudeSession = {
   childWork: ClaudeChildWorkDecoder
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
+  mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
@@ -202,11 +207,14 @@ export type ClaudeSession = {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
+    /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
+    launchSendsCustomAuthHeader: boolean
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */
     claudeConfigDir: string
     cwd: string
+    mcpServers?: ClaudeStructuredLaunch['options']['mcpServers']
     history: { leafUuid: string | null; covered: boolean; contextActivity: number }
     onLateRefusal: (error: Error) => void
     startup: ClaudeStartupOutcome

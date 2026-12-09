@@ -5,6 +5,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../shared/bot-types'
+import { botAccountDisplayName } from '../../../../shared/bots/bot-home-of'
 import {
   botPeoplePicker,
   sameBotPersonPick,
@@ -16,8 +17,7 @@ import { BotOwnerAvatar } from './bot-connector-people'
 export function useBotOwnPersonLabel(bot: Bot, read = true): string {
   const t = useTranslate()
   const account = useBotHostOrcaAccount(bot.hostId, read)
-  const ownName =
-    account?.state === 'signed-in' ? (account.displayName ?? account.email ?? null) : null
+  const ownName = account?.state === 'signed-in' ? botAccountDisplayName(account) : null
   return ownName
     ? t('bots.teamShare.you', '{{name}} (you)', { name: ownName })
     : t('bots.chats.filter.you', 'You')
