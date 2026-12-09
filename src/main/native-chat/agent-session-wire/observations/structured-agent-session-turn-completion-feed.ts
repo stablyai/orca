@@ -14,14 +14,14 @@ import type {
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { UsageLimitDeliveryHooks } from '../recovery/structured-agent-session-usage-limit-switch-hold'
 import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
 import { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
+import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
 import {
-  structuredAgentSessionTurnHold,
-  turnCompletionOf
-} from './structured-agent-session-turn-hold'
-import { PromptHoldGate, type SessionPromptHolds } from './structured-agent-session-prompt-hold'
+  onlyQuestions,
+  PromptHoldGate,
+  type SessionPromptHolds
+} from './structured-agent-session-prompt-hold'
 import type {
   StructuredAgentSessionStatusState,
   StructuredAgentSessionJournalProjection
@@ -64,9 +64,8 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
-  /** Another saved account may take a failed turn over: its end waits, decided by its status
-   *  publish, and its hold's release announces it (dropped when another account continues). */
-  switchHolds?: Pick<UsageLimitDeliveryHooks, 'held' | 'parkEnd'>
+  /** Another saved account may take this failed turn over; its status publish decided first. */
+  switchHeld?: (sessionId: string, requestId: string) => boolean
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
@@ -168,10 +167,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     options?: { historical?: boolean }
   ): void {
     if (this.subscribers.hasObserved()) {
-      // A held end is not over yet: its hold's release observes it again.
-      const held =
-        state.latestRequest && this.deps.switchHolds?.held(sessionId, state.latestRequest.id)
-      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state) || held === true)
+      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
@@ -220,12 +216,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     baseline.prompts = prompts
     baseline.asksOnlyQuestions = asksOnlyQuestions
     baseline.latestState = state
-    let settled = this.settledCompletion(sessionId, session, state, baseline)
-    if (settled?.switch && request) {
-      settled.completion.journalCursor = cursor
-      this.parkSwitchEnd(sessionId, baseline, request, settled.completion)
-      settled = null
-    }
+    const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
       const { completion, held, heard } = settled
       completion.journalCursor = cursor
@@ -270,7 +261,6 @@ export class StructuredAgentSessionTurnCompletionFeed {
     completion: AgentSessionTurnCompletion
     held?: Set<string>
     heard?: Set<string>
-    switch?: true
   } | null {
     const request = state.latestRequest
     if (request?.turnState === 'running') {
@@ -284,25 +274,23 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.promptHolds.clearOwed()
       return null
     }
-    if (!request || sameMark(baseline.settled, request)) {
+    if (
+      !request ||
+      (baseline.settled?.kind === request.kind && baseline.settled.id === request.id)
+    ) {
       return null
     }
-    const now = this.deps.now()
     // Live work defers this end. One running workers hold is news now to those who hear held ends:
     // its words are sent with it. A continuing goal's is not, as its later turns finish the answer.
     const hold = this.turnHold(sessionId, state, request)
     if (hold) {
-      // Not settled: the hold's release announces this end, once.
-      if (hold === 'switch') {
-        const failure = turnCompletionOf(sessionId, session, state, request.id, 'failure', now)
-        return { completion: failure, switch: true }
-      }
-      if (hold === 'goal' || sameMark(baseline.held, request)) {
+      // Not settled: the hold's release observes this end again and announces it then.
+      if (hold === 'goal' || hold === 'switch' || sameMark(baseline.held, request)) {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
       return {
-        completion: turnCompletionOf(sessionId, session, state, request.id, 'success', now),
+        completion: this.completionOf(sessionId, session, state, request.id, 'success'),
         held: baseline.held.heard
       }
     }
@@ -312,7 +300,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       return null
     }
     return {
-      completion: turnCompletionOf(sessionId, session, state, request.id, request.outcome, now),
+      completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
     }
   }
@@ -327,23 +315,32 @@ export class StructuredAgentSessionTurnCompletionFeed {
       request,
       () => this.deps.readChildWork(id),
       () => this.deps.readAsyncQuestionsSkippedThrough?.(id),
-      () => this.deps.switchHolds?.held(id, request.id) === true
+      () => this.deps.switchHeld?.(id, request.id) === true
     )
 
-  /** Announced by its switch hold's release, even after a later message took the chat on; an
-   *  end that settled or a chat that was closed since announces nothing. */
-  private parkSwitchEnd(
-    id: string,
-    baseline: SessionBaseline,
-    request: StructuredAgentSessionLatestRequest,
-    completion: AgentSessionTurnCompletion
-  ): void {
-    this.deps.switchHolds?.parkEnd(id, request.id, () => {
-      if (this.baselines.get(id) === baseline && !sameMark(baseline.settled, request)) {
-        baseline.settled = settledMark(request)
-        this.broadcast({ type: 'completion', completion }, 'all')
-      }
-    })
+  private completionOf(
+    sessionId: string,
+    session: CompletionFeedSession,
+    state: StructuredAgentSessionStatusState,
+    turnId: string,
+    outcome: AgentSessionTurnCompletion['outcome']
+  ): AgentSessionTurnCompletion {
+    return {
+      scope: session.params.location,
+      sessionId,
+      turnId,
+      outcome,
+      completedAt: this.deps.now(),
+      // Include attention here: remote clients receive status and completion streams unordered.
+      ...(state.summary.status === 'attention'
+        ? {
+            awaitingUser: true as const,
+            ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
+          }
+        : {}),
+      ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(state.quiet ? { quiet: true as const } : {})
+    }
   }
 
   /** `heard`: for a held end, records who hears it; for any other, those who already did. */
