@@ -95,6 +95,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'activityBarBotOrder',
   'activityBarHidden',
   'markdownTocPanelWidth',
+  'tabSidePanelWidth',
   'combinedDiffFileTreeWidth',
   'groupBy',
   'sortBy',

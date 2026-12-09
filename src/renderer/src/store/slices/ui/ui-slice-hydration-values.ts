@@ -7,6 +7,10 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { UISlice } from './ui-slice-contract'
 import { isTaskViewPresetId } from '../../../../../shared/work-items/task-preset-query'
+import type { AppState } from '../../types'
+import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
+import { restoreTabSidePanelWidth } from '../../../../../shared/workspace-layout/tab-groups/tab-side-panel-width'
+import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 
 const VALID_LINEAR_PRESETS = new Set<NonNullable<TaskResumeState['linearPreset']>>([
   'assigned',
@@ -161,5 +165,26 @@ export function hydrateAgentReadState(
     acknowledgedAgentsByPaneKey: readPaneKeyTimestampRecord(ui.acknowledgedAgentsByPaneKey),
     activityClearedAtByPaneKey: readPaneKeyTimestampRecord(ui.activityClearedAtByPaneKey),
     manuallyUnreadTurnsByPaneKey: readPaneKeyTimestampRecord(ui.manuallyUnreadTurnsByPaneKey)
+  }
+}
+
+type PanelWidths = Pick<
+  AppState,
+  'markdownTocPanelWidth' | 'tabSidePanelWidth' | 'combinedDiffFileTreeWidth'
+>
+
+export function hydratePanelWidths(ui: PersistedUIState, current: PanelWidths): PanelWidths {
+  return {
+    markdownTocPanelWidth: clampMarkdownTocPanelWidth(
+      ui.markdownTocPanelWidth,
+      undefined,
+      current.markdownTocPanelWidth
+    ),
+    tabSidePanelWidth: restoreTabSidePanelWidth(ui.tabSidePanelWidth, current.tabSidePanelWidth),
+    combinedDiffFileTreeWidth: clampCombinedDiffFileTreeWidth(
+      ui.combinedDiffFileTreeWidth,
+      undefined,
+      current.combinedDiffFileTreeWidth
+    )
   }
 }

@@ -18,8 +18,6 @@ import {
   normalizeWorkspaceStatuses
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../../shared/pets/pet-types'
-import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
-import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
@@ -59,6 +57,7 @@ import {
 } from './ui-slice-bot-sidebar-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
+import { hydratePanelWidths } from './ui-slice-hydration-values'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
@@ -108,16 +107,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             s.rightSidebarWidth,
             MAX_RIGHT_SIDEBAR_WIDTH
           ),
-          markdownTocPanelWidth: clampMarkdownTocPanelWidth(
-            ui.markdownTocPanelWidth,
-            undefined,
-            s.markdownTocPanelWidth
-          ),
-          combinedDiffFileTreeWidth: clampCombinedDiffFileTreeWidth(
-            ui.combinedDiffFileTreeWidth,
-            undefined,
-            s.combinedDiffFileTreeWidth
-          ),
+          ...hydratePanelWidths(ui, s),
           sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : true,
           rightSidebarOpen: typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : true,
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),

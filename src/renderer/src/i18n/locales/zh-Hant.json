@@ -15091,6 +15091,15 @@
           "keyStoredOnHostHelpNoName": "金鑰儲存在遠端伺服器上，且只會從該伺服器傳送至 api.deepseek.com 以查詢餘額。已儲存的金鑰優先於 DEEPSEEK_API_KEY。",
           "usingEnvOnHostHelpNoName": "Orca 會讀取遠端伺服器環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
           "notConfiguredOnHostHelpNoName": "在下方儲存 DeepSeek API 金鑰，或在遠端伺服器上設定 DEEPSEEK_API_KEY。"
+        },
+        "TabStripPlacementControl": {
+          "description": "在頂部分頁列或右側可調整大小的面板中顯示分頁。",
+          "keywordSidePanel": "側邊面板",
+          "keywordTabStrip": "分頁列",
+          "keywordVerticalTabs": "垂直分頁",
+          "rightPanel": "右側面板",
+          "title": "分頁位置",
+          "top": "頂部分頁列"
         }
       },
       "right": {

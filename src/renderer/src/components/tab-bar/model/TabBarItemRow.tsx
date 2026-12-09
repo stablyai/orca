@@ -11,6 +11,7 @@ import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
 import { getTabDragLabel } from './tab-bar-item-label'
+import { useTabStripOrientation } from '../strip/tab-strip-orientation'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -176,6 +177,7 @@ function TabBarItemRow({
     displayTitleOverride !== undefined && displayTitleBase !== undefined
       ? { label: displayTitleOverride, baseTitle: displayTitleBase }
       : undefined
+  const stripOrientation = useTabStripOrientation()
   const dragData: TabDragItemData = {
     kind: 'tab',
     worktreeId,
@@ -193,6 +195,7 @@ function TabBarItemRow({
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
+    stripOrientation,
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
   const shared = {

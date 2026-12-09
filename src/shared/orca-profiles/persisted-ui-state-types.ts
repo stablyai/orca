@@ -60,6 +60,7 @@ export type PersistedUIState = {
   activityBarBotOrder?: string[]
   activityBarHidden?: string[]
   markdownTocPanelWidth?: number
+  tabSidePanelWidth?: number
   combinedDiffFileTreeWidth?: number
   groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'

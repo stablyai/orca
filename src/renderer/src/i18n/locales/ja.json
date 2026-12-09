@@ -14403,6 +14403,15 @@
           "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
           "keySaveFailed": "DeepSeek API キーの更新に失敗しました。",
           "subtitle": "DeepSeek API のプリペイド残高をステータスバーとモバイルで確認できます。"
+        },
+        "TabStripPlacementControl": {
+          "description": "タブを上部のストリップ、またはサイズ変更できる右側のパネルに表示します。",
+          "keywordSidePanel": "サイドパネル",
+          "keywordTabStrip": "タブストリップ",
+          "keywordVerticalTabs": "縦タブ",
+          "rightPanel": "右パネル",
+          "title": "タブの配置",
+          "top": "上部ストリップ"
         }
       },
       "right": {

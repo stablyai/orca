@@ -1,7 +1,22 @@
+import { TAB_STRIP_ORIENTATION, type TabStripOrientation } from './tab-strip-orientation'
+
+/** `left` is before the tab and `right` after it in tab order, also when the strip runs vertically. */
 export type DropIndicator = 'left' | 'right' | null
 
 // Center the 2px blue insertion bar in the inter-pill gap (offset from the 1px border's padding box).
-export function getDropIndicatorClasses(dropIndicator: DropIndicator): string {
+export function getDropIndicatorClasses(
+  dropIndicator: DropIndicator,
+  orientation: TabStripOrientation = TAB_STRIP_ORIENTATION.horizontal
+): string {
+  if (orientation === TAB_STRIP_ORIENTATION.vertical) {
+    if (dropIndicator === 'left') {
+      return "before:absolute before:inset-x-0 before:top-[calc(-1*(var(--tab-strip-gap)/2_+_2px))] before:h-[2px] before:rounded-full before:bg-blue-500 before:z-20 before:content-['']"
+    }
+    if (dropIndicator === 'right') {
+      return "after:absolute after:inset-x-0 after:bottom-[calc(-1*(var(--tab-strip-gap)/2_+_2px))] after:h-[2px] after:rounded-full after:bg-blue-500 after:z-20 after:content-['']"
+    }
+    return ''
+  }
   if (dropIndicator === 'left') {
     return "before:absolute before:inset-y-0 before:left-[calc(-1*(var(--tab-strip-gap)/2_+_2px))] before:w-[2px] before:rounded-full before:bg-blue-500 before:z-20 before:content-['']"
   }

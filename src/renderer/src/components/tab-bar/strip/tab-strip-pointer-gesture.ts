@@ -57,6 +57,23 @@ export function holdTabStripPointerGestureUntilRelease(
   targetWindow.addEventListener('blur', cleanup)
 }
 
+/** A strip's pointer-down capture: holds its scroll still until the press ends. */
+export function holdTabStripPointerGestureForPress(event: {
+  currentTarget: Element
+  target: EventTarget | null
+  button: number
+  pointerId: number
+}): void {
+  const targetWindow = event.currentTarget.ownerDocument.defaultView
+  if (!targetWindow) {
+    return
+  }
+  const target = event.target
+  const revealsSelectedTab =
+    event.button === 0 && target instanceof Element && Boolean(target.closest('[data-tab-id]'))
+  holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
+}
+
 export function isTabStripPointerGestureActive(): boolean {
   return activeTabStripPointerGestureCount > 0
 }

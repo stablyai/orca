@@ -14721,6 +14721,15 @@
           "usingEnvHelp": "Orca lee DEEPSEEK_API_KEY del entorno de este equipo. Guarda una clave a continuación para usarla en su lugar.",
           "keySaveFailed": "No se pudo actualizar la clave de API de DeepSeek.",
           "subtitle": "Consulta tu saldo prepago de la API de DeepSeek en la barra de estado y en el móvil."
+        },
+        "TabStripPlacementControl": {
+          "description": "Muestra las pestañas en la franja superior o en un panel redimensionable a la derecha.",
+          "keywordSidePanel": "panel lateral",
+          "keywordTabStrip": "franja de pestañas",
+          "keywordVerticalTabs": "pestañas verticales",
+          "rightPanel": "Panel derecho",
+          "title": "Ubicación de pestañas",
+          "top": "Franja superior"
         }
       },
       "right": {

@@ -2,6 +2,7 @@ import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
 import type { TabLeadingIconSpec } from '../../tab-bar/strip/TabLeadingIcon'
+import type { TabStripOrientation } from '../../tab-bar/strip/tab-strip-orientation'
 
 export type TabDropZone = 'center' | TabSplitDirection
 
@@ -20,6 +21,8 @@ export type TabDragItemData = {
   leadingIcon?: TabLeadingIconSpec
   /** A bot's Home: first in its group, so it does not drag and nothing drops before it. */
   fixedFirst?: true
+  /** Which axis splits this tab into before/after halves when another tab hovers it. */
+  stripOrientation?: TabStripOrientation
 }
 
 export type TabPaneDropData = {

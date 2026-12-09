@@ -7,6 +7,8 @@ import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
 import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
+import { renderTabBarVerticalSurface } from './strip/tab-bar-vertical-surface'
+import { TAB_STRIP_ORIENTATION } from './strip/tab-strip-orientation'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
@@ -177,25 +179,47 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
+  const strip = resolveRenderedTabStrip({
+    itemProjection,
+    pinnedSortableIds,
+    stripSortableIds,
+    clientHostedBrowserRows
+  })
+  const sharedBotMenu = sharedBot ? { ownerAgents, hostShells } : null
+
+  if (props.orientation === TAB_STRIP_ORIENTATION.vertical) {
+    return renderTabBarVerticalSurface(
+      {
+        props,
+        runtime,
+        createMenu,
+        itemProjection,
+        strip,
+        activeClientHostedBrowserRowId,
+        itemActions,
+        surfaceRef,
+        bot,
+        sharedBot: sharedBotMenu,
+        botGroup
+      },
+      t
+    )
+  }
+
   return renderTabBarSurface(
     {
       props,
       runtime,
       createMenu,
       itemProjection,
-      strip: resolveRenderedTabStrip({
-        itemProjection,
-        pinnedSortableIds,
-        stripSortableIds,
-        clientHostedBrowserRows
-      }),
+      strip,
       tabStripNavigation,
       tabStripDragScroll,
       activeClientHostedBrowserRowId,
       itemActions,
       surfaceRef,
       bot,
-      sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
+      sharedBot: sharedBotMenu,
       botGroup
     },
     t
