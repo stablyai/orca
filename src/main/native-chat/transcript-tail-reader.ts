@@ -27,6 +27,17 @@ export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
 export { nativeChatLineDecoderForAgent, type NativeChatLineDecoder }
 
+/** Opt-in: scan at most `bytes` back from the end, line-end search included, and decode every
+ *  complete record in that window whole, however large. A record longer than the window becomes
+ *  the placeholder at its own place. */
+export type TranscriptScanWindow = {
+  bytes: number
+  placeholder: (fallbackId: string, bytes: number) => NativeChatMessage
+  /** The scan ends inside a record longer than the window whose text ends at this offset, so the
+   *  partial line before the scan end is its start. */
+  insideRecordEnd?: number
+}
+
 export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecycle>(
   filePath: string,
   limit: number,
@@ -43,8 +54,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     offset: number,
     message: NativeChatMessage | null
   ) => void,
-  /** Scan at most this many bytes back from the end, line-end search included. */
-  scanWindowBytes?: number
+  scanWindow?: TranscriptScanWindow
 ): Promise<{
   messages: NativeChatMessage[]
   lifecycle?: L
@@ -78,9 +88,9 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     endOffset ?? Number.MAX_SAFE_INTEGER
   )
   signal?.throwIfAborted()
-  const floor = scanWindowBytes === undefined ? 0 : Math.max(0, end - scanWindowBytes)
+  const floor = scanWindow === undefined ? 0 : Math.max(0, end - scanWindow.bytes)
   const scanned = (oldestLineStart: number | null) =>
-    scanWindowBytes === undefined ? {} : { scan: { end, floor, oldestLineStart } }
+    scanWindow === undefined ? {} : { scan: { end, floor, oldestLineStart } }
   const nothing = {
     messages: [],
     messageOffsets: [],
@@ -99,15 +109,34 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
   let malformedRecordCount = 0
   let oversizedRecordCount = 0
   let ignoreNextMalformedRecord = false
+  const newestFirst: { message: NativeChatMessage; offset: number }[] = []
   try {
     signal?.throwIfAborted()
     const consumedTo = includeTrailingLine
       ? end
       : await findLastCompleteLineEnd(handle, filePath, end, signal, floor)
-    if (consumedTo === 0) {
-      return { ...nothing, ...scanned(0) }
+    // The record starts at the window's last line end; at `floor` it starts further back.
+    const insideRecordEnd = scanWindow?.insideRecordEnd
+    if (
+      scanWindow &&
+      insideRecordEnd !== undefined &&
+      limit > 0 &&
+      (consumedTo > floor || floor === 0)
+    ) {
+      oversizedRecordCount++
+      newestFirst.push({
+        message: scanWindow.placeholder(
+          transcriptFallbackId(filePath, consumedTo),
+          insideRecordEnd - consumedTo
+        ),
+        offset: consumedTo
+      })
     }
-    const newestFirst: { message: NativeChatMessage; offset: number }[] = []
+    if (consumedTo === 0) {
+      return newestFirst.length > 0
+        ? { ...nothing, ...ordered(), oversizedRecordCount, ...scanned(0) }
+        : { ...nothing, ...scanned(0) }
+    }
     const finalByte = await readTranscriptByteAt(handle, filePath, consumedTo - 1, signal)
     if (finalByte === null) {
       return { ...nothing, ...scanned(null) }
@@ -149,9 +178,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
           continue
         }
         retainPart(buffer.subarray(index + 1, segmentEnd))
-        if (!lineOversized) {
-          decodeLine(start + index + 1, newestFirst)
-        }
+        endLine(start + index + 1)
         resetLine()
         oldestLineStart = start + index + 1
         segmentEnd = index
@@ -162,32 +189,16 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
       cursor = start
     }
     if (cursor === 0 && lineParts.length > 0 && newestFirst.length <= limit) {
-      decodeLine(0, newestFirst)
+      endLine(0)
     }
     // A line crossing the floor stays whole for a scan that starts lower.
     if (cursor === 0) {
       oldestLineStart = 0
     }
-    let latest = Number.NEGATIVE_INFINITY
-    const chronological = newestFirst.toReversed().map((entry) => {
-      const ordered = inTranscriptFileOrder(
-        entry.message,
-        latest,
-        sourceOrder ? entry.offset : undefined
-      )
-      latest = ordered.latest
-      return { message: ordered.message, offset: entry.offset }
-    })
-    // slice(-0) returns everything; non-positive limits must explicitly select nothing.
-    const selected = limit > 0 ? chronological.slice(Math.max(0, chronological.length - limit)) : []
     return {
-      messages: selected.map((entry) => entry.message),
-      messageOffsets: selected.map((entry) => entry.offset),
+      ...ordered(),
       ...(lifecycle ? { lifecycle } : {}),
       consumedTo,
-      hasMore: limit > 0 && chronological.length > limit,
-      beforeOffset: selected[0]?.offset ?? end,
-      ...(Number.isFinite(latest) ? { latestTimestamp: latest } : {}),
       ...(malformedRecordCount > 0 ? { malformedRecordCount } : {}),
       ...(oversizedRecordCount > 0 ? { oversizedRecordCount } : {}),
       ...scanned(oldestLineStart)
@@ -196,12 +207,41 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     await closeTranscriptHandle(handle, filePath)
   }
 
+  function ordered() {
+    let latest = Number.NEGATIVE_INFINITY
+    const chronological = newestFirst.toReversed().map((entry) => {
+      const next = inTranscriptFileOrder(
+        entry.message,
+        latest,
+        sourceOrder ? entry.offset : undefined
+      )
+      latest = next.latest
+      return { message: next.message, offset: entry.offset }
+    })
+    // slice(-0) returns everything; non-positive limits must explicitly select nothing.
+    const selected = limit > 0 ? chronological.slice(Math.max(0, chronological.length - limit)) : []
+    return {
+      messages: selected.map((entry) => entry.message),
+      messageOffsets: selected.map((entry) => entry.offset),
+      hasMore: limit > 0 && chronological.length > limit,
+      beforeOffset: selected[0]?.offset ?? end,
+      ...(Number.isFinite(latest) ? { latestTimestamp: latest } : {})
+    }
+  }
+
+  function endLine(lineOffset: number): void {
+    if (!lineOversized) {
+      decodeLine(retainedLine(), lineOffset)
+    }
+  }
+
   function retainPart(part: Buffer): void {
+    lineBytes += part.length
     if (lineOversized) {
       return
     }
-    lineBytes += part.length
-    if (lineBytes > MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES) {
+    // A windowed read keeps an oversized record's bytes; the window bounds them.
+    if (lineBytes > MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES && !scanWindow) {
       lineParts.length = 0
       lineOversized = true
       oversizedRecordCount++
@@ -216,16 +256,14 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     lineOversized = false
   }
 
-  function decodeLine(
-    lineOffset: number,
-    messages: { message: NativeChatMessage; offset: number }[]
-  ): void {
+  function retainedLine(): string {
     // Positional reads own their buffers; only split records require a reverse-order join.
     const bytes = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts.toReversed())
-    let line = bytes.toString('utf8')
-    if (line.endsWith('\r')) {
-      line = line.slice(0, -1)
-    }
+    const line = bytes.toString('utf8')
+    return line.endsWith('\r') ? line.slice(0, -1) : line
+  }
+
+  function decodeLine(line: string, lineOffset: number): void {
     if (!line) {
       return
     }
@@ -246,7 +284,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     const message = decode(line, fallbackId)
     onDecodedLine?.(line, fallbackId, lineOffset, message)
     if (message) {
-      messages.push({ message, offset: lineOffset })
+      newestFirst.push({ message, offset: lineOffset })
     }
   }
 }

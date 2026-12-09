@@ -44,6 +44,9 @@ type LocalTranscriptReadSuccess = {
 export type WorkerTranscriptOlderBoundary = {
   offset: number
   insideRecord?: true
+  /** Where that record's text ends (its line end), once a scan read it; an unfinished record
+   *  has none. */
+  recordEnd?: number
   boundaryCheckpoint: string
   /** The file's size and mtime when the boundary was issued: an append-only file never shrinks or
    *  changes in place. */

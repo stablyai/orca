@@ -112,6 +112,223 @@ const metadataStretch = (bytes: number) =>
     JSON.stringify({ type: 'summary', summary: 'x'.repeat(1_000), leafUuid: `s${index}` })
   )
 
+/** Over 2 MiB, where a read without a scan window skips a record. */
+const OVERSIZED_PAD = 'A'.repeat(2.5 * MIB)
+/** About 12,000 characters, so a record's closing markup sits far into its string. */
+const longText = (id: string) =>
+  [id, ...Array.from({ length: 400 }, (_, index) => `line ${index} of a long text`)].join('\n')
+/** A text block's first 1,200 characters, all a terminal agent's entry keeps of it. */
+const clippedEntry = (role: string, text: string): AgentReadEntry => ({
+  kind: 'message',
+  role,
+  text: `${text.slice(0, 1_200)}\n… (truncated)`,
+  shortened: true
+})
+const toolEntry = (name: string): AgentReadEntry => ({
+  kind: 'message',
+  role: 'assistant',
+  text: '',
+  tools: [{ name }]
+})
+
+/** Per agent with a transcript decoder: records that hold `pad` where no entry shows it, and
+ *  what they read as. Some are classified by markup in a long text. */
+const OVERSIZED_RECORD_CASES: {
+  agent: AgentType
+  records: ((pad: string) => unknown)[]
+  read: { entries: AgentReadEntry[]; state?: string }
+}[] = [
+  {
+    agent: 'claude',
+    records: [
+      (pad) => ({
+        type: 'assistant',
+        uuid: 'call',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'tool_use', id: 't1', name: 'Write', input: { file_path: '/a', content: pad } }
+          ]
+        }
+      }),
+      (pad) => ({
+        type: 'user',
+        uuid: 'result',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 't1', content: pad }]
+        }
+      }),
+      // A `/recap` reply is told from other system rows by its closing stdout tag.
+      (pad) => ({
+        type: 'system',
+        subtype: 'local_command',
+        uuid: 'recap',
+        commandRun: { command: 'recap' },
+        content: `<local-command-stdout>${longText('recap')}</local-command-stdout>`,
+        padding: pad
+      }),
+      (pad) => ({ type: 'api-request-blob', uuid: 'blob', body: pad }),
+      (pad) => ({
+        type: 'user',
+        uuid: 'pictures',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pad } },
+            { type: 'text', text: longText('pictures') }
+          ]
+        }
+      })
+    ],
+    read: {
+      entries: [
+        toolEntry('Write'),
+        clippedEntry('system', longText('recap')),
+        clippedEntry('user', longText('pictures'))
+      ],
+      // The newest record is the prompt, so its unfinished turn reads as working.
+      state: 'working'
+    }
+  },
+  {
+    agent: 'codex',
+    records: [
+      (pad) => ({
+        type: 'response_item',
+        payload: {
+          type: 'custom_tool_call',
+          name: 'apply_patch',
+          call_id: 'c1',
+          input: `*** Begin Patch\n${pad}`
+        }
+      }),
+      (pad) => ({
+        type: 'response_item',
+        payload: { type: 'custom_tool_call_output', call_id: 'c1', output: pad }
+      }),
+      // A skill expansion is a user row, told from a prompt by its opening tag.
+      (pad) => ({
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text: `<skill>\n${longText('skill')}\n</skill>` }],
+        padding: pad
+      }),
+      (pad) => ({
+        type: 'event_msg',
+        payload: {
+          type: 'item_completed',
+          item: {
+            type: 'AgentMessage',
+            id: 'reply',
+            content: [{ type: 'Text', text: longText('reply') }]
+          }
+        },
+        padding: pad
+      }),
+      (pad) => ({
+        type: 'event_msg',
+        payload: {
+          type: 'item_completed',
+          item: {
+            type: 'UserMessage',
+            id: 'prompt',
+            content: [
+              { type: 'image', image_url: `data:image/png;base64,${pad}` },
+              { type: 'text', text: 'codex prompt' }
+            ]
+          }
+        }
+      })
+    ],
+    read: {
+      entries: [
+        toolEntry('apply_patch'),
+        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'user', text: 'codex prompt' }
+      ]
+    }
+  },
+  {
+    agent: 'grok',
+    records: [
+      (pad) => ({
+        type: 'tool_call',
+        id: 'call',
+        name: 'write_file',
+        arguments: { path: '/a', content: pad }
+      }),
+      (pad) => ({ type: 'tool_result', id: 'result', content: pad }),
+      (pad) => ({ type: 'assistant', id: 'reply', content: longText('reply'), padding: pad }),
+      // Grok's bootstrap context is a user row, told from a prompt by its closing tags.
+      (pad) => ({
+        type: 'user',
+        id: 'bootstrap',
+        content: `<user_info>os: linux</user_info>\n<rules>\n${longText('rules')}\n</rules>`,
+        padding: pad
+      }),
+      (pad) => ({
+        type: 'user',
+        id: 'prompt',
+        content: '<user_query>grok prompt</user_query>',
+        padding: pad
+      })
+    ],
+    read: {
+      entries: [
+        toolEntry('write_file'),
+        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'user', text: 'grok prompt' }
+      ]
+    }
+  },
+  {
+    agent: 'omp',
+    records: [
+      (pad) => ({
+        type: 'message',
+        id: 'call',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', name: 'write', arguments: { path: '/a', content: pad } }]
+        }
+      }),
+      (pad) => ({ type: 'message', id: 'result', message: { role: 'toolResult', content: pad } }),
+      (pad) => ({
+        type: 'message',
+        id: 'reply',
+        message: { role: 'assistant', content: [{ type: 'text', text: longText('reply') }] },
+        padding: pad
+      }),
+      (pad) => ({
+        type: 'message',
+        id: 'prompt',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'image', data: pad, mimeType: 'image/png' },
+            { type: 'text', text: 'omp prompt' }
+          ]
+        }
+      })
+    ],
+    read: {
+      entries: [
+        toolEntry('write'),
+        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'user', text: 'omp prompt' }
+      ]
+    }
+  }
+]
+
+const skipped = (size: string): AgentReadEntry => ({
+  kind: 'message',
+  role: 'system',
+  text: `(a transcript record too large to read was skipped: ${size})`,
+  unreadable: true
+})
+
 const idOf = (entry: AgentReadEntry) => (entry.kind === 'message' ? entry.text.split(' ')[0] : '')
 const assembled = (pages: readonly TerminalAgentReadPage[]) =>
   pages.toReversed().flatMap((page) => page.entries.map(idOf))
@@ -198,14 +415,19 @@ describe('readTerminalAgentPage', () => {
     const foreign = (await readPage(path, 3, undefined, 'another-agent')).nextCursor!
     const own = (await readPage(path, 3)).nextCursor!
     const payload = JSON.parse(Buffer.from(own.slice('oar1_'.length), 'base64url').toString())
-    const futureVersion = `oar1_${Buffer.from(JSON.stringify({ ...payload, v: 2 })).toString('base64url')}`
+    const tampered = (changes: Record<string, number>) =>
+      `oar1_${Buffer.from(JSON.stringify({ ...payload, ...changes })).toString('base64url')}`
 
     for (const cursor of [
       foreign,
       'oar1_not-json',
       'owr1_e30',
-      futureVersion,
-      `${own}${'A'.repeat(4_096)}`
+      tampered({ v: 2 }),
+      `${own}${'A'.repeat(4_096)}`,
+      // A record end belongs to an inside-record cursor, after its offset and inside the file.
+      tampered({ e: payload.p + 1 }),
+      tampered({ r: 1, e: payload.p }),
+      tampered({ r: 1, e: payload.s })
     ]) {
       await expect(readPage(path, 3, cursor)).rejects.toMatchObject({
         code: 'agent_cursor_invalid'
@@ -233,16 +455,56 @@ describe('readTerminalAgentPage', () => {
     ])
   })
 
-  it.each([
-    ['ends the file with its newline', '\n'],
-    ['is an unterminated trailing fragment', '']
-  ])('passes over a record longer than the scan window that %s', async (_case, newline) => {
+  it('shows a record longer than the scan window once, with its size', async () => {
     const path = transcriptFile(['e0', 'e1', 'e2'].map((id) => message(id)))
-    appendFileSync(path, `{"type":"assistant","text":"${'x'.repeat(20 * MIB)}"}${newline}`)
+    appendFileSync(path, `{"type":"assistant","text":"${'x'.repeat(20 * MIB)}"}\n`)
+    const pages = await readEveryPage(path, 5)
+
+    // The record's start is in the third window, so its entry shows there.
+    expect(pages.map((page) => page.entries.map(idOf))).toEqual([[], [], ['e0', 'e1', 'e2', '(a']])
+    expect(pages[2]).toMatchObject({ limited: true, nextCursor: null })
+    expect(pages[2]!.entries.at(-1)).toEqual(skipped('20.0 MB'))
+  })
+
+  it('passes over an unfinished record longer than the scan window without an entry', async () => {
+    const path = transcriptFile(['e0', 'e1', 'e2'].map((id) => message(id)))
+    appendFileSync(path, `{"type":"assistant","text":"${'x'.repeat(20 * MIB)}"}`)
     const pages = await readEveryPage(path, 5)
 
     expect(pages.map((page) => page.entries.map(idOf))).toEqual([[], [], ['e0', 'e1', 'e2']])
   })
+
+  it('moves each cursor strictly back across a record exactly one window long', async () => {
+    const head = '{"type":"assistant","text":"'
+    const windowRecord = `${head}${'x'.repeat(8 * MIB - head.length - 3)}"}`
+    const path = transcriptFile([message('e0'), message('e1'), windowRecord])
+    const pages = await readEveryPage(path, 1)
+    const offsets = pages
+      .flatMap((page) => (page.nextCursor ? [page.nextCursor] : []))
+      .map((cursor) => JSON.parse(Buffer.from(cursor.slice(5), 'base64url').toString()).p)
+
+    expect(pages.map((page) => page.entries.map(idOf))).toEqual([[], ['(a'], ['e1'], ['e0']])
+    expect(offsets).toEqual(offsets.toSorted((a, b) => b - a))
+    expect(new Set(offsets).size).toBe(offsets.length)
+  })
+
+  it.each(OVERSIZED_RECORD_CASES)(
+    'reads an oversized $agent record as it would at normal size',
+    async ({ agent, records, read }) => {
+      for (const [size, pad] of [
+        ['normal size', 'A'],
+        ['over 2 MiB', OVERSIZED_PAD]
+      ]) {
+        const path = transcriptFile(records.map((record) => JSON.stringify(record(pad))))
+        const pages = await readEveryPage(path, 2, { agent })
+
+        expect(
+          { entries: pages.toReversed().flatMap((page) => page.entries), state: pages[0]!.state },
+          size
+        ).toEqual(read)
+      }
+    }
+  )
 
   it('pages a compressed transcript back to the start with every message once, in order', async () => {
     const ids = Array.from({ length: 45 }, (_, index) => `z${index}`)

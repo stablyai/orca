@@ -38,8 +38,10 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
-/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
-export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
+/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole.
+ *  `unreadable`: it stands in for a transcript record longer than one read's scan window, which no
+ *  view shows. */
+export type AgentReadEntry = AgentReadEntryBody & { shortened?: true; unreadable?: true }
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */
