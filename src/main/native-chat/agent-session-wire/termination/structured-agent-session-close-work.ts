@@ -92,7 +92,11 @@ export async function admitClosingStructuredAgentSession(
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          !(authority.replaced && authority.record.currentFence <= authority.replaced.fence) &&
+          ((authority.record.ownerObservation.claimStatus === 'released' &&
+            !authority.record.ownerObservation.unreconciled &&
+            authority.record.ownerObservation.handoffStage !== 'recovering' &&
+            !child) ||
+            !(authority.replaced && authority.record.currentFence <= authority.replaced.fence)) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {
           state = 'idle'
