@@ -7,6 +7,7 @@ import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { ProjectGroupDialogs } from './use-project-group-dialogs'
+import { AddCollectionDialog } from '../../AddCollectionDialog'
 
 const LazyProjectGroupNameDialog = lazyWithRetry(
   () =>
@@ -35,14 +36,6 @@ const LazyCollectionDeleteDialog = lazyWithRetry(
       default: module.CollectionDeleteDialog
     })),
   { reloadKey: 'collection-delete-dialog' }
-)
-
-const LazyAddCollectionDialog = lazyWithRetry(
-  () =>
-    import('../../AddCollectionDialog').then((module) => ({
-      default: module.AddCollectionDialog
-    })),
-  { reloadKey: 'add-collection-dialog' }
 )
 
 export function SidebarWorktreeListDialogs({
@@ -149,17 +142,15 @@ export function SidebarWorktreeListDialogs({
         </React.Suspense>
       ) : null}
       {hasOpenedAddCollectionDialog ? (
-        <React.Suspense fallback={null}>
-          <LazyAddCollectionDialog
-            open={collectionDialogs.addWorktreesCollection !== null}
-            collection={collectionDialogs.addWorktreesCollection}
-            onOpenChange={(open) => {
-              if (!open) {
-                collectionDialogs.setAddWorktreesCollection(null)
-              }
-            }}
-          />
-        </React.Suspense>
+        <AddCollectionDialog
+          open={collectionDialogs.addWorktreesCollection !== null}
+          collection={collectionDialogs.addWorktreesCollection}
+          onOpenChange={(open) => {
+            if (!open) {
+              collectionDialogs.setAddWorktreesCollection(null)
+            }
+          }}
+        />
       ) : null}
       {hasOpenedSuppressDialog ? (
         <React.Suspense fallback={null}>

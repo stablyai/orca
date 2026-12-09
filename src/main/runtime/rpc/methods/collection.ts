@@ -11,7 +11,7 @@ export const COLLECTION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, { runtime }) => ({ collections: runtime.listCollections() })
+    handler: (_params, { runtime }) => ({ collections: runtime.collections.listCollections() })
   }),
   defineMethod({
     name: 'collection.create',
@@ -19,7 +19,7 @@ export const COLLECTION_METHODS = [
     share: 'not-shared',
     params: CollectionCreate,
     handler: async (params, { runtime }) => ({
-      collection: await runtime.createCollection(params)
+      collection: await runtime.collections.createCollection(params)
     })
   }),
   defineMethod({
@@ -28,7 +28,7 @@ export const COLLECTION_METHODS = [
     share: 'not-shared',
     params: CollectionUpdate,
     handler: async (params, { runtime }) => ({
-      collection: await runtime.updateCollection(params.collectionId, params.updates)
+      collection: await runtime.collections.updateCollection(params.collectionId, params.updates)
     })
   }),
   defineMethod({
@@ -36,6 +36,7 @@ export const COLLECTION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: CollectionSelector,
-    handler: async (params, { runtime }) => runtime.deleteCollection(params.collectionId)
+    handler: async (params, { runtime }) =>
+      runtime.collections.deleteCollection(params.collectionId)
   })
 ]

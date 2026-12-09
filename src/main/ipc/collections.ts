@@ -1,35 +1,12 @@
 import { ipcMain, type BrowserWindow } from 'electron'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { Collection } from '../../shared/collection-types'
+import {
+  CollectionCreate,
+  CollectionSelector,
+  CollectionUpdate
+} from '../../shared/rpc-contract/collection-params'
 import type { Store } from '../persistence/loading-store/store'
 import { parseProjectGroupIpcArgs } from './repos/repo-ipc-arg-schemas'
-
-// Why: nonempty names match the RPC contract (requiredString) instead of renaming to the fallback.
-const CollectionCreateArgs = lazyZodSchema(() =>
-  z.object({
-    name: z.string().min(1),
-    color: z.string().nullable().optional()
-  })
-)
-
-const CollectionUpdateArgs = lazyZodSchema(() =>
-  z.object({
-    collectionId: z.string().min(1),
-    updates: z.object({
-      name: z.string().min(1).optional(),
-      color: z.string().nullable().optional(),
-      isCollapsed: z.boolean().optional(),
-      order: z.number().optional()
-    })
-  })
-)
-
-const CollectionSelectorArgs = lazyZodSchema(() =>
-  z.object({
-    collectionId: z.string()
-  })
-)
 
 function notifyReposChanged(mainWindow: BrowserWindow): void {
   if (!mainWindow.isDestroyed()) {
@@ -47,7 +24,7 @@ export function registerCollectionHandlers(mainWindow: BrowserWindow, store: Sto
 
   ipcMain.handle('collections:create', (_event, rawArgs: unknown): Collection => {
     const args = parseProjectGroupIpcArgs(
-      CollectionCreateArgs,
+      CollectionCreate,
       rawArgs,
       'invalid_collection_create_args'
     )
@@ -58,7 +35,7 @@ export function registerCollectionHandlers(mainWindow: BrowserWindow, store: Sto
 
   ipcMain.handle('collections:update', (_event, rawArgs: unknown): Collection | null => {
     const args = parseProjectGroupIpcArgs(
-      CollectionUpdateArgs,
+      CollectionUpdate,
       rawArgs,
       'invalid_collection_update_args'
     )
@@ -71,7 +48,7 @@ export function registerCollectionHandlers(mainWindow: BrowserWindow, store: Sto
 
   ipcMain.handle('collections:delete', (_event, rawArgs: unknown): boolean => {
     const args = parseProjectGroupIpcArgs(
-      CollectionSelectorArgs,
+      CollectionSelector,
       rawArgs,
       'invalid_collection_delete_args'
     )

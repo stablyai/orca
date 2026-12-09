@@ -280,7 +280,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     getStore: () => this.store
   })
 
-  // Read off the runtime by the repository command surface, like repositoryForkBackfill.
+  // Read off the runtime by the collection.* RPC methods, like runtime.bots.
   readonly collections = new RuntimeCollectionController({
     getStore: () => this.store,
     notifyReposChanged: () => this.notifyReposChanged()

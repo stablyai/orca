@@ -1,14 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
-import type { Collection } from '../../../../shared/collection-types'
 import { assignCollectionMembership, sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Worktree } from '../../../../shared/worktree/types'
 
-const EMPTY_COLLECTIONS: readonly Collection[] = []
-
 /** Collection membership gestures for one worktree's context menu. */
 export function useWorktreeCollectionActions(worktree: Worktree) {
-  const collections = useAppStore((s) => s.collections ?? EMPTY_COLLECTIONS)
+  const collections = useAppStore((s) => s.collections)
   const createCollection = useAppStore((s) => s.createCollection)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const [createCollectionDialogOpen, setCreateCollectionDialogOpen] = useState(false)
