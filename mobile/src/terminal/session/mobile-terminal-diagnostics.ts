@@ -1,39 +1,23 @@
+import {
+  buildTabsDiagnosticPayload,
+  maskMobileDiagnosticRouteKind,
+  redactMobileDiagnosticId as shortenMobileTerminalDiagnosticId,
+  type DiagnosticTab,
+  type DiagnosticTabsSnapshot
+} from './terminal-diagnostic-redaction'
+
 const MOBILE_TERMINAL_DIAGNOSTIC_TAG = '[terminal-diagnostic]'
 
 type MobileTerminalDiagnosticValue = string | number | boolean | null | undefined
-
 export type MobileTerminalDiagnosticDetails = Readonly<
   Record<string, MobileTerminalDiagnosticValue>
 >
-
-type DiagnosticTab = {
-  readonly id: string
-  readonly type: string
-  readonly isActive: boolean
-  readonly terminal?: string | null
-}
-
-type DiagnosticTabsSnapshot = {
-  readonly publicationEpoch?: string
-  readonly snapshotVersion: number
-  readonly tabs: readonly DiagnosticTab[]
-}
-
 type DiagnosticDimensions = { readonly cols: number; readonly rows: number } | null | undefined
 
-// Use suffixes to correlate lifecycle events without exposing full runtime identifiers in shared logs.
-export function shortenMobileTerminalDiagnosticId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null
-  }
-  return value.slice(-8)
-}
+export { maskMobileDiagnosticRouteKind, shortenMobileTerminalDiagnosticId }
 
 export function getMobileTerminalDiagnosticErrorName(error: unknown): string {
-  if (error instanceof Error && error.name) {
-    return error.name
-  }
-  return typeof error
+  return error instanceof Error && error.name ? error.name : typeof error
 }
 
 export function logMobileTerminalDiagnostic(
@@ -211,7 +195,10 @@ export class MobileTerminalDiagnostics {
       return
     }
     this.lastAppliedTabsSignature = signature
-    this.logTabs('tabs-applied', appliedSnapshot, activeTab, activeHandle, { selectionSource })
+    logMobileTerminalDiagnostic(
+      'tabs-applied',
+      buildTabsDiagnosticPayload(appliedSnapshot, activeTab, activeHandle, { selectionSource })
+    )
   }
 
   tabsFetchSkipped(reason: string): void {
@@ -261,7 +248,10 @@ export class MobileTerminalDiagnostics {
       activeTab?.type === 'terminal' && typeof activeTab.terminal === 'string'
         ? activeTab.terminal
         : null
-    this.logTabs('tabs-fetch-success', snapshot, activeTab, activeHandle)
+    logMobileTerminalDiagnostic(
+      'tabs-fetch-success',
+      buildTabsDiagnosticPayload(snapshot, activeTab, activeHandle)
+    )
   }
 
   tabSwitch(tabType: string, tabId: string, pending: boolean, handle?: string): void {
@@ -288,25 +278,53 @@ export class MobileTerminalDiagnostics {
     })
   }
 
-  private logTabs(
-    event: 'tabs-applied' | 'tabs-fetch-success',
-    snapshot: DiagnosticTabsSnapshot,
-    activeTab: DiagnosticTab | null,
-    activeHandle: string | null,
-    extra: MobileTerminalDiagnosticDetails = {}
+  snapshotCommitted(
+    handle: string,
+    seq: number,
+    generation: number | null,
+    connState?: string | null
   ): void {
-    logMobileTerminalDiagnostic(event, {
-      publication: shortenMobileTerminalDiagnosticId(snapshot.publicationEpoch),
-      snapshotVersion: snapshot.snapshotVersion,
-      tabCount: snapshot.tabs.length,
-      terminalTabCount: snapshot.tabs.filter((tab) => tab.type === 'terminal').length,
-      pendingTerminalCount: snapshot.tabs.filter(
-        (tab) => tab.type === 'terminal' && typeof tab.terminal !== 'string'
-      ).length,
-      activeTab: shortenMobileTerminalDiagnosticId(activeTab?.id),
-      activeType: activeTab?.type ?? null,
-      activeHandle: shortenMobileTerminalDiagnosticId(activeHandle),
-      ...extra
+    logMobileTerminalDiagnostic('stream-snapshot-committed', {
+      handle: shortenMobileTerminalDiagnosticId(handle),
+      seq,
+      generation,
+      snapshotApplied: true,
+      connState: connState ?? null
+    })
+  }
+
+  replayCompleted(
+    handle: string,
+    seq: number,
+    replayedUnits: number | null,
+    connState?: string | null
+  ): void {
+    logMobileTerminalDiagnostic('stream-replay-completed', {
+      handle: shortenMobileTerminalDiagnosticId(handle),
+      seq,
+      replayCompleted: true,
+      replayedUnits,
+      connState: connState ?? null
+    })
+  }
+
+  foregroundRecovery(details: {
+    handle?: string | null
+    routeScope?: string | null
+    connState: string
+    bufferMode: string
+    outcomeBefore: string
+    outcomeAfter: string
+    generation?: number | null
+  }): void {
+    logMobileTerminalDiagnostic('foreground-recovery', {
+      handle: shortenMobileTerminalDiagnosticId(details.handle),
+      routeKind: maskMobileDiagnosticRouteKind(details.routeScope),
+      connState: details.connState,
+      bufferMode: details.bufferMode,
+      outcomeBefore: details.outcomeBefore,
+      outcomeAfter: details.outcomeAfter,
+      generation: details.generation ?? null
     })
   }
 }

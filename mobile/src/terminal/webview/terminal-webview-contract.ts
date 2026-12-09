@@ -105,6 +105,8 @@ export type TerminalWebViewProps = {
   onEngineError?: (message: string) => void
 } & TerminalSelectionEvents
 
+export type TerminalWriteParseStatus = 'committed' | 'aborted'
+
 export type TerminalInit = {
   cols: number
   rows: number
@@ -114,15 +116,30 @@ export type TerminalInit = {
   // The host snapshot's proven Kitty keyboard flags, unvalidated.
   kittyFlags?: unknown
   frame: TerminalFrame | null
+  // Invoked when this exact init generation commits its surface swap (`true`) or is superseded/reset (`false`).
+  onCommitted?: (committed: boolean, generation: number) => void
 }
 
 export type TerminalWebViewHandle = {
   // iOS can preserve the view but lose document state; await liveness before foreground replay.
   prepareForForegroundRecovery: () => void
+  // True only when an in-process xterm engine has committed an init generation and never reset.
+  hasIntactBuffer?: () => boolean
+  // Repaints WebGL texture atlas and visible rows without discarding the in-process xterm buffer.
+  repaintSurface?: () => void
+  // Current monotonic controller init generation.
+  currentGeneration?: () => number
   write: (data: string) => void
-  // Only an in-process document has it: `onParsed` runs once xterm has parsed `data`, or once the write is discarded.
-  writeWithParseAck?: (data: string, onParsed: () => void) => void
-  init: (init: TerminalInit) => void
+  // `onParsed` runs once xterm has parsed `data` (`'committed'`) or once the write is discarded (`'aborted'`).
+  writeWithParseAck?: (
+    data: string,
+    onParsed: (status?: TerminalWriteParseStatus, generation?: number) => void
+  ) => void
+  // Flushes buffered writes and settles once all prior writes on the current generation have parsed or aborted.
+  flushWriteFence?: (
+    onSettled: (status: TerminalWriteParseStatus, generation: number) => void
+  ) => void
+  init: (init: TerminalInit) => number | void
   resize: (cols: number, rows: number, frame: TerminalFrame | null) => void
   // Rewrap local scrollback after PTY width changes; alternate screens use full repaints instead.
   reflow: (cols: number, rows: number, frame: TerminalFrame | null) => void

@@ -28,6 +28,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     terminalUnsubsRef,
     initializedHandlesRef,
     terminalResume,
+    terminalRecoveryCoordinator,
     terminalDiagnosticsRef,
     webReadyHandlesRef,
     activeHandleRef,
@@ -108,6 +109,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       terminalRefs.current.set(handle, ref)
     } else {
       terminalRefs.current.delete(handle)
+      terminalRecoveryCoordinator?.cancelHandle(handle, terminalResume)
       terminalGestureInputBucketsRef.current.delete(handle)
       const queued = terminalGestureInputQueuesRef.current.get(handle)
       if (queued?.timer) {
@@ -145,6 +147,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         // Reload loses the xterm buffer; request fresh scrollback.
         const preserveExplicit = scope.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
+        terminalRecoveryCoordinator?.escalateToFullSnapshot(handle, terminalResume)
         terminalResume.forget(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
           subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
@@ -153,6 +156,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
+        terminalRecoveryCoordinator?.escalateToFullSnapshot(handle, terminalResume)
         terminalResume.forget(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.

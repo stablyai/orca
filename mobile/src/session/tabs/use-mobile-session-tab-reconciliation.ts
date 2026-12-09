@@ -40,6 +40,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalGestureInputInFlightRef,
     terminalDiagnosticsRef,
     pendingBrowserFocusPageIdRef,
+    pendingBrowserFocusOriginRef,
     switchSessionTabRef,
     setBrowserScreencastSupported,
     setBrowserHostSupport,
@@ -83,7 +84,19 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
             pendingBrowserFocusPageIdRef.current = null
           }
         },
-        activateBrowserTab: (tab) => switchSessionTabRef.current?.(tab),
+        activateBrowserTab: (tab) => {
+          const origin = pendingBrowserFocusOriginRef?.current
+          if (origin && tab.type === 'browser' && origin.pageId === tab.browserPageId) {
+            pendingBrowserFocusOriginRef.current = null
+            if (
+              (activeSessionTabIdRef.current ?? null) !== origin.originActiveTabId &&
+              activeSessionTabIdRef.current !== tab.id
+            ) {
+              return
+            }
+          }
+          switchSessionTabRef.current?.(tab)
+        },
         markActiveMarkdownStale: (tabId) => {
           setMarkdownDocs((prev) => {
             const current = prev.get(tabId)
@@ -199,8 +212,12 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
 
   const hostQueryReplyInputSupportedRef = useRef(false)
   const hostProgramStatusSupportedRef = useRef(false)
+  const hostTerminalReplayEndSupportedRef = useRef(false)
 
   useEffect(() => {
+    if (!client) {
+      hostTerminalReplayEndSupportedRef.current = false
+    }
     if (!client || connState !== 'connected') {
       setBrowserScreencastSupported(null)
       setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
@@ -226,6 +243,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       )
       hostProgramStatusSupportedRef.current = capabilities.includes(
         PROGRAM_STATUS_RUNTIME_CAPABILITY
+      )
+      hostTerminalReplayEndSupportedRef.current = capabilities.includes(
+        'terminal.subscribe-replay-end.v1'
       )
     }
     // Seed synchronously from the connection's cached status probe when present to avoid a null-capability flash on route open.
@@ -263,7 +283,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     pendingTerminalRecoveryContextKey,
     parkedPendingTerminalContext,
     hostQueryReplyInputSupportedRef,
-    hostProgramStatusSupportedRef
+    hostProgramStatusSupportedRef,
+    hostTerminalReplayEndSupportedRef
   }
 }
 

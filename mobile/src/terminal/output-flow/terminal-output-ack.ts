@@ -1,6 +1,9 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
-import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
+import type {
+  TerminalWebViewHandle,
+  TerminalWriteParseStatus
+} from '../webview/terminal-webview-contract'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
 import { createTerminalWriteCoalescer } from './terminal-write-coalescer'
 
@@ -61,7 +64,7 @@ export function createTerminalOutputAck(args: {
   }
 
   return {
-    capabilities: asks ? { ...args.capabilities, outputAck: 1 } : args.capabilities,
+    capabilities: asks ? { ...args.capabilities, outputAck: 1, replayEnd: 1 } : args.capabilities,
     start(subscribed) {
       cancelFlushTimer()
       parsedUnits = 0
@@ -100,8 +103,9 @@ export function writeTerminalStreamOutput(args: {
   terminal: TerminalWebViewHandle | undefined
   initialized: boolean
   settle: (() => void) | null
+  onParseSettled?: (status: TerminalWriteParseStatus, generation: number) => void
 }): void {
-  const { handle, chunk, terminal, settle } = args
+  const { handle, chunk, terminal, settle, onParseSettled } = args
   // Missing refs explain input-working/blank-output states after unmount or missing scrollback.
   if (!terminal) {
     console.log('[fit][session] data DROPPED — no terminal ref', {
@@ -110,6 +114,7 @@ export function writeTerminalStreamOutput(args: {
       initialized: args.initialized
     })
     settle?.()
+    onParseSettled?.('aborted', 0)
     return
   }
   if (!args.initialized) {
@@ -118,77 +123,142 @@ export function writeTerminalStreamOutput(args: {
       chunkLen: chunk.length
     })
   }
-  if (settle && terminal.writeWithParseAck) {
-    terminal.writeWithParseAck(chunk, settle)
+  if ((settle || onParseSettled) && terminal.writeWithParseAck) {
+    terminal.writeWithParseAck(chunk, (status = 'committed', generation = 0) => {
+      settle?.()
+      onParseSettled?.(status, generation)
+    })
     return
   }
   terminal.write(chunk)
   settle?.()
+  onParseSettled?.('committed', terminal.currentGeneration?.() ?? 0)
 }
+
+type PendingParseSettle = (status: TerminalWriteParseStatus, ackGeneration?: number) => void
 
 /** The controller's write path. In-process documents keep `onParsed` callbacks directly; native WebViews
  *  batch writes through the coalescer and report parse completion back via `ackId`, enabling flow control
- *  and incremental stream resume on iOS/Android too. `clear` settles writes the document will never parse. */
+ *  and incremental stream resume on iOS/Android too. `clear`/`abortPending` settle flow-control credit with
+ *  `'aborted'` without falsely reporting to recovery/replay that discarded writes committed in the document. */
 export function createTerminalDocumentWrites(
   post: (command: TerminalWebViewCommand) => void,
-  { coalesce }: { coalesce?: boolean }
+  { coalesce, getGeneration }: { coalesce?: boolean; getGeneration?: () => number }
 ) {
-  const unparsed = new Set<() => void>()
+  const unparsed = new Set<PendingParseSettle>()
   let nextAckId = 0
-  let batchSettles: (() => void)[] = []
-  const pendingByAckId = new Map<number, (() => void)[]>()
+  let batchSettles: PendingParseSettle[] = []
+  const pendingByAckId = new Map<number, PendingParseSettle[]>()
+  const readGeneration = () => getGeneration?.() ?? 0
   const coalescer = createTerminalWriteCoalescer(
     (data) => {
+      const generation = readGeneration()
       if (batchSettles.length === 0) {
-        post({ type: 'write', data })
+        post({ type: 'write', data, generation })
         return
       }
       const ackId = ++nextAckId
       pendingByAckId.set(ackId, batchSettles)
       batchSettles = []
-      post({ type: 'write', data, ackId })
+      post({ type: 'write', data, ackId, generation })
     },
     { coalesce }
   )
-  const writeWithParseAck = (data: string, onParsed: () => void) => {
-    const settle = () => {
-      if (unparsed.delete(settle)) {
-        onParsed()
+  const makeSettle = (
+    onParsed: (status: TerminalWriteParseStatus, generation: number) => void
+  ): { settle: PendingParseSettle; writeGeneration: number } => {
+    const writeGeneration = readGeneration()
+    const settle: PendingParseSettle = (status, ackGeneration) => {
+      if (!unparsed.delete(settle)) {
+        return
       }
+      const matchesGeneration =
+        (ackGeneration === undefined || ackGeneration === writeGeneration) &&
+        (getGeneration === undefined || getGeneration() === writeGeneration)
+      onParsed(
+        status === 'committed' && matchesGeneration ? 'committed' : 'aborted',
+        writeGeneration
+      )
     }
     unparsed.add(settle)
+    return { settle, writeGeneration }
+  }
+  const writeWithParseAck = (
+    data: string,
+    onParsed: (status?: TerminalWriteParseStatus, generation?: number) => void
+  ) => {
+    const { settle, writeGeneration } = makeSettle(onParsed)
     if (coalesce === false) {
-      post({ type: 'write', data, onParsed: settle })
+      post({
+        type: 'write',
+        data,
+        generation: writeGeneration,
+        onParsed: () => settle('committed', writeGeneration)
+      })
       return
     }
     if (data === '') {
-      settle()
+      // Fence behind earlier buffered or in-flight writes rather than settling ahead of them.
+      coalescer.flushNow()
+      const ackId = ++nextAckId
+      pendingByAckId.set(ackId, [settle])
+      post({ type: 'write', data: '', ackId, generation: writeGeneration })
       return
     }
     batchSettles.push(settle)
     coalescer.write(data)
   }
-  const ackParsed = (ackId: number) => {
+  const flushWriteFence = (
+    onSettled: (status: TerminalWriteParseStatus, generation: number) => void
+  ) => {
+    coalescer.flushNow()
+    const { settle, writeGeneration } = makeSettle(onSettled)
+    if (coalesce === false) {
+      post({
+        type: 'write',
+        data: '',
+        generation: writeGeneration,
+        onParsed: () => settle('committed', writeGeneration)
+      })
+      return
+    }
+    const ackId = ++nextAckId
+    pendingByAckId.set(ackId, [settle])
+    post({ type: 'write', data: '', ackId, generation: writeGeneration })
+  }
+  const settleAckBucket = (
+    ackId: number,
+    status: TerminalWriteParseStatus,
+    ackGeneration?: number
+  ) => {
     const settles = pendingByAckId.get(ackId)
     if (!settles) {
       return
     }
     pendingByAckId.delete(ackId)
     for (let index = 0; index < settles.length; index += 1) {
-      settles[index]!()
+      settles[index]!(status, ackGeneration)
     }
+  }
+  const ackParsed = (ackId: number, ackGeneration?: number) => {
+    settleAckBucket(ackId, 'committed', ackGeneration)
+  }
+  const abortPending = (ackId: number) => {
+    settleAckBucket(ackId, 'aborted')
   }
   return {
     ...coalescer,
     ackParsed,
+    abortPending,
+    flushWriteFence,
     clear() {
       coalescer.clear()
       batchSettles = []
       pendingByAckId.clear()
       for (const settle of Array.from(unparsed)) {
-        settle()
+        settle('aborted')
       }
     },
-    parseAck: { writeWithParseAck }
+    parseAck: { writeWithParseAck, flushWriteFence }
   }
 }

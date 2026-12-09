@@ -480,4 +480,136 @@ describe('shell failure recovery invariants', () => {
       detailKind: 'page-ready-deadline'
     })
   })
+
+  it('enforces a unified 1-auto-remount budget per foreground recovery round across watchdog timeout, deadlines, renderer loss, and page faults while preserving verified cache', () => {
+    const cachedReady = activateFromCache('build-a')
+    const readyPage = reduceMobileWebShellSession(cachedReady, { type: 'page-ready' }).session
+    const paintedPage = reduceMobileWebShellSession(readyPage, { type: 'page-painted' }).session
+    expect(paintedPage.autoRemountedOnce).toBe(false)
+
+    // 1. Watchdog timeout consumes the shared 1-auto-remount allowance and remounts onto session-2.
+    const watchdogRemount = reduceMobileWebShellSession(paintedPage, {
+      type: 'page-liveness-timeout',
+      flow: paintedPage.flow,
+      sessionId: 'session-1'
+    })
+    expect(watchdogRemount.effects).toEqual([{ kind: 'remount' }])
+    expect(watchdogRemount.session.autoRemountedOnce).toBe(true)
+
+    const gen2 = reduceMobileWebShellSession(watchdogRemount.session, {
+      type: 'remounted',
+      flow: watchdogRemount.session.flow,
+      sessionId: 'session-2'
+    })
+    expect(gen2.session.autoRemountedOnce).toBe(true)
+    expect(gen2.effects).toEqual([{ kind: 'await-document-load' }])
+
+    // 2. Generation 2 loads HTML but never sends ready -> page-ready-deadline enters Retry (failed)
+    // with ZERO second auto-remount and ZERO delete-cache, preserving the verified build cache.
+    const gen2Loaded = reduceMobileWebShellSession(gen2.session, { type: 'document-loaded' })
+    expect(gen2Loaded.effects).toEqual([{ kind: 'await-page-ready' }])
+    const exhausted = reduceMobileWebShellSession(gen2Loaded.session, {
+      type: 'page-ready-deadline',
+      flow: gen2Loaded.session.flow
+    })
+    expect(exhausted.effects).toEqual([])
+    expect(exhausted.session.state).toEqual({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: false,
+      buildId: 'build-a',
+      detailKind: 'page-ready-deadline',
+      preserveCacheOnRetry: true
+    })
+
+    // 3. Explicit Retry refills the 1-auto-remount allowance and reopens cached build-a without delete-cache.
+    const retried = reduceMobileWebShellSession(exhausted.session, { type: 'retry-pressed' })
+    expect(retried.session.autoRemountedOnce).toBe(false)
+    expect(retried.effects).toEqual([{ kind: 'open-cache' }])
+    const retryCache = reduceMobileWebShellSession(retried.session, {
+      type: 'cache-read',
+      flow: retried.session.flow,
+      generation: cached('build-a')
+    })
+    const retryManifest = reduceMobileWebShellSession(retryCache.session, {
+      type: 'manifest-read',
+      flow: retryCache.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(retryManifest.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+
+    // 4. Cross-failure combination: reclaimed render-process-gone spends the shared 1-auto-remount budget,
+    // so a subsequent document-load-deadline or page-fault before page-painted does NOT remount a second time.
+    const reclaimedRemount = reduceMobileWebShellSession(paintedPage, {
+      type: 'shell-failed',
+      reason: 'render-process-gone',
+      reclaimed: true
+    })
+    expect(reclaimedRemount.effects).toEqual([{ kind: 'remount', inForeground: true }])
+    expect(reclaimedRemount.session.autoRemountedOnce).toBe(true)
+
+    const reclaimedGen2 = reduceMobileWebShellSession(reclaimedRemount.session, {
+      type: 'remounted',
+      flow: reclaimedRemount.session.flow,
+      sessionId: 'session-3'
+    })
+    // Even if page-ready arrives (or swapSafe is exchanged outside the reducer), budget stays spent until page-painted.
+    const gen2ReadyOnly = reduceMobileWebShellSession(reclaimedGen2.session, {
+      type: 'page-ready'
+    })
+    expect(gen2ReadyOnly.session.autoRemountedOnce).toBe(true)
+    const crashBeforePaint = reduceMobileWebShellSession(gen2ReadyOnly.session, {
+      type: 'shell-failed',
+      reason: 'render-process-gone',
+      reclaimed: false
+    })
+    expect(crashBeforePaint.effects).toEqual([])
+    expect(crashBeforePaint.session.state).toEqual({
+      kind: 'failed',
+      reason: 'render-process-gone',
+      retriedOnce: false,
+      buildId: 'build-a',
+      preserveCacheOnRetry: true
+    })
+
+    // 5. Healthy page-painted refills the 1-auto-remount allowance for the next foreground recovery round,
+    // while preventing an infinite paint -> page-fault loop within the same foreground round.
+    const gen2Painted = reduceMobileWebShellSession(gen2ReadyOnly.session, {
+      type: 'page-painted'
+    })
+    expect(gen2Painted.session.autoRemountedOnce).toBe(false)
+
+    const firstFault = reduceMobileWebShellSession(gen2Painted.session, {
+      type: 'shell-failed',
+      reason: 'page-fault',
+      detail: 'TypeError: boom'
+    })
+    expect(firstFault.effects).toEqual([{ kind: 'remount' }])
+    const faultGen3 = reduceMobileWebShellSession(firstFault.session, {
+      type: 'remounted',
+      flow: firstFault.session.flow,
+      sessionId: 'session-4'
+    })
+    const faultGen3Painted = reduceMobileWebShellSession(faultGen3.session, {
+      type: 'page-painted'
+    })
+    const repeatSameRoundFault = reduceMobileWebShellSession(faultGen3Painted.session, {
+      type: 'shell-failed',
+      reason: 'page-fault',
+      detail: 'TypeError: boom'
+    })
+    expect(repeatSameRoundFault.effects).toEqual([])
+    expect(repeatSameRoundFault.session.state.kind).toBe('failed')
+
+    // After a new foreground round (app-resumed on a healthy painted page), 1 auto-remount is available again.
+    const nextForegroundRound = reduceMobileWebShellSession(faultGen3Painted.session, {
+      type: 'app-resumed'
+    })
+    const nextRoundFault = reduceMobileWebShellSession(nextForegroundRound.session, {
+      type: 'shell-failed',
+      reason: 'page-fault',
+      detail: 'TypeError: transient'
+    })
+    expect(nextRoundFault.effects).toEqual([{ kind: 'remount' }])
+  })
 })

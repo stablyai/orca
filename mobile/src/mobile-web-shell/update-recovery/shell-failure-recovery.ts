@@ -110,23 +110,46 @@ export function reduceShellFailed(
       return step(session, { state: failedState(session, reason), flow: session.flow + 1 })
     case 'render-process-gone': {
       const remount = reclaimed ? ({ kind: 'remount', inForeground: true } as const) : REMOUNT
-      // Background jetsam is not the page's fault and would otherwise wall on return; a second one before paint is a loop.
-      if (reclaimed && !session.reclaimedOnce) {
-        return step(session, { reclaimedOnce: true }, [remount])
+      const preserveCache =
+        session.livenessRecoveryBuildId === buildId || session.everPaintedBuildId === buildId
+      if (!session.autoRemountedOnce && !session.sameBuildReopened) {
+        return step(session, { autoRemountedOnce: true }, [remount])
       }
-      return session.remountedOnce
-        ? step(session, { state: failedState(session, reason) })
-        : step(session, { remountedOnce: true }, [remount])
+      return step(session, {
+        sameBuildReopened: false,
+        state: failedState(session, reason, {
+          ...(preserveCache ? { buildId } : {}),
+          sameBuildFailed: session.sameBuildReopened,
+          preserveCacheOnRetry: preserveCache
+        })
+      })
     }
     case 'document-load-failed':
     case 'page-fault': {
-      // Skip the extra silent remount when an explicit Retry already reopened the same confirmed build.
-      if (!session.pageRemountedOnce && !session.sameBuildReopened) {
-        return step(session, { pageRemountedOnce: true }, [REMOUNT])
+      const postPaintFaultLoop =
+        reason === 'page-fault' &&
+        session.pagePainted &&
+        session.postPaintFaultRemountBuildId === buildId
+      // Shared 1-auto-remount allowance per recovery round; skip when an explicit Retry already reopened the same confirmed build or a painted page faulted twice in one round.
+      if (!session.autoRemountedOnce && !session.sameBuildReopened && !postPaintFaultLoop) {
+        return step(
+          session,
+          {
+            autoRemountedOnce: true,
+            ...(reason === 'page-fault' && session.pagePainted
+              ? { postPaintFaultRemountBuildId: buildId }
+              : {})
+          },
+          [REMOUNT]
+        )
       }
-      // Only a painted page proves its bytes render, and only once: an earlier or repeat fault may allow one fresh redownload if unverified.
+      // Only a painted page proves its bytes render, and only once for page-fault; foreground watchdog and post-paint open failures always preserve verified cache.
       const firstPaintedFault =
         reason === 'page-fault' && session.pagePainted && session.pageFaultBuildId !== buildId
+      const preserveCacheOnRetry =
+        reason === 'page-fault'
+          ? firstPaintedFault || session.livenessRecoveryBuildId === buildId
+          : session.livenessRecoveryBuildId === buildId || session.everPaintedBuildId === buildId
       return step(session, {
         ...(firstPaintedFault ? { pageFaultBuildId: buildId } : {}),
         sameBuildReopened: false,
@@ -135,7 +158,7 @@ export function reduceShellFailed(
           detail,
           detailKind,
           sameBuildFailed: session.sameBuildReopened,
-          preserveCacheOnRetry: firstPaintedFault
+          preserveCacheOnRetry
         })
       })
     }
@@ -180,12 +203,12 @@ export function reduceRetryPressed(
     failedBuildId !== null &&
     (unreadable ? !alreadyRepaired : !alreadyVerified) &&
     failed.preserveCacheOnRetry !== true
-  // Only explicit retry resets recovery latches; reconnect must not grant another remount.
+  // Only explicit retry (or healthy page-painted) resets the shared auto-remount allowance; reconnect must not grant another remount.
   const reset = {
     retriedOnce: false,
-    remountedOnce: false,
-    reclaimedOnce: false,
-    pageRemountedOnce: false,
+    autoRemountedOnce: false,
+    postPaintFaultRemountBuildId: null,
+    livenessRecoveryBuildId: null,
     manifestFirst: openFailure,
     redownloadBuildId: redownloadIfSameBuild ? failedBuildId : null,
     retryingSameBuildId: openFailure && !redownloadIfSameBuild ? failedBuildId : null,

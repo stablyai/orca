@@ -95,7 +95,8 @@ export function init(
   nextOscLinks: unknown,
   kittyKeyboardFlags: unknown,
   nextFontStyle?: unknown,
-  fontFaceCss?: unknown
+  fontFaceCss?: unknown,
+  hostGeneration?: unknown
 ) {
   // Replay replaces the scroll target; retire momentum and pending drags belonging to the old one.
   stopSurfaceTouchGestures(scope)
@@ -121,6 +122,7 @@ export function init(
       (prevB ? Math.max(0, (prevB.baseY || 0) - (prevB.viewportY || 0)) : -1))
   scope.terminalGeneration++
   const gen = scope.terminalGeneration
+  const reportedGeneration = typeof hostGeneration === 'number' ? hostGeneration : gen
   const reused = scope.provisionalTerm
   scope.provisionalTerm = null
   // Snapshot queries must never reach live PTY input; each replacement earns reply authority anew.
@@ -214,7 +216,12 @@ export function init(
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
-      notify(scope, { type: 'ready', cols: cols, rows: rows })
+      notify(scope, {
+        type: 'ready',
+        cols: cols,
+        rows: rows,
+        generation: reportedGeneration
+      })
     })
   })
 }

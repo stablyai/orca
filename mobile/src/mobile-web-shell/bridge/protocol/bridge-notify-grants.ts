@@ -14,6 +14,7 @@ import { BRIDGE_BACK_CLAIM_NOTIFY } from '../page-lifecycle/bridge-page-back'
 import { BRIDGE_PAGE_LOCATION } from '../page-lifecycle/bridge-page-location'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../page-lifecycle/bridge-connector-return'
+import { BRIDGE_LIVENESS_ACK_NOTIFY } from '../page-lifecycle/bridge-page-liveness'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../page-lifecycle/bridge-route-update'
 import {
@@ -41,7 +42,8 @@ const BRIDGE_NOTIFY_GRANTS: Readonly<Record<BridgeNotifyName, string | null>> = 
   [BRIDGE_HAPTICS_NOTIFY]: BRIDGE_HAPTICS_GRANT,
   [BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY]: BRIDGE_TERMINAL_KEY_RAIL_GRANT,
   [BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY]: BRIDGE_CONNECTOR_RETURN_GRANT,
-  [BRIDGE_LIVENESS_PROBE_NOTIFY]: null
+  [BRIDGE_LIVENESS_PROBE_NOTIFY]: null,
+  [BRIDGE_LIVENESS_ACK_NOTIFY]: null
 }
 
 export type BridgeNotifyRefusal = 'before-ready' | 'ungranted'

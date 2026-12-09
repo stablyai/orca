@@ -137,6 +137,8 @@ export type BridgeHostOptions = {
   onPageLocation: (href: string) => void
   // The page's answer to sendAppResumed: whether reloading it onto a newer build now loses nothing.
   onPageSwapSafe?: (safe: boolean, round: number) => void
+  // The page's local bridge acknowledgement to sendLivenessProbe (distinct from swapSafe).
+  onPageLivenessAck?: (sessionId: string, probeId: string) => void
   /** The page shows a terminal with its key row, or stopped; false also arrives each time a
    *  document starts or ends, and the page claims again on the `init` that follows. */
   onTerminalKeyRailClaim?: (
@@ -192,6 +194,8 @@ export type BridgeHost = {
   sendAppFrame: (frame: BridgeAppFrame) => void
   /** Hands the page one "Open Orca" connector return link. False for older pages or an undeliverable view. */
   sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
+  /** Sends a foreground liveness probe only if this exact session advertised `livenessAckFrames` and native post resolves. */
+  sendLivenessProbe: (expectedSessionId: string, probeId: string) => Promise<boolean>
   // Transfer the session’s Back state on client-driven host rebuild; the mounted page never reclaims it. Ending sessions simply discard it.
   readSessionBack: () => BridgeSessionBack
   dispose: () => void

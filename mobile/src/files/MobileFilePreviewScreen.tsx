@@ -1,5 +1,6 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { recomputeOn } from '../hooks/recompute-on'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
@@ -26,7 +27,10 @@ import {
   displayNameFromPreviewPath,
   type MobileFilePreviewRouteState
 } from './preview/mobile-file-preview-route'
-import { previewSourceFromRoute, sourceKeyForPreview } from './preview/mobile-file-preview-source'
+import {
+  useSeededPreviewRouteSource,
+  workspaceFilePreviewDocumentKey
+} from './preview/mobile-file-preview-source'
 import { normalizeMobileFilePreviewLineColumn } from './preview/mobile-file-preview-line-column'
 import {
   hasUnsavedMobileFilePreviewDraft,
@@ -62,14 +66,12 @@ export const MobileFilePreviewScreen = ({ route }: Props) =>
 
 function WorkspaceFilePreviewScreen({ route }: Props) {
   const executionHost = useWorkspaceExecutionHost()
-  const documentKey = route.ok
-    ? [
-        route.params.hostId,
-        executionHost,
-        sourceKeyForPreview(previewSourceFromRoute(route.params))
-      ]
-    : ['invalid', route.message]
-  return <MobileFilePreviewDocument key={JSON.stringify(documentKey)} route={route} />
+  return (
+    <MobileFilePreviewDocument
+      key={workspaceFilePreviewDocumentKey(route, executionHost)}
+      route={route}
+    />
+  )
 }
 
 function MobileFilePreviewDocument({ route }: Props) {
@@ -86,16 +88,13 @@ function MobileFilePreviewDocument({ route }: Props) {
       : previewError(route.message)
   )
   const draftSourceKeyRef = useRef<string | null>(null)
-  const routePreviewSource = useMemo(
-    () => (previewParams ? previewSourceFromRoute(previewParams) : null),
-    [previewParams]
-  )
-  const [previewSource, setPreviewSource] = useState(routePreviewSource)
-  const previewSourceKey = useMemo(() => sourceKeyForPreview(previewSource), [previewSource])
-  const routePreviewSourceKey = useMemo(
-    () => sourceKeyForPreview(routePreviewSource),
-    [routePreviewSource]
-  )
+  const {
+    previewSource,
+    setPreviewSource,
+    previewSourceKey,
+    routePreviewSourceKey,
+    routePreviewSeedKey
+  } = useSeededPreviewRouteSource(previewParams)
   const previewSourceKeyRef = useRef(previewSourceKey)
   // Grant-only refreshes keep the source key, so loads read the source here instead of re-running.
   const previewSourceRef = useRef(previewSource)
@@ -107,13 +106,6 @@ function MobileFilePreviewDocument({ route }: Props) {
         : null,
     [previewParams]
   )
-
-  // Re-seed from the route during render so a route change never paints the previous source.
-  const [seededRouteSource, setSeededRouteSource] = useState(routePreviewSource)
-  if (seededRouteSource !== routePreviewSource) {
-    setSeededRouteSource(routePreviewSource)
-    setPreviewSource(routePreviewSource)
-  }
 
   useEffect(() => {
     previewSourceKeyRef.current = previewSourceKey
@@ -127,9 +119,7 @@ function MobileFilePreviewDocument({ route }: Props) {
     previewSource !== null &&
     isEditableMobileFilePreview(
       preview,
-      previewSource.source === 'terminalArtifact'
-        ? previewSource.readOnly === true
-        : !routeWritesFiles
+      isArtifact ? previewSource.readOnly === true : !routeWritesFiles
     )
   const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
   // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
@@ -137,7 +127,6 @@ function MobileFilePreviewDocument({ route }: Props) {
   const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const onSaved = useCallback((fileText: string, draftUnchanged: boolean) => {
     setPreview((current) => previewWithSavedText(current, fileText))
-    // Typing during the save keeps the editor open on the newer draft.
     if (draftUnchanged) {
       setEditRequested(false)
     }
@@ -163,96 +152,102 @@ function MobileFilePreviewDocument({ route }: Props) {
     onSaved
   })
 
-  const loadPreview = useCallback(async () => {
-    const revision = ++previewLoadRevisionRef.current
-    const loadSourceKey = previewSourceKey
-    const loadSource = previewSourceRef.current
-    const isCurrent = () =>
-      revision === previewLoadRevisionRef.current && previewSourceKeyRef.current === loadSourceKey
-    if (!previewParams || !loadSource || loadSourceKey !== routePreviewSourceKey) {
-      setPreview(previewError(route.ok ? '' : route.message))
-      return
-    }
-    const preserveDirtyDraft =
-      draftSourceKeyRef.current === previewSourceKey &&
-      draftContentRef.current !== savedContentRef.current
-    if (!client || connState !== 'connected') {
-      if (preserveDirtyDraft) {
-        setSaveError(translate('common.waitingForHost', 'Waiting for host…'))
-        return
-      }
-      setPreview({
-        status: 'waiting',
-        message: translate('common.waitingForHost', 'Waiting for host…'),
-        reconnect: true
-      })
-      return
-    }
-    if (!preserveDirtyDraft) {
-      setPreview({
-        status: 'loading',
-        message: translate('files.filePreviewScreen.loading', 'Loading preview...')
-      })
-    }
-    setSaveError('')
-    try {
-      const result = await loadMobileFilePreview(client, loadSource, undefined, {
-        isCurrent,
-        onTerminalArtifactSourceRefreshed: (source) => {
-          if (isCurrent()) {
-            previewSourceRef.current = source
-            setPreviewSource(source)
+  const hasPreviewParams = previewParams !== null
+  const routeErrorMessage = route.ok ? '' : route.message
+  const loadPreview = useMemo(
+    () =>
+      recomputeOn([routePreviewSeedKey], () => async () => {
+        const revision = ++previewLoadRevisionRef.current
+        const loadSourceKey = previewSourceKey
+        const loadSource = previewSourceRef.current
+        const isCurrent = () =>
+          revision === previewLoadRevisionRef.current &&
+          previewSourceKeyRef.current === loadSourceKey
+        if (!hasPreviewParams || !loadSource || loadSourceKey !== routePreviewSourceKey) {
+          setPreview(previewError(routeErrorMessage))
+          return
+        }
+        const preserveDirtyDraft =
+          draftSourceKeyRef.current === previewSourceKey &&
+          draftContentRef.current !== savedContentRef.current
+        if (!client || connState !== 'connected') {
+          const waitingMessage = translate('common.waitingForHost', 'Waiting for host…')
+          if (preserveDirtyDraft) {
+            setSaveError(waitingMessage)
+          } else {
+            setPreview({ status: 'waiting', message: waitingMessage, reconnect: true })
           }
-        },
-        refreshGrant: true
-      })
-      if (!isCurrent()) {
-        return
-      }
-      if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
-        setSaveError(result.message)
-        return
-      }
-      // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
-      if (preserveDirtyDraft) {
-        return
-      }
-      const loadedContent =
-        result.status === 'ready' && result.kind !== 'image' && result.kind !== 'media'
-          ? result.content
-          : result.status === 'empty'
-            ? ''
-            : null
-      if (loadedContent !== null) {
-        acceptLoaded(loadedContent)
-        draftSourceKeyRef.current = previewSourceKey
-      }
-      setPreview(result)
-    } catch (err) {
-      if (!isCurrent()) {
-        return
-      }
-      const message = err instanceof Error ? err.message : null
-      if (preserveDirtyDraft) {
-        setSaveError(
-          message ?? translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
-        )
-        return
-      }
-      setPreview(previewError(message ?? ''))
-    }
-  }, [
-    acceptLoaded,
-    client,
-    connState,
-    draftContentRef,
-    previewParams,
-    previewSourceKey,
-    route,
-    routePreviewSourceKey,
-    savedContentRef,
-    setSaveError
-  ])
+          return
+        }
+        if (!preserveDirtyDraft) {
+          setPreview({
+            status: 'loading',
+            message: translate('files.filePreviewScreen.loading', 'Loading preview...')
+          })
+        }
+        setSaveError('')
+        try {
+          const result = await loadMobileFilePreview(client, loadSource, undefined, {
+            isCurrent,
+            onTerminalArtifactSourceRefreshed: (source) => {
+              if (isCurrent()) {
+                previewSourceRef.current = source
+                setPreviewSource(source)
+              }
+            },
+            refreshGrant: true
+          })
+          if (!isCurrent()) {
+            return
+          }
+          if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
+            setSaveError(result.message)
+            return
+          }
+          // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
+          if (preserveDirtyDraft) {
+            return
+          }
+          const loadedContent =
+            result.status === 'ready' && result.kind !== 'image' && result.kind !== 'media'
+              ? result.content
+              : result.status === 'empty'
+                ? ''
+                : null
+          if (loadedContent !== null) {
+            acceptLoaded(loadedContent)
+            draftSourceKeyRef.current = previewSourceKey
+          }
+          setPreview(result)
+        } catch (err) {
+          if (!isCurrent()) {
+            return
+          }
+          const message = err instanceof Error ? err.message : null
+          if (preserveDirtyDraft) {
+            setSaveError(
+              message ?? translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
+            )
+            return
+          }
+          setPreview(previewError(message ?? ''))
+        }
+      }),
+    [
+      acceptLoaded,
+      client,
+      connState,
+      draftContentRef,
+      hasPreviewParams,
+      previewSourceKey,
+      routeErrorMessage,
+      routePreviewSeedKey,
+      routePreviewSourceKey,
+      savedContentRef,
+      setPreviewSource,
+      setSaveError
+    ]
+  )
 
   useEffect(() => {
     void loadPreview()

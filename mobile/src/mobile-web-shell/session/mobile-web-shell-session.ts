@@ -11,6 +11,8 @@ import type {
 import { onDownloadFailed } from '../update-recovery/mobile-web-shell-download-failure'
 import {
   onActivated,
+  onPageLivenessTimeout,
+  onPagePainted,
   onResumeEvent,
   onDocumentGates,
   onUpdateFailed,
@@ -61,9 +63,10 @@ export function createMobileWebShellSession(
     ownsHostArea: false,
     state: CHECKING,
     retriedOnce: false,
-    remountedOnce: false,
-    reclaimedOnce: false,
-    pageRemountedOnce: false,
+    autoRemountedOnce: false,
+    everPaintedBuildId: null,
+    postPaintFaultRemountBuildId: null,
+    livenessRecoveryBuildId: null,
     pageReady: false,
     pagePainted: false,
     documentLoaded: false,
@@ -280,6 +283,8 @@ export function reduceMobileWebShellSession(
       return reducePageDocumentLifecycle(session, event, (failed, detailKind) =>
         reduceShellFailed(failed, 'document-load-failed', refetchAfterDelete, { detailKind })
       )
+    case 'page-liveness-timeout':
+      return onPageLivenessTimeout(session, event.sessionId, refetchAfterDelete)
     case 'page-ready':
       return step(
         session,
@@ -287,19 +292,7 @@ export function reduceMobileWebShellSession(
         session.state.kind === 'ready' ? [{ kind: 'cancel-deadlines' }] : []
       )
     case 'page-painted':
-      // A painted remount refills the renderer-loss budget; only a loss before paint walls.
-      // The page-failure budget stays spent: a page that paints and then faults would otherwise remount forever.
-      return step(
-        session,
-        session.state.kind === 'ready'
-          ? {
-              ...pageDocumentStatePatch(session, event),
-              remountedOnce: false,
-              reclaimedOnce: false,
-              sameBuildReopened: false
-            }
-          : {}
-      )
+      return onPagePainted(session, event)
     case 'page-back-claim':
       return step(session, pageDocumentStatePatch(session, event))
     case 'layout-changed':

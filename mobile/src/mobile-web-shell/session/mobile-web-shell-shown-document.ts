@@ -16,9 +16,16 @@ import {
 } from '../update-recovery/mobile-web-shell-update-failure'
 import { updateFailureRecordEffect } from '../update-recovery/mobile-web-shell-update-failure-outcome'
 import { cachedGenerationWall, gateVerdict } from '../host-gates/mobile-web-shell-gates'
-import { CLEAR_PAGE_DOCUMENT_STATE } from '../page-document/page-document-state'
+import {
+  CLEAR_PAGE_DOCUMENT_STATE,
+  pageDocumentStatePatch
+} from '../page-document/page-document-state'
 import { step } from './mobile-web-shell-session-step'
 import { AWAIT_DOCUMENT_LOAD } from '../page-document/page-document-lifecycle'
+import {
+  reduceShellFailed,
+  type RefetchAfterDelete
+} from '../update-recovery/shell-failure-recovery'
 
 // The reducer's flow entry, for a document the verdict sends back through the manifest.
 type Reenter = (
@@ -82,9 +89,17 @@ export function onResumeEvent(
     return reenter(session, gates, { cached: null })
   }
   // A page still awaiting its first verdict asks once that verdict opens.
-  return session.verdicted
-    ? onDocumentGates({ ...session, resumeCheckDue: true }, gates, session.state.compat, reenter)
-    : step(session, {})
+  const nextRoundSession = session.pagePainted
+    ? { ...session, postPaintFaultRemountBuildId: null }
+    : session
+  return nextRoundSession.verdicted
+    ? onDocumentGates(
+        { ...nextRoundSession, resumeCheckDue: true },
+        gates,
+        session.state.compat,
+        reenter
+      )
+    : step(nextRoundSession, session.pagePainted ? { postPaintFaultRemountBuildId: null } : {})
 }
 
 // A newer build behind a running page stages for a later entry, or for a resume where every page reading it may reload.
@@ -161,4 +176,39 @@ export function onActivated(
   // Gates that landed while activating judge the new document now.
   const judged = onDocumentGates(opened.session, opened.session.gates, compat, reenter)
   return { session: judged.session, effects: [...opened.effects, ...judged.effects] }
+}
+
+export function onPageLivenessTimeout(
+  session: MobileWebShellSession,
+  sessionId: string,
+  refetch: RefetchAfterDelete
+): MobileWebShellStep {
+  return session.state.kind === 'ready' &&
+    session.state.sessionId === sessionId &&
+    session.pageReady
+    ? reduceShellFailed(
+        { ...session, livenessRecoveryBuildId: session.state.buildId },
+        'document-load-failed',
+        refetch,
+        { detailKind: 'page-liveness-timeout' }
+      )
+    : step(session, {})
+}
+
+export function onPagePainted(
+  session: MobileWebShellSession,
+  event: Extract<MobileWebShellSessionEvent, { type: 'page-painted' }>
+): MobileWebShellStep {
+  return step(
+    session,
+    session.state.kind === 'ready'
+      ? {
+          ...pageDocumentStatePatch(session, event),
+          autoRemountedOnce: false,
+          everPaintedBuildId: session.state.buildId,
+          livenessRecoveryBuildId: null,
+          sameBuildReopened: false
+        }
+      : {}
+  )
 }

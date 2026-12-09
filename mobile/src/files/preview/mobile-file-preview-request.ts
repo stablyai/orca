@@ -246,10 +246,7 @@ export async function saveMobileTerminalArtifactPreview(
   options.onTerminalArtifactSourceRefreshed?.(refreshed)
   writeSource = verified.source
   write = await writeTerminalArtifactPreview(client, writeSource, content)
-  if (!write.accepted) {
-    return previewErrorFromRefusal(write.refusal)
-  }
-  return { status: 'saved' }
+  return write.accepted ? { status: 'saved' } : previewErrorFromRefusal(write.refusal)
 }
 
 async function verifyTerminalArtifactBaseContent(
@@ -290,6 +287,9 @@ async function verifyTerminalArtifactBaseContent(
   }
   if (!terminalArtifactPreviewMatchesBase(latest, baseContent)) {
     return { status: 'error', error: terminalArtifactPreviewChangedError() }
+  }
+  if (readSource.readOnly) {
+    return { status: 'error', error: previewError('This file is read-only') }
   }
   return { status: 'ok', source: readSource, refreshed }
 }

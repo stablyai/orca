@@ -21,6 +21,12 @@ export const filePreviewImageSchema = z.looseObject({
   mimeType: salvagedOptional('mimeType', z.string())
 })
 
+// Never salvage a malformed readOnly marker to undefined (writable); any truthy or non-boolean value fails closed.
+const failClosedOptionalReadOnlySchema = z
+  .unknown()
+  .transform((raw): true | undefined => (raw === undefined || raw === false ? undefined : true))
+  .optional()
+
 // The grant-refresh guard treats unusable members as not refreshable, a normal outcome; salvage them and require only the container.
 export const terminalPathResolutionSchema = z.looseObject({
   exists: salvagedOptional('exists', z.boolean()),
@@ -31,7 +37,7 @@ export const terminalPathResolutionSchema = z.looseObject({
       kind: salvagedOptional('kind', z.string()),
       absolutePath: salvagedOptional('absolutePath', z.string()),
       grantId: salvagedOptional('grantId', z.string()),
-      readOnly: salvagedOptional('readOnly', z.literal(true))
+      readOnly: failClosedOptionalReadOnlySchema
     })
   )
 })

@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,
@@ -9,13 +8,13 @@ import {
   type MobileTerminalSubscribeOptions
 } from './mobile-terminal-stream-subscribe'
 import { mobileTerminalSnapshotByteBudget } from './terminal-snapshot-byte-budget'
-import {
-  readTerminalViewportDims,
-  runTerminalViewportFitPass
-} from './mobile-terminal-viewport-resubscribe'
-import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
+import {
+  completeTerminalReplayBarrierAfterWrites,
+  handleTerminalStreamSubscribedEvent
+} from './terminal-stream-commit'
+import { handleRenderedTerminalStreamEvent } from './terminal-stream-rendered-events'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 
@@ -33,6 +32,8 @@ export function useMobileSessionTerminalSubscription(
     subscribingHandlesRef,
     initializedHandlesRef,
     terminalResume,
+    terminalRecoveryCoordinator,
+    connStateRef,
     terminalDiagnosticsRef,
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
@@ -150,18 +151,32 @@ export function useMobileSessionTerminalSubscription(
           diagnostics.firstStreamEvent(handle, seq, data.type)
           if (data.type === 'end' || data.type === 'error') {
             resume.ended(data.type)
+            terminalRecoveryCoordinator?.onStreamEndedBeforeCommit(handle, terminalResume)
             lifetime.end()
             return
           }
           if (data.type === 'subscribed') {
             acceptTerminalLayoutSeq(layoutSeqRef.current, handle, data)
             outputAck.start(data)
-            if (resume.subscribed(data)) {
-              initializedHandlesRef.current.add(handle)
-              snapshotStreamId = data.streamId
-              adoptDisplayMode(data.displayMode)
-            }
-            markNativeChatInputLeaseReady(handle)
+            handleTerminalStreamSubscribedEvent({
+              handle,
+              seq,
+              data,
+              resume,
+              terminalResume,
+              recoveryCoordinator: terminalRecoveryCoordinator,
+              initializedHandles: initializedHandlesRef.current,
+              adoptDisplayMode,
+              markNativeChatInputLeaseReady,
+              getTerminalRef,
+              scheduleDelayedAction,
+              unsubscribeTerminal,
+              subscribeToTerminal,
+              isStreamCurrent: lifetime.isCurrent,
+              onSnapshotStreamId: (nextStreamId) => {
+                snapshotStreamId = nextStreamId
+              }
+            })
             return
           }
           // Covered streams keep input ownership without changing hidden xterm state; returning view gets fresh history.
@@ -172,7 +187,23 @@ export function useMobileSessionTerminalSubscription(
               handle
             )
           ) {
-            resume.output(data, false)
+            if (data.type === 'metadata' && data.replayEnd === true) {
+              completeTerminalReplayBarrierAfterWrites({
+                handle,
+                seq,
+                streamId: data.streamId,
+                replayedUnits: typeof data.replayedUnits === 'number' ? data.replayedUnits : null,
+                covered: true,
+                terminal: undefined,
+                resume,
+                recoveryCoordinator: terminalRecoveryCoordinator,
+                diagnostics,
+                connState: connStateRef?.current ?? null,
+                isStreamCurrent: lifetime.isCurrent
+              })
+            } else if (data.type === 'data') {
+              resume.output(data, false)
+            }
             // Ack output dropped unwritten too, or the host's window leaks and the stream stalls.
             outputAck.owe(data)?.()
             return
@@ -181,99 +212,37 @@ export function useMobileSessionTerminalSubscription(
             return
           }
           const eventSeq = typeof data.seq === 'number' ? data.seq : null
-          if (data.type === 'scrollback') {
-            diagnostics.streamScrollback(handle, seq, eventSeq, data)
-            if (data.streamId === snapshotStreamId && initializedHandlesRef.current.has(handle)) {
-              return
-            }
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            const { hostCols, hostRows } = readTerminalViewportDims(data)
-            // Keep absent dimensions unknown; invented 80x24 can never match phone size and causes a refit loop.
-            const cols = hostCols ?? viewportRef.current?.cols ?? 80
-            const rows = hostRows ?? viewportRef.current?.rows ?? 24
-            const initialData = typeof data.serialized === 'string' ? data.serialized : ''
-            const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
-            const ref = getTerminalRef(handle)
-            // Mark initialized only after init reaches the WebView or later snapshots are discarded while it stays blank.
-            if (!ref) {
-              console.log('[fit][session] scrollback DROPPED — no terminal ref', {
-                handle: handle.slice(-8),
-                cols,
-                rows
-              })
-              return
-            }
-            const frame = terminalFrameRef.current
-            const kittyFlags = data.kittyKeyboardFlags
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
-            initializedHandlesRef.current.add(handle)
-            snapshotStreamId = data.streamId
-            resume.snapshotApplied(data.streamId)
-            adoptDisplayMode(data.displayMode)
-            // Refit after DOM settles because init can see transient scrollWidth.
-            lifetime.scheduleSettledFit(ref)
-            // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
-            runTerminalViewportFitPass({
-              handle,
-              seq,
-              hostCols,
-              hostRows,
-              displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
-              sentViewport: sentViewport ?? null,
-              budget: viewportResubscribeBudgetRef.current,
-              diagnostics,
-              viewportRef,
-              viewportMeasuredRef,
-              subscribeSeqRef,
-              terminalUnsubsRef,
-              terminalFrameRef,
-              getTerminalRef,
-              unsubscribeTerminal,
-              subscribeToTerminal,
-              scheduleDelayedAction,
-              showToast
-            })
-          } else if (data.type === 'metadata') {
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-          } else if (data.type === 'data') {
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            resume.output(data, getTerminalRef(handle) !== undefined)
-            terminalOutput.writeTerminalStreamOutput({
-              handle,
-              chunk: data.chunk as string,
-              terminal: getTerminalRef(handle),
-              initialized: initializedHandlesRef.current.has(handle),
-              settle: outputAck.owe(data)
-            })
-          } else if (data.type === 'resized') {
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            // Width reflow needs full-buffer reinit; geometry-only events just resize.
-            const viewport = viewportMeasuredRef.current ? viewportRef.current : null
-            const [cols, rows] = viewportResubscribeBudgetRef.current.observeResize(
-              handle,
-              data,
-              viewport
-            )
-            const serialized = typeof data.serialized === 'string' ? data.serialized : null
-            diagnostics.streamResized(handle, seq, eventSeq, data, getTerminalRef(handle) != null)
-            const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
-            if (serialized != null) {
-              resume.invalidate()
-              getTerminalRef(handle)?.init({
-                cols,
-                rows,
-                initialData: serialized,
-                preserveScroll: true,
-                oscLinks,
-                kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
-              })
-            } else {
-              getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
-            }
-            adoptDisplayMode(data.displayMode)
-            lifetime.scheduleSettledFit(getTerminalRef(handle))
-          }
+          handleRenderedTerminalStreamEvent({
+            handle,
+            seq,
+            eventSeq,
+            data,
+            snapshotStreamId,
+            setSnapshotStreamId: (nextStreamId) => {
+              snapshotStreamId = nextStreamId
+            },
+            sentViewport,
+            viewportRef,
+            viewportMeasuredRef,
+            terminalFrameRef,
+            terminalCwd: terminalCwdRef.current,
+            initializedHandles: initializedHandlesRef.current,
+            subscribeSeqRef,
+            terminalUnsubsRef,
+            viewportResubscribeBudget: viewportResubscribeBudgetRef.current,
+            diagnostics,
+            connState: connStateRef?.current ?? null,
+            resume,
+            recoveryCoordinator: terminalRecoveryCoordinator,
+            outputAck,
+            lifetime,
+            adoptDisplayMode,
+            getTerminalRef,
+            unsubscribeTerminal,
+            subscribeToTerminal,
+            scheduleDelayedAction,
+            showToast
+          })
         },
         lifetime.end,
         explicitOpenIntent

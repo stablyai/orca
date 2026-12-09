@@ -86,6 +86,9 @@ function openFailureDetail(
       'The app loaded, but did not finish starting.'
     )
   }
+  if (state.detailKind === 'page-liveness-timeout') {
+    return t('webShell.shellStateScreen.renderProcessGone', 'The workspace stopped responding.')
+  }
   if (state.reason === 'document-load-failed') {
     return t('webShell.shellStateScreen.documentLoadFailedDetail', 'The page could not be loaded.')
   }

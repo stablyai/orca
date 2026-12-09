@@ -164,6 +164,11 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
+    acceptLivenessProbe: (sessionId, probeId) => {
+      if (!closed && shellSession.current()?.sessionId === sessionId) {
+        notifications.notifyLivenessAck(probeId)
+      }
+    },
     acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
   })
 

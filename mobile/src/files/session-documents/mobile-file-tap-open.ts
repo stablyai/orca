@@ -5,6 +5,11 @@ import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
+import {
+  existingFileTapResolution,
+  fileTapTransportErrorMessage,
+  resolvedWorkspaceRootId
+} from './mobile-file-tap-resolution'
 import { terminalArtifactPathResolve as fileTapPathResolve } from '../preview/mobile-file-preview-operations'
 import { mapWithConcurrency } from '../../../../src/shared/concurrency/map-with-concurrency'
 import {
@@ -23,9 +28,6 @@ export type { FileTapSessionTab }
 
 // Hard-wrap guesses can number in the hundreds; stay far below the page bridge's 64 pending requests.
 const FILE_TAP_RESOLVE_CONCURRENCY = 8
-const FILE_TAP_TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
-const RAW_TRANSPORT_DETAIL_PATTERN =
-  /\n|\bat \S+ \(|\(node:|\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+\b/
 
 export type MobileFileTapFailure = {
   kind: 'unresolved' | 'failed'
@@ -94,41 +96,6 @@ function requestFileTapResolution<T extends FileTapSessionTab>(
   )
 }
 
-function resolvedWorkspaceRootId<T extends FileTapSessionTab>(
-  options: OpenMobileFileTapOptions<T>,
-  resolved: RuntimeTerminalPathResolution
-): string | null {
-  const worktreeId = resolved.worktree?.trim()
-  return options.openWorkspace && resolved.isDirectory && resolved.relativePath === '' && worktreeId
-    ? worktreeId
-    : null
-}
-
-function fileTapTransportErrorMessage(error: unknown, pathText: string): string | undefined {
-  const raw = (
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  ).trim()
-  if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText ? `Timed out opening ${pathText}` : 'Timed out waiting for the host'
-  }
-  return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
-}
-
-function existingFileTapResolution<T extends FileTapSessionTab>(
-  options: OpenMobileFileTapOptions<T>,
-  response: RpcResponse | null
-): RuntimeTerminalPathResolution | null {
-  const accepted = response ? fileTapPathResolve.interpret(response) : null
-  if (!accepted?.accepted) {
-    return null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-  const resolved = accepted.value as RuntimeTerminalPathResolution
-  return resolved.exists && (!resolved.isDirectory || resolvedWorkspaceRootId(options, resolved))
-    ? resolved
-    : null
-}
-
 function reportOpenFailure<T extends FileTapSessionTab>(
   options: OpenMobileFileTapOptions<T>,
   failure: MobileFileTapFailure = {
@@ -165,7 +132,7 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
           target,
           response,
           error: null,
-          resolved: existingFileTapResolution(options, response)
+          resolved: existingFileTapResolution(Boolean(options.openWorkspace), response)
         }
       } catch (error) {
         return { target, response: null, error, resolved: null }
@@ -214,7 +181,7 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
   if (!shouldActivateOpenedMobileSessionTab(options.getActivationState(false))) {
     return
   }
-  const workspaceRootId = resolvedWorkspaceRootId(options, resolved)
+  const workspaceRootId = resolvedWorkspaceRootId(Boolean(options.openWorkspace), resolved)
   if (workspaceRootId) {
     options.triggerOpenFeedback()
     if (workspaceRootId !== options.worktreeId) {
@@ -236,6 +203,7 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
         source: 'terminalArtifact',
         absolutePath: resolved.openTarget.absolutePath,
         grantId: resolved.openTarget.grantId,
+        ...(resolved.openTarget.readOnly === true ? { readOnly: '1' as const } : {}),
         pathText: target.pathText,
         ...(options.cwd && options.cwd.trim().length > 0 ? { cwd: options.cwd } : {}),
         ...(options.terminalHandle && options.terminalHandle.trim().length > 0

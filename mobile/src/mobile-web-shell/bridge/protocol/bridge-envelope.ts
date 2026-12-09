@@ -2,10 +2,20 @@ import * as z from 'zod'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
+import { BRIDGE_LIVENESS_PROBE_FRAME } from '../page-lifecycle/bridge-page-liveness'
 import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
-import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
-import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
+import {
+  BridgeColorSchemeSchema,
+  BridgeGrantsSchema,
+  BridgeInitHostSchema,
+  BridgeInitStorageSchema,
+  BridgeUiLocaleSchema,
+  type BridgeColorScheme,
+  type BridgeGrants,
+  type BridgeInitHost,
+  type BridgeUiLocale
+} from './bridge-init-host'
 import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
@@ -29,71 +39,30 @@ import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 import {
   isPageStorageKey,
   PAGE_STORAGE_MAX_ENTRIES,
-  PAGE_STORAGE_MAX_KEY_CHARS,
-  PAGE_STORAGE_MAX_VALUE_CHARS
+  PAGE_STORAGE_MAX_KEY_CHARS
 } from '../../page-storage/page-storage-keys'
 import {
   BRIDGE_MAX_PAGE_ROUTES,
   BRIDGE_MAX_REPLY_PARTS,
   BRIDGE_MAX_ROUTE_PATHNAME_CHARS,
-  BRIDGE_MAX_HOST_FIELD_CHARS,
   parseBridgeMessage,
   type BridgeDirection,
   type BridgeRead
 } from './bridge-caps'
 
+export {
+  BridgeColorSchemeSchema,
+  BridgeGrantsSchema,
+  BridgeInitHostSchema,
+  BridgeInitStorageSchema,
+  BridgeUiLocaleSchema,
+  type BridgeColorScheme,
+  type BridgeGrants,
+  type BridgeInitHost,
+  type BridgeUiLocale
+}
+
 export const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
-
-export const BridgeGrantsSchema = z.object({
-  rpc: z.object({
-    maxPendingRequests: z.number().int().positive(),
-    maxSubscriptions: z.number().int().positive()
-  }),
-  native: z.array(z.string().min(1).max(64))
-})
-
-export type BridgeGrants = z.infer<typeof BridgeGrantsSchema>
-
-// Forward only nonsecret host profile fields: web SecureStore is empty, but the bridge already owns credentials/RPC and the page needs host labels to render.
-export const BridgeInitHostSchema = z.object({
-  id: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  name: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  // Optional name metadata distinguishes phone overrides from desktop names; salvage unknown platform values so newer shells cannot invalidate the whole init.
-  // The outer optional keeps the key optional, rather than requiring a T|undefined property.
-  personalName: salvagedOptional(
-    'personalName',
-    z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS)
-  ).optional(),
-  lastKnownMachineName: salvagedOptional(
-    'lastKnownMachineName',
-    z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS)
-  ).optional(),
-  lastKnownHostPlatform: salvagedOptional(
-    'lastKnownHostPlatform',
-    z.enum(NODE_PLATFORM_NAMES)
-  ).optional(),
-  endpoint: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  lastConnected: z.number().finite()
-})
-
-export type BridgeInitHost = z.infer<typeof BridgeInitHostSchema>
-
-// The app's resolved light/dark scheme, so the page paints the same palette as the native chrome around it.
-export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
-
-export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
-
-// The app's resolved UI language, so page chrome matches the native chrome and the in-app override.
-export const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
-
-export type BridgeUiLocale = z.infer<typeof BridgeUiLocaleSchema>
-
-export const BridgeInitStorageSchema = z
-  .record(
-    z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
-    z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS)
-  )
-  .refine((entries) => Object.keys(entries).length <= PAGE_STORAGE_MAX_ENTRIES)
 
 export const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
@@ -147,7 +116,9 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
     relayedGroupRooms: z.literal(true).optional().catch(undefined),
     // Pages that read `connectorReturn` frames say so; older pages never receive one.
-    connectorReturnFrames: z.literal(true).optional().catch(undefined)
+    connectorReturnFrames: z.literal(true).optional().catch(undefined),
+    // Pages that answer foreground `livenessProbe` frames with `livenessAck` say so; legacy cached pages never arm the watchdog.
+    livenessAckFrames: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,
@@ -247,6 +218,13 @@ const BridgeHostMessageSchema = z.union([
   }),
   // One "Open Orca" connector return link forwarded from the native app to the claiming document.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
+  // Foreground liveness probe sent only to a ready session that advertised `livenessAckFrames`.
+  z.object({
+    v: versionSchema,
+    type: z.literal(BRIDGE_LIVENESS_PROBE_FRAME),
+    sessionId: z.string().min(1),
+    probeId: idSchema
+  }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,

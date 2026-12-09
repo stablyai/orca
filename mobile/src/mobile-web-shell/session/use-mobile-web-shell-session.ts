@@ -21,13 +21,13 @@ import { shellPageBackClaimed } from '../page-document/shell-page-back-claim'
 import { recordShellLifecycleLine } from '../diagnostics/shell-lifecycle-line-recorder'
 import {
   EMPTY_SHELL_LOG_TRACE,
-  SHELL_STALL_LOG_MS,
   shellSessionStepLines,
-  shellStallLine,
   traceShellStep
 } from '../diagnostics/shell-lifecycle-log'
 import { shellPageFrame, type ShellPageFrame } from '../page-document/shell-page-frame'
+import type { ShellForegroundLivenessSnapshot } from '../page-document/shell-foreground-liveness-watchdog'
 import { createShellPageDeadline } from './shell-page-deadline'
+import { useShellSessionViewReporters } from './use-shell-session-view-reporters'
 import { useShellUpdateCheck, type ShellNoticeSlot } from './use-shell-update-check'
 import {
   createMobileWebShellSession,
@@ -63,8 +63,11 @@ export type MobileWebShellSessionView = {
   readonly reportPageReady: () => void
   readonly reportPagePainted: () => void
   readonly reportPageBackClaim: (claimed: boolean) => void
+  readonly reportPageLivenessTimeout: (sessionId: string, flow: number) => void
+  readonly readLivenessSnapshot: () => ShellForegroundLivenessSnapshot
   // The page's answer to a return from the background: whether it may reload onto a newer build now.
   readonly reportSwapSafe: (safe: boolean, round: number) => void
+  readonly flow: number
   // Project document facts into React state: page-ready alone changes no session-state identity to trigger a render.
   readonly pageReady: boolean
   // Project paint for the same reason: the ready state itself does not change.
@@ -93,7 +96,9 @@ export function useMobileWebShellSession(args: {
   const storeRef = useRef<GenerationStore | null>(initialStore)
 
   const sessionRef = useRef(createMobileWebShellSession(routePathname, wide, appNamesRoute))
+  const connStateRef = useRef(connState)
   const [state, setState] = useState(sessionRef.current.state)
+  const [flow, setFlow] = useState(sessionRef.current.flow)
   const [pageReady, setPageReady] = useState(sessionRef.current.pageReady)
   const [pageFrame, setPageFrame] = useState(() => shellPageFrame(sessionRef.current))
   const [backClaimed, setBackClaimed] = useState(() => shellPageBackClaimed(sessionRef.current))
@@ -163,6 +168,7 @@ export function useMobileWebShellSession(args: {
         downloadProgress.publish(downloadFraction(next.receivedBytes, next.totalBytes))
       }
       setState(next)
+      setFlow(stepped.session.flow)
       setPageReady(stepped.session.pageReady)
       setPageFrame(shellPageFrame(stepped.session))
       setBackClaimed(shellPageBackClaimed(stepped.session))
@@ -204,6 +210,10 @@ export function useMobileWebShellSession(args: {
     },
     [client, deadline, dispatch, hostId, hostKey, runtime, updateCheck]
   )
+  useEffect(() => {
+    connStateRef.current = connState
+  }, [connState])
+
   // Install the runner after commit, before dispatching effects, so discarded renders cannot execute work.
   useEffect(() => {
     runEffectRef.current = (epoch, flow, effect) => {
@@ -218,24 +228,26 @@ export function useMobileWebShellSession(args: {
     sessionRef.current = createMobileWebShellSession(routePathname, wide, appNamesRoute)
     startedAtRef.current = runtime.now()
     setState(sessionRef.current.state)
+    setFlow(sessionRef.current.flow)
     setPageReady(sessionRef.current.pageReady)
     setPageFrame(shellPageFrame(sessionRef.current))
     updateCheck.reset(scope)
     return invalidate
   }, [appNamesRoute, hostId, invalidate, routePathname, runtime, scope, updateCheck])
 
-  // Log once per parked state identity; shared CHECKING keeps its first timer through checking-to-checking steps.
-  useEffect(() => {
-    if (shellStallLine(state, sessionRef.current, logTraceRef.current) === null) {
-      return
-    }
-    return runtime.setForegroundTimer(() => {
-      const line = shellStallLine(state, sessionRef.current, logTraceRef.current)
-      if (line !== null) {
-        recordShellLifecycleLine(hostIdRef.current, line)
-      }
-    }, SHELL_STALL_LOG_MS)
-  }, [hostId, pageFrame, routePathname, runtime, state])
+  const reporters = useShellSessionViewReporters({
+    hostId,
+    routePathname,
+    state,
+    pageFrame,
+    runtime,
+    epochRef,
+    hostIdRef,
+    connStateRef,
+    sessionRef,
+    logTraceRef,
+    dispatch
+  })
 
   useEffect(() => {
     dispatch(epochRef.current, { type: 'layout-changed', wide })
@@ -272,52 +284,13 @@ export function useMobileWebShellSession(args: {
     dispatch(epochRef.current, { type: 'retry-pressed' })
   }, [dispatch, invalidate, runtime])
 
-  // A remount mints the replacement's session before React commits it; drop reports queued by the view it retired.
-  const viewSessionId = state.kind === 'ready' ? state.sessionId : null
-  const reportFromView = useCallback(
-    (event: MobileWebShellSessionEvent): void => {
-      const live = sessionRef.current.state
-      if (viewSessionId === null || (live.kind === 'ready' && live.sessionId === viewSessionId)) {
-        dispatch(epochRef.current, event)
-      }
-    },
-    [dispatch, viewSessionId]
-  )
-
-  const reportShellFailure = useCallback(
-    (reason: MobileWebShellReportedFailure, reclaimed = false, detail?: string) => {
-      const event = {
-        type: 'shell-failed',
-        reason,
-        reclaimed,
-        ...(detail ? { detail } : {})
-      } as const
-      // Profile reads come from the screen, not the view, so no retired document can send one.
-      return reason === 'host-profile-unreadable'
-        ? dispatch(epochRef.current, event)
-        : reportFromView(event)
-    },
-    [dispatch, reportFromView]
-  )
-
-  const viewReporters = useMemo(
-    () => ({
-      reportDocumentStarted: () => reportFromView({ type: 'document-started' }),
-      reportDocumentLoaded: () => reportFromView({ type: 'document-loaded' }),
-      reportPageReady: () => reportFromView({ type: 'page-ready' }),
-      reportPagePainted: () => reportFromView({ type: 'page-painted' }),
-      reportPageBackClaim: (claimed: boolean) =>
-        reportFromView({ type: 'page-back-claim', claimed })
-    }),
-    [reportFromView]
-  )
-
   const reportSwapSafe = useResumeSwapConsent(holdRef, hostId, () =>
     dispatch(epochRef.current, { type: 'app-resumed' })
   )
 
   return {
     state,
+    flow,
     downloadProgress,
     pageReady,
     pageFrame,
@@ -328,8 +301,7 @@ export function useMobileWebShellSession(args: {
     hostStatus,
     noticeSlot,
     retry,
-    reportShellFailure,
-    ...viewReporters,
+    ...reporters,
     reportSwapSafe,
     backClaimed
   }

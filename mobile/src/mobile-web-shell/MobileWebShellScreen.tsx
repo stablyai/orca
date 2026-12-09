@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shell/src/load-state'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
@@ -20,6 +19,7 @@ import { ShellDevFacts } from './presentation/ShellDevFacts'
 import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-target'
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
+import { useShellForegroundLivenessWatchdog } from './page-document/shell-foreground-liveness-watchdog'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
@@ -30,6 +30,7 @@ import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-se
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
 import { useShellPageBack } from './routing/use-shell-page-back'
+import { useShellPageNavigation } from './routing/use-shell-page-navigation'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
@@ -39,9 +40,6 @@ import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
-import { isHostRouteOf } from './routing/page-route-policy'
-import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
-import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   isBridgeHostFileVerb,
@@ -107,9 +105,7 @@ export function MobileWebShellScreen({
   const uiLocale = useMobileUiLocale()
   const insets = useSafeAreaInsets()
   const overlay = onOverlayLoad !== undefined
-  const router = useRouter()
-  const navigation = useNavigation()
-  const navigationContainer = useNavigationContainerRef()
+  const { router, navigation, openPageRoute } = useShellPageNavigation(hostId, overlay)
   const popShellStack = useShellStackPop()
   const { isWideLayout } = useResponsiveLayout()
   const { droppedBinaryFrames, reportDroppedBinaryFrames } = useMobileWebShellDroppedFrames()
@@ -127,7 +123,10 @@ export function MobileWebShellScreen({
     reportPageReady,
     reportPagePainted,
     reportPageBackClaim,
+    reportPageLivenessTimeout,
+    readLivenessSnapshot,
     reportSwapSafe,
+    flow,
     pageReady,
     pageFrame,
     backClaimed,
@@ -155,6 +154,14 @@ export function MobileWebShellScreen({
   const readySessionId = state.kind === 'ready' ? state.sessionId : null
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
   const connectorReturn = useShellConnectorReturnOwner(!overlay, readySessionId)
+  const livenessWatchdog = useShellForegroundLivenessWatchdog({
+    hostId,
+    sessionId: readySessionId,
+    flow,
+    runtime,
+    readSnapshot: readLivenessSnapshot,
+    onTimeout: reportPageLivenessTimeout
+  })
   const {
     snapshot,
     unreadable,
@@ -188,52 +195,6 @@ export function MobileWebShellScreen({
     void Linking.openURL(url).catch((error: unknown) => {
       console.warn('[web-shell] could not open a URL for the page', { url, error })
     })
-  }
-
-  // Push so Back reveals the mounted page without downloading or handshaking again, unless the page replaced itself.
-  const openPageRoute = (href: string, replace = false) => {
-    if (overlay) {
-      return void router.replace(href)
-    }
-    // Return to an existing screen rather than pushing a duplicate over the live one.
-    const rootState = navigationContainer.getRootState()
-    // A pane request goes to the session's existing entry, whose spent paneKey no longer equals the href's.
-    const session = rootState ? nativeSessionReturn(rootState, href) : null
-    if (session) {
-      const { target, source, count, routeKey, params } = session
-      if (count > 0) {
-        navigation.dispatch({ type: 'POP', payload: { count }, target, source })
-      }
-      navigation.dispatch({
-        type: 'SET_PARAMS',
-        target,
-        source: routeKey,
-        payload: { params }
-      })
-      return
-    }
-    const onStack = rootState ? nativeStackReturn(rootState, href) : null
-    if (onStack === 'current') {
-      return
-    }
-    if (onStack) {
-      navigation.dispatch({
-        type: 'POP',
-        payload: { count: onStack.count },
-        target: onStack.target,
-        source: onStack.source
-      })
-      return
-    }
-    // Host exits preserve notice params and replace cold deep links at either width.
-    if (isHostRouteOf(href, hostId)) {
-      router.dismissTo(href)
-      return
-    }
-    // A standalone session takes the host list's place, so Back leaves the host.
-    return void (replace || isStandaloneSessionHref(href)
-      ? router.replace(href)
-      : router.push(href))
   }
   const openTarget = usePageOpenTarget({
     route,
@@ -294,6 +255,7 @@ export function MobileWebShellScreen({
     },
     // A newer build swaps in only on a resume where the page has nothing to lose (no draft, upload or open sheet).
     onPageSwapSafe: reportSwapSafe,
+    onPageLivenessAck: livenessWatchdog.onPageLivenessAck,
     onTerminalKeyRailClaim: keyRail.reportClaim,
     onConnectorReturnClaim: connectorReturn.reportClaim,
     onRouteParamClear: openTarget.onRouteParamClear,
@@ -345,7 +307,8 @@ export function MobileWebShellScreen({
   })
   useLayoutEffect(() => {
     connectorReturn.bindSend(bridge.sendConnectorReturn)
-  }, [connectorReturn, bridge.sendConnectorReturn])
+    livenessWatchdog.bindSendProbe(bridge.sendLivenessProbe)
+  }, [connectorReturn, bridge.sendConnectorReturn, livenessWatchdog, bridge.sendLivenessProbe])
   useReportedShellOverlayLoad(onOverlayLoad, state, pageFrame, downloadProgress)
 
   // Profile failures preserve verified bundle bytes and retry the device store.

@@ -19,11 +19,20 @@ export type TerminalChromeColors = {
 export type TerminalWebViewCommand =
   | { type: 'set-interaction-active'; active: boolean }
   | { type: 'ping'; id?: number }
+  | { type: 'repaint'; id?: number }
   // `onParsed` survives an in-process post; native WebViews report parse completion back via `ackId`.
-  | { type: 'write'; id?: number; data: string; onParsed?: () => void; ackId?: number }
+  | {
+      type: 'write'
+      id?: number
+      generation?: number
+      data: string
+      onParsed?: () => void
+      ackId?: number
+    }
   | ({
       type: 'init'
       id?: number
+      generation?: number
       cols: number
       rows: number
       initialData?: string

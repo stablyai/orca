@@ -12,12 +12,14 @@ import { resetEvictionCounter } from '../selection/selection-state-and-eviction'
 import { applyTerminalTheme } from '../engine/terminal-theme'
 import { applyTerminalHostSettings } from '../engine/terminal-host-settings'
 import { init, resize, write } from '../engine/terminal-init'
+import { repaintTerminalSurface } from '../engine/webgl-recovery'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
 import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
 
 export type TerminalHostMessage = {
   active?: boolean
   id?: number
+  generation?: number
   type?: string
   cols?: number
   rows?: number
@@ -63,6 +65,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   }
   if (msg.type === 'ping') {
     notify(scope, { type: 'pong', pingId: msg.id })
+  } else if (msg.type === 'repaint') {
+    repaintTerminalSurface(scope)
   } else if (msg.type === 'init') {
     holdHostFrame(scope, msg)
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
@@ -77,7 +81,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.oscLinks,
       msg.kittyKeyboardFlags,
       msg.fontStyle,
-      msg.fontFaceCss
+      msg.fontFaceCss,
+      msg.generation
     )
   } else if (msg.type === 'set-font-scale') {
     // Ignore the host echo of a pinch value so it cannot reset post-pinch state.
@@ -105,8 +110,13 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       afterQueuedWrites(scope, msg.onParsed)
     } else if (typeof msg.ackId === 'number') {
       const ackId = msg.ackId
+      const writeGen = typeof msg.generation === 'number' ? msg.generation : undefined
       afterQueuedWrites(scope, function () {
-        notify(scope, { type: 'write-parsed', ackId })
+        notify(scope, {
+          type: 'write-parsed',
+          ackId,
+          ...(writeGen !== undefined ? { generation: writeGen } : {})
+        })
       })
     }
   } else if (msg.type === 'scroll-to-bottom') {

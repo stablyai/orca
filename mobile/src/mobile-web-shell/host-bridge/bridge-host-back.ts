@@ -18,6 +18,8 @@ export type BridgeSessionBack = {
   readonly relayedGroupRooms?: true
   /** The page's `ready` said it reads `connectorReturn` frames. */
   readonly connectorReturnFrames?: true
+  /** The page's `ready` said it answers foreground `livenessProbe` frames with `livenessAck`. */
+  readonly livenessAckFrames?: true
   /** Connector sources the live document claimed before a client-driven host rebuild. */
   readonly connectorReturnSources?: readonly ConnectorLinkSource[]
   readonly terminalKeyRailClaim?: { readonly inputOwner?: string }

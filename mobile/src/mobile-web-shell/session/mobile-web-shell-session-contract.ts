@@ -56,7 +56,10 @@ export type MobileWebShellFailureCause =
   | 'download-failed'
   | 'status-unreadable'
 
-export type MobileWebShellOpenFailureDetailKind = 'document-load-deadline' | 'page-ready-deadline'
+export type MobileWebShellOpenFailureDetailKind =
+  | 'document-load-deadline'
+  | 'page-ready-deadline'
+  | 'page-liveness-timeout'
 
 // Show a transient notice beside a running fallback after manifest/asset refusal; neither failure proves newer bytes exist. Reentering the flow asks again.
 export type MobileWebShellUpdateNotice = 'update-failed'
@@ -181,6 +184,7 @@ export type MobileWebShellSessionEvent =
   | { readonly type: 'page-back-claim'; readonly claimed: boolean }
   | { readonly type: 'page-ready-deadline'; readonly flow: number }
   | { readonly type: 'document-load-deadline'; readonly flow: number }
+  | { readonly type: 'page-liveness-timeout'; readonly flow: number; readonly sessionId: string }
   | { readonly type: 'layout-changed'; readonly wide: boolean }
   // The app came back from the background: ask the host for a newer build once it answers.
   | { readonly type: 'app-resumed' }
@@ -203,11 +207,14 @@ export type MobileWebShellSession = {
   readonly routeGrants: readonly string[]
   readonly state: MobileWebShellSessionState
   readonly retriedOnce: boolean
-  // Renderer loss and page failure each get one remount; neither spends the other's.
-  readonly remountedOnce: boolean
-  // A loss the OS reclaimed gets one free remount per painted document, so a hidden crash loop still reaches the budget.
-  readonly reclaimedOnce: boolean
-  readonly pageRemountedOnce: boolean
+  // Shared 1-auto-remount allowance per foreground recovery round across watchdog timeout, document load/deadline failures, render-process-gone, and page-fault. Refilled only by page-painted or retry-pressed.
+  readonly autoRemountedOnce: boolean
+  // Build that painted at least once in this session, proving its cached bytes render.
+  readonly everPaintedBuildId: string | null
+  // Build whose painted page already used a post-paint fault remount in the active foreground round, preventing infinite paint -> fault loops.
+  readonly postPaintFaultRemountBuildId: string | null
+  // Build actively recovering from a foreground liveness watchdog timeout; exhaustion preserves verified cache.
+  readonly livenessRecoveryBuildId: string | null
   // Reset document facts on every new document; the previous page’s ready cannot prove this one ran.
   readonly pageReady: boolean
   readonly pagePainted: boolean

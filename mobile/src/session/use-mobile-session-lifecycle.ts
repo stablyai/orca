@@ -10,8 +10,11 @@ import { loadHosts } from '../host-catalog/host-store'
 import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
   recoverActiveTerminalAfterForeground,
-  shouldRecoverTerminalOnAppStateChange
+  retryPendingTerminalForegroundRecovery,
+  shouldRecoverTerminalOnAppStateChange,
+  TERMINAL_SUBSCRIBE_REPLAY_END_CAPABILITY
 } from '../terminal/webview/terminal-foreground-recovery'
+import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
 import {
   loadCustomKeys,
   subscribeStoredCustomKeys
@@ -35,9 +38,15 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     setHostEndpoint,
     setHostName,
     connStateRef,
+    clientRef,
     terminalRefs,
+    terminalUnsubsRef,
     initializedHandlesRef,
     terminalResume,
+    terminalRecoveryCoordinator,
+    routeScopeRef,
+    hostTerminalReplayEndSupportedRef,
+    terminalDiagnosticsRef,
     activeHandleRef,
     visibleTerminalHandlesRef,
     scheduleDelayedAction,
@@ -157,6 +166,15 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
   }, [refreshAccessoryLayout, refreshCustomKeys])
 
   const pendingForegroundRecoveryRef = useRef(false)
+  const readReplayEndSupport = useCallback(() => {
+    const probed = clientRef.current
+      ? readRuntimeStatusProbe(clientRef.current)?.capabilities?.includes(
+          TERMINAL_SUBSCRIBE_REPLAY_END_CAPABILITY
+        )
+      : undefined
+    return probed ?? hostTerminalReplayEndSupportedRef.current
+  }, [clientRef, hostTerminalReplayEndSupportedRef])
+
   useEffect(() => {
     let previousAppState: AppStateStatus | null = currentAppStateStatus()
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
@@ -177,41 +195,91 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
         activeHandleRef,
         visibleTerminalHandlesRef,
         terminalRefs,
+        terminalUnsubsRef,
         initializedHandlesRef,
         terminalResume,
         connStateRef,
         unsubscribeTerminal,
         subscribeToTerminal,
-        schedule: scheduleDelayedAction
+        schedule: scheduleDelayedAction,
+        routeScope: routeScopeRef.current,
+        hostReplayEndSupported: readReplayEndSupport(),
+        coordinator: terminalRecoveryCoordinator,
+        diagnostics: terminalDiagnosticsRef.current
       })
-      pendingForegroundRecoveryRef.current = outcome === 'deferred'
+      pendingForegroundRecoveryRef.current =
+        outcome === 'deferred' ||
+        terminalRecoveryCoordinator.hasPendingIntents(routeScopeRef.current)
     })
     return () => {
       sub.remove()
     }
-  }, [scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  }, [
+    readReplayEndSupport,
+    scheduleDelayedAction,
+    subscribeToTerminal,
+    terminalRecoveryCoordinator,
+    terminalResume,
+    unsubscribeTerminal
+  ])
 
-  // Repeat resume recovery after reconnect or an iOS-blanked WebView can remain stale.
+  // Deterministically retry pending per-handle recovery intents on reconnect (including drops between schedule and subscribe).
   useEffect(() => {
-    if (connState !== 'connected' || !pendingForegroundRecoveryRef.current) {
+    const routeScope = routeScopeRef.current
+    const hasPending =
+      pendingForegroundRecoveryRef.current ||
+      terminalRecoveryCoordinator.hasPendingIntents(routeScope)
+    if (connState !== 'connected' || !hasPending) {
       return
     }
-    pendingForegroundRecoveryRef.current = false
-    if (AppState.currentState !== 'active') {
+    if (AppState.currentState && AppState.currentState !== 'active') {
       return
     }
-    recoverActiveTerminalAfterForeground({
+    const retried = retryPendingTerminalForegroundRecovery({
       activeHandleRef,
       visibleTerminalHandlesRef,
       terminalRefs,
+      terminalUnsubsRef,
       initializedHandlesRef,
       terminalResume,
       connStateRef,
       unsubscribeTerminal,
       subscribeToTerminal,
-      schedule: scheduleDelayedAction
+      schedule: scheduleDelayedAction,
+      routeScope,
+      hostReplayEndSupported: readReplayEndSupport(),
+      coordinator: terminalRecoveryCoordinator,
+      diagnostics: terminalDiagnosticsRef.current
     })
-  }, [connState, scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+    if (!retried && pendingForegroundRecoveryRef.current) {
+      pendingForegroundRecoveryRef.current = false
+      recoverActiveTerminalAfterForeground({
+        activeHandleRef,
+        visibleTerminalHandlesRef,
+        terminalRefs,
+        terminalUnsubsRef,
+        initializedHandlesRef,
+        terminalResume,
+        connStateRef,
+        unsubscribeTerminal,
+        subscribeToTerminal,
+        schedule: scheduleDelayedAction,
+        routeScope,
+        hostReplayEndSupported: readReplayEndSupport(),
+        coordinator: terminalRecoveryCoordinator,
+        diagnostics: terminalDiagnosticsRef.current
+      })
+    }
+    pendingForegroundRecoveryRef.current = terminalRecoveryCoordinator.hasPendingIntents(routeScope)
+  }, [
+    connState,
+    readReplayEndSupport,
+    scheduleDelayedAction,
+    subscribeToTerminal,
+    terminalRecoveryCoordinator,
+    terminalResume,
+    unsubscribeTerminal
+  ])
   return {
     accessoryPreferencesReady: customKeysLoaded && accessoryLayoutLoaded,
     pendingForegroundRecoveryRef

@@ -8,7 +8,11 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import type { Translate } from '../../i18n/mobile-i18n'
+import {
+  isHostLocalBrowserUrl,
+  phoneOpenableBrowserUrl
+} from '../../browser/link-open/phone-openable-browser-url'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
@@ -74,11 +78,31 @@ export function MarkdownReader({
   const insets = useSafeAreaInsets()
   const workspaceRouter = useWorkspaceRouteHandoff()
   const handleOpenLink = (url: string): void => {
-    if (/^mailto:/i.test(url.trim()) || !onOpenLink) {
+    if (/^mailto:/i.test(url.trim())) {
       void openExternalLink(url)
       return
     }
-    onOpenLink(url)
+    if (onOpenLink && isHostLocalBrowserUrl(url)) {
+      onOpenLink(url)
+      return
+    }
+    if (isHostLocalBrowserUrl(url)) {
+      onOpenFileFailed(
+        translate(
+          'session.linkActionSheet.localhostUnavailable',
+          "This localhost link runs on your computer and can't open while host browser streaming is unavailable."
+        )
+      )
+      return
+    }
+    if (onOpenLink) {
+      onOpenLink(url)
+      return
+    }
+    const externalUrl = phoneOpenableBrowserUrl(url)
+    if (externalUrl) {
+      void openExternalLink(externalUrl)
+    }
   }
   const openFile = useMobileSessionMarkdownFileLinkOpener({
     client,

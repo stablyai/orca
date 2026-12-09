@@ -1,6 +1,11 @@
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { captureBridgeError } from '../bridge/protocol/bridge-error-capture'
+import {
+  BridgePageRouteGrantsSchema,
+  type BridgePageRouteGrants
+} from '../bridge/protocol/bridge-page-route-grants'
+import { BRIDGE_LIVENESS_PROBE_FRAME } from '../bridge/page-lifecycle/bridge-page-liveness'
 import type { BridgeHostDiagnostic } from './bridge-host-contract'
 
 export type BridgeHostFrames = {
@@ -64,4 +69,36 @@ export function createBridgeHostFrames(args: {
       )
     }
   }
+}
+
+export function parseBridgeHostPageRouteGrants(
+  pageRouteGrants: readonly { pathname: string; grants: readonly string[] }[] | undefined
+): { readonly data?: BridgePageRouteGrants; readonly issue: string | null } {
+  if (pageRouteGrants === undefined) {
+    return { issue: null }
+  }
+  const parsed = BridgePageRouteGrantsSchema.safeParse(pageRouteGrants)
+  return parsed.success
+    ? { data: parsed.data, issue: null }
+    : { issue: parsed.error.issues[0]?.message ?? 'unknown' }
+}
+
+export async function postBridgeLivenessProbe(args: {
+  sessionId: string
+  expectedSessionId: string
+  probeId: string
+  canDeliver: boolean
+  postJson: (json: string) => Promise<boolean>
+}): Promise<boolean> {
+  if (!args.canDeliver || args.expectedSessionId !== args.sessionId) {
+    return false
+  }
+  return args.postJson(
+    JSON.stringify({
+      v: BRIDGE_PROTOCOL_VERSION,
+      type: BRIDGE_LIVENESS_PROBE_FRAME,
+      sessionId: args.sessionId,
+      probeId: args.probeId
+    })
+  )
 }

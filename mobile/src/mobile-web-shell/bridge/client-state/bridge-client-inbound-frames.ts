@@ -14,6 +14,7 @@ import { reconstructBridgeError } from '../protocol/bridge-error-capture'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME } from '../page-lifecycle/bridge-connector-return'
+import { BRIDGE_LIVENESS_PROBE_FRAME } from '../page-lifecycle/bridge-page-liveness'
 import type { ConnectorLinkDeepLink } from '../../../../../src/shared/connectors/connector-return-link-url'
 
 export type BridgeInboundFramePort = {
@@ -28,6 +29,7 @@ export type BridgeInboundFramePort = {
   acceptAppInactive: () => void
   acceptAppResumed: (round: number, reloading: boolean) => void
   acceptConnectorReturn: (link: ConnectorLinkDeepLink) => void
+  acceptLivenessProbe: (sessionId: string, probeId: string) => void
   acceptTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => void
 }
 
@@ -85,6 +87,9 @@ export function createBridgeInboundFrameReader(
         return
       case BRIDGE_CONNECTOR_RETURN_FRAME:
         port.acceptConnectorReturn({ source: message.source, token: message.token })
+        return
+      case BRIDGE_LIVENESS_PROBE_FRAME:
+        port.acceptLivenessProbe(message.sessionId, message.probeId)
         return
       case 'terminalKey':
         port.acceptTerminalKey(message.key, message.inputOwner)

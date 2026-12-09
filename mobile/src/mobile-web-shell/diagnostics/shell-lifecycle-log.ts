@@ -1,4 +1,3 @@
-import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
 import { gateVerdict } from '../host-gates/mobile-web-shell-gates'
 import type {
   MobileWebShellSession,
@@ -6,7 +5,14 @@ import type {
   MobileWebShellSessionState
 } from '../session/mobile-web-shell-session-contract'
 import type { ShellLifecycleLine } from './shell-lifecycle-line-recorder'
-import { maskUserText } from './shell-log-path-masking'
+import {
+  hostProfileUnreadableLine,
+  pageFaultLine,
+  pageFaultSummary,
+  shellRecoveryDiagnosticDetail
+} from './shell-liveness-log'
+
+export { hostProfileUnreadableLine, pageFaultLine, pageFaultSummary }
 
 const BUILD_ID_PREFIX_LENGTH = 8
 
@@ -66,6 +72,7 @@ export function traceShellStep(
     case 'page-back-claim':
     case 'page-ready-deadline':
     case 'document-load-deadline':
+    case 'page-liveness-timeout':
     case 'layout-changed':
     case 'app-resumed':
     case 'update-swap':
@@ -83,7 +90,7 @@ export function shellSessionStepLines(
   if ('flow' in event && event.flow !== before.flow) {
     return []
   }
-  const lines = [...eventLines(before, event, trace)]
+  const lines = [...eventLines(before, event, after, trace)]
   const transition = transitionLine(before.state, after.state)
   if (transition !== null) {
     lines.push(transition)
@@ -129,30 +136,10 @@ export function shellStallLine(
   }
 }
 
-export function pageFaultSummary(error: BridgeErrorCapture): string {
-  const firstLine = (error.message.split(/\r?\n/, 1)[0] ?? '').trim()
-  const category = error.category.trim()
-  if (firstLine === '') {
-    return maskUserText(category)
-  }
-  const summary =
-    category === '' || firstLine.startsWith(`${category}:`)
-      ? firstLine
-      : `${category}: ${firstLine}`
-  return maskUserText(summary)
-}
-
-export function pageFaultLine(error: BridgeErrorCapture): ShellLifecycleLine {
-  return pageLine('warn', 'Web shell: page faulted', pageFaultSummary(error))
-}
-
-export function hostProfileUnreadableLine(): ShellLifecycleLine {
-  return pageLine('warn', 'Web shell: host profile unreadable')
-}
-
 function eventLines(
   before: MobileWebShellSession,
   event: MobileWebShellSessionEvent,
+  after: MobileWebShellSession,
   trace: ShellLogTrace
 ): ShellLifecycleLine[] {
   if (event.type === 'download-failed') {
@@ -183,9 +170,19 @@ function eventLines(
         pageLine(
           'warn',
           'Web shell: page load failed',
-          `reason=${event.reason}${event.reclaimed === true ? ' reclaimed=yes' : ''}`
+          `reason=${event.reason}${event.reclaimed === true ? ' reclaimed=yes' : ''} ${shellRecoveryDiagnosticDetail(before, after)}`
         )
       ]
+    case 'page-liveness-timeout':
+      return !before.pageReady || before.state.sessionId !== event.sessionId
+        ? []
+        : [
+            pageLine(
+              'warn',
+              'Web shell: page did not acknowledge foreground liveness probe',
+              shellRecoveryDiagnosticDetail(before, after)
+            )
+          ]
     case 'page-painted':
       // Keep one healthy-open line; activatedMs measures flow-to-activation, not flow-to-paint.
       return before.pagePainted
@@ -200,11 +197,23 @@ function eventLines(
     case 'page-ready-deadline':
       return before.pageReady
         ? []
-        : [pageLine('warn', 'Web shell: page never said ready before the deadline')]
+        : [
+            pageLine(
+              'warn',
+              'Web shell: page never said ready before the deadline',
+              shellRecoveryDiagnosticDetail(before, after)
+            )
+          ]
     case 'document-load-deadline':
       return before.documentLoaded || before.pageReady
         ? []
-        : [pageLine('warn', 'Web shell: document never finished loading before the deadline')]
+        : [
+            pageLine(
+              'warn',
+              'Web shell: document never finished loading before the deadline',
+              shellRecoveryDiagnosticDetail(before, after)
+            )
+          ]
     case 'update-swap':
       return [
         pageLine(

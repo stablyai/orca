@@ -24,6 +24,7 @@ import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { useMobileTerminalInventoryRecoveryBridge } from './inventory/use-mobile-terminal-inventory-recovery'
 import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/mobile-session-tabs'
 import type { TerminalGestureInputBucket, TerminalGestureInputQueue } from './mobile-terminal-model'
+import type { PendingBrowserFocusOrigin } from '../../browser/tab-navigation/pending-browser-tab-create'
 import type { MobileSessionScreenStateModel } from '../../session/use-mobile-session-screen-state'
 
 export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateModel) {
@@ -99,6 +100,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const activeSessionTabTypeRef = useRef<MobileSessionTabType | null>(null)
   const pendingSelectionRef = useRef<PendingSessionSelection | null>(null)
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
+  const pendingBrowserFocusOriginRef = useRef<PendingBrowserFocusOrigin | null>(null)
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
   const handleCreateBrowserRef = useRef<((rawUrl?: string) => Promise<boolean>) | null>(null)
@@ -207,6 +209,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     activeSessionTabTypeRef,
     pendingSelectionRef,
     pendingBrowserFocusPageIdRef,
+    pendingBrowserFocusOriginRef,
     switchSessionTabRef,
     pendingTerminalActivationAttemptRef,
     handleCreateBrowserRef,

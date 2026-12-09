@@ -14,10 +14,13 @@ import {
   readBridgeClientMessage,
   type BridgeClientMessage
 } from '../bridge/protocol/bridge-envelope'
-import { BridgePageRouteGrantsSchema } from '../bridge/protocol/bridge-page-route-grants'
 import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
 import { createBridgeHostReplySender } from './bridge-host-reply-sender'
-import { createBridgeHostFrames } from './bridge-host-frames'
+import {
+  createBridgeHostFrames,
+  parseBridgeHostPageRouteGrants,
+  postBridgeLivenessProbe
+} from './bridge-host-frames'
 import { createBridgeHostBack } from './bridge-host-back'
 import { createBridgeHostConnectorReturn } from './bridge-host-connector-return'
 import { createBridgeHostTerminalKeyRail } from './bridge-host-terminal-key-rail'
@@ -32,20 +35,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
   const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
-  const parsedRouteGrants =
-    options.pageRouteGrants === undefined
-      ? null
-      : BridgePageRouteGrantsSchema.safeParse(options.pageRouteGrants)
-  const routeGrantsIssue =
-    parsedRouteGrants !== null && !parsedRouteGrants.success
-      ? (parsedRouteGrants.error.issues[0]?.message ?? 'unknown')
-      : null
+  const routeGrants = parseBridgeHostPageRouteGrants(options.pageRouteGrants)
   const routes = createBridgeHostRoute({
     opened: options.route,
-    refused: routeGrantsIssue !== null,
-    sendInit: () => {
-      sendInit()
-    },
+    refused: routeGrants.issue !== null,
+    sendInit: () => sendInit(),
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
     ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
@@ -135,9 +129,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
           colorScheme: routes.colorScheme(),
           uiLocale: routes.uiLocale(),
           pageRoutes,
-          ...(parsedRouteGrants?.success === true
-            ? { pageRouteGrants: parsedRouteGrants.data }
-            : {}),
+          ...(routeGrants.data === undefined ? {} : { pageRouteGrants: routeGrants.data }),
           granted,
           host,
           ownsHostArea: options.ownsHostArea === true,
@@ -296,7 +288,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
 
   if (routes.current() === null) {
     // Report invalid routes at construction so recovery does not depend on a blank page producing a frame.
-    const issue = routeGrantsIssue ? `pageRouteGrants: ${routeGrantsIssue}` : routes.openIssue()
+    const issue = routeGrants.issue ? `pageRouteGrants: ${routeGrants.issue}` : routes.openIssue()
     options.onDiagnostic?.({ kind: 'route-refused', issue })
     options.onRouteRefused(issue)
   }
@@ -335,6 +327,14 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       }
     },
     sendConnectorReturn: connectorReturn.send,
+    sendLivenessProbe: (expectedSessionId, probeId) =>
+      postBridgeLivenessProbe({
+        sessionId,
+        expectedSessionId,
+        probeId,
+        canDeliver: deliverable() && pageReaders.livenessAckFrames,
+        postJson
+      }),
     sendBack: back.send,
     readSessionBack: () => ({
       ...back.read(),
