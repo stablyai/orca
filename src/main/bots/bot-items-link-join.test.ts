@@ -221,6 +221,13 @@ describe('an automation link', () => {
           nextRunAt: nextRun
         },
         {
+          id: 'scheduled-never',
+          name: 'No next run',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: 0
+        },
+        {
           id: 'event-only-recurring',
           name: 'PR watcher',
           enabled: true,
@@ -243,6 +250,7 @@ describe('an automation link', () => {
     expect(view('event-with-by')).toMatchObject({ active: true, wakesAt: deadline })
     expect(view('event-no-by')).not.toHaveProperty('wakesAt')
     expect(view('scheduled')).toMatchObject({ active: true, wakesAt: nextRun })
+    expect(view('scheduled-never')).not.toHaveProperty('wakesAt')
     expect(view('event-only-recurring')).not.toHaveProperty('wakesAt')
     expect(view('disabled')).toEqual({
       kind: 'automation',

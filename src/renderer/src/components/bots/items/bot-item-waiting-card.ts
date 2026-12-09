@@ -109,17 +109,16 @@ export function botItemWaitingCard(
   if (!link) {
     return null
   }
-  const hasEvent = Boolean(link.on && link.on.length > 0)
-  const base = hasEvent
-    ? t('bots.items.row.waitingOn', 'Waiting on {{what}}', {
-        what: waitingTriggerSubject(link.on![0], t)
-      })
+  const firstTrigger = link.on?.[0]
+  const what = firstTrigger ? waitingTriggerSubject(firstTrigger, t) : null
+  const base = what
+    ? t('bots.items.row.waitingOn', 'Waiting on {{what}}', { what })
     : t('bots.items.row.waitingOnReminder', 'Waiting on reminder')
   const heading =
     link.wakesAt !== undefined
-      ? hasEvent
+      ? what
         ? t('bots.items.row.waitingOnUntil', 'Waiting on {{what}} · until {{when}}', {
-            what: waitingTriggerSubject(link.on![0], t),
+            what,
             when: formatTime(link.wakesAt, now)
           })
         : t('bots.items.row.waitingOnReminderAt', 'Waiting on reminder · {{when}}', {

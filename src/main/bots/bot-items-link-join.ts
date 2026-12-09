@@ -300,7 +300,9 @@ function automationWakesAt(
   automation: Partial<Pick<Automation, 'once' | 'dtstart' | 'nextRunAt'>>
 ): number | undefined {
   if (automation.once) {
-    return typeof automation.once.by === 'number' && Number.isFinite(automation.once.by)
+    return typeof automation.once.by === 'number' &&
+      Number.isFinite(automation.once.by) &&
+      automation.once.by > 0
       ? automation.once.by
       : undefined
   }
@@ -309,6 +311,7 @@ function automationWakesAt(
     hasAutomationSchedule({ dtstart: automation.dtstart }) &&
     typeof automation.nextRunAt === 'number' &&
     Number.isFinite(automation.nextRunAt) &&
+    automation.nextRunAt > 0 &&
     automation.nextRunAt < EVENT_ONLY_SCHEDULE.dtstart
   ) {
     return automation.nextRunAt

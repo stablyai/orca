@@ -116,7 +116,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
           z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
         )
       ),
-      wakesAt: salvagedOptional('wakesAt', z.number().finite())
+      wakesAt: salvagedOptional('wakesAt', z.number().finite().positive())
     })
   ])
 )

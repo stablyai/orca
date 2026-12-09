@@ -134,7 +134,11 @@ export const waitingHoverCard = defineFixture({
     const wakeAt = at424.getTime()
     return (
       <div className="flex justify-end bg-background p-4">
-        <div role="list" className="@container w-[340px] rounded-md border bg-sidebar p-1">
+        <div
+          role="list"
+          data-right-sidebar-panel=""
+          className="@container w-[340px] rounded-md border bg-sidebar p-1"
+        >
           <Row
             item={makeTestBotItem(748, {
               title: 'Fix flaky checkout test',
@@ -185,7 +189,14 @@ export const waitingHoverCard = defineFixture({
   },
   interact: async (frame) => {
     const trigger = frame.querySelector<HTMLElement>('[data-bot-item="748"] [data-bot-item-open]')
-    trigger?.focus({ focusVisible: false })
+    if (trigger) {
+      trigger.dispatchEvent(
+        new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true })
+      )
+      trigger.dispatchEvent(
+        new PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false })
+      )
+    }
     await new Promise((resolve) => setTimeout(resolve, 550))
   }
 })
