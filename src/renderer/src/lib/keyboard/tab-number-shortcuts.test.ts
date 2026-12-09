@@ -58,4 +58,14 @@ describe('resolveTabNumberShortcutTarget', () => {
   it('keeps the stored order off a bot page', () => {
     expect(resolveTabNumberShortcutTarget(state, 0, () => null)?.id).toBe('side-a')
   })
+
+  it('targets the focused workspace over a hidden active one, as the floating panel does', () => {
+    const otherView = {
+      ...state,
+      activeView: 'settings' as const,
+      activeWorktreeId: 'repo::/other'
+    }
+    expect(resolveTabNumberShortcutTarget(otherView, 0, () => null)).toBeNull()
+    expect(resolveTabNumberShortcutTarget(otherView, 1, () => null, WORKTREE)?.id).toBe('side-b')
+  })
 })

@@ -24,6 +24,7 @@ import {
   useNativeChatMediaViewerFocusSession
 } from './use-native-chat-media-viewer-focus'
 import { useViewerZoomCommands } from '@/components/editor/viewer-viewport/use-viewer-zoom-commands'
+import { useImagePreviewCloseShortcut } from '@/components/editor/viewer-viewport/use-image-preview-close-shortcut'
 import {
   buildNativeChatMediaViewerStep,
   focusNativeChatMediaViewportSoon,
@@ -75,6 +76,7 @@ export function NativeChatMediaViewer(props: NativeChatMediaViewerProps): React.
 function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element {
   const focusSession = useNativeChatMediaViewerFocusSession()
   const actionsRef = useRef<ViewerDialogActions | null>(null)
+  const closeShortcutRef = useImagePreviewCloseShortcut(() => void actionsRef.current?.close())
   const mediaKey = props.source.path ?? props.source.url ?? props.title
   const [stepState, setStepState] = useState({ key: mediaKey, stepped: false })
   // Kept on the stationary shell so repeated Next/Previous clicks never shift the dock under the pointer.
@@ -87,6 +89,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
 
   return (
     <DialogContent
+      ref={closeShortcutRef}
       aria-describedby={undefined}
       showCloseButton={false}
       surface="media-canvas"
@@ -166,7 +169,7 @@ function ViewerBody({
   const showWidePanel = annotating && !panelHidden && !narrow
   const showNarrowSheet = annotating && !panelHidden && narrow
   const { notes } = editor
-  // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
+  // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(
     (): void => viewportRef.current?.focus({ preventScroll: true }),
     []
@@ -327,7 +330,7 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
+            'relative size-full touch-none overflow-hidden outline-none',
             !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >

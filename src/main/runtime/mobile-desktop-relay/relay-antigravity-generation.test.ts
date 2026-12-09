@@ -630,7 +630,7 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
                 JSON.stringify({ id: parsed.id, ok: true, result: { ok: true } })
               )
               if (reply) {
-                linkPhone.reply(reply)
+                linkPhone.reply(reply.frame, reply.method)
               }
             })
           }
