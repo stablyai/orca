@@ -110,6 +110,7 @@ export class PiRpcMessages {
     this.streamed = -1
     this.tools.clear()
     this.whole.clear()
+    this.context.resetTurnSpend()
   }
 
   message(value: unknown, at: number): ProviderTimelineEvent[] {
@@ -137,8 +138,8 @@ export class PiRpcMessages {
       this.streamed = -1
       return []
     }
-    const events = this.context.live(event.usage ?? message?.usage, at)
     this.active ??= ++this.ordinal
+    const events = this.context.live(event.usage ?? message?.usage, at, this.active)
     if (this.streamed === -1 && this.activeTimestamp === undefined && timestamp !== undefined) {
       this.claimTimestamp(timestamp)
     }

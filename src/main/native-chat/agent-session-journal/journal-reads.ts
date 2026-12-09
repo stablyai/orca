@@ -9,7 +9,10 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionJournalSpend
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { JournalItemLinkageVisitor } from './journal-store-contracts'
 import type {
   JournalHistoryItem,
@@ -195,5 +198,6 @@ export type AgentSessionJournalReads = {
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>
   contextUsage(): Promise<AgentSessionContextUsage>
+  sessionSpend?(): Promise<AgentSessionJournalSpend>
   visitItems(filter: JournalItemFilter, visit: JournalItemLinkageVisitor): Promise<void>
 }

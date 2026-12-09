@@ -12,11 +12,13 @@ import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal
 import { readItemsByKind } from './journal-items-by-kind-page'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionJournalSpend
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { readJournalContextUsage, readJournalSessionSpend } from './journal-sql-session-spend'
 import { runningStructuredAgentSessionTurnItemBySequence } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
@@ -56,6 +58,7 @@ export type JournalSqlItemRead =
   | { kind: 'context-floor' }
   | { kind: 'running-turn'; root?: true }
   | { kind: 'context-usage' }
+  | { kind: 'session-spend' }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
@@ -72,6 +75,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
   | { kind: 'context-usage'; usage: AgentSessionContextUsage }
+  | { kind: 'session-spend'; spend: AgentSessionJournalSpend }
   | { kind: 'thread-goal-source'; source: JournalThreadGoalSource }
   | { kind: 'claude-snapshot'; snapshot: ClaudeJournalSnapshot }
   | { kind: 'named-turn'; turn: JournalNamedTurn }
@@ -203,17 +207,22 @@ export function readJournalDomainItems(
       }
     }
     case 'context-usage':
-      return { kind: 'context-usage', usage: readContextUsage(db, prefix) }
+      return { kind: 'context-usage', usage: readJournalContextUsage(db, prefix) }
+    case 'session-spend':
+      return { kind: 'session-spend', spend: readJournalSessionSpend(db, prefix) }
     case 'claude-snapshot':
       return {
         kind: 'claude-snapshot',
         snapshot: {
           ...readJournalDomainClaudeIdentities(db, prefix),
-          threadGoal: readThreadGoal(db, prefix)
+          threadGoal: journalThreadGoalSource(readJournalSqlGoalRows(db, prefix))
         }
       }
     case 'thread-goal-source':
-      return { kind: 'thread-goal-source', source: readThreadGoal(db, prefix) }
+      return {
+        kind: 'thread-goal-source',
+        source: journalThreadGoalSource(readJournalSqlGoalRows(db, prefix))
+      }
   }
 }
 
@@ -267,39 +276,6 @@ export function newestJournalDomainTurnOrClear(
   return newest
 }
 
-/** Walks back to the newest clear, stopping early once older rows can no longer change either fact. */
-function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
-  const turns: AgentJournalRenderItem[] = []
-  let used: number | null = null
-  let usedPercentageOnly = false
-  let window: number | null = null
-  for (const row of db.prepare(`${TURN_MARKERS} ${NEWEST_TURN_FIRST}`).iterate(...prefix)) {
-    const item = readJournalStoredItem(db, prefix, row.payload_json)
-    if (
-      used !== null &&
-      ((usedPercentageOnly && item.sequence < used) ||
-        (window !== null && item.sequence < Math.min(used, window)))
-    ) {
-      break
-    }
-    turns.push(item)
-    if (isAgentSessionContextClear(item.body)) {
-      break
-    }
-    const facts = readAgentJournalTurn(item.body)?.contextUsage
-    if (facts?.used) {
-      if (used === null) {
-        used = item.sequence
-        usedPercentageOnly = facts.used.kind === 'percentage'
-      } else if (item.sequence === used) {
-        usedPercentageOnly &&= facts.used.kind === 'percentage'
-      }
-    }
-    window ??= facts?.window ? item.sequence : null
-  }
-  return latestStructuredAgentContextFacts(turns.toReversed())
-}
-
 /** The newest transition wins; on equal sequence the earlier-admitted row, as a fold scan keeps it. */
 export function readJournalSqlGoalRows(db: Database.Database, prefix: Prefix) {
   const row = db
@@ -308,8 +284,4 @@ export function readJournalSqlGoalRows(db: Database.Database, prefix: Prefix) {
     ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
     .get(...prefix)
   return row ? [readJournalStoredItem(db, prefix, row.payload_json)] : []
-}
-
-function readThreadGoal(db: Database.Database, prefix: Prefix): JournalThreadGoalSource {
-  return journalThreadGoalSource(readJournalSqlGoalRows(db, prefix))
 }

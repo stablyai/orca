@@ -17,6 +17,7 @@ import {
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChatAntigravityAuthChip'
+import { NativeChatComposerTelemetryBadge } from './NativeChatComposerTelemetryBadge'
 
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
 const FOOTER_TEXT =
@@ -214,7 +215,8 @@ export function NativeChatComposerWorkspace({
           )}
         </div>
       )}
-      <span className="ml-auto flex min-w-0 shrink items-center empty:hidden">
+      <span className="ml-auto flex min-w-0 shrink items-center gap-1.5 empty:hidden">
+        <NativeChatComposerTelemetryBadge textClassName={FOOTER_TEXT} />
         <NativeChatAntigravityAuthChip textClassName={FOOTER_TEXT} />
       </span>
     </div>
