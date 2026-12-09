@@ -2,32 +2,22 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const fail = vi.hoisted(() => ({ stat: null as string | null, readFile: null as string | null }))
+import { checkWorktreeFolder } from './worktree-git-file-link'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
-  const failWith = (code: string): Promise<never> =>
-    Promise.reject(Object.assign(new Error(code), { code }))
-  return {
-    ...actual,
-    stat: ((...args: Parameters<typeof actual.stat>) =>
-      fail.stat ? failWith(fail.stat) : actual.stat(...args)) as typeof actual.stat,
-    readFile: ((...args: Parameters<typeof actual.readFile>) =>
-      fail.readFile ? failWith(fail.readFile) : actual.readFile(...args)) as typeof actual.readFile
-  }
+  return { ...actual, stat: vi.fn(actual.stat), readFile: vi.fn(actual.readFile) }
 })
 
-const { checkWorktreeFolder } = await import('./worktree-git-file-link')
+const errno = (code: string): Error => Object.assign(new Error(code), { code })
 
 describe('checkWorktreeFolder', () => {
   let root: string
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'worktree-folder-check-'))
-    fail.stat = null
-    fail.readFile = null
   })
 
   afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -55,7 +45,7 @@ describe('checkWorktreeFolder', () => {
   it.each(['EACCES', 'EPERM', 'EIO', 'EBUSY', 'UNKNOWN'])(
     'is unreadable, not missing, when stat fails with %s',
     async (code) => {
-      fail.stat = code
+      vi.mocked(stat).mockRejectedValueOnce(errno(code))
       expect(await checkWorktreeFolder(root)).toEqual({ state: 'unreadable' })
     }
   )
@@ -63,7 +53,7 @@ describe('checkWorktreeFolder', () => {
   it.each(['EACCES', 'EPERM', 'EIO'])(
     'is unreadable when its .git file fails with %s',
     async (code) => {
-      fail.readFile = code
+      vi.mocked(readFile).mockRejectedValueOnce(errno(code))
       expect(await checkWorktreeFolder(root)).toEqual({ state: 'unreadable' })
     }
   )

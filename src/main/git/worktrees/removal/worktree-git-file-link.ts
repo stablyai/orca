@@ -11,7 +11,8 @@ export type WorktreeFolderCheck =
   | { state: 'missing' | 'unreadable' }
   | { state: 'present'; link: string | null }
 
-const errorCode = (error: unknown): unknown => (error as NodeJS.ErrnoException | null)?.code
+const errorCode = (error: unknown): unknown =>
+  error instanceof Error && 'code' in error ? error.code : undefined
 
 const isGone = (error: unknown): boolean =>
   errorCode(error) === 'ENOENT' || errorCode(error) === 'ENOTDIR'
