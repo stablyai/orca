@@ -119,7 +119,7 @@ export async function activateBackendRuntime(
   // Initialize sealing before Store load unseals protected settings.
   await timed('secret-store', () => host.prepareSecrets(runtimeUserDataPath))
   const { store: profileStore, authority: profileStateAuthority } = await timed('profile', () =>
-    createOrcadProfileStateStartup(runtimeUserDataPath)
+    createOrcadProfileStateStartup(runtimeUserDataPath, host.wslStartup)
   )
   profileShutdown.store = profileStore
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)

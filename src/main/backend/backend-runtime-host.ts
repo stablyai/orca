@@ -41,6 +41,8 @@ import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
+import { configureWslHostsGateFromDisk } from '../wsl/host-lifecycle/wsl-host-gate-startup'
+import { createBackendWslStartup } from './backend-wsl-startup'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -66,6 +68,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedServices: BackendExposedCoreServices | undefined
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
+  // As main's entry does, before any gate read: backend-entry ignores main's published state.
+  await configureWslHostsGateFromDisk(config.paths.userData, config.build)
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
@@ -113,6 +117,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       runQuitHandlers,
       onProgress: progress,
+      wslStartup: createBackendWslStartup(config.paths.userData),
       exposeRuntime(runtime, store, services) {
         activatedRuntime = runtime
         activatedStore = store
