@@ -368,6 +368,7 @@ export function TaskFolderUnifiedSourceControl({
             <TaskFolderRepoCard
               key={`${route.worktreeId}:${focusedRepo.rootPath}`}
               route={route}
+              taskFolderRoot={taskFolderRoot}
               repo={focusedRepo}
               showIncludeToggle={false}
               included
@@ -384,6 +385,7 @@ export function TaskFolderUnifiedSourceControl({
                 <TaskFolderRepoCard
                   key={repo.rootPath}
                   route={route}
+                  taskFolderRoot={taskFolderRoot}
                   repo={repo}
                   showIncludeToggle
                   included={!excludedRoots[repo.rootPath]}

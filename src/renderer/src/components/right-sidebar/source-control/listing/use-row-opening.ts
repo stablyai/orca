@@ -21,6 +21,24 @@ import {
   type SourceControlRowOpenEvent
 } from './split-open'
 
+/** Modifier-click opens a right split to preserve the current pane; undefined opens in place. */
+export function createSourceControlSplitTargetGroup(
+  workspaceId: string,
+  event: SourceControlRowOpenEvent | undefined,
+  isMac: boolean
+): string | undefined {
+  if (!event || !isSourceControlSplitOpenModifier(event, isMac)) {
+    return undefined
+  }
+  const state = useAppStore.getState()
+  const sourceGroupId =
+    state.activeGroupIdByWorktree[workspaceId] ?? state.groupsByWorktree[workspaceId]?.[0]?.id
+  if (!sourceGroupId) {
+    return undefined
+  }
+  return state.createEmptySplitGroup(workspaceId, sourceGroupId, 'right') ?? undefined
+}
+
 export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
@@ -42,24 +60,11 @@ export function useSourceControlRowOpening({
   const placementId = placementWorkspaceId ?? activeWorktreeId
   const runtimeEnvironmentId = sourceControlScopeRuntimeEnvironmentId(scope)
 
-  // Modifier-click opens a right split to preserve the current pane.
   const resolveSplitTargetGroupId = useCallback(
-    (event?: SourceControlRowOpenEvent): string | undefined => {
-      if (!event || !activeWorktreeId || !isSourceControlSplitOpenModifier(event, isMac)) {
-        return undefined
-      }
-      const state = useAppStore.getState()
-      const sourceGroupId =
-        state.activeGroupIdByWorktree[placementId ?? activeWorktreeId] ??
-        state.groupsByWorktree[placementId ?? activeWorktreeId]?.[0]?.id
-      if (!sourceGroupId) {
-        return undefined
-      }
-      return (
-        state.createEmptySplitGroup(placementId ?? activeWorktreeId, sourceGroupId, 'right') ??
-        undefined
-      )
-    },
+    (event?: SourceControlRowOpenEvent): string | undefined =>
+      activeWorktreeId
+        ? createSourceControlSplitTargetGroup(placementId ?? activeWorktreeId, event, isMac)
+        : undefined,
     [placementId, activeWorktreeId, isMac]
   )
 

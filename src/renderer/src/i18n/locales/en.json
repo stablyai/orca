@@ -26600,6 +26600,7 @@
       "excluded": "Excluded",
       "pushPr": "Push & PR",
       "loadingDiff": "Loading diff...",
+      "inlineDiff": "Inline diff for {{name}}",
       "allRepos": "All repos",
       "refresh": "Refresh repositories",
       "prSummaryTooltip": "Pull requests across repositories",
