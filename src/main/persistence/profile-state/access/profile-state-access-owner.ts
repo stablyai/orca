@@ -170,20 +170,17 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
     }
   }
   const recordedStart = owner.processStartIdentity
-  // Absolute Windows creation times also detect PID reuse across reboots.
-  const canCompareStart = sameBoot || (process.platform === 'win32' && sameMachine && sameHost)
+  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
+  const win32Machine = sameMachine || owner.machineIdentity == null
+  const canCompare = sameBoot || (process.platform === 'win32' && sameHost && win32Machine)
   const actualStart =
-    !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
+    !canCompare || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
+  const [kind, actual] = actualStart ? actualStart.split(':') : []
+  const [recordedKind, recorded] = recordedStart ? recordedStart.split(':') : []
   return (
-    actualStart !== null &&
-    recordedStart != null &&
-    actualStart.split(':')[0] === recordedStart.split(':')[0] &&
-    (actualStart.startsWith('darwin-utc-start-ms:')
-      ? !startTimesWithinTolerance(
-          Number(actualStart.split(':')[1]),
-          Number(recordedStart.split(':')[1]),
-          START_TIME_TOLERANCE_MS
-        )
+    Boolean(actualStart && recordedStart && kind === recordedKind) &&
+    (kind === 'darwin-utc-start-ms'
+      ? !startTimesWithinTolerance(Number(actual), Number(recorded), START_TIME_TOLERANCE_MS)
       : actualStart !== recordedStart)
   )
 }
