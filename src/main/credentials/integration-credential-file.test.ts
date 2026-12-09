@@ -82,7 +82,8 @@ describe('integration-credential-file async secret sealing', () => {
     const sealed = syncStore.encryptString('jira_secret_token')
     const tokenPath = join(dir, 'jira-token.enc')
 
-    let mode: 'unavailable' | 'disconnected' | 'abort' | 'corrupt' | 'ok' = 'unavailable'
+    let mode: 'unavailable' | 'disconnected' | 'abort' | 'overload' | 'corrupt' | 'ok' =
+      'unavailable'
     const backendStore = new DesktopBackendSecretStore(
       async (method, params) => {
         if (method === DESKTOP_SECRETS_SEAL_METHOD) {
@@ -100,6 +101,11 @@ describe('integration-credential-file async secret sealing', () => {
             const abortError = new Error('Operation cancelled')
             abortError.name = 'AbortError'
             throw abortError
+          }
+          if (mode === 'overload') {
+            throw new Error(
+              'Too many secrets requests. Try again when the current requests finish.'
+            )
           }
           if (mode === 'corrupt') {
             throw new Error('secrets_unseal_failed')
@@ -122,12 +128,45 @@ describe('integration-credential-file async secret sealing', () => {
     setSecretStore(backendStore)
     await writeEncryptedCredential('Jira', tokenPath, 'jira_secret_token')
 
-    for (const nextMode of ['unavailable', 'disconnected', 'abort'] as const) {
+    for (const nextMode of ['unavailable', 'disconnected', 'abort', 'overload'] as const) {
       mode = nextMode
       const err = await readStoredCredentialToken('Jira', sealed).catch((e: unknown) => e)
       expect(err).toBeInstanceOf(Error)
       expect(err).not.toBeInstanceOf(CredentialDecryptionError)
     }
+
+    // Concurrent reads stay bounded below the backend secrets RPC limit and all succeed.
+    let inFlight = 0
+    let maxInFlight = 0
+    const boundedStore = new DesktopBackendSecretStore(
+      async (method, params) => {
+        if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+          inFlight += 1
+          maxInFlight = Math.max(maxInFlight, inFlight)
+          await new Promise((resolve) => setTimeout(resolve, 1))
+          inFlight -= 1
+          const { ciphertext } = params as { ciphertext: string }
+          return {
+            plaintext: syncStore.decryptString(Buffer.from(ciphertext, 'base64')),
+            shouldReEncrypt: false
+          }
+        }
+        throw new Error(`unexpected method: ${method}`)
+      },
+      {
+        encryptionAvailable: true,
+        protectionGap: null,
+        sealing: { kind: 'os-keychain' },
+        mockKeychain: false
+      }
+    )
+    setSecretStore(boundedStore)
+    const results = await Promise.all(
+      Array.from({ length: 65 }, () => readStoredCredentialToken('Jira', sealed))
+    )
+    expect(results.every((r) => r === 'jira_secret_token')).toBe(true)
+    expect(maxInFlight).toBeLessThanOrEqual(8)
+    setSecretStore(backendStore)
 
     // Token file cache must not poison its error state on transient disconnects and must recover on retry.
     const cache = createIntegrationTokenFileCache({

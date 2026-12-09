@@ -7,6 +7,25 @@ import {
   type IntegrationCredentialService
 } from '../../shared/secure-storage/integration-credential-errors'
 
+const MAX_CONCURRENT_ASYNC_SECRET_OPS = 8
+let activeAsyncSecretOps = 0
+const asyncSecretWaiters: (() => void)[] = []
+
+async function withAsyncSecretSlot<T>(run: () => Promise<T>): Promise<T> {
+  while (activeAsyncSecretOps >= MAX_CONCURRENT_ASYNC_SECRET_OPS) {
+    await new Promise<void>((resolve) => {
+      asyncSecretWaiters.push(resolve)
+    })
+  }
+  activeAsyncSecretOps += 1
+  try {
+    return await run()
+  } finally {
+    activeAsyncSecretOps -= 1
+    asyncSecretWaiters.shift()?.()
+  }
+}
+
 // Empty files mean no saved credential; keep status consistent with token reads.
 export async function credentialFileHasContent(path: string): Promise<boolean> {
   try {
@@ -24,8 +43,9 @@ export async function writeEncryptedCredential(
 ): Promise<void> {
   const store = getSecretStore()
   if (store.isEncryptionAvailable()) {
-    const sealed = store.encryptStringAsync
-      ? await store.encryptStringAsync(value)
+    const encryptAsync = store.encryptStringAsync
+    const sealed = encryptAsync
+      ? await withAsyncSecretSlot(() => encryptAsync.call(store, value))
       : store.encryptString(value)
     await writeCredentialFileAtomic(path, sealed)
     return
@@ -78,8 +98,9 @@ export async function readStoredCredentialToken(
   const store = getSecretStore()
   if (store.isEncryptionAvailable()) {
     try {
-      const decrypted = store.decryptStringAsync
-        ? await store.decryptStringAsync(raw)
+      const decryptAsync = store.decryptStringAsync
+      const decrypted = decryptAsync
+        ? await withAsyncSecretSlot(() => decryptAsync.call(store, raw))
         : store.decryptString(raw)
       return usableToken(decrypted)
     } catch (error) {
