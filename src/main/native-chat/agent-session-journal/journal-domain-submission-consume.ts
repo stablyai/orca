@@ -67,6 +67,8 @@ export function nextJournalDomainQueueCard(
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   let pastWaitingPick = false
+  /** An older card waits for the turn boundary; newer mail must not steer past it. */
+  let pastHeldCard = false
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -143,6 +145,14 @@ export function nextJournalDomainQueueCard(
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {
+        // A card that cannot join waits for the turn boundary. Mail behind it must not steer
+        // ahead and keep the chat busy turn after turn.
+        if (!mail) {
+          pastHeldCard = true
+        }
+        continue
+      }
+      if (steer && mail && pastHeldCard) {
         continue
       }
       if (selection.mailOnly && !mail) {

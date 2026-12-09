@@ -361,6 +361,43 @@ describe('ACP concurrent session/prompt steering', () => {
     expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
   })
 
+  it('holds later Antigravity mail behind an older queued person message', async () => {
+    const chat = await openAntigravityChat()
+    const queued = await chat.rig.send('Switch to step 2.', 'queue-if-active').result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(queued)}`)
+    }
+    const messageId = queued.value.queued.messageId
+
+    const mailId = await chat.mail()
+    // The person's card is older and cannot join the running turn; newer mail must not steer past it.
+    expect(chat.methods()).toEqual([PROMPT])
+
+    const prompts = () => chat.agent.frames.filter(({ method }) => method === PROMPT)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    await eventually(async () => expect(prompts().length).toBeGreaterThanOrEqual(3))
+    const next = prompts()[1]!
+    expect(next.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Switch to step 2.' }]
+    })
+
+    // Mail behind the person's card follows it as a concurrent prompt instead of overtaking it.
+    const mail = prompts()[2]!
+    expect(mail.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: MAIL_TEXT }]
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+
+    chat.agent.reply(next, { stopReason: 'end_turn' })
+    chat.agent.reply(mail, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(messageId)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(mailId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+  })
+
   it('steers a queued Antigravity user message via concurrent session/prompt without cancel', async () => {
     const chat = await openAntigravityChat()
     const queued = await chat.rig.send('Switch to step 2.', 'queue-if-active').result
