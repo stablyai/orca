@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
@@ -25,25 +25,34 @@ export function ActivityInboxHeaderCount({
     () => rows.reduce((total, entry) => (entry.gone || entry.openedOnly ? total : total + 1), 0),
     [rows]
   )
-  // Track last committed count so pure CSS transitions run only on real changes without extra renders or timers.
-  const settledRef = useRef<CountTransition | null>(null)
-  const settled = settledRef.current
+  // Track last committed count via layout state so pure CSS transitions run only on real changes without timers.
+  const [transition, setTransition] = useState<CountTransition | null>(null)
   const active = !pending && Boolean(target)
-  const from =
-    !active || settled === null ? null : settled.count === count ? settled.from : settled.count
-  const seq =
-    !active || settled === null ? 0 : settled.count === count ? settled.seq : settled.seq + 1
 
-  useEffect(() => {
-    settledRef.current = active ? { count, from, seq } : null
-  }, [active, count, from, seq])
+  useLayoutEffect(() => {
+    setTransition((previous) => {
+      if (!active) {
+        return previous === null ? previous : null
+      }
+      if (previous === null) {
+        return { count, from: null, seq: 0 }
+      }
+      if (previous.count === count) {
+        return previous
+      }
+      return { count, from: previous.count, seq: previous.seq + 1 }
+    })
+  }, [active, count])
 
   if (!target) {
     return null
   }
 
-  const showVisual = !pending && (count > 0 || (from !== null && from > 0))
-  const direction = from !== null && count < from ? 'down' : 'up'
+  const displayCount = transition?.count ?? count
+  const from = transition?.from ?? null
+  const seq = transition?.seq ?? 0
+  const showVisual = !pending && (displayCount > 0 || (from !== null && from > 0))
+  const direction = from !== null && displayCount < from ? 'down' : 'up'
 
   return createPortal(
     <>
@@ -62,7 +71,7 @@ export function ActivityInboxHeaderCount({
               {from}
             </span>
           ) : null}
-          {count > 0 ? (
+          {displayCount > 0 ? (
             <span
               key={`in-${seq}`}
               className={
@@ -73,7 +82,7 @@ export function ActivityInboxHeaderCount({
                   : undefined
               }
             >
-              {count}
+              {displayCount}
             </span>
           ) : (
             <span>&#8203;</span>
