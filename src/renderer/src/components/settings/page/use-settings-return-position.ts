@@ -1,8 +1,17 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
-import { rememberSettingsVisit } from './settings-visit-memory'
+import { rememberSettingsVisit, type SettingsVisitPosition } from './settings-visit-memory'
 import { watchForSettingsDeepLinkTarget } from '../navigation/settings-deep-link-target-watcher'
+
+function isSameSubPage(model: SettingsStoreModel, position: SettingsVisitPosition): boolean {
+  return (
+    model.generalSubPage === position.generalSubPage &&
+    model.projectSubPage === position.projectSubPage &&
+    model.mcpServerSubPage?.id === position.mcpServerSubPage?.id &&
+    model.mcpServerSubPage?.host === position.mcpServerSubPage?.host
+  )
+}
 
 export function useSettingsReturnPosition(
   model: SettingsStoreModel,
@@ -15,6 +24,8 @@ export function useSettingsReturnPosition(
   })
 
   const node = interactions.contentScrollElement
+  const returnSubPageMatches =
+    model.returnPosition !== null && isSameSubPage(model, model.returnPosition)
   useLayoutEffect(() => {
     if (!node) {
       return
@@ -54,6 +65,7 @@ export function useSettingsReturnPosition(
     if (
       model.settingsNavigationTarget ||
       model.activeSectionId !== position.sectionId ||
+      !returnSubPageMatches ||
       position.scrollTop === 0
     ) {
       attempted.current = true
@@ -65,10 +77,7 @@ export function useSettingsReturnPosition(
       if (
         !latest.settingsNavigationTarget &&
         latest.activeSectionId === position.sectionId &&
-        latest.generalSubPage === position.generalSubPage &&
-        latest.projectSubPage === position.projectSubPage &&
-        latest.mcpServerSubPage?.id === position.mcpServerSubPage?.id &&
-        latest.mcpServerSubPage?.host === position.mcpServerSubPage?.host &&
+        isSameSubPage(latest, position) &&
         latest.settingsHostScope.target.kind === position.host.kind &&
         (latest.settingsHostScope.target.kind === 'local' ||
           (position.host.kind === 'environment' &&
@@ -104,6 +113,7 @@ export function useSettingsReturnPosition(
     node,
     model.returnPosition,
     model.activeSectionId,
+    returnSubPageMatches,
     model.settingsNavigationTarget,
     interactions.pendingNavSectionRef,
     interactions.pendingScrollTargetRef
