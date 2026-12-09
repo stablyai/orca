@@ -1,3 +1,4 @@
+import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -144,6 +145,12 @@ export const uiTerminalAndSessionTabsApi = {
     ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
     return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
   },
+  onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
+      callback(data)
+    ipcRenderer.on('ui:startupDraftNotPasted', listener)
+    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
+  },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
     ipcRenderer.on('ui:launchRecipe', listener)
@@ -205,11 +212,18 @@ export const uiTerminalAndSessionTabsApi = {
       worktreeId: string
       paneKey?: string
       userInitiated?: boolean
+      inPlace?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { tabId: string; worktreeId: string; paneKey?: string; userInitiated?: boolean }
+      data: {
+        tabId: string
+        worktreeId: string
+        paneKey?: string
+        userInitiated?: boolean
+        inPlace?: boolean
+      }
     ) => callback(data)
     ipcRenderer.on('ui:focusEditorTab', listener)
     return () => ipcRenderer.removeListener('ui:focusEditorTab', listener)

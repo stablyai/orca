@@ -1,3 +1,4 @@
+import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import React, { useMemo } from 'react'
 import {
   DropdownMenuCheckboxItem,
@@ -50,6 +51,15 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
           )
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
+  }
+  const relayed = relayedWslHostOf(host.id)
+  if (relayed?.needsUpdate) {
+    // The only fix is on the machine that runs it: say so instead of showing no projects.
+    return t(
+      'hosts.relayedWsl.needsUpdate',
+      'Update Orca on {{distro}} to open its projects here',
+      { distro: relayed.distro }
+    )
   }
   const presenceLabel =
     host.presence === 'active'

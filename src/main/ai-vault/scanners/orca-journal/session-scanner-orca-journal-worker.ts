@@ -5,6 +5,10 @@ import type {
 import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
+import {
+  recordLongJournalReadSnapshot,
+  type JournalReadSnapshotOwner
+} from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
@@ -89,8 +93,8 @@ export class OrcaJournalSqliteWorkerClient {
         kind: 'scope',
         path: args.dbPath,
         ...(err instanceof OrcaJournalWorkerUnavailableError
-          ? aiVaultScanIssueText('openCodeScannerUnavailable')
-          : aiVaultScanIssueText('openCodeScanIncomplete', { detail: errorMessage(err) }))
+          ? aiVaultScanIssueText('orcaJournalScannerUnavailable')
+          : aiVaultScanIssueText('orcaJournalScanIncomplete', { detail: errorMessage(err) }))
       })
       return []
     }
@@ -161,7 +165,25 @@ export class OrcaJournalSqliteWorkerClient {
     timeoutMs: number,
     signal?: AbortSignal
   ): Promise<Extract<OrcaJournalSqliteResponse, { ok: true }>> {
-    const response = await this.requests.dispatch(buildRequest, timeoutMs, signal)
+    let requestKind: OrcaJournalSqliteRequest['kind'] = 'orcaJournalDiscover'
+    const response = await this.requests.dispatch(
+      (id) => {
+        const request = buildRequest(id)
+        requestKind = request.kind
+        return request
+      },
+      timeoutMs,
+      signal
+    )
+    if (response.maxSnapshotMs !== undefined) {
+      const owner: JournalReadSnapshotOwner =
+        requestKind === 'orcaJournalDiscover'
+          ? 'ai-vault-discover'
+          : requestKind === 'orcaJournalParse'
+            ? 'ai-vault-parse'
+            : 'ai-vault-capture'
+      recordLongJournalReadSnapshot(owner, response.maxSnapshotMs, requestKind)
+    }
     if (!response.ok) {
       throw new Error(response.error)
     }

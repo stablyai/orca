@@ -185,7 +185,7 @@ export function WorktreeCardTitleStatusProvider({
   const vmFailure = vmRuntime?.failure ?? null
   const identity = composeWorktreeHostIdentity(worktree.hostId ?? 'local', worktree.id)
   const markedByUser = useAppStore((s) => Boolean(s.workspacesMarkedUnreadByUser[identity]))
-  // Classic and Experimental v1 fold multiple roots; Experimental v2 folds even a single root behind the mark stack.
+  // Classic and PR focused (v1) fold multiple roots; Minimal (v2) folds even a single root behind the mark stack.
   const canFoldBehindSummary =
     showInlineAgentList &&
     signals.rootCount > 0 &&

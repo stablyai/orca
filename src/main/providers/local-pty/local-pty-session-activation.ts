@@ -22,6 +22,7 @@ import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-s
 import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
+import { windowsAttemptStartupCommand } from '../shell-launch/windows/shell-fallback-chain'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   clearPtyState,
@@ -122,12 +123,18 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
+  const fencedProc: pty.IPty & {
+    fencedWrite?: (expectedFgPgid: number, data: string) => void
+  } = proc
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
     suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
     readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
+    ...(typeof fencedProc.fencedWrite === 'function'
+      ? { fencedWrite: (fgPgid: number, data: string) => fencedProc.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)
@@ -219,7 +226,8 @@ export function activateLocalPtySession(args: {
         waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
       })
     staging = stageStartupCommand({
-      command: spawn.command,
+      command:
+        windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
       orcaBuiltLine: spawn.launchAgent !== undefined
     })

@@ -127,11 +127,14 @@ export type StartFullCycleProviderFetchesArgs = {
   openCodeGoCookie: string
   openCodeGoWorkspaceIdOverride: string
   onOpenCodeGoApiKeyResolved: (resolution: OpenCodeGoApiKeyResolution) => void
-  fetchKimi: () => Promise<ProviderRateLimits>
+  kimiDisabled: boolean
+  fetchKimi: (signal: AbortSignal) => Promise<ProviderRateLimits>
   miniMaxDisabled: boolean
   miniMaxConfigResult: MiniMaxResolvedConfig
   grokDisabled: boolean
   grokAuthReadResult: GrokAuthReadResult | null
+  geminiDisabled: boolean
+  geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
@@ -150,6 +153,7 @@ export type StartedFullCycleProviderFetches = {
     ]
   >
   grokResultPromise: Promise<SettledProviderResult>
+  geminiResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
@@ -165,8 +169,10 @@ export function startFullCycleProviderFetches(
   const cursorSignal = boundSignal('cursor')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
+  const geminiSignal = boundSignal('gemini')
   const codexSignal = boundSignal('codex')
   const opencodeSignal = boundSignal('opencode-go')
+  const kimiSignal = boundSignal('kimi')
   const miniMaxSignal = boundSignal('minimax')
 
   // Async Keychain/worker DB reads must not delay other providers.
@@ -216,6 +222,16 @@ export function startFullCycleProviderFetches(
                 signal: grokSignal,
                 authReadResult: args.grokAuthReadResult ?? undefined
               })
+        )
+  )
+
+  const geminiResultPromise = settleSiblingProviderFetch(
+    args.geminiDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('gemini'))
+      : import('../providers/gemini/gemini-usage-fetcher').then(({ fetchGeminiRateLimits }) =>
+          geminiSignal.aborted
+            ? providerDisabledUsageSnapshot('gemini')
+            : fetchGeminiRateLimits(args.geminiCliOAuthEnabled, geminiSignal)
         )
   )
 
@@ -273,7 +289,9 @@ export function startFullCycleProviderFetches(
                   signal: opencodeSignal
                 })
         ),
-    args.fetchKimi(),
+    args.kimiDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('kimi'))
+      : args.fetchKimi(kimiSignal),
     args.miniMaxDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('minimax'))
       : args.miniMaxConfigResult.error
@@ -295,6 +313,7 @@ export function startFullCycleProviderFetches(
   return {
     resultsPromise,
     grokResultPromise,
+    geminiResultPromise,
     cursorResultPromise,
     zcodeResultPromise
   }

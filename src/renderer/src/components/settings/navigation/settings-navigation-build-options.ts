@@ -17,12 +17,13 @@ export type SettingsNavigationBuildOptions = {
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   showWorkspaceCardLayout: boolean
+  worktreeCardStyleInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean
-  /** Frozen cohort: only existing profiles see the Card style switcher. */
-  worktreeCardStyleInSettings?: boolean
   /** From the keybinding snapshot, so Shortcuts search matches the listed rows. */
   floatingWorkspaceShortcutsActive: boolean
+  /** Frozen cohort: new profiles never see the Workspace board, so its shortcut row is gone too. */
+  workspaceBoardAvailable?: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility

@@ -1,6 +1,7 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import type { CodexAppServerConnectionHandlers } from '../codex-app-server-connection-types'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 
 /** A request with no answer, and no other frame from the server, for this long means it hung. */
 export const CODEX_SHARED_SERVER_HUNG_MS = 120_000
@@ -37,6 +38,7 @@ export function retiringHungCodexServers(
           console.warn(
             `[codex-shared-server] pid ${connection.pid ?? '?'} answered nothing for ${CODEX_SHARED_SERVER_HUNG_MS} ms after ${method}; retiring it`
           )
+          reportCodexSharedServerProblem('hang_retired')
           void connection.close()
         }
       }, CODEX_SHARED_SERVER_HUNG_MS)

@@ -6,12 +6,18 @@ import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createShikiWasmAssetPlugin } from './config/build-plugins/shiki-wasm-asset'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import {
   ignoreIneffectiveDynamicImport,
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
+import {
+  createDarkBuildMarkerPlugin,
+  darkBuildDefinesWithFold,
+  layoutOwnerSwitchFoldPlugins
+} from './config/build-plugins/layout-owner-switch-fold'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
 export default defineConfig({
@@ -20,15 +26,19 @@ export default defineConfig({
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
+    ...layoutOwnerSwitchFoldPlugins(),
+    createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
+    createShikiWasmAssetPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit())
+    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    ...darkBuildDefinesWithFold()
   },
   resolve: {
     alias: {
@@ -55,6 +65,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    plugins: () => [createShikiWasmAssetPlugin()],
     rollupOptions: {
       output: { charset: 'ascii' }
     }

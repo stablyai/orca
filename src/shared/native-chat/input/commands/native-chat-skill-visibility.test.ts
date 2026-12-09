@@ -41,4 +41,8 @@ describe('isNativeChatSkillForAgent', () => {
     expect(isNativeChatSkillForAgent('kiro', skill([AGENTS_HOME, KIRO_HOME]), result)).toBe(true)
     expect(isNativeChatSkillForAgent('kiro', skill([KIRO_HOME]), result)).toBe(true)
   })
+
+  it('offers shared .agents/skills to DSH, whose harness expands a /name from the prompt text', () => {
+    expect(isNativeChatSkillForAgent('dsh', skill([AGENTS_HOME]), result)).toBe(true)
+  })
 })

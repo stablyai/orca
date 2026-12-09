@@ -38,8 +38,13 @@ export function getManagedScript(
       '  if not errorlevel 0 exit /b 0',
       ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
+      'set "BUN_BE_BUN=1"',
+      'set "BUN_OPTIONS="',
       `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
+      // Run from Orca's own hooks directory so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env; fail closed if pushd fails.
+      'pushd "%~dp0" >nul 2>nul || exit /b 0',
       '"%ORCA_AGENT_HOOK_NODE%" "%~dp0antigravity-hook-post.cjs" >nul 2>nul',
+      'popd >nul 2>nul',
       'exit /b 0',
       ''
     ].join('\r\n')

@@ -59,6 +59,8 @@ export type RemoteRuntimeRecoveryInputHold = {
     bound: boolean,
     createdEndpoint?: RemoteRuntimeInputEndpoint | null
   ) => void
+  /** The user's wake gave the pane a successor for a slept terminal: keys held for it go to the successor. */
+  retarget: (from: string, to: RemoteRuntimeInputEndpoint) => void
   /** Delivers held input to the endpoint it was typed into, or drops it if the pane rebound elsewhere. */
   release: (
     bound: RemoteRuntimeInputEndpoint,
@@ -184,6 +186,11 @@ export function createRemoteRuntimeRecoveryInputHold(
         held.endpoint = createdEndpoint ?? null
       }
       held.beforeBind = false
+    },
+    retarget(from, to) {
+      if (held?.endpoint?.handle === from) {
+        held.endpoint = to
+      }
     },
     release(bound, writer) {
       const current = held

@@ -272,6 +272,27 @@ describe('RateLimitService provider refresh races', () => {
     expect(openCodeCredentials).not.toHaveBeenCalled()
   })
 
+  it('settles a refresh queued after stop() while the aborted cycle unwinds', async () => {
+    const service = new RateLimitService()
+    const entered = Promise.withResolvers<void>()
+    const home = Promise.withResolvers<{ kind: 'skip' }>()
+    service.setCodexHomePathResolver(() => {
+      entered.resolve()
+      return home.promise
+    })
+    const pending = service.refresh()
+    await entered.promise
+    service.stop()
+    let queuedSettled = false
+    void service.refreshCursor().then(() => {
+      queuedSettled = true
+    })
+    home.resolve({ kind: 'skip' })
+    await pending
+    await vi.waitFor(() => expect(queuedSettled).toBe(true))
+    expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+  })
+
   it('skips late credential revalidation for providers hidden while a sibling is pending', async () => {
     const service = new RateLimitService()
     const settings: PolicyHarnessState = { disabledTuiAgents: [] }
@@ -421,7 +442,7 @@ describe('RateLimitService provider refresh races', () => {
   it('counts a skipped Codex home from its decision even while Muse is settling', async () => {
     const service = new RateLimitService()
     service.setProviderUsagePolicyResolver((provider) =>
-      provider === 'codex' || provider === 'muse' ? 'enabled' : 'disabled'
+      provider === 'codex' || provider === 'muse' || provider === 'kimi' ? 'enabled' : 'disabled'
     )
     const codexHome = vi.fn(async () => ({ kind: 'skip' as const }))
     service.setCodexHomePathResolver(codexHome)
@@ -467,5 +488,27 @@ describe('RateLimitService provider refresh races', () => {
     auth.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
     expect((await pending).muse?.session?.usedPercent).toBe(60)
     expect(signal?.aborted).toBe(true)
+  })
+
+  it('drops the previous Codex bars once the login has no usage to read', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex'] })
+    expect((await service.refresh(['codex'])).codex?.session?.usedPercent).toBe(22)
+
+    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'chatgpt authentication required to read rate limits',
+      status: 'error',
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
+    expect((await service.refresh(['codex'])).codex).toMatchObject({
+      status: 'error',
+      session: null,
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
   })
 })

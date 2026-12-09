@@ -37,22 +37,10 @@ export function useFileDuplicate({
       const name = basename(node.path)
 
       const run = async (): Promise<void> => {
-        let operationGuard
-        try {
-          operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, node.operationOwner)
-        } catch (err) {
-          toast.error(
-            extractIpcErrorMessage(
-              err,
-              translate(
-                'components.toastFallbacks.fileDuplicateFailed',
-                "Failed to duplicate '{{name}}'.",
-                { name }
-              )
-            )
-          )
-          return
-        }
+        const operationGuard = captureFileExplorerOperationGuard(
+          activeWorktreeId,
+          node.operationOwner
+        )
         const context = {
           target: operationGuard.route.target,
           worktreeId: activeWorktreeId,
@@ -88,17 +76,7 @@ export function useFileDuplicate({
               retries += 1
               continue
             }
-            toast.error(
-              extractIpcErrorMessage(
-                err,
-                translate(
-                  'components.toastFallbacks.fileDuplicateFailed',
-                  "Failed to duplicate '{{name}}'.",
-                  { name }
-                )
-              )
-            )
-            return
+            throw err
           }
         }
 
@@ -107,7 +85,18 @@ export function useFileDuplicate({
           await refreshDir(dir)
         } catch {}
       }
-      void run()
+      run().catch((err: unknown) => {
+        toast.error(
+          extractIpcErrorMessage(
+            err,
+            translate(
+              'components.toastFallbacks.fileDuplicateFailed',
+              "Failed to duplicate '{{name}}'.",
+              { name }
+            )
+          )
+        )
+      })
     },
     [activeWorktreeId, worktreePath, refreshDir]
   )

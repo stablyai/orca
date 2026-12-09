@@ -12,8 +12,13 @@ import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
-import { BOT_AGENT_SUCCESSORS, BOT_RETIRED_AGENTS, isBotRetiredAgent } from './bot-retired-agents'
+import {
+  BotSharePeopleFields,
+  BotSharesSchema,
+  botItemActivityMarksSchema
+} from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = [] as const
@@ -37,26 +42,19 @@ export const BOT_AGENTS = [
   'goose',
   'kilo',
   'mimo-code',
+  'gemini',
   'droid',
   'qwen-code',
   'cline',
   'devin',
   'codebuddy',
-  'dsh'
+  'dsh',
+  'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
-)
-
-/** A bot agent as old records and peers name it: a retired agent reads as its successor. */
-export const BotAgentReadSchema = lazyZodSchema(() =>
-  z
-    .enum([...BOT_AGENTS, ...BOT_RETIRED_AGENTS])
-    .transform((agent): BotAgent =>
-      isBotRetiredAgent(agent) ? BOT_AGENT_SUCCESSORS[agent] : agent
-    )
 )
 
 export const BOT_NAME_MAX_LENGTH = 64
@@ -90,8 +88,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).optional(),
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
-    /** `app`: another Slack app's bot user, not a person. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.literal('app').optional().catch(undefined)
+    /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
+    kind: z.enum(['app', 'role']).optional().catch(undefined)
   })
 )
 
@@ -125,14 +123,27 @@ export const BotGitHubSchema = lazyZodSchema(() =>
   })
 )
 
+/** A Discord server connected through the shared Discord connector. */
+export const BotDiscordServerSchema = lazyZodSchema(() =>
+  z.object({
+    guildId: z.string().regex(DISCORD_SNOWFLAKE_PATTERN),
+    guildName: z.string()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
 /** Workspaces one connector can hold for a bot. */
 export const BOT_MAX_CONNECTOR_WORKSPACES = 8
+/** At most 7 Discord servers fit in the 8-row cap because the discord.com DM row takes 1 slot. */
+export const BOT_MAX_DISCORD_SERVERS = BOT_MAX_CONNECTOR_WORKSPACES - 1
 export const BOT_MAX_SKILL_PROJECTS = 20
 const BotSlackLinkSchema = lazyZodSchema(() => BotSlackAppSchema.extend(createBotLinkOwner()))
 const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBotLinkOwner()))
+const BotDiscordLinkSchema = lazyZodSchema(() =>
+  BotDiscordServerSchema.extend(createBotLinkOwner())
+)
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -173,6 +184,7 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
@@ -181,6 +193,12 @@ export const BotSchema = lazyZodSchema(() =>
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
     github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
+    /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
+    discordServers: z
+      .array(BotDiscordLinkSchema)
+      .max(BOT_MAX_DISCORD_SERVERS)
+      .optional()
+      .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -194,6 +212,11 @@ export const BotSchema = lazyZodSchema(() =>
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
+    projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
+     *  Absent or malformed reads as none — never ambient inheritance. */
+    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
@@ -204,28 +227,18 @@ export const BotSchema = lazyZodSchema(() =>
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),
-    /** Days an untouched ask waits before it moves to Stale (planned items 3× as long), or never;
+    /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: z
-      .record(
-        z.string().min(1),
-        z
-          .object({
-            seen: z.number().int().positive().optional(),
-            cleared: z.number().int().positive().optional(),
-            unread: z.number().int().positive().optional()
-          })
-          .strict()
-      )
-      .optional()
-      .catch(undefined),
+    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
+    remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
     acceptedOffers: z
@@ -267,6 +280,8 @@ export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
 export type BotGitHub = z.infer<typeof BotGitHubSchema>
+export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
+export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>

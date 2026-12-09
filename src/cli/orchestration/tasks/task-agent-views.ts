@@ -1,4 +1,5 @@
 import type { OrchestrationAgentView } from '../agent-view'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type TaskListResult = {
   tasks: {
@@ -52,7 +53,7 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<strin
     tasks: r.tasks.map((task) => ({
       id: task.id,
       status: task.status,
-      title: task.display_name ?? task.task_title ?? task.spec.slice(0, 60),
+      title: task.display_name ?? task.task_title ?? sliceAtCodeUnitLimit(task.spec, 60),
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
