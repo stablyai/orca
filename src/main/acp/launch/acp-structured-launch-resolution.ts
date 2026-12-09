@@ -44,16 +44,7 @@ import {
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-
-/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
-type AcpProcessLaunch = Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
-
-export function acpProcessEnvironment(launch: AcpProcessLaunch) {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
-}
+export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -66,6 +57,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     env: Record<string, string>
     envToDelete: string[]
     fullAccess: boolean
+    /** False for read-only/tool-free launches that must not inherit host user overrides. */
+    allowUserOverrides?: boolean
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
@@ -74,6 +67,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     orcaMcpServerNames?: readonly string[]
     /** Whether this launch runs in a bot home (tracks Antigravity MCP scope even when empty). */
     botScopedMcp?: true
+    /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
+    hostMcpConfigAbsent?: true
     /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
     appBoundGrants?: true
     /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
@@ -96,6 +91,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
       sessionId: string
       key: string
       cursor?: string
+      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
+      adopted?: true
       /** True when the chat journal durably recorded this provider session as poisoned. */
       poisoned?: boolean
       /** A chat-created session with no exchanged turn may never have been saved. */
@@ -224,7 +221,7 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
+    const { userArgs, kept, fullAccess, allowUserOverrides } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
       deps.resolveLaunchArgs,
@@ -294,10 +291,14 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
+        ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
+        ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
+          ? { hostMcpConfigAbsent: true as const }
+          : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),

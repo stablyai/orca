@@ -12,6 +12,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -59,7 +60,9 @@ export function sameAutomaticSwitchSettings(
   return (
     lane.hostId(latest) === lane.hostId(before) &&
     lane.accounts(latest) === lane.accounts(before) &&
-    latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider]
+    latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider] &&
+    (lane.provider !== 'codex' ||
+      latest.codexShareHistoryAcrossAccounts === before.codexShareHistoryAcrossAccounts)
   )
 }
 
@@ -214,5 +217,81 @@ export function automaticAccountSwitchReasonText(
         "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
         { agent }
       )
+  }
+}
+
+export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
+  return translate(
+    'accounts.automaticSwitchReason.onwardMoved',
+    "{{from}} isn't signed in. Switched to {{to}}.",
+    { from, to }
+  )
+}
+
+export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {
+  return translate(
+    'accounts.automaticSwitchReason.onwardStopped',
+    "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+    { from, agent }
+  )
+}
+
+export function markAntigravityVaultAccountSignedOut(
+  service: {
+    runPromptFreeUsageOp: <T>(
+      op: (deps: {
+        store: {
+          read: () => Promise<AntigravityAccountVault>
+          write: (vault: AntigravityAccountVault) => Promise<void>
+        }
+        withVaultWrite?: <R>(op: () => Promise<R>) => Promise<R>
+      }) => Promise<T>
+    ) => Promise<T | undefined>
+  },
+  accountId: string,
+  signedOutAt: number
+): Promise<boolean | undefined> {
+  return service.runPromptFreeUsageOp((d) =>
+    (d.withVaultWrite ?? ((op: () => Promise<boolean>) => op()))(async () => {
+      const latest = await d.store.read()
+      const saved = latest.accounts.find((e) => e.id === accountId)
+      if (!saved || saved.updatedAt > signedOutAt) {
+        return false
+      }
+      if ((saved.signedOutAt ?? -1) < signedOutAt) {
+        saved.signedOutAt = signedOutAt
+        await d.store.write(latest)
+      }
+      return true
+    })
+  )
+}
+
+export function stopOnwardSwitchCuts<T>(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
+  provider: AutomaticAccountSwitchProvider,
+  cuts: readonly T[],
+  cutIdOf: (cut: T) => string,
+  reason: AutomaticAccountSwitchSkipReason,
+  onwardFrom: string | undefined,
+  hop: number | undefined,
+  saveState: (
+    patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
+  ) => void
+) {
+  saveState(
+    recordHandledSwitchCuts(
+      settings,
+      provider,
+      cuts.map((c) => `${cutIdOf(c)}:stop`)
+    )
+  )
+  return {
+    reasons: cuts.map((cut) => ({
+      cut,
+      reason,
+      ...(onwardFrom ? { onwardFrom } : {}),
+      ...(hop !== undefined ? { hop } : {})
+    }))
   }
 }
