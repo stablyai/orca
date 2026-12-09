@@ -1,4 +1,5 @@
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -35,10 +36,13 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
 }
 
+export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
+
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
   private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
+  private readonly followupAcceptedByPtyId = new Map<string, Promise<boolean>>()
   private readonly holders = new AutomaticPaneHolderStore()
   private readonly pendingSpentAccounts = new Map<
     AutomaticSwitchProvider,
@@ -47,7 +51,9 @@ export class AutomaticPaneMover {
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
-  continuesAfterLimit = (): boolean => this.deps.continuesAfterUsageLimit?.() === true
+  followupAccepted(ptyId: string): Promise<boolean> {
+    return this.followupAcceptedByPtyId.get(ptyId) ?? Promise.resolve(false)
+  }
 
   whenIdle(provider: AutomaticSwitchProvider): Promise<void> {
     return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
@@ -259,6 +265,21 @@ export class AutomaticPaneMover {
           })
         }
         return false
+      }
+      if (result.followupAccepted) {
+        const { ptyId, followupAccepted } = result
+        this.followupAcceptedByPtyId.set(ptyId, followupAccepted)
+        // An immediate acceptance must survive the queued move pass before the limit handler reads it.
+        const afterPass = this.whenIdle(provider)
+        void withTimeout(
+          Promise.all([followupAccepted, afterPass]).then(() => undefined),
+          TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
+          undefined
+        ).then(() => {
+          if (this.followupAcceptedByPtyId.get(ptyId) === followupAccepted) {
+            this.followupAcceptedByPtyId.delete(ptyId)
+          }
+        })
       }
       // Record targetAccount even if another switch landed mid-spawn so the queued pass moves it onward.
       terminal.noteRestarted?.(result.ptyId, targetAccount, {

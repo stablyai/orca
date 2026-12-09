@@ -2,6 +2,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -14,6 +15,7 @@ import { automaticAccountSwitchReasonText } from '../../../providers/accounts/au
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import {
   isAgentPaneIdlePhase,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
@@ -45,7 +47,7 @@ const isAccountSpent = (
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
-/** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
+/** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<
     string,
@@ -169,12 +171,22 @@ export class TerminalUsageLimit {
     const onSpentAccount = () =>
       terminal.hostAccount() !== account &&
       isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
-    const moveIfSpent = async (continueAfterLimit: boolean): Promise<TerminalLimitSwitchOutcome> =>
-      paneMoved() ||
-      (onSpentAccount() &&
-        (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-        ? { outcome: 'moved', continued: continueAfterLimit && mover.continuesAfterLimit() }
-        : UNMOVED
+    const moveIfSpent = async (
+      continueAfterLimit: boolean
+    ): Promise<TerminalLimitSwitchOutcome> => {
+      const moved =
+        paneMoved() ||
+        (onSpentAccount() &&
+          (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
+      if (!moved) {
+        return UNMOVED
+      }
+      const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
+      const accepted = ptyId
+        ? await withTimeoutResult(mover.followupAccepted(ptyId), TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+        : null
+      return { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
+    }
     if (limit === null) {
       return moveIfSpent(false)
     }

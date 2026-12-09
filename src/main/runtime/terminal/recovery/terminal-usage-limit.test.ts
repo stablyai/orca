@@ -9,6 +9,9 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
+import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   createAntigravityAutomaticTerminalAdapter,
@@ -16,6 +19,7 @@ import {
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { OrcaRuntimeWithTerminalCreateDeduplication } from '../launch/terminal-create-deduplication'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
@@ -44,6 +48,7 @@ const makeRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
     stateStartedAt: NOW - 1000,
     mainAgent: {
       state: 'done',
+      outcome: 'failure',
       stateStartedAt: NOW - 1000,
       failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
     },
@@ -113,6 +118,7 @@ function makeClaudeHarness(options?: {
   paneAccount?: string | null | undefined
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
+  followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -158,7 +164,25 @@ function makeClaudeHarness(options?: {
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
       const nextPtyId = `${ptyId}-next`
       currentPane = { ...currentPane, pty: makePty(nextPtyId) }
-      return { ok: true, ptyId: nextPtyId }
+      const followup = s.followupPrompt ? Promise.withResolvers<boolean>() : undefined
+      if (followup && s.followupPrompt) {
+        Reflect.apply(
+          OrcaRuntimeWithTerminalCreateDeduplication.prototype['deliverTerminalStartupFollowup'],
+          { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) },
+          [
+            { handle: nextPtyId },
+            {
+              startupFollowup: {
+                agent: s.agent,
+                prompt: s.followupPrompt,
+                onSettled: followup.resolve
+              }
+            },
+            options?.followup?.adopted ?? false
+          ]
+        )
+      }
+      return { ok: true, ptyId: nextPtyId, followupAccepted: followup?.promise }
     }
   })
   const paneAccountSpy = vi.fn((candidate: AutomaticSwitchTerminalPane) =>
@@ -211,6 +235,8 @@ function makeClaudeHarness(options?: {
   })
   return {
     trigger,
+    paneMover,
+    currentPtyId: () => currentPane.pty.ptyId,
     switchSpy,
     restarted,
     snapshotReads,
@@ -223,6 +249,101 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
+  it.each(['refused', 'timed out', 'adopted', 'accepted'] as const)(
+    'reports the original worker stop only when the follow-up is not accepted (%s)',
+    async (delivery) => {
+      vi.useFakeTimers()
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const row = makeRow()
+        const continuations: string[] = []
+        const h = makeClaudeHarness({
+          row,
+          followup: {
+            adopted: delivery === 'adopted',
+            deliver: (handle) => {
+              if (delivery === 'accepted') {
+                continuations.push(handle)
+              }
+              return delivery === 'timed out'
+                ? new Promise<boolean>(() => {})
+                : Promise.resolve(delivery === 'accepted')
+            }
+          }
+        })
+        const run = db.createRun({
+          objective: 'collect a report',
+          coordinatorHandle: 'coordinator',
+          coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
+        })
+        const task = db.createTask({ spec: 'inspect a file', runId: run.id })
+        const { dispatch } = db.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          taskId: task.id,
+          startOptions: { topology: 'current', agent: 'claude' }
+        })
+        db.prepareStartingWorkerAuthority({
+          dispatchId: dispatch.id,
+          handle: PTY_ID,
+          paneKey: PANE_KEY,
+          processIncarnation: `incarnation:${PTY_ID}`,
+          worktreeId: 'wt-1',
+          terminalOwnership: 'created',
+          effects: [],
+          setupState: 'not_applicable'
+        })
+        db.markWorkerDispatchReady(dispatch.id)
+        const stops = new TerminalWorkerTurnStops({
+          getDb: () => db,
+          getHandle: h.currentPtyId,
+          getProcessIncarnation: (handle) => `incarnation:${handle}`,
+          readHookRow: () => (h.currentPtyId() === PTY_ID ? row : null),
+          awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
+          classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
+          readScreen: async () => {
+            throw new Error('The replacement has no original stop screen')
+          },
+          setTimer: (runTimer, ms) => {
+            const timer = setTimeout(runTimer, ms)
+            return { cancel: () => clearTimeout(timer) }
+          },
+          takeOpenApproval: async () => null,
+          markApprovalReported: () => {},
+          isWaitingForMail: () => false,
+          notify: () => {}
+        })
+        const change = movedToDone()
+        h.trigger.observe(change)
+        stops.observe(change)
+        const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+        const reports = () => db.getUnreadRunMailbox(run.id, 20, ['escalation'])
+        if (delivery === 'timed out') {
+          await vi.advanceTimersByTimeAsync(89_999)
+          expect(h.currentPtyId()).toBe('pty-1-next')
+          expect(reports()).toHaveLength(0)
+          await vi.advanceTimersByTimeAsync(1)
+        }
+        expect(await outcome).toEqual({ outcome: 'moved', continued: delivery === 'accepted' })
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reports()).toHaveLength(delivery === 'accepted' ? 0 : 1)
+        expect(continuations).toEqual(delivery === 'accepted' ? ['pty-1-next'] : [])
+        if (delivery !== 'accepted') {
+          expect(JSON.parse(reports()[0]!.payload ?? '{}')).toMatchObject({
+            failureKind: 'usageLimitReached'
+          })
+          expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
+            `incarnation:${PTY_ID}:${row.stateStartedAt}`
+          )
+        }
+        expect(await h.paneMover.followupAccepted('pty-1-next')).toBe(false)
+      } finally {
+        db.close()
+        vi.useRealTimers()
+      }
+    }
+  )
+
   it.each([
     [
       'pooled Claude reply',
@@ -462,7 +583,7 @@ describe('TerminalUsageLimit', () => {
         if (idx !== -1) {
           panes[idx] = { ...panes[idx]!, pty: makePty(nextPtyId) }
         }
-        return { ok: true, ptyId: nextPtyId }
+        return { ok: true, ptyId: nextPtyId, followupAccepted: Promise.resolve(true) }
       }
     })
     const terminal: NonNullable<AutomaticSwitchAdapter['terminal']> = {
@@ -602,7 +723,7 @@ describe('TerminalUsageLimit', () => {
           useSelectedAccount: s.useSelectedAccount
         })
         currentPty = makePty(`${ptyId}-next`)
-        return { ok: true, ptyId: currentPty.ptyId }
+        return { ok: true, ptyId: currentPty.ptyId, followupAccepted: Promise.resolve(true) }
       }
     })
     const terminal = {
