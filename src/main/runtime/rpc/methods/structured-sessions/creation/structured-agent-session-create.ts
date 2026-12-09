@@ -150,6 +150,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
+      ...(args.botLaunchRevision !== undefined && { botLaunchRevision: args.botLaunchRevision }),
       provider: resolved.provider,
       agent: resolved.agent,
       envelope: { ...args.envelope, payloadFingerprint: hostFingerprint }

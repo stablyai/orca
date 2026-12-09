@@ -1,5 +1,5 @@
-import type { BotLookupIndex } from '../../shared/bots/bot-lookup-index'
 // Latest-revision-wins, recoverable propagation and lazy reconciliation of bot launch options.
+import type { BotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { Bot } from '../../shared/bot-types'
 import {
   agentSessionExecutionLocationsEqual,

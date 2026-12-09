@@ -326,37 +326,38 @@ describe('updateBot launch propagation', () => {
       [homeChat]
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1. Listing the bot home fails: the launch is already saved, so the skill relink must still run.
+      listWorkspaceStructuredSessions.mockRejectedValueOnce(new Error('listing failed'))
+      await expect(
+        updateBot(
+          {
+            botId: bot.id,
+            updates: { launch: { model: 'claude-opus' }, skillProjects: [] }
+          },
+          context
+        )
+      ).resolves.toBeDefined()
+      expect(relinkBotSkills).toHaveBeenCalledTimes(1)
+      expect(openAgentSessionRecordStore).not.toHaveBeenCalled()
 
-    // 1. Listing the bot home fails: the launch is already saved, so the skill relink must still run.
-    listWorkspaceStructuredSessions.mockRejectedValueOnce(new Error('listing failed'))
-    await expect(
-      updateBot(
-        {
-          botId: bot.id,
-          updates: { launch: { model: 'claude-opus' }, skillProjects: [] }
-        },
-        context
+      // 2. Opening the record store fails: the second await inside the propagation must not escape either.
+      // The seeded home chat keeps the session list nonempty, so the store open is actually reached.
+      openAgentSessionRecordStore.mockRejectedValueOnce(new Error('store open failed'))
+      await expect(
+        updateBot(
+          { botId: bot.id, updates: { launch: { model: 'claude-haiku' }, skillProjects: [] } },
+          context
+        )
+      ).resolves.toBeDefined()
+      expect(openAgentSessionRecordStore).toHaveBeenCalledTimes(1)
+      expect(relinkBotSkills).toHaveBeenCalledTimes(2)
+      expect(warn).toHaveBeenCalledWith(
+        '[bots] could not enumerate bot sessions after launch change; deferred',
+        expect.objectContaining({ botId: bot.id })
       )
-    ).resolves.toBeDefined()
-    expect(relinkBotSkills).toHaveBeenCalledTimes(1)
-    expect(openAgentSessionRecordStore).not.toHaveBeenCalled()
-
-    // 2. Opening the record store fails: the second await inside the propagation must not escape either.
-    // The seeded home chat keeps the session list nonempty, so the store open is actually reached.
-    openAgentSessionRecordStore.mockRejectedValueOnce(new Error('store open failed'))
-    await expect(
-      updateBot(
-        { botId: bot.id, updates: { launch: { model: 'claude-haiku' }, skillProjects: [] } },
-        context
-      )
-    ).resolves.toBeDefined()
-    expect(openAgentSessionRecordStore).toHaveBeenCalledTimes(1)
-    expect(relinkBotSkills).toHaveBeenCalledTimes(2)
-    expect(warn).toHaveBeenCalledWith(
-      '[bots] could not enumerate bot sessions after launch change; deferred',
-      expect.objectContaining({ botId: bot.id })
-    )
-
-    warn.mockRestore()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
