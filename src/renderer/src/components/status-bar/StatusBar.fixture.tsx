@@ -1,7 +1,22 @@
+import { useLayoutEffect } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { useAppStore } from '../../store'
 import { StatusBar } from './StatusBar'
+
+function LocalResourcesFixture(): React.JSX.Element {
+  useLayoutEffect(() => {
+    const original = window.api.memory.readLocalSystemUsage
+    window.api.memory.readLocalSystemUsage = async () => ({
+      cpuPercent: 12,
+      memory: { usedKiB: 33 * 1024 ** 2, totalKiB: 64 * 1024 ** 2 }
+    })
+    return () => {
+      window.api.memory.readLocalSystemUsage = original
+    }
+  }, [])
+  return <StatusBar floatingTerminalOpen={false} />
+}
 
 export const localResources = defineFixture({
   width: 720,
@@ -32,12 +47,8 @@ export const localResources = defineFixture({
         }
       }
     }))
-    window.api.memory.readLocalSystemUsage = async () => ({
-      cpuPercent: 12,
-      memory: { usedKiB: 33 * 1024 ** 2, totalKiB: 64 * 1024 ** 2 }
-    })
   },
-  render: () => <StatusBar floatingTerminalOpen={false} />,
+  render: () => <LocalResourcesFixture />,
   interact: async (frame) => {
     const deadline = performance.now() + 10_000
     while (
