@@ -80,7 +80,7 @@ export function AccountUsageGauge({
   const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
+  const now = useResetCountdownClock([resetAt, headline?.window.resetsAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
