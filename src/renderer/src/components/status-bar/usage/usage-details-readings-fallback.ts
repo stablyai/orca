@@ -35,7 +35,8 @@ export function hydrateLimitsFromReadings(
   provider: ProviderRateLimits['provider'],
   accountId: string | null | undefined,
   hostId: string,
-  readings: UsageReadingsSnapshot | null
+  readings: UsageReadingsSnapshot | null,
+  nowMs: number
 ): ProviderRateLimits | null {
   if (!readings) {
     return null
@@ -68,6 +69,10 @@ export function hydrateLimitsFromReadings(
       continue
     }
     const [tSec, usedPercent, resetsAtSec] = last
+    // A window that has already reset no longer describes the account's usage.
+    if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
+      continue
+    }
     if (tSec > latestSec) {
       latestSec = tSec
     }
@@ -166,7 +171,7 @@ export function buildUsageDetailsSubmenuData(params: {
     p: ProviderRateLimits['provider'],
     acctId: string | null | undefined,
     skip: boolean
-  ) => (skip ? null : hydrateLimitsFromReadings(p, acctId, hostId, readings))
+  ) => (skip ? null : hydrateLimitsFromReadings(p, acctId, hostId, readings, now))
 
   for (const provider of providers) {
     if (isOwnerNotSetUpPlaceholder(provider)) {
@@ -228,7 +233,7 @@ export function buildUsageDetailsSubmenuData(params: {
           anyUpdating = true
         }
         const isFetching = rawFetching && !hasReadableWindows(limits)
-        return buildAccountRowFromLimits({
+        const row = buildAccountRowFromLimits({
           id: target.id ?? 'system',
           label: target.label,
           sub: formatPlanLabel(limits?.planType, 'claude') ?? target.detail ?? target.hint ?? null,
@@ -240,6 +245,9 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
+        return claudeUsageId && claudeUsageId !== row.id
+          ? { ...row, readingsAccountId: claudeUsageId }
+          : row
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue

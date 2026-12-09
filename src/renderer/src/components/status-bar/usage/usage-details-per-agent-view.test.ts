@@ -1,11 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '../../../store/index'
+import { describe, expect, it } from 'vitest'
+import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
+import { mergeWebUIState } from '../../../web/preload-api/preferences/web-ui-state'
 import { formatWindowSegmentLabel, pickTightestWindowPool } from './UsageDetailsControls'
 import type { UsageDetailsWindowPool } from './usage-details-model'
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 function makePool(key: string, label: string, remaining: number | null): UsageDetailsWindowPool {
   return {
@@ -33,20 +30,12 @@ function makePool(key: string, label: string, remaining: number | null): UsageDe
 }
 
 describe('per-agent usage details view memory and tightest window selection', () => {
-  it('persists independent per-agent views without overwriting sibling agents', () => {
-    const uiSet = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('window', { api: { ui: { set: uiSet } } })
-    useAppStore.setState({ usageDetailsViewByAgent: {} })
-
-    useAppStore.getState().setUsageDetailsViewForAgent('codex', 'trend')
-    useAppStore.getState().setUsageDetailsViewForAgent('claude', 'pace')
-
-    expect(useAppStore.getState().usageDetailsViewByAgent).toEqual({
-      codex: 'trend',
-      claude: 'pace'
+  it('keeps sibling agents when the web UI store merges a one-agent patch', () => {
+    const base = mergeWebUIState(getDefaultUIState(), {
+      usageDetailsViewByAgent: { codex: 'trend' }
     })
-    expect(uiSet).toHaveBeenNthCalledWith(1, { usageDetailsViewByAgent: { codex: 'trend' } })
-    expect(uiSet).toHaveBeenNthCalledWith(2, { usageDetailsViewByAgent: { claude: 'pace' } })
+    const merged = mergeWebUIState(base, { usageDetailsViewByAgent: { claude: 'pace' } })
+    expect(merged.usageDetailsViewByAgent).toEqual({ codex: 'trend', claude: 'pace' })
   })
 
   it('picks the tightest measured window by default and formats short segment labels', () => {

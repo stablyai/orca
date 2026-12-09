@@ -13,27 +13,24 @@ import {
   MAX_FUTURE_CLOCK_SKEW_SEC,
   MAX_POINTS_PER_SERIES,
   MAX_SERIES_COUNT,
-  normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   parseUsageReadingsSnapshot,
   pruneUsageReadingsSnapshot,
   resolveUsageReadingAccountKey,
-  sanitizeUsageReadingKeySegment,
   USAGE_READINGS_RETENTION_SEC,
   type UsageReadingsSnapshot
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
+import { PendingReadingsOps, readingsAccountKey } from './pending-readings-ops'
 
-const WRITE_DEBOUNCE_MS = 2_000
+// Chart cache: batch rewrites (stop() flushes), prune hourly or after a clock rollback.
+const WRITE_DEBOUNCE_MS = 5 * 60_000
 const MAX_READINGS_FILE_BYTES = 2 * 1024 * 1024
+const PRUNE_INTERVAL_SEC = 60 * 60
 
 export type UsageReadingsStoreOptions = {
   debounceMs?: number
   now?: () => number
-}
-
-function isEnoent(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Local 14-day history of provider rate-limit readings, stored in userData/orca-usage-readings.json. */
@@ -43,7 +40,9 @@ export class UsageReadingsStore {
   private readonly now: () => number
   private loaded = false
   private loadPromise: Promise<void> | null = null
-  private pendingOps: (() => void)[] = []
+  private readonly pendingOps = new PendingReadingsOps(4, MAX_SERIES_COUNT)
+  private lastPruneSec = Number.NEGATIVE_INFINITY
+  private lastSeenSec = Number.NEGATIVE_INFINITY
   private mutationVersion = 0
   private committedVersion = 0
   private stopped = false
@@ -73,9 +72,10 @@ export class UsageReadingsStore {
     }
     if (!this.loaded) {
       const capturedNow = nowMs ?? this.now()
-      this.pendingOps.push(() => {
+      const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
+      this.pendingOps.addRecord(readingsAccountKey(hostId, limits.provider, accountKey), () =>
         this.applyRecordProviderLimits(hostId, limits, explicitAccountKey, capturedNow)
-      })
+      )
       void this.ensureLoaded()
       return true
     }
@@ -95,13 +95,11 @@ export class UsageReadingsStore {
       return false
     }
     if (!this.loaded) {
-      this.pendingOps.push(() => {
-        this.applyDeleteAccount(hostId, provider, accountKey)
-      })
+      this.pendingOps.addDelete(readingsAccountKey(hostId, provider, accountKey))
       void this.ensureLoaded()
       return true
     }
-    return this.applyDeleteAccount(hostId, provider, accountKey)
+    return this.applyDeleteAccount(readingsAccountKey(hostId, provider, accountKey))
   }
 
   async getSnapshot(hostId?: string): Promise<UsageReadingsSnapshot> {
@@ -125,7 +123,13 @@ export class UsageReadingsStore {
   stop(): void {
     this.stopped = true
     this.clearDebounceTimer()
-    this.pendingOps = []
+    // Quit before the first load: a pending delete can't be matched, so drop the whole cache.
+    if (!this.loaded && this.pendingOps.hasDeletes()) {
+      this.snapshot = createEmptyUsageReadingsSnapshot()
+      this.loaded = true
+      this.mutationVersion += 1
+    }
+    this.pendingOps.clear()
     if (this.loaded && this.mutationVersion > this.committedVersion) {
       this.pruneExpired(Math.floor(this.now() / 1000))
       try {
@@ -167,15 +171,23 @@ export class UsageReadingsStore {
         }
       }
     } catch (error) {
-      if (!isEnoent(error)) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         console.warn('[usage-readings] Failed to load readings store, starting empty:', error)
         this.snapshot = createEmptyUsageReadingsSnapshot()
       }
     }
     this.loaded = true
-    if (!this.stopped && this.pendingOps.length > 0) {
-      for (const op of this.pendingOps.splice(0)) {
-        op()
+    if (!this.stopped) {
+      const { deletedAccounts, records } = this.pendingOps.drain()
+      if (deletedAccounts === null) {
+        this.snapshot = createEmptyUsageReadingsSnapshot()
+        this.markDirtyAndSchedule()
+      }
+      for (const key of deletedAccounts ?? []) {
+        this.applyDeleteAccount(key)
+      }
+      for (const run of records) {
+        run()
       }
     }
   }
@@ -203,7 +215,9 @@ export class UsageReadingsStore {
       return false
     }
     const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
-    let changed = this.pruneExpired(nowSec)
+    const pruneDue = nowSec - this.lastPruneSec >= PRUNE_INTERVAL_SEC || nowSec < this.lastSeenSec
+    this.lastSeenSec = nowSec
+    let changed = pruneDue && this.pruneExpired(nowSec)
 
     for (const { windowKey, window } of windows) {
       const seriesKey = buildUsageReadingSeriesKey(hostId, limits.provider, accountKey, windowKey)
@@ -253,21 +267,11 @@ export class UsageReadingsStore {
     return changed
   }
 
-  private applyDeleteAccount(hostId: string, provider: string, accountKey: string): boolean {
-    const targetHost = sanitizeUsageReadingKeySegment(hostId)
-    const targetProvider = sanitizeUsageReadingKeySegment(provider)
-    const targetAccount = sanitizeUsageReadingKeySegment(
-      normalizeUsageReadingAccountKey(accountKey)
-    )
+  private applyDeleteAccount(accountKey: string): boolean {
     let deleted = false
     for (const key of Object.keys(this.snapshot.series)) {
       const parsed = parseUsageReadingSeriesKey(key)
-      if (
-        parsed &&
-        parsed.hostId === targetHost &&
-        parsed.provider === targetProvider &&
-        parsed.accountKey === targetAccount
-      ) {
+      if (parsed && `${parsed.hostId}|${parsed.provider}|${parsed.accountKey}` === accountKey) {
         delete this.snapshot.series[key]
         deleted = true
       }
@@ -279,6 +283,7 @@ export class UsageReadingsStore {
   }
 
   private pruneExpired(nowSec: number): boolean {
+    this.lastPruneSec = nowSec
     return pruneUsageReadingsSnapshot(this.snapshot, nowSec)
   }
 

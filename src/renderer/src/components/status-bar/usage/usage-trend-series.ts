@@ -76,20 +76,23 @@ export function buildUsageTrendAccountLines(
     return []
   }
   const firstSolid = trend.samples[0]
+  const valuesBySample = trend.samples.map(
+    (sample) => new Map(sample.perAccount.map((a) => [a.id, a.value]))
+  )
   return trend.accountOrder.map((acct, idx) => {
     const colorIndex = usageAccountColorIndex(acct.id, accountRowIds, idx)
     const dottedStart = trend.dottedOrigin?.perAccount.find((a) => a.id === acct.id)
-    const firstValue = firstSolid.perAccount.find((a) => a.id === acct.id)
+    const firstValue = valuesBySample[0].get(acct.id)
     const dottedPoints: UsageTrendPoint[] =
-      trend.dottedOrigin && dottedStart && firstValue
+      trend.dottedOrigin && dottedStart && firstValue !== undefined
         ? [
             { tMs: trend.dottedOrigin.tMs, value: dottedStart.value },
-            { tMs: firstSolid.tMs, value: firstValue.value }
+            { tMs: firstSolid.tMs, value: firstValue }
           ]
         : []
-    const solidPoints: UsageTrendPoint[] = trend.samples.flatMap((sample) => {
-      const entry = sample.perAccount.find((a) => a.id === acct.id)
-      return entry ? [{ tMs: sample.tMs, value: entry.value }] : []
+    const solidPoints: UsageTrendPoint[] = trend.samples.flatMap((sample, i) => {
+      const value = valuesBySample[i].get(acct.id)
+      return value === undefined ? [] : [{ tMs: sample.tMs, value }]
     })
     return {
       id: acct.id,

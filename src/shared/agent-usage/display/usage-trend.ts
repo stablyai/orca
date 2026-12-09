@@ -94,7 +94,8 @@ function resolveAccountSeries(
   nowMs: number,
   readings: UsageReadingsSnapshot | null
 ): { stored: [number, number][]; all: [number, number][] } {
-  const normalizedKey = normalizeUsageReadingAccountKey(account.id === 'system' ? null : account.id)
+  const readingsId = account.readingsAccountId ?? account.id
+  const normalizedKey = normalizeUsageReadingAccountKey(readingsId === 'system' ? null : readingsId)
   const seriesKey = buildUsageReadingSeriesKey(hostId, provider, normalizedKey, readingWindowKey)
   const rawPoints: readonly UsageReadingPoint[] = readings?.series[seriesKey]?.points ?? []
   const stored: [number, number][] = []
