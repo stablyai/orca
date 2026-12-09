@@ -1,8 +1,14 @@
 import { Component, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
+import {
+  useNavigationContainerRef,
+  usePathname,
+  useRouter,
+  useSegments,
+  type ErrorBoundaryProps
+} from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
-import { leaveHostRoute } from '../../host-route-exit'
+import { nativeStackReturn } from '../../mobile-web-shell/routing/native-stack-return'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -16,6 +22,7 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
+  const navigationContainer = useNavigationContainerRef()
   const pathname = usePathname()
   const route = useRef(useSegments().join('/'))
 
@@ -46,8 +53,25 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
             onHome()
             return
           }
-          // Pop back to Home when present instead of stacking a duplicate root entry.
-          leaveHostRoute(router)
+          const rootState = navigationContainer.isReady()
+            ? navigationContainer.getRootState()
+            : undefined
+          const onStack = rootState ? nativeStackReturn(rootState, '/') : null
+          if (onStack === 'current') {
+            void retry()
+            return
+          }
+          if (onStack) {
+            // Pop directly to the mounted Home screen (POP_TO / dismissTo('/') crashes Android Fabric).
+            navigationContainer.dispatch({
+              type: 'POP',
+              payload: { count: onStack.count },
+              target: onStack.target,
+              source: onStack.source
+            })
+            return
+          }
+          router.replace('/')
           if (pathname === '/' || pathname === '/index') {
             void retry()
           }

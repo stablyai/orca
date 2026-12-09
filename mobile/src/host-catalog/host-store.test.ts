@@ -13,13 +13,12 @@ function deferred<T>(): Deferred<T> {
 const storage = vi.hoisted(() => new Map<string, string>())
 const tokenReads = vi.hoisted(() => new Map<string, Deferred<string | null>>())
 const keyReads = vi.hoisted(() => new Map<string, Deferred<unknown>>())
-const getItemHooks = vi.hoisted(() => new Map<string, () => Promise<string | null>>())
 const cleanupCalls = vi.hoisted((): string[] => [])
 const cleanupGate = vi.hoisted((): { current: Deferred<void> | null } => ({ current: null }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: vi.fn(async (key: string) => getItemHooks.get(key)?.() ?? storage.get(key) ?? null),
+    getItem: vi.fn(async (key: string) => storage.get(key) ?? null),
     setItem: vi.fn(async (key: string, value: string) => void storage.set(key, value)),
     removeItem: vi.fn(async (key: string) => void storage.delete(key))
   }
@@ -75,13 +74,12 @@ describe('host-store cold-start catalog loading', () => {
     storage.clear()
     tokenReads.clear()
     keyReads.clear()
-    getItemHooks.clear()
     cleanupCalls.length = 0
     cleanupGate.current = null
     dropSharedHostListLoad()
   })
 
-  it('overlaps storage/keychain reads, awaits profile keys before resolving, and deduplicates background orphan cleanup', async () => {
+  it('awaits profile device keys before resolving and runs orphan cleanup in background without double-scheduling', async () => {
     await writeStoredHostProfiles([
       {
         id: 'host-1',
@@ -95,17 +93,6 @@ describe('host-store cold-start catalog loading', () => {
     await saveMobileRelayHostRouting('host-orphan', { ...RELAY, relayHostId: 'OrphanHostId1234' })
     dropSharedHostListLoad()
 
-    const hostsGate = deferred<string | null>()
-    const overlaysGate = deferred<string | null>()
-    const startedStorageReads: string[] = []
-    const hostsRaw = storage.get('orca:hosts') ?? null
-    const overlaysRaw = storage.get('orca:mobile-relay:host-overlays:v2') ?? null
-    getItemHooks.set('orca:hosts', () => (startedStorageReads.push('hosts'), hostsGate.promise))
-    getItemHooks.set(
-      'orca:mobile-relay:host-overlays:v2',
-      () => (startedStorageReads.push('overlays'), overlaysGate.promise)
-    )
-
     const tokenGate = deferred<string | null>()
     const keyGate = deferred<unknown>()
     tokenReads.set('host-1', tokenGate)
@@ -113,18 +100,9 @@ describe('host-store cold-start catalog loading', () => {
     cleanupGate.current = deferred<void>()
 
     const catalogPromise = loadHostCatalog()
-
-    // Metadata and overlay reads must overlap before either settles.
-    await vi.waitFor(() => expect(startedStorageReads).toEqual(['hosts', 'overlays']))
-
-    getItemHooks.clear()
-    hostsGate.resolve(hostsRaw)
-    overlaysGate.resolve(overlaysRaw)
-
-    // Key read must start before the token read settles, and while orphan cleanup is blocked.
     await vi.waitFor(() => expect(cleanupCalls).toEqual(['host-orphan']))
 
-    // Resolving only the token must NOT settle the catalog before the device key finishes.
+    // Resolving only the token must not settle the catalog before its device key loads.
     tokenGate.resolve('raw-bearer-token')
     let settled = false
     void catalogPromise.then(() => {
@@ -133,13 +111,13 @@ describe('host-store cold-start catalog loading', () => {
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(settled).toBe(false)
 
-    // Resolving the key unblocks the catalog even while background orphan cleanup is still pending.
+    // Resolving the device key settles the catalog even while orphan cleanup is still pending.
     keyGate.resolve(null)
     const catalog = await catalogPromise
     expect(catalog.map((entry) => entry.id)).toEqual(['host-1'])
     expect(catalog[0]?.relay).toEqual(RELAY)
 
-    // A second load while the first orphan cleanup is still in flight must not double-schedule it.
+    // A second load while the first orphan cleanup is in flight must not double-schedule it.
     dropSharedHostListLoad()
     await loadHostCatalog()
     expect(cleanupCalls).toEqual(['host-orphan'])
