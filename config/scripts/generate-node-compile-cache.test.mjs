@@ -74,17 +74,25 @@ afterEach(() => {
 })
 
 describe('generate-node-compile-cache', () => {
-  it('skips darwin packages and leaves no node-compile-cache dir', async () => {
+  it('generates native darwin caches and uses Rosetta for x64 when available', () => {
     expect(
       resolveGenerationCommandPrefix('darwin', 'arm64', {
         hostPlatform: 'darwin',
         hostArch: 'arm64'
       })
-    ).toBeNull()
+    ).toEqual([])
     expect(
       resolveGenerationCommandPrefix('darwin', 'x64', {
         hostPlatform: 'darwin',
-        hostArch: 'arm64'
+        hostArch: 'arm64',
+        hasRosetta: () => true
+      })
+    ).toEqual(['/usr/bin/arch', '-x86_64'])
+    expect(
+      resolveGenerationCommandPrefix('darwin', 'x64', {
+        hostPlatform: 'darwin',
+        hostArch: 'arm64',
+        hasRosetta: () => false
       })
     ).toBeNull()
     expect(
@@ -96,7 +104,9 @@ describe('generate-node-compile-cache', () => {
     expect(
       resolveGenerationCommandPrefix('linux', 'arm64', { hostPlatform: 'linux', hostArch: 'x64' })
     ).toBeNull()
+  })
 
+  it('removes a stale cache when the target cannot be run on the build host', async () => {
     const root = makeTempDir('orca-cache-darwin-')
     const resourcesDir = join(root, 'Orca.app', 'Contents', 'Resources')
     const staleTag = join(resourcesDir, 'node-compile-cache', 'v24.23.0-arm64-540de6a9')
@@ -107,7 +117,7 @@ describe('generate-node-compile-cache', () => {
       appOutDir: root,
       resourcesDir,
       platform: 'darwin',
-      arch: 'arm64',
+      arch: 'universal',
       productFilename: 'Orca'
     })
 

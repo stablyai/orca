@@ -220,11 +220,12 @@ describe('main-cjs-entry-shim compile cache banner', () => {
       version: '1.4.288',
       enableCompileCache
     })
-    expect(calls).toEqual([{ directory: join(resolveMacMainCompileCacheRoot(homeDir), '1.4.288') }])
+    expect(calls).toEqual([
+      { directory: join(resolveMacMainCompileCacheRoot(homeDir), '1.4.288'), portable: true }
+    ])
 
     calls.length = 0
     for (const bad of [
-      { env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' }, version: '1.4.288' },
       { env: { NODE_COMPILE_CACHE: '/tmp/custom' }, version: '1.4.288' },
       { env: {}, version: '../escape' },
       { env: {}, version: '..' },
@@ -358,7 +359,7 @@ describe('generateMainCompileCache', () => {
         getCompileCacheDir: () => activeDir,
         flushCompileCache: () => {
           events.push('flush')
-          writeFileSync(join(activeDir, '1234abcd'), 'cache data')
+          writeFileSync(join(activeDir, '575cbe25'), 'cache data')
         }
       },
       prepareLazyLoad: () => events.push('v8-flags'),

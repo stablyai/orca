@@ -17,6 +17,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 const READY_MARKER = '.ready'
+const MANIFEST_FILE = 'manifest.json'
 const GENERATION_TIMEOUT_MS = 120_000
 const KILL_ESCALATION_MS = 5_000
 const WIN_UNLOCK_TIMEOUT_MS = 15_000
@@ -46,19 +47,32 @@ const SCRUBBED_ENV_KEYS = new Set([
   'XDG_STATE_HOME'
 ])
 
-// Skip darwin while Electron ships Node 24 without readOnly:true (0o555 dirs inside user-owned Orca.app break updates/uninstall).
 function resolveGenerationCommandPrefix(
   platform,
   arch,
-  { hostPlatform = process.platform, hostArch = process.arch } = {}
+  {
+    hostPlatform = process.platform,
+    hostArch = process.arch,
+    hasRosetta = () =>
+      spawnSync('/usr/bin/arch', ['-x86_64', '/usr/bin/true'], {
+        stdio: 'ignore',
+        timeout: 5_000
+      }).status === 0
+  } = {}
 ) {
-  if (platform !== hostPlatform || (platform !== 'linux' && platform !== 'win32')) {
+  if (platform !== hostPlatform || !['darwin', 'linux', 'win32'].includes(platform)) {
     return null
   }
   if (arch !== 'x64' && arch !== 'arm64') {
     return null
   }
-  return arch === hostArch ? [] : null
+  if (arch === hostArch) {
+    return []
+  }
+  if (platform === 'darwin' && hostArch === 'arm64' && arch === 'x64' && hasRosetta()) {
+    return ['/usr/bin/arch', '-x86_64']
+  }
+  return null
 }
 
 function resolvePackagedExecutablePath({ appOutDir, platform, productFilename, executableName }) {
@@ -97,7 +111,7 @@ function createGenerationEnv(scratchDir, parentEnv = process.env) {
 }
 
 // Node's uv_fs_mkstemp writes 0o600; 0o755/0o644 lets non-root fpm package deb/rpm while keeping root-owned installs world-readable and AppImage read-only.
-function normalizeLinuxCachePermissions(rootDir) {
+function normalizeCachePermissions(rootDir) {
   if (!existsSync(rootDir)) {
     return
   }
@@ -131,7 +145,7 @@ function removeCompileCacheDir(cacheDir) {
     return
   }
   if (process.platform !== 'win32') {
-    normalizeLinuxCachePermissions(cacheDir)
+    normalizeCachePermissions(cacheDir)
   }
   rmSync(cacheDir, { recursive: true, force: true })
 }
@@ -311,6 +325,12 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   if (!entries.some((entry) => entry.isFile() && entry.name === READY_MARKER)) {
     throw new Error(`[generate-node-compile-cache] missing ${READY_MARKER} marker in ${cacheDir}`)
   }
+  if (
+    platform === 'darwin' &&
+    !entries.some((entry) => entry.isFile() && entry.name === MANIFEST_FILE)
+  ) {
+    throw new Error(`[generate-node-compile-cache] missing ${MANIFEST_FILE} in ${cacheDir}`)
+  }
   const tagDirs = entries.filter(
     (entry) => entry.isDirectory() && TAG_PATTERN.exec(entry.name)?.[1] === arch
   )
@@ -321,7 +341,10 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   }
   const tagName = tagDirs[0].name
   const unexpectedRoot = entries.filter(
-    (entry) => entry.name !== READY_MARKER && entry.name !== tagName
+    (entry) =>
+      entry.name !== READY_MARKER &&
+      entry.name !== tagName &&
+      !(platform === 'darwin' && entry.name === MANIFEST_FILE)
   )
   if (unexpectedRoot.length > 0) {
     throw new Error(
@@ -357,8 +380,8 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   }
 
   rmSync(join(cacheDir, READY_MARKER), { force: true })
-  if (platform === 'linux') {
-    normalizeLinuxCachePermissions(cacheDir)
+  if (platform === 'linux' || platform === 'darwin') {
+    normalizeCachePermissions(cacheDir)
   }
   return { tagDirName: tagName, entryCount: remaining.length }
 }
@@ -437,7 +460,8 @@ async function generateNodeCompileCache({
         )
       }
     } else {
-      await runGenerationProcess(executablePath, baseArgs, env, {
+      const [command, ...args] = [...prefix, executablePath, ...baseArgs]
+      await runGenerationProcess(command, args, env, {
         cacheDir,
         timeoutMs,
         killEscalationMs,
