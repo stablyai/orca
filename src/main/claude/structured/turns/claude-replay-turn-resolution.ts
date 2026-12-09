@@ -16,6 +16,7 @@ import type {
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
@@ -66,7 +67,7 @@ export function resolveClaudeReplayTurn(
     }
     const live = session.dispatchWaiters.find((candidate) => candidate.sentUuid === member)
     if (live) {
-      settleWaiter(session, live, member, onSettledLate, joinedTurn(session))
+      settleWaiter(session, live, member, onSettledLate, answeredTurnFor(session, live))
       continue
     }
     const late = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === member)
@@ -171,14 +172,16 @@ function settleLiveDispatch(
   isUserReplay: boolean,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): ClaudeReplayTurnOrigin | null {
-  const joinsTurn =
+  const answeredInTurn = answeredTurnFor(session, waiter)
+  const settlesInTurn =
+    answeredInTurn?.via === 'start' ||
     session.translator?.turnCycle.ownsLiveProviderCycle === true ||
     (waiter.steers === true && session.translator?.currentTurnId != null)
-  if (isUserReplay && joinsTurn) {
+  if (isUserReplay && settlesInTurn) {
     session.translator?.turnCycle.confirmProviderCycle()
   }
-  settleWaiter(session, waiter, uuid, onSettledLate, joinsTurn ? joinedTurn(session) : undefined)
-  return isUserReplay && !joinsTurn
+  settleWaiter(session, waiter, uuid, onSettledLate, settlesInTurn ? answeredInTurn : undefined)
+  return isUserReplay && !settlesInTurn
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
 }
@@ -190,10 +193,19 @@ function claudeResultUserMessageUuids(message: Record<string, unknown>): string[
     : []
 }
 
-/** The running turn a send joined: the provider's current turn, which another send opened. */
-function joinedTurn(session: ClaudeSession): AgentJournalAnsweredTurnIdentity | undefined {
-  const turn = session.translator?.turnCycle.identity
-  return turn ? { turn, via: 'steer' } : undefined
+function answeredTurnFor(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter
+): AgentJournalAnsweredTurnIdentity | undefined {
+  const cycle = session.translator?.turnCycle
+  const turn = cycle?.identity
+  if (!turn) {
+    return undefined
+  }
+  const opensTurn =
+    waiter.clientMessageId !== null &&
+    cycle?.userItemId === agentJournalSubmissionKey(waiter.clientMessageId)
+  return { turn, via: opensTurn ? 'start' : 'steer' }
 }
 
 function settleWaiter(
