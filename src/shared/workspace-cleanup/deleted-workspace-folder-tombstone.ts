@@ -10,7 +10,7 @@ export type DeletedWorkspaceFolderTombstone = {
 }
 
 const isAbsoluteCrossPlatformPath = (value: string): boolean =>
-  value.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(value)
+  value.startsWith('/') || value.startsWith('\\\\') || /^[a-zA-Z]:[\\/]/.test(value)
 
 function normalizePriorPaths(path: string, value: unknown): string[] | undefined {
   if (!Array.isArray(value)) {

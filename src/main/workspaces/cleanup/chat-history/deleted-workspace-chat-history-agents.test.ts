@@ -12,6 +12,7 @@ import {
   appendDeletedWorkspaceFolderTombstone,
   DELETED_WORKSPACE_FOLDER_TOMBSTONE_MAX_AGE_MS,
   MAX_DELETED_WORKSPACE_FOLDER_TOMBSTONES,
+  normalizeDeletedWorkspaceFolderTombstones,
   type DeletedWorkspaceFolderTombstone
 } from '../../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -737,7 +738,14 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
     expect(list[0]?.worktreeId).toBe('r1::/ws/10')
 
     // Regression checks for audit/perf-scan findings:
-    // 1. Replay preserves existing priorPaths and original removedAt.
+    // 1. Replay preserves existing priorPaths and original removedAt; Windows UNC/extended paths survive normalization.
+    expect(
+      normalizeDeletedWorkspaceFolderTombstones([
+        { path: '\\\\server\\share\\gone', worktreeId: 'r1::unc', removedAt: REMOVED_AT },
+        { path: '\\\\?\\C:\\work\\gone', worktreeId: 'r1::ext', removedAt: REMOVED_AT },
+        { path: 'relative/path', worktreeId: 'r1::rel', removedAt: REMOVED_AT }
+      ])?.map((entry) => entry.worktreeId)
+    ).toEqual(['r1::unc', 'r1::ext'])
     const replayed = appendDeletedWorkspaceFolderTombstone(
       [
         {
