@@ -2,6 +2,7 @@
 // a folder also by its name, and one summary shape for every answer.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { DriveFileSummary } from '../../shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
@@ -60,7 +61,7 @@ export function requireDriveId(ref: string, what = 'file'): string {
   const id = driveIdOf(ref)
   if (!id) {
     throw new GoogleToolError(
-      `"${ref.trim().slice(0, 80)}" isn't a Google ${what} id or link. \`orca drive search <words>\` finds one.`
+      `"${sliceAtCodeUnitLimit(ref.trim(), 80)}" isn't a Google ${what} id or link. \`orca drive search <words>\` finds one.`
     )
   }
   return id
@@ -156,7 +157,7 @@ export async function resolveFolder(
   return only
 }
 
-const inlineName = (name: string) => name.replace(/[\r\n"]+/g, ' ').slice(0, 120)
+const inlineName = (name: string) => sliceAtCodeUnitLimit(name.replace(/[\r\n"]+/g, ' '), 120)
 
 export function summarize(file: DriveFile): DriveFileSummary {
   const owner = file.owners?.[0]
