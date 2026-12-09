@@ -70,7 +70,7 @@ export const pluginEventContributionSchema = z
   .meta({
     id: 'EventContribution',
     description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      'An event subscription. Requires `main` and the `trusted-worker` execution profile. Workspace events require `workspace:read`, `agent.status.changed` requires `agent:read`, and `agent.sessionWorkers.changed` requires `conversation:lineage`. Editor events need no capability.'
   })
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>
