@@ -1,6 +1,7 @@
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 type MovedTabs = Readonly<Record<string, Tab[]>>
@@ -33,7 +34,8 @@ export function selectStableWslMovedTabs(
   const next: Record<string, Tab[]> = {}
   let count = 0
   let same = previous !== null
-  for (const [key, tabs] of Object.entries(unifiedTabsByWorktree)) {
+  // A teammate's viewed workspace is never a moved project's.
+  for (const [key, tabs] of ownWorkspaceEntries(unifiedTabsByWorktree)) {
     const scope = parseWorkspaceKey(key)
     const owned =
       scope?.type === 'folder'

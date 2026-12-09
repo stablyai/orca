@@ -104,4 +104,12 @@ describe('the moved section’s tab input', () => {
     })
     expect(changed).not.toBe(first)
   })
+
+  it('returns a new object without a moved workspace whose tabs went away', () => {
+    const otherKey = 'p1::/home/dev/p1-b'
+    const both = selectStableWslMovedTabs(projects, { [movedKey]: movedTabs, [otherKey]: [] })
+    const one = selectStableWslMovedTabs(projects, { [movedKey]: movedTabs })
+    expect(one).not.toBe(both)
+    expect(Object.keys(one)).toEqual([movedKey])
+  })
 })
