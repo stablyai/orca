@@ -259,8 +259,7 @@ describe('append-only remote-client layout wire fixtures', () => {
       })
     })
 
-    // Expected to fail until PR 1 adds optional `viewId` to LayoutReportViewParams.
-    it.fails('preserves viewId when parsing layout.reportView params (requires PR 1: layout.remoteClient.v1)', () => {
+    it('preserves viewId when parsing layout.reportView params', () => {
       for (const sample of v1.reportView) {
         const parsed = LayoutReportViewParams.safeParse(sample.params)
         expect(parsed.success).toBe(true)
