@@ -69,6 +69,7 @@ export type AgentLaunchSetupPanelProps = {
   searchSlot?: HTMLElement | null
   /** Select mode: a column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
+  effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
 }
@@ -95,6 +96,7 @@ export function AgentLaunchSetupPanel({
   frame = unframed,
   searchSlot,
   effortSlot,
+  effortDefault = true,
   density = 'model'
 }: AgentLaunchSetupPanelProps) {
   const isSwitcher = density === 'switcher'
@@ -125,7 +127,7 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = useAgentLaunchSetupState(entry, draft, disabled, !isSwitcher)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, effortDefault)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   useDemandSetupModelEfforts(entry, currentModel)

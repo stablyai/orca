@@ -51,7 +51,7 @@ type BotItemRowProps = {
   listItem?: boolean
 }
 
-type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
+type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
@@ -78,10 +78,10 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b) =>
+  links: (a, b, now) =>
     a.status !== 'waiting' && b.status !== 'waiting'
       ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a), botItemWaitingAutomation(b)),
+      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -93,15 +93,15 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
 }
 const ITEM_FIELD_EQUALS = Object.values(ITEM_FIELD_RULES)
 
-/** Equal for the row: a fresh host read decodes every item anew. Constant work per item. */
-function sameItem(a: BotItem, b: BotItem): boolean {
+/** Equal for the row: a fresh host read decodes every item anew. */
+function sameItem(a: BotItem, b: BotItem, now: number): boolean {
   if (a === b) {
     return true
   }
   if (a.version !== b.version || a.updatedAt !== b.updatedAt) {
     return false
   }
-  return ITEM_FIELD_EQUALS.every((equal) => equal(a, b))
+  return ITEM_FIELD_EQUALS.every((equal) => equal(a, b, now))
 }
 
 /** The item compares by value, as a fresh host read decodes it anew; every other prop by identity. */
@@ -116,7 +116,7 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item) : Object.is(before[key], after[key])
+      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
     )
   )
 }
