@@ -112,9 +112,12 @@ export function acpConfiguredSelection(
   listed: readonly AgentSessionModelOption[],
   effort?: string
 ): Readonly<{ model?: string; effort?: string }> | undefined {
-  const modelId = configured
-    ? available?.find((model) => model.modelId === configured || model.name === configured)?.modelId
-    : undefined
+  // Agents that list models only through config options (DSH) name a listed id directly.
+  const modelId =
+    configured && available
+      ? available.find((model) => model.modelId === configured || model.name === configured)
+          ?.modelId
+      : configured
   if (!modelId) {
     return undefined
   }
