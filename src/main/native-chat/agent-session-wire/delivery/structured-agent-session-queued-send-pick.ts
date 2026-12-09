@@ -1,0 +1,113 @@
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import {
+  filterSupportedSwitchOptions,
+  providerDisplayName
+} from '../operations/structured-agent-session-provider-handoff'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+
+/** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
+export function queuedCardPicksOtherAgent(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null,
+  row: QueuedMessageRow
+): boolean {
+  return Boolean(
+    row.targetSelection &&
+    record &&
+    row.targetSelection.agent !== record.provider &&
+    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  )
+}
+
+/** A manual Send that can't hand over now stays a card. Work that can't take input yet (starting,
+ *  stopping, a different Codex choice) gets it as a steer; a card picked for another agent never
+ *  steers, and switches once the turn ends. */
+export async function queuedSendWaits(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  record: AgentSessionRecord | null,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  row: QueuedMessageRow,
+  picksOtherAgent: boolean
+): Promise<boolean> {
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  if (picksOtherAgent) {
+    return busy
+  }
+  return (
+    busy &&
+    !canSteerStructuredQueuedMessage(
+      {
+        record,
+        work,
+        child: context.sessions.get(sessionId)?.child,
+        stopping: await context.readStopping(sessionId),
+        adapter: context.deps.adapter
+      },
+      row
+    )
+  )
+}
+
+/** Why a manual Send of a pick can't go: a caller that can't use the picked agent, or a returned
+ *  card the queue won't pick up after the running turn. */
+export function queuedSendPickRefusal(
+  caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
+  _record: AgentSessionRecord | null,
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): string | null {
+  const agent = row.targetSelection?.agent
+  if (agent && caller.readsAgent?.(agent) === false) {
+    const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
+    return `This device can't use ${label}. Send this message from a device that can.`
+  }
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  return row.state === 'returned' && busy
+    ? 'Send this message again once the current turn ends.'
+    : null
+}
+
+/** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
+ *  otherwise the card's turn options, as the queue reads them. */
+export function queuedSendOptions(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null,
+  row: QueuedMessageRow,
+  picksOtherAgent: boolean
+): Record<string, string> | undefined {
+  if (picksOtherAgent && row.targetSelection) {
+    return filterSupportedSwitchOptions(
+      context.deps.agents,
+      row.targetSelection.agent,
+      row.targetSelection.options
+    )
+  }
+  // Main's one reader for a card's turn options (#56454), as claim and steer use it.
+  const base = queuedCardTurnOptions(
+    row,
+    context.deps.isProviderSwitchReleased?.(),
+    record ?? undefined
+  )
+  if (
+    row.state !== 'returned' ||
+    readAgentSessionFailureFact(row.returnedRejection)?.kind !== 'modelUnavailable'
+  ) {
+    return base
+  }
+  const { model: _model, effort: _effort, ...rest } = base ?? {}
+  const next: Record<string, string> = {
+    ...rest,
+    ...(record?.options?.model ? { model: record.options.model } : {}),
+    ...(record?.options?.effort ? { effort: record.options.effort } : {})
+  }
+  return Object.keys(next).length > 0 ? next : undefined
+}

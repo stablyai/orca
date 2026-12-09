@@ -14,6 +14,10 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import {
+  isWslHostsSettingOn,
+  type WslHostsSetting
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
@@ -88,15 +92,6 @@ export async function configureWslHostsGate(facts: {
   publishWslHostsGateState(process.env, state)
 }
 
-export function resetWslHostsGateForTests(): void {
-  promoted = null
-  noteWslHostsServeOnly(false)
-  notePolicy(null, undefined)
-  publishWslHostsGateState(process.env, null)
-  liveBlockNoted = false
-  newWorkListeners.clear()
-}
-
 export function wslHostsGateState(): WslHostsGateState {
   return resolveWslHostsGateState({
     gateOpen: wslHostsGateOpen(),
@@ -114,14 +109,12 @@ export function wslHostsWindowArguments(): string[] {
 }
 
 /**
- * Stage 1 is opt-in: work that changes behaviour for projects the user already has needs the
- * WSL hosts setting on as well as the gate, so turning the setting off (rollback layer 1) undoes it.
+ * Work that changes behaviour for projects the user already has needs the WSL hosts setting on
+ * as well as the gate, so turning the setting off (rollback layer 1) undoes it.
  * A block learned this run undoes it too, the moment it lands.
  */
-export function wslHostsOptedIn(
-  settings: { experimentalWslHosts?: boolean } | null | undefined
-): boolean {
-  return settings?.experimentalWslHosts === true && wslHostsAcceptNewWork()
+export function wslHostsOptedIn(settings: WslHostsSetting | null | undefined): boolean {
+  return isWslHostsSettingOn(settings) && wslHostsAcceptNewWork()
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */
@@ -165,11 +158,6 @@ export function wslHostsAppliedPolicyState(): WslHostsPolicyState | null {
   return policyState
 }
 
-/** This run's block asks for already-moved projects to come back to this computer. */
-export function wslHostsBringBackMovedProjects(): boolean {
-  return movedProjects === 'bring-back'
-}
-
 /** What this run's block asks for moved projects; null when nothing blocks. */
 export function wslHostsAppliedMovedProjects(): WslHostsMovedProjects | null {
   return policyBlocked ? movedProjects : null
@@ -206,6 +194,9 @@ export function assertWslHostRunAllowed(
   }
 }
 
-export function wslHostRuntimeCallGuard(message: string, _reason: 'parked' | 'unavailable'): Error {
+export function wslHostRuntimeCallGuard(
+  message: string,
+  _reason: 'parked' | 'unavailable' | 'idle'
+): Error {
   return new Error(message)
 }

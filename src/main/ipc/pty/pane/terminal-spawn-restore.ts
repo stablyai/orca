@@ -44,15 +44,17 @@ export function seedHeadlessTerminalFromSpawnResult(
     // A fresh shell follows the restored history: park the cursor below it, as the window does,
     // or a view painted from this copy (a paired host's desktop, a phone) joins the new prompt.
     // Cold restores come only from this host's daemon, so its platform names the PTY backend.
-    const seed = `${result.coldRestore.scrollback}${buildFreshShellViewportSequence(
-      size?.rows ?? 24,
-      process.platform === 'win32'
-    )}`
+    const position =
+      result.coldRestore.shellPositionAnsi ??
+      buildFreshShellViewportSequence(size?.rows ?? 24, process.platform === 'win32')
+    const seed = result.coldRestore.scrollback + position
     runtime.seedHeadlessTerminal(result.id, seed, size, {
       cwd: result.coldRestore.cwd,
       oscLinks: result.coldRestore.oscLinks,
       preferProviderIfExisting: true
     })
+  } else if (result.historySeeded === true) {
+    runtime.preferProviderSnapshot(result.id)
   } else if (
     !rendererOwnsHistory &&
     typeof result.replay === 'string' &&

@@ -12,16 +12,19 @@ import {
 } from '../../../../../shared/composio/composio-curated-apps'
 import { BotToolLogo } from '../apps/BotToolAppRow'
 import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
+import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import type { ComposioProblem } from '../bot-connector-entries'
 import { botToolErrorMessage } from '../bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
+import { composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,
   openBotToolsSettings,
   rereadComposioBot
 } from './composio-client'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 
 /** A Composio problem's line and its one fix: a new key in Tools, or reading the sign-ins again. */
 function useComposioProblemFace(
@@ -72,21 +75,23 @@ export function BotComposioProblemRow({
       actions={{}}
       defaultOpen={defaultOpen}
     >
-      <p className="text-xs leading-5 text-muted-foreground">
-        {problem === 'key'
-          ? t(
-              'bots.composio.keyRejectedRow',
-              'All of {{bot}}’s Composio apps are paused until the key is replaced. Your connections are kept at Composio.',
-              { bot: bot.name }
-            )
-          : t(
-              'bots.composio.signInsUnreadNote',
-              'Orca couldn’t ask Composio which apps {{bot}} uses.',
-              {
-                bot: bot.name
-              }
-            )}
-      </p>
+      <BotConnectorSection>
+        <p className="text-xs leading-5 text-muted-foreground">
+          {problem === 'key'
+            ? t(
+                'bots.composio.keyRejectedRow',
+                'All of {{bot}}’s Composio apps are paused until the key is replaced. Your connections are kept at Composio.',
+                { bot: bot.name }
+              )
+            : t(
+                'bots.composio.signInsUnreadNote',
+                'Orca couldn’t ask Composio which apps {{bot}} uses.',
+                {
+                  bot: bot.name
+                }
+              )}
+        </p>
+      </BotConnectorSection>
     </BotConnectorRowFrame>
   )
 }
@@ -109,11 +114,24 @@ export function BotComposioAppRow({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const name = composioAppName(connection.app, connection.name)
-  const uses = composioAppLine(connection.app, [])
+  const uses = composioSlugLine(connection.app, composioAppLine(connection.app, []), t)
   const working = connection.status === 'active'
   const run = (action: () => Promise<unknown>): void =>
     void action().catch((error: unknown) => toast.error(botToolErrorMessage(error)))
   const signIn = (): void => run(() => connectComposioApp(bot, connection.app))
+  const signInPicker = (
+    <ComposioBrowserPicker
+      bot={bot}
+      app={connection.app}
+      size="xs"
+      className="relative w-auto"
+      label={
+        working
+          ? t('bots.composio.signInAgainMenu', 'Sign in again')
+          : t('bots.composio.signIn', 'Sign in')
+      }
+    />
+  )
   const disconnect = async (): Promise<void> => {
     const confirmed = await confirm({
       title: t('bots.composio.disconnectTitle', 'Disconnect {{app}}?', { app: name }),
@@ -147,13 +165,8 @@ export function BotComposioAppRow({
             : t('bots.composio.signedOut', 'Signed out · {{via}}', { via })
       }
       status={null}
-      fix={
-        problem
-          ? problemFace.fix
-          : working
-            ? null
-            : { label: t('bots.composio.signIn', 'Sign in'), onClick: signIn }
-      }
+      fix={problem ? problemFace.fix : null}
+      trailing={!problem && !working ? signInPicker : null}
       actions={{
         link: working
           ? { label: t('bots.composio.signInAgainMenu', 'Sign in again'), onClick: signIn }
@@ -179,6 +192,7 @@ export function BotComposioAppRow({
           }
         ]}
       />
+      {!problem && working ? <BotConnectorSection>{signInPicker}</BotConnectorSection> : null}
     </BotConnectorRowFrame>
   )
 }

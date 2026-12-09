@@ -89,6 +89,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
               session.startupTiming?.mark('liveData')
             }
             processExitState.detector.observe(data)
+            processExitState.wslDistroNotFound?.observe(data)
             session.dataCallback(data, meta, generation)
           }
         },
@@ -137,6 +138,12 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         onPausedOutputDropped: (): void => {
           if (isCurrent()) {
             session.handleRemotePausedOutputDropped()
+          }
+        },
+        onOutputGapRecovered: (): void => {
+          const ptyId = session.transport.getPtyId()
+          if (ptyId && isCurrent()) {
+            session.revokeHiddenGraphicsAfterGap(ptyId)
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

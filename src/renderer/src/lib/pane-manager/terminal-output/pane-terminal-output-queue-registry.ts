@@ -20,6 +20,11 @@ export type TerminalOutputBeforeWrite = (data: string) => void
 type TerminalBacklogRecoveryRequest = () => boolean
 export type TerminalOutputParsedCallback = () => void
 type ForegroundRefreshSyncResolver = () => boolean
+type TerminalBacklogReplaced = (
+  chunks: readonly { data: string }[],
+  startIndex: number,
+  firstDrop: boolean
+) => void
 
 export type WriteTerminalOutputOptions = {
   foreground: boolean
@@ -27,9 +32,8 @@ export type WriteTerminalOutputOptions = {
   onParsed?: TerminalOutputParsedCallback
   /** Fire delivery ACK once on parse OR discard; duplicate calls are safe, omission permanently shrinks main’s in-flight window. */
   ackCredit?: () => void
-  onBackgroundBacklogDropped?: () => void
   /** Every backlog replacement: queued bytes vanished behind the warning, leaving a gap in the pane's stream. */
-  onBacklogReplaced?: () => void
+  onBacklogReplaced?: TerminalBacklogReplaced
   latencySensitive?: boolean
   forceForegroundRefresh?: boolean
   followupForegroundRefresh?: boolean
@@ -70,8 +74,7 @@ export type QueueEntry = {
   chunks: QueueChunk[]
   chunkIndex: number
   queuedChars: number
-  onBackgroundBacklogDropped?: () => void
-  onBacklogReplaced?: () => void
+  onBacklogReplaced?: TerminalBacklogReplaced
   backgroundBacklogDropped: boolean
   highPriority: boolean
   foregroundHold: boolean
@@ -225,7 +228,10 @@ export function registerTerminalBacklogRecovery(
   }
 }
 
-export function discardTerminalOutput(terminal: ForegroundTerminalOutputTarget): void {
+/** Drops queued writes and returns the ones xterm never received. */
+export function discardTerminalOutput(
+  terminal: ForegroundTerminalOutputTarget
+): readonly { data: string }[] {
   exposeTerminalOutputSchedulerDebugApi()
   const entry = queuedByTerminal.get(terminal)
   if (entry) {
@@ -238,4 +244,5 @@ export function discardTerminalOutput(terminal: ForegroundTerminalOutputTarget):
   // Why: cancel the watch without masquerading as parse progress; replay guards use real completions to tell slow from wedged.
   cancelTerminalWriteStallWatch(terminal)
   recordTerminalOutputQueueDebugPressure()
+  return entry ? entry.chunks.slice(entry.chunkIndex) : []
 }

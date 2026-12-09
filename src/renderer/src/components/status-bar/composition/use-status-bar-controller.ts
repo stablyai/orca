@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { useEffect, useRef, useState } from 'react'
+import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import {
+  isAntigravityStatusBarItemAvailable,
+  isStatusBarItemAvailable,
+  isZcodeStatusBarItemAvailable
+} from './status-bar-agent-gating'
+import {
+  buildStatusBarUsageSettings,
   getVisibleUsageProvider,
   isAnyUsageProviderFetching,
   isUsageEmptyState
@@ -17,17 +23,17 @@ import {
 } from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import { useStatusBarDensity } from './status-bar-density'
 import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
+import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
+import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
   const t = useTranslate()
-  const floatingTerminalShortcut = useShortcutLabel('floatingTerminal.toggle')
+  const floatingTerminalShortcut = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
   const localRateLimits = useAppStore((s) => s.rateLimits)
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits)
@@ -35,6 +41,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const remoteOwned = remoteOwner !== null
   const settings = useAppStore((s) => s.settings)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
+  const refreshProviderUsage = useAppStore((s) => s.refreshProviderUsage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
@@ -50,6 +57,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
   const floatingTerminalEnabled = settings?.floatingTerminalEnabled === true
+  const floatingTerminalTriggerLocation =
+    settings?.floatingTerminalTriggerLocation ?? 'floating-button'
   // Why: gate per-CLI bars on PATH detection so an uninstalled agent isn't shown a noisy empty bar (auto re-shows when installed).
   const localDetectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   // Why: PATH detection describes this viewer, not the remote host whose bars are shown.
@@ -63,168 +72,128 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
-  const {
-    density: { compact, usageTightestOnly, segmentsIconOnly, collapseUsage },
-    overflowing,
-    collapsedUsageProviders,
-    barRef,
-    usageRef,
-    segmentsRef
-  } = useStatusBarDensity()
-
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
-
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
   }, [])
-
-  // Why: detect agents on mount so per-CLI usage bars hide when the CLI isn't installed; the slice dedupes concurrent callers.
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
-  const handleRefresh = useCallback(async () => {
-    if (isRefreshing) {
-      return
-    }
-    setIsRefreshing(true)
-    try {
-      // Why: re-run PATH detection so a freshly-installed/removed CLI's bar appears/hides without restarting Orca.
-      await Promise.all([
-        (refreshRemote ?? refreshRateLimits)(),
-        refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-      ])
-    } finally {
-      if (mountedRef.current) {
-        setIsRefreshing(false)
-      }
-    }
-  }, [isRefreshing, refreshRemote, refreshRateLimits, refreshDetectedAgents])
+  const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
+    useProviderUsageRefresh({
+      canRefresh: hostScope !== null,
+      isAllRefreshing: isRefreshing,
+      refreshRemote,
+      refreshLocal: refreshProviderUsage
+    })
 
   if (!statusBarVisible) {
     return null
   }
 
-  const {
-    claude,
-    codex,
-    gemini,
-    opencodeGo,
-    kimi,
-    antigravity,
-    minimax,
-    grok,
-    cursor,
-    zcode,
-    ollama
-  } = rateLimits
-  const muse = rateLimits.muse
-
-  // Antigravity has no saved credential; the checked item and detected CLI establish setup.
-  const antigravityUsageConfigured =
-    !remoteOwned &&
-    statusBarItems.includes('antigravity') &&
-    isStatusBarItemAvailable('antigravity', detectedAgentIds)
-  // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
-  const usageSettings = {
-    ...(remoteOwned ? {} : settings),
-    antigravityUsageConfigured,
-    minimaxCookieConfigured: rateLimits.minimaxCookieConfigured,
-    minimaxApiKeyConfigured: rateLimits.minimaxApiKeyConfigured,
-    opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
-    grokAuthConfigured: rateLimits.grokAuthConfigured,
-    cursorAuthConfigured: rateLimits.cursorAuthConfigured,
-    zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
-    ollamaApiKeyConfigured: rateLimits.ollamaApiKeyConfigured
-  }
-  const visibleClaude = getVisibleUsageProvider('claude', claude, usageSettings)
-  const visibleCodex = getVisibleUsageProvider('codex', codex, usageSettings)
-  const visibleGemini = getVisibleUsageProvider('gemini', gemini, usageSettings)
-  const visibleKimi = getVisibleUsageProvider('kimi', kimi, usageSettings)
-  const visibleAntigravity = getVisibleUsageProvider('antigravity', antigravity, usageSettings)
-  const visibleMiniMax = getVisibleUsageProvider('minimax', minimax, usageSettings)
-  const visibleGrok = getVisibleUsageProvider('grok', grok, usageSettings)
-  const visibleCursor = getVisibleUsageProvider('cursor', cursor, usageSettings)
-  const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
-  const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
-  const visibleOllama = getVisibleUsageProvider('ollama', ollama, usageSettings)
-  const showClaude =
-    visibleClaude !== null &&
-    statusBarItems.includes('claude') &&
-    isStatusBarItemAvailable('claude', detectedAgentIds)
-  const showCodex =
-    visibleCodex !== null &&
-    statusBarItems.includes('codex') &&
-    isStatusBarItemAvailable('codex', detectedAgentIds)
-  const showGemini =
-    visibleGemini !== null &&
-    statusBarItems.includes('gemini') &&
-    isStatusBarItemAvailable('gemini', detectedAgentIds)
-  const showKimi =
-    visibleKimi !== null &&
-    statusBarItems.includes('kimi') &&
-    isStatusBarItemAvailable('kimi', detectedAgentIds)
+  const usageSettings = buildStatusBarUsageSettings({
+    rateLimits,
+    settings,
+    remoteOwned,
+    isWslOwner: remoteOwner?.wslDistro !== undefined,
+    detectedAgentIds
+  })
+  const visibleClaude = getVisibleUsageProvider('claude', rateLimits.claude, usageSettings)
+  const visibleCodex = getVisibleUsageProvider('codex', rateLimits.codex, usageSettings)
+  const visibleGemini = getVisibleUsageProvider('gemini', rateLimits.gemini, usageSettings)
+  const visibleKimi = getVisibleUsageProvider('kimi', rateLimits.kimi, usageSettings)
+  const visibleAntigravity = getVisibleUsageProvider(
+    'antigravity',
+    rateLimits.antigravity,
+    usageSettings
+  )
+  const visibleMiniMax = getVisibleUsageProvider('minimax', rateLimits.minimax, usageSettings)
+  const visibleGrok = getVisibleUsageProvider('grok', rateLimits.grok, usageSettings)
+  const visibleCursor = getVisibleUsageProvider('cursor', rateLimits.cursor, usageSettings)
+  const visibleCopilot = getVisibleUsageProvider('copilot', rateLimits.copilot, usageSettings)
+  const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
+  const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
+  const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
+  const visibleOllama = getVisibleUsageProvider('ollama', rateLimits.ollama, usageSettings)
+  const showCliProvider = (
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    visible: ProviderRateLimits | null
+  ): boolean =>
+    visible !== null &&
+    statusBarItems.includes(id) &&
+    isStatusBarItemAvailable(id, detectedAgentIds)
+  const showClaude = showCliProvider('claude', visibleClaude)
+  const showCodex = showCliProvider('codex', visibleCodex)
+  const showGemini = showCliProvider('gemini', visibleGemini)
+  const showKimi = showCliProvider('kimi', visibleKimi)
   const showAntigravity =
     visibleAntigravity !== null &&
     statusBarItems.includes('antigravity') &&
-    isStatusBarItemAvailable('antigravity', detectedAgentIds)
+    isAntigravityStatusBarItemAvailable(
+      detectedAgentIds,
+      visibleAntigravity,
+      rateLimits.antigravityTarget,
+      usageSettings.antigravityConfigured
+    )
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
-  const showGrok =
-    visibleGrok !== null &&
-    statusBarItems.includes('grok') &&
-    isStatusBarItemAvailable('grok', detectedAgentIds)
+  const showGrok = showCliProvider('grok', visibleGrok)
   // Cursor IDE sessions can supply usage without cursor-agent on PATH.
   const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
-  // A saved ZCode Coding Plan key establishes usage independently of CLI detection.
+  const showCopilot = visibleCopilot !== null && statusBarItems.includes('copilot')
   const showZcode =
     visibleZcode !== null &&
     statusBarItems.includes('zcode') &&
-    (rateLimits.zcodePlanApiKeyConfigured || isStatusBarItemAvailable('zcode', detectedAgentIds))
-  const showMuse =
-    visibleMuse !== null &&
-    statusBarItems.includes('muse') &&
-    isStatusBarItemAvailable('muse', detectedAgentIds)
+    isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
+  const showMuse = showCliProvider('muse', visibleMuse)
+  // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
+  const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
+  // Ollama cloud too; key presence drives the row via usageSettings.
   const showOllama = visibleOllama !== null && statusBarItems.includes('ollama')
   // OpenCode Go usage can use web credentials independently of CLI detection.
-  const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
+  const visibleOpencodeGo = getVisibleUsageProvider(
+    'opencode-go',
+    rateLimits.opencodeGo,
+    usageSettings
+  )
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
-    floatingTerminalEnabled && settings?.floatingTerminalTriggerLocation === 'status-bar'
-  // Why: meter-only children (excludes resource-usage) so the % display callout anchors to a real meter cluster.
-  const rosterProviders = [
-    showClaude ? visibleClaude : null,
-    showCodex ? visibleCodex : null,
-    showGemini ? visibleGemini : null,
-    showAntigravity ? visibleAntigravity : null,
-    showOpencodeGo ? visibleOpencodeGo : null,
-    showKimi ? visibleKimi : null,
-    showMiniMax ? visibleMiniMax : null,
-    showGrok ? visibleGrok : null,
-    showCursor ? visibleCursor : null,
-    showZcode ? visibleZcode : null,
-    showMuse ? visibleMuse : null,
-    showOllama ? visibleOllama : null
-  ]
-    .filter((p): p is ProviderRateLimits => p !== null)
-    // Why: the bar collapses chips from the end, so placeholders give way first.
-    .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+    floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
+  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
+  const rosterProviders = sortUsageRosterProviders(
+    [
+      showClaude ? visibleClaude : null,
+      showCodex ? visibleCodex : null,
+      showGemini ? visibleGemini : null,
+      showAntigravity ? visibleAntigravity : null,
+      showOpencodeGo ? visibleOpencodeGo : null,
+      showKimi ? visibleKimi : null,
+      showMiniMax ? visibleMiniMax : null,
+      showGrok ? visibleGrok : null,
+      showCursor ? visibleCursor : null,
+      showCopilot ? visibleCopilot : null,
+      showZcode ? visibleZcode : null,
+      showMuse ? visibleMuse : null,
+      showDeepSeek ? visibleDeepSeek : null,
+      showOllama ? visibleOllama : null
+    ].filter((p): p is ProviderRateLimits => p !== null)
+  )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  // Why: include Settings so durable managed accounts count — a configured user isn't shown the empty state while snapshots hydrate.
-  // Why: one-time nudge — once dismissed, stays hidden even if providers reconnect later.
   const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
   const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
@@ -234,22 +203,47 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     : t('auto.components.status.bar.floatingWorkspace.show', 'Show Floating Workspace')
   const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
-  // Why: the shown accounts are the owning host's; without a scope Settings opens on the default host.
-  const hostScope = getUsageOwnerHostScope(remoteOwner)
-  const handleManageAccounts = (): void => {
-    setUsageMenuOpen(false)
-    openSettingsTarget({ pane: 'accounts', repoId: null, hostScope })
-    openSettingsPage()
+  const isProviderRefreshing = (provider: ProviderRateLimits['provider']): boolean =>
+    isProviderRefreshInFlight(
+      provider,
+      rosterProviders.find((entry) => entry.provider === provider)?.status
+    )
+  const handleRefresh = async (): Promise<void> => {
+    if (isRefreshing || !hostScope) {
+      return
+    }
+    const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
+      provider === 'claude' ? showClaude : showCodex
+    )
+    setIsRefreshing(true)
+    await runWithFinally(
+      () =>
+        Promise.all([
+          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+        ]),
+      () => {
+        if (mountedRef.current) {
+          setIsRefreshing(false)
+        }
+      }
+    )
   }
   const handleUsageDetails = (): void => {
+    if (!hostScope) {
+      return
+    }
     setUsageMenuOpen(false)
-    openSettingsTarget({ pane: 'stats', repoId: null })
+    openSettingsTarget({ pane: 'stats', repoId: null, hostScope })
     openSettingsPage()
   }
-  const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider']): void => {
-    const sectionId = getUsageProviderAccountsSectionId(provider)
+  const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {
+    if (!hostScope) {
+      return
+    }
+    const sectionId = provider ? getUsageProviderAccountsSectionId(provider) : null
     // Why: a placeholder for a CLI-owned provider still leads to the host's accounts.
-    if (!sectionId && !remoteOwner) {
+    if (provider && !sectionId && !remoteOwner) {
       return
     }
     setUsageMenuOpen(false)
@@ -262,7 +256,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     openSettingsPage()
   }
   const canSignInFromUsageRow = (provider: ProviderRateLimits['provider']): boolean =>
-    usageRowSignInOpensSettings(provider, settings)
+    hostScope !== null && usageRowSignInOpensSettings(provider, settings)
   const handleUsageMenuOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
       usageMenuFocusHandoff.reset()
@@ -272,35 +266,29 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
-    antigravityAccounts: rateLimits.antigravityAccounts,
     anyFetching,
     anyVisible,
-    barRef,
     canSignInFromUsageRow,
-    collapseUsage,
-    collapsedUsageProviders,
-    compact,
     detectedAgentIds,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
-    handleManageAccounts,
+    handleManageAccounts: () => handleOpenProviderAccounts(null),
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
+    isProviderRefreshing,
     isRefreshing,
     menuOpen,
     menuPoint,
-    overflowing,
     ownerUsage,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
     rosterProviders,
-    segmentsIconOnly,
-    segmentsRef,
     setMenuOpen,
     setMenuPoint,
     setStatusBarUsageMode,
@@ -316,9 +304,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     toggleStatusBarItem,
     usageMenuFocusHandoff,
     usageMenuOpen,
-    usagePercentageDisplay,
-    usageRef,
-    usageTightestOnly
+    usagePercentageDisplay
   }
 }
 

@@ -11,14 +11,16 @@ export function browserProfileRpcFixture(executorRuntimeId: string, outerRuntime
   const profiles = new RuntimeBrowserProfiles(
     {
       getRuntimeId: () => executorRuntimeId,
-      getAuthoritativeWindow: unavailable,
-      getAvailableAuthoritativeWindow: unavailable,
+      getAuthoritativeWindowId: unavailable,
+      getAvailableAuthoritativeWindowId: unavailable,
+      getOffscreenBrowserBackend: unavailable,
       getRuntimeBrowserPageRegistry: unavailable,
       getBrowserHostLeaseRegistry: unavailable,
       getBrowserHostRequestRegistry: unavailable,
       getAgentBrowserBridge: unavailable,
       resolveBrowserWorkspace: unavailable,
-      resolveBrowserNetworkExecutionHost: unavailable
+      resolveBrowserNetworkExecutionHost: unavailable,
+      notifyBrowserPageList: unavailable
     },
     { requireAgentBrowserBridge: unavailable, resolveBrowserCommandTarget: async () => ({}) },
     {
@@ -26,7 +28,9 @@ export function browserProfileRpcFixture(executorRuntimeId: string, outerRuntime
       describeClientHostedBrowserTab: unavailable,
       resolveClientHostedBrowserPage: async () => undefined
     },
-    { browserTabCreate: unavailable }
+    { browserTabCreate: unavailable },
+    { replace: unavailable },
+    { browserTabClose: unavailable }
   )
   const runtime = new OrcaRuntimeService(null)
   vi.spyOn(runtime, 'getRuntimeId').mockReturnValue(outerRuntimeId)

@@ -5,12 +5,14 @@ import {
   WorkspaceCleanupReportUnsavedEditorsParams,
   WorkspaceCleanupRunNowParams
 } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
-import { requireWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
+import { ensureWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import {
   getCodexHistoryDiskUsage,
   releaseCodexHistoryDiskUsage
 } from '../../../../codex/history/disk-usage/codex-history-disk-usage'
+import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import { readOrcaChatHistoryDiskUsage } from '../../../../workspaces/cleanup/chat-history/orca-chat-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
 
 // Ids come from clients, so one socket can't release another's read.
@@ -58,31 +60,44 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.preview',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupPreviewParams,
-    handler: (params, { runtime }) => requireWorkspaceCleanupRunner(runtime).preview(params.rules)
+    handler: async (params, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules, params.repoOverride)
   }),
   defineMethod({
     name: 'workspaceCleanup.runNow',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupRunNowParams,
-    handler: (params, { runtime }) =>
-      requireWorkspaceCleanupRunner(runtime).runNow(params.trigger ?? 'run-now')
+    handler: async (params, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).runNow(params.trigger ?? 'run-now')
   }),
   defineMethod({
     name: 'workspaceCleanup.report',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
-    handler: (_params, { runtime }) => requireWorkspaceCleanupRunner(runtime).report()
+    handler: async (_params, { runtime }) => (await ensureWorkspaceCleanupRunner(runtime)).report()
   }),
   defineMethod({
     name: 'workspaceCleanup.codexHistoryDiskUsage',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupCodexHistoryDiskUsageParams,
     handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, ctx)
   }),
   defineMethod({
+    name: 'workspaceCleanup.orcaChatHistoryDiskUsage',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: () => readOrcaChatHistoryDiskUsage(getProfileUserDataPath())
+  }),
+  defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
     handler: (params, { connectionId }) => {
       releaseCodexHistoryDiskUsage(codexHistoryConsumer(connectionId, params.consumerId))
@@ -92,6 +107,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.reportUnsavedEditors',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupReportUnsavedEditorsParams,
     handler: (params, { runtime, connectionId, signal }) => {
       // Socket-scoped: without a live connection nothing would clear the report.

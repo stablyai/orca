@@ -1,5 +1,6 @@
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
+import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
@@ -10,6 +11,7 @@ import type {
   SessionOptionDescriptor
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
+import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionSlashCommand
@@ -33,6 +35,8 @@ export type NativeChatStructuredComposerTransport = {
   sendBlockedReason?: string
   /** What a plain send does now, and whether Cmd/Ctrl+Enter would send it the other way. */
   sendFollowUp?: NativeChatSendFollowUp
+  /** Sending into the running turn cancels it first: mid-turn steer controls read Interrupt & send. */
+  steerInterrupts?: boolean
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,
@@ -41,6 +45,7 @@ export type NativeChatStructuredComposerTransport = {
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]
   optionPickerRequest?: NativeChatOptionPickerRequest | null
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
   /** Use host-reported slash commands, falling back to curated catalogs for older hosts. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   /** Request command refresh; updated choices arrive through sessionCommands. */
@@ -54,15 +59,19 @@ export type NativeChatStructuredComposerTransport = {
   contextUsage?: StructuredAgentContextUsage | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */
   promptSuggestion?: AgentSessionPromptSuggestion | null
+  /** Presentation owner of a staged composer; its transport and attachments remain local. */
+  pendingCreationId?: string
   worktreeId?: string
   /** Present only where the host can set this session's goal. */
-  threadGoal?: { setObjective: (objective: string) => Promise<boolean> }
+  threadGoal?: {
+    setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>
+  }
   /** `/btw`; absent where Orca can't fork this chat, so the command stays the agent's. */
   sideChat?: NativeChatSideChat
   /** Present only where the host can read this chat's Codex account usage. */
   accountUsage?: { open: () => void }
   /** Present only where the host manages this agent's MCP servers; `/mcp` opens Orca's MCP tray. */
-  mcpPanel?: NativeChatMcpTrayState
+  mcpPanel?: NativeChatMcpTrayState & { agent: string; agentLabel: string }
   /** Present only where this chat can fork; `run` answers with a notice when it didn't fork. */
   fork?: { run: () => string | null }
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void

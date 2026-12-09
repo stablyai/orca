@@ -1,6 +1,5 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { resolvedUpstreamNameCache } from './resolved-upstream-name-cache'
 
 const EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_TTL_MS = 5 * 60_000
@@ -13,29 +12,10 @@ type EffectiveUpstreamStatusCacheEntry = {
 
 const effectiveUpstreamStatusCache = new Map<string, EffectiveUpstreamStatusCacheEntry>()
 export const effectiveUpstreamStatusInFlight = new Map<string, Promise<GitUpstreamStatus>>()
-const retiredEffectiveUpstreamStatusInFlight = new Map<string, Promise<GitUpstreamStatus>>()
 
 export const effectiveUpstreamStatusWriteGeneration = new Map<string, number>()
 let writeGenerationSequence = 0
 let evictedWriteGeneration = 0
-
-export function clearEffectiveUpstreamStatusCacheForTests(): void {
-  effectiveUpstreamStatusCache.clear()
-  effectiveUpstreamStatusInFlight.clear()
-  retiredEffectiveUpstreamStatusInFlight.clear()
-  effectiveUpstreamStatusWriteGeneration.clear()
-  writeGenerationSequence = 0
-  evictedWriteGeneration = 0
-  invalidateGitReadCaches()
-}
-
-export function getEffectiveUpstreamStatusCacheCountForTests(): number {
-  return effectiveUpstreamStatusCache.size
-}
-
-export function getEffectiveUpstreamStatusGenerationCountForTests(): number {
-  return effectiveUpstreamStatusWriteGeneration.size
-}
 
 export function getEffectiveUpstreamStatusWriteGeneration(cacheKey: string): number {
   return effectiveUpstreamStatusWriteGeneration.get(cacheKey) ?? evictedWriteGeneration
@@ -50,46 +30,15 @@ export function getEffectiveUpstreamStatusCacheKey(
   return [worktreePath, options.wslDistro ?? 'host', branchName, upstreamName ?? ''].join('\0')
 }
 
-export function clearEffectiveUpstreamNegativeStatusCache(identity: {
-  worktreePath: string
-  branchName: string
-  upstreamName?: string
-  options?: GitRuntimeOptions
-}): void {
-  const cacheKey = getEffectiveUpstreamStatusCacheKey(
-    identity.worktreePath,
-    identity.branchName,
-    identity.upstreamName,
-    identity.options
-  )
-  retireEffectiveUpstreamStatusProbe(cacheKey)
-  effectiveUpstreamStatusCache.delete(cacheKey)
-  effectiveUpstreamStatusInFlight.delete(cacheKey)
-  resolvedUpstreamNameCache.delete(cacheKey)
-  effectiveUpstreamStatusWriteGeneration.set(cacheKey, ++writeGenerationSequence)
-}
-
-function retireEffectiveUpstreamStatusProbe(cacheKey: string): void {
-  const retiredProbe = effectiveUpstreamStatusInFlight.get(cacheKey)
-  if (!retiredProbe) {
-    return
-  }
-  retiredEffectiveUpstreamStatusInFlight.set(cacheKey, retiredProbe)
-  void retiredProbe
-    .finally(() => {
-      if (retiredEffectiveUpstreamStatusInFlight.get(cacheKey) === retiredProbe) {
-        retiredEffectiveUpstreamStatusInFlight.delete(cacheKey)
-        trimEffectiveUpstreamStatusGeneration()
-      }
-    })
-    .catch(() => undefined)
-}
-
-function hasPendingEffectiveUpstreamStatusProbe(cacheKey: string): boolean {
-  return (
-    effectiveUpstreamStatusInFlight.has(cacheKey) ||
-    retiredEffectiveUpstreamStatusInFlight.has(cacheKey)
-  )
+// Fetch moves origin/* for every worktree of the repo and the cache key has no repo identity, so drop all.
+export function clearEffectiveUpstreamStatusCaches(): void {
+  effectiveUpstreamStatusCache.clear()
+  effectiveUpstreamStatusInFlight.clear()
+  // A branch tracking origin/main may now have origin/<branch>; re-resolve instead of revalidating the old name.
+  resolvedUpstreamNameCache.clear()
+  // Probes begun before this point carry an older generation and must not write their stale answer back.
+  effectiveUpstreamStatusWriteGeneration.clear()
+  evictedWriteGeneration = ++writeGenerationSequence
 }
 
 export function trimEffectiveUpstreamStatusGeneration(): void {
@@ -99,7 +48,7 @@ export function trimEffectiveUpstreamStatusGeneration(): void {
     ) {
       break
     }
-    if (hasPendingEffectiveUpstreamStatusProbe(cacheKey)) {
+    if (effectiveUpstreamStatusInFlight.has(cacheKey)) {
       continue
     }
     evictedWriteGeneration = Math.max(

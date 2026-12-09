@@ -24,6 +24,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   sessions: ReadonlyMap<string, StatusFeedSession & { journal: AgentSessionJournal }>
   starting?: (sessionId: string) => boolean
   readUsageLimitContinue?: StructuredAgentSessionStatusFeedDeps['readUsageLimitContinue']
+  switchHoldsEnd?: StructuredAgentSessionStatusFeedDeps['switchHoldsEnd']
   now: () => number
   currentWork: StructuredAgentSessionSubagentRowsDeps['currentWork']
   deps: () => {
@@ -71,6 +72,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     sessions: args.sessions,
     starting: args.starting,
     readUsageLimitContinue: args.readUsageLimitContinue,
+    switchHoldsEnd: args.switchHoldsEnd,
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
@@ -93,7 +95,9 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
       subagentRows.changed(sessionId, producer)
       args.onChildWorkChanged?.(sessionId)
     },
-    drainChildWork: (sessionId) => subagentRows.drain(sessionId)
+    drainChildWork: (sessionId) => subagentRows.drain(sessionId),
+    // Forget removes the subject's children, which can withdraw a reader's exact command.
+    onSubjectForgotten: (sessionId) => args.onChildWorkChanged?.(sessionId)
   })
   return feed
 }

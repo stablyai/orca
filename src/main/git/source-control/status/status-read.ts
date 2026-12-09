@@ -14,6 +14,7 @@ import {
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
+import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import {
   findExistingWorktreeSymlinkPaths,
@@ -21,7 +22,12 @@ import {
 } from '../../worktrees/content-paths/worktree-symlink-detection'
 import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
+import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import {
+  readOperationRunIdentity,
+  readStableRunIdentity
+} from '../mutations/operation-run-identity'
 import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
 import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
@@ -130,10 +136,21 @@ async function runGetStatus(
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
-  const conflictPromise = detectConflictOperation(worktreePath, options)
-  const statusReadPromise = readStatusPorcelain(worktreePath, options, limit)
-  const conflictOperation = await conflictPromise
-  const { parser, stoppedEarly, error: statusError } = await statusReadPromise
+  const conflictOperation = await detectConflictOperation(worktreePath, options)
+  // The paused run's identity is read before the porcelain snapshot starts and again after it ends
+  // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
+  // unless two runs read identically (a best-effort identity; see readOperationRunIdentity).
+  // Costs the probe's few stats ahead of the porcelain read instead of beside it.
+  const identityBeforeSnapshot = await readOperationRunIdentity(
+    worktreePath,
+    conflictOperation,
+    options
+  ).catch(() => null)
+  const {
+    parser,
+    stoppedEarly,
+    error: statusError
+  } = await readStatusPorcelain(worktreePath, options, limit)
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -164,6 +181,14 @@ async function runGetStatus(
         entries.push(unmergedEntry)
       }
     }
+  }
+  // Untracked rows print after every changed and unmerged row, so a cap reached among them hid none.
+  const lastRecord = parser.statusRecords.at(-1)
+  if (didHitLimit && !(lastRecord?.type === 'entry' && lastRecord.entry.area === 'untracked')) {
+    // The commit box counts staged rows and blocks on conflicts; neither may hide past the cap.
+    entries.push(
+      ...(await readIndexRowsPastLimit(worktreePath, hostWorktreePath, entries, options, limit))
+    )
   }
 
   if (statusSucceeded && !didHitLimit) {
@@ -232,9 +257,20 @@ async function runGetStatus(
     throw error
   }
 
+  // A different reading now means the run changed while the snapshot was taken.
+  const operationRunIdentity = await readStableRunIdentity(identityBeforeSnapshot, () =>
+    readOperationRunIdentity(worktreePath, conflictOperation, options)
+  )
+  const indexObservation =
+    statusSucceeded && conflictOperation === 'rebase'
+      ? await readRebaseIndexObservation(worktreePath, options)
+      : null
   return {
     entries,
     conflictOperation,
+    ...(indexObservation ? { rebaseIndexObservation: indexObservation } : {}),
+    // Null, not absent, when unreadable: absence means an older host that never reads it.
+    ...(conflictOperation !== 'unknown' ? { operationRunIdentity } : {}),
     head,
     branch,
     ...(readError !== undefined ? { readError } : {}),

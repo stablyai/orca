@@ -1,8 +1,16 @@
-import type { ClaudeManagedAccount, ClaudeRateLimitAccountsState } from '../managed-account-types'
+import type {
+  ClaudeAccountSelectionChange,
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '../managed-account-types'
+import { isCaseInsensitiveRuntimeRoot } from '../../file-access/cross-platform-path'
 
+/** Fold case by the path's owner: Windows drive/UNC folders, never a WSL guest's Linux folders. */
 function normalizeFolder(path: string, platform: NodeJS.Platform): string {
   const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return platform === 'win32' ? slashed.toLowerCase() : slashed
+  return platform === 'win32' && isCaseInsensitiveRuntimeRoot(path)
+    ? slashed.toLowerCase()
+    : slashed
 }
 
 /** Resolve the account actually used at launch; an account without its own login may use System default (null). */
@@ -19,6 +27,12 @@ export type ClaudeHostFolders = Pick<
   ClaudeRateLimitAccountsState,
   'accounts' | 'systemDefaultHome' | 'systemDefaultEmail' | 'systemDefaultOrganizationUuid'
 >
+
+/** A Claude selection as a host's mover reads it: only the host's folders and logins on each side. */
+export type ClaudeHostSelectionChange = Omit<ClaudeAccountSelectionChange, 'before' | 'after'> & {
+  before: { state: ClaudeHostFolders; accountId: string | null }
+  after: { state: ClaudeHostFolders; accountId: string | null }
+}
 
 /** Where a pane's Claude keeps its config, read from its transcript path. */
 export type ClaudePaneFolder =

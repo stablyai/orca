@@ -51,6 +51,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** True while automatic account switching holds a usage-limit end (pending or moved). */
+  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => boolean | 'pending' | 'moved'
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
@@ -70,6 +72,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   drainChildWork?: (sessionId?: string) => Promise<void>
+  /** After a subject's children were forgotten (synchronously, cascade included). */
+  onSubjectForgotten?: (sessionId: string) => void
   namingActiveSessionIds?: () => string[]
   namingFailure?: (sessionId: string) => StructuredChatNamingFailure | undefined
   onAgentStarted?: (sessionId: string) => void
@@ -78,7 +82,12 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
+  readsAgent?: (agent: string) => boolean
 }
+
+/** A deleted chat's session and the agent it ran, for readers shown only some agents. */
+export type RemovedStatusSession = { sessionId: string; agent: string }
 
 export type StatusPublication = {
   summary: AgentSessionStatusSummary

@@ -22,7 +22,6 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import './floating-workspace-tab-creation'
 import '../shortcuts/floating-workspace-shortcut-policy'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
@@ -171,6 +170,10 @@ export function isFloatingWorkspacePanelFocused(
 // Use event-target membership when blur/IME churn leaves activeElement transiently body/null (F6/F7).
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
+}
+
+export function isFloatingWorkspaceKeyTarget(target: EventTarget | null): boolean {
+  return isEventTargetInsideFloatingWorkspacePanel(target) || isFloatingWorkspacePanelFocused()
 }
 
 export function resolveKeyboardWorkspaceId(

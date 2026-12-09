@@ -15,7 +15,11 @@ import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
 import { attachPaneDrag } from './pane-layout/pane-drag-pointer'
 import type { ManagedPaneInternal, PaneManagerOptions } from './pane-manager-types'
-import { PANE_TERMINAL_VT_EXTENSIONS, buildDefaultTerminalOptions } from './pane-terminal-options'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS,
+  buildDefaultTerminalOptions
+} from './pane-terminal-options'
 import { shouldFocusTerminalFromPanePointerDown } from './pane-focus/pane-pointer-focus'
 import { ENABLE_WEBGL_RENDERER } from './terminal-rendering/pane-webgl-renderer'
 import { installGuardedLinkProviderRegistration } from './terminal-input/terminal-link-provider-guard'
@@ -55,7 +59,8 @@ export function createPaneDOM(
       ...defaultOpts.vtExtensions,
       ...userOpts.vtExtensions,
       ...PANE_TERMINAL_VT_EXTENSIONS
-    }
+    },
+    windowOptions: { ...userOpts.windowOptions, ...PANE_TERMINAL_WINDOW_OPTIONS }
   }
 
   const terminal = new Terminal(terminalOpts)
@@ -155,7 +160,7 @@ export function createPaneDOM(
     panePointerDownHandler,
     paneMouseEnterHandler,
     paneDragCleanup,
-    compositionHandler: null,
+    imeCandidateAnchorCleanup: null,
     focusClassSyncCleanup: null,
     domBlockFillCleanup: null,
     terminalScrollIntentDisposable: null,

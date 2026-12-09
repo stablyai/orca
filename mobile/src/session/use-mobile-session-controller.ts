@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
 import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
 import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
@@ -60,8 +61,14 @@ export function useMobileSessionController() {
       ? [nativeChatDictation.activeHandle]
       : []
   }
-  const { visibleTerminalHandles, visibleTerminalHandlesRef } = nativeChatDictation
+  // Under another screen its terminals park as a hidden tab's do and resume on return; chat keeps its input lease.
+  const routeShown = useRouteShown()
+  if (!routeShown && !nativeChatDictation.showNativeChat) {
+    nativeChatDictation.visibleTerminalHandles = []
+  }
+  const { visibleTerminalHandles, visibleTerminalHandlesRef, routeShownRef } = nativeChatDictation
   useLayoutEffect(() => {
+    routeShownRef.current = routeShown
     visibleTerminalHandlesRef.current = visibleTerminalHandles
   })
   const subscriptionFoundation = Object.assign(
@@ -146,7 +153,10 @@ export function useMobileSessionController() {
     presentation,
     useMobileSessionPanelRouteActions(presentation)
   )
-  const bot = Object.assign(panelRouteActions, useMobileSessionBot(panelRouteActions))
+  const bot = Object.assign(
+    panelRouteActions,
+    useMobileSessionBot(panelRouteActions, itemLink.access)
+  )
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
   const terminalHostSettings = useTerminalHostSettings(bot.client, bot.connState)
   return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })

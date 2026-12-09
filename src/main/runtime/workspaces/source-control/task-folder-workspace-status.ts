@@ -1,0 +1,113 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
+import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
+
+export type MultiRepoStatusRequest = {
+  worktreeId?: string
+  workspaceRoot: string
+  explicitMembers?: TaskFolderMemberCheckout[]
+  discoverNested?: boolean
+  maxDepth?: number
+  ignoreRelativePaths?: string[]
+}
+
+type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
+
+/** Status of a Task Folder or plain folder, read only inside this host's authorized roots. */
+export async function collectAuthorizedMultiRepoStatus(
+  store: RuntimeStore,
+  args: MultiRepoStatusRequest
+): Promise<MultiRepoWorkspaceStatusSnapshot> {
+  const { getAllowedRoots } =
+    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
+  const allowedRoots = await getAllowedRoots(store)
+  const canonicalRoots = (
+    await Promise.all(allowedRoots.map((root) => fs.realpath(root).catch(() => null)))
+  ).filter((root): root is string => root !== null)
+
+  const authorizeAsync = async (
+    candidate: string,
+    options?: AuthorizeOptions
+  ): Promise<string | null> => {
+    const stat = await fs.lstat(candidate).catch(() => null)
+    if (!stat) {
+      if (options?.allowMissing) {
+        return null
+      }
+      throw new Error('Access denied: path does not exist')
+    }
+    if (!options?.allowSymlinkLeaf && (stat.isSymbolicLink() || !stat.isDirectory())) {
+      throw new Error('Access denied: path is not a real directory')
+    }
+    const real = await fs.realpath(candidate).catch(() => null)
+    if (!real) {
+      throw new Error('Access denied: path could not be resolved')
+    }
+    if (options?.allowSymlinkLeaf) {
+      const targetStat = await fs.stat(real).catch(() => null)
+      if (!targetStat || !targetStat.isDirectory()) {
+        throw new Error('Access denied: path is not a directory')
+      }
+    }
+    const allowed = canonicalRoots.some((root) => isCanonicalPathContained(real, root))
+    if (!allowed) {
+      throw new Error('Access denied: path is outside authorized workspace roots')
+    }
+    return real
+  }
+
+  const authorizeMembers = async (
+    members: readonly TaskFolderMemberCheckout[] | undefined
+  ): Promise<TaskFolderMemberCheckout[] | undefined> => {
+    if (!members) {
+      return undefined
+    }
+    const results = await Promise.all(
+      members
+        .filter((member) => member.kind === 'git')
+        .map(async (member) => {
+          const authorized = await authorizeAsync(member.checkoutPath, { allowMissing: true })
+          // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
+          // still match WorktreeMeta.taskFolderMembers and anchorCheckoutPath in Source Control actions.
+          return authorized ? member : null
+        })
+    )
+    return results.filter((entry): entry is TaskFolderMemberCheckout => entry !== null)
+  }
+
+  const discoveryOptions = {
+    authorizedRoots: canonicalRoots,
+    ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),
+    ...(args.ignoreRelativePaths ? { ignoreRelativePaths: args.ignoreRelativePaths } : {})
+  }
+
+  if (args.worktreeId) {
+    const meta = readWorktreeMetaForHost(store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+    if (!meta?.taskFolderRoot) {
+      throw new Error('Workspace metadata not found on local host')
+    }
+    await authorizeAsync(meta.taskFolderRoot)
+    const authorizedMembers = await authorizeMembers(meta.taskFolderMembers)
+    return collectMultiRepoWorkspaceStatus({
+      workspaceRoot: meta.taskFolderRoot,
+      explicitMembers: authorizedMembers,
+      discoverNested: args.discoverNested,
+      discoveryOptions
+    })
+  }
+  // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
+  await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
+  const authorizedMembers = await authorizeMembers(args.explicitMembers)
+  return collectMultiRepoWorkspaceStatus({
+    workspaceRoot: path.resolve(args.workspaceRoot),
+    explicitMembers: authorizedMembers,
+    discoverNested: args.discoverNested,
+    discoveryOptions
+  })
+}

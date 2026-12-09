@@ -320,3 +320,41 @@ it('stores a delivered kill in the form older builds read and reads only that ex
     expect(decodePersistedAgentSessionRecord(row).record.lease.deathEvidence).toEqual(read)
   }
 })
+
+it('round-trips optional evictedIdle death evidence and reads older evidence without it', () => {
+  const base = {
+    kind: 'exit-observed' as const,
+    detail: 'closed by Orca',
+    observedAt: 40,
+    ownerFence: 2
+  }
+  const withEvidence = (deathEvidence: unknown) => ({
+    ...encodeAgentSessionRecord(agentSessionRecordFixture()),
+    lease: { ...agentSessionLeaseFixture({ claimStatus: 'released' }), deathEvidence }
+  })
+
+  const idleEvicted = agentSessionRecordFixture(
+    agentSessionLeaseFixture({
+      claimStatus: 'released',
+      deathEvidence: { ...base, evictedIdle: true }
+    })
+  )
+  const stored = encodeAgentSessionRecord(idleEvicted)
+  expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+  expect(decodePersistedAgentSessionRecord(stored).record.lease.deathEvidence).toEqual({
+    ...base,
+    evictedIdle: true
+  })
+
+  const olderRow: unknown = withEvidence(base)
+  expect(isPersistedAgentSessionRecord(olderRow)).toBe(true)
+  if (!isPersistedAgentSessionRecord(olderRow)) {
+    throw new Error('older death evidence without evictedIdle must remain valid')
+  }
+  expect(decodePersistedAgentSessionRecord(olderRow).record.lease.deathEvidence).toEqual(base)
+  expect(
+    decodePersistedAgentSessionRecord(olderRow).record.lease.deathEvidence?.evictedIdle
+  ).toBeUndefined()
+
+  expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
+})

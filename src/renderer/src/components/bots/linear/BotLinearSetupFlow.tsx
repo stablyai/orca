@@ -14,12 +14,16 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
+import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botErrorMessage } from '../bot-presentation'
 import {
@@ -177,8 +181,9 @@ export function BotLinearSetupFlow({
     </div>
   )
 
-  // The cloud said signed out (a sign-in that lapsed while open): the same ask, then setup again.
-  if (step.kind === 'failed' && step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+  // This computer's sign-in lapsed while open: the same ask, then setup again. A server's failed
+  // step signs in that server instead.
+  if (step.kind === 'failed' && signedOutHere(step, hostName)) {
     return (
       <OrcaCloudSignInDialogBody
         title={title}
@@ -254,10 +259,19 @@ export function BotLinearSetupFlow({
             ) : null}
             <DialogFooter>
               {closeButton}
-              <Button autoFocus onClick={() => void signIn.start({ bot })}>
-                {t('bots.linear.connect.button', 'Connect Linear')}
-                <ExternalLink />
-              </Button>
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="Linear"
+                label={t('bots.linear.connect.button', 'Connect Linear')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+                autoFocus
+              />
             </DialogFooter>
           </div>
         )
@@ -328,7 +342,7 @@ export function BotLinearSetupFlow({
                 }}
               >
                 <Copy />
-                {t('bots.linear.setup.copyForAdmin', 'Copy link for an admin')}
+                {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
               </Button>
             </DialogFooter>
           </div>

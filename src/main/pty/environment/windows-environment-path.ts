@@ -1,6 +1,7 @@
 import type { execFile, execFileSync } from 'node:child_process'
 import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { getRegExePath } from '../../windows/windows-command-paths'
+import { decodeRegExeOutput } from '../../windows/reg-exe-output-decoding'
 import { runProcess } from '@orca/process-host'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
 import {
@@ -138,9 +139,13 @@ async function runProcessRegQuery(executable: string, args: string[]): Promise<s
     const result = await runProcess({
       program: executable,
       args,
-      timeoutMs: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS
+      timeoutMs: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS,
+      // Only reached without the native addon; reg.exe prints in the console code page.
+      captureStdoutAsBytes: true
     })
-    return result.code === 0 && !result.timedOut ? result.stdout : null
+    return result.code === 0 && !result.timedOut
+      ? await decodeRegExeOutput(result.stdoutBytes ?? Buffer.alloc(0))
+      : null
   } catch {
     return null
   }
@@ -287,13 +292,6 @@ export async function readPersistedWindowsPathSegmentsAsync(
       pendingPersistedWindowsPathRefresh = undefined
     }
   }
-}
-
-export function __resetPersistedWindowsPathCacheForTests(): void {
-  invalidatePersistedWindowsPathCache()
-  windowsPathRegistryFallback.reset()
-  persistedWindowsPathReadSequence = 0
-  persistedWindowsPathCommittedSequence = 0
 }
 
 export function invalidatePersistedWindowsPathCache(): void {

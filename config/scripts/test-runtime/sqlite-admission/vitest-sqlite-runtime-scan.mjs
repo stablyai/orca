@@ -18,10 +18,12 @@ const SQLITE_HARNESSES = new Set([
   'persistence-test-harness',
   'agent-session-record-store-test-harness',
   'structured-agent-session-rest-test-rig',
+  'structured-agent-session-queued-message-rig.test-fixture',
   'journal-host-database-test-support',
   'terminal-topology-profile-fixture',
   'acknowledged-terminal-tab-retirement-fixture',
   'last-status.test-fixtures',
+  'structured-agent-session-tab-authority.test-support',
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
   'session-search-index-test-fixture',

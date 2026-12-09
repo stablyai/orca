@@ -1,70 +1,75 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
+import { scheduleAppRelaunchExit } from './app-relaunch'
 
-const { appRelaunchMock, hasSwitchMock, recordDurableCrashBreadcrumbMock } = vi.hoisted(() => ({
-  appRelaunchMock: vi.fn(),
-  hasSwitchMock: vi.fn<(name: string) => boolean>(() => false),
-  recordDurableCrashBreadcrumbMock: vi.fn()
-}))
+const { exit } = vi.hoisted(() => ({ exit: vi.fn() }))
 
 vi.mock('electron', () => ({
-  app: { relaunch: appRelaunchMock, commandLine: { hasSwitch: hasSwitchMock } }
-}))
-vi.mock('../../windows/windows-administrator-status', () => ({
-  getWindowsAdministratorStatus: vi.fn(async () => true)
-}))
-vi.mock('../../daemon/providers/lifecycle/daemon-provider-restart', () => ({
-  restartDaemon: vi.fn(async () => {})
+  app: { relaunch: () => {}, exit, commandLine: { hasSwitch: () => false } }
 }))
 vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: recordDurableCrashBreadcrumbMock
+  recordDurableCrashBreadcrumb: () => {}
 }))
 
-import { relaunchApp } from './app-relaunch'
-import { restartLocalTerminalsAfterElevation } from '../../windows/windows-administrator-restart'
-import { _resetHydrateShellPathCache } from '../shell-environment/hydrate-shell-path'
-
 beforeEach(() => {
-  appRelaunchMock.mockReset()
-  hasSwitchMock.mockReset().mockReturnValue(false)
-  recordDurableCrashBreadcrumbMock.mockReset()
+  exit.mockReset()
 })
 
-const originalPath = process.env.PATH
-const originalArgv = process.argv
+it('persists settings accepted after relaunch preflight before forcing exit', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'orca-relaunch-'))
+  installFakeAppEnvironment({ getPath: () => appDir })
+  try {
+    const { store, authority, readState } = await fixture()
+    const write = authority.pause()
+    const settingsAtExit = Promise.withResolvers<string>()
+    exit.mockImplementation(() => settingsAtExit.resolve(readState().settings.machineName))
 
-afterEach(() => {
-  process.argv = originalArgv
-  vi.restoreAllMocks()
-  _resetHydrateShellPathCache()
-  if (originalPath === undefined) {
-    delete process.env.PATH
-  } else {
-    process.env.PATH = originalPath
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      scheduleAppRelaunchExit(store, () => {})
+      store.updateSettings({ machineName: 'Edited from phone' })
+      await vi.advanceTimersByTimeAsync(150)
+
+      expect(exit).not.toHaveBeenCalled()
+      write.finish.resolve()
+      expect(await settingsAtExit.promise).toBe('Edited from phone')
+    } finally {
+      write.finish.resolve()
+      vi.useRealTimers()
+    }
+  } finally {
+    rmSync(appDir, { recursive: true, force: true })
   }
 })
 
-describe('relaunchApp', () => {
-  it('does not replay native administrator restart arguments before or after consumption', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const flag = '--orca-restart-local-terminals-as-administrator'
-    const nativeArgv = ['Orca.exe', '--user-data-dir=C:\\Orca profile', flag]
-    process.argv = [...nativeArgv]
-    hasSwitchMock.mockImplementation((name: string) => nativeArgv.includes(`--${name}`))
-    let nextArgs: string[] | undefined
-    appRelaunchMock.mockImplementation((options?: Electron.RelaunchOptions) => {
-      nextArgs = options?.args ?? nativeArgv.slice(1)
-    })
+it('aborts a stalled settings flush and exits at the shutdown deadline', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  let flushSignal: AbortSignal | undefined
+  try {
+    scheduleAppRelaunchExit(
+      {
+        flushPendingOrThrowAsync: (options) => {
+          flushSignal = options?.signal
+          return new Promise<void>(() => {})
+        }
+      },
+      () => {}
+    )
+    await vi.advanceTimersByTimeAsync(150 + 19_999)
+    expect(exit).not.toHaveBeenCalled()
+    expect(flushSignal?.aborted).toBe(false)
 
-    relaunchApp('renderer-request')
-    expect(nextArgs).toEqual(['--user-data-dir=C:\\Orca profile'])
-    await restartLocalTerminalsAfterElevation(new AbortController().signal)
-    expect(process.argv).not.toContain(flag)
-    expect(nativeArgv).toContain(flag)
-    relaunchApp('profile-switch')
-    expect(nextArgs).toEqual(['--user-data-dir=C:\\Orca profile'])
-
-    const custom = { execPath: 'administrator-launcher.exe', args: ['restart', flag] }
-    relaunchApp('windows-administrator', undefined, custom)
-    expect(appRelaunchMock).toHaveBeenLastCalledWith(custom)
-  })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(flushSignal?.aborted).toBe(true)
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'Error')
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
 })

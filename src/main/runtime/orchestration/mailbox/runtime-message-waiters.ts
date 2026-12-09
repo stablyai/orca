@@ -42,6 +42,7 @@ export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
 export type RuntimeMessageWaiter = {
   handle: string
+  questionDispatchId?: string
   typeFilter: string[] | undefined
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
@@ -50,6 +51,14 @@ export type RuntimeMessageWaiter = {
 
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
+  private readonly questionWaitCounts = new Map<string, number>()
+
+  private readonly waitEndedListeners = new Set<(handle: string) => void>()
+
+  /** Hears a handle's last wait end with nothing delivered: it timed out or was cancelled. */
+  onWaitEnded(listener: (handle: string) => void): void {
+    this.waitEndedListeners.add(listener)
+  }
 
   notifyRouted(handle: string, types: readonly string[]): void {
     if (types.length === 0) {
@@ -77,11 +86,14 @@ export class RuntimeMessageWaiters {
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal
+      questionDispatchId?: string
     }
   ): Promise<MessageWaitResult> {
     return new Promise((resolve) => {
+      const questionDispatchId = options?.questionDispatchId
       const waiter: RuntimeMessageWaiter = {
         handle,
+        questionDispatchId,
         typeFilter: options?.typeFilter,
         resolve,
         timeout: null,
@@ -89,7 +101,7 @@ export class RuntimeMessageWaiters {
       }
       const signal = options?.signal
       const onAbort = (): void => {
-        this.remove(waiter)
+        this.remove(waiter, 'cancelled')
         resolve('cancelled')
       }
       if (signal) {
@@ -101,7 +113,7 @@ export class RuntimeMessageWaiters {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       waiter.timeout = setTimeout(() => {
-        this.remove(waiter)
+        this.remove(waiter, 'timed_out')
         resolve('timed_out')
       }, options?.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
       let waiters = this.waitersByHandle.get(handle)
@@ -110,6 +122,12 @@ export class RuntimeMessageWaiters {
         this.waitersByHandle.set(handle, waiters)
       }
       waiters.add(waiter)
+      if (questionDispatchId) {
+        this.questionWaitCounts.set(
+          questionDispatchId,
+          (this.questionWaitCounts.get(questionDispatchId) ?? 0) + 1
+        )
+      }
     })
   }
 
@@ -151,6 +169,10 @@ export class RuntimeMessageWaiters {
     return (this.waitersByHandle.get(handle)?.size ?? 0) > 0
   }
 
+  hasQuestionAnswerWait(dispatchId: string): boolean {
+    return this.questionWaitCounts.has(dispatchId)
+  }
+
   get map(): ReadonlyMap<string, ReadonlySet<RuntimeMessageWaiter>> {
     return this.waitersByHandle
   }
@@ -164,11 +186,11 @@ export class RuntimeMessageWaiters {
   }
 
   private resolve(waiter: RuntimeMessageWaiter, result: MessageWaitResult): void {
-    this.remove(waiter)
+    this.remove(waiter, result)
     waiter.resolve(result)
   }
 
-  private remove(waiter: RuntimeMessageWaiter): void {
+  private remove(waiter: RuntimeMessageWaiter, result: MessageWaitResult): void {
     if (waiter.timeout) {
       clearTimeout(waiter.timeout)
     }
@@ -176,12 +198,26 @@ export class RuntimeMessageWaiters {
     waiter.abortCleanup?.()
     waiter.abortCleanup = null
     const waiters = this.waitersByHandle.get(waiter.handle)
-    if (!waiters) {
+    if (!waiters?.delete(waiter)) {
       return
     }
-    waiters.delete(waiter)
+    const dispatchId = waiter.questionDispatchId
+    if (dispatchId) {
+      const count = this.questionWaitCounts.get(dispatchId) ?? 0
+      if (count > 1) {
+        this.questionWaitCounts.set(dispatchId, count - 1)
+      } else {
+        this.questionWaitCounts.delete(dispatchId)
+      }
+    }
     if (waiters.size === 0) {
       this.waitersByHandle.delete(waiter.handle)
+      if (typeof result === 'string') {
+        const { handle } = waiter
+        for (const listener of this.waitEndedListeners) {
+          queueMicrotask(() => listener(handle))
+        }
+      }
     }
   }
 }

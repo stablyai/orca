@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { NativeChatNewRowsMarkerState } from './native-chat-new-rows-marker'
 import { nativeChatScrollOffsetWithin } from '../virtualization/use-native-chat-viewport-align'
 
@@ -7,26 +8,29 @@ import { nativeChatScrollOffsetWithin } from '../virtualization/use-native-chat-
 const NOT_THE_CONVERSATION = '[data-native-chat-typing-redirect-ignore="true"]'
 
 export function NativeChatNewRowsMarker({
-  marker: { arriving, onArrived, onDismiss },
+  marker: { arriving, onArrived, onDismiss, actedSinceArrival },
   readerAtEnd,
-  onReveal
+  onReveal,
+  className
 }: {
   marker: NativeChatNewRowsMarkerState
   /** Only a reader who was following the end is taken to the marker; anyone else keeps their place. */
   readerAtEnd: () => boolean
   /** Scrolls a transcript element to the top of the view, and stops following the end. */
   onReveal: (element: HTMLElement) => void
+  /** Margins from the row, which knows what sits above and below the line. */
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const ref = useRef<HTMLDivElement>(null)
   const label = t('components.native-chat.newRowsMarker', 'New')
 
-  useLayoutEffect(() => {
+  const reveal = useEffectEvent(() => {
     if (!arriving) {
       return
     }
     onArrived()
-    if (!readerAtEnd()) {
+    if (actedSinceArrival() || !readerAtEnd()) {
       return
     }
     const marker = ref.current
@@ -42,7 +46,16 @@ export function NativeChatNewRowsMarker({
     // Reveal the prompt’s row unless it would leave the marker too low in the viewport.
     const intoRow = top - (nativeChatScrollOffsetWithin(row, scroller) ?? top)
     onReveal(intoRow < scroller.clientHeight / 2 ? row : marker)
-  }, [arriving, onArrived, onReveal, readerAtEnd])
+  })
+  // Why: the window takes the click that brings it back, and that press can land just after focus
+  // returns. Waiting a frame lets it end the arrival first, so content never moves under the pointer.
+  useEffect(() => {
+    if (!arriving) {
+      return
+    }
+    const frame = requestAnimationFrame(() => reveal())
+    return () => cancelAnimationFrame(frame)
+  }, [arriving])
 
   useEffect(() => {
     const pane = ref.current?.closest('[data-native-chat-root]')
@@ -61,7 +74,11 @@ export function NativeChatNewRowsMarker({
       ref={ref}
       role="separator"
       aria-label={label}
-      className="flex items-center gap-3 text-2xs font-semibold uppercase tracking-[0.05em] text-chat-unread transition-opacity duration-300 ease-out starting:opacity-0 motion-reduce:transition-none"
+      // Nothing to click; pulled up over your bubble's copy button, it must not take its clicks or hover.
+      className={cn(
+        'pointer-events-none flex items-center gap-3 text-2xs font-semibold uppercase tracking-[0.05em] text-chat-unread transition-opacity duration-300 ease-out starting:opacity-0 motion-reduce:transition-none',
+        className
+      )}
     >
       <span>{label}</span>
       <span aria-hidden className="h-px flex-1 bg-chat-unread/50" />

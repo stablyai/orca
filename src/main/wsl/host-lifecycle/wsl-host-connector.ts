@@ -1,4 +1,5 @@
 import { WslOrcadBridgeActivity, wslHostBridgeEvents } from '../orcad/wsl-orcad-bridge-activity'
+import { waitForIdleStoppedOrcadExit } from './wsl-host-idle-stop'
 import { listenWslOrcadStdioBridge } from '../orcad/wsl-orcad-stdio-bridge'
 import { createWslOrcadPairingRecovery } from '../orcad/wsl-orcad-pairing-repair'
 import {
@@ -174,6 +175,9 @@ export function createWslHostConnector(options: {
   }
   return {
     listDistros: () => listWslHostDistros(),
+    startForAdd: async (distro) => {
+      await holder.ensureHeld(distro)
+    },
     readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
@@ -183,21 +187,27 @@ export function createWslHostConnector(options: {
       // channel) and waited for it, which held a pane's first call about 1 s after ready. Never
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
-      if (pending && !pending.intent && !options.intent && (noBoot || !pending.noBoot)) {
+      const ownConnect = Boolean(
+        options.intent || options.freshPairing || options.requireVerifiedIdentity
+      )
+      if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)
           ? manager.ensure(distro, options)
           : Promise.resolve(manager.get(distro) ?? manager.ensure(distro, options))
       }
-      const connected = liveness.connect(distro, options).finally(() => {
-        if (livenessConnects.get(key)?.promise === connected) {
-          livenessConnects.delete(key)
-        }
-      })
+      // Start, a due automation and a wake all wait out an idle-stopped orcad's exit (#46567).
+      const connected = waitForIdleStoppedOrcadExit(defaultWslOrcadEnvironmentId(distro))
+        .then(() => liveness.connect(distro, options))
+        .finally(() => {
+          if (livenessConnects.get(key)?.promise === connected) {
+            livenessConnects.delete(key)
+          }
+        })
       livenessConnects.set(key, {
         promise: connected,
         noBoot: Boolean(noBoot),
-        intent: Boolean(options.intent)
+        intent: ownConnect
       })
       return connected
     },

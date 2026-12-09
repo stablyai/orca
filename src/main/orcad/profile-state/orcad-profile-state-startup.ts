@@ -1,6 +1,7 @@
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
+import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -11,7 +12,7 @@ import { recordOrcadServedProfile } from '../orcad-served-profile'
 /** WSL hosts are held to a per-distro memory budget; the idle writer thread costs ~13-15 MB. */
 export const WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS = 60_000
 
-/** SSH hosts and the desktop keep their writer thread running. */
+/** SSH hosts keep their writer thread running; WSL hosts and desktop retire it when idle. */
 export function orcadProfileWriterIdleStopMs(
   isWslHost: () => boolean = isWslHostOrcadProcess
 ): number | undefined {
@@ -34,6 +35,12 @@ export async function createOrcadProfileStateStartup(
 ): Promise<OrcadProfileStateStartup> {
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
+  await initializeTeamCapabilities(userDataPath, profile.profile)
+  // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
+  // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
+  const { loadWslMappedDriveStartup } =
+    await import('../../wsl/filesystem/wsl-mapped-drive-startup')
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
   // Real persistence avoids falsely empty RPCs; headless authority keeps automations owned by this host.
   const result = await createProfileStateStoreForStartup({
     userDataPath,
@@ -52,6 +59,8 @@ export async function createOrcadProfileStateStartup(
     migrated: result.migrated
   }
   try {
+    // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
+    await classifyProjectDrives(result.store)
     initSshHostKeyStoreFile(profile.dataFile)
     initOrcadHeldFenceTokenFile(profile.dataFile)
     emitOrcadProfileStateAuthoritySelected(authority)

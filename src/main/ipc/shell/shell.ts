@@ -1,5 +1,6 @@
 import { translateMain } from '../../i18n/main-i18n'
 import { BrowserWindow, ipcMain, shell } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
@@ -15,6 +16,7 @@ import {
   repoIconPickFailure,
   type RepoIconPickResult
 } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   launchExternalEditor,
@@ -23,6 +25,7 @@ import {
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
+import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -37,16 +40,18 @@ import {
 } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
+import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
 }
 
 async function openInFileManager(
+  store: ShellHandlerStore,
   pathValue: string,
   ownerHostId: unknown
 ): Promise<ShellOpenLocalPathResult> {
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId)
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return target
   }
@@ -58,9 +63,8 @@ async function openInFileManager(
   }
 }
 
-type ShellHandlerStore = Pick<Store, 'getSshTarget'> & {
-  getSettings: () => Pick<ReturnType<Store['getSettings']>, 'openInApplications'>
-}
+type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
+  Omit<RuntimeStore, 'getSettings'>
 
 async function openInExternalEditor(
   store: ShellHandlerStore,
@@ -100,7 +104,7 @@ async function openInExternalEditor(
     }
   }
 
-  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId)
+  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, store)
   if (!target.ok) {
     return target
   }
@@ -119,6 +123,7 @@ async function openInExternalEditor(
  * the caller to show in Orca. Main decides; the renderer only learns the outcome.
  */
 async function openWithSystemDefault(
+  store: ShellHandlerStore,
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
@@ -127,7 +132,7 @@ async function openWithSystemDefault(
   if (!isLocallyOwned(ownerHostId)) {
     return 'failed'
   }
-  const target = await validateLocalPathTarget(pathValue)
+  const target = await validateLocalPathTarget(pathValue, undefined, store)
   if (!target.ok) {
     return 'failed'
   }
@@ -149,29 +154,32 @@ async function openWithSystemDefault(
 
 export function registerShellHandlers(
   store: ShellHandlerStore,
-  listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments
+  listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'shell:openPath',
     async (_event, path: string, ownerHostId: unknown): Promise<void> => {
       // Preserve the legacy fire-and-forget contract while applying the common path validation.
-      void (await openInFileManager(path, ownerHostId))
+      void (await openInFileManager(store, path, ownerHostId))
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'shell:openInFileManager',
     (_event, path: string, ownerHostId: unknown): Promise<ShellOpenLocalPathResult> =>
-      openInFileManager(path, ownerHostId)
+      openInFileManager(store, path, ownerHostId)
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'shell:openInExternalEditor',
     (_event, request: ShellOpenExternalEditorRequest): Promise<ShellOpenExternalEditorResult> =>
       openInExternalEditor(store, request, listRuntimeEnvironments)
   )
 
-  ipcMain.handle('shell:openUrl', (_event, rawUrl: string) => {
+  registerForwardedUrlOpenHandler(ipc)
+
+  ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL
     try {
       parsed = new URL(rawUrl)
@@ -186,7 +194,7 @@ export function registerShellHandlers(
     return shell.openExternal(parsed.toString())
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'shell:openFilePath',
     async (
       _event,
@@ -194,21 +202,24 @@ export function registerShellHandlers(
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition
     ): Promise<boolean> =>
-      (await openWithSystemDefault(filePath, ownerHostId, false, location)) !== 'failed'
+      (await openWithSystemDefault(store, filePath, ownerHostId, false, location)) !== 'failed'
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'shell:openFileUri',
     async (_event, rawUri: string, ownerHostId: unknown): Promise<ShellOpenFileResult> => {
       const filePath = localFileUriPath(rawUri)
       // Callers of this channel show `open-in-editor` results in an Orca editor tab.
-      return filePath === null ? 'failed' : openWithSystemDefault(filePath, ownerHostId, true)
+      return filePath === null
+        ? 'failed'
+        : openWithSystemDefault(store, filePath, ownerHostId, true)
     }
   )
 
-  registerShellPathExistenceHandlers()
+  registerShellPathExistenceHandlers(ipc, store)
+  registerShellUncConfirmationHandler(store, ipc)
 
-  ipcMain.handle(
+  ipc.handle(
     'shell:pickDirectory',
     async (event, args: { defaultPath?: string }): Promise<string | null> => {
       const result = await showSingleFlightOpenDialog(
@@ -219,29 +230,21 @@ export function registerShellHandlers(
         },
         BrowserWindow.fromWebContents(event.sender)
       )
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
-      return result.filePaths[0]
+      return result.canceled ? null : (result.filePaths[0] ?? null)
     }
   )
 
   // Native dialogs avoid Electron prompt/file-input reliability issues.
-  ipcMain.handle('shell:pickAttachment', async (event): Promise<string | null> => {
+  ipc.handle('shell:pickAttachment', async (event): Promise<string | null> => {
     const result = await showSingleFlightOpenDialog(
-      {
-        properties: ['openFile']
-      },
+      { properties: ['openFile'] },
       BrowserWindow.fromWebContents(event.sender)
     )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
-    }
-    return result.filePaths[0]
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   // Keep single-file callers, including interpreter selection, on pickAttachment.
-  ipcMain.handle('shell:pickAttachments', async (event): Promise<string[]> => {
+  ipc.handle('shell:pickAttachments', async (event): Promise<string[]> => {
     const result = await showSingleFlightOpenDialog(
       {
         properties: ['openFile', 'multiSelections']
@@ -251,7 +254,7 @@ export function registerShellHandlers(
     return result.canceled ? [] : result.filePaths
   })
 
-  ipcMain.handle('shell:pickImage', async (event): Promise<string | null> => {
+  ipc.handle('shell:pickImage', async (event): Promise<string | null> => {
     const result = await showSingleFlightOpenDialog(
       {
         properties: ['openFile'],
@@ -270,7 +273,7 @@ export function registerShellHandlers(
     return result.filePaths[0]
   })
 
-  ipcMain.handle('shell:pickRepoIconImage', async (event): Promise<RepoIconPickResult> => {
+  ipc.handle('shell:pickRepoIconImage', async (event): Promise<RepoIconPickResult> => {
     const result = await showSingleFlightOpenDialog(
       {
         properties: ['openFile'],
@@ -306,7 +309,7 @@ export function registerShellHandlers(
     }
   })
 
-  ipcMain.handle('shell:pickAudio', async (event): Promise<string | null> => {
+  ipc.handle('shell:pickAudio', async (event): Promise<string | null> => {
     const result = await showSingleFlightOpenDialog(
       {
         properties: ['openFile'],

@@ -1,5 +1,10 @@
-import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
+import type { AgentStatusState, AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
+import type {
+  AgentMainAgentStatus,
+  AgentTurnFailure
+} from '../agent-status/lifecycle/main-agent-status'
+import type { HookListenerState } from './listener-state'
 
 /** The Claude main agent's own turn record, published on every row as `mainAgent`. */
 export type ClaudeLeadTurnState = {
@@ -8,6 +13,8 @@ export type ClaudeLeadTurnState = {
   taskWakeupTurn?: true
   /** Done-turn verdict from provider, inferred cancellation or persisted seed; the fold reads cancellation as interrupted. */
   outcome?: AgentTurnOutcome
+  /** On a `failure` outcome: Claude's StopFailure `error` (`rate_limit`) and its message. */
+  failure?: AgentTurnFailure
   /** When `state` first appeared; the main agent's own clock, distinct from the gated row's. */
   stateStartedAt: number
   /** Only the waiting child's next activity may clear its card; sibling churn cannot. */
@@ -23,7 +30,7 @@ export type ClaudeLeadTurnState = {
   /** Restore the lead state displaced by a child wait; inventing working cannot later fold back to done. */
   stateBeforeWait?: Pick<
     ClaudeLeadTurnState,
-    'state' | 'outcome' | 'stateStartedAt' | 'turnCompletedAt' | 'taskWakeupTurn'
+    'state' | 'outcome' | 'failure' | 'stateStartedAt' | 'turnCompletedAt' | 'taskWakeupTurn'
   >
 }
 
@@ -45,4 +52,16 @@ export type CodexLeadTurnState = {
   /** Execution-host-only identity of the root session and turn whose rollout end can be replayed as Stop. */
   sessionId?: string
   turnId?: string
+}
+
+/** The finished turn's verdict, when the pane's last row is a done row from this agent. */
+export function previousDoneMainAgent(
+  state: HookListenerState,
+  paneKey: string,
+  agentType: AgentType
+): AgentMainAgentStatus | undefined {
+  const previous = state.lastStatusByPaneKey.get(paneKey)?.payload
+  return previous?.state === 'done' && previous.agentType === agentType
+    ? previous.mainAgent
+    : undefined
 }

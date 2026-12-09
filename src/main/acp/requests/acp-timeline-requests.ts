@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
@@ -10,7 +11,10 @@ import { AcpRpcError } from '../transport/acp-errors'
 import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import { isAgentJournalPromptIntent } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  isAgentJournalPromptIntent
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 export function acpPermissionPresentation(
   params: unknown,
@@ -50,12 +54,14 @@ export function acpPermissionPresentation(
   }
 }
 
-const requestSessionSchema = z.object({ sessionId: z.string() })
+const requestSessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 const UNADVERTISED_CLIENT_METHOD = /^(?:fs|terminal)\//
-const requestToolSchema = z.object({
-  toolCallId: z.string().optional(),
-  toolCall: z.object({ toolCallId: z.string() }).optional()
-})
+const requestToolSchema = lazyZodSchema(() =>
+  z.object({
+    toolCallId: z.string().optional(),
+    toolCall: z.object({ toolCallId: z.string() }).optional()
+  })
+)
 
 export function translateAcpRequest(
   method: string,
@@ -78,7 +84,19 @@ export function translateAcpRequest(
   }
   const tool = requestToolSchema.safeParse(params)
   const callId = tool.success ? (tool.data.toolCall?.toolCallId ?? tool.data.toolCallId) : undefined
-  const join = { thread: options.sessionId, ...(callId ? options.tools.join(callId) : {}) }
+  const childAgentId = callId
+    ? options.dialect.toolCallAgentId?.(options.sessionId, callId)
+    : undefined
+  const producer = childAgentId
+    ? { producer: { agentId: childAgentId, producerKind: 'agent' as const } }
+    : {}
+  const join = childAgentId
+    ? {
+        thread: options.sessionId,
+        scope: AGENT_JOURNAL_THREAD_SCOPE,
+        scopeItems: [`tool:${callId}`]
+      }
+    : { thread: options.sessionId, ...(callId ? options.tools.join(callId) : {}) }
   const settlement =
     method === 'session/request_permission'
       ? undefined
@@ -100,7 +118,8 @@ export function translateAcpRequest(
                   presentation: 'plan-document',
                   text: plan
                 },
-                join
+                join,
+                ...producer
               }
             ]
     }
@@ -119,7 +138,15 @@ export function translateAcpRequest(
       return { events: [] }
     }
     return {
-      events: [{ type: 'provider.frame', frameKind: `request:${method}`, payload: params, join }]
+      events: [
+        {
+          type: 'provider.frame',
+          frameKind: `request:${method}`,
+          payload: params,
+          join,
+          ...producer
+        }
+      ]
     }
   }
   return {
@@ -130,6 +157,7 @@ export function translateAcpRequest(
         request: `${method}:${JSON.stringify(id)}`,
         body: presentation.body,
         join,
+        ...producer,
         // The live exchange ends only by answer or withdrawal, not with the turn that shows it.
         outlivesTurn: true
       }

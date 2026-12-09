@@ -135,7 +135,8 @@ export function clientLayoutCommand(
     }
     case 'moveTabToWorkspace':
       return placement(model.workspaces[command.toWorkspace], command, visible)
-    case 'moveTab': {
+    case 'moveTab':
+    case 'moveTabs': {
       const resolved = placement(
         model.workspaces[command.workspace],
         { groupId: command.toGroupId },
@@ -148,6 +149,8 @@ export function clientLayoutCommand(
     case 'splitGroup':
       // The primitive evaluates visible cardinality without moving hidden siblings.
       return command
+    case 'createEmptyGroup':
+    case 'closeEmptyGroup':
     case 'renameTabs':
     case 'splitPane':
     case 'closePane':
@@ -165,7 +168,7 @@ export function clientLayoutCommand(
     case 'renameEditorFiles':
     case 'openBrowserPage':
     case 'closeBrowserPage':
-    case 'replaceBrowserPage':
+    case 'replaceTabContent':
     case 'setBrowserTabProfile':
     case 'startPane':
     case 'restartPane':

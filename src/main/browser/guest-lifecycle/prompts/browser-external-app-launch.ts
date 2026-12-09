@@ -11,6 +11,7 @@ import { browserSessionSitePermissions } from '../../site-settings/permissions/b
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
   getLastBrowserGuestInputInSession,
+  getLastDesktopUserInputStartedAt,
   isRecentBrowserGuestInput
 } from '../input/browser-guest-input-gesture'
 import {
@@ -92,6 +93,12 @@ async function launchExternalApp(url: string): Promise<'failed' | undefined> {
   }
 }
 
+/** A streamed server page's link the user chose to open here; the same schemes are refused as for local pages. */
+export async function openStreamedBrowserExternalAppLink(rawUrl: unknown): Promise<boolean> {
+  const url = typeof rawUrl === 'string' ? toBrowserExternalAppUrl(rawUrl) : null
+  return url !== null && (await launchExternalApp(url.href)) !== 'failed'
+}
+
 // As in Chrome, remember only sites a network attacker can't impersonate.
 function isRememberableSite(site: string): boolean {
   if (site === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN) {
@@ -123,21 +130,46 @@ function hasExternalAppHandler(url: string): boolean {
   }
 }
 
-// Input up to `clicksSpentUntil` already paid for the launch at `at`.
-const lastLaunch = new WeakMap<Electron.WebContents, { at: number; clicksSpentUntil: number }>()
+type LaunchState = {
+  at: number
+  /** Input up to here already paid for the launch at `at`. */
+  clicksSpentUntil: number
+  /** The page used its one launch without a click; newer input or a browser-started load restores it. */
+  unattendedSpent: boolean
+}
+
+const lastLaunch = new WeakMap<Electron.WebContents, LaunchState>()
+
+/** A load the browser itself started (address bar, reload, a link from outside) lets its page open one remembered app unasked. */
+export function noteBrowserStartedLoadCommitted(guest: Electron.WebContents): void {
+  const previous = lastLaunch.get(guest)
+  if (previous) {
+    previous.unattendedSpent = false
+  }
+}
+
+/** The origin a sandboxed or other opaque top document reports is "null", which names no site. */
+function topDocumentOrigin(contents: Electron.WebContents): string | null {
+  try {
+    const frame = contents.mainFrame
+    return frame.isDestroyed() ? null : frame.origin
+  } catch {
+    return null
+  }
+}
 
 /** When the desktop user last clicked this page, if just now; agents' and other pages' input don't count. */
-function desktopUserClickAt(guest: Electron.WebContents, now: number): number | null {
+function desktopUserClickStartedAt(guest: Electron.WebContents, now: number): number | null {
   const input = getLastBrowserGuestInputInSession(guest.session)
   return input &&
     !input.byAgent &&
     input.guestWebContentsId === guest.id &&
     isRecentBrowserGuestInput(input.at, now)
-    ? input.at
+    ? input.startedAt
     : null
 }
 
-/** Require a local window prompt so remote pages cannot launch apps on the server. */
+/** Require a prompt so pages cannot launch apps unasked; a streamed page's viewer opens the link itself, never the server. */
 export function requestBrowserExternalAppLaunch(args: {
   requester: Electron.WebContents
   target: BrowserPagePromptTarget | null
@@ -146,6 +178,11 @@ export function requestBrowserExternalAppLaunch(args: {
   requestingUrl: () => string | null
   /** False when the browser itself navigated (address bar, agent goto), so the tab's page never asked. */
   pageInitiated?: boolean
+  /**
+   * The tab's top document navigated itself and no agent drives the tab. Only then may a saved
+   * answer open the app without a click, as landing pages do on load.
+   */
+  unattended?: boolean
 }): boolean {
   const { requester, target } = args
   const url = toBrowserExternalAppUrl(args.rawUrl)
@@ -158,8 +195,10 @@ export function requestBrowserExternalAppLaunch(args: {
   const site =
     origin ??
     (args.pageInitiated === false ? null : browserSitePermissionOrigin(pageUrl(requester)))
+  const streamed = target === 'stream-viewers'
+  // A server's remembered answers would launch apps on the server, so streamed pages always ask.
   const memory =
-    target && site && isRememberableSite(site)
+    target && !streamed && site && isRememberableSite(site)
       ? browserSessionSitePermissions(requester.session)
       : null
   const rememberSite = memory ? site : null
@@ -169,10 +208,13 @@ export function requestBrowserExternalAppLaunch(args: {
       kind: 'external-app',
       requester,
       target,
-      details: () => ({ appName: externalAppName(url.href), scheme, origin, rememberSite }),
+      details: () =>
+        streamed
+          ? { appName: null, scheme, origin, rememberSite, url: url.href }
+          : { appName: externalAppName(url.href), scheme, origin, rememberSite },
       parseAnswer: (value) => (value === true || value === 'always' ? value : undefined),
       settle: (answer) => {
-        if (!answer) {
+        if (!answer || streamed) {
           return undefined
         }
         if (answer === 'always' && rememberSite) {
@@ -180,26 +222,29 @@ export function requestBrowserExternalAppLaunch(args: {
         }
         // The click that raised this prompt is spent; clicks after the answer are new.
         const answeredAt = Date.now()
-        lastLaunch.set(requester, { at: answeredAt, clicksSpentUntil: answeredAt })
+        lastLaunch.set(requester, {
+          at: answeredAt,
+          clicksSpentUntil: answeredAt,
+          unattendedSpent: true
+        })
         return launchExternalApp(url.href)
       }
     })
-  const now = Date.now()
-  const clickAt = desktopUserClickAt(requester, now)
-  if (clickAt !== null && rememberSite && memory?.get(rememberSite, permission) === 'allow') {
-    // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
+  if (rememberSite && memory?.get(rememberSite, permission) === 'allow') {
+    const now = Date.now()
     const previous = lastLaunch.get(requester)
-    const spent = previous !== undefined && clickAt <= previous.clicksSpentUntil
-    if (spent && isRecentBrowserGuestInput(previous.at, now)) {
-      return true
-    }
-    // The OS handler lookup blocks the main thread, so it runs only for an unspent click.
-    if (!spent && hasExternalAppHandler(url.href)) {
-      // A click's release comes after its press launched the app, so it is spent too.
+    const unattended =
+      args.unattended &&
+      rememberSite !== BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN &&
+      topDocumentOrigin(requester) === rememberSite
+    const spend = (clicksSpentUntil: number): void => {
       lastLaunch.set(requester, {
         at: now,
-        clicksSpentUntil: now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+        clicksSpentUntil: Math.max(clicksSpentUntil, previous?.clicksSpentUntil ?? now),
+        unattendedSpent: true
       })
+    }
+    const launch = (): true => {
       // A failed launch asks instead, so Open can report why nothing opened.
       void launchExternalApp(url.href).then((result) => {
         if (result === 'failed') {
@@ -207,6 +252,35 @@ export function requestBrowserExternalAppLaunch(args: {
         }
       })
       return true
+    }
+    const clickAt = desktopUserClickStartedAt(requester, now)
+    const clickSpent =
+      clickAt !== null && previous !== undefined && clickAt <= previous.clicksSpentUntil
+    if (clickAt !== null && !clickSpent) {
+      // The OS handler lookup blocks the main thread, so it runs only for an unspent click.
+      if (hasExternalAppHandler(url.href)) {
+        // A click's release comes after its press launched the app, so it is spent too.
+        spend(now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS)
+        return launch()
+      }
+    } else if (
+      clickSpent &&
+      isRecentBrowserGuestInput(previous.at, now) &&
+      (!unattended || previous.unattendedSpent)
+    ) {
+      // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
+      return true
+    } else if (unattended) {
+      const inputAt = getLastDesktopUserInputStartedAt(requester)
+      if (previous?.unattendedSpent && (inputAt === null || inputAt <= previous.at)) {
+        // A retrying or reloading page gets no second launch and no prompt until the user acts.
+        return true
+      }
+      // Spent even with no handler, so retries cannot repeat that blocking lookup.
+      spend(now)
+      if (hasExternalAppHandler(url.href)) {
+        return launch()
+      }
     }
   }
   const opening = prompt()

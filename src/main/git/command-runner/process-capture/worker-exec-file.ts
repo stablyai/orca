@@ -1,15 +1,48 @@
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { hasLocalCommandSelection } from '../../../ipc/command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,
   spawnProcessOnWorkerThread,
+  spawnWorkerReadyNow,
+  whenSpawnWorkerReady,
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
+import { applyGitEnvRecipe, type GitEnvRecipe } from '../git-environment/git-process-env'
+
+export type { GitEnvRecipe }
+
+export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
+  timeout?: number
+  stdin?: string
+  terminationBarrier?: boolean | 'wait-for-posix-group'
+  /** Normal close or proven termination; mutation fences wait for this. */
+  onChildTerminated?: () => void
+  /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
+  onWorkerLost?: () => void
+  /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
+  workerLossEndsLifetime?: boolean
+  admissionTier?: GitAdmissionTier
+  createTimeoutError?: () => Error
+  /** Called once when the deadline — not an abort — is what ended the process. */
+  onDeadlineKill?: () => void
+  onStderr?: (chunk: string) => void
+  /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
+  spawnOnWorkerThread?: boolean
+  /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
+  ownedPosixGroup?: boolean
+  /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
+  canStart?: () => boolean
+  /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted; resolved on main only on fallback. */
+  gitEnvRecipe?: GitEnvRecipe
+}
 
 type CaptureOptions = {
   cwd?: string | URL
   env?: NodeJS.ProcessEnv
+  gitEnvRecipe?: GitEnvRecipe
   encoding?: string | null
   maxBuffer: number
   ownedPosixGroup?: boolean
@@ -24,6 +57,58 @@ type CaptureCallback = (
   stderr: string | Buffer
 ) => void
 
+/** Process creation blocks its calling loop (fork/exec; CreateProcessW for seconds under endpoint security, #11161, #27362).
+ * On POSIX, main keeps what only its launch does: canStart rechecked at creation, and a probed CLI selection run under its own name. */
+export async function capturesOnWorker(
+  command: string,
+  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean }
+): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
+  }
+  if (options.canStart || hasLocalCommandSelection(command)) {
+    return false
+  }
+  // A booting worker would delay this result, so main spawns meanwhile unless the caller must stay off main.
+  return options.spawnOnWorkerThread === true ? whenSpawnWorkerReady() : spawnWorkerReadyNow()
+}
+
+/** A second, passive stderr listener: execFile still captures every byte. */
+export function observeCapturedStderr(
+  child: ChildProcess | WorkerThreadChildProcess,
+  observer: (chunk: string) => void
+): void {
+  const onData = (chunk: string | Buffer): void => {
+    try {
+      observer(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
+    } catch (error) {
+      // Detach throwing observers so stream callbacks cannot crash main.
+      child.stderr?.off('data', onData)
+      console.warn('git stderr observer failed; detaching it', error)
+    }
+  }
+  child.stderr?.on('data', onData)
+}
+
+export function resolveCaptureEnv(
+  useWorker: boolean,
+  options: { env?: NodeJS.ProcessEnv; gitEnvRecipe?: GitEnvRecipe }
+): { env?: NodeJS.ProcessEnv; gitEnvRecipe?: GitEnvRecipe } {
+  if (useWorker) {
+    return {
+      ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.gitEnvRecipe ? { gitEnvRecipe: options.gitEnvRecipe } : {})
+    }
+  }
+  const env =
+    options.env !== undefined
+      ? options.env
+      : options.gitEnvRecipe
+        ? applyGitEnvRecipe(options.gitEnvRecipe)
+        : undefined
+  return env !== undefined ? { env } : {}
+}
+
 /** Capture a worker-owned child; the caller still owns deadlines and aborts. */
 export function workerExecFile(
   command: string,
@@ -36,8 +121,8 @@ export function workerExecFile(
       program: command,
       args,
       cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
-      // The worker's env is a copy from its start; send main's current one (PATH refreshes after launch).
-      env: options.env ?? process.env,
+      ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.gitEnvRecipe ? { gitEnvRecipe: options.gitEnvRecipe } : {}),
       ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
     })
   )

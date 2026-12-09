@@ -1,11 +1,16 @@
 ---
 title: Mobile companion
-description: Pair the Orca mobile app to your desktop to monitor agents and unstick worktrees from your phone.
+description: Pair the Orca iOS or Android mobile app with your desktop or Remote Orca Server to monitor agents, chat, edit files, and review diffs.
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
-The Orca mobile companion is an iOS/Android app that pairs with your desktop Orca and lets you monitor and control running agents — agent status, recent terminal scrollback, terminal input, source control, and agent accounts. Pairing establishes persistent access to the selected host; the desktop remains the source of truth.
+The Orca mobile companion is an iOS/Android app that pairs with your desktop Orca (or Remote Orca Server) and lets you monitor and control running agents — agent status, chat transcripts, recent terminal scrollback, terminal input, files, source control, and agent accounts. Pairing establishes persistent access to the selected host; the paired desktop remains the source of truth.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-mobile.mp4"
+  caption="Orca Mobile — agent status, scrollback, and quick replies from your phone."
+/>
 
 <Callout title="Beta">
   The mobile companion is in beta. Install iOS from the [App
@@ -14,35 +19,51 @@ The Orca mobile companion is an iOS/Android app that pairs with your desktop Orc
   on your device, install the [current APK](https://orca.dev/download/android).
 </Callout>
 
+If you have the legacy Android app, install the new `dev.orca.app` separately; it cannot update in place to the new package.
+
 ## What you can do from mobile
 
-- See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change.
-- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop.
+- Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
+- See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
+- See desktop project groups in the workspace list.
+- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone.
 - Open supported agent sessions in **Chat UI** (a chat-style transcript) or the raw terminal. Set the device default under Settings → Chat UI, or long-press a session tab to switch that tab only.
-- Hydrate recent terminal scrollback so you can read what an agent did or asked. Markdown in chat-style views can render **Mermaid** diagrams when the message includes them.
+- Hydrate recent terminal scrollback so you can read what an agent did or asked. After a terminal stream ends, the view accepts a fresh snapshot instead of staying stale. Markdown in chat-style views can render **Mermaid** diagrams when the message includes them, and native chat shows the same inline visuals and subagent rows as the desktop.
 - Select, copy, and paste text from the mobile terminal view — long-press to select, share-sheet to paste back into a reply.
-- Use the terminal accessory row for keys that are awkward on a phone keyboard, including `Tab` and `Shift+Tab`, or switch to **Live** when each typed character should go straight to the active terminal.
+- Use the terminal accessory row for keys that are awkward on a phone keyboard, including `Tab`, `Shift+Tab`, and Shift, Ctrl, and Alt latches. You can enable the Smart rail for agent actions, or switch to **Live** when each typed character should go straight to the active terminal.
 - Send a short reply (`continue`, `yes`, free-text) when an agent is waiting on input, attach a photo or file, or tap the microphone to dictate a response. In **Live** mode, dictated text is inserted into the active terminal without pressing Return for you. In Chat UI, attached images show as thumbnails on your message and can be sent with or without text.
-- Run **Quick Commands** from the session tab strip — saved terminal commands or agent prompts that sync with the desktop list.
-- Long-press a session tab for bulk close actions (**Close Other Tabs**, **Close Tabs to the Left**, **Close Tabs to the Right**). Unsaved markdown tabs and pinned tabs are skipped.
-- Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone.
-- Open Source Control for a worktree to review changed files, stage or unstage, and commit from your phone.
+- Run **Quick Commands** in a workspace — saved terminal commands or agent prompts that sync with the desktop list.
+- Open the session sidebar to switch tabs, close finished tabs, or reach Source Control and Files; long-press a session tab for bulk close actions (**Close Other Tabs**, **Close Tabs to the Left**, **Close Tabs to the Right**). Unsaved markdown tabs and pinned tabs are skipped.
+- Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone. A browser tab you open on the phone keeps loading while the desktop is minimized or in its screen saver.
+- Open Source Control for a worktree or folder workspace to review changed files, stage or unstage, and commit from your phone.
 - Switch your active agent account and see usage / rate-limit state on the go. When Codex has earned reset credits, spend one from the accounts screen.
 - Create a workspace from mobile with the same Smart source modes as desktop: Smart, GitHub, Linear, GitLab, Branch, and Name. With **multiple connected desktops**, **New Workspace** asks which host should create it first (one connected host skips the picker).
+- Long-press a workspace and choose **Hand over** to give it to a managed agent, optionally with a goal. Orca opens a new chat with that agent.
+- Start an agent on a workspace from the phone; its tab appears on the desktop right away, and starting it does not move the desktop window to that workspace.
 - Open a host card's **⋯** menu for **Edit**, **Connect**, **Remove**, and related actions (long-press still works as a shortcut).
 - Edit a saved host's display name or connection address without re-pairing (for example when the desktop moves between home LAN and Tailscale).
-- Get push notifications when an agent finishes, mirroring [desktop notifications](/docs/notifications).
+- Move between the hosts list and an open session with a slide transition; **Back** slides the page's host stack back to where you were.
+- On iPad, hosts stay reachable from a single sidebar and chat drafts are kept when you move between the host list and a session.
+- Get push notifications when an agent finishes, mirroring [desktop notifications](/docs/notifications). The app also tells you when a newer mobile binary is available to install and links to that release.
 
-The mobile app is intentionally not a full editor — it's a remote control for the desktop you already have running.
+The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
+
+## Files and projects
+
+Open **Files** from the session sidebar to search workspace files, preview them, or edit and save text files. Use the Files menu to create a file or folder at the workspace root. Long-press a file or folder for actions such as rename or delete; files can also be duplicated or shared, and folders can contain new files or folders. Deletion on the host is permanent and asks for confirmation. You can also upload files from your phone into a workspace folder.
+
+On supported paired computers, open **New workspace** and choose **Add project…** to open an existing folder, clone a repository from a URL, or create a Git repository. Choose the computer when more than one eligible host is available. A plain folder is added as a folder project without worktrees or source control. See [File explorer](/docs/editing/file-explorer) for the desktop view.
 
 ## Pairing
 
 1. On desktop, open Orca's pairing flow from the account / status menu. Orca shows a pairing code. Treat it as a secret and share it only with the device you want to authorize.
 1. On mobile, open the Orca companion app and choose **Pair**, then paste the code. (You can also follow a deep link from the desktop directly into the mobile pairing screen.)
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
-1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose.
+1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
+
+After pairing, the phone names the host from the desktop's machine name and shows its operating system. You can change the machine name in desktop [Settings → Remote Orca Servers](/docs/settings); the phone picks up the change when it reconnects.
 
 Current desktop UI pairing offers expire after 10 minutes for mobile and one hour for runtime clients. A paired device's authorization persists beyond the offer's expiry until revoked. Headless offers and older versions can have different lifetimes; do not assume every code is single-use or expires automatically. Regenerate an unused code if it may have been exposed.
 
@@ -61,17 +82,25 @@ The paired desktop can deliver mobile web UI and JavaScript independently of a m
 
 ## Chat UI
 
-For chat-capable agents (Claude, Codex, and others Orca recognizes), mobile can open the session in **Chat UI** instead of the raw terminal — the same idea as desktop's [Chat UI](/docs/agents/native-chat): a readable transcript, composer, permissions/questions, and image attachments.
+For supported agents, mobile can open the session in **Chat UI** instead of the raw terminal — the same idea as desktop's [Chat UI](/docs/agents/native-chat): a readable transcript, composer, permissions/questions, and image attachments.
 
 - **Device default** — on first launch, mobile asks how sessions should open on this phone. Change it later under **Settings → Chat UI → Open sessions in Chat UI**. The default is terminal until you choose Chat UI.
 - **Per-session** — long-press a session tab and choose **Switch to chat view** or **Switch to terminal view**. That override sticks for that tab without changing the device default.
-- **Composer** — type a reply, `@` mention workspace files, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
-- **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection) without dropping into the raw terminal.
+- **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
+- **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.
+
+With a matching mobile build, you can edit an agent's automations, manage its connectors, share it by link, or import an agent from another app. You can also read its soul, edit its memory, manage its skills and who can ask, and hand a history session to another agent. See [Bots quickstart](/docs/bots) and [Agent session history](/docs/agents/session-history).
+
+On an agent's Home, **Needs you** collects tool approvals and access requests. Open a request there to review it and respond. In the agent's settings, **Tools** lets you add, check, sign in to, or remove tools; some sign-ins ask you to paste the browser callback address back into Orca.
+
+When the desktop is unreachable, chat sends queue on the phone and send in order when it reconnects. Recent chat messages appear after a relaunch while the phone reconnects. Chat drafts, attachments, unsent messages, automation drafts, tasks, new-workspace drafts, and commit, PR, and review text survive an app restart. Orca also offers to restore unsaved file and Markdown edits after the app is killed.
+
+Phone dictation can run on the device on Android and on iPhone with iOS 26 or later, with the computer as fallback. The phone, desktop, and paired web client can dictate at the same time. A floating dictation pill lets you continue speaking as you move to another screen in the app. Update the mobile app as well as the desktop for these features.
 
 ## Quick Commands
 
-From a worktree session, open **Quick Commands** from the session tab strip (next to new terminal). Commands are the same saved list as desktop and sync both ways.
+Quick Commands use the same saved list as desktop and sync both ways.
 
 - **Terminal Command** — paste or run a shell command in a new tab (optionally without pressing Enter so you can edit first).
 - **Agent Prompt** — open a chosen agent with a saved prompt body.
@@ -82,7 +111,9 @@ If the paired desktop is too old, the launcher is disabled until you update desk
 
 ## Session tabs
 
-Long-press a tab in the session strip for tab actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same long-press sheet can switch Chat UI ↔ terminal.
+Tap the tab count in the session header to open the sidebar. It groups tabs by whether they need you, are working, or are idle; tap a tab to open it. The sidebar also provides **Source Control**, **Files**, **Checks**, and **New tab**.
+
+Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Continue in chat** to carry the conversation into a chat, or **Continue in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
 ## Account switcher
 
@@ -94,22 +125,38 @@ When the active Codex account has earned **rate-limit reset** credits, the accou
 
 From the mobile home screen, open **Create Workspace** / **New Workspace** and choose a source mode. **Smart** searches across supported task providers and branches; the provider-specific modes narrow creation to GitHub, Linear, GitLab, a branch, or a plain workspace name. After selecting a source, use **Advanced** for naming and branch controls before creating the workspace on the paired desktop. If more than one desktop is connected, pick the host first (the picker shows each endpoint so similar names stay distinguishable). With no connected desktops, the action stays disabled.
 
+To create a folder workspace over a folder-backed project group, choose the group in the project picker and enter a workspace name. In Tasks' GitHub Projects view, if an item's repository is not in Orca, choose **Clone to** the computer or **Choose its folder…** to add it and continue creating the workspace. These options require a supported host.
+
 ## Edit a paired host
 
 On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit host**.
 
-- **Name** — display name on this phone only.
+- **Name** — display name on this phone only. This overrides the desktop's machine name; clear it to use the desktop name again.
 - **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Use this when the same desktop is reachable at a different path (for example home LAN vs Tailscale).
 
 Saving an address change reconnects to the new endpoint. Pairing token stays the same.
 
+On supported computers, **Edit computer** also offers updates for Orca and agent command-line tools. When an Orca update is available, choose **Update** to download it and review what the restart will stop. The computer restarts only after you confirm. Hosts that cannot update this way show manual update instructions instead. See [Install → Updates](/docs/install#updates).
+
+The **Updates** section can also offer updates for servers that computer reaches. A self-updating server opens the update sheet; for a server managed over SSH, the computer performs the update. If terminals are running on an SSH-managed server, review the prompt before choosing **Update anyway**.
+
 ## Source control on mobile
 
-From a worktree session, tap the branch icon to open Source Control. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
+From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
+
+## Browser links
+
+Under phone **Settings → Browser → Open links**, choose **Ask each time**, **Orca browser on desktop**, or **Phone browser** for web links in chat and terminal output. Ask each time also offers **Copy link**. If the desktop cannot open a browser tab, Orca falls back to the phone browser. Update both the phone app and desktop for the shared setting.
+
+When a phone is controlling desktop browser tabs, choose **Take back all** on the desktop banner to return control.
 
 ## Browser view on mobile
 
 The mobile browser pane has a **Web / Mobile** switch. Use **Web** to see the normal page and **Mobile** to ask the paired desktop browser for a phone-sized responsive viewport.
+
+## Appearance and language
+
+In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearance, and choose a display language under Language. Update Orca Mobile as well as your desktop or server to use the latest mobile settings.
 
 ## Terminal settings
 
@@ -117,6 +164,8 @@ The mobile terminal has a dedicated **Terminal settings** screen (Settings → T
 
 - **Text size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
 - **Autocomplete & autocorrect** — off by default so the OS never rewrites commands, flags, or paths in the command bar. Turn it on for phone-style typing; the live keyboard-capture input still streams raw keystrokes either way.
+
+The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.
 
 ## Troubleshooting
 

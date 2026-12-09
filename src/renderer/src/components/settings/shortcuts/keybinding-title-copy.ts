@@ -125,7 +125,10 @@ const STATIC_TITLE_COPY = {
   'fileExplorer.copyRelativePath': () =>
     translate('keybindings.title.fileExplorerCopyRelativePath', 'Copy relative file path'),
   'fileExplorer.delete': () => translate('keybindings.title.fileExplorerDelete', 'Delete file'),
+  'fileExplorer.toggleDotfiles': () =>
+    translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),
   'settings.search': () => translate('keybindings.title.3acf4e9eb1', 'Search settings'),
+  'page.search': () => translate('keybindings.title.pageSearch', 'Search this page'),
   'terminal.copySelection': () =>
     translate('keybindings.title.terminalCopySelection', 'Copy terminal selection'),
   'terminal.selectAll': () =>
@@ -144,6 +147,8 @@ const STATIC_TITLE_COPY = {
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
+  'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
+  'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>
@@ -199,6 +204,14 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
       translateSearchKeyword(
         'keybindings.searchKeyword.worktreePaletteFormerTitle',
         'Switch worktree'
+      )
+  ],
+  [
+    'tab.openQuickCommandsMenu',
+    () =>
+      translateSearchKeyword(
+        'keybindings.searchKeyword.quickCommandsMenuFormerTitle',
+        'Toggle Quick Commands menu'
       )
   ]
 ])

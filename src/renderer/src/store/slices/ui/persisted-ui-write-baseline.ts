@@ -11,6 +11,9 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
+  activityBarOrder: string[]
+  activityBarBotOrder: string[]
+  activityBarHidden: string[]
   activityBarPosition: ActivityBarPosition
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
@@ -45,6 +48,9 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
   activityBarPosition: true,
+  activityBarOrder: true,
+  activityBarBotOrder: true,
+  activityBarHidden: true,
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
   groupBy: true,
@@ -72,14 +78,25 @@ export const PERSISTED_UI_WRITE_BASELINE_FIELDS = Object.keys(
   PERSISTED_UI_WRITE_BASELINE_FIELD_SET
 ) as readonly (keyof PersistedUIWriteBaseline)[]
 
+type RightSidebarOpenSource = {
+  rightSidebarOpen: boolean
+  rightSidebarOpenBeforeBots?: boolean | null
+}
+
+/** A bot page's panel is not the workspace choice; persist the choice it stands in for. */
+export function persistedRightSidebarOpen(source: RightSidebarOpenSource): boolean {
+  return source.rightSidebarOpenBeforeBots ?? source.rightSidebarOpen
+}
+
 /** Pick the writer-owned fields off a hydrated mirror (a structural superset). */
 export function capturePersistedUIWriteBaseline(
-  mirror: PersistedUIWriteBaseline
+  mirror: PersistedUIWriteBaseline & RightSidebarOpenSource
 ): PersistedUIWriteBaseline {
   const captured = {} as Record<string, unknown>
   for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
     captured[field] = mirror[field]
   }
+  captured.rightSidebarOpen = persistedRightSidebarOpen(mirror)
   return captured as PersistedUIWriteBaseline
 }
 
@@ -107,7 +124,12 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     // Same equality as hydration, so a key-order-only difference is never unsaved.
     return persistedUIValuesEqual(a, b)
   }
-  if (field === 'filterRepoIds') {
+  if (
+    field === 'filterRepoIds' ||
+    field === 'activityBarOrder' ||
+    field === 'activityBarBotOrder' ||
+    field === 'activityBarHidden'
+  ) {
     return stringArrayEqual(a as readonly string[], b as readonly string[])
   }
   if (field === 'visibleWorkspaceHostIds') {

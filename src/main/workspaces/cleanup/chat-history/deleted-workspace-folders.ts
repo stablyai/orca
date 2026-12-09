@@ -2,12 +2,15 @@ import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
+import { listedBotHomePaths, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
+import { FolderSiblingNames } from './gone-folder-sibling-names'
+import { presence } from './folder-presence'
 
 // Folders are compared by filesystem identity, so symlinks, case and Unicode spellings are the OS's call.
 type Identity = string
@@ -25,14 +28,6 @@ async function identityOf(path: string): Promise<Identity | null> {
   return stat(path, { bigint: true }).then(
     (stats) => (stats.isDirectory() && stats.ino !== 0n ? `${stats.dev}:${stats.ino}` : null),
     () => null
-  )
-}
-
-/** Whether the path exists: a permission or I/O error is `unknown`, never absence. */
-async function presence(path: string): Promise<'present' | 'missing' | 'unknown'> {
-  return lstat(path).then(
-    () => 'present' as const,
-    (error: unknown) => (isPathAbsentError(error) ? 'missing' : 'unknown')
   )
 }
 
@@ -70,12 +65,13 @@ export function goneFolderKey(folder: GoneFolder): string {
   return `${folder.ancestorId}/${foldName(folder.name)}`
 }
 
-/** What Orca still lists: checkouts, folder projects, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore): string[] {
+/** What Orca still lists: checkouts, folder projects, bots, workspaces and renamed workspaces' earlier paths. */
+function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
   for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
     paths.push(folderWorkspace.folderPath)
   }
+  paths.push(...listedBotHomePaths(store, botsRoot))
   // The legacy map can drop a local row that shares its id with a removed remote one.
   const metas = [
     ...Object.entries(store.getAllWorktreeMeta()),
@@ -89,15 +85,15 @@ function listedPaths(store: RuntimeStore): string[] {
       }
     }
   }
-  // A WSL path can't protect a local parent, and touching it can boot a stopped distro.
-  return paths.filter((path) => !parseWslUncPath(path))
+  // A WSL path (UNC or a drive mapped there) can't protect a local parent, and touching it can boot a stopped distro.
+  return paths.filter((path) => !isWslBackedPath(path))
 }
 
 /** Changes whenever what Orca lists, or where it nests workspaces, changes: archive and rename both write rows. */
-export function listedCatalogFingerprint(store: RuntimeStore): string {
+export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string | null): string {
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
-    listedPaths(store),
+    listedPaths(store, botsRoot),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
@@ -117,6 +113,8 @@ export type ListedFolders = {
   complete: boolean
   /** Where each listed path that goes through a symlink led, to notice a link retargeted later. */
   links: Map<string, string>
+  /** Symlinked folders a listed path passes through, by what each points at: retargeting one moves its claims. */
+  ancestorLinks: Map<string, string>
 }
 
 const MAX_LINK_HOPS = 8
@@ -156,16 +154,38 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
     // in the target is the OS's to resolve, not a string operation's.
     const linkFolder = await realpath(dirname(existing)).catch(() => dirname(existing))
     current = [isAbsolute(link) ? link : `${linkFolder}${sep}${link}`, ...rest].join(sep)
+    // A link into WSL is never followed: reading its target can boot a stopped distro, so it's unknown.
+    if (isWslBackedPath(current)) {
+      return { targets, complete: false }
+    }
     targets.push(current)
   }
 }
 
-export async function readListedFolders(store: RuntimeStore): Promise<ListedFolders> {
+export async function readListedFolders(
+  store: RuntimeStore,
+  signal?: AbortSignal,
+  botsRoot?: string | null
+): Promise<ListedFolders> {
+  signal?.throwIfAborted()
   const listed: ListedFolders = {
     present: new Set(),
     claims: new Set(),
     complete: true,
-    links: new Map()
+    links: new Map(),
+    ancestorLinks: new Map()
+  }
+  // Each folder once: thousands of listed paths share a few ancestors, such as a symlinked home.
+  const checkedAncestors = new Set<string>()
+  const noteAncestorLink = async (folder: string): Promise<void> => {
+    if (checkedAncestors.has(folder)) {
+      return
+    }
+    checkedAncestors.add(folder)
+    const link = await readAncestorLink(folder)
+    if (link !== null) {
+      listed.ancestorLinks.set(folder, link)
+    }
   }
   const identities = new Map<string, Promise<Identity | null | undefined>>()
   const cachedIdentity = async (path: string): Promise<Identity | null> => {
@@ -182,7 +202,8 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
     }
     return proven
   }
-  for (const listedPath of new Set(listedPaths(store))) {
+  for (const listedPath of new Set(listedPaths(store, botsRoot))) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete
     if (targets.length > 1) {
@@ -199,6 +220,7 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
         parent !== child;
         child = parent, parent = dirname(parent)
       ) {
+        await noteAncestorLink(parent)
         const parentId = await cachedIdentity(parent)
         if (parentId) {
           listed.claims.add(`${parentId}/${foldName(basename(child))}`)
@@ -236,70 +258,108 @@ async function isInsideListedFolder(directory: string, listed: ListedFolders): P
  */
 export async function readWorkspaceParents(
   store: RuntimeStore,
-  listed: ListedFolders
-): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
+  listed: ListedFolders,
+  signal?: AbortSignal,
+  botsRoot?: string | null
+): Promise<{ scopePaths: string[]; ids: Set<Identity>; botsRootPaths: string[] }> {
   const settings = store.getSettings()
   const scopePaths: string[] = []
+  const botsRootPaths: string[] = []
   const ids = new Set<Identity>()
+  const addParent = async (directory: string, collect?: string[]): Promise<void> => {
+    const id = isWslBackedPath(directory) ? null : await identityOf(directory)
+    if (
+      !id ||
+      ids.has(id) ||
+      (await presence(join(directory, '.git'))) !== 'missing' ||
+      (await isInsideListedFolder(directory, listed))
+    ) {
+      return
+    }
+    ids.add(id)
+    // Scope both spellings: agents record the physical cwd, settings hold the configured one.
+    const real = await realpath(directory).catch(() => null)
+    const entries = real && real !== directory ? [directory, real] : [directory]
+    scopePaths.push(...entries)
+    collect?.push(...entries)
+  }
   for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
-    // This host's own path rules: a POSIX repo name can contain `\\`, as worktree creation keeps it.
+    signal?.throwIfAborted()
     const repoName = basename(repo.path).replace(/\.git$/, '')
-    // A WSL distro's transcripts carry Linux paths this process cannot check for absence.
-    if (!repoName || parseWslUncPath(repo.path)) {
+    if (!repoName || isWslBackedPath(repo.path)) {
       continue
     }
     for (const layout of buildKnownOrcaWorkspaceLayouts(settings, repo)) {
-      if (!layout.nestWorkspaces || parseWslUncPath(layout.path)) {
-        continue
-      }
-      const directory = join(layout.path, repoName)
-      const id = await identityOf(directory)
-      if (
-        !id ||
-        ids.has(id) ||
-        (await presence(join(directory, '.git'))) !== 'missing' ||
-        (await isInsideListedFolder(directory, listed))
-      ) {
-        continue
-      }
-      ids.add(id)
-      // Scope both spellings: agents record the physical cwd, settings hold the configured one.
-      scopePaths.push(directory)
-      const real = await realpath(directory).catch(() => null)
-      if (real && real !== directory) {
-        scopePaths.push(real)
+      // A layout in WSL nests a WSL parent, which addParent never reads.
+      if (layout.nestWorkspaces) {
+        await addParent(join(layout.path, repoName))
       }
     }
   }
-  return { scopePaths, ids }
+  const resolvedBotsRoot = resolveChatHistoryBotsRoot(botsRoot)
+  if (resolvedBotsRoot) {
+    signal?.throwIfAborted()
+    await addParent(resolvedBotsRoot, botsRootPaths)
+  }
+  return { scopePaths, ids, botsRootPaths }
 }
 
 /**
  * Whether the ancestor holds a folder that could be this one under a lossy spelling: transcript
  * parsers trim the recorded cwd, and names can differ only in case or Unicode form.
  */
-async function hasLookalikeSibling(folder: GoneFolder): Promise<boolean> {
+async function hasLookalikeSibling(
+  folder: GoneFolder,
+  names?: FolderSiblingNames
+): Promise<boolean> {
   const wanted = foldName(folder.name.trim())
+  if (names) {
+    return names.holds(folder.ancestor, wanted)
+  }
   const entries = await readdir(folder.ancestor).catch(() => null)
   return entries === null || entries.some((entry) => foldName(entry.trim()) === wanted)
 }
 
+/** Sibling listings for one sweep's re-checks, reused only while a folder provably hasn't changed. */
+export function createFolderSiblingNames(): FolderSiblingNames {
+  return new FolderSiblingNames(foldName)
+}
+
 /** Whether the gone folder is gone under every spelling; also re-read right before deletion. */
-export async function isStillGone(folder: GoneFolder): Promise<boolean> {
+export async function isStillGone(
+  folder: GoneFolder,
+  names?: FolderSiblingNames
+): Promise<boolean> {
   return (
     (await identityOf(folder.ancestor)) === folder.ancestorId &&
     (await presence(join(folder.ancestor, folder.name))) === 'missing' &&
-    !(await hasLookalikeSibling(folder))
+    !(await hasLookalikeSibling(folder, names))
   )
 }
 
 /** Whether every listed symlink still leads where it did when `listed` was read. */
-export async function listedLinksUnchanged(listed: ListedFolders): Promise<boolean> {
+export async function listedLinksUnchanged(
+  listed: ListedFolders,
+  signal?: AbortSignal
+): Promise<boolean> {
+  for (const [folder, recorded] of listed.ancestorLinks) {
+    signal?.throwIfAborted()
+    if ((await readAncestorLink(folder)) !== recorded) {
+      return false
+    }
+  }
   for (const [listedPath, recorded] of listed.links) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     if (!complete || targets.join('\0') !== recorded) {
       return false
     }
   }
   return true
+}
+
+/** What a symlinked folder points at; null for a folder that isn't a link or can't be read. */
+async function readAncestorLink(folder: string): Promise<string | null> {
+  const stats = await lstat(folder).catch(() => null)
+  return stats?.isSymbolicLink() ? await readlink(folder).catch(() => null) : null
 }

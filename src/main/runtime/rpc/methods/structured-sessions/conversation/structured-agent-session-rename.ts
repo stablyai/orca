@@ -1,7 +1,7 @@
 // `agentSession.rename` — the user names a chat. The host saves it as the chat's one name, the
 // field Session History, tabs and phones read, and the status feed carries it to every client.
 
-import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { requireRenameStructuredHost } from '../creation/structured-agent-session-gate'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
@@ -9,21 +9,33 @@ import { RenameParams } from '../../../../../../shared/rpc-contract/structured-a
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.rename',
     permission: 'workspace',
+    share: 'not-shared',
     params: RenameParams,
     handler: async (params, ctx) => {
       const host = await requireRenameStructuredHost(ctx, params.sessionId)
+      const expectation =
+        params.expectedName !== undefined || params.expectedNameSource !== undefined
+          ? {
+              ...(params.expectedName !== undefined ? { expectedName: params.expectedName } : {}),
+              ...(params.expectedNameSource !== undefined
+                ? { expectedNameSource: params.expectedNameSource }
+                : {})
+            }
+          : undefined
       const result = await host.setUserConversationName(
         params.sessionId,
         params.name,
-        params.legacyAlias ? 'legacy-alias' : 'rename'
+        params.legacyAlias ? 'legacy-alias' : 'rename',
+        undefined,
+        expectation
       )
       if (!result) {
         throw new Error('agent_session_identity_required')
       }
-      return result
+      return { name: result.name, applied: result.applied }
     }
   })
 ]

@@ -1,49 +1,35 @@
-import { link, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { createLocalFilesystemProvider } from '../../providers/filesystem/local-provider'
+import { afterEach, expect, it } from 'vitest'
+import { missingOrIdenticalPrecondition } from '../../../shared/file-write/file-write-disk-precondition'
+import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
-let base: string
-
-beforeEach(async () => {
-  base = await mkdtemp(join(await realpath(tmpdir()), 'orca-disk-write-precondition-'))
-})
+const directories: string[] = []
 
 afterEach(async () => {
-  await rm(base, { recursive: true, force: true })
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-describe('local provider guarded write', () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write path reads nothing from the store; authorization is the injected stub.
-  const store = {} as RuntimeStore
-  const provider = () =>
-    createLocalFilesystemProvider({
-      requireStore: () => store,
-      resolveAuthorizedPath: vi.fn(async (path: string) => path)
-    })
+async function scratchFile(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-guarded-create-'))
+  directories.push(dir)
+  return join(dir, 'run.sh')
+}
 
-  // Windows symlink creation requires elevated rights or Developer Mode.
-  it.skipIf(process.platform === 'win32').each([
-    ['a symlink', (target: string, alias: string) => symlink(target, alias)],
-    ['a hardlink', (target: string, alias: string) => link(target, alias)]
-  ])(
-    'lets only one save win when two clients reach one file through %s',
-    async (_label, makeAlias) => {
-      const target = join(base, 'target.ts')
-      const alias = join(base, 'alias.ts')
-      await writeFile(target, 'original')
-      await makeAlias(target, alias)
-      const fromBaseline = { expectedSignature: getDiskBaselineSignature('original') }
+it.skipIf(process.platform === 'win32')(
+  'recreates a missing file with its mode, including bits the umask trims',
+  async () => {
+    const path = await scratchFile()
 
-      const results = await Promise.all([
-        provider().writeFileWithDiskPrecondition(target, 'through target', fromBaseline),
-        provider().writeFileWithDiskPrecondition(alias, 'through alias', fromBaseline)
-      ])
+    const result = await writeLocalTextFileWithDiskPrecondition(
+      path,
+      'echo hi\n',
+      missingOrIdenticalPrecondition('echo hi\n', 0o777)
+    )
 
-      expect(results.filter((result) => result.ok)).toHaveLength(1)
-    }
-  )
-})
+    expect(result).toEqual({ ok: true })
+    expect(await readFile(path, 'utf8')).toBe('echo hi\n')
+    expect((await stat(path)).mode & 0o777).toBe(0o777)
+  }
+)

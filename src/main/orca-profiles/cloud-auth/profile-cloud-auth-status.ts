@@ -1,8 +1,29 @@
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
+import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
+import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
+
+function withManagedGate(status: OrcaProfileAuthStatus): OrcaProfileAuthStatus {
+  const loadState = getManagedPolicyState()
+  const managedGate = evaluateManagedAuthGate(loadState, status)
+  const managedUpdatePolicy =
+    loadState.status === 'invalid'
+      ? { disableUpdates: true }
+      : loadState.status === 'active'
+        ? loadState.policy.updates
+        : undefined
+  if (!managedGate && !managedUpdatePolicy) {
+    return status
+  }
+  return {
+    ...status,
+    ...(managedGate ? { managedGate } : {}),
+    ...(managedUpdatePolicy ? { managedUpdatePolicy } : {})
+  }
+}
 
 export function getOrcaProfileAuthStatusFromProfile(
   active: ActiveOrcaProfileState,
@@ -13,18 +34,18 @@ export function getOrcaProfileAuthStatusFromProfile(
   const configured = configState.configured || devAuthEnabled
   const cloud = active.profile.cloud
   if (!cloud) {
-    return {
+    return withManagedGate({
       activeProfileId: active.profile.id,
       configured,
       state: configured ? 'local' : 'unconfigured',
       persistence: 'none',
       setupMessage: configured ? undefined : configState.setupMessage
-    }
+    })
   }
 
   const session = readCloudSession(active.profile.id, userDataPath)
   if (!configured) {
-    return {
+    return withManagedGate({
       activeProfileId: active.profile.id,
       configured: false,
       state: 'unconfigured',
@@ -35,20 +56,20 @@ export function getOrcaProfileAuthStatusFromProfile(
           ? session.error
           : undefined,
       setupMessage: configState.setupMessage
-    }
+    })
   }
   if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {
-    return {
+    return withManagedGate({
       activeProfileId: active.profile.id,
       configured,
       state: 'reconnect-required',
       persistence: 'none',
       cloud,
       credentialError: 'The saved sign-in belongs to a different Orca account. Sign in again.'
-    }
+    })
   }
   if (session.status === 'found') {
-    return {
+    return withManagedGate({
       activeProfileId: active.profile.id,
       configured,
       state: 'connected',
@@ -56,10 +77,10 @@ export function getOrcaProfileAuthStatusFromProfile(
       cloud,
       organizations: session.session.organizations,
       capabilities: session.session.capabilities
-    }
+    })
   }
 
-  return {
+  return withManagedGate({
     activeProfileId: active.profile.id,
     configured,
     state: 'reconnect-required',
@@ -69,5 +90,5 @@ export function getOrcaProfileAuthStatusFromProfile(
       session.status === 'decrypt-failed' || session.status === 'unreadable'
         ? session.error
         : undefined
-  }
+  })
 }

@@ -1,4 +1,5 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
+import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import {
   dispatchTerminalPaneSplitRequest,
@@ -8,12 +9,17 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { isBotPage } from '@/components/bots/bot-workspace'
-import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import {
+  findTabByChatPaneKey,
+  findTabByIdOrChatAlias,
+  structuredAgentSessionIdOfTab
+} from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from './terminal-command-state'
 import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
 import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
@@ -43,7 +49,24 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
   )
 }
 
-type RuntimeTerminalSplitRequest = SplitTerminalPaneDetail & { worktreeId?: string }
+/** The host's chat becomes its workspace's tab, now or once listed, while the window stays where it is. */
+function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
+  const store = useAppStore.getState()
+  if (!tab) {
+    recordWebSessionFocusIntent(
+      { environmentId: LOCAL_STRUCTURED_SESSION_OWNER },
+      worktreeId,
+      hostTabId,
+      undefined,
+      resolveWebSessionVisibleTabId(store, worktreeId)
+    )
+    return
+  }
+  store.focusGroup(worktreeId, tab.groupId)
+  // The host's pick, not a user visit: recent-tab order stays the user's.
+  store.activateTab(tab.id, { worktreeId, recordFocus: false })
+  store.setActiveTabType('agent-session', worktreeId)
+}
 
 type TerminalOwnershipEvidence = {
   owners: Set<string>
@@ -87,7 +110,7 @@ function collectTerminalOwnershipEvidence(
   return { owners, ambiguous }
 }
 
-function resolveSplitTargetWorktreeId(request: RuntimeTerminalSplitRequest): string | null {
+function resolveSplitTargetWorktreeId(request: RendererTerminalSplitRequest): string | null {
   const state = useAppStore.getState()
   const evidence = collectTerminalOwnershipEvidence(
     state.tabsByWorktree,
@@ -111,7 +134,7 @@ function resolveSplitTargetWorktreeId(request: RuntimeTerminalSplitRequest): str
   return evidence.owners.size === 1 ? [...evidence.owners][0]! : null
 }
 
-export function routeRuntimeTerminalSplitRequest(request: RuntimeTerminalSplitRequest): void {
+export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
   const worktreeId = resolveSplitTargetWorktreeId(request)
   if (!worktreeId) {
     return
@@ -122,6 +145,7 @@ export function routeRuntimeTerminalSplitRequest(request: RuntimeTerminalSplitRe
     paneRuntimeId: request.paneRuntimeId,
     direction: request.direction,
     command: request.command,
+    ...(request.env ? { env: request.env } : {}),
     sourceLeafId: request.sourceLeafId,
     telemetrySource: request.telemetrySource,
     newLeafId: request.newLeafId,
@@ -181,12 +205,16 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, userInitiated }) => {
+    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
-      const tab = (store.unifiedTabsByWorktree[worktreeId] ?? []).find(
-        (item) => item.id === localTabId
-      )
+      const tab = paneKey
+        ? findTabByChatPaneKey(store.unifiedTabsByWorktree[worktreeId], paneKey)
+        : findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
+      if (inPlace && isStructuredAgentSessionHostTabId(tabId)) {
+        selectChatInPlace(worktreeId, tabId, tab)
+        return
+      }
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
       // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.
       if (

@@ -1,9 +1,18 @@
+import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
+import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
+import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
 import {
   onboardingLanguagePickerOpenedSchema,
   onboardingLanguageChangedSchema,
   onboardingLanguageRequestedSchema
 } from './schemas/telemetry-onboarding-language-schemas'
-import { agentTokenUsageSchema } from './schemas/telemetry-agent-token-usage-schema'
+import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
+import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
+import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
+import {
+  deletedChatsDiscardSchema,
+  deletedChatsSweepSchema
+} from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
   agentDashboardEnabledSchema,
@@ -40,6 +49,11 @@ import {
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
 import {
+  codexServerLaunchedSchema,
+  codexSharedServerProblemSchema,
+  rustNativeDaemonLaunchSchema
+} from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
   editorExternalChangeConflictActionSchema,
@@ -67,9 +81,7 @@ import {
   mobileSessionOpenedSchema,
   nativeChatMessageSentSchema,
   nativeChatPickerItemAcceptedSchema,
-  nativeChatPickerOpenedSchema,
-  nativeChatSendClassifiedSchema,
-  nativeChatSkillDiscoverySchema,
+  nativeChatPickerAcceptsDailySchema,
   nativeChatToggledSchema,
   orcaCliFeatureTipSetupClickedSchema,
   orcaCliFeatureTipSetupResultSchema,
@@ -122,6 +134,8 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { workspaceCreateMoreSchema } from './schemas/telemetry-workspace-create-schemas'
+import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -130,6 +144,7 @@ import {
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
+  wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
   wslMoveUndoSchema,
   wslMoveSchema
@@ -156,10 +171,11 @@ export const eventSchemas = {
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
+  workspace_create_more: workspaceCreateMoreSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
   setup_script_prompt_action: setupScriptPromptActionSchema,
 
-  agent_token_usage: agentTokenUsageSchema,
+  agent_token_usage_daily: agentTokenUsageDailySchema,
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
@@ -168,6 +184,7 @@ export const eventSchemas = {
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
 
   daemon_start_failed: daemonStartFailedSchema,
+  rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -182,19 +199,20 @@ export const eventSchemas = {
   profile_state_authority_selected: profileStateAuthoritySelectedSchema,
 
   codex_trust_grant: codexTrustGrantSchema,
+  codex_server_launched: codexServerLaunchedSchema,
+  codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
   // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
-  native_chat_picker_opened: nativeChatPickerOpenedSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
-  native_chat_send_classified: nativeChatSendClassifiedSchema,
-  native_chat_skill_discovery: nativeChatSkillDiscoverySchema,
+  native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -257,16 +275,26 @@ export const eventSchemas = {
   ssh_host_server_decided: sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
+  agent_share_failed: agentShareFailedSchema,
   ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
   wsl_move_undo: wslMoveUndoSchema,
+  wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
+  codex_legacy_history_import: codexLegacyHistoryImportSchema,
+  legacy_journal_retirement: legacyJournalRetirementSchema,
+  deleted_chats_sweep: deletedChatsSweepSchema,
+  deleted_chats_discard: deletedChatsDiscardSchema,
+
   plugin_installed: pluginInstalledSchema,
+
+  codex_history_move_status: codexHistoryMoveStatusSchema,
+  codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   ...browserExtensionsEventSchemas
 } as const

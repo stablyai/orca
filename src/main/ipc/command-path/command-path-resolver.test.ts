@@ -87,7 +87,7 @@ describe('win32 PATH lookup', () => {
       env: { PATH: `"${quotedBin}"`, PATHEXT: '.EXE;.cmd' }
     }
     await expect(resolveCommandOnLocalPath('tool', options)).resolves.toBe(
-      path.posix.join(quotedBin, 'tool.cmd')
+      path.join(quotedBin, 'tool.cmd')
     )
     await expect(findCommandsOnLocalPath(['tool'], options)).resolves.toEqual(new Set(['tool']))
   })
@@ -120,7 +120,25 @@ describe('win32 PATH lookup', () => {
         cwd: emptyCwd,
         env: { PATH: quotedBin, PATHEXT: '.EXE;.cmd' }
       })
-    ).resolves.toBe(path.posix.join(quotedBin, 'format.v1'))
+    ).resolves.toBe(path.join(quotedBin, 'format.v1'))
+  })
+
+  it('never resolves bare commands from cwd ahead of or outside PATH', async () => {
+    const repoCwd = path.join(root, 'repo-cwd')
+    await mkdir(repoCwd, { recursive: true })
+    await writeFile(path.join(repoCwd, 'tool.cmd'), '@echo off\r\n')
+    await writeFile(path.join(repoCwd, 'planted.cmd'), '@echo off\r\n')
+
+    const withPath = {
+      platform: 'win32' as const,
+      cwd: repoCwd,
+      env: { PATH: quotedBin, PATHEXT: '.EXE;.cmd' }
+    }
+    await expect(resolveCommandOnLocalPath('tool', withPath)).resolves.toBe(
+      path.join(quotedBin, 'tool.cmd')
+    )
+    await expect(resolveCommandOnLocalPath('planted', withPath)).resolves.toBeNull()
+    await expect(findCommandsOnLocalPath(['planted'], withPath)).resolves.toEqual(new Set())
   })
 })
 

@@ -1,4 +1,4 @@
-import { Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -8,7 +8,6 @@ import {
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
@@ -16,69 +15,7 @@ import type { NativeChatTabSession } from '../session-actions/tab-session-histor
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
-
-const TAB_COLORS = [
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.20baa43c05', 'None')
-    },
-    value: null
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.cb3eadefd2', 'Blue')
-    },
-    value: '#3b82f6'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.c2d8b0991f', 'Purple')
-    },
-    value: '#a855f7'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.03cf6dab1a', 'Pink')
-    },
-    value: '#ec4899'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.620aec6729', 'Red')
-    },
-    value: '#ef4444'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.a47629b3cf', 'Orange')
-    },
-    value: '#f97316'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.69682e2ce4', 'Yellow')
-    },
-    value: '#eab308'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.be905e9b0a', 'Green')
-    },
-    value: '#22c55e'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.845576bed1', 'Teal')
-    },
-    value: '#14b8a6'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.7703990447', 'Gray')
-    },
-    value: '#9ca3af'
-  }
-] as const
+import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -92,6 +29,8 @@ type SortableTabContextMenuProps = {
   isPinned: boolean
   /** See `SortableTabProps.closable`. */
   closable?: boolean
+  /** See `SortableTabProps.canPin`. */
+  canPin?: boolean
   /** See `SortableTabProps.canContinueInTerminal`. */
   canContinueInTerminal?: boolean
   onSessionSwitchComplete?: () => void
@@ -123,6 +62,7 @@ export function SortableTabContextMenu({
   tabCount,
   isPinned,
   closable = true,
+  canPin = true,
   canContinueInTerminal = true,
   onSessionSwitchComplete,
   sessionSwitchOpening,
@@ -159,10 +99,7 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent
-      animation="none"
-      className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
-    >
+    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -180,7 +117,7 @@ export function SortableTabContextMenu({
             <SquareTerminal className="size-3.5 shrink-0" />
             {t(
               'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-              'Continue with Terminal Agent'
+              'Continue in terminal'
             )}
           </ContextMenuItem>
         </>
@@ -196,7 +133,7 @@ export function SortableTabContextMenu({
         />
       ) : null}
       <ContextMenuSeparator />
-      {closable ? (
+      {closable && (canPin || isPinned) ? (
         <ContextMenuItem onSelect={onTogglePin}>
           {isPinned ? (
             <PinOff className="size-3.5 shrink-0" />
@@ -214,14 +151,23 @@ export function SortableTabContextMenu({
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
         </ContextMenuItem>
       ) : null}
-      <CopyTabIdMenuItem menuKind="context" unifiedTabId={unifiedTabId} />
+      <CopyTabIdMenuItem
+        menuKind="context"
+        reference={{
+          unifiedTabId,
+          kind: nativeChat ? 'chat' : 'terminal',
+          terminalTabId: nativeChat ? null : tab.id,
+          orcaSessionId: nativeChat?.sessionId ?? null
+        }}
+      />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => canClose && onClose(tab.id)} disabled={!canClose}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
-      <ContextMenuItem inset onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
+      <ContextMenuItem onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
+        <CopyX className="size-3.5" />
         {t('auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30', 'Close Others')}
       </ContextMenuItem>
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
@@ -233,34 +179,10 @@ export function SortableTabContextMenu({
           {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
         </ContextMenuItem>
       ) : null}
-      <div className="pt-1.5 pr-2.5 pb-1.5 pl-8">
-        <div className="text-2xs font-semibold text-muted-foreground mb-1.5">
-          {t('auto.components.tab.bar.SortableTabContextMenu.35e8892fd0', 'Tab Color')}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {TAB_COLORS.map((color) => {
-            const isSelected = tab.color === color.value
-            return (
-              <ContextMenuItem
-                key={color.label}
-                className={`relative h-4 w-4 min-w-4 p-0 rounded-full border ${
-                  isSelected ? 'ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover' : ''
-                } ${
-                  color.value ? 'border-transparent' : 'border-muted-foreground/50 bg-transparent'
-                }`}
-                style={color.value ? { backgroundColor: color.value } : undefined}
-                onSelect={() => {
-                  onSetTabColor(tab.id, color.value)
-                }}
-              >
-                {color.value === null && (
-                  <span className="absolute block h-px w-3 rotate-45 bg-muted-foreground/80" />
-                )}
-              </ContextMenuItem>
-            )
-          })}
-        </div>
-      </div>
+      <TabColorPickerRow
+        selectedColor={tab.color}
+        onSelectColor={(color) => onSetTabColor(tab.id, color)}
+      />
     </ContextMenuContent>
   )
 }
