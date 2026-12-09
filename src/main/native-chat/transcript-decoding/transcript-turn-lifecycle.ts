@@ -8,7 +8,10 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
-import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import {
+  CLAUDE_SYNTHETIC_MODEL,
+  claudeMessageWithoutSyntheticText
+} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
   claudeInterruptedMessageId,
   CODEX_EVENT_TURN_ABORTED,
@@ -84,6 +87,9 @@ export function decodeClaudeTurnLifecycle(
     return { state: 'interrupted', turnId: interruptedMessageId, timestamp }
   }
   if (record.type === 'assistant') {
+    if (isClaudeCodeModeSyntheticRow(record, asRecord(record.message))) {
+      return null
+    }
     const stripped = claudeMessageWithoutSyntheticText(record)
     if (!stripped) {
       return null
@@ -130,6 +136,25 @@ function isClaudeBashInputRecord(record: Record<string, unknown>): boolean {
         ? content.map((block) => extractString(asRecord(block)?.text))
         : []
   return texts.some((text) => text != null && claudeBashInputAsTypedCommand(text) !== null)
+}
+
+/** Code Mode records each tool call inside a REPL script as a synthetic assistant row mid-turn. */
+function isClaudeCodeModeSyntheticRow(
+  record: Record<string, unknown>,
+  message: Record<string, unknown> | null
+): boolean {
+  if (record.isVirtual === true) {
+    return true
+  }
+  const content = message?.content
+  return (
+    message?.model === CLAUDE_SYNTHETIC_MODEL &&
+    Array.isArray(content) &&
+    content.some((block) => {
+      const part = asRecord(block)
+      return part?.type === 'tool_use' && typeof part.id === 'string' && part.id.startsWith('repl_')
+    })
+  )
 }
 
 function lifecycleTimestamp(value: unknown): number | null {
