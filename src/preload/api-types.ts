@@ -1,3 +1,4 @@
+import type { OrcaCloudProjectsApi } from '../shared/hosted-sandbox/cloud-project-api'
 import type { AgentApiKeysApi } from './api/agent-api-keys-bridge'
 import type { CloudApiBridge } from './api/cloud-api-bridge'
 import type { CloudBotsApi } from './api/cloud-bots-bridge'
@@ -122,6 +123,7 @@ export type PreloadApi = {
   app: AppApi
   orcaProfiles: OrcaProfileApi
   orcaCloudEnvironments: OrcaCloudEnvironmentsApi
+  orcaCloudProjects: OrcaCloudProjectsApi
   platform: PlatformApi
   e2e: E2EApi
   repos: RepositoryApi

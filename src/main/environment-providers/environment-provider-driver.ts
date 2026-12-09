@@ -53,6 +53,8 @@ export type EnvironmentCreateSpec = {
   machineSize?: string
   region?: string
   repo?: { url: string; ref?: string }
+  /** Orca Cloud: boot from this Cloud project (`env_…`), the one the desktop project links to. */
+  cloudProjectId?: string
 }
 
 /** Persisted with the runtime record; `driverState` is opaque to everything but the driver. */
