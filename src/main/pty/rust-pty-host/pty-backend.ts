@@ -148,6 +148,22 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
   return sharedClientInit
 }
 
+function shouldRetryClaimHelloError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  if (
+    error.message.startsWith('Timed out connecting to detached orca-terminal-host') ||
+    error.message.includes('unauthorized') ||
+    error.message.includes('host_shutting_down')
+  ) {
+    return false
+  }
+  const syscall = 'syscall' in error ? error.syscall : undefined
+  const code = 'code' in error ? error.code : undefined
+  return syscall !== 'connect' && syscall !== 'open' && code !== 'ENOENT' && code !== 'ECONNREFUSED'
+}
+
 export async function adoptSharedRustPtyHostClient(
   endpoint: RustPtyHostEndpoint,
   options?: { claimController?: boolean; startBuffered?: boolean; binaryPath?: string }
@@ -158,17 +174,32 @@ export async function adoptSharedRustPtyHostClient(
     }
     await sharedClient.detach()
   }
-  const client = await RustPtyHostClient.connectDetached({
-    endpoint,
-    binaryPath: options?.binaryPath,
-    claimController: options?.claimController ?? true,
-    startBuffered: options?.startBuffered ?? true,
-    onClosed: () => {
-      if (sharedClient === client) {
-        sharedClient = null
+  const claimController = options?.claimController ?? true
+  const connect = async (): Promise<RustPtyHostClient> => {
+    let client: RustPtyHostClient | null = null
+    client = await RustPtyHostClient.connectDetached({
+      endpoint,
+      binaryPath: options?.binaryPath,
+      claimController,
+      startBuffered: options?.startBuffered ?? true,
+      onClosed: () => {
+        if (sharedClient === client) {
+          sharedClient = null
+        }
       }
+    })
+    return client
+  }
+  let client: RustPtyHostClient
+  try {
+    client = await connect()
+  } catch (error) {
+    if (!claimController || !shouldRetryClaimHelloError(error)) {
+      throw error
     }
-  })
+    // Claiming hello is idempotent on the host; retry once if the reply was lost after connect.
+    client = await connect()
+  }
   sharedClient = client
   failedBinaryUntil = 0
   return client

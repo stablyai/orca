@@ -38,6 +38,10 @@ export class DaemonHandoverController {
   private retired = false
   private inFlightImports = 0
   private exportedRustClient: RustPtyHostClient | null = null
+  private lastImport: {
+    bundlePath: string
+    promise: Promise<{ ok: true; importedCount: number; failedCount: number }>
+  } | null = null
 
   get isExporting(): boolean {
     return this.exporting
@@ -115,26 +119,50 @@ export class DaemonHandoverController {
     return { ok: true }
   }
 
-  private async importState(
+  private importState(
     payload: {
       bundlePath: string
       rustHostEndpoint: { socketPath: string; tokenPath: string; pidPath: string }
     },
     ctx: DaemonHandoverContext
-  ): Promise<{ ok: true; importedCount: number }> {
-    this.inFlightImports += 1
-    try {
-      const result = await importTerminalHostHandover(ctx.hostHandover(), {
-        bundlePath: payload.bundlePath,
-        rustHostEndpoint: payload.rustHostEndpoint,
-        expectedBundleDir: dirname(ctx.tokenPath())
-      })
-      ctx.log().log('handover-imported', { count: result.importedCount })
-      return { ok: true, importedCount: result.importedCount }
-    } finally {
-      this.inFlightImports -= 1
-      ctx.lifecycle().reevaluateIdleShutdown()
+  ): Promise<{ ok: true; importedCount: number; failedCount: number }> {
+    if (this.lastImport?.bundlePath === payload.bundlePath) {
+      return this.lastImport.promise
     }
+    this.inFlightImports += 1
+    let failed = false
+    let promise!: Promise<{ ok: true; importedCount: number; failedCount: number }>
+    promise = (async () => {
+      try {
+        const result = await importTerminalHostHandover(ctx.hostHandover(), {
+          bundlePath: payload.bundlePath,
+          rustHostEndpoint: payload.rustHostEndpoint,
+          expectedBundleDir: dirname(ctx.tokenPath())
+        })
+        ctx.log().log('handover-imported', {
+          count: result.importedCount,
+          ...(result.failedCount > 0 ? { failedCount: result.failedCount } : {})
+        })
+        return {
+          ok: true as const,
+          importedCount: result.importedCount,
+          failedCount: result.failedCount
+        }
+      } catch (error) {
+        failed = true
+        if (this.lastImport?.promise === promise) {
+          this.lastImport = null
+        }
+        throw error
+      } finally {
+        this.inFlightImports -= 1
+        ctx.lifecycle().reevaluateIdleShutdown()
+      }
+    })()
+    if (!failed) {
+      this.lastImport = { bundlePath: payload.bundlePath, promise }
+    }
+    return promise
   }
 
   private async completeRetirement(
