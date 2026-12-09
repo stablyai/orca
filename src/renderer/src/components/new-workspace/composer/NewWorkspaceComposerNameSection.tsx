@@ -29,6 +29,7 @@ type NewWorkspaceComposerNameSectionProps = Pick<
   | 'smartNameJiraSourceContext'
   | 'selectedRepoRequiresConnection'
   | 'selectedRepoIsGit'
+  | 'startIn'
   | 'branchesEnabled'
   | 'repoBackedSourcesDisabled'
   | 'repoBackedSearchRepos'
@@ -71,6 +72,7 @@ export function NewWorkspaceComposerNameSection({
   smartNameJiraSourceContext,
   selectedRepoRequiresConnection,
   selectedRepoIsGit,
+  startIn = 'worktree',
   branchesEnabled = true,
   repoBackedSourcesDisabled = false,
   repoBackedSearchRepos,
@@ -92,7 +94,10 @@ export function NewWorkspaceComposerNameSection({
   startFromResetHint
 }: NewWorkspaceComposerNameSectionProps): React.JSX.Element {
   const t = useTranslate()
+  // Why: the main checkout has no start point, so branch and PR start-point controls do nothing.
+  const startsInWorktree = startIn !== 'main-checkout'
   const showBaseRefPicker =
+    startsInWorktree &&
     Boolean(onBaseBranchChange) &&
     shouldShowComposerBaseRefPicker({
       selectedRepoIsGit,
@@ -100,6 +105,7 @@ export function NewWorkspaceComposerNameSection({
       smartNameMode: smartNameMode ?? 'smart',
       smartNameSelectionKind: smartNameSelection?.kind ?? null
     })
+  const showBranchChoice = startsInWorktree && canReuseSelectedBranch
   return (
     <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-name">
       <div className="flex items-center justify-between gap-2">
@@ -145,7 +151,7 @@ export function NewWorkspaceComposerNameSection({
           'Connect this project first'
         )}
         textOnly={!selectedRepoIsGit}
-        branchesEnabled={branchesEnabled}
+        branchesEnabled={branchesEnabled && startsInWorktree}
         repoBackedSourcesDisabled={repoBackedSourcesDisabled}
         repoBackedSearchRepos={repoBackedSearchRepos}
         allowCrossRepoProjectAdd={allowSmartNameAddProject}
@@ -153,7 +159,7 @@ export function NewWorkspaceComposerNameSection({
         onActiveSourceModeChange={onSmartNameModeChange}
         onPlainEnter={onNamePlainEnter}
       />
-      {forkPushWarning ? (
+      {startsInWorktree && forkPushWarning ? (
         <p className="flex items-start gap-1.5 text-[11px] text-yellow-600 dark:text-yellow-500">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span>{forkPushWarning}</span>
@@ -162,10 +168,10 @@ export function NewWorkspaceComposerNameSection({
       <div
         className={cn(
           'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-          canReuseSelectedBranch ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          showBranchChoice ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         )}
-        aria-hidden={!canReuseSelectedBranch}
-        inert={!canReuseSelectedBranch}
+        aria-hidden={!showBranchChoice}
+        inert={!showBranchChoice}
       >
         <div className="min-h-0">
           <div className="pt-3">
@@ -176,7 +182,7 @@ export function NewWorkspaceComposerNameSection({
               branchNameOverride={branchNameOverride}
               onBranchNameOverrideChange={onBranchNameOverrideChange}
               onOpenSelectedBranchWorkspace={onOpenSelectedBranchWorkspace}
-              disabled={!canReuseSelectedBranch}
+              disabled={!showBranchChoice}
             />
           </div>
         </div>

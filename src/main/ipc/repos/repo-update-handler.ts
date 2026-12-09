@@ -59,6 +59,7 @@ export function registerRepoUpdateHandler(
             | 'dictationTerms'
             | 'issueSourcePreference'
             | 'forkSyncMode'
+            | 'newWorkspaceTarget'
             | 'agentWorkspaceTrust'
             | 'externalWorktreeVisibilityPromptDismissedAt'
             | 'externalWorktreeInboxBaselinePaths'
@@ -104,6 +105,14 @@ export function registerRepoUpdateHandler(
         updates.forkSyncMode !== 'off'
       ) {
         delete updates.forkSyncMode
+      }
+      if (
+        'newWorkspaceTarget' in updates &&
+        updates.newWorkspaceTarget !== undefined &&
+        updates.newWorkspaceTarget !== 'worktree' &&
+        updates.newWorkspaceTarget !== 'main-checkout'
+      ) {
+        delete updates.newWorkspaceTarget
       }
       // Null clears the binding; malformed values must not become account selections.
       if ('ghAccount' in updates) {

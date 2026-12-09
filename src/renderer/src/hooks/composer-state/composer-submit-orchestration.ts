@@ -8,12 +8,24 @@ import { useQuickSubmitSourcePreparation } from './submission/quick-submit-sourc
 import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import { useQuickCreationExecution } from './submission/quick-creation-execution'
 import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useQuickMainCheckoutExecution } from './submission/quick-main-checkout-execution'
+import { canStartInMainCheckout } from '@/lib/workspace/creation/main-checkout/start-in-main-checkout'
 
 export function useComposerSubmitOrchestration(
   target: ComposerTargetState,
   external: ComposerExternalSyncState,
   source: ComposerSourceState
 ): ComposerSubmitState {
+  const startsInMainCheckout =
+    target.asyncComposerState.startIn === 'main-checkout' &&
+    canStartInMainCheckout({
+      selectedRepoIsGit: target.runtimeTargetSelection.selectedRepoIsGit,
+      isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
+      ephemeralVmRecipeId: target.runtimeTargetSelection.ephemeralVmsEnabled
+        ? target.runtimeTargetSelection.selectedEphemeralVmRecipeId
+        : null,
+      repoTargetKind: target.runtimeTargetSelection.selectedRepoTarget?.kind
+    })
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
     groupSetup: target.derivedComposerState.groupSetup,
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,
@@ -91,7 +103,8 @@ export function useComposerSubmitOrchestration(
     setupConfig: target.derivedComposerState.setupConfig,
     setupSupport: target.derivedComposerState.setupSupport,
     setupDecision: target.asyncComposerState.setupDecision,
-    setupPolicy: target.derivedComposerState.setupPolicy,
+    // Why: setup never runs on this path, so the policy must not prompt.
+    setupPolicy: startsInMainCheckout ? 'run-by-default' : target.derivedComposerState.setupPolicy,
     smartNameMode: target.workspaceIdentityState.smartNameMode
   })
   const quickCreationExecution = useQuickCreationExecution({
@@ -124,9 +137,24 @@ export function useComposerSubmitOrchestration(
     taskSourceContext: target.sourceContextState.taskSourceContext,
     telemetrySource: target.composerTargetStore.telemetrySource
   })
+  const mainCheckoutExecution = useQuickMainCheckoutExecution({
+    clearNewWorkspaceDraft: target.composerTargetStore.clearNewWorkspaceDraft,
+    createMultiple: target.asyncComposerState.createMultiple,
+    executeQuickCreation: quickCreationExecution.executeQuickCreation,
+    isSubmissionCancelled: target.composerTargetStore.isSubmissionCancelled,
+    onCreated: target.composerTargetStore.onCreated,
+    persistDraft: target.composerTargetStore.persistDraft,
+    prepareQuickSubmit: quickSubmitPreparation.prepareQuickSubmit,
+    resetForNextCreate: multipleCreateReset.resetForNextCreate,
+    selectedRepo: target.runtimeTargetSelection.selectedRepo,
+    selectedRepoExecutionHostId: target.runtimeTargetSelection.selectedRepoExecutionHostId,
+    selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget
+  })
   const quickSubmitAction = useQuickSubmitAction({
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
-    executeQuickCreation: quickCreationExecution.executeQuickCreation,
+    executeQuickCreation: startsInMainCheckout
+      ? mainCheckoutExecution.executeMainCheckoutStart
+      : quickCreationExecution.executeQuickCreation,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
     isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
     isSubmissionCancelled: target.composerTargetStore.isSubmissionCancelled,
@@ -136,7 +164,9 @@ export function useComposerSubmitOrchestration(
     onCreated: target.composerTargetStore.onCreated,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
     repoId: target.initialTargetState.repoId,
-    requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,
+    // Why: setup choice and sparse checkout only apply to a new worktree.
+    requiresExplicitSetupChoice:
+      !startsInMainCheckout && target.derivedComposerState.requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit:
       external.githubSubmitResolution.resolvePendingSmartGitHubSubmit,
     selectedRepo: target.runtimeTargetSelection.selectedRepo,
@@ -149,7 +179,8 @@ export function useComposerSubmitOrchestration(
     setupDecision: target.asyncComposerState.setupDecision,
     showProjectRequiredError: source.branchStartPointActions.showProjectRequiredError,
     sourceIntentBlocksCreate: target.workspaceIdentityState.sourceIntentBlocksCreate,
-    sparseError: target.derivedComposerState.sparseError,
+    sparseError: startsInMainCheckout ? null : target.derivedComposerState.sparseError,
+    startsInMainCheckout,
     submitFolderTarget: folderSubmitOrchestration.submitFolderTarget,
     taskSourceContext: target.sourceContextState.taskSourceContext,
     telemetrySource: target.composerTargetStore.telemetrySource

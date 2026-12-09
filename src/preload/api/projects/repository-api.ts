@@ -84,6 +84,7 @@ export type RepositoryApi = {
         | 'worktreeVisibilitySourcePreferences'
         | 'projectGroupId'
         | 'forkSyncMode'
+        | 'newWorkspaceTarget'
         | 'agentWorkspaceTrust'
       >
     > & {

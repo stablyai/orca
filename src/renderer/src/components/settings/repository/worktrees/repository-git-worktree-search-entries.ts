@@ -7,6 +7,32 @@ import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translate) {
   const translateSearchKeyword = searchKeywordTranslator(t)
   const entries = {
+    newWorkspaceTarget: {
+      title: t(
+        'auto.components.settings.repository.search.newWorkspaceTarget',
+        'New workspaces start in'
+      ),
+      description: t(
+        'auto.components.settings.repository.search.newWorkspaceTargetDescription',
+        "Main checkout starts the agent in this project's original folder instead of creating a git worktree."
+      ),
+      keywords: [
+        repo.displayName,
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.newWorkspace',
+          'new workspace'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.mainCheckout',
+          'main checkout'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.f1c53f2820',
+          'worktree'
+        ),
+        ...translateSearchKeyword('auto.components.settings.repository.search.folder', 'folder')
+      ]
+    },
     externalWorktrees: {
       title: t(
         'auto.components.settings.repository.search.externalWorktrees',
@@ -157,6 +183,7 @@ export function getRepositoryGitWorktreeSearchEntries(
 ): SettingsSearchEntry[] {
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return [
+    entries.newWorkspaceTarget,
     entries.externalWorktrees,
     entries.base,
     entries.location,
@@ -168,7 +195,12 @@ export function getRepositoryGitWorktreeSearchEntries(
 export function getRepositoryGitWorktreeSearchMetadata(repo: Repo, t: Translate = translate) {
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return {
-    identity: [entries.externalWorktrees, entries.base, entries.location],
+    identity: [
+      entries.newWorkspaceTarget,
+      entries.externalWorktrees,
+      entries.base,
+      entries.location
+    ],
     sparsePresets: [entries.sparsePresets],
     sharedPaths: [entries.sharedPaths]
   }

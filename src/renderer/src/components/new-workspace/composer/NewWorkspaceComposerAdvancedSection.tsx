@@ -50,6 +50,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'name'
   | 'onNameValueChange'
   | 'selectedRepoIsGit'
+  | 'startIn'
   | 'branchesEnabled'
   | 'canReuseSelectedBranch'
   | 'branchNameOverride'
@@ -94,6 +95,7 @@ export function NewWorkspaceComposerAdvancedSection({
   name,
   onNameValueChange,
   selectedRepoIsGit,
+  startIn = 'worktree',
   branchesEnabled = true,
   canReuseSelectedBranch,
   branchNameInputId,
@@ -175,14 +177,18 @@ export function NewWorkspaceComposerAdvancedSection({
   }, [])
 
   const sparseEditorActive = sparseDraftState !== 'idle'
+  // Why: the main checkout already exists, so these rows only apply to a new worktree.
+  const startsInWorktree = startIn !== 'main-checkout'
   const showBranchRow =
+    startsInWorktree &&
     selectedRepoIsGit &&
     branchesEnabled &&
     !canReuseSelectedBranch &&
     (!smartNameSelection || smartNameSelection.kind === 'branch')
-  const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
-  const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
-  const showCheckoutRow = sparseControlsEnabled
+  const showSetupRow = startsInWorktree && setupControlsEnabled && Boolean(setupConfig)
+  const showNestUnderRow =
+    startsInWorktree && selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
+  const showCheckoutRow = startsInWorktree && sparseControlsEnabled
   const checkoutDisabledReason = !selectedRepoIsGit
     ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
     : !canUseSparseCheckout
@@ -210,7 +216,7 @@ export function NewWorkspaceComposerAdvancedSection({
           )}
         >
           <div className="flex flex-col border-t border-border">
-            {smartNameSelection ? (
+            {startsInWorktree && smartNameSelection ? (
               <div className={PROPERTY_ROW_CLASS}>
                 <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
                   {t('auto.components.NewWorkspaceComposerCard.2688050e4b', 'Name')}

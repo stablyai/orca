@@ -1,3 +1,4 @@
+import type { NewWorkspaceTarget } from '../../../../../shared/repository/repo-types'
 import type { ComposerModel } from '../composer-model'
 import type { ComposerAgentRows } from './composer-agent-rows-target'
 
@@ -59,6 +60,9 @@ export type ComposerCardSourceProps = Pick<
 >
 
 export type ComposerCardActionProps = {
+  showStartIn: boolean
+  startIn: NewWorkspaceTarget
+  onStartInChange: ComposerModel['setStartIn']
   agentRows?: ComposerAgentRows | null
   selectedRepo?: ComposerModel['selectedRepo'] | null
   onRepoChange: ComposerModel['handleRepoChange']

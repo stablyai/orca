@@ -23,6 +23,7 @@ type ComposerAsyncStateInput = Pick<
 >
 
 import { useState, useRef, useEffect, useCallback } from 'react'
+import type { NewWorkspaceTarget } from '../../../../shared/repository/repo-types'
 import type {
   OrcaHooks,
   SetupAgentStartupPolicy
@@ -120,6 +121,25 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     setSetupChoiceRevealRequest((current) => current + 1)
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
+
+  // Why: keyed by repo so changing the project falls back to that project's saved default.
+  const [startInOverride, setStartInOverride] = useState<{
+    repoId: string
+    value: NewWorkspaceTarget
+  } | null>(null)
+  const selectedRepoId = selectedRepo?.id
+  const startIn: NewWorkspaceTarget =
+    startInOverride && startInOverride.repoId === selectedRepoId
+      ? startInOverride.value
+      : (selectedRepo?.newWorkspaceTarget ?? 'worktree')
+  const setStartIn = useCallback(
+    (value: NewWorkspaceTarget) => {
+      if (selectedRepoId) {
+        setStartInOverride({ repoId: selectedRepoId, value })
+      }
+    },
+    [selectedRepoId]
+  )
 
   const [sparseEnabled, setSparseEnabled] = useState(false)
 
@@ -252,6 +272,8 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     setupChoiceRevealRequest,
     revealSetupChoice,
     clearSetupChoiceReveal,
+    startIn,
+    setStartIn,
     sparseEnabled,
     setSparseEnabled,
     sparseDirectories,

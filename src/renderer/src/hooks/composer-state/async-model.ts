@@ -8,6 +8,7 @@ import type {
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { IssueCommandReadResult } from '@/runtime/repo-hooks/runtime-hooks-client'
+import type { NewWorkspaceTarget } from '../../../../shared/repository/repo-types'
 import type { SmartSourceSelection } from './linked-work-items/source-selection-decisions'
 
 export type ComposerAsyncModel = {
@@ -46,6 +47,8 @@ export type ComposerAsyncModel = {
   setupChoiceRevealRequest: number
   revealSetupChoice: () => void
   clearSetupChoiceReveal: () => void
+  startIn: NewWorkspaceTarget
+  setStartIn: (value: NewWorkspaceTarget) => void
   sparseEnabled: boolean
   setSparseEnabled: React.Dispatch<React.SetStateAction<boolean>>
   sparseDirectories: string

@@ -4143,6 +4143,9 @@
             "ambiguousOwner": "Couldn't tell which computer runs this workspace. Reopen it and try again."
           }
         }
+      },
+      "startInMainCheckout": {
+        "missing": "Unable to find the main checkout for this project."
       }
     },
     "hooks": {
@@ -4845,11 +4848,15 @@
         "needsGitRepo": "Needs a git repo",
         "editingPreset": "Editing preset",
         "unsavedChanges": "Unsaved changes",
-        "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create."
+        "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create.",
+        "startIn": "Start in",
+        "startInWorktree": "New worktree",
+        "startInMainCheckout": "Main checkout"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",
-        "createWorkspace": "Create workspace"
+        "createWorkspace": "Create workspace",
+        "startInMainCheckout": "Start in main checkout"
       },
       "PullRequestConfirmation": {
         "closeTitle": "Close PR #{{number}}?",
@@ -11105,7 +11112,11 @@
           "38df44846b": "Default worktree base",
           "077dc18a4a": "Use global",
           "5ff7788414": "Worktree location",
-          "e856e61455": "Project icon"
+          "e856e61455": "Project icon",
+          "newWorkspaceTarget": "New workspaces start in",
+          "newWorkspaceTargetDescription": "Main checkout starts the agent in this project's original folder instead of creating a git worktree.",
+          "newWorktree": "New worktree",
+          "mainCheckout": "Main checkout"
         },
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Command template",
@@ -13313,7 +13324,12 @@
             "bbbe994528": "Remove project",
             "cedbe6c02c": "When to run setup",
             "eefc3e51ef": "GitHub account",
-            "f94afd4078": "Keep fork up to date"
+            "f94afd4078": "Keep fork up to date",
+            "newWorkspaceTarget": "New workspaces start in",
+            "newWorkspaceTargetDescription": "Main checkout starts the agent in this project's original folder instead of creating a git worktree.",
+            "newWorkspace": "new workspace",
+            "mainCheckout": "main checkout",
+            "folder": "folder"
           }
         },
         "runtime": {
@@ -21879,7 +21895,8 @@
         }
       },
       "NewWorkspaceComposerFooter": {
-        "create": "Create"
+        "create": "Create",
+        "start": "Start"
       },
       "NativeChatResumeToast": {
         "resuming_one": "Resuming {{count}} agent…",
