@@ -16,10 +16,7 @@ import type { PRRefreshPacing } from './pr-refresh-pacing'
 import type { PRRefreshQueue } from './pr-refresh-queue'
 import { PRWatchJobRunner } from './pr-refresh-watch-jobs'
 import { prRefreshRateLimitPausedUntil } from './pr-refresh-rate-limit-gate'
-import {
-  blockedWslDistroForPath,
-  wslDistroForPath
-} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { skipForStoppedWslDistro } from './pr-refresh-stopped-wsl-gate'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 import type { PRRefreshVisibility } from './pr-refresh-visibility'
 import { HostedPRReadJobs } from './hosted-pr-read-jobs'
@@ -120,13 +117,8 @@ export class PRRefreshQueueDrainer {
         if (
           !(this.registrationCheck?.(next.candidate) ?? true) ||
           (next.reason === 'visible' && !this.visibility.has(next.key)) ||
-          // E9: gh/Git in a stopped distro's repo boots it; a queued refresh keeps the current status.
-          (isBackground(next.reason) &&
-            wslDistroForPath(next.candidate.repoPath, next.candidate.localGitOptions?.wslDistro) &&
-            (await blockedWslDistroForPath(
-              next.candidate.repoPath,
-              next.candidate.localGitOptions?.wslDistro
-            )))
+          // A queued refresh keeps the current status while the repo's distro is stopped.
+          (await skipForStoppedWslDistro(this.queue, next))
         ) {
           next.hosted?.finish(null)
           this.events.broadcast({
