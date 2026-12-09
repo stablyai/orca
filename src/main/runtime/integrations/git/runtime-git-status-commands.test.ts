@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -37,23 +37,26 @@ describe('switching branches over local ignored files', () => {
     return execFileSync('git', args, { cwd, encoding: 'utf8' })
   }
 
-  // `main` ignores *.env; `feat` force-adds local.env, which git still lets a branch track.
+  // `main` ignores *.env and cache/; `feat` force-adds local.env and a file named cache,
+  // which git still lets a branch track.
   function createRepo(localFiles: Record<string, string>): string {
     const repoPath = realpathSync(mkdtempSync(join(tmpdir(), 'switch-ignored-')))
     tempPaths.push(repoPath)
     git(repoPath, 'init', '-q', '-b', 'main')
     git(repoPath, 'config', 'user.email', 'dev@example.test')
     git(repoPath, 'config', 'user.name', 'Dev')
-    writeFileSync(join(repoPath, '.gitignore'), '*.env\n')
+    writeFileSync(join(repoPath, '.gitignore'), '*.env\ncache/\n')
     writeFileSync(join(repoPath, 'a.txt'), 'base\n')
     git(repoPath, 'add', '.gitignore', 'a.txt')
     git(repoPath, 'commit', '-q', '-m', 'base')
     git(repoPath, 'checkout', '-q', '-b', 'feat')
     writeFileSync(join(repoPath, 'local.env'), 'SHARED=1\n')
-    git(repoPath, 'add', '-f', 'local.env')
-    git(repoPath, 'commit', '-q', '-m', 'track local.env on feat')
+    writeFileSync(join(repoPath, 'cache'), 'not a directory\n')
+    git(repoPath, 'add', '-f', 'local.env', 'cache')
+    git(repoPath, 'commit', '-q', '-m', 'track local.env and cache on feat')
     git(repoPath, 'checkout', '-q', 'main')
     for (const [name, content] of Object.entries(localFiles)) {
+      mkdirSync(dirname(join(repoPath, name)), { recursive: true })
       writeFileSync(join(repoPath, name), content)
     }
     return repoPath
@@ -111,6 +114,14 @@ describe('switching branches over local ignored files', () => {
       refusal: 'Move or delete local.env before switching branches.',
       branch: 'main',
       file: ['local.env', 'MY_SECRET=keep-me\n']
+    },
+    {
+      name: 'refuses when the target tracks a file where an ignored directory is, and keeps it',
+      localFiles: { 'cache/entry': 'MY_CACHE=keep-me\n' },
+      target: feat,
+      refusal: 'Move or delete cache before switching branches.',
+      branch: 'main',
+      file: ['cache/entry', 'MY_CACHE=keep-me\n']
     },
     {
       name: 'switches to a branch that adds a file nothing local is in the way of',
