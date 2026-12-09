@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
+import { MessageSquareShare, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { Button } from '@/components/ui/button'
@@ -269,7 +269,7 @@ export default function TerminalPaneHeaderOverlay({
                           onContinueAgentSessionInNewSession?.(pane)
                         }}
                       >
-                        <MessageSquarePlus className="size-3" />
+                        <MessageSquareShare className="size-3" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={4}>
