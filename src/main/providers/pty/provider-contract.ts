@@ -32,7 +32,6 @@ export type PtyStopOptions = {
   keepHistory?: boolean
   deadlineMs?: number
   historySaveTimeoutMs?: number
-  deferHistoryCleanup?: boolean
 }
 
 export type PtyShutdownOptions = PtyStopOptions & { immediate?: boolean }

@@ -8,7 +8,6 @@ import type { ColdRestoreInfo } from '../../history/restoration/terminal-history
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
-import { getDeferredSessionTreeRemoval } from '../../history/storage/terminal-history-session-tombstone'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
@@ -103,12 +102,7 @@ export async function adoptSeededSourceHistory(
     pathExistsAsync(targetDir),
     hasTerminalHistoryRecoveryProtectionAsync(historyPath, targetSessionId)
   ])
-  if (
-    !sourceExists ||
-    targetExists ||
-    targetProtected ||
-    getDeferredSessionTreeRemoval(historyPath, sourceSessionId)
-  ) {
+  if (!sourceExists || targetExists || targetProtected) {
     return false
   }
   try {

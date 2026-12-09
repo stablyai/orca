@@ -217,9 +217,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
             historySaveTimeoutMs: AGENT_RESTART_HISTORY_SAVE_TIMEOUT_MS
           })
           .catch(() => false)) === true
-      stopped =
-        historyKept ||
-        (await ptyController.stopAndWait?.(pty.ptyId, { deferHistoryCleanup: true })) === true
+      stopped = historyKept || (await ptyController.stopAndWait?.(pty.ptyId)) === true
     } finally {
       settleStop(stopped)
     }

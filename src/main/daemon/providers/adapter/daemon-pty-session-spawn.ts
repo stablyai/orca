@@ -201,7 +201,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       return await normalizeColdRestoreInfoCwd(restoreInfo, opts.cwd, recoveryWslDistro)
     }
 
-    if (this.isKilledSession(sessionId)) {
+    if (this.killedSessionTombstones.has(sessionId)) {
       throw new TerminalKilledError(sessionId)
     }
     await holdPassiveRestoreOfStoppedWslDistro(opts, wslDistro)

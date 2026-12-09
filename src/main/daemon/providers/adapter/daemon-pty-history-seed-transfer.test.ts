@@ -1,5 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
@@ -10,18 +10,13 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
 import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
-import { getHistorySessionDirName } from '../../history/storage/history-paths'
-import { getDeferredSessionTreeRemoval } from '../../history/storage/terminal-history-session-tombstone'
 import { TerminalHost } from '../../terminal-host/terminal-host'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { stopAndWaitPtyFromRuntimeController } from '../../../ipc/pty/runtime/kill'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
-import {
-  claimRuntimePaneCreate,
-  pendingRuntimePaneCreatesByOwnerKey
-} from '../../../ipc/pty/pane/spawn-reservation'
+import { claimRuntimePaneCreate } from '../../../ipc/pty/pane/spawn-reservation'
 import { TerminalIntentionalStops } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import { adoptSeededSourceHistory } from './daemon-pty-history-seed-source'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
@@ -275,46 +270,6 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       setLocalPtyProvider(originalProvider)
     }
   }
-
-  it('releases the pane and replaces the terminal while an old tracked history write is stalled', async () => {
-    await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
-    const writeStarted = Promise.withResolvers<void>()
-    const unblockWrite = Promise.withResolvers<void>()
-    const checkpoint = TerminalHistorySessionWriter.prototype.checkpoint
-    vi.spyOn(TerminalHistorySessionWriter.prototype, 'checkpoint').mockImplementation(
-      async function (this: TerminalHistorySessionWriter, snapshot, opts) {
-        writeStarted.resolve()
-        await unblockWrite.promise
-        return checkpoint.call(this, snapshot, opts)
-      }
-    )
-    const replacement = replaceAgentPane()
-    try {
-      await writeStarted.promise
-      expect(pendingRuntimePaneCreatesByOwnerKey.has(paneOwner)).toBe(true)
-      expect(adapter.hasPty('old-pty')).toBe(true)
-      await expect
-        .poll(
-          () => adapter.hasPty('new-pty') && !pendingRuntimePaneCreatesByOwnerKey.has(paneOwner),
-          { timeout: 6_500 }
-        )
-        .toBe(true)
-      await expect(replacement).resolves.toBe(true)
-      expect(adapter.hasPty('old-pty')).toBe(false)
-      expect(await new HistoryReader(historyPath).detectColdRestore('old-pty')).toBeNull()
-      const pendingRemoval = getDeferredSessionTreeRemoval(historyPath, 'old-pty')
-      expect(pendingRemoval).toBeDefined()
-      const oldHistory = join(historyPath, getHistorySessionDirName('old-pty'))
-      await expect.poll(() => existsSync(oldHistory)).toBe(false)
-      unblockWrite.resolve()
-      await pendingRemoval
-      expect(existsSync(oldHistory)).toBe(false)
-      expect(adapter.hasPty('new-pty')).toBe(true)
-    } finally {
-      unblockWrite.resolve()
-      await replacement
-    }
-  })
 
   it('keeps a committed restart save when the kill replies after the save budget expires', async () => {
     await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })

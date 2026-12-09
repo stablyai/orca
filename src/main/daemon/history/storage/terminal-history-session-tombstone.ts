@@ -2,17 +2,15 @@
 
 import { randomUUID } from 'node:crypto'
 import { access, readdir, rename } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { removeHostTree } from '../../../filesystem/host-tree-removal'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import { getHistorySessionDirName } from './history-paths'
 import { getTerminalHistoryQuarantineOwnerDir } from './terminal-history-recovery-quarantine'
-import type { HistoryManager } from './history-manager'
 
 const PENDING_DELETE_DIR_NAME = '.pending-delete'
 
 const pendingSessionTreeRemovals = new Map<string, Promise<void>>()
-const deferredSessionTreeRemovals = new Map<string, Promise<void>>()
 // Retry transient deletion failures in-process; bound retries for persistently locked trees.
 export const SESSION_TREE_REMOVAL_RETRY_DELAYS_MS = [30_000, 120_000]
 const sessionTreeRemovalAttempts = new Map<string, number>()
@@ -94,45 +92,6 @@ export async function removeTerminalHistorySessionTrees(
   ]) {
     await removeSessionOwnedTree(basePath, dir)
   }
-}
-
-export function getDeferredSessionTreeRemoval(
-  basePath: string,
-  sessionId: string
-): Promise<void> | undefined {
-  return deferredSessionTreeRemovals.size === 0
-    ? undefined
-    : deferredSessionTreeRemovals.get(resolve(basePath, getHistorySessionDirName(sessionId)))
-}
-
-export function deferSessionTreeRemoval(
-  basePath: string,
-  sessionId: string,
-  history: HistoryManager
-): void {
-  const dir = resolve(basePath, getHistorySessionDirName(sessionId))
-  if (deferredSessionTreeRemovals.has(dir)) {
-    return
-  }
-  history.suspendSession(sessionId)
-  const removal = Promise.resolve()
-    .then(async () => {
-      // Hide the old history on disk early when open handles allow it.
-      const tombstone = await tombstoneSessionTree(basePath, dir)
-      try {
-        await history.removeSession(sessionId)
-      } finally {
-        history.suspendSession(sessionId)
-        if (tombstone) {
-          scheduleSessionTreeRemoval(tombstone)
-        }
-      }
-    })
-    .finally(() => deferredSessionTreeRemovals.delete(dir))
-  deferredSessionTreeRemovals.set(dir, removal)
-  void removal.catch((err) =>
-    console.warn('[history] deferred removeSession failed:', sessionId, err)
-  )
 }
 
 async function removeSessionOwnedTree(basePath: string, dir: string): Promise<void> {

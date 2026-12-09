@@ -132,9 +132,6 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       const checkpoint = await this.historyManager.checkpoint(sessionId, snapshot, {
         pendingOutputSeq: take.seq
       })
-      if (this.isKilledSession(sessionId)) {
-        return { checkpoint: 'unavailable', snapshot: null }
-      }
       if (checkpoint === 'retryable') {
         this.sessionsNeedingFullCheckpoint.add(sessionId)
         this.sessionsNeedingLiveCheckpoint.add(sessionId)

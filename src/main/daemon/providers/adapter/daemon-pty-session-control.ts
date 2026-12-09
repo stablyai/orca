@@ -18,10 +18,6 @@ import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyShutdownOptions } from '../../../providers/pty/provider-contract'
-import {
-  deferSessionTreeRemoval,
-  getDeferredSessionTreeRemoval
-} from '../../history/storage/terminal-history-session-tombstone'
 
 export const LIVENESS_PROBE_TIMEOUT_MS = 2_000
 
@@ -228,7 +224,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   /** Complete an explicit close without issuing another kill; the caller holds the spawn/history lock. */
   protected async completeShutdownWithHistoryLock(
     id: string,
-    opts: Pick<PtyShutdownOptions, 'keepHistory' | 'deferHistoryCleanup'>
+    opts: { keepHistory?: boolean }
   ): Promise<void> {
     this.ptyInventory.retire(id, this.ptyInventory.currentIncarnation(id))
     this.activeSessionIds.delete(id)
@@ -253,13 +249,9 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.wslPaneKeysBySessionId.delete(id)
     // Explicit close removes history; sleep preserves it for wake-time recovery.
     if (this.historyManager && !opts.keepHistory) {
-      if (opts.deferHistoryCleanup && this.historyPath) {
-        deferSessionTreeRemoval(this.historyPath, id, this.historyManager)
-      } else if (!this.historyPath || !getDeferredSessionTreeRemoval(this.historyPath, id)) {
-        await this.historyManager
-          .removeSession(id)
-          .catch((err) => console.warn('[history] removeSession failed:', id, err))
-      }
+      await this.historyManager
+        .removeSession(id)
+        .catch((err) => console.warn('[history] removeSession failed:', id, err))
     }
 
     // Tombstone explicit kills, but allow sleep sessions to reattach on wake.
