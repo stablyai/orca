@@ -178,7 +178,8 @@ describe('stopListedDedicatedProviderRelay', () => {
     const info: ProviderRelayInfo = {
       ...liveRelayInfo(chatKey, 'relay-unproven-uncached'),
       exit: { code: 0, signal: null },
-      treeCloseUnproven: true
+      treeCloseUnproven: true,
+      treeCloseRetryable: true
     }
     const { client, relays, closeCalls } = fakeDaemonClient({ closeResult: { closed: false } })
     relays.set(info.relayId, info)
