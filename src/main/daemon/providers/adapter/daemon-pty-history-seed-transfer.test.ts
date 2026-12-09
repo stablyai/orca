@@ -2,7 +2,8 @@ import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -10,7 +11,8 @@ import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
 import { adoptSeededSourceHistory } from './daemon-pty-history-seed-source'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
-import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
+import * as cwdProbe from './daemon-live-sleep-cwd'
+import { FinalCheckpointWaitExpiredError, TerminalKilledError } from './daemon-pty-lifecycle-errors'
 
 function controllableSubprocess(): {
   handle: SubprocessHandle
@@ -44,24 +46,18 @@ function controllableSubprocess(): {
 }
 
 describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer', () => {
-  let dir: string | undefined
-  let server: DaemonServer | undefined
-  let adapter: DaemonPtyAdapter | undefined
+  let dir: string
+  let historyPath: string
+  let server: DaemonServer
+  let adapter: DaemonPtyAdapter
+  let spawned: ReturnType<typeof controllableSubprocess>[]
 
-  afterEach(async () => {
-    adapter?.dispose()
-    await server?.shutdown()
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('seeds a new session, adopts durable history beyond 1,000 rows, and discards the source', async () => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-24948-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')
-    const historyPath = join(dir, 'history')
-    const spawned: ReturnType<typeof controllableSubprocess>[] = []
+    historyPath = join(dir, 'history')
+    spawned = []
     server = new DaemonServer({
       socketPath,
       tokenPath,
@@ -74,7 +70,18 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     })
     await server.start()
     adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
+  })
 
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    adapter?.dispose()
+    await server?.shutdown()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('seeds a new session, adopts durable history beyond 1,000 rows, and discards the source', async () => {
     await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
     // Write 1,200 lines in two waves with a checkpoint so durable history exceeds the 1,000-row live window.
     const firstWave = Array.from({ length: 700 }, (_, i) => `wave1-line-${i + 1}`).join('\r\n')
@@ -151,5 +158,58 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       'wave1-line-1'
     )
     await mgr.dispose()
+  })
+
+  it('saves the newly probed directory when a timed-out sleep is retried', async () => {
+    await adapter.spawn({ sessionId: 'retry-pty', isNewSession: true, cols: 80, rows: 24 })
+    const saveStarted = Promise.withResolvers<void>()
+    const unblockSave = Promise.withResolvers<void>()
+    const retryProbed = Promise.withResolvers<void>()
+    const checkpoint = HistoryManager.prototype.checkpoint
+    const savedCwds: (string | undefined)[] = []
+    let cwd = '/first'
+    vi.spyOn(cwdProbe, 'readDaemonLiveSleepCwd').mockImplementation(
+      async (_client, _id, deadline) => {
+        if (deadline === undefined) {
+          return null
+        }
+        if (cwd === '/second') {
+          retryProbed.resolve()
+        }
+        return cwd
+      }
+    )
+    vi.spyOn(HistoryManager.prototype, 'checkpoint').mockImplementation(async function (
+      this: HistoryManager,
+      id,
+      snapshot,
+      opts
+    ) {
+      savedCwds.push(snapshot.cwd)
+      if (savedCwds.length === 1) {
+        saveStarted.resolve()
+        await unblockSave.promise
+      }
+      return checkpoint.call(this, id, snapshot, opts)
+    })
+
+    const first = adapter.shutdown('retry-pty', { keepHistory: true, deadlineMs: Date.now() + 250 })
+    const expired = expect(first).rejects.toBeInstanceOf(FinalCheckpointWaitExpiredError)
+    try {
+      await saveStarted.promise
+      await expired
+      cwd = '/second'
+      const retry = adapter.shutdown('retry-pty', {
+        keepHistory: true,
+        deadlineMs: Date.now() + 2_000
+      })
+      await retryProbed.promise
+      await setImmediate()
+      unblockSave.resolve()
+      await retry
+      expect(savedCwds).toEqual(['/first', '/second'])
+    } finally {
+      unblockSave.resolve()
+    }
   })
 })

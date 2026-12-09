@@ -8,7 +8,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
   protected async writeSessionCheckpoint(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; probedCwd?: string | null }
   ): Promise<'done' | 'deferred'> {
     if (!this.supportsIncrementalCheckpoints) {
       const result = await this.client.request<GetSnapshotResult>('getSnapshot', { sessionId })
@@ -25,6 +25,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       // Drain and snapshot atomically so warm reattach cannot append records already in the checkpoint.
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: opts.teardown,
+        probedCwd: opts.probedCwd,
         forceLiveSnapshot: this.sessionsNeedingLiveCheckpoint.has(sessionId),
         requireContinuityProof: this.sessionsNeedingContinuityCheckpoint.has(sessionId)
       })
@@ -99,6 +100,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     sessionId: string,
     opts: {
       teardown: boolean
+      probedCwd?: string | null
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
     }
@@ -121,6 +123,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
                 : {})
             })
       const probedCwd =
+        opts.probedCwd ??
         this.probedShellCwds.get(sessionId) ??
         (!durable.cwd && !this.wslDistrosBySessionId.has(sessionId)
           ? await readDaemonLiveSleepCwd(this.client, sessionId)

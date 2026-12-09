@@ -29,7 +29,7 @@ const MAX_TOMBSTONES = 1000
 export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   protected abstract checkpointSession(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; probedCwd?: string | null }
   ): Promise<'done' | 'deferred'>
 
   protected abstract adoptListedSessionForSleep(
@@ -167,18 +167,13 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
         elapsedMs: Date.now() - startedAt
       }
       logSleepFolderRead(id, read, sleepFolder)
-      if (sleepCwd) {
-        this.probedShellCwds.set(id, sleepCwd)
-      }
       const checkpoint = this.historyManager
-        ? this.checkpointSession(id, { final: true, teardown: true })
+        ? this.checkpointSession(id, { final: true, teardown: true, probedCwd: sleepCwd })
         : Promise.resolve()
-      const work = checkpoint
-        .then(
-          () => {},
-          (err: unknown) => console.warn('[history] checkpoint failed:', id, err)
-        )
-        .finally(() => this.probedShellCwds.delete(id))
+      const work = checkpoint.then(
+        () => {},
+        (err: unknown) => console.warn('[history] checkpoint failed:', id, err)
+      )
       // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
       if (opts.deadlineMs === undefined) {
         await work

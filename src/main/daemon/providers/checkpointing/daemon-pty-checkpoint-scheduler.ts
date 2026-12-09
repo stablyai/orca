@@ -201,7 +201,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
 
   protected async checkpointSession(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; probedCwd?: string | null }
   ): Promise<'done' | 'deferred'> {
     // Final writes must persist the last screen; wait for queued compaction instead of deferring.
     if (opts.final) {
