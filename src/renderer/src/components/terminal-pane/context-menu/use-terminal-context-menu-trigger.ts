@@ -112,7 +112,23 @@ export function useTerminalContextMenuTrigger({
       contextPaneIdRef.current = null
       return
     }
-    openContextMenu(event, findClickedPane(target)?.id ?? null, event.currentTarget)
+    const clickedPane = findClickedPane(target)
+    if (
+      !rightClickToPaste &&
+      event.button === 2 &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      clickedPane?.terminal.element?.contains(target) &&
+      clickedPane.terminal.modes.mouseTrackingMode !== 'none'
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      return
+    }
+    openContextMenu(event, clickedPane?.id ?? null, event.currentTarget)
   }
 
   const onPaneTitleContextMenu = (event: React.MouseEvent<HTMLElement>, paneId: number): void => {
