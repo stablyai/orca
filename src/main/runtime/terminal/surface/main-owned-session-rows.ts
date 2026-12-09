@@ -185,14 +185,23 @@ export class MainOwnedSessionRows {
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
     ) {
+      // Only check workspaces local main owns (or just stopped owning): unowned paired-server
+      // workspaces keep window-graph rows outside MainOwnedSessionRows.
       const targets = targetOnly
-        ? new Set(targetOnly)
+        ? new Set(
+            targetOnly.filter(
+              (worktreeId) =>
+                surfaces.worktreeIds.has(worktreeId) || Boolean(previouslyOwned?.has(worktreeId))
+            )
+          )
         : new Set([...surfaces.worktreeIds, ...(previouslyOwned ?? [])])
-      this.verifyTargets(
-        surfaces,
-        targets,
-        targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
-      )
+      if (targets.size > 0) {
+        this.verifyTargets(
+          surfaces,
+          targets,
+          targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
+        )
+      }
     }
     return anyChanged
   }

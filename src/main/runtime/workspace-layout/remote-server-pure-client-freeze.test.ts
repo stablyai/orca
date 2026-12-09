@@ -454,6 +454,22 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     expect(excludedGraph.tabs.map((t) => t.worktreeId)).toEqual([WS_LOCAL])
     expect(readHosts).not.toContain(HOST_ID)
 
+    // Subset refresh (e.g. layout.reportView) for an excluded paired-server workspace holding
+    // window-graph rows must leave those rows untouched and satisfy the cache oracle.
+    heldRows.set(WS_REMOTE, {
+      worktree: WS_REMOTE,
+      worktreeInstanceId: 'inst-remote',
+      publicationEpoch: 'ep-1',
+      snapshotVersion: 1,
+      activeGroupId: 'grp-remote',
+      activeTabId: 'tab-remote',
+      activeTabType: 'terminal',
+      tabs: []
+    })
+    expect(publisher.refreshOwnedRows([WS_REMOTE])).toBe(false)
+    expect(heldRows.get(WS_REMOTE)?.activeGroupId).toBe('grp-remote')
+    heldRows.delete(WS_REMOTE)
+
     // Downgrade -> runtime:* is immediately re-included in BOTH caches (oracle verified).
     manager.handleStatus(makeStatusSnapshot('rt-legacy', [LAYOUT_INTENTS_RUNTIME_CAPABILITY]))
     readHosts.length = 0
