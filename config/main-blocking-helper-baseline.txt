@@ -516,7 +516,6 @@
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
 9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
-2 src/main/hermes/hermes-transcript-import.ts
 29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
@@ -737,7 +736,6 @@
 12 src/main/native-chat/agent-session-journal/database/journal-database.ts
 3 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 1 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
-1 src/main/native-chat/agent-session-journal/history-import/adopted-transcript-source.ts
 2 src/main/native-chat/agent-session-journal/history-import/journal-legacy-import.ts
 1 src/main/native-chat/agent-session-journal/journal-domain-import-discard.ts
 2 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts # worker-only: the retired prune settles its pending entry on the journal SQL worker
@@ -752,16 +750,11 @@
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
-2 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
-1 src/main/native-chat/conversation-adoption/structured-agent-cli-conversations.ts
-3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 1 src/main/native-chat/conversation-files/native-chat-visual-image-read.ts # the chat-image rule chat Markdown images use (file-reads.ts); its statSync runs only for Unicode-equivalent root spellings
 2 src/main/native-chat/session-file-resolver.ts
-1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
 3 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch.ts
 1 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
 2 src/main/native-chat/transcript-filesystem/wsl-transcript-fs-access.ts
-2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-install.ts
@@ -786,7 +779,6 @@
 1 src/main/opencode/text-tasks/opencode-text-task.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts
 4 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
-2 src/main/opencode/transcripts/opencode-transcript-import.ts
 7 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
 2 src/main/orca-profiles/catalog/profile-project-presence.ts
 3 src/main/orca-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once

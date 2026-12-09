@@ -5,6 +5,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -42,6 +43,10 @@ it('keeps saved credentials isolated, pins the original account, and restores th
   expect(readFileSync(join(selected.VIBE_HOME, '.env'), 'utf8')).toBe(
     'MISTRAL_API_KEY="test-key"\n'
   )
+  if (process.platform !== 'win32') {
+    expect(statSync(selected.VIBE_HOME).mode & 0o777).toBe(0o700)
+    expect(statSync(join(selected.VIBE_HOME, '.env')).mode & 0o777).toBe(0o600)
+  }
   const env: Record<string, string> = {
     VIBE_HOME: join(root, 'system'),
     VIBE_TOKEN_STORE: 'keyring',
@@ -65,23 +70,37 @@ it('keeps saved credentials isolated, pins the original account, and restores th
   expect(readFileSync(join(source, '.env'), 'utf8')).toContain('UNRELATED_SECRET=do-not-copy')
 })
 
-it('rejects symlinked credentials and never includes malformed tokens in errors', () => {
+it('rejects symlinked credentials and never includes malformed tokens in errors', async () => {
   const { root, source } = fixture()
   if (process.platform !== 'win32') {
+    const outside = join(root, 'outside.env')
+    writeFileSync(outside, 'MISTRAL_API_KEY=outside-test-key\n')
     rmSync(join(source, '.env'))
-    symlinkSync(join(source, 'conversation.json'), join(source, '.env'))
-    expect(() => captureMistralVibeCredentials(source, join(root, 'copy'))).toThrow(
+    symlinkSync(outside, join(source, '.env'))
+    await expect(captureMistralVibeCredentials(source, join(root, 'copy'))).rejects.toThrow(
       'Vibe login did not save supported credentials'
     )
   }
   writeFileSync(join(source, 'auth_mechanism.json'), '{"mechanism":"oidc"}')
   writeFileSync(join(source, 'oidc_tokens.json'), '{"secret":"never-print-this"}')
-  expect(() => captureMistralVibeCredentials(source, join(root, 'copy'))).toThrow(
+  await expect(captureMistralVibeCredentials(source, join(root, 'copy'))).rejects.toThrow(
     /^Vibe login did not save supported credentials\. Run setup again\.$/
   )
 })
 
-it('preserves the OIDC token store envelope and refresh token', () => {
+it('rolls back an account addition if the credential file exceeds the read limit', async () => {
+  const { root, source } = fixture()
+  writeFileSync(join(source, '.env'), `MISTRAL_API_KEY=${'x'.repeat(1024 * 1024)}`)
+  const accounts = join(root, 'accounts')
+  const service = new ManagedDataAccountService(accounts)
+  await expect(service.add('mistral-vibe', source, 'Oversize')).rejects.toThrow(
+    /^Vibe login did not save supported credentials\. Run setup again\.$/
+  )
+  expect(service.list('mistral-vibe')).toEqual({ accounts: [], activeAccountId: null })
+  expect(readdirSync(join(accounts, 'mistral-vibe'))).toEqual([])
+})
+
+it('preserves the OIDC token store envelope and refresh token', async () => {
   const { root, source } = fixture()
   writeFileSync(join(source, 'auth_mechanism.json'), '{"mechanism":"oidc"}')
   const content = JSON.stringify({
@@ -101,7 +120,7 @@ it('preserves the OIDC token store envelope and refresh token', () => {
     }
   })
   writeFileSync(join(source, 'oidc_tokens.json'), content)
-  captureMistralVibeCredentials(source, join(root, 'copy'))
+  await captureMistralVibeCredentials(source, join(root, 'copy'))
   expect(readFileSync(join(root, 'copy', 'oidc_tokens.json'), 'utf8')).toBe(content)
   expect(readdirSync(join(root, 'copy')).sort()).toEqual([
     'auth_mechanism.json',

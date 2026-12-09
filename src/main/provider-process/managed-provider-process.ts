@@ -106,6 +106,23 @@ export function spawnManagedProviderProcess(
   launch: ProviderProcessLaunch,
   options: ManagedProviderProcessOptions
 ): ManagedProviderProcess {
+  return manageProviderProcess(launch, options, providerSpawnAbsence)
+}
+
+/** Callers that need only pipes and teardown do not probe the filesystem for spawn diagnostics. */
+export function spawnManagedProviderTransport(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions
+): Pick<ManagedProviderProcess, 'child' | 'close'> {
+  const { child, close } = manageProviderProcess(launch, options)
+  return { child, close }
+}
+
+function manageProviderProcess(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions,
+  classifySpawnFailure?: typeof providerSpawnAbsence
+): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
   const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
   const spec = createProviderSpawnSpec(
@@ -220,8 +237,8 @@ export function spawnManagedProviderProcess(
     if (absence !== undefined) {
       return absence
     }
-    if (spawnError) {
-      absence = providerSpawnAbsence(spawnError, launch.command, launch.cwd)
+    if (spawnError && classifySpawnFailure) {
+      absence = classifySpawnFailure(spawnError, launch.command, launch.cwd)
       return absence
     }
     return null

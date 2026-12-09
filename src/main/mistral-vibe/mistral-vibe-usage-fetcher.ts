@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { z } from 'zod'
 import { AcpJsonRpcPeer } from '../acp/transport/acp-json-rpc-peer'
-import { spawnManagedProviderProcess } from '../provider-process/managed-provider-process'
+import { spawnManagedProviderTransport } from '../provider-process/managed-provider-process'
 import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
@@ -40,7 +40,7 @@ export async function fetchMistralVibeUsage(signal: AbortSignal): Promise<Provid
   signal.throwIfAborted()
   const cwd = await mkdtemp(join(tmpdir(), 'orca-vibe-usage-'))
   try {
-    const managed = spawnManagedProviderProcess(
+    const managed = spawnManagedProviderTransport(
       { command, args: [], cwd },
       {
         site: 'mistral-vibe-usage',

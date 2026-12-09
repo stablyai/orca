@@ -70,6 +70,22 @@ describe('credential file staging', () => {
     expect(await readdir(dir)).toEqual(['registry.json'])
   })
 
+  it('publishes exactly one concurrent exclusive credential and removes both stage files', async () => {
+    const path = join(dir, '.env')
+    const contents = ['first-key', 'second-key']
+    const results = await Promise.allSettled(
+      contents.map((value) => stageCredentialFile(path, value, { exclusive: true }))
+    )
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'EEXIST' }
+    })
+    expect(await readFile(path, 'utf8')).toBe(
+      contents[results.findIndex((result) => result.status === 'fulfilled')]
+    )
+    expect(await readdir(dir)).toEqual(['.env'])
+  })
+
   it.skipIf(process.platform === 'win32')(
     'keeps a symlinked path as a link and updates its target',
     async () => {
