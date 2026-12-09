@@ -84,24 +84,20 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     })
 
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.
-    socketTransport.onMessage((msg, reply, context) => {
-      void this.trackClientRequest(() => this.handleMessage(msg, context))
-        .then((response) => {
-          reply(JSON.stringify(response))
-        })
-        .catch((error) => {
-          const message = errorMessage(error)
-          // Recover request id best-effort so clients can correlate failure.
-          let id = 'unknown'
-          try {
-            const parsed = JSON.parse(msg) as { id?: unknown }
-            if (typeof parsed.id === 'string' && parsed.id.length > 0) {
-              id = parsed.id
-            }
-          } catch {}
-          reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
-        })
-    })
+    socketTransport.onMessage((msg, reply, context) =>
+      this.handleUnixMessage(msg, reply, context).catch((error) => {
+        const message = errorMessage(error)
+        // Recover request id best-effort so clients can correlate failure.
+        let id = 'unknown'
+        try {
+          const parsed = JSON.parse(msg) as { id?: unknown }
+          if (typeof parsed.id === 'string' && parsed.id.length > 0) {
+            id = parsed.id
+          }
+        } catch {}
+        reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
+      })
+    )
 
     await socketTransport.start()
 

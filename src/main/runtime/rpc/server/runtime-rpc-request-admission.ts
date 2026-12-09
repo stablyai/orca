@@ -17,25 +17,62 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
-  // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
-  protected async handleMessage(
+  // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1). A
+  // `stream: true` request for a streaming method instead gets event replies and binary frames
+  // until the handler settles; socket close aborts it through the dispatch signal.
+  protected async handleUnixMessage(
     rawMessage: string,
+    reply: (response: string) => void,
     context?: RpcMessageContext
-  ): Promise<RpcResponse> {
+  ): Promise<void> {
+    // Count every client message for idle exit, from receipt until its dispatch settles.
+    await this.trackClientRequest(() => this.dispatchUnixMessage(rawMessage, reply, context))
+  }
+
+  private async dispatchUnixMessage(
+    rawMessage: string,
+    reply: (response: string) => void,
+    context?: RpcMessageContext
+  ): Promise<void> {
     if (this.idleStopFenced || this.candidateFenced) {
-      return this.idleStopRefusal(rawMessage)
+      reply(JSON.stringify(this.idleStopRefusal(rawMessage)))
+      return
     }
     // Oversized clients arrive as empty messages before transport closes them.
     if (!rawMessage) {
-      return this.buildError('unknown', 'request_too_large', 'RPC request exceeds the maximum size')
+      reply(
+        JSON.stringify(
+          this.buildError('unknown', 'request_too_large', 'RPC request exceeds the maximum size')
+        )
+      )
+      return
     }
 
     const parsed = this.parseAndAuth(rawMessage)
     if ('error' in parsed) {
-      return parsed.error
+      reply(JSON.stringify(parsed.error))
+      return
     }
     const { request, callerScope } = parsed
 
+    if (request.stream === true && this.streamingMethods.has(request.method)) {
+      await this.dispatcher.dispatchStreaming(request, reply, {
+        signal: context?.signal,
+        connectionId: context?.connectionId,
+        caller: LOCAL_CLI_RPC_CALLER,
+        callerScope,
+        sendBinary: context?.sendBinary
+      })
+      return
+    }
+    reply(JSON.stringify(await this.dispatchAdmittedUnary(request, callerScope, context)))
+  }
+
+  private async dispatchAdmittedUnary(
+    request: RpcRequest,
+    callerScope: RpcCallerScope,
+    context?: RpcMessageContext
+  ): Promise<RpcResponse> {
     // Only long polls consume admission slots; short RPCs bypass (design §7).
     const longPoll = classifyRuntimeLongPoll(request)
     const rejection = this.admitLongPoll(longPoll)

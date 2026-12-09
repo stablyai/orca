@@ -12,7 +12,10 @@ import { ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY } from '../../../shared/
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
-import { setRuntimeBrowserCommandsFactory } from '../browser/installation/runtime-browser-commands-factory'
+import {
+  setRuntimeBrowserCommandsFactory,
+  type RuntimeBrowserCommandsFactoryOptions
+} from '../browser/installation/runtime-browser-commands-factory'
 import { setRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import { setDesktopBrowserBridgeHostEnabled } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { OrcaRuntimeService } from '../orca-runtime'
@@ -171,5 +174,50 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     expect(runtime.getStatus().capabilities).toContain(
       BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY
     )
+  })
+})
+
+const SCREENCAST_CAPABILITY = 'browser.screencast.v1'
+
+describe('runtime status screencast capability', () => {
+  const unusedFactory = (): never => {
+    throw new Error('getStatus must not invoke the browser factory')
+  }
+
+  function capabilitiesWith(options: RuntimeBrowserCommandsFactoryOptions): string[] {
+    const runtime = new OrcaRuntimeService(null)
+    setRuntimeBrowserCommandsFactory(unusedFactory, options)
+    return runtime.getStatus().capabilities ?? []
+  }
+
+  it('advertises browser.screencast.v1 when the engine factory supports it', () => {
+    const capabilities = capabilitiesWith({
+      headless: true,
+      supportsEngineCapability: (capability) => capability === SCREENCAST_CAPABILITY
+    })
+    expect(capabilities).toContain(SCREENCAST_CAPABILITY)
+  })
+
+  it('hides browser.screencast.v1 when the engine factory lacks it', () => {
+    const capabilities = capabilitiesWith({
+      headless: true,
+      supportsEngineCapability: () => false
+    })
+    expect(capabilities).not.toContain(SCREENCAST_CAPABILITY)
+  })
+
+  it('hides browser.screencast.v1 without a browser factory', () => {
+    const runtime = new OrcaRuntimeService(null)
+    setRuntimeBrowserCommandsFactory(null)
+    expect(runtime.getStatus().capabilities ?? []).not.toContain(SCREENCAST_CAPABILITY)
+  })
+
+  it('hides browser.screencast.v1 when the factory reports itself unhealthy', () => {
+    const capabilities = capabilitiesWith({
+      headless: true,
+      isAvailable: () => false,
+      supportsEngineCapability: () => true
+    })
+    expect(capabilities).not.toContain(SCREENCAST_CAPABILITY)
   })
 })
