@@ -163,7 +163,6 @@ export async function withAntigravityWorkspaceScan<T>(
         }
       )
       return {
-        warmRoots: baseResolver.warmRoots,
         async enrich(session, historyPath, enrichOptions) {
           const enriched = await baseResolver.enrich(session, historyPath, enrichOptions)
           if (enriched.agent !== 'antigravity') {

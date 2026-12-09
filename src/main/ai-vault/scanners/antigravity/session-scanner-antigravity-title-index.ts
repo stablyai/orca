@@ -40,12 +40,28 @@ export function readAntigravityMetadataTitles(
   metadataPath: string,
   signal?: AbortSignal
 ): Promise<Map<string, string>> {
+  if (signal?.aborted) {
+    return Promise.resolve(new Map())
+  }
   const scope = titleLookupScope.getStore()
   const existing = scope?.get(metadataPath)
   if (existing) {
     return existing
   }
-  const pending = readAntigravityMetadataTitlesForPath(metadataPath, signal)
+  const pending = readAntigravityMetadataTitlesForPath(metadataPath, signal).then(
+    (titles) => {
+      if (signal?.aborted && scope?.get(metadataPath) === pending) {
+        scope.delete(metadataPath)
+      }
+      return titles
+    },
+    (error) => {
+      if (scope?.get(metadataPath) === pending) {
+        scope.delete(metadataPath)
+      }
+      throw error
+    }
+  )
   scope?.set(metadataPath, pending)
   return pending
 }
@@ -66,7 +82,7 @@ function summaryDbPathFromMetadataPath(metadataPath: string): string | null {
   return match ? `${match[1]}${match[2]}conversation_summaries.db` : null
 }
 
-function readAntigravitySummaryDbTitles(dbPath: string): Map<string, string> {
+function readAntigravitySummaryDbTitles(dbPath: string): Map<string, string> | null {
   const titles = new Map<string, string>()
   if (!isSqliteAvailable()) {
     return titles
@@ -98,7 +114,7 @@ function readAntigravitySummaryDbTitles(dbPath: string): Map<string, string> {
       }
     })
   } catch {
-    return titles
+    return null
   }
 }
 
@@ -143,11 +159,13 @@ async function loadTitles(
     return cachedTitles
   }
 
+  let cacheValid = true
   const pending = (
     hasJson ? readLocalAntigravityHistory(metadataPath, signal) : Promise.resolve(null)
   ).then(
     (content) => {
       if (signal?.aborted) {
+        cacheValid = false
         if (metadataTitleCache.get(metadataPath) === pending) {
           metadataTitleCache.delete(metadataPath)
         }
@@ -155,13 +173,22 @@ async function loadTitles(
       }
       const titles = antigravityMetadataTitles(content)
       if (hasDb && dbPath) {
-        for (const [id, title] of readAntigravitySummaryDbTitles(dbPath)) {
-          titles.set(id, title)
+        const dbTitles = readAntigravitySummaryDbTitles(dbPath)
+        if (dbTitles === null) {
+          cacheValid = false
+          if (metadataTitleCache.get(metadataPath) === pending) {
+            metadataTitleCache.delete(metadataPath)
+          }
+        } else {
+          for (const [id, title] of dbTitles) {
+            titles.set(id, title)
+          }
         }
       }
       return { signature, titles }
     },
     () => {
+      cacheValid = false
       if (metadataTitleCache.get(metadataPath) === pending) {
         metadataTitleCache.delete(metadataPath)
       }
@@ -169,7 +196,11 @@ async function loadTitles(
     }
   )
   storeCacheEntry(metadataPath, pending)
-  return (await pending).titles
+  const entry = await pending
+  if (!cacheValid && metadataTitleCache.get(metadataPath) === pending) {
+    metadataTitleCache.delete(metadataPath)
+  }
+  return entry.titles
 }
 
 async function readCachedTitles(

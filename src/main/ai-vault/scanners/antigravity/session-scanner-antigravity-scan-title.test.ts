@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
+import type { FileWithMtime, SessionFileDiscovery } from '../../session-scanner-types'
 import { withAntigravityWorkspaceScan } from './antigravity-workspace-scan'
 import { parseAntigravitySessionFile } from './session-scanner-antigravity-parser'
 import {
@@ -25,8 +26,8 @@ async function createTranscript(
   await writeFile(
     transcriptPath,
     `${JSON.stringify({
-      source: 'user',
-      type: 'message',
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
       content: promptText,
       created_at: '2026-04-01T10:00:00.000Z'
     })}\n`
@@ -112,22 +113,30 @@ describe('Antigravity scan title precedence and abort cache safety', () => {
       db.close()
     }
 
-    const discoveries = [dbTranscript, jsonTranscript, promptTranscript].map((filePath) => ({
-      agent: 'antigravity' as const,
-      filePath,
-      antigravityHistoryPath: agyHome
-    }))
+    const files: FileWithMtime[] = await Promise.all(
+      [dbTranscript, jsonTranscript, promptTranscript].map(async (path) => {
+        const fileStat = await stat(path)
+        return {
+          path,
+          mtimeMs: fileStat.mtimeMs,
+          modifiedAt: fileStat.mtime.toISOString()
+        }
+      })
+    )
+    const discoveries: SessionFileDiscovery[] = [
+      {
+        agent: 'antigravity',
+        rootDir: join(agyHome, 'brain'),
+        files
+      }
+    ]
 
     const enrichedTitles = await withAntigravityWorkspaceScan({ discoveries }, async ({ resolver }) => {
       const results = new Map<string, string | null>()
-      for (const item of discoveries) {
-        const fileStat = await stat(item.filePath)
-        const parsed = await parseAntigravitySessionFile(
-          { path: item.filePath, mtimeMs: fileStat.mtimeMs },
-          process.platform
-        )
+      for (const file of files) {
+        const parsed = await parseAntigravitySessionFile(file, process.platform)
         expect(parsed).not.toBeNull()
-        const enriched = await resolver.enrich(parsed!, item.antigravityHistoryPath)
+        const enriched = await resolver.enrich(parsed!, agyHome)
         results.set(enriched.sessionId, enriched.title)
       }
       return results
