@@ -60,7 +60,7 @@ async function harness(
     seeded?: boolean
     control?: () => EdgeControlFlags
     ipCountry?: IpCountryLookup
-    ipCountryTrustedProxyHops?: 1
+    ipCountryTrustedProxies?: ReadonlySet<string>
   } = {}
 ) {
   const database = await openInMemoryRelayDatabase()
@@ -73,7 +73,7 @@ async function harness(
     regions: new Set(['us-central1']),
     ...(options.control ? { control: options.control } : {}),
     ...(options.ipCountry ? { ipCountry: options.ipCountry } : {}),
-    ...(options.ipCountryTrustedProxyHops ? { ipCountryTrustedProxyHops: options.ipCountryTrustedProxyHops } : {})
+    ...(options.ipCountryTrustedProxies ? { ipCountryTrustedProxies: options.ipCountryTrustedProxies } : {})
   }
   const edge = new EdgeAssignments(database, edgeConfig)
   if (options.seeded !== false) await edge.ensureEdgeCell()
@@ -282,33 +282,37 @@ describe('director routes with the relay edge', () => {
     warn.mockRestore()
   })
 
-  it('behind a load balancer (ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_HOPS=1) takes the client before the balancer’s own hop', async () => {
+  it('with a trusted load balancer address takes the client before it, and the last hop on the direct path', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const flags: EdgeControlFlags = {
       mode: 'on',
       regionRolloutPermille: { 'asia-east2': 1000 },
       regionExcludeCountries: { 'asia-east2': ['CN'] }
     }
-    // 198.51.100.0/24 stands in for the balancer's (US) address.
+    // 198.51.100.250 stands in for the balancer's (US) address.
     const ipCountry = parseIpCountryTable(
       '192.0.2.0,192.0.2.127,CN\n192.0.2.128,192.0.2.255,HK\n198.51.100.0,198.51.100.255,US\n'
     )
-    const h = await harness({ control: () => flags, ipCountry, ipCountryTrustedProxyHops: 1 })
+    const h = await harness({ control: () => flags, ipCountry, ipCountryTrustedProxies: new Set(['198.51.100.250']) })
     const asia = { preferredRegion: 'asia-east2' }
     // `<client>, <lb>`: the client is China, so excluded; a forged leading entry does not count.
-    const fromChina = await h.assign(OTHER_HOST, asia, '192.0.2.200, 192.0.2.1, 198.51.100.9')
+    const fromChina = await h.assign(OTHER_HOST, asia, '192.0.2.200, 192.0.2.1, 198.51.100.250')
     expect(await fromChina.json()).toMatchObject({ cellUrl: 'https://us-c1.relay.example.test' })
+    // Direct (no balancer hop): the last entry is the client, China, also excluded; the forged
+    // Hong Kong entry before it does not count.
+    const directChina = await h.assign('directchinahost1', asia, '192.0.2.200, 192.0.2.1')
+    expect(await directChina.json()).toMatchObject({ cellUrl: 'https://us-c1.relay.example.test' })
     // A forged China entry before a Hong Kong client is not the client.
-    const fromHongKong = await h.assign('hongkonghost0001', asia, '192.0.2.1, 192.0.2.200, 198.51.100.9')
+    const fromHongKong = await h.assign('hongkonghost0001', asia, '192.0.2.1, 192.0.2.200, 198.51.100.250')
     expect(await fromHongKong.json()).toMatchObject({ cellUrl: EDGE_URL })
-    // Only one entry: no balancer hop to skip, so unknown (not excluded), never that entry's country.
-    expect(await (await h.assign('singlehopentry01', asia, '192.0.2.1')).json()).toMatchObject({ cellUrl: EDGE_URL })
+    // Only the balancer's own address: unknown (not excluded), never its country.
+    expect(await (await h.assign('balanceronly0001', asia, '198.51.100.250')).json()).toMatchObject({ cellUrl: EDGE_URL })
     h.edge.regionCountries.flush()
     const tallies = warn.mock.calls
       .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
       .filter((event) => event.event === 'orca_relay_edge_region_country')
     expect(tallies).toEqual([
-      { event: 'orca_relay_edge_region_country', windowMs: 60_000, counts: { 'asia-east2': { CN: 1, HK: 1, unknown: 1 } } }
+      { event: 'orca_relay_edge_region_country', windowMs: 60_000, counts: { 'asia-east2': { CN: 2, HK: 1, unknown: 1 } } }
     ])
     warn.mockRestore()
   })

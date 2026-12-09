@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { forwardedClientIp, loadIpCountryTable, parseIpCountryTable, requestCountry } from './ip-country.js'
+import { canonicalIp, forwardedClientIp, loadIpCountryTable, parseIpCountryTable, requestCountry } from './ip-country.js'
 
 // Documentation ranges (RFC 5737, RFC 3849) stand in for real allocations.
 const TABLE = [
@@ -25,9 +25,29 @@ describe('forwardedClientIp', () => {
     expect(forwardedClientIp('192.0.2.1,')).toBe('192.0.2.1')
   })
 
-  it('skips trusted proxy hops of ours appended after the client', () => {
-    expect(forwardedClientIp('198.51.100.7, 192.0.2.1, 203.0.113.9', 1)).toBe('192.0.2.1')
-    expect(forwardedClientIp('192.0.2.1', 1)).toBeUndefined()
+  it('skips the last hop only when it is a trusted load balancer address', () => {
+    const balancer = new Set(['198.51.100.250'])
+    // Through the load balancer: `<client>, <load balancer>`.
+    expect(forwardedClientIp('198.51.100.7, 192.0.2.1, 198.51.100.250', balancer)).toBe('192.0.2.1')
+    // Direct (Cloud Run's front end): the last hop is the client, whatever came before it.
+    expect(forwardedClientIp('198.51.100.7, 192.0.2.1', balancer)).toBe('192.0.2.1')
+    expect(forwardedClientIp('192.0.2.1', balancer)).toBe('192.0.2.1')
+    // Only the balancer itself: no client hop, never a forgeable earlier one.
+    expect(forwardedClientIp('198.51.100.250', balancer)).toBeUndefined()
+    // Only one hop is skipped: a forged balancer address before it is not.
+    expect(forwardedClientIp('198.51.100.250, 198.51.100.250', balancer)).toBe('198.51.100.250')
+    // Empty set: exactly the last hop.
+    expect(forwardedClientIp('192.0.2.1, 198.51.100.250', new Set())).toBe('198.51.100.250')
+  })
+
+  it('matches the balancer however the header spells its address', () => {
+    const v6 = new Set([canonicalIp('2001:db8::fe')!])
+    expect(forwardedClientIp('192.0.2.1, 2001:DB8:0:0::FE', v6)).toBe('192.0.2.1')
+    const v4 = new Set([canonicalIp('198.51.100.250')!])
+    expect(forwardedClientIp('192.0.2.1, ::ffff:198.51.100.250', v4)).toBe('192.0.2.1')
+    expect(forwardedClientIp('192.0.2.1, ::ffff:c633:64fa', v4)).toBe('192.0.2.1')
+    expect(canonicalIp('not-an-ip')).toBeUndefined()
+    expect(canonicalIp('198.51.100.250:443')).toBeUndefined()
   })
 
   it('is undefined without a usable hop', () => {
@@ -170,27 +190,30 @@ describe('requestCountry', () => {
     expect(requestCountry(undefined, '192.0.2.1')).toBeNull()
   })
 
-  it('with 0 trusted hops (the default) is exactly the last hop', () => {
+  it('without trusted addresses is exactly the last hop', () => {
     for (const header of ['198.51.100.7, 192.0.2.1', '192.0.2.1, 198.51.100.7', '192.0.2.1', '', undefined]) {
-      expect(requestCountry(table, header, 0)).toBe(requestCountry(table, header))
+      expect(requestCountry(table, header, undefined)).toBe(requestCountry(table, header))
+      expect(requestCountry(table, header, new Set())).toBe(requestCountry(table, header))
     }
-    // Behind a load balancer, 0 hops geolocates the balancer: the bug the setting fixes.
-    expect(requestCountry(table, '192.0.2.1, 198.51.100.9', 0)).toBe('US')
+    // Behind the load balancer, that geolocates the balancer: the bug the setting fixes.
+    expect(requestCountry(table, '192.0.2.1, 198.51.100.250')).toBe('US')
   })
 
-  it('with 1 trusted hop is the client before the load balancer, never a forged entry', () => {
-    // `<client>, <lb>` from a load balancer.
-    expect(requestCountry(table, '192.0.2.1, 198.51.100.9', 1)).toBe('CN')
-    expect(requestCountry(table, '2001:db8:1::5, 198.51.100.9', 1)).toBe('JP')
+  it('with a trusted load balancer address is the client before it, never a forged entry', () => {
+    const balancer = new Set(['198.51.100.250'])
+    expect(requestCountry(table, '192.0.2.1, 198.51.100.250', balancer)).toBe('CN')
+    expect(requestCountry(table, '2001:db8:1::5, 198.51.100.250', balancer)).toBe('JP')
     // Client-supplied entries before the client do not count, whichever country they claim.
-    expect(requestCountry(table, '192.0.2.1, 192.0.2.200, 198.51.100.9', 1)).toBe('HK')
-    expect(requestCountry(table, '198.51.100.7, 10.0.0.1, 192.0.2.1, 198.51.100.9', 1)).toBe('CN')
-    // A header too short to hold the balancer's hop fails to unknown, not to its only entry.
-    expect(requestCountry(table, '192.0.2.1', 1)).toBeNull()
-    expect(requestCountry(table, ' 192.0.2.1 , ', 1)).toBeNull()
-    expect(requestCountry(table, undefined, 1)).toBeNull()
-    // An unusable client hop is unknown, not the next entry along.
-    expect(requestCountry(table, '192.0.2.1, unknown, 198.51.100.9', 1)).toBeNull()
-    expect(requestCountry(undefined, '192.0.2.1, 198.51.100.9', 1)).toBeNull()
+    expect(requestCountry(table, '192.0.2.1, 192.0.2.200, 198.51.100.250', balancer)).toBe('HK')
+    expect(requestCountry(table, '198.51.100.7, 10.0.0.1, 192.0.2.1, 198.51.100.250', balancer)).toBe('CN')
+    // The direct path (no balancer hop): the last entry, as before; a forged entry does not count.
+    expect(requestCountry(table, '192.0.2.1', balancer)).toBe('CN')
+    expect(requestCountry(table, '198.51.100.7, 192.0.2.1', balancer)).toBe('CN')
+    expect(requestCountry(table, '192.0.2.1, 192.0.2.200', balancer)).toBe('HK')
+    // Only the balancer's own address: unknown, not its country.
+    expect(requestCountry(table, '198.51.100.250', balancer)).toBeNull()
+    // An unusable client hop before the balancer is unknown, not the next entry along.
+    expect(requestCountry(table, '192.0.2.1, unknown, 198.51.100.250', balancer)).toBeNull()
+    expect(requestCountry(undefined, '192.0.2.1, 198.51.100.250', balancer)).toBeNull()
   })
 })

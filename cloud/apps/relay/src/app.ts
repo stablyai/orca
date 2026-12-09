@@ -521,7 +521,7 @@ export function createRelayApp(
       ? requestCountry(
           edge.config.ipCountry,
           context.req.header('x-forwarded-for'),
-          edge.config.ipCountryTrustedProxyHops ?? 0
+          edge.config.ipCountryTrustedProxies
         )
       : null
     if (edge?.config.ipCountry) {

@@ -530,3 +530,86 @@ describe('relay edge: a connected host that leaves the cohort with mode on stays
     expect((await h.assign('us-central1', CHINA)).status).toBe(503)
   })
 })
+
+describe('relay edge: production flags with a trusted load balancer address (ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES)', () => {
+  const DOOR = 'https://cn.relay.example.test'
+  const BALANCER = '198.51.100.250'
+  const CHINA = '192.0.2.200'
+  const FORGED_US = '198.51.100.7'
+  const ipCountry = parseIpCountryTable('192.0.2.0,192.0.2.255,CN\n198.51.100.0,198.51.100.255,US\n')
+  // The shape of director/edge.json in production: both regions at 1000, China excluded from both
+  // but ramped onto the front door at 1000 (moveOwnControl left out: these asks hold no units).
+  const flags = (): EdgeControlFlags => ({
+    mode: 'on',
+    regionRolloutPermille: { 'us-central1': 1000, 'asia-east2': 1000 },
+    regionExcludeCountries: { 'us-central1': ['CN'], 'asia-east2': ['CN'] },
+    frontDoor: { url: DOOR, countries: ['CN'] },
+    frontDoorCountryRolloutPermille: 1000,
+    cohortRegion: 'host'
+  })
+  async function production(trusted: boolean) {
+    const control = flags()
+    return await harness('host', {
+      allowHosts: new Set(),
+      frontDoorUrls: new Set([DOOR]),
+      control: () => control,
+      ipCountry,
+      ...(trusted ? { ipCountryTrustedProxies: new Set([BALANCER]) } : {})
+    })
+  }
+  const tally = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls
+      .map(([line]) => { try { return JSON.parse(String(line)) as Record<string, unknown> } catch { return {} } })
+      .filter((event) => event.event === 'orca_relay_edge_region_country')
+      .map((event) => event.counts)
+
+  it('through the balancer: a China host is ramped onto the front door, nothing exported', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = await production(true)
+    const response = await h.assign('us-central1', `${FORGED_US}, ${CHINA}, ${BALANCER}`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 1 })
+    expect(h.fake.pushes[0]).toMatchObject({ cellId: EDGE_CELL_ID, locationHint: 'apac' })
+    expect(h.fake.exports).toBe(0)
+    h.edge.regionCountries.flush()
+    expect(tally(warn)).toEqual([{ 'us-central1': { CN: 1 } }])
+    warn.mockRestore()
+  })
+
+  it('the direct path (no balancer hop): the last entry is the client, so a China host still gets the door', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = await production(true)
+    const response = await h.assign('us-central1', `${FORGED_US}, ${CHINA}`)
+    expect(await response.json()).toMatchObject({ cellUrl: DOOR })
+    h.edge.regionCountries.flush()
+    expect(tally(warn)).toEqual([{ 'us-central1': { CN: 1 } }])
+    warn.mockRestore()
+  })
+
+  it('the direct path with a forged China entry: the US client is not mapped to the door', async () => {
+    const h = await production(true)
+    const response = await h.assign('us-central1', `${CHINA}, ${FORGED_US}`)
+    expect(await response.json()).toMatchObject({ cellUrl: EDGE_URL })
+  })
+
+  it('without the setting the balancer is geolocated, as before: the China host gets the edge URL', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = await production(false)
+    const response = await h.assign('us-central1', `${CHINA}, ${BALANCER}`)
+    expect(await response.json()).toMatchObject({ cellUrl: EDGE_URL })
+    h.edge.regionCountries.flush()
+    expect(tally(warn)).toEqual([{ 'us-central1': { US: 1 } }])
+    warn.mockRestore()
+  })
+
+  it('a host on the edge URL stays on it (sticky, no export) when its asks start resolving China', async () => {
+    const h = await production(true)
+    // Before: geolocated as the balancer would have been (US), so the edge's own URL.
+    expect(await (await h.assign('us-central1', `${FORGED_US}`)).json()).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    // After: China, in the cohort through the ramp; not a reconnect, so no switch and no export.
+    const after = await h.assign('us-central1', `${FORGED_US}, ${CHINA}, ${BALANCER}`)
+    expect(await after.json()).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    expect(h.fake.exports).toBe(0)
+    expect(h.assignments.assign).not.toHaveBeenCalled()
+  })
+})
