@@ -6,7 +6,11 @@ import {
   selectAgentLaunchRouteView
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  getLocalAgentPreflightContext,
+  getLocalRepoProjectExecutionRuntimeContext
+} from '@/runtime/hosts/preflight/local-preflight-context'
+import { getProjectRuntimePreflightContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
@@ -219,14 +223,24 @@ export function AutomationEditorDialog({
     workspace: launchWorkspace
   })
   const host = parseExecutionHostId(route.executionHostId)
-  const localContextKey = useAppStateValue((s) =>
-    probeAgents && host?.kind === 'local'
-      ? localAgentInventoryContextKey(
-          getLocalAgentPreflightContext(s, undefined, undefined, launchWorkspace.worktreeId),
-          false
-        )
-      : undefined
-  )
+  const localWorktreeId =
+    launchWorkspace.worktreeId ??
+    worktrees.find((worktree) => worktree.repoId === draft.projectId)?.id
+  const localContextKey = useAppStateValue((s) => {
+    if (!probeAgents || host?.kind !== 'local') {
+      return undefined
+    }
+    if (!localWorktreeId && draft.projectId) {
+      const repoRuntime = getLocalRepoProjectExecutionRuntimeContext(s, draft.projectId)
+      if (repoRuntime) {
+        return localAgentInventoryContextKey(getProjectRuntimePreflightContext(repoRuntime), false)
+      }
+    }
+    return localAgentInventoryContextKey(
+      getLocalAgentPreflightContext(s, undefined, undefined, localWorktreeId),
+      false
+    )
+  })
   const detectionTarget: AgentDetectionTarget | undefined = !probeAgents
     ? undefined
     : host?.kind === 'runtime'
@@ -240,7 +254,7 @@ export function AutomationEditorDialog({
         : host?.kind === 'local'
           ? {
               kind: 'local',
-              worktreeId: launchWorkspace.worktreeId,
+              worktreeId: localWorktreeId,
               contextKey: localContextKey
             }
           : undefined
