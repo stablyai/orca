@@ -1,13 +1,14 @@
-import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { homedir } from 'node:os'
 import {
   listInstalledServeServiceUnits,
-  runServeServiceManager
+  runServeServiceManager,
+  serveSystemdRestartPolicyPath
 } from '../../../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import { RuntimeClientError } from '../../connection/types'
 
-const RESTART_POLICY =
-  '\n# Orca configuration refusals require a changed configuration.\n[Service]\nRestartPreventExitStatus=78\n'
+const RESTART_POLICY = '[Service]\nRestartPreventExitStatus=78\n'
 
 function property(output: string, name: string): string {
   return new RegExp(`^${name}=(.*)$`, 'm').exec(output)?.[1] ?? ''
@@ -26,18 +27,22 @@ async function sameUnitPath(fragmentPath: string, unitPath: string): Promise<boo
   }
 }
 
-async function appendRestartPolicy(unitPath: string): Promise<void> {
-  const content = await readFile(unitPath, 'utf8')
-  if (content.endsWith(RESTART_POLICY)) {
-    return
-  }
-  const temporary = `${unitPath}.orca-restart-policy-${process.pid}`
+async function writeRestartPolicy(unitPath: string): Promise<void> {
+  const policyPath = serveSystemdRestartPolicyPath(unitPath)
   try {
-    await writeFile(temporary, content + RESTART_POLICY, {
-      flag: 'wx',
-      mode: (await stat(unitPath)).mode & 0o777
-    })
-    await rename(temporary, unitPath)
+    if ((await readFile(policyPath, 'utf8')) === RESTART_POLICY) {
+      return
+    }
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
+  }
+  await mkdir(dirname(policyPath), { recursive: true })
+  const temporary = `${policyPath}.orca-restart-policy-${process.pid}`
+  try {
+    await writeFile(temporary, RESTART_POLICY, { flag: 'wx', mode: 0o644 })
+    await rename(temporary, policyPath)
   } finally {
     await rm(temporary, { force: true })
   }
@@ -66,7 +71,7 @@ export async function ensureServeSystemdRestartPolicy(): Promise<void> {
       return
     }
     try {
-      await appendRestartPolicy(unit.unitPath)
+      await writeRestartPolicy(unit.unitPath)
       const reload = await runServeServiceManager('systemctl', ['--user', 'daemon-reload'])
       if (reload.code !== 0) {
         throw new Error(reload.out.trim() || 'systemctl --user daemon-reload failed')

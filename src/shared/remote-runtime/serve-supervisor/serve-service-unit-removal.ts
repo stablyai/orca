@@ -1,5 +1,5 @@
-import { access, readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, readdir, rm, rmdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { SERVE_LAUNCHD_LABEL_PREFIX } from './serve-bundle-coordination'
 
@@ -70,6 +70,32 @@ export async function listInstalledServeServiceUnits(
   return []
 }
 
+/** This file contains only Orca's restart policy; other drop-ins belong to the user. */
+export function serveSystemdRestartPolicyPath(unitPath: string): string {
+  return join(`${unitPath}.d`, '90-orca-configuration-refusal.conf')
+}
+
+async function removeSystemdRestartPolicy(unitPath: string): Promise<void> {
+  const policyPath = serveSystemdRestartPolicyPath(unitPath)
+  await rm(policyPath, { force: true })
+  try {
+    await rmdir(dirname(policyPath))
+  } catch (error) {
+    if (
+      !(
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOENT' ||
+          error.code === 'ENOTEMPTY' ||
+          error.code === 'EEXIST' ||
+          error.code === 'ENOTDIR')
+      )
+    ) {
+      throw error
+    }
+  }
+}
+
 /** Stops the unit, then deletes it; true when a unit file was there. */
 export async function removeServeServiceUnit(
   unit: InstalledServeServiceUnit,
@@ -83,6 +109,9 @@ export async function removeServeServiceUnit(
     () => true,
     () => false
   )
+  if (unit.manager === 'systemd') {
+    await removeSystemdRestartPolicy(unit.unitPath)
+  }
   await rm(unit.unitPath, { force: true })
   if (unit.manager === 'systemd') {
     await run('systemctl', ['--user', 'daemon-reload'])
