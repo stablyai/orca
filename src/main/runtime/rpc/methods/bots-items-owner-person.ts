@@ -2,7 +2,7 @@
 // their own seen mark: one place for every bots.items.owner.* method.
 import { botItemEventId } from '../../../../shared/bots/bot-items'
 import type { BotChatPerson } from '../../../../shared/bots/bot-chat-tree'
-import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
+import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -23,15 +23,14 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   const connectionClaim =
     context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
   const claim = context.runtime.pairedDeviceAccount?.(caller.deviceId, connectionClaim)
-  const name = claim?.name?.trim()
-  if (!claim?.id || !name) {
+  if (!claim?.id) {
     return null
   }
   const hostAccountId = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
   if (hostAccountId && claim.id === hostAccountId) {
     return null
   }
-  return { accountId: claim.id, name }
+  return { accountId: claim.id, name: claim.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME }
 }
 
 /** The panel's person: the owner, or the teammate / paired account acting on the item. */

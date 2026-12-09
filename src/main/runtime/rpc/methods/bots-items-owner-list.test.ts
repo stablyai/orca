@@ -423,3 +423,23 @@ it('keeps the host owner unread intact when a paired teammate opens Items', asyn
   expect(itemsSeenOf(hostOwnerCtx, savedBot)).toBe(comment.eventId)
   expect(savedBot.itemsSeenBy?.['acct-dana']).toBe(comment.eventId)
 })
+
+it('keeps the paired accountId as viewer with a fallback name when a paired claim has a blank display name', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor/itemsViewerOf read only caller, pairedDeviceId, and these runtime hooks
+  const blankNameCtx = {
+    caller: { kind: 'paired-device', deviceId: 'dev-blank' },
+    pairedDeviceId: 'dev-blank',
+    runtime: {
+      bots: { assertEnabled: () => {}, list: () => [BOT] },
+      pairedDeviceAccount: () => ({ id: 'acct-quinn', name: '   ' }),
+      getConnectorCloud: () => ({ signedInAccount: () => 'acct-sam' })
+    }
+  } as unknown as RpcContext
+
+  expect(itemsViewerOf(blankNameCtx)).toBe('acct-quinn')
+  expect(ownerActor(blankNameCtx)).toEqual({
+    kind: 'owner',
+    device: 'dev-blank',
+    person: { accountId: 'acct-quinn', name: 'Teammate' }
+  })
+})
