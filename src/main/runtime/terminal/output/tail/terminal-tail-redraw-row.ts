@@ -1,5 +1,7 @@
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
 import {
+  graphemeBoundaryCeil,
+  graphemeBoundaryFloor,
   isHighSurrogate,
   isLowSurrogate
 } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -72,26 +74,55 @@ export function writeRetainedRow(
     if (offset === overlap) {
       row.text = `${text}${run}`
     } else {
-      // Why: columns are UTF-16 units, so writing or erasing one half of a surrogate pair would
-      // strand the other half; clear both, as a terminal clears the whole wide cell.
-      const strandsHigh =
-        isHighSurrogate(text.charCodeAt(at - 1)) &&
-        !isLowSurrogate(source.charCodeAt(start + offset))
-      const strandsLow =
-        isLowSurrogate(text.charCodeAt(writeEnd)) && !isHighSurrogate(source.charCodeAt(end - 1))
-      const head = strandsHigh ? `${text.slice(0, at - 1)} ` : text.slice(0, at)
-      const tail = strandsLow ? ` ${text.slice(writeEnd + 1)}` : text.slice(writeEnd)
+      // Why: columns are UTF-16 units, so writing or erasing part of a multi-unit grapheme cluster
+      // would strand its remaining code units; blank the whole cluster, as a terminal clears a cell.
+      // A run that carries the cluster on (a chunk split inside an emoji) strands nothing.
+      const headFloor = graphemeBoundaryFloor(text, column)
+      const headCut =
+        headFloor < column && continuesCluster(text, headFloor, column, source, start, end)
+          ? column
+          : headFloor
+      const keepsLowHalf =
+        isHighSurrogate(source.charCodeAt(end - 1)) && isLowSurrogate(text.charCodeAt(writeEnd))
+      const tailCut = keepsLowHalf ? writeEnd : graphemeBoundaryCeil(text, writeEnd)
+      const head =
+        headCut < column
+          ? `${text.slice(0, headCut)}${' '.repeat(column - headCut)}${text.slice(column, at)}`
+          : text.slice(0, at)
+      const tail =
+        tailCut > writeEnd
+          ? `${' '.repeat(tailCut - writeEnd)}${text.slice(tailCut)}`
+          : text.slice(writeEnd)
       row.text = `${head}${run}${tail}`
       row.backing = Math.max(row.backing, text.length)
-      if (strandsHigh) {
-        writeStart = at - 1
+      if (headCut < writeStart) {
+        writeStart = headCut
       }
-      if (strandsLow) {
-        writeEnd += 1
+      if (tailCut > writeEnd) {
+        writeEnd = tailCut
       }
     }
   }
   noteWrite(row, writeStart, writeEnd, writtenEnd(column, source, start, end))
+}
+
+/** Whether source[start, end) carries on the cluster that text[headFloor, column) begins. */
+function continuesCluster(
+  text: string,
+  headFloor: number,
+  column: number,
+  source: string,
+  start: number,
+  end: number
+): boolean {
+  // Why first: the segmenter joins a lone high surrogate to a mark after it, which would strand it.
+  if (isHighSurrogate(text.charCodeAt(column - 1)) && isLowSurrogate(text.charCodeAt(column))) {
+    return isLowSurrogate(source.charCodeAt(start))
+  }
+  // A break depends only on the text before it, so the cluster's head and one code point decide.
+  const seam = column - headFloor
+  const probe = `${text.slice(headFloor, column)}${source.slice(start, Math.min(end, start + 2))}`
+  return graphemeBoundaryFloor(probe, seam) < seam
 }
 
 function writtenEnd(column: number, source: string, start: number, end: number): number {
@@ -131,8 +162,8 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
   const text = row.text
   if (mode === 2 || mode === 0) {
     let keep = mode === 2 ? 0 : column
-    if (keep > 0 && isLowSurrogate(text.charCodeAt(keep))) {
-      keep -= 1
+    if (keep > 0 && keep < text.length) {
+      keep = graphemeBoundaryFloor(text, keep)
     }
     if (keep >= text.length) {
       return
@@ -151,8 +182,8 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
     return
   }
   let blankCount = Math.min(column + 1, text.length)
-  if (isLowSurrogate(text.charCodeAt(blankCount))) {
-    blankCount += 1
+  if (blankCount > 0 && blankCount < text.length) {
+    blankCount = graphemeBoundaryCeil(text, blankCount)
   }
   let firstNonBlank = row.blankPrefix
   while (firstNonBlank < blankCount && text.charCodeAt(firstNonBlank) === 0x20) {

@@ -12,7 +12,12 @@ describe('createDictationDictionary', () => {
       { term: '.NET', heardAs: '닷넷' },
       { term: 'Go', heardAs: '고' },
       { term: 'Java', heardAs: '자바' },
-      { term: 'Node', heardAs: '노드' }
+      { term: 'Node', heardAs: '노드' },
+      { term: 'Coro', heardAs: '코로' },
+      { term: 'Notion', heardAs: '노션' },
+      { term: 'Jira', heardAs: '지라' },
+      { term: 'Google', heardAs: '구글' },
+      { term: 'AI' }
     ],
     ['ko']
   )
@@ -24,6 +29,16 @@ describe('createDictationDictionary', () => {
     ['리액트 쿼리랑', 'React Query랑'],
     ['app.닷넷은', 'app.NET은'],
     ['노드엔 자바', 'Node엔 Java'],
+    ['노션은 지라를 구글로', 'Notion은 Jira를 Google로'],
+    ['코로를 코로에서', 'Coro를 Coro에서'],
+    // Ambiguous 1-char particles on 2-syllable stems and batchim-mismatched particles stay untouched.
+    ['코로나', '코로나'],
+    ['코로나는 코로나가 코로나에서 코로나도', '코로나는 코로나가 코로나에서 코로나도'],
+    ['코로에는 코로라도', 'Coro에는 Coro라도'],
+    // A Latin stem has no such collision, so it keeps every particle.
+    ['ai랑 ai나 ai는', 'AI랑 AI나 AI는'],
+    ['노션가 노션를 노션로', '노션가 노션를 노션로'],
+    ['지라은 지라으로 구글으로', '지라은 지라으로 구글으로'],
     // A word the "heard as" only starts or ends, or a one-letter stem before a particle, stays as it is.
     ['슈퍼수파베이스', '슈퍼수파베이스'],
     ['고 고가 고마워', 'Go 고가 고마워'],

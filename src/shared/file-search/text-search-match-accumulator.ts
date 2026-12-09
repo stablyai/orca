@@ -93,5 +93,7 @@ export function pushSearchMatch(args: {
 /** rg reports files in a new order each run. Code-unit path order is stable, keeps each folder's
  *  files together, and stays cheap at the result cap (natural collation measured ~10x slower). */
 export function sortedSearchFiles(fileMap: Map<string, SearchFileResult>): SearchFileResult[] {
-  return Array.from(fileMap.values()).sort((a, b) => (a.relativePath < b.relativePath ? -1 : 1))
+  return Array.from(fileMap.values()).sort((a, b) =>
+    a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0
+  )
 }

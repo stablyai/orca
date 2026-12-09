@@ -37,7 +37,11 @@ const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
-const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
+// The last alternative is a run of what ends a url other than a paren: whitespace, quotes, `<`.
+const PAREN_OR_SCHEME = new RegExp(
+  String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/|[${HTTP_URL_EXCLUDED_CHARS.replace('()', '')}]+`,
+  'gu'
+)
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -53,19 +57,30 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   const pieces: string[] = []
   let start = 0
   let depth = 0
+  let inUrl = false
   let urlEnded = false
   for (const match of text.matchAll(PAREN_OR_SCHEME)) {
     if (match[0] === '(') {
       depth++
     } else if (match[0] === '://') {
-      depth = 0
-      urlEnded = false
-    } else if (depth > 0) {
-      depth--
-    } else if (match[1] && !urlEnded) {
-      pieces.push(text.slice(start, match.index + 1), '')
-      start = match.index + 1
-      urlEnded = true
+      if (!inUrl) {
+        depth = 0
+        inUrl = true
+        urlEnded = false
+      }
+    } else if (match[0] === ')') {
+      if (depth > 0) {
+        depth--
+      } else {
+        if (match[1] && !urlEnded) {
+          pieces.push(text.slice(start, match.index + 1), '')
+          start = match.index + 1
+          urlEnded = true
+        }
+        inUrl = false
+      }
+    } else {
+      inUrl = false
     }
   }
   pieces.push(text.slice(start))
