@@ -40,6 +40,11 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import {
+  MobileRelayServerProjectCatalogs,
+  withinFetchBound
+} from './mobile-relay-server-project-catalogs'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
@@ -77,6 +82,8 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
+  private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
+
   constructor(
     private readonly options: {
       hosts: MobileDesktopRelayHosts
@@ -248,6 +255,13 @@ export class MobileRelayHostCatalog {
     this.rowsAnnouncer?.release(connectionId)
   }
 
+  /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+  projectCatalogs(onLate?: () => void): Promise<PairedServerCatalog[]> {
+    const { hosts, hostLabelOverrides, now } = this.options
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
+    return this.serverCatalogs.read(onLate)
+  }
+
   /**
    * Rows whose fetch was sent after the ready watch last heard a change, within one read floor, are
    * reused: a change the server is still coalescing goes unheard, but its notice makes readers re-read.
@@ -334,18 +348,5 @@ export class MobileRelayHostCatalog {
           )
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }
