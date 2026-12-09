@@ -103,7 +103,7 @@ export type RegisterBackendIntegrationIpcOptions = {
   ) => void
 }
 
-/** Registers Row 11a integration IPC groups (GitHub, hosted review, link preview) in the desktop backend. */
+/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, link preview, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
 export function registerBackendIntegrationIpcHandlers(
   opts: RegisterBackendIntegrationIpcOptions
 ): void {

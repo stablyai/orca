@@ -208,6 +208,26 @@ export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
 
+export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reference: z.string().uuid(),
+      siteId: z.string().min(1).max(256),
+      meta: z
+        .object({
+          id: z.string().min(1).max(256),
+          filename: z.string().max(1024),
+          mimeType: z.string().min(1).max(128),
+          size: z.number().nonnegative(),
+          contentUrl: z.string().max(4096).optional()
+        })
+        .strip(),
+      expiresAt: z.number().finite()
+    })
+    .strip()
+)
+export type JiraImageGrantSnapshot = z.infer<typeof JiraImageGrantSnapshotSchema>
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z
@@ -229,7 +249,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
 
 export const BackendRuntimeCoreIpcJiraImageParamsSchema = lazyZodSchema(() =>
-  z.object({ reference: z.string().min(1).max(2048) }).strip()
+  z
+    .object({
+      reference: z.string().min(1).max(2048),
+      fallbackGrant: JiraImageGrantSnapshotSchema.optional()
+    })
+    .strip()
 )
 export type BackendRuntimeCoreIpcJiraImageParams = z.infer<
   typeof BackendRuntimeCoreIpcJiraImageParamsSchema

@@ -1,7 +1,10 @@
 import { app, session, type BrowserWindow } from 'electron'
 import {
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD,
-  BackendRuntimeCoreIpcJiraImageResultSchema
+  BackendRuntimeCoreIpcJiraImageResultSchema,
+  JiraImageGrantSnapshotSchema,
+  type JiraImageGrantSnapshot
 } from '../../shared/backend/backend-runtime-contract'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -104,24 +107,55 @@ export async function initializeBackendOwnedMainProcessReady(
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
 
+  const MAX_JIRA_GRANT_SNAPSHOTS = 2048
+  const jiraGrantSnapshots = new Map<string, JiraImageGrantSnapshot>()
   let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
-    onRuntimeControl: (method, params) =>
-      handleRuntimeControl
+    onRuntimeControl: (method, params) => {
+      if (
+        method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD &&
+        typeof params === 'object' &&
+        params !== null &&
+        'op' in params &&
+        params.op === 'jiraGrant' &&
+        'grant' in params
+      ) {
+        const grant = JiraImageGrantSnapshotSchema.parse(params.grant)
+        jiraGrantSnapshots.delete(grant.reference)
+        jiraGrantSnapshots.set(grant.reference, grant)
+        while (jiraGrantSnapshots.size > MAX_JIRA_GRANT_SNAPSHOTS) {
+          const oldest = jiraGrantSnapshots.keys().next().value
+          if (!oldest) {
+            break
+          }
+          jiraGrantSnapshots.delete(oldest)
+        }
+        return Promise.resolve(null)
+      }
+      return handleRuntimeControl
         ? handleRuntimeControl(method, params)
         : Promise.reject(new Error('Runtime control handler is not registered.'))
+    }
   })
   state.backend = backend
   installPreviewProtocolHandlers({
     readJiraAttachmentImage: async (reference, signal) => {
+      const fallbackGrant = jiraGrantSnapshots.get(reference)
       const raw = await backend.callRuntimeControl(
         BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD,
-        { reference },
+        fallbackGrant ? { reference, fallbackGrant } : { reference },
         signal
       )
       const parsed = BackendRuntimeCoreIpcJiraImageResultSchema.parse(raw)
-      return parsed ? { data: new Uint8Array(parsed.data), mimeType: parsed.mimeType } : null
+      if (!parsed) {
+        return null
+      }
+      const data =
+        parsed.data.buffer instanceof ArrayBuffer
+          ? new Uint8Array(parsed.data.buffer, parsed.data.byteOffset, parsed.data.byteLength)
+          : new Uint8Array(parsed.data)
+      return { data, mimeType: parsed.mimeType }
     }
   })
   const forwarder = createBackendRuntimeForwarder(backend)
@@ -154,6 +188,7 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    jiraGrantSnapshots.clear()
     unsubscribeBackendState()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()

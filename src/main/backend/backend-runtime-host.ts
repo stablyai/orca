@@ -29,6 +29,11 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orche
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import {
+  restoreAttachmentImageGrant,
+  setAttachmentImageGrantListener
+} from '../jira/attachments/image-grants'
+import { setMainHttpClient } from '../network/http-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -41,6 +46,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { backendHttpClient } from './backend-http-client'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -141,7 +147,17 @@ export async function startDesktopBackendRuntimeHost(args: {
   const runtime = activatedRuntime
   const store = activatedStore
   setNetworkProxySettingsSource(() => store.getSettings())
-  registerCleanup(() => setNetworkProxySettingsSource(null))
+  setMainHttpClient(backendHttpClient)
+  setAttachmentImageGrantListener((grant) => {
+    void control
+      .call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'jiraGrant', grant }, abortSignal)
+      .catch(() => {})
+  })
+  registerCleanup(() => {
+    setAttachmentImageGrantListener(null)
+    setMainHttpClient(null)
+    setNetworkProxySettingsSource(null)
+  })
   terminalIpcHost.attachRuntime(runtime)
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   registerBackendCoreIpcHandlers({
@@ -191,7 +207,11 @@ export async function startDesktopBackendRuntimeHost(args: {
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD) {
-        const { reference } = BackendRuntimeCoreIpcJiraImageParamsSchema.parse(params)
+        const { reference, fallbackGrant } =
+          BackendRuntimeCoreIpcJiraImageParamsSchema.parse(params)
+        if (fallbackGrant && fallbackGrant.reference === reference) {
+          restoreAttachmentImageGrant(fallbackGrant)
+        }
         const { readGrantedAttachmentImage } = await import('../jira/attachments/image-read')
         const image = await readGrantedAttachmentImage(reference, signal)
         return image ? { data: image.data, mimeType: image.mimeType } : null
