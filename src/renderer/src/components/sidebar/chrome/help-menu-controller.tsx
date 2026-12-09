@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type * as SidebarFeedbackDialogModule from '../sidebar-feedback/SidebarFeedbackDialog'
 
-// Keep feedback off the boot graph; menu warming and selection share the same lazy module entry.
+// Keep feedback off the boot graph; warms the module the root feedback modal lazy-loads.
 const loadSidebarFeedbackDialog = (): Promise<typeof SidebarFeedbackDialogModule> =>
   import('../sidebar-feedback/SidebarFeedbackDialog')
 
