@@ -14,6 +14,12 @@ CLI edits send only named fields and are merged against the current policy insid
 
 The optional `saveOpenItems` setting requests a bounded checkpoint of outstanding items before replacement. It is off by default. Existing memory, items, chat history and the existing Home handover remain the source of truth; a checkpoint is not a model-generated summary of the full transcript.
 
+## Settings UI
+
+Desktop Settings → Bots and the bot panel both expose Schedule → Home rotation. The mobile bot settings expose the same page. Owners can edit all triggers, enable/disable rotation and select the bounded open-item checkpoint; shared viewers cannot see or change this policy. Blank fields clear a trigger, and enabling needs at least one valid trigger. Offline and in-flight saves disable controls; failures retain the edits.
+
+Both forms send only edited fields through the existing host-targeted patch RPC. Reverted edits are forgotten, so later remote changes are not overwritten by an unrelated save. Desktop publishes the confirmed policy response before refreshing the list; mobile applies the typed mutation reply. No polling, additional collector or new rotation policy is introduced by the UI.
+
 ## Runtime safety and cost
 
 The existing automation minute tick checks only enabled bots. A single pass per runtime prevents overlaps. Full wake and shutdown checks gate admission. Home and session locks serialize replacement against bot sends/manual resets; the existing native host close lane requires provable idle state, no queued input and no active chat reader. Busy/unknown work is retried on a later tick, never stopped to meet a schedule. Configuration changes invalidate the attempt, including a compare-and-set inside the bot store queue.
@@ -31,3 +37,5 @@ An isolated scheduler run exposed a cold-chat bug in existing automatic-close ad
 ## End-to-end proof
 
 The built CLI configured a disposable native bot through the real headless server, and the real automation minute tick replaced its persisted Home after the one-turn threshold. The first successful run observed a new Home ID after 60.6 seconds. This is a measured scheduler observation, not an exact-minute guarantee. The same CLI read and disabled the policy afterward. Real bots, credentials and provider transcripts were not touched.
+
+The desktop UI was also exercised through Playwright CDP against a hidden Electron instance with a disposable profile: enable all three criteria and checkpoint, save through the real RPC, reload, verify persisted values, then disable while preserving the triggers. Viewport: 1200 × 900. Desktop fixtures cover the panel (280/380 px) and Settings page (900 px), light and dark. The mobile form was rendered through React Native Web at 390 × 844, light/dark, and submitted an explicit field patch using the real typed operation against fixture data; physical phone/paired-device execution was not exercised.

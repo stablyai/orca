@@ -243,6 +243,23 @@ export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')
 export const lookAround = at('panel', 'look-around')
 export const tidyUp = at('panel', 'tidy-up')
+export const homeRotationOff = at('panel', 'home-rotation')
+const rotationBot: Bot = {
+  ...builder,
+  homeRotation: {
+    setting: {
+      on: true,
+      dailyAt: '03:00',
+      afterTurns: 100,
+      contextTokens: 200000,
+      saveOpenItems: true
+    },
+    since: now
+  }
+}
+export const homeRotation = at('panel', 'home-rotation', 380, rotationBot)
+export const homeRotationNarrow = at('panel', 'home-rotation', 280, rotationBot)
+export const homeRotationPage = at('page', 'home-rotation', 900, rotationBot)
 export const soul = at('panel', 'soul')
 export const memory = at('panel', 'memory')
 export const connectors = at('panel', 'connectors')
