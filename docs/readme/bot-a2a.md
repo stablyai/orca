@@ -58,7 +58,11 @@ fresh internal session and carries only this client's recorded input/reply pairs
 provider state crosses runtimes. Contexts created before portable history was
 recorded must start a new context when switching; same-runtime follow-up still
 works. Unsupported runtimes preserve discovery and revocation and reject new
-execution. Returning to a supported runtime can continue the retained context.
+execution. Their cards contain an explicit empty skills array and an unavailable
+description; returning to a supported runtime restores the conversation skill.
+A migration commits its new internal session only with a successful reply. Failed
+or interrupted migrations preserve the previous context, including after host
+restart; retry a new turn with the original context ID and a new message ID.
 
 Revoking a key removes its A2A contexts/receipts and interrupts active requests.
 Unpublishing revokes all keys and contexts, including clients with cached cards.
@@ -71,7 +75,10 @@ Send a new `messageId` for each new turn. Repeating the same ID and payload retu
 the recorded reply without running the Bot again. A changed payload with the
 same ID is rejected. Interrupted or failed admitted requests are not rerun:
 the outcome may be unknown, so use a new ID only when a new execution is intended.
-Receipts are durable before execution. Retention is bounded per key to 25 contexts
+Receipt fingerprints are durable before execution; raw request input is saved
+only with a successful reply. Inputs outside the most recent 96,000-character
+portable window are removed, while reply receipts remain for idempotency.
+Retention is bounded per key to 25 contexts
 and 100 requests; replace the client key to reset its retained A2A history. At most
 two requests per key run concurrently, with one active request per context.
 

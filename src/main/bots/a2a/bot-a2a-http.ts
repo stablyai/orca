@@ -3,7 +3,6 @@ import { AgentCard } from '@a2a-js/sdk'
 import { VersionNotSupportedError } from '@a2a-js/sdk/errors'
 import { JsonRpcTransportHandler, ServerCallContext } from '@a2a-js/sdk/server'
 import type { BotA2aHandler } from './bot-a2a-handler'
-import { botAgentCard } from './bot-a2a-handler'
 
 const MAX_BODY = 64 * 1024
 
@@ -30,7 +29,13 @@ export function botA2aHttp(service: BotA2aHandler, nameOf: (botId: string) => st
       return true
     }
     if (match?.[2] && request.method === 'GET') {
-      json(response, 200, AgentCard.toJSON(botAgentCard(publication, name)))
+      const card = service.agentCard(publication, name)
+      // The SDK omits empty repeated fields, but skills is REQUIRED even when empty.
+      json(
+        response,
+        200,
+        Object.assign({}, AgentCard.toJSON(card), card.skills.length ? {} : { skills: [] })
+      )
       return true
     }
     if (match?.[2] || request.method !== 'POST') {

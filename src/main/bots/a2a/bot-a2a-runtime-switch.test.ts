@@ -9,33 +9,38 @@ import { BotA2aHandler, type A2aExecution } from './bot-a2a-handler'
 
 it('moves only the caller-visible conversation across runtimes and aborts a runtime change in flight', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-a2a-switch-'))
-  const store = await BotA2aStore.open(directory)
+  let store = await BotA2aStore.open(directory)
   let runtime = 'claude'
   const calls: Parameters<A2aExecution>[0][] = []
   const started = Promise.withResolvers<void>()
   let aborted = false
-  const service = new BotA2aHandler(
-    store,
-    () => true,
-    async (input) => {
-      calls.push(input)
-      if (input.text === 'wait') {
-        return new Promise((_resolve, reject) => {
-          input.signal.addEventListener(
-            'abort',
-            () => {
-              aborted = true
-              reject(new Error('runtime changed'))
-            },
-            { once: true }
-          )
-          started.resolve()
-        })
-      }
-      return `Reply to ${input.text}`
-    },
-    () => runtime
-  )
+  const createService = () =>
+    new BotA2aHandler(
+      store,
+      () => true,
+      async (input) => {
+        calls.push(input)
+        if (input.text === 'fail') {
+          throw new Error('Launch failed')
+        }
+        if (input.text === 'wait') {
+          return new Promise((_resolve, reject) => {
+            input.signal.addEventListener(
+              'abort',
+              () => {
+                aborted = true
+                reject(new Error('runtime changed'))
+              },
+              { once: true }
+            )
+            started.resolve()
+          })
+        }
+        return `Reply to ${input.text}`
+      },
+      () => runtime
+    )
+  let service = createService()
   try {
     const publication = await store.publish('bot', 'https://fixture.invalid', 'Public instructions')
     const alice = await store.createClient('bot', 'Alice')
@@ -60,6 +65,14 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
     await expect(send(alice.id, 'cross-client', 'Leak', other.contextId)).rejects.toThrow(
       'Context is unavailable'
     )
+    await expect(send(alice.id, 'failed-switch', 'fail', first.contextId)).rejects.toThrow(
+      'will not be repeated'
+    )
+    expect(store.context(first.contextId, publication.id, alice.id)?.sessionId).toBe(oldSession)
+    service.stop()
+    store = await BotA2aStore.open(directory)
+    service = createService()
+    expect(store.context(first.contextId, publication.id, alice.id)?.runtime).toBe('claude')
     const next = await send(alice.id, 'a2', 'Continue', first.contextId)
     expect(next.contextId).toBe(first.contextId)
     expect(calls.at(-1)).toMatchObject({
@@ -68,7 +81,7 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
     })
     expect(calls.at(-1)!.context.sessionId).not.toBe(oldSession)
     expect(await send(alice.id, 'a2', 'Continue', first.contextId)).toEqual(next)
-    expect(calls).toHaveLength(3)
+    expect(calls).toHaveLength(4)
     const reloaded = await BotA2aStore.open(directory)
     expect(
       reloaded.conversation(reloaded.context(first.contextId, publication.id, alice.id)!)
@@ -76,6 +89,7 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
       { user: 'Alice data', assistant: 'Reply to Alice data' },
       { user: 'Continue', assistant: 'Reply to Continue' }
     ])
+    runtime = 'claude'
     const pending = send(alice.id, 'a3', 'wait', first.contextId)
     const failed = expect(pending).rejects.toThrow('will not be repeated')
     await started.promise
@@ -83,6 +97,18 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
     service.refreshAuthorization()
     await failed
     expect(aborted).toBe(true)
+    service.stop()
+    store = await BotA2aStore.open(directory)
+    service = createService()
+    expect(store.context(first.contextId, publication.id, alice.id)?.runtime).toBe('pi')
+    runtime = 'claude'
+    const recovered = await send(alice.id, 'recovered', 'Retry switch', first.contextId)
+    expect(recovered.contextId).toBe(first.contextId)
+    expect(calls.at(-1)?.history).toEqual([
+      { user: 'Alice data', assistant: 'Reply to Alice data' },
+      { user: 'Continue', assistant: 'Reply to Continue' }
+    ])
+    runtime = 'codex'
     await expect(send(alice.id, 'a4', 'No fallback', first.contextId)).rejects.toThrow(
       'reply-only boundary'
     )

@@ -146,7 +146,7 @@ it.skipIf(process.platform === 'win32')(
         'Review code diffs supplied in the conversation.'
       )
       const key = await store.createClient(bot.id, 'Fixture reviewer')
-      const client = await new ClientFactory({
+      const factory = new ClientFactory({
         transports: [
           new JsonRpcTransportFactory({
             fetchImpl: (input, init) => {
@@ -156,7 +156,11 @@ it.skipIf(process.platform === 'win32')(
             }
           })
         ]
-      }).createFromUrl(`${origin}/a2a/${bot.id}/.well-known/agent-card.json`, '')
+      })
+      const discovery = `${origin}/a2a/${bot.id}/.well-known/agent-card.json`
+      const client = await factory.createFromUrl(discovery, '')
+      const initialCard = await client.getAgentCard()
+      expect(initialCard.skills.map((skill) => skill.id)).toEqual(['conversation'])
       const request = (messageId: string, text: string, contextId?: string) =>
         SendMessageRequest.fromJSON({
           message: { messageId, role: 'ROLE_USER', parts: [{ text }], contextId }
@@ -209,7 +213,22 @@ it.skipIf(process.platform === 'win32')(
       await expect(
         client.sendMessage(request('unsupported', 'No fallback', first.contextId))
       ).rejects.toThrow('reply-only boundary')
-      expect((await fetch(`${origin}/a2a/${bot.id}/.well-known/agent-card.json`)).status).toBe(200)
+      const unsupportedClient = await factory.createFromUrl(discovery, '')
+      const unavailableCard = await unsupportedClient.getAgentCard()
+      expect(unavailableCard.skills).toEqual([])
+      expect(unavailableCard.description).toContain('Execution unavailable')
+      expect(unavailableCard.supportedInterfaces).toEqual(initialCard.supportedInterfaces)
+      expect(unavailableCard.version).toBe(initialCard.version)
+      expect(await (await fetch(discovery)).json()).toMatchObject({ skills: [] })
+      bot.agent = 'pi'
+      const restoredCard = await (await factory.createFromUrl(discovery, '')).getAgentCard()
+      expect(restoredCard.skills.map((skill) => skill.id)).toEqual(['conversation'])
+      expect(restoredCard.securitySchemes).toEqual(initialCard.securitySchemes)
+      expect(
+        await client.sendMessage(
+          request('switch', 'Continue on the configured runtime.', first.contextId)
+        )
+      ).toEqual(switched)
       expect(pi.spawns()).toBe(1)
       await store.revokeClient(bot.id, key.id)
       await expect(

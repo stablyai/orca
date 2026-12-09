@@ -21,10 +21,16 @@ export type A2aExecution = (input: {
   signal: AbortSignal
 }) => Promise<string>
 
-export function botAgentCard(publication: A2aPublication, name: string): AgentCard {
+export function botAgentCard(
+  publication: A2aPublication,
+  name: string,
+  executionSupported = true
+): AgentCard {
   return AgentCard.fromJSON({
     name,
-    description: publication.description,
+    description: executionSupported
+      ? publication.description
+      : 'Execution unavailable: the configured runtime cannot enforce the published reply-only boundary.',
     version: publication.id,
     supportedInterfaces: [
       {
@@ -38,14 +44,16 @@ export function botAgentCard(publication: A2aPublication, name: string): AgentCa
     securityRequirements: [{ schemes: { bearer: { list: [] } } }],
     defaultInputModes: ['text/plain'],
     defaultOutputModes: ['text/plain'],
-    skills: [
-      {
-        id: 'conversation',
-        name: 'Reply-only conversation',
-        description: publication.description,
-        tags: ['conversation', 'text', 'reply-only']
-      }
-    ]
+    skills: executionSupported
+      ? [
+          {
+            id: 'conversation',
+            name: 'Reply-only conversation',
+            description: publication.description,
+            tags: ['conversation', 'text', 'reply-only']
+          }
+        ]
+      : []
   })
 }
 
@@ -80,6 +88,14 @@ export class BotA2aHandler {
     return !this.abort.signal.aborted && this.available(botId)
   }
 
+  agentCard(publication: A2aPublication, name: string): AgentCard {
+    return botAgentCard(
+      publication,
+      name,
+      botA2aExecutionSupported(this.runtimeOf(publication.botId))
+    )
+  }
+
   stop(): void {
     this.abort.abort()
     this.unsubscribe()
@@ -96,7 +112,7 @@ export class BotA2aHandler {
       throw new PushNotificationNotSupportedError()
     }
     return {
-      getAgentCard: async () => botAgentCard(publication, name),
+      getAgentCard: async () => this.agentCard(publication, name),
       getAuthenticatedExtendedAgentCard: unsupported,
       sendMessage: (params) => this.send(publication, clientId, params),
       sendMessageStream: () => {
@@ -204,14 +220,14 @@ export class BotA2aHandler {
     ) {
       throw new Error('Agent is busy; retry later with the same message id')
     }
+    const receiptInput = text
     const receipt = {
       key,
       publicationId: publication.id,
       clientId,
       fingerprint,
       contextId: context.id,
-      replyId: randomUUID(),
-      input: text
+      replyId: randomUUID()
     }
     this.busy.add(context.id)
     const abort = new AbortController()
@@ -236,7 +252,7 @@ export class BotA2aHandler {
         if (text.length > 64_000) {
           throw new Error('Reply exceeds the supported size')
         }
-        await this.store.settle(key, { reply: text })
+        await this.store.settle(key, { reply: text, input: receiptInput }, undefined, context)
         if (!wanted()) {
           throw new Error('Access was revoked')
         }
@@ -249,7 +265,7 @@ export class BotA2aHandler {
             {
               error: 'Execution did not return an isolated reply; it will not be repeated'
             },
-            fresh ? context.id : undefined
+            !message.contextId ? context.id : undefined
           )
         } catch {
           /* The admitted receipt remains non-replayable. */
