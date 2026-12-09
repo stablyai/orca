@@ -211,24 +211,8 @@ function buildSeededSections(
 }
 
 export const usageDetailsNormal = defineFixture({
-  width: 520,
-  render: () => (
-    <TooltipProvider>
-      <div className="flex max-h-[640px] w-[460px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
-        <UsageDetailsSubContentView
-          sections={buildSeededSections('remaining', 'normal')}
-          display="remaining"
-          view="ring"
-          onAgentViewChange={noop}
-          now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
-        />
-      </div>
-    </TooltipProvider>
-  )
+  width: 560,
+  render: () => chartFixture('ring', null)
 })
 
 export const usageDetailsAtLimitReset = defineFixture({
@@ -368,7 +352,11 @@ function buildSeededReadings(): UsageReadingsSnapshot {
   return { version: 1, series }
 }
 
-function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, width = 460) {
+function chartFixture(
+  view: 'ring' | 'trend' | 'pace',
+  readings: UsageReadingsSnapshot | null,
+  width = 512
+) {
   return (
     <TooltipProvider>
       <div
@@ -393,21 +381,31 @@ function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, w
 }
 
 export const usageDetailsTrend = defineFixture({
-  width: 520,
+  width: 560,
   render: () => chartFixture('trend', buildSeededReadings())
 })
 
 export const usageDetailsPace = defineFixture({
-  width: 520,
+  width: 560,
   render: () => chartFixture('pace', buildSeededReadings())
 })
 
 export const usageDetailsDayOne = defineFixture({
-  width: 520,
+  width: 560,
   render: () => chartFixture('trend', { version: 1, series: {} })
 })
 
 export const usageDetailsNarrow = defineFixture({
   width: 440,
   render: () => chartFixture('trend', buildSeededReadings(), 400)
+})
+
+export const usageDetailsRailJump = defineFixture({
+  width: 560,
+  render: () => chartFixture('ring', null),
+  interact: async (frame) => {
+    const button = frame.querySelector<HTMLButtonElement>('[data-usage-rail-item="opencode-go"]')
+    button?.click()
+    await new Promise((resolve) => setTimeout(resolve, 450))
+  }
 })

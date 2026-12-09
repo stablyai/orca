@@ -346,10 +346,10 @@ function buildAllAgentsSections() {
 }
 
 export const usageDetailsAllAgentsRing = defineFixture({
-  width: 520,
+  width: 560,
   render: () => (
     <TooltipProvider>
-      <div className="flex w-[460px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
+      <div className="flex max-h-[640px] w-[512px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
         <UsageDetailsSubContentView
           sections={buildAllAgentsSections()}
           display="remaining"

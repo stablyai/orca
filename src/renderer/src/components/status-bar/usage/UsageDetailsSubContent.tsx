@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { SETTINGS_GROUP_CARD_CLASS } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,6 +24,7 @@ import {
 } from './UsageDetailsControls'
 import { UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
+import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -169,6 +171,15 @@ export function UsageDetailsSubContentView({
   const [selectedWindowByProvider, setSelectedWindowByProvider] = useState<
     Partial<Record<ProviderId, string>>
   >({})
+  const {
+    showRail,
+    activeProvider,
+    scrollContainerRef,
+    setSectionRef,
+    handleRailSelect,
+    handleBodyScroll,
+    handleManualScrollIntent
+  } = useUsageDetailsRailScrollSpy(sections)
 
   return (
     <div
@@ -198,145 +209,177 @@ export function UsageDetailsSubContentView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-2 scrollbar-sleek">
-        {sections.length === 0 ? (
-          <div className="flex flex-col items-center gap-2.5 py-7 text-center text-muted-foreground">
-            <span>
-              {t(
-                'auto.components.status.bar.UsageDetails.emptyState',
-                'No agent reports usage yet.'
-              )}
-            </span>
-            <Button type="button" variant="outline" size="xs" onClick={onManageAccounts}>
-              {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-            </Button>
-          </div>
-        ) : (
-          sections.map((section, index) => {
-            const multi = section.accounts.length > 1
-            const single = !multi ? section.accounts[0] : undefined
-            const singleWho = single ? [single.label, single.sub].filter(Boolean).join(' · ') : ''
-            const resetAction = resetActionByProvider?.[section.provider] ?? null
-            const highlightedId = hovered?.provider === section.provider ? hovered.accountId : null
-            const agentView = resolveAgentUsageDetailsView(section.provider, viewByAgent, view)
-            const hasChartData = !section.balanceLabel && section.pools.some((p) => p.pool !== null)
-            const showViewToggle = hasChartData && Boolean(onAgentViewChange)
-            const selectedKey = selectedWindowByProvider[section.provider]
-            const activePool =
-              section.pools.length > 0
-                ? (section.pools.find((p) => p.key === selectedKey) ??
-                  pickTightestWindowPool(section.pools))
-                : null
+      <div className="flex min-h-0 flex-1">
+        {showRail ? (
+          <UsageDetailsRail
+            sections={sections}
+            display={display}
+            activeProvider={activeProvider}
+            onSelect={handleRailSelect}
+          />
+        ) : null}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleBodyScroll}
+          onWheel={handleManualScrollIntent}
+          onPointerDown={handleManualScrollIntent}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2 scrollbar-sleek"
+        >
+          {sections.length === 0 ? (
+            <div className="flex flex-col items-center gap-2.5 py-7 text-center text-muted-foreground">
+              <span>
+                {t(
+                  'auto.components.status.bar.UsageDetails.emptyState',
+                  'No agent reports usage yet.'
+                )}
+              </span>
+              <Button type="button" variant="outline" size="xs" onClick={onManageAccounts}>
+                {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4.5">
+              {sections.map((section) => {
+                const multi = section.accounts.length > 1
+                const single = !multi ? section.accounts[0] : undefined
+                const singleWho = single
+                  ? [single.label, single.sub].filter(Boolean).join(' · ')
+                  : ''
+                const resetAction = resetActionByProvider?.[section.provider] ?? null
+                const highlightedId =
+                  hovered?.provider === section.provider ? hovered.accountId : null
+                const agentView = resolveAgentUsageDetailsView(section.provider, viewByAgent, view)
+                const hasChartData =
+                  !section.balanceLabel && section.pools.some((p) => p.pool !== null)
+                const showViewToggle = hasChartData && Boolean(onAgentViewChange)
+                const selectedKey = selectedWindowByProvider[section.provider]
+                const activePool =
+                  section.pools.length > 0
+                    ? (section.pools.find((p) => p.key === selectedKey) ??
+                      pickTightestWindowPool(section.pools))
+                    : null
 
-            return (
-              <div
-                key={section.provider}
-                data-usage-details-agent={section.provider}
-                className={cn('pb-2.5 pt-3', index > 0 && 'border-t border-border/70')}
-              >
-                <div className="flex h-[24px] items-center gap-2 font-medium">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
-                    <ProviderIcon provider={section.provider} />
-                  </span>
-                  <span className="shrink-0">{section.name}</span>
-                  {singleWho ? (
-                    <span className="min-w-0 truncate font-normal text-muted-foreground">
-                      {singleWho}
-                    </span>
-                  ) : null}
-                  {!multi && resetAction ? (
-                    <span className={cn('shrink-0', !showViewToggle && 'ml-auto')}>
-                      {resetAction}
-                    </span>
-                  ) : null}
-                  {section.balanceLabel ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="ml-auto shrink-0 text-xs font-medium tabular-nums">
-                          {t(
-                            'auto.components.status.bar.UsageDetails.balanceSuffix',
-                            '{{amount}} balance',
-                            {
-                              amount: section.balanceLabel
-                            }
-                          )}
+                return (
+                  <section
+                    key={section.provider}
+                    ref={(el) => setSectionRef(section.provider, el)}
+                    data-usage-details-agent={section.provider}
+                    className="scroll-mt-2 space-y-1.5"
+                  >
+                    <div className="flex h-[24px] items-center gap-2 px-1 font-medium">
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
+                        <ProviderIcon provider={section.provider} />
+                      </span>
+                      <span className="shrink-0">{section.name}</span>
+                      {singleWho ? (
+                        <span className="min-w-0 truncate font-normal text-muted-foreground">
+                          {singleWho}
                         </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" sideOffset={8}>
-                        {t(
-                          'auto.components.status.bar.UsageDetails.prepaidTooltip',
-                          'Prepaid balance · no limit window'
-                        )}
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : showViewToggle && onAgentViewChange ? (
-                    <span className="ml-auto shrink-0">
-                      <UsageDetailsAgentViewToggle
-                        provider={section.provider}
-                        agentName={section.name}
-                        view={agentView}
-                        onViewChange={(next) => onAgentViewChange(section.provider, next)}
-                      />
-                    </span>
-                  ) : null}
-                </div>
+                      ) : null}
+                      {!multi && resetAction ? (
+                        <span className={cn('shrink-0', !showViewToggle && 'ml-auto')}>
+                          {resetAction}
+                        </span>
+                      ) : null}
+                      {section.balanceLabel ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="ml-auto shrink-0 text-xs font-medium tabular-nums">
+                              {t(
+                                'auto.components.status.bar.UsageDetails.balanceSuffix',
+                                '{{amount}} balance',
+                                {
+                                  amount: section.balanceLabel
+                                }
+                              )}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right" sideOffset={8}>
+                            {t(
+                              'auto.components.status.bar.UsageDetails.prepaidTooltip',
+                              'Prepaid balance · no limit window'
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : showViewToggle && onAgentViewChange ? (
+                        <span className="ml-auto shrink-0">
+                          <UsageDetailsAgentViewToggle
+                            provider={section.provider}
+                            agentName={section.name}
+                            view={agentView}
+                            onViewChange={(next) => onAgentViewChange(section.provider, next)}
+                          />
+                        </span>
+                      ) : null}
+                    </div>
 
-                {section.balanceLabel ? null : (
-                  <>
-                    {section.pools.length > 1 && activePool ? (
-                      <div className="flex justify-center pt-2.5">
-                        <UsageDetailsWindowSegmentedControl
-                          provider={section.provider}
-                          agentName={section.name}
-                          pools={section.pools}
-                          selectedKey={activePool.key}
-                          onSelect={(key) =>
-                            setSelectedWindowByProvider((prev) => ({
-                              ...prev,
-                              [section.provider]: key
-                            }))
+                    {section.balanceLabel ? null : (
+                      <div
+                        data-usage-details-card={section.provider}
+                        className={cn(
+                          SETTINGS_GROUP_CARD_CLASS,
+                          'px-3 pt-1',
+                          multi ? 'pb-0' : 'pb-2'
+                        )}
+                      >
+                        {section.pools.length > 1 && activePool ? (
+                          <div className="flex justify-center pt-2.5">
+                            <UsageDetailsWindowSegmentedControl
+                              provider={section.provider}
+                              agentName={section.name}
+                              pools={section.pools}
+                              selectedKey={activePool.key}
+                              onSelect={(key) =>
+                                setSelectedWindowByProvider((prev) => ({
+                                  ...prev,
+                                  [section.provider]: key
+                                }))
+                              }
+                            />
+                          </div>
+                        ) : null}
+                        <AgentRingsRow
+                          section={section}
+                          activePool={activePool}
+                          display={display}
+                          view={agentView}
+                          readings={readings}
+                          readingsHostId={readingsHostId}
+                          now={now}
+                          highlightedAccountId={highlightedId}
+                          onHoverAccount={(accountId) =>
+                            setHovered(accountId ? { provider: section.provider, accountId } : null)
                           }
                         />
+                        {multi ? (
+                          <UsageDetailsAccountTable
+                            section={section}
+                            selectedWindowKey={activePool?.key}
+                            display={display}
+                            now={now}
+                            highlightedAccountId={highlightedId}
+                            openRowTipKey={openRowTipKey}
+                            suppressedResetKey={suppressedResetKey}
+                            resetAction={resetAction}
+                            canSignIn={canSignIn(section.provider)}
+                            onSignIn={() => onSignIn(section.provider)}
+                            onHoverAccount={(accountId) =>
+                              setHovered(
+                                accountId ? { provider: section.provider, accountId } : null
+                              )
+                            }
+                            onOpenRowTipKeyChange={setOpenRowTipKey}
+                            onSuppressedResetKeyChange={setSuppressedResetKey}
+                          />
+                        ) : null}
                       </div>
-                    ) : null}
-                    <AgentRingsRow
-                      section={section}
-                      activePool={activePool}
-                      display={display}
-                      view={agentView}
-                      readings={readings}
-                      readingsHostId={readingsHostId}
-                      now={now}
-                      highlightedAccountId={highlightedId}
-                      onHoverAccount={(accountId) =>
-                        setHovered(accountId ? { provider: section.provider, accountId } : null)
-                      }
-                    />
-                    {multi ? (
-                      <UsageDetailsAccountTable
-                        section={section}
-                        selectedWindowKey={activePool?.key}
-                        display={display}
-                        now={now}
-                        highlightedAccountId={highlightedId}
-                        openRowTipKey={openRowTipKey}
-                        suppressedResetKey={suppressedResetKey}
-                        resetAction={resetAction}
-                        canSignIn={canSignIn(section.provider)}
-                        onSignIn={() => onSignIn(section.provider)}
-                        onHoverAccount={(accountId) =>
-                          setHovered(accountId ? { provider: section.provider, accountId } : null)
-                        }
-                        onOpenRowTipKeyChange={setOpenRowTipKey}
-                        onSuppressedResetKeyChange={setSuppressedResetKey}
-                      />
-                    ) : null}
-                  </>
-                )}
-              </div>
-            )
-          })
-        )}
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

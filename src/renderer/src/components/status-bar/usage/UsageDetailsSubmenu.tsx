@@ -6,6 +6,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
@@ -22,7 +23,11 @@ import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
-import { useUsageDetailsSubmenuLayout } from './usage-details-submenu-layout'
+import {
+  USAGE_DETAILS_MIN_WIDTH,
+  USAGE_DETAILS_MIN_WIDTH_WITH_RAIL,
+  useUsageDetailsSubmenuLayout
+} from './usage-details-submenu-layout'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -84,7 +89,6 @@ export function UsageDetailsSubmenu({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLDivElement>(null)
-  const submenuLayout = useUsageDetailsSubmenuLayout(open, triggerRef)
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
@@ -244,6 +248,13 @@ export function UsageDetailsSubmenu({
     ]
   )
 
+  const hasRail = sections.length > 1
+  const submenuLayout = useUsageDetailsSubmenuLayout(
+    open,
+    triggerRef,
+    hasRail ? USAGE_DETAILS_MIN_WIDTH_WITH_RAIL : USAGE_DETAILS_MIN_WIDTH
+  )
+
   const codexConfirmAccountLabel = ownerUsage.remoteOwner
     ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
     : codexInfo.rosterKnown
@@ -262,7 +273,10 @@ export function UsageDetailsSubmenu({
         collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
         variant="picker"
         style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
-        className="flex w-[min(460px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
+        className={cn(
+          'flex max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden',
+          hasRail ? 'w-[min(512px,calc(100vw-1rem))]' : 'w-[min(460px,calc(100vw-1rem))]'
+        )}
         onInteractOutside={(event) => {
           if (isUsageDialogTarget(event.target)) {
             event.preventDefault()
