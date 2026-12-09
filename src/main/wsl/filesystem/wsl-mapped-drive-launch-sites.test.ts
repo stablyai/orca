@@ -1,5 +1,5 @@
 import { win32 } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
@@ -146,10 +146,10 @@ describe('launch-time sites for a project on a WSL-mapped drive letter', () => {
     expect(realpath).not.toHaveBeenCalled()
   })
 
-  it("a restored Windows terminal's cwd is not probed; the provider's hold decides", async () => {
+  it('a restored Windows terminal on the drive is held before its cwd is probed', async () => {
     const { resolvePtySpawnStartupTarget } =
       await import('../../ipc/pty/host-env/spawn-startup-target')
-    await resolvePtySpawnStartupTarget({
+    const target = resolvePtySpawnStartupTarget({
       worktreeId: undefined,
       sessionId: 'session-1',
       shellOverride: undefined,
@@ -161,11 +161,17 @@ describe('launch-time sites for a project on a WSL-mapped drive letter', () => {
       projectRuntimeSource: { kind: 'sent', projectRuntime: undefined },
       wslStartHold: { wslPassiveRestore: true, sessionId: 'session-1' }
     })
+    await expect(target).rejects.toThrow(/orca-qa-own/)
     expect(stat).not.toHaveBeenCalled()
   })
 })
 
 describe('background sweeps for a project on a WSL-mapped drive letter', () => {
+  // Why: the sweep's first cold import alone can outlast a test's timeout.
+  beforeAll(async () => {
+    await import('../../workspaces/cleanup/chat-history/deleted-workspace-folders')
+  }, 30_000)
+
   const onDrive = (calls: unknown[][]): unknown[] =>
     calls.filter(([path]) => typeof path === 'string' && path.startsWith('L:'))
 
