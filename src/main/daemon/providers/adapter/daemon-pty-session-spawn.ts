@@ -18,6 +18,11 @@ import {
 } from '../../shell-readiness/shell-ready'
 import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import {
+  readHistorySeedSegmentsFromSource,
+  resolveHistorySeedSourceSessionId
+} from './daemon-pty-history-seed-source'
+import { applyDaemonPtyHistoryIsolation } from './daemon-pty-history-isolation'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
@@ -27,12 +32,6 @@ import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/sta
 import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import {
-  injectHistoryEnv,
-  injectWslFishHistoryEnv,
-  logHistoryInjection
-} from '../../../pty/history/terminal-history'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
@@ -47,6 +46,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     this.assertSpawnAdmission()
     const spawnOpts = this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
+    const historySeedFromSessionId = resolveHistorySeedSourceSessionId(spawnOpts, sessionId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
@@ -66,7 +66,11 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+          this.doSpawn(
+            { ...spawnOpts, sessionId, historySeedFromSessionId },
+            operation,
+            historyRecovery
+          )
         )
       )
     } finally {
@@ -78,45 +82,14 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       if (operations.size === 0) {
         this.pendingSpawnOperationsBySessionId.delete(sessionId)
       }
+      if (historySeedFromSessionId) {
+        await this.cleanupSeededSourceSession(historySeedFromSessionId)
+      }
     }
   }
 
   protected withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
-    const wslContext = resolveWslSessionContext({
-      cwd: opts.cwd,
-      sessionId: opts.sessionId,
-      shellOverride: opts.shellOverride,
-      terminalWindowsWslDistro: opts.terminalWindowsWslDistro
-    })
-    if (
-      opts.attachOnly === true ||
-      (opts.sessionId !== undefined && opts.isNewSession !== true) ||
-      !opts.worktreeId ||
-      opts.historyIsolationEnabled !== true ||
-      (process.platform === 'win32' && !wslContext)
-    ) {
-      return opts
-    }
-    const env = { ...opts.env }
-    const preferredShell = wslContext
-      ? 'bash'
-      : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
-    const shellPath = resolveUnixShellPath(preferredShell)
-    const historyArgs = [
-      env,
-      opts.worktreeId,
-      shellPath,
-      opts.cwd ?? resolveSafePtyDefaultCwd()
-    ] as const
-    const result = wslContext
-      ? injectHistoryEnv(...historyArgs, { wslDistro: wslContext.distro })
-      : injectHistoryEnv(...historyArgs)
-    if (wslContext) {
-      injectWslFishHistoryEnv(env, opts.worktreeId, wslContext.distro)
-      addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
-    }
-    logHistoryInjection(opts.worktreeId, result)
-    return { ...opts, env }
+    return applyDaemonPtyHistoryIsolation(opts)
   }
 
   protected async doSpawn(
@@ -238,6 +211,15 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
+    const historySeedSegments = restoreInfo
+      ? getRecoveredHistorySeedSegments(restoreInfo)
+      : await readHistorySeedSegmentsFromSource(
+          this.historyReader,
+          opts.historySeedFromSessionId,
+          wslDistro,
+          effectiveRows
+        )
+
     const effectiveShellPath =
       process.platform !== 'win32' && opts.command
         ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
@@ -262,7 +244,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveRows,
       shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null,
+      historySeedSegments,
       detectColdRestore
     }
     activeSpawnContext = context
@@ -312,6 +294,12 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       ...(!result.isNew ? { isReattach: true } : {})
     }
     return exitedResult
+  }
+
+  private async cleanupSeededSourceSession(sourceId: string): Promise<void> {
+    await this.withHistorySpawnLock(sourceId, () =>
+      this.completeShutdownWithHistoryLock(sourceId, {})
+    ).catch((err) => console.warn('[history] cleanup seeded source failed:', sourceId, err))
   }
 
   didExitBeforeSpawnReply(result: PtySpawnResult): boolean {

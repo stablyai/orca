@@ -104,6 +104,8 @@ export type RuntimePtyController = {
     /** The agent launch's runtime fact; when present the PTY shell comes only from it. */
     launchRuntime?: AgentLaunchRuntime
     isNewSession?: boolean
+    /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
+    historySeedFromSessionId?: string
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
     /** The grid is a default nothing measured; the pane must not save it. */

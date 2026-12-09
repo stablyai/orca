@@ -239,6 +239,15 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           ? { quarantineUnreadableRecovery: true }
           : {})
       })
+      if (
+        context.historySeedSegments &&
+        context.historySeedSegments.length > 0 &&
+        result.historySeeded === true
+      ) {
+        // Persist the seeded scrollback on the first checkpoint instead of only post-spawn output.
+        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.markSessionDirty(sessionId)
+      }
     } else if (
       this.historyManager &&
       !historyRecovery.identityChanged &&
