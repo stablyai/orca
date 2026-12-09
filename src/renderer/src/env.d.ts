@@ -148,6 +148,11 @@ declare global {
       }
     | undefined
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
+  interface JSON {
+    /** Emits the given number text verbatim from JSON.stringify; missing from the bundled TypeScript lib. */
+    rawJSON(text: string): object
+  }
+  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
   interface Window {
     __paneManagers?: Map<string, PaneManager>
     __onboardingFeatureSetupDeps?: OnboardingFeatureSetupDeps

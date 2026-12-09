@@ -20,8 +20,16 @@ function splitIpynbSource(source: string): string[] {
   return lines
 }
 
+// Why: 2.0, 1e-05 and integers past 2^53 do not survive a JS number, so keep their text for the save.
+function keepNumberText(_key: string, value: unknown, context?: { source?: string }): unknown {
+  const source = context?.source
+  return typeof value === 'number' && source !== undefined && source !== String(value)
+    ? JSON.rawJSON(source)
+    : value
+}
+
 function parseNotebookRoot(content: string): Record<string, unknown> {
-  const parsed = JSON.parse(content) as unknown
+  const parsed: unknown = JSON.parse(content, keepNumberText)
   if (!isRecord(parsed)) {
     throw new Error('Notebook root must be a JSON object')
   }
