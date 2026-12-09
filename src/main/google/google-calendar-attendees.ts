@@ -1,4 +1,4 @@
-import { withoutAddressComments } from '../../shared/google/email-address-list'
+import { angleAddresses, namesSeveralMailboxes } from '../../shared/google/email-address-list'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
@@ -7,12 +7,16 @@ const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 /** `--with` entries (`sam@x.com` or `"Lee, Sam" <sam@x.com>`) as lowercased addresses. */
 export function attendeeEmails(entries: string[]): string[] {
   return entries.map((entry) => {
-    const mailbox = withoutAddressComments(entry).trim()
-    const address = /^(?:[^"<>@,;]|"(?:[^"\\]|\\.)*")*<([^<>]+)>$/.exec(mailbox)?.[1] ?? mailbox
-    const email = address.trim().toLowerCase()
+    const shown = sliceAtCodeUnitLimit(entry, 80)
+    if (namesSeveralMailboxes(entry)) {
+      throw new GoogleToolError(
+        `"${shown}" holds more than one email address. Separate attendees with commas.`
+      )
+    }
+    const email = (angleAddresses(entry)[0] ?? entry).trim().toLowerCase()
     if (!EMAIL.test(email)) {
       throw new GoogleToolError(
-        `"${sliceAtCodeUnitLimit(entry, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
+        `"${shown}" isn't an email address. \`orca contacts find <name>\` looks one up.`
       )
     }
     return email

@@ -2,7 +2,11 @@
 // threading headers that keep a reply in its conversation. Gmail fills in From and Date.
 import { randomBytes } from 'node:crypto'
 import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
-import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
+import {
+  mailboxAddress,
+  namesSeveralMailboxes,
+  withoutAddressComments
+} from '../../shared/google/email-address-list'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
@@ -50,6 +54,11 @@ const EMAIL = /^[^\s@<>(),;:"[\]]+@[^\s@<>(),;:"[\]]+\.[^\s@<>(),;:"[\]]+$/
 /** "Sam Lee <sam@x.com>" or "sam@x.com" as one header address, the name encoded when needed. */
 export function formatAddress(entry: string): string {
   const text = oneLine(entry)
+  if (namesSeveralMailboxes(text)) {
+    throw new GoogleToolError(
+      `"${sliceAtCodeUnitLimit(text, 80)}" holds more than one email address. Separate recipients with commas.`
+    )
+  }
   const clean = text.endsWith('>') ? text : withoutAddressComments(text).trim()
   const named = /^(.*)<([^<>]+)>$/.exec(clean)
   const email = (named?.[2] ?? clean).trim()

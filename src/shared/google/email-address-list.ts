@@ -146,3 +146,47 @@ export function mailboxAddress(entry: string): string | null {
 export function mailboxAddresses(header: string | undefined): string[] {
   return splitAddresses(header).flatMap((entry) => mailboxAddress(entry) ?? [])
 }
+
+const QUOTED = /"(?:[^"\\]|\\.)*"/g
+const ANGLE = /<([^<>]+)>/g
+
+// The entry without comments or quoted display names, which may hold anything an address can. A
+// quote or comment that never closes hides nothing, so `O"Brien <a@x.com>` keeps its address.
+function addressSyntax(entry: string): string {
+  return withoutAddressComments(entry).replace(QUOTED, ' ')
+}
+
+function angleTexts(text: string): string[] {
+  return Array.from(text.matchAll(ANGLE), (match) => match[1])
+}
+
+/** The `<...>` addresses in an entry, so `"Ops <old@x.com>" <sam@x.com>` gives only sam@x.com. */
+export function angleAddresses(entry: string): string[] {
+  return entry.includes('<') ? angleTexts(addressSyntax(entry)) : []
+}
+
+/**
+ * Whether one recipient argument names more than one mailbox, so it was really a list:
+ * `a@x.com, Lee <lee@x.com>`, or `Sam <s@x.com> Lee <l@x.com>` missing its comma. A part with a
+ * `<...>` counts those; otherwise a bare address counts, so `Lee, Sam <s@x.com>` names one.
+ */
+export function namesSeveralMailboxes(entry: string): boolean {
+  // Every mailbox holds an @, so an entry with at most one names at most one mailbox.
+  if (entry.indexOf('@') === entry.lastIndexOf('@')) {
+    return false
+  }
+  let mailboxes = 0
+  for (const part of addressSyntax(entry).split(/[,;]/)) {
+    const angles = part.includes('<') ? angleTexts(part) : []
+    // A group name (`Team: a@x.com`) prefixes the bare address.
+    const bare = part.slice(part.lastIndexOf(':') + 1).trim()
+    mailboxes +=
+      angles.length > 0
+        ? angles.filter((address) => address.includes('@')).length
+        : Number(/^[^\s@]+@[^\s@]+$/.test(bare))
+    if (mailboxes > 1) {
+      return true
+    }
+  }
+  return false
+}
