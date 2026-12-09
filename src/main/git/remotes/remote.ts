@@ -15,6 +15,7 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
+import { refusePullOverIgnoredFiles } from './pull-ignored-files'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -104,6 +105,7 @@ async function gitPullWithArgs(
   }
   try {
     const remoteArgs = await resolvePullRemoteArgs(worktreePath, pushTarget, options)
+    await refusePullOverIgnoredFiles(worktreePath, remoteArgs, options)
     await runPullWithDivergenceFallback(pullArgs, async (effectiveArgs) => {
       await gitExecFileAsync(
         ['pull', ...effectiveArgs, ...remoteArgs],
