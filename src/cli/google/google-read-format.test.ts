@@ -181,29 +181,32 @@ describe('Google read output', () => {
   })
 })
 
-it('accepts every entry orca contacts find prints', () => {
-  const people = [
-    { name: 'Sam Lee', emails: ['sam@example.org'] },
-    { name: 'sam@example.org', emails: ['sam@example.org'] },
-    { name: 'Sam @ Ops', emails: ['ops@example.org'] },
-    { name: 'Lee, Sam "JJ"', emails: ['lee@example.org'] },
-    { name: 'O"Brien > Lee < Kim', emails: ['ob@example.org'] },
-    { name: 'Sam (Ops', emails: ['so@example.org'] },
-    { name: 'Kim', emails: ['kim@example.org', 'k@example.org'], title: 'CTO' }
-  ]
-  const lines = formatContacts({
+it.each([
+  { name: 'Sam Lee', emails: ['sam@example.org'] },
+  { name: 'sam@example.org', emails: ['sam@example.org'] },
+  { name: 'Sam @ Ops', emails: ['ops@example.org'] },
+  { name: 'Lee, Sam "JJ"', emails: ['lee@example.org'] },
+  { name: 'O"Brien > Lee < Kim', emails: ['ob@example.org'] },
+  { name: 'O"Brien', title: 'Team "Alpha"', emails: ['ob@example.org'] },
+  { name: 'Sam (Ops', title: 'Lead)', emails: ['so@example.org'] },
+  { name: 'Ops\\', title: 'Support: "EMEA"', emails: ['support@example.org'] },
+  {
+    name: 'Kim',
+    title: 'Lead, Ops <old@example.org>',
+    emails: ['kim@example.org', 'k@example.org']
+  }
+])('passes the printed contact $name to Calendar', (person) => {
+  const output = formatContacts({
     account: 'me@example.org',
-    query: 'sam',
-    people: people.map((person) => ({ ...person, source: 'contacts' as const })),
+    query: person.name,
+    people: [{ ...person, source: 'contacts' }],
     skipped: []
   })
-    .split('\n')
-    .filter((line) => line.includes('@example.org>'))
-  expect(lines).toHaveLength(people.length)
-  const kim = lines.pop() ?? ''
-  expect(lines.map((line) => attendeeEmails([line]))).toEqual(
-    people.slice(0, -1).map((person) => person.emails)
-  )
-  expect(attendeeEmails(splitAddresses(kim))).toEqual(['kim@example.org', 'k@example.org'])
-  expect(() => attendeeEmails([kim])).toThrow('holds more than one email address')
+  const row = output.split('\n').find((line) => line.endsWith(' · contacts')) ?? ''
+  expect(attendeeEmails(splitAddresses(row))).toEqual(person.emails)
+  if (person.emails.length === 1) {
+    expect(attendeeEmails([row])).toEqual(person.emails)
+  } else {
+    expect(() => attendeeEmails([row])).toThrow('holds more than one email address')
+  }
 })

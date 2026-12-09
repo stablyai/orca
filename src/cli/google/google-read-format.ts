@@ -240,6 +240,12 @@ export function formatCalendars(view: CalendarsView): string {
   ].join('\n')
 }
 
+// Calendar accepts a pasted contact row as an address list, so names and titles must stay literal.
+function contactLabel(text: string): string {
+  const label = inlineUntrusted(text, 80)
+  return /[()<>@,;:"\\]/.test(label) ? `"${label.replace(/["\\]/g, '\\$&')}"` : label
+}
+
 export function formatContacts(view: ContactsFindView): string {
   const skipped = view.skipped.map(
     (entry) =>
@@ -257,7 +263,7 @@ export function formatContacts(view: ContactsFindView): string {
       view.people
         .map(
           (person) =>
-            `${inlineUntrusted(person.name, 80)} <${person.emails.map((email) => inlineUntrusted(email, 120)).join('>, <')}>${person.title ? ` · ${inlineUntrusted(person.title, 80)}` : ''} · ${SOURCE_NAMES[person.source]}`
+            `${contactLabel(person.name)} <${person.emails.map((email) => inlineUntrusted(email, 120)).join('>, <')}>${person.title ? ` · ${contactLabel(person.title)}` : ''} · ${SOURCE_NAMES[person.source]}`
         )
         .join('\n'),
       'Search a fuller name.'
