@@ -170,7 +170,7 @@ export function UsageDetailsDialogHeader({
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
       <div className="flex min-w-0 items-baseline gap-2">
-        <DialogTitle size="compact" className="shrink-0 outline-none" tabIndex={-1}>
+        <DialogTitle size="compact" className="shrink-0">
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         </DialogTitle>
         {isUpdating ? (

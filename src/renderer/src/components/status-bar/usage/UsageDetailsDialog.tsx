@@ -358,16 +358,13 @@ export function UsageDetailsDialogFrame({
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       showCloseButton={false}
       aria-describedby={undefined}
-      className="flex max-h-[min(820px,90vh)] w-[min(980px,calc(100vw-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
-      overlayClassName="usage-details-scrim"
+      surface="panel"
+      className="flex max-h-[min(820px,90vh)] w-[min(980px,calc(100vw-3rem))] flex-col overflow-hidden sm:max-w-none"
+      overlayClassName="group/usage-details"
       onOpenAutoFocus={(event) => {
-        const title =
-          event.target instanceof HTMLElement
-            ? event.target.querySelector<HTMLElement>('[data-slot="dialog-title"]')
-            : null
-        if (title) {
+        if (event.target instanceof HTMLElement) {
           event.preventDefault()
-          title.focus()
+          event.target.focus()
         }
       }}
       onCloseAutoFocus={onCloseAutoFocus}
@@ -375,7 +372,7 @@ export function UsageDetailsDialogFrame({
         if (
           isUsageDialogTarget(event.target) &&
           event.target instanceof Element &&
-          !event.target.closest('.usage-details-scrim')
+          !event.target.classList.contains('group/usage-details')
         ) {
           event.preventDefault()
         }
