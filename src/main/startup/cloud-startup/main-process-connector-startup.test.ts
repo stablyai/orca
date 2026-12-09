@@ -25,16 +25,19 @@ const fixture = await vi.hoisted(async () => {
     getVersion: () => '1.0.0',
     getPath: () => fixture.userDataPath
   })
+  const cloud: {
+    connector: ConnectorCloud | null
+    relay: RelayHostOptions | null
+    pollSignal: AbortSignal | null
+  } = { connector: null, relay: null, pollSignal: null }
   return {
+    ...cloud,
     app,
     handlers,
     ipcMain: new EventEmitter(),
     account: 'ada',
     userDataPath: '',
-    connector: null as ConnectorCloud | null,
-    relay: null as RelayHostOptions | null,
     sharesStopped: false,
-    pollSignal: null as AbortSignal | null,
     hookUpdates: true,
     awake: true,
     saved: false,
