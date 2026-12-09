@@ -168,23 +168,35 @@ export async function fetchWithNodeEnvProxy(
     if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
       return globalThis.fetch(input, init)
     }
+    const initialMethod = init?.method
+    const initialHeaders = new Headers(init?.headers)
     const stableBody = snapshotMutableBody(init?.body)
-    const direct = await globalThis.fetch(input, { ...init, body: stableBody, redirect: 'manual' })
+    const direct = await globalThis.fetch(input, {
+      ...init,
+      method: initialMethod,
+      headers: initialHeaders,
+      body: stableBody,
+      redirect: 'manual'
+    })
     const location = direct.headers.get('location')
     if (!REDIRECT_STATUSES.has(direct.status) || !location) {
       return direct
     }
     await direct.body?.cancel().catch(() => undefined)
-    currentMethod = (init?.method ?? 'GET').toUpperCase()
+    currentMethod = (initialMethod ?? 'GET').toUpperCase()
     const isStreamBody = stableBody instanceof ReadableStream
     let replayableBody: Uint8Array<ArrayBuffer> | undefined
     if (!dropsRedirectBody(direct.status, currentMethod) && stableBody != null && !isStreamBody) {
       // Materialize via Request so FormData/Blob/URLSearchParams keep Fetch-synthesized Content-Type.
-      const materialized = new Request(currentUrl, { ...init, body: stableBody, signal: undefined })
+      const materialized = new Request(currentUrl, {
+        method: initialMethod,
+        headers: initialHeaders,
+        body: stableBody
+      })
       headers = new Headers(materialized.headers)
       replayableBody = await readRequestBody(materialized, signal)
     } else {
-      headers = new Headers(init?.headers)
+      headers = new Headers(initialHeaders)
     }
     ;({
       url: currentUrl,
