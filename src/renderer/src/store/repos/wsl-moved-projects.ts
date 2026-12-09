@@ -34,6 +34,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
+import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
 import { wslMovedProjectHasIndexedHostRow } from './wsl-moved-project-host-row'
 
 export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
@@ -168,7 +169,7 @@ export function selectWslMovedChatWorkspaces(
     return []
   }
   const byProject = new Map<WslMovedProject, { key: string; chats: Tab[] }[]>()
-  for (const [key, tabs] of Object.entries(tabsByWorkspace)) {
+  for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
     const chats = tabs.filter(isWslMovedChatTab)
     const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
     if (project) {

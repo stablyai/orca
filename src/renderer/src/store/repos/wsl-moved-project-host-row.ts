@@ -29,7 +29,14 @@ export type WslMovedHostRowCatalog = {
 /** `distro\0id` and `distro\0folder` keys of the rows on a WSL host, per moved-project kind. */
 type HostRowIndex = Record<WslMovedProject['kind'], { ids: Set<string>; folders: Set<string> }>
 
-let cachedIndex: { catalog: WslMovedHostRowCatalog; index: HostRowIndex } | null = null
+// Keyed on the four inputs themselves, never the caller's object, so an edited catalog misses.
+let cachedIndex: {
+  repos: WslMovedHostRowCatalog['repos']
+  folders: WslMovedHostRowCatalog['folderWorkspaces']
+  projectGroups: WslMovedHostRowCatalog['projectGroups']
+  runtimeEnvironments: WslMovedHostRowCatalog['runtimeEnvironments']
+  index: HostRowIndex
+} | null = null
 
 /** Whether the project's distro host lists it (by id, or by folder after a re-add under a new id). */
 export function wslMovedProjectHasIndexedHostRow(
@@ -47,13 +54,12 @@ export function wslMovedProjectHasIndexedHostRow(
 
 // Built once per catalog, so tab churn and many moved entries reuse it instead of rescanning rows.
 function hostRowIndex(catalog: WslMovedHostRowCatalog): HostRowIndex {
-  const cached = cachedIndex?.catalog
+  const folderWorkspaces = selectFolderWorkspaces(catalog)
   if (
-    cachedIndex &&
-    cached?.repos === catalog.repos &&
-    selectFolderWorkspaces(cached) === selectFolderWorkspaces(catalog) &&
-    cached.projectGroups === catalog.projectGroups &&
-    cached.runtimeEnvironments === catalog.runtimeEnvironments
+    cachedIndex?.repos === catalog.repos &&
+    cachedIndex.folders === folderWorkspaces &&
+    cachedIndex.projectGroups === catalog.projectGroups &&
+    cachedIndex.runtimeEnvironments === catalog.runtimeEnvironments
   ) {
     return cachedIndex.index
   }
@@ -94,14 +100,20 @@ function hostRowIndex(catalog: WslMovedHostRowCatalog): HostRowIndex {
       index.repo.folders.add(key(distro, normalizePosixPath(repo.path)))
     }
   }
-  for (const folder of selectFolderWorkspaces(catalog)) {
+  for (const folder of folderWorkspaces) {
     const distro = distroOf(getFolderWorkspaceHostId(folder, catalog.projectGroups))
     if (distro) {
       index.folder.ids.add(key(distro, folder.id))
       index.folder.folders.add(key(distro, normalizePosixPath(folder.folderPath)))
     }
   }
-  cachedIndex = { catalog, index }
+  cachedIndex = {
+    repos: catalog.repos,
+    folders: folderWorkspaces,
+    projectGroups: catalog.projectGroups,
+    runtimeEnvironments: catalog.runtimeEnvironments,
+    index
+  }
   return index
 }
 
