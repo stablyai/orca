@@ -27,8 +27,26 @@ export function resolveWindowsCliShell(
   return 'powershell'
 }
 
+const UNQUOTED_ARGUMENT = /^[a-zA-Z0-9._:/@-]+$/
+
+export function formatPairedEnvironmentSelector(name: string): string {
+  if (UNQUOTED_ARGUMENT.test(name)) {
+    return `--environment ${name}`
+  }
+  const shell =
+    process.platform === 'win32'
+      ? resolveWindowsCliShell(process.env, { promptMeansCmd: true })
+      : 'posix'
+  const quote = {
+    cmd: quoteWindowsCmdArgument,
+    powershell: quotePowerShellLiteral,
+    posix: quotePosixShell
+  }[shell]
+  return `--environment ${quote(name)}`
+}
+
 export function quoteCliCommandArgument(value: string): string {
-  if (/^[a-zA-Z0-9._:/@-]+$/.test(value)) {
+  if (UNQUOTED_ARGUMENT.test(value)) {
     return value
   }
   if (process.platform === 'win32') {

@@ -1,4 +1,4 @@
-import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { formatPairedEnvironmentSelector } from '../arguments/shell-command-quote'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 /** How this invocation chose a paired server: `label` names it, `flag` repeats it (absent when inherited from the environment). */
@@ -12,7 +12,7 @@ export function describeRemoteServerSelection(
   if (typeof environment === 'string') {
     const selector: unknown = environment
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
-    const flag = `--environment ${quoteCliCommandArgument(environment)}`
+    const flag = formatPairedEnvironmentSelector(environment)
     return isLocalEnvironmentSelector(selector) ? undefined : { label: flag, flag }
   }
   if (flags.has('pairing-code')) {
@@ -30,7 +30,7 @@ export function describeRemoteServerSelection(
     const environmentId = host.slice('runtime:'.length)
     return {
       label: `--host ${host}`,
-      flag: `--environment ${quoteCliCommandArgument(environmentId)}`
+      flag: formatPairedEnvironmentSelector(environmentId)
     }
   }
   // Same precedence as RuntimeClient: an empty ORCA_PAIRING_CODE still wins and means local.
