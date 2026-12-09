@@ -113,6 +113,7 @@ function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
 }
 
 const OTHER_AGENT_DELETE_CHUNK_SIZE = 25
+const KEPT_KEYS = ['idleGrace', 'resumedElsewhere', 'changedMidCheck', 'unreadable'] as const
 
 export async function deleteOtherAgentsInGoneFolder(args: {
   store: RuntimeStore
@@ -178,7 +179,7 @@ export async function deleteOtherAgentsInGoneFolder(args: {
       result.deleted += r.deleted
       result.failed += r.failed
       result.freedBytes += r.freedBytes
-      for (const k of ['idleGrace', 'resumedElsewhere', 'changedMidCheck', 'unreadable'] as const) {
+      for (const k of KEPT_KEYS) {
         args.kept[k] += r.kept[k]
       }
     } catch (error) {
@@ -196,17 +197,41 @@ export async function deleteHostOtherAgentSessions(
   request: DeleteSessionsIfUnchangedRequest,
   signal?: AbortSignal
 ): Promise<DeleteSessionsIfUnchangedResult> {
-  const r = await deleteAiVaultSessionsIfUnchangedInBackground(request, signal)
-  const deletedPaths = [...r.deletedPaths]
-  let { deleted, failed } = r
-  for (const oc of r.verifiedOpenCodeTargets ?? []) {
+  const [fileTargets, openCodeTargets] = [
+    request.targets.filter((t) => t.agent !== 'opencode2'),
+    request.targets.filter((t) => t.agent === 'opencode2')
+  ]
+  const kept = { idleGrace: 0, resumedElsewhere: 0, changedMidCheck: 0, unreadable: 0 }
+  const addKept = (src: typeof kept): void => KEPT_KEYS.forEach((k) => void (kept[k] += src[k]))
+  const deletedPaths: string[] = []
+  let [deleted, failed, freedBytes] = [0, 0, 0]
+  if (fileTargets.length > 0) {
+    const r = await deleteAiVaultSessionsIfUnchangedInBackground(
+      { ...request, targets: fileTargets },
+      signal
+    )
+    ;[deleted, failed, freedBytes] = [r.deleted, r.failed, r.freedBytes]
+    deletedPaths.push(...r.deletedPaths)
+    addKept(r.kept)
+  }
+  // Revalidate each OpenCode row off-main immediately before dispatching its CLI delete.
+  for (const ocTarget of openCodeTargets) {
     if (signal?.aborted) {
       break
     }
+    const r = await deleteAiVaultSessionsIfUnchangedInBackground(
+      { ...request, targets: [ocTarget], now: Date.now() },
+      signal
+    )
+    addKept(r.kept)
+    const verified = r.verifiedOpenCodeTargets?.[0]
+    if (!verified || signal?.aborted) {
+      continue
+    }
     const res = await deleteHostOpenCodeSession({
-      agent: oc.agent,
-      filePath: oc.filePath,
-      sessionId: oc.sessionId,
+      agent: verified.agent,
+      filePath: verified.filePath,
+      sessionId: verified.sessionId,
       executionHostId: LOCAL_EXECUTION_HOST_ID,
       wslHomeDirs: [],
       extraDataDirs: request.rootOptions?.opencodeAccountDataDirs,
@@ -214,7 +239,9 @@ export async function deleteHostOtherAgentSessions(
     })
     if (res.outcome === 'deleted') {
       deleted += 1
-      deletedPaths.push(...deletedAiVaultCachePaths(oc.agent, oc.filePath, oc.sessionId))
+      deletedPaths.push(
+        ...deletedAiVaultCachePaths(verified.agent, verified.filePath, verified.sessionId)
+      )
     } else {
       failed += 1
     }
@@ -222,7 +249,7 @@ export async function deleteHostOtherAgentSessions(
   if (deletedPaths.length > 0) {
     await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   }
-  return { ...r, deleted, failed, deletedPaths }
+  return { deleted, failed, freedBytes, kept, deletedPaths }
 }
 
 export async function isLegacyTargetEligible(
