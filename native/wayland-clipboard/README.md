@@ -39,7 +39,8 @@ affected runtime returns its own rejected text from the cache.
 
 Neither path requests window focus or displays a window. If neither data control
 nor the Xwayland/GTK path is available, the copy rejects without retrying through
-Electron or changing the existing clipboard. X11, macOS and Windows use their
+Electron. Elsewhere the existing clipboard is unchanged; under WSLg Chromium's
+own cached source has already been discarded. X11, macOS and Windows use their
 existing backend, including explicit `--ozone-platform=x11` launches in a Wayland
 session. PRIMARY, images, browser-native copy commands and file copies keep their
 existing paths; this helper accepts text for the regular clipboard only.
