@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { lstat, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -14,6 +14,7 @@ export const MAIN_COMPILE_CACHE_READY_MARKER = '.ready'
 export const MAIN_COMPILE_CACHE_LAZY_PREFIX = 'main-lazy-'
 const MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS = 60_000
 const MACOS_COMPILE_CACHE_PRUNE_FALLBACK_MS = 30_000
+const MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 type CompileCacheGenerateApi = {
   getCompileCacheDir?: () => string | undefined
@@ -36,6 +37,8 @@ export async function pruneStaleMacMainCompileCaches(
   options: {
     homeDir?: string
     currentVersion?: string
+    maxAgeMs?: number
+    nowMs?: number
   } = {}
 ): Promise<void> {
   const homeDir = options.homeDir ?? homedir()
@@ -54,6 +57,17 @@ export async function pruneStaleMacMainCompileCaches(
   } catch {
     return
   }
+  const nowMs = options.nowMs ?? Date.now()
+  const maxAgeMs = options.maxAgeMs ?? MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS
+  const currentTarget = resolve(realCacheRoot, currentVersion)
+  if (dirname(currentTarget) === realCacheRoot && isPathInside(realCacheRoot, currentTarget)) {
+    try {
+      const now = new Date(nowMs)
+      await utimes(currentTarget, now, now)
+    } catch {
+      // Current version cache directory may not exist until quit flush.
+    }
+  }
   let entries: Dirent[]
   try {
     entries = await readdir(realCacheRoot, { withFileTypes: true })
@@ -69,6 +83,10 @@ export async function pruneStaleMacMainCompileCaches(
       continue
     }
     try {
+      const entryStat = await lstat(target)
+      if (nowMs - entryStat.mtimeMs < maxAgeMs) {
+        continue
+      }
       await rm(target, { recursive: true, force: true })
     } catch {
       // Another Orca instance may hold or have already removed the stale entry.

@@ -243,7 +243,7 @@ describe('main-cjs-entry-shim compile cache banner', () => {
 })
 
 describe('pruneStaleMacMainCompileCaches', () => {
-  it('keeps only the running version and never deletes outside Orca cache root', async () => {
+  it('prunes only expired versions, preserves concurrent active versions, and never deletes outside Orca cache root', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-mac-compile-cache-'))
     tempDirs.push(root)
     const homeDir = join(root, 'home')
@@ -252,20 +252,36 @@ describe('pruneStaleMacMainCompileCaches', () => {
     const siblingAppDir = join(homeDir, 'Library', 'Caches', 'com.stablyai.orca', 'ShipIt')
     mkdirSync(join(cacheRoot, '1.4.287'), { recursive: true })
     mkdirSync(join(cacheRoot, '1.4.288'), { recursive: true })
+    mkdirSync(join(cacheRoot, '1.4.289'), { recursive: true })
     mkdirSync(outsideDir, { recursive: true })
     mkdirSync(siblingAppDir, { recursive: true })
     writeFileSync(join(cacheRoot, '1.4.287', 'deadbeef'), 'old')
     writeFileSync(join(cacheRoot, '1.4.288', 'cafebabe'), 'current')
+    writeFileSync(join(cacheRoot, '1.4.289', 'feedface'), 'concurrent')
     writeFileSync(join(outsideDir, 'precious.txt'), 'keep')
     writeFileSync(join(siblingAppDir, 'update.zip'), 'keep')
     if (process.platform !== 'win32') {
       symlinkSync(outsideDir, join(cacheRoot, '1.4.286-link'))
     }
 
-    await pruneStaleMacMainCompileCaches({ homeDir, currentVersion: '1.4.288' })
+    // Concurrent builds (1.4.288 and 1.4.289) running within the grace window preserve each other.
+    const nowMs = Date.now()
+    const eightDaysLaterMs = nowMs + 8 * 24 * 60 * 60 * 1000
+    await pruneStaleMacMainCompileCaches({ homeDir, currentVersion: '1.4.288', nowMs })
+    await pruneStaleMacMainCompileCaches({ homeDir, currentVersion: '1.4.289', nowMs })
+    expect(existsSync(join(cacheRoot, '1.4.288', 'cafebabe'))).toBe(true)
+    expect(existsSync(join(cacheRoot, '1.4.289', 'feedface'))).toBe(true)
+
+    // After the grace window expires, unused versions and symlinks are pruned while current stays.
+    await pruneStaleMacMainCompileCaches({
+      homeDir,
+      currentVersion: '1.4.288',
+      nowMs: eightDaysLaterMs
+    })
 
     expect(existsSync(join(cacheRoot, '1.4.288', 'cafebabe'))).toBe(true)
     expect(existsSync(join(cacheRoot, '1.4.287'))).toBe(false)
+    expect(existsSync(join(cacheRoot, '1.4.289'))).toBe(false)
     expect(existsSync(join(cacheRoot, '1.4.286-link'))).toBe(false)
     expect(existsSync(join(outsideDir, 'precious.txt'))).toBe(true)
     expect(existsSync(join(siblingAppDir, 'update.zip'))).toBe(true)
@@ -278,7 +294,8 @@ describe('pruneStaleMacMainCompileCaches', () => {
       symlinkSync(outsideDir, join(symlinkAppDir, MAIN_COMPILE_CACHE_DIRNAME))
       await pruneStaleMacMainCompileCaches({
         homeDir: symlinkHome,
-        currentVersion: '1.4.288'
+        currentVersion: '1.4.288',
+        nowMs: eightDaysLaterMs
       })
       expect(existsSync(join(outsideDir, 'precious.txt'))).toBe(true)
     }
