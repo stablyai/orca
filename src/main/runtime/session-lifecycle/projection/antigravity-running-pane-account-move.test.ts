@@ -21,6 +21,12 @@ const TAB = 'tab-1'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const AGY = 'pty-agy'
 
+class AgyTerminalTestRuntime extends OrcaRuntimeService {
+  pruneDisconnectedPty(ptyId: string): void {
+    this.dropDisconnectedPtyRecord(ptyId)
+  }
+}
+
 let folder: string
 const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
@@ -103,7 +109,7 @@ async function runtimeWithAgyTerminal(
         : {})
     })
   )
-  const runtime = new OrcaRuntimeService(store)
+  const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
   runtime.setPtyController({
@@ -494,11 +500,7 @@ it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is 
     AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
     runtime.noteAntigravityTerminalLaunched(AGY, 'a', null)
     AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
-    const prune: unknown = Reflect.get(runtime, 'dropDisconnectedPtyRecord')
-    expect(typeof prune).toBe('function')
-    if (typeof prune === 'function') {
-      Reflect.apply(prune, runtime, [AGY])
-    }
+    runtime.pruneDisconnectedPty(AGY)
     expect(gone).toHaveBeenCalledTimes(1)
   } finally {
     unsubscribe()
