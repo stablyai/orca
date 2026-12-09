@@ -187,7 +187,7 @@ export type UiCommandEventApi = {
   onToggleStatusBar: (callback: () => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
-  onAppMenuPaste: (callback: () => void) => () => void
+  onAppMenuPaste: (callback: (request: { nativePasteRequestId?: string }) => void) => () => void
   onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void) => () => void
   onEditableContextPaste: (callback: (data: { plainTextOnly: boolean }) => void) => () => void
   onActivateWorktree: (

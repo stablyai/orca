@@ -8,6 +8,7 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { consumeAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
@@ -17,6 +18,8 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraSavedFilters',
   'ui:mutateJiraSavedFilters'
 ] as const
+
+type NativePastePayload = { mode?: unknown; nativePasteRequestId?: unknown }
 
 let trustedUIRendererWebContentsId: number | null = null
 
@@ -96,12 +99,15 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
-  const canRunNativeEditAction = (sender: WebContents): boolean =>
-    isTrustedUIRenderer(sender) || options.isDashboardPopoutRenderer?.(sender) === true
+  // A popout's native paste can reach images and files, so it may only answer a paste main requested.
+  const canRunNativePaste = (sender: WebContents, nativePasteRequestId: unknown): boolean =>
+    isTrustedUIRenderer(sender) ||
+    (options.isDashboardPopoutRenderer?.(sender) === true &&
+      consumeAppMenuPasteRequest(sender, nativePasteRequestId))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
-    if (!canRunNativeEditAction(event.sender)) {
+  ipcMain.on('ui:performNativePaste', (event, payload?: NativePastePayload) => {
+    if (!canRunNativePaste(event.sender, payload?.nativePasteRequestId)) {
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
@@ -115,7 +121,10 @@ export function registerUIHandlers(
 
   ipcMain.removeAllListeners('ui:performNativeSelectionAction')
   ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
-    if (!canRunNativeEditAction(event.sender)) {
+    if (
+      !isTrustedUIRenderer(event.sender) &&
+      options.isDashboardPopoutRenderer?.(event.sender) !== true
+    ) {
       return
     }
     const target = BrowserWindow.fromWebContents(event.sender)?.webContents

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { clipboardEventHasRealText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import {
   useGitHubImageEvents,
   useGitHubImageUploads,
@@ -193,7 +194,12 @@ export function useGitHubTextareaImages(
       }
     },
     onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      if (events.paste(event)) {
+      // App-menu paste inserted an Office copy's text here before; its image rendition must not replace it.
+      if (
+        event.clipboardData.files.length > 0 &&
+        !clipboardEventHasRealText(event) &&
+        events.paste(event)
+      ) {
         event.preventDefault()
       }
     }

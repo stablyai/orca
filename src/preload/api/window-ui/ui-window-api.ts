@@ -1,6 +1,7 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
+import type { NativePasteOptions } from '../../../shared/clipboard/native-paste-request'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
@@ -52,7 +53,7 @@ export type UiWindowApi = {
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
-  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
+  performNativePaste: (options?: NativePasteOptions) => void
   performNativeSelectionAction: (action: 'copy' | 'select-all') => void
   writeClipboardFile: (
     args:

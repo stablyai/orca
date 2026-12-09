@@ -2,13 +2,18 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { handleAppMenuPasteRequest } from '@/lib/clipboard/menu/app-menu-paste'
+import type { NativePasteOptions } from '../../../../../shared/clipboard/native-paste-request'
 
 export function useAppMenuPaste(): void {
   useEffect(() => {
-    const handlePaste = (options?: { mode?: 'paste' | 'paste-and-match-style' }): void => {
+    const handlePaste = (options?: NativePasteOptions): void => {
       void handleAppMenuPasteRequest({
         readClipboardText: window.api.ui.readClipboardText,
-        performNativePaste: window.api.ui.performNativePaste,
+        performNativePaste: (native) =>
+          window.api.ui.performNativePaste({
+            ...native,
+            nativePasteRequestId: options?.nativePasteRequestId
+          }),
         nativePasteMode: options?.mode ?? 'paste'
       })
         .then((result) => {
@@ -24,7 +29,7 @@ export function useAppMenuPaste(): void {
         })
     }
 
-    const unsubscribeAppMenuPaste = window.api.ui.onAppMenuPaste(() => handlePaste())
+    const unsubscribeAppMenuPaste = window.api.ui.onAppMenuPaste(handlePaste)
     const unsubscribeEditableContextPaste = window.api.ui.onEditableContextPaste((data) => {
       handlePaste({ mode: data.plainTextOnly ? 'paste-and-match-style' : 'paste' })
     })

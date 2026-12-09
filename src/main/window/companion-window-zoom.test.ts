@@ -91,7 +91,9 @@ describe('companion window zoom chords', () => {
         })
       )
       expect(pressKey(window, 'v', 'KeyV')).toBe(true)
-      expect(window.webContents.send).toHaveBeenCalledWith('ui:appMenuPaste')
+      expect(window.webContents.send).toHaveBeenCalledWith('ui:appMenuPaste', {
+        nativePasteRequestId: expect.any(String)
+      })
       expect(window.webContents.getZoomLevel()).toBe(0)
     }
   )

@@ -2,7 +2,6 @@ import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { clipboardEventHasRealText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { captureGitHubImageUpload, type GitHubImageUploadAddress } from './github-image-upload'
 
 export type GitHubImageIntake = {
@@ -119,9 +118,7 @@ export function useGitHubImageEvents<Destination>(
   })
   return {
     attachDrop,
-    paste: (event: ClipboardEvent | React.ClipboardEvent<HTMLTextAreaElement>) => {
-      const files = Array.from(event.clipboardData?.files ?? [])
-      return files.length > 0 && !clipboardEventHasRealText(event) && latest.current(files)
-    }
+    paste: (event: ClipboardEvent | React.ClipboardEvent<HTMLTextAreaElement>) =>
+      latest.current(Array.from(event.clipboardData?.files ?? []))
   }
 }
