@@ -142,7 +142,7 @@ export async function applyAcpConfiguredModel(
   ) {
     return undefined
   }
-  const configured = await spec.configuredModel(launch.env)
+  const configured = await spec.configuredModel(launch.env, launch.antigravityChatAuth)
   const listed = options.read().models
   const select = (effort?: string) =>
     acpConfiguredSelection(spec.dialect, configured, available, listed, effort)
