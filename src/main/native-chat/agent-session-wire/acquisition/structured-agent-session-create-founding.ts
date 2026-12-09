@@ -209,6 +209,8 @@ export async function foundConversation(
           performSend(
             {
               sessionId,
+              captureBotUsageOwner: () =>
+                deps.captureBotUsageOwner?.(sessionId, candidate.record.location) ?? null,
               forkInstall: installation,
               journal: session.journal,
               fence,

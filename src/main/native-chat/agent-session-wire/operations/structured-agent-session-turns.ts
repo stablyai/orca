@@ -1,4 +1,5 @@
 import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { AgentSessionJournalOptions } from '../../agent-session-journal/journal-store-contracts'
 // Admission already passed; journal before adapter effects so a crash leaves recoverable unknown work.
 // Calling the adapter first could lose a turn it accepted.
 
@@ -41,6 +42,7 @@ import './structured-agent-session-turns-prompt'
 import './structured-agent-session-turns-cancel'
 
 export type AgentSessionTurnContext = {
+  captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']
   forkInstall?: JournalForkInstall
   sessionId: string
   journal: AgentSessionJournal
@@ -177,9 +179,10 @@ export async function performSend(
     }
     const sending = ctx.journal.holdSending()
     try {
-      await (ctx.forkInstall
+      await (ctx.forkInstall || ctx.captureBotUsageOwner
         ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
             receipt: ctx.operationReceipt,
+            captureBotUsageOwner: ctx.captureBotUsageOwner,
             forkInstall: ctx.forkInstall
           }))
         : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))

@@ -42,6 +42,7 @@ import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
 export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
+  captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
@@ -197,7 +198,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           writer,
           command,
           preparation,
-          this.captureBotUsageOwner
+          preparation.captureBotUsageOwner ?? this.captureBotUsageOwner
         )
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)

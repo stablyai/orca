@@ -1,6 +1,7 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentJournalBotUsageOwner } from '../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -73,7 +74,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-      captureBotUsageOwner: (sessionId: string): AgentJournalBotUsageOwner | null => {
+      captureBotUsageOwner: (
+        sessionId: string,
+        foundingLocation?: AgentSessionExecutionLocation
+      ): AgentJournalBotUsageOwner | null => {
         if (!this.bots.enabled() || this.wiredBots().length === 0) {
           return null
         }
@@ -83,14 +87,15 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           return { kind: 'unknown', reason: 'worker' }
         }
         const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
-        if (!record) {
+        const location = record?.location ?? foundingLocation
+        if (!location) {
           return { kind: 'unknown', reason: 'unavailable' }
         }
         const maintenanceBot =
           this.lookAround.botOfLook(sessionId) ?? this.lookAround.botOfTidyUp(sessionId)
         const bot = maintenanceBot
           ? this.wiredBotLookup.byId(maintenanceBot)
-          : this.wiredBotLookup.byHome(record?.location.workspaceId)
+          : this.wiredBotLookup.byHome(location.workspaceId)
         return bot
           ? { kind: 'bot', botId: bot.id, chatSessionId: sessionId }
           : { kind: 'unknown', reason: 'lineage' }

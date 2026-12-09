@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import type { AgentSessionExecutionLocation } from '../lifecycle/agent-session-record'
 
 /** Host-captured admission provenance; absence on older rows proves no ownership. */
 export type AgentJournalBotUsageOwner =
@@ -8,7 +9,10 @@ export type AgentJournalBotUsageOwner =
   | { kind: 'unknown'; reason: 'host' | 'worker' | 'lineage' | 'unavailable' }
 
 export type AgentJournalBotUsageOwnerCapture = {
-  captureBotUsageOwner?: (sessionId: string) => AgentJournalBotUsageOwner | null
+  captureBotUsageOwner?: (
+    sessionId: string,
+    foundingLocation?: AgentSessionExecutionLocation
+  ) => AgentJournalBotUsageOwner | null
 }
 
 export const AgentJournalBotUsageOwnerSchema = lazyZodSchema(() =>
