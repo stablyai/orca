@@ -1,13 +1,19 @@
 import { lstat, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import {
   isAiVaultDatabaseRowAgent,
   type AiVaultSessionDeleteRemoval
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { antigravitySiblingTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  cursorChatMetaPath,
+  readCursorChatMeta,
+  readCursorDesktopProjectCwd
+} from '../scanners/cursor/session-scanner-cursor-chat-meta'
 
 const OPENCODE_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 
@@ -132,6 +138,37 @@ export function resolveOpenCodeSessionRow(
   }
   // The scanned row stores the database path alone; a '#' may be part of a directory name.
   return { dbPath: trimmed, sessionId: requestedSessionId }
+}
+
+export async function resolveCursorSessionCwd(
+  transcriptPath: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const meta = await readCursorChatMeta(transcriptPath, signal).catch(() => null)
+  return meta?.cwd ?? (await readCursorDesktopProjectCwd(transcriptPath, signal).catch(() => null))
+}
+
+export async function resolveCursorChatMetaRemovals(
+  transcriptPath: string,
+  validatedRemovals: readonly AiVaultSessionDeleteRemoval[]
+): Promise<AiVaultSessionDeleteRemoval[]> {
+  const metaPath = await cursorChatMetaPath(transcriptPath).catch(() => undefined)
+  if (!metaPath || basename(metaPath) !== 'meta.json') {
+    return []
+  }
+  const resolvedTranscript = resolve(transcriptPath)
+  const matchedProjectsRoot = validatedRemovals[0]?.roots.find((root) =>
+    isPathInsideOrEqual(root, resolvedTranscript)
+  )
+  if (!matchedProjectsRoot) {
+    return []
+  }
+  const chatsRoot = resolve(dirname(matchedProjectsRoot), 'chats')
+  const resolvedMeta = resolve(metaPath)
+  if (!isPathInsideOrEqual(chatsRoot, resolvedMeta)) {
+    return []
+  }
+  return [{ path: resolvedMeta, kind: 'file', roots: [chatsRoot] }]
 }
 
 export function deletedAiVaultCachePaths(

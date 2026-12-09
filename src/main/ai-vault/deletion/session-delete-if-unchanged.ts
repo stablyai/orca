@@ -18,10 +18,7 @@ import {
   antigravityConversationDirFromTranscriptPath,
   isAntigravityChunkTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import {
-  readCursorDesktopProjectCwd,
-  withCursorChatMetaScan
-} from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { withCursorChatMetaScan } from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { removeAiVaultSessionPathPermanently } from './ai-vault-remote-delete-registry'
@@ -33,6 +30,8 @@ import {
 import {
   deletedAiVaultCachePaths,
   measureAiVaultRemovalBytes,
+  resolveCursorChatMetaRemovals,
+  resolveCursorSessionCwd,
   resolveOpenCodeSessionRow,
   snapshotRemovals,
   snapsEqual,
@@ -170,7 +169,12 @@ async function deleteFileTargetIfUnchanged(
   if (!validation.allowed) {
     return { outcome: 'failed' }
   }
-  const beforeSnap = await snapshotRemovals(validation.removals, signal)
+  const extraRemovals =
+    target.agent === 'cursor'
+      ? await resolveCursorChatMetaRemovals(target.filePath, validation.removals)
+      : []
+  const removals = [...extraRemovals, ...validation.removals]
+  const beforeSnap = await snapshotRemovals(removals, signal)
   if (!beforeSnap) {
     return { outcome: 'kept', reason: 'unreadable' }
   }
@@ -216,14 +220,14 @@ async function deleteFileTargetIfUnchanged(
       ).cwd
     }
   } else if (target.agent === 'cursor' && cwd === null) {
-    cwd = await readCursorDesktopProjectCwd(target.filePath, signal).catch(() => null)
+    cwd = await resolveCursorSessionCwd(target.filePath, signal)
   }
   if (!cwd || !(await inGoneFolder(cwd, target.folderKey))) {
     return { outcome: 'kept', reason: cwd ? 'resumedElsewhere' : 'unreadable' }
   }
   const [mainAfter, afterSnap] = await Promise.all([
     statFileBigInt(target.filePath),
-    snapshotRemovals(validation.removals, signal)
+    snapshotRemovals(removals, signal)
   ])
   if (
     mainAfter === null ||
@@ -236,13 +240,14 @@ async function deleteFileTargetIfUnchanged(
     return { outcome: 'kept', reason: 'changedMidCheck' }
   }
   let bytes = 0
-  const res = await deleteAiVaultSessionFile(deleteArgs, async (removal) => {
+  const remove = async (removal: (typeof removals)[number]): Promise<void> => {
     signal?.throwIfAborted()
     const sizeBytes = await measureAiVaultRemovalBytes(removal.path, signal)
     signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     bytes += sizeBytes
-  })
+  }
+  const res = await deleteAiVaultSessionFile(deleteArgs, remove, extraRemovals)
   return res.outcome === 'deleted' ? { outcome: 'deleted', bytes } : { outcome: 'failed' }
 }
 

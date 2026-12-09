@@ -23,13 +23,16 @@ export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) =
 // Remove companions first so partial failure leaves the transcript visible for retry.
 export async function deleteAiVaultSessionFile(
   args: ValidateAiVaultSessionDeleteTargetArgs,
-  removePath: AiVaultSessionPathRemover
+  removePath: AiVaultSessionPathRemover,
+  extraRemovals: readonly AiVaultSessionDeleteRemoval[] = []
 ): Promise<AiVaultDeleteSessionResult> {
   const validation = validateAiVaultSessionDeleteTarget(args)
   if (!validation.allowed) {
     return { outcome: 'rejected', agent: validation.agent, reason: validation.reason }
   }
-  const { agent, removals, witnesses } = validation
+  const { agent, witnesses } = validation
+  const removals =
+    extraRemovals.length > 0 ? [...extraRemovals, ...validation.removals] : validation.removals
 
   try {
     // Batch same-distro WSL removals into one wsl.exe call with atomic pre-validation.

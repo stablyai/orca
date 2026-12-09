@@ -13,7 +13,6 @@ import { deleteAiVaultSessionsIfUnchanged } from '../../../ai-vault/deletion/ses
 import { snapshotRemovals } from '../../../ai-vault/deletion/session-delete-unchanged-snapshot'
 import { listSessionsInScope } from './deleted-workspace-other-agents'
 import * as sessionDeleteCommand from '../../../ai-vault/deletion/session-delete-command'
-import * as cursorChatMeta from '../../../ai-vault/scanners/cursor/session-scanner-cursor-chat-meta'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently
@@ -56,6 +55,7 @@ type AgentFixture = {
   sessionId: string
   filePath: string
   cwd: string
+  sidecarPath?: string
 }
 
 function createFixture(
@@ -121,11 +121,16 @@ function createFixture(
         `.copilot/session-state/${id}/events.jsonl`,
         `{"type":"session.start","timestamp":"${iso}","data":{"sessionId":"${id}","context":{"cwd":${j(cwd)}}}}\n`
       )
-    case 'cursor':
-      return f(
-        `.cursor/projects/${e}/agent-transcripts/${id}.jsonl`,
-        `{"role":"user","timestamp":"${iso}","content":"hi"}\n`
-      )
+    case 'cursor': {
+      const sidecarPath = p(`.cursor/chats/ws-hash/${id}/meta.json`, j({ cwd }))
+      return {
+        ...f(
+          `.cursor/projects/${e}/agent-transcripts/${id}/${id}.jsonl`,
+          `{"role":"user","timestamp":"${iso}","content":"hi"}\n`
+        ),
+        sidecarPath
+      }
+    }
     case 'devin':
       return f(
         `.local/share/devin/cli/transcripts/${id}.json`,
@@ -219,11 +224,6 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
         return { outcome: 'deleted' }
       }
     )
-    const cursorCwds = new Map<string, string>()
-    vi.spyOn(cursorChatMeta, 'readCursorDesktopProjectCwd').mockImplementation(
-      async (f) => cursorCwds.get(f) ?? null
-    )
-
     const fixtures: { bucket: string; fixture: AgentFixture }[] = []
     let counter = 1
     for (const [bucket, cwd] of [
@@ -237,9 +237,6 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
           continue
         }
         const fixture = createFixture(home, agent, cwd, String(counter++))
-        if (agent === 'cursor') {
-          cursorCwds.set(fixture.filePath, cwd)
-        }
         fixtures.push({ bucket, fixture })
       }
     }
@@ -349,6 +346,11 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
             ? fixture.agent !== 'claude' && fixture.agent !== 'codex'
             : true
       expect(existsSync(fixture.filePath), `${bucket}:${fixture.agent}`).toBe(expectKept)
+      if (fixture.sidecarPath) {
+        expect(existsSync(fixture.sidecarPath), `${bucket}:${fixture.agent}:sidecar`).toBe(
+          expectKept
+        )
+      }
     }
     expect(existsSync(changedFixture.filePath)).toBe(true)
     expect(existsSync(afterRemovedFixture.filePath)).toBe(true)
