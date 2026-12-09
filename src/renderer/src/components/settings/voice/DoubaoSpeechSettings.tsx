@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import type { DoubaoSpeechCredentialsSummary } from '../../../../../shared/speech/speech-types'
+import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
+import { DoubaoSpeechProviderDialog } from './DoubaoSpeechProviderDialog'
+import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+
+type Props = {
+  setupModelId: string | null
+  selected: boolean
+  onSelectModel: (modelId: string) => void
+  onClearSelectedModel: () => void
+  onRefreshModelStates: () => Promise<void>
+  onSetupConsumed: () => void
+}
+
+export function DoubaoSpeechSettings({
+  setupModelId,
+  selected,
+  onSelectModel,
+  onClearSelectedModel,
+  onRefreshModelStates,
+  onSetupConsumed
+}: Props): React.JSX.Element {
+  const t = useTranslate()
+  const [configured, setConfigured] = useState<DoubaoSpeechCredentialsSummary | null>(null)
+  const [protection, setProtection] = useState<SecretAtRestProtection | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void window.api.speech
+      .getDoubaoCredentials()
+      .then((status) => {
+        if (!cancelled) {
+          setConfigured(status.provider)
+          setProtection(status.protection)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const clear = async (): Promise<void> => {
+    try {
+      await window.api.speech.clearDoubaoCredentials()
+      setConfigured(null)
+      setProtection(null)
+      if (selected) {
+        onClearSelectedModel()
+      }
+      await onRefreshModelStates()
+    } catch (error) {
+      toast.error(
+        readIpcErrorMessage(error) ??
+          t('components.settings.voice.doubao.clearFailed', 'Could not clear credentials')
+      )
+    }
+  }
+
+  const handleSaved = (
+    result: {
+      provider: DoubaoSpeechCredentialsSummary | null
+      protection: SecretAtRestProtection | null
+    },
+    modelId: string | null
+  ): void => {
+    setConfigured(result.provider)
+    setProtection(result.protection)
+    if (modelId) {
+      onSelectModel(modelId)
+    }
+    onSetupConsumed()
+    void onRefreshModelStates()
+  }
+
+  const handleCleared = (): void => {
+    setConfigured(null)
+    setProtection(null)
+    if (selected) {
+      onClearSelectedModel()
+    }
+    onSetupConsumed()
+    void onRefreshModelStates()
+  }
+
+  return (
+    <>
+      {configured ? (
+        <div data-settings-row="" className="py-3 empty:hidden">
+          <UnsealedCredentialNotice
+            protection={protection}
+            credentialName={t(
+              'components.settings.voice.doubao.credentialName',
+              'Your Doubao credentials'
+            )}
+          />
+        </div>
+      ) : null}
+      <OpenAiTranscriptionSettingsRow
+        variant="doubao"
+        configured={configured !== null}
+        disabled={false}
+        onConfigure={() => setDialogOpen(true)}
+        onClear={() => void clear()}
+      />
+      <DoubaoSpeechProviderDialog
+        open={dialogOpen || setupModelId !== null}
+        configured={configured}
+        pendingModelId={setupModelId}
+        onOpenChange={(open) => {
+          setDialogOpen(open)
+          if (!open) {
+            setDialogOpen(false)
+            onSetupConsumed()
+          } else {
+            setDialogOpen(true)
+          }
+        }}
+        onSaved={handleSaved}
+        onCleared={handleCleared}
+      />
+    </>
+  )
+}

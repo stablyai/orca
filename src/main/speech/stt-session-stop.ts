@@ -23,6 +23,7 @@ export function stopSttDictation(
   }
   if (session.phase === 'starting') {
     // The start sees it was dropped once its model is loaded, which a quick retry can then reuse.
+    session.cloud?.cancel()
     state.sessions.delete(owner)
     return Promise.resolve()
   }

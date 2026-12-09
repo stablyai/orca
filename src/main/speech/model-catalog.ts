@@ -14,6 +14,34 @@ const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
   legacyDownloadFiles: getSpeechModelDownloadMetadata(id).downloadFiles
 })
 
+const DOUBAO_LANGUAGES = [
+  'ar',
+  'bn',
+  'de',
+  'el',
+  'en',
+  'es',
+  'fil',
+  'fr',
+  'id',
+  'it',
+  'ja',
+  'ko',
+  'ms',
+  'ne',
+  'nl',
+  'pl',
+  'pt',
+  'ro',
+  'ru',
+  'th',
+  'tr',
+  'uk',
+  'vi',
+  'yue',
+  'zh'
+] as const
+
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
     id: 'parakeet-tdt-0.6b-v3-int8',
@@ -217,6 +245,17 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     languages: DICTATION_LANGUAGES,
     sampleRate: 16000,
     streaming: false
+  },
+  {
+    id: 'doubao-sauc-realtime',
+    label: 'Doubao Real-time',
+    type: 'doubao',
+    provider: 'doubao',
+    language: 'multilingual',
+    dictationLanguages: DOUBAO_LANGUAGES,
+    languages: DOUBAO_LANGUAGES,
+    sampleRate: 16000,
+    streaming: true
   },
   {
     id: 'openai-gpt-4o-mini-transcribe',

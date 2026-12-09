@@ -1,6 +1,7 @@
 import { getMainHttpClient } from '../network/http-client'
 import { resampleToRate } from './stt-audio-resample'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
+import type { CloudDictationSession } from './cloud-dictation-session'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
   MAX_CLOUD_TRANSCRIPTION_SECONDS,
@@ -98,7 +99,7 @@ function languageField(model: string): string {
   return /^gpt-(live-)?transcribe/.test(model) ? 'languages[]' : 'language'
 }
 
-export class OpenAiTranscriptionSession {
+export class OpenAiTranscriptionSession implements CloudDictationSession {
   private chunks: Float32Array[] = []
   private audioSamples = 0
   private readonly abortController = new AbortController()

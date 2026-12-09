@@ -4,6 +4,8 @@ import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
+import { DoubaoRealtimeSession } from './doubao-realtime-session'
+import { readDoubaoSpeechCredentials } from './doubao-speech-credential-store'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -92,10 +94,33 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
-        () => resolveCloudTranscriptionTarget(modelId),
-        engineDictationLanguage(manifest, language)
-      )
+      if (manifest.provider === 'doubao') {
+        const credentials = await readDoubaoSpeechCredentials()
+        if (!credentials) {
+          throw new Error('Doubao speech credentials are not set up')
+        }
+        const cloud = new DoubaoRealtimeSession({
+          credentials,
+          language: engineDictationLanguage(manifest, language),
+          vocabulary,
+          sink: session.sink,
+          onFailure: (error) => {
+            if (state.sessions.get(session.owner) !== session || session.phase !== 'active') {
+              return
+            }
+            releaseSttSession(state, session)
+            session.sink({ type: 'error', error })
+            session.sink({ type: 'stopped' })
+          }
+        })
+        session.cloud = cloud
+        await cloud.ready
+      } else {
+        session.cloud = new OpenAiTranscriptionSession(
+          () => resolveCloudTranscriptionTarget(modelId),
+          engineDictationLanguage(manifest, language)
+        )
+      }
     }
     throwIfCanceled(state, session)
     session.phase = 'active'

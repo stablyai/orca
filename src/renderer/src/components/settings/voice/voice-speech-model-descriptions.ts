@@ -15,6 +15,12 @@ export function speechModelDescription(
       'Sends your audio to the service you set up.'
     )
   }
+  if (manifest.provider === 'doubao') {
+    return t(
+      'components.settings.voice.models.sendsToDoubao',
+      'Streams your audio to Volcengine for live transcription.'
+    )
+  }
   const languages = manifest.languages.length
   switch (manifest.id) {
     case 'parakeet-tdt-0.6b-v3-int8':
