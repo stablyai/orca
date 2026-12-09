@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
-import { inactiveWorkspaceClock } from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
-import { useNow } from '../../hooks/use-now'
+import { useInactiveFeedExtras, useInactiveWorkspaceNow } from './use-inactive-workspace-inputs'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostProjectCatalog } from './use-host-project-catalog'
@@ -85,12 +84,6 @@ export type HostListSections = {
 
 function useCollapsedGroups(state: HostScreenState): Set<string> {
   return useMemo(() => new Set(state.view.collapsedGroups), [state.view.collapsedGroups])
-}
-
-/** "Hide inactive"'s hourly clock; it ticks only while the filter is on. */
-function useInactiveWorkspaceNow(state: HostScreenState): number {
-  const hideInactive = state.view.filters.hideInactiveWorkspaces
-  return inactiveWorkspaceClock(hideInactive, useNow(10 * 60_000, hideInactive))
 }
 
 function useFilterRepos(
@@ -188,9 +181,12 @@ function useFeedHostListSections({
     [state.view, projectOrderBy, domains, hostPlatform]
   )
   const inactiveWorkspaceNow = useInactiveWorkspaceNow(state)
-  // A search still finds a workspace "Hide inactive" leaves out of the list.
-  const searching = state.search.trim() !== ''
-  const openWorktreeId = lastVisited?.worktreeId ?? null
+  const inactiveExtras = useInactiveFeedExtras(
+    state,
+    inactiveWorkspaceNow,
+    lastVisited,
+    displayWorktrees
+  )
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
     () =>
@@ -198,11 +194,10 @@ function useFeedHostListSections({
         ? buildSidebarFeedRows(domains, catalog, view, {
             ...PHONE_FEED_LINEAGE,
             botListedWorktreeIdentities: botListedIdentities,
-            inactiveWorkspaceNow: searching ? undefined : inactiveWorkspaceNow,
-            activeWorktreeId: openWorktreeId
+            ...inactiveExtras
           })
         : null,
-    [domains, catalog, view, botListedIdentities, inactiveWorkspaceNow, searching, openWorktreeId]
+    [domains, catalog, view, botListedIdentities, inactiveExtras]
   )
   // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
   const preFeed = feed?.kind === 'reopen'

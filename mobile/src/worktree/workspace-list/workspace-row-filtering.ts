@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   isListedByFolderWorkspace,
@@ -34,6 +35,16 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
   }
   const branch = w.branch.replace(/^refs\/heads\//, '')
   return branch === 'main' || branch === 'master'
+}
+
+// As on the desktop: an agent not done whose terminal is alive, or a chat, however stale its status.
+export function hasUnfinishedAgent(w: Pick<Worktree, 'agents'>): boolean {
+  return (w.agents ?? []).some(
+    (agent) =>
+      agent.state !== 'done' &&
+      agent.restoredUnconfirmed !== true &&
+      (agent.hasLivePty === true || chatPaneKeySessionId(agent.paneKey) !== null)
+  )
 }
 
 // The same host the phone resolves for the row; unknown hosts fall to the shared check's own rule.
@@ -83,7 +94,8 @@ function phoneRowFacts(
           w.isPinned === true ||
           w.isActive === true ||
           w.status === 'working' ||
-          w.status === 'permission',
+          w.status === 'permission' ||
+          hasUnfinishedAgent(w),
         now: inactiveWorkspaceNow
       })
   }

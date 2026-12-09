@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import { buildSections } from './workspace-list-sections'
 import { filterWorktrees } from './workspace-row-filtering'
@@ -31,9 +32,40 @@ function row(worktreeId: string, overrides: Partial<Worktree> = {}): Worktree {
   }
 }
 
+function agent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktreeAgentRow {
+  return {
+    paneKey: 'tab-hermione:1',
+    parentPaneKey: null,
+    state: 'waiting',
+    agentType: null,
+    prompt: '',
+    taskTitle: null,
+    displayName: null,
+    lastAssistantMessage: null,
+    toolName: null,
+    toolInput: null,
+    interrupted: false,
+    stateStartedAt: 0,
+    updatedAt: 0,
+    ...overrides
+  }
+}
+
 function names(rows: Worktree[]): string[] {
   return rows.map((w) => w.worktreeId)
 }
+
+it('keeps a row whose agent is still running, however stale its status', () => {
+  const rows = [
+    row('gryffindor', { agents: [agent({ hasLivePty: true })] }),
+    row('slytherin', { agents: [agent({ state: 'done', hasLivePty: true })] }),
+    row('ravenclaw', { agents: [agent()] })
+  ]
+
+  expect(
+    names(filterWorktrees(rows, HIDE_INACTIVE, '', undefined, undefined, undefined, NOW))
+  ).toEqual(['gryffindor'])
+})
 
 it('hides old rows but keeps the open one', () => {
   const rows = [

@@ -65,28 +65,29 @@ export function markVisited(
   }
 }
 
-/** Recency stamps as markVisited writes them after activation: resolved against the post-activation selection. */
+/** Recency stamps as markVisited writes them after activation: the opening against the new selection. */
 function stampActivationVisits(
   current: AppState,
   worktreeId: string,
   previousActive: PreviousActive,
   nextHostId: ExecutionHostId | null
 ): AppState['lastVisitedAtByWorktreeId'] {
-  const visitState = {
-    lastVisitedAtByWorktreeId: current.lastVisitedAtByWorktreeId,
-    activeWorktreeId: worktreeId,
-    activeWorkspaceExecutionHostId: nextHostId,
-    getKnownWorktreeById: current.getKnownWorktreeById
+  const stamps = visitStampsFor(worktreeId, previousActive, nextHostId, stampsLeave(current))
+  let visits = current.lastVisitedAtByWorktreeId
+  for (const [index, stamp] of stamps.entries()) {
+    // A departure resolves its host against the selection it leaves, as its own opening did.
+    const opening = index === stamps.length - 1
+    visits = stampWorktreeVisit(
+      {
+        lastVisitedAtByWorktreeId: visits,
+        activeWorktreeId: opening ? worktreeId : previousActive.worktreeId,
+        activeWorkspaceExecutionHostId: opening ? nextHostId : previousActive.hostId,
+        getKnownWorktreeById: current.getKnownWorktreeById
+      },
+      ...stamp
+    )
   }
-  for (const stamp of visitStampsFor(
-    worktreeId,
-    previousActive,
-    nextHostId,
-    stampsLeave(current)
-  )) {
-    visitState.lastVisitedAtByWorktreeId = stampWorktreeVisit(visitState, ...stamp)
-  }
-  return visitState.lastVisitedAtByWorktreeId
+  return visits
 }
 
 // A de-duplicated append returns the whole input state; spreading it would undo the fresh visit stamps.
