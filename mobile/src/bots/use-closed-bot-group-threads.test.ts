@@ -181,4 +181,46 @@ describe('closed bot group threads shared store', () => {
     unsubFirst()
     unsubSecond()
   })
+
+  it('keeps a close the page store dropped across an unmount and releases the entry once cleared', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:group-4'
+    const data = new Map<string, string>()
+    let dropping = true
+    const storage: ClosedBotGroupThreadsStorage = {
+      getItem: (storageKey) => Promise.resolve(data.get(storageKey) ?? null),
+      // The mobile page adapter resolves a refused write without storing it.
+      setItem: (storageKey, value) => {
+        if (!dropping) {
+          data.set(storageKey, value)
+        }
+        return Promise.resolve()
+      },
+      removeItem: (storageKey) => {
+        data.delete(storageKey)
+        return Promise.resolve()
+      }
+    }
+    const store = createClosedBotGroupThreadsStore(storage)
+
+    const unsubscribe = store.subscribe(key, () => {})
+    await store.whenIdle(key)
+    store.setClosed(key, 'local', 't-1', true)
+    await store.whenIdle(key)
+    expect(data.get(key)).toBeUndefined()
+    unsubscribe()
+
+    const resubscribe = store.subscribe(key, () => {})
+    await store.whenIdle(key)
+    expect(store.getSnapshot(key).record).toEqual({ local: ['t-1'] })
+
+    dropping = false
+    store.setClosed(key, 'local', 't-2', true)
+    await store.whenIdle(key)
+    expect(parseClosedBotGroupThreads(data.get(key) ?? null)).toEqual({ local: ['t-1', 't-2'] })
+
+    await store.clearScope(key, 'local')
+    expect(data.has(key)).toBe(false)
+    resubscribe()
+    expect(store.getSnapshot(key).loaded).toBe(false)
+  })
 })

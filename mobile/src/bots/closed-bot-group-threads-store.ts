@@ -84,7 +84,8 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
       entry.loadPromise === null &&
       entry.inFlightOps === 0 &&
       entry.pending.length === 0 &&
-      !(entry.snapshot.memoryOnly && Object.keys(entry.snapshot.record).length > 0)
+      // A refused write can resolve without storing, so a record holding closes stays for the session.
+      Object.keys(entry.snapshot.record).length === 0
     ) {
       entries.delete(entry.key)
     }
