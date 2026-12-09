@@ -48,6 +48,7 @@ import {
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
+import { keepFileBom, withoutBom } from './diff-text-bom'
 
 export default function DiffViewer({
   modelKey,
@@ -300,17 +301,17 @@ export default function DiffViewer({
       // Auto-scroll runs separately after decorator view zones mount.
 
       if (editable) {
+        const readModifiedText = (): string =>
+          keepFileBom(propsRef.current.modifiedContent, modifiedEditor.getValue())
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
-          () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
-          }
+          () => onSaveRef.current?.(readModifiedText())
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
         const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
 
         const modelContentSub = modifiedEditor.onDidChangeModelContent(() => {
-          onContentChangeRef.current?.(modifiedEditor.getValue())
+          onContentChangeRef.current?.(readModifiedText())
         })
         modifiedEditor.onDidDispose(() => {
           // Shortcut bridges and model subscriptions belong to this diff instance.
@@ -421,7 +422,7 @@ export default function DiffViewer({
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
             original={originalContent}
-            modified={modifiedContent}
+            modified={withoutBom(modifiedContent)}
             theme={monacoTheme}
             onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
