@@ -1,4 +1,5 @@
 import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
+import { splitPathLineHash } from './terminal-file-url-target'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'"])
@@ -76,6 +77,25 @@ export function trimGluedNonAsciiProse(
   }
 }
 
+const LEADING_CJK_PROSE_PATTERN =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fb\u30fc\uff00-\uffef]+/u
+
+// Why: CJK prose can also be glued before a path (`在src/a.ts`). Only CJK is cut, so `Übungen/` stays whole.
+export function trimLeadingGluedCjkProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const start = LEADING_CJK_PROSE_PATTERN.exec(range.text)?.[0].length ?? 0
+  // A separator after the run means it names a folder (`文档/a.md`); cutting there would guess a root path.
+  if (start === 0 || !/[A-Za-z0-9._]/.test(range.text[start] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(start),
+    startIndex: range.startIndex + start,
+    endIndex: range.endIndex
+  }
+}
+
 export function* detectTerminalFileLinkRanges(
   lineText: string,
   regex: RegExp
@@ -129,14 +149,17 @@ export function terminalFileLinkRangesOverlap(
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
-  const parsed = parseExplicitFileLinkTarget(range.text)
+  const lineHash = splitPathLineHash(range.text)
+  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text)
   if (!parsed) {
     return null
   }
+  // Why: a line-less fragment (`#L0`, overflow) must not hide a valid `:10` suffix.
+  const location = lineHash?.line == null ? parsed : lineHash
   return {
     pathText: parsed.pathText,
-    line: parsed.line,
-    column: parsed.column,
+    line: location.line,
+    column: location.column,
     startIndex: range.startIndex,
     endIndex: range.endIndex,
     displayText: range.text

@@ -6,7 +6,7 @@ import { ATTACHMENTS_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
 import { readConnectionPages, type LinearConnection } from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
-import { mapLinearLinkedPullRequests } from './linear-issue-mapping'
+import { mapLinearLinkedPullRequests } from './linear-linked-pull-request-attachments'
 import { loadLinearSdk } from '../requests/linear-sdk'
 
 type LinearAttachmentNode = { id: string; title: string; url: string; subtitle?: string | null }

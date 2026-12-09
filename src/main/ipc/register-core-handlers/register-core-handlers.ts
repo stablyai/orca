@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { registerAppHandlers } from '../app'
+import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
@@ -100,10 +101,12 @@ export async function registerCoreHandlers(
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted,
       onQuit: lifecycleOptions.onQuit,
       // Restart/profile switching closes this through will-quit; this callback covers relaunch exit.
       onBeforeRelaunchExit: () => closeNotificationDismissalsBeforeRelaunch(runtime)
     })
+    registerWslDistroUnregisteredHandler()
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
@@ -147,11 +150,13 @@ export async function registerCoreHandlers(
       registerPluginHandlers(store, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
-    if (!lifecycleOptions.orcaAccount) {
+    const orcaAccount = lifecycleOptions.orcaAccount
+    if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
     }
-    registerOrcaProfileHandlers(store, lifecycleOptions.orcaAccount, {
-      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
+    registerOrcaProfileHandlers(store, orcaAccount, {
+      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
@@ -161,7 +166,11 @@ export async function registerCoreHandlers(
     registerFilesystemHandlers(store, commitMessageAgentEnv)
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
-    const hostsReady = registerRuntimeHostHandlers(store, lifecycleOptions.hostInitialization)
+    const hostsReady = registerRuntimeHostHandlers(
+      store,
+      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      lifecycleOptions.hostInitialization
+    )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([
         import('../wsl/wsl-move-driver-wiring'),

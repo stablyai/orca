@@ -82,11 +82,17 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
+    ...(launchOpts.onBeforeProviderSpawn
+      ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
+      : {}),
     paneSpawnOperation: operation,
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
+    ...(launchOpts.historySeedFromSessionId
+      ? { historySeedFromSessionId: launchOpts.historySeedFromSessionId }
+      : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }

@@ -8,12 +8,19 @@ import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-se
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
 import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/journal-domain-queue-command'
+import { readJournalSqlQueue } from '../native-chat/agent-session-journal/journal-sql-queue-read'
 import { readJournalDomainTurnAttribution } from '../native-chat/agent-session-journal/journal-domain-turn-attribution'
 import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/journal-domain-operation-window'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+import { journalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-status-inputs'
 import type { ResolveDispatchInput } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { stampQuestionTakes } from '../runtime/orchestration/db/messages/mail-taker'
+import { recordPeerQuestionOut } from '../runtime/orchestration/federation/peer-mail/peer-questions-out'
+import { storePeerReply } from '../runtime/orchestration/federation/peer-mail/peer-reply-store'
+import { PeerMailRelayPayload } from '../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { failWorkerStartWithReceipt } from '../runtime/rpc/methods/orchestration/worker/start/worker-start-receipt'
 import {
   settleBotRequestFailure,
@@ -50,7 +57,15 @@ vi.mock('./bot-session-tabs', async (original) => ({
 }))
 vi.mock('./bot-chat-session', async (original) => ({
   ...(await original<typeof ChatSession>()),
-  requireStructuredHost: async () => ({ journalReads: async () => live.reads })
+  requireStructuredHost: async () => ({
+    journalReads: async () => live.reads,
+    conversation: async () => ({
+      journal: {
+        reads: live.reads,
+        readInOrder: (read: (reads: unknown) => unknown) => read(live.reads)
+      }
+    })
+  })
 }))
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
@@ -81,6 +96,8 @@ beforeEach(() => {
   live.reads = {
     turnAttribution: async (turnId: string, through: number) =>
       readJournalDomainTurnAttribution(scope(), turnId, through),
+    queue: async (operation: Parameters<typeof readJournalSqlQueue>[1]) =>
+      readJournalSqlQueue(scope(), operation),
     operationWindow: async (anchors: Parameters<typeof readJournalDomainOperationWindow>[1]) =>
       readJournalDomainOperationWindow(scope(), anchors)
   }
@@ -103,20 +120,26 @@ const runtime = () =>
   ({
     getOrchestrationDb: () => db,
     bots: { list: () => [] },
+    readMachineName: () => 'Receiving computer',
+    orchestrationSenderNames: {
+      sender: () => ({ name: 'Helper', party: { orcaSessionId: null } })
+    },
+    getLiveTerminalPaneKey: () => null,
     ensureStructuredAgentSessionHost: async () => {},
     notifyMessageArrived: () => {}
   }) as never
 
 const ASKER = () => `run:${runId}`
 
-/** Another agent's handoff to this chat, admitted as the orchestration database admits it. */
-function request(subject: string): string {
+/** Another agent's request to this chat (a handoff unless named), admitted as the orchestration
+ *  database admits it. */
+function request(subject: string, purpose: 'handoff' | 'question' = 'handoff'): string {
   const record: BotRequestRecord = {
     fromBotId: 'asker',
     fromBotName: 'Asker',
     toBotId: 'helper',
     toBotName: 'Helper',
-    purpose: 'handoff',
+    purpose,
     depth: 1,
     askers: [],
     request: null,
@@ -126,10 +149,10 @@ function request(subject: string): string {
     rootKey: subject,
     fromBotId: 'asker',
     toBotId: 'helper',
-    purpose: 'handoff',
+    purpose,
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: ASKER(), to: 'orca_session_id:chat', subject, type: 'handoff', runId }
+    message: { from: ASKER(), to: 'orca_session_id:chat', subject, type: purpose, runId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -160,7 +183,7 @@ const facts = {
 }
 
 /** Mail to the chat noticing `messageId` (a request, or a worker's report when no request). */
-const mail = (id: string, messageId: string): AgentJournalMessageItem => ({
+const mail = (id: string, messageId: string | string[]): AgentJournalMessageItem => ({
   kind: 'message',
   role: 'user',
   blocks: [{ type: 'text', text: id }],
@@ -171,7 +194,7 @@ const mail = (id: string, messageId: string): AgentJournalMessageItem => ({
       message: 'mail-notice',
       mailbox: 'chat',
       dispatchId: null,
-      messages: [{ messageId, runId, from: 'asker' }]
+      messages: [messageId].flat().map((one) => ({ messageId: one, runId, from: 'asker' }))
     }
   }
 })
@@ -181,7 +204,7 @@ function send(
   id: string,
   messageId: string,
   scoped: AgentJournalItemIdentity | null,
-  answered: { turn: AgentJournalItemIdentity; via: AgentJournalTurnJoin } | 'refused'
+  answered: { turn: AgentJournalItemIdentity; via: AgentJournalTurnJoin }
 ): void {
   const body = mail(id, messageId)
   transaction(() =>
@@ -217,25 +240,19 @@ function send(
       ? { kind: 'turn', turnItemId: agentJournalItemKey(scoped) }
       : { kind: 'thread' }
   })
-  dispatch(
-    answered === 'refused'
-      ? { clientMessageId: id, fence: 1, state: 'rejected', ...REFUSED }
-      : {
-          clientMessageId: id,
-          fence: 1,
-          state: 'accepted',
-          providerIdentity: {
-            provider: 'codex',
-            threadId: 'thread',
-            turnId: 'echo',
-            ordinal: ordinal++
-          },
-          answeredInTurn: answered
-        }
-  )
+  dispatch({
+    clientMessageId: id,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: {
+      provider: 'codex',
+      threadId: 'thread',
+      turnId: 'echo',
+      ordinal: ordinal++
+    },
+    answeredInTurn: answered
+  })
 }
-
-const REFUSED = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
 
 /** The provider's turn `turnId` (its row keyed by turnOf), opened by `openerId`. */
 function turn(turnId: string, openerId: string, state: 'running' | 'success' | 'failure'): void {
@@ -384,12 +401,13 @@ it('a refused send of agent mail that is no request settles nothing else', async
   send('m1', r1, null, { turn: TURN_A, via: 'start' })
   turn('turn-a', 'm1', 'success')
   // R1 is still open (its workers ran on); a worker's report to the chat is then refused.
-  send('report', 'worker-report', null, 'refused')
-
-  await settleBotRequestFailure(
-    runtime(),
-    failedTurn(agentJournalSubmissionKey('report'), 'refused-send')
+  refuse(
+    'report',
+    'worker-report',
+    agentSessionFailureWords({ kind: 'contextFull' }, { surface: 'rejection' })
   )
+
+  await settleBotRequestFailure(runtime(), refusedSend('report'))
   expect(notices()).toEqual([])
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })
@@ -420,4 +438,419 @@ it('a turn woken by a worker report settles the acting turn before it, never one
 
   await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
   expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual(['unanswered', null])
+})
+
+// A send the chat's agent never started for (the M4 stall: every start hung, so Orca stopped it)
+// never reached the agent: its request stays open, and its sender hears that once, never "do it
+// yourself", so it neither resends it nor takes it over.
+
+const HOST_STOPPED = agentSessionFailureWords({ kind: 'hostStopped' }, { surface: 'rejection' })
+
+function reserveMail(messageId: string, operationId: string, replacing?: string) {
+  return db.reserveStructuredMailSend(
+    {
+      mailbox_handle: 'orca_session_id:chat',
+      message_id: messageId,
+      session_id: 'chat',
+      operation_id: operationId,
+      minted_at_ms: now++
+    },
+    replacing
+  )
+}
+
+/** Mail admitted to the chat, then refused with `rejection`; handed to the provider first only
+ *  when `handedOver`. */
+function refuse(
+  id: string,
+  messageId: string | string[],
+  rejection: typeof HOST_STOPPED,
+  {
+    handedOver = false,
+    card,
+    legacy = false
+  }: { handedOver?: boolean; card?: string; legacy?: boolean } = {}
+): void {
+  const body = mail(card ?? id, messageId)
+  for (const message of [messageId].flat()) {
+    if (db.getBotRequest(message) && db.getStructuredMailSendsForMessages([message]).length === 0) {
+      reserveMail(message, card ?? id)
+    }
+  }
+  if (card) {
+    transaction(() =>
+      applyJournalDomainQueueCommand(
+        journalDb,
+        directory,
+        target,
+        {
+          kind: 'queue-insert',
+          input: { messageId: card, body }
+        },
+        now++
+      )
+    )
+  }
+  transaction(() =>
+    applyJournalDomainSubmission(
+      journalDb,
+      directory,
+      target,
+      {
+        kind: 'submission',
+        input: {
+          clientMessageId: id,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat', body),
+          fence: 1,
+          origin: 'client',
+          source: { kind: 'agent' },
+          ...(card ? { queuedMessageId: card } : {}),
+          // A host before handover tracking wrote no handoverRecorded.
+          ...(legacy ? {} : { handoverRecorded: true })
+        }
+      },
+      facts,
+      now++
+    )
+  )
+  const dispatch = (input: ResolveDispatchInput) =>
+    transaction(() =>
+      applyJournalDomainDispatch(journalDb, target, { kind: 'dispatch', input }, now++)
+    )
+  if (handedOver) {
+    dispatch({ clientMessageId: id, fence: 1, state: 'pending', turnScope: { kind: 'thread' } })
+  }
+  dispatch({
+    clientMessageId: id,
+    fence: 1,
+    state: 'rejected',
+    ...rejection
+  })
+}
+
+/** The refused send's failure event, reading the chat's own journal rows for it. */
+const refusedSend = (id: string) => ({
+  ...failedTurn(agentJournalSubmissionKey(id), 'refused-send'),
+  read: async (): Promise<AgentJournalSnapshot> => {
+    const submission = journalDomainSubmission(new JournalSqlScope(journalDb, 'chat', 'epoch'), id)
+    return {
+      sessionId: 'chat',
+      cursor: { epoch: 'epoch', sequence: 1 },
+      items: [],
+      submissions: submission ? [submission] : []
+    }
+  }
+})
+
+/** The asker's mail with its thread, so a pending word is seen to name no thread. */
+const askerMail = (): { body: string; thread: unknown }[] =>
+  db.db
+    .prepare('SELECT body, thread_id FROM messages WHERE to_handle = ? ORDER BY sequence')
+    .all(ASKER())
+    .map((row) => ({ body: String(row.body), thread: row.thread_id }))
+
+it("tells a question's asker once, without ending it, when its chat never started for it", async () => {
+  const r1 = request('review this', 'question')
+  refuse('m1', r1, HOST_STOPPED)
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  const told = askerMail()
+  expect(told).toHaveLength(1)
+  expect(told[0]).toEqual({
+    body: expect.stringContaining(`Helper's chat didn't hand your`),
+    thread: null
+  })
+  expect(told[0]?.body).toContain(r1)
+  expect(told[0]?.body).toContain(
+    "If that reason tells you to send it or try again, don't: Orca hands it over on that chat's next turn that starts."
+  )
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+  // Still unread, so the chat's next turn that starts hands it over.
+  expect(db.getMessageById(r1)?.read).toBe(0)
+})
+
+it("never tells a handoff's asker to take it over when its chat's hung start was stopped", async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED)
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining(`Helper's chat didn't hand your`)])
+  expect(notices()[0]).not.toContain('do it yourself')
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+it('two successive never-started sends carrying the same request tell its asker once', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED)
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(askerMail()).toHaveLength(1)
+
+  expect(reserveMail(r1, 'm2', 'm1')).toBe(true)
+  refuse('m2', r1, agentSessionFailureWords({ kind: 'startFailed' }, { surface: 'rejection' }))
+  await settleBotRequestFailure(runtime(), refusedSend('m2'))
+
+  expect(askerMail()).toHaveLength(1)
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+it('says a never-started send waits as a Retry card when its card took it back', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { card: 'card-1' })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining('waits as a Retry card in that chat')])
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+it('a hung start Orca stopped after the send was handed over still ends the handoff as it did', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { handedOver: true })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining('do it yourself')])
+  expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
+})
+
+it('a refusal that is not a start failure still ends the handoff as it did', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, agentSessionFailureWords({ kind: 'contextFull' }, { surface: 'rejection' }))
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining('do it yourself')])
+  expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
+})
+
+it('a late answer after the pending word still settles the request, and no second word follows', async () => {
+  const r1 = request('review this', 'question')
+  refuse('m1', r1, HOST_STOPPED)
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+
+  // The chat's next turn starts, takes the request again under a new send, and answers it.
+  expect(db.recordBotAnswer(r1)).toEqual({ posted: false })
+  expect(db.getBotRequestOutcome(r1)).toBe('answered')
+  // A second start failure (an older send's) says nothing more.
+  refuse('m2', r1, HOST_STOPPED)
+  await settleBotRequestFailure(runtime(), refusedSend('m2'))
+  expect(askerMail()).toHaveLength(1)
+})
+
+it('a send refused by any start failure before handover gets the pending word', async () => {
+  for (const kind of [
+    'startFailed',
+    'providerStartFailed',
+    'notSignedIn',
+    'modelUnavailable'
+  ] as const) {
+    const r1 = request(`fix ${kind}`)
+    refuse(`m-${kind}`, r1, agentSessionFailureWords({ kind }, { surface: 'rejection' }))
+    await settleBotRequestFailure(runtime(), refusedSend(`m-${kind}`))
+    expect(db.getBotRequestOutcome(r1)).toBeNull()
+  }
+  expect(notices()).toEqual(
+    Array.from({ length: 4 }, () => expect.stringContaining(`Helper's chat didn't hand your`))
+  )
+  const { reason } = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
+  expect(notices()[2]).toContain(`(${reason})`)
+})
+
+it.each(['providerExited', 'hostFault'] as const)(
+  'a %s refusal before handover keeps the handoff open, since its mail still holds it',
+  async (kind) => {
+    const r1 = request(`fix ${kind}`)
+    refuse('m1', r1, agentSessionFailureWords({ kind }, { surface: 'rejection' }))
+
+    await settleBotRequestFailure(runtime(), refusedSend('m1'))
+    expect(notices()).toEqual([expect.stringContaining(`Helper's chat didn't hand your`)])
+    expect(db.getBotRequestOutcome(r1)).toBeNull()
+  }
+)
+
+it('a refusal a host wrote before handover tracking still ends the handoff as it did', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { legacy: true })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining('do it yourself')])
+  expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
+})
+
+it('a refused send whose journal rows cannot be read tells no one to take it over', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { handedOver: true })
+
+  await settleBotRequestFailure(runtime(), {
+    ...failedTurn(agentJournalSubmissionKey('m1'), 'refused-send'),
+    read: async () => null
+  })
+  expect(notices()).toEqual([])
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+it.each(['missing', 'unrecorded', 'mismatched', 'foreign'])(
+  'a refused send with %s submission evidence settles no handoff',
+  async (caseName) => {
+    const id = request('fix this')
+    refuse('m1', id, HOST_STOPPED)
+    refuse('m2', id, HOST_STOPPED)
+    const failure = refusedSend('m1')
+    const snapshot = await (caseName === 'foreign' ? failure : refusedSend('m2')).read()
+    await settleBotRequestFailure(runtime(), {
+      ...failure,
+      read: async () =>
+        caseName === 'unrecorded'
+          ? undefined
+          : {
+              ...snapshot,
+              sessionId: caseName === 'foreign' ? 'other-chat' : snapshot.sessionId,
+              submissions: caseName === 'missing' ? [] : snapshot.submissions
+            }
+    })
+    expect(askerMail()).toEqual([])
+    expect(db.getBotRequestOutcome(id)).toBeNull()
+  }
+)
+
+it.each([
+  { kind: 'dropped', why: 'paused' },
+  { kind: 'dropped', why: 'new-chat' },
+  { kind: 'session', sessionId: 'chat' }
+] as const)('skips a failed attempt once an unread question is taken by $kind', async (taker) => {
+  const id = request('fix this', 'question')
+  refuse('m1', id, HOST_STOPPED)
+  stampQuestionTakes(db, [id], taker)
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(db.getMessageById(id)?.read).toBe(0)
+  expect(askerMail()).toEqual([])
+})
+
+it('skips an old failure after its mailbox reserves a later delivery', async () => {
+  const id = request('fix this')
+  refuse('m1', id, HOST_STOPPED)
+  const failure = refusedSend('m1')
+  const snapshot = await failure.read()
+
+  await settleBotRequestFailure(runtime(), {
+    ...failure,
+    read: async () => {
+      expect(reserveMail(id, 'm2', 'm1')).toBe(true)
+      return snapshot
+    }
+  })
+  expect(askerMail()).toEqual([])
+  refuse('m2', id, HOST_STOPPED, { card: 'm2' })
+  await settleBotRequestFailure(runtime(), refusedSend('m2'))
+  expect(notices()).toEqual([expect.stringContaining('waits as a Retry card')])
+})
+
+it('skips an old mailbox failure after a rerouted request is delivered as a pointer', async () => {
+  const id = request('fix this')
+  refuse('m1', id, HOST_STOPPED)
+  const mailbox = 'orca_session_id:next-chat'
+  db.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(mailbox, id)
+  const attempt = {
+    mailbox_handle: mailbox,
+    message_id: id,
+    session_id: 'next-chat',
+    operation_id: 'm2',
+    minted_at_ms: now++
+  }
+  expect(db.reserveStructuredMailSend(attempt)).toBe(true)
+  expect(db.retireStructuredMailSend(attempt, { read: false, taker: null })).toBe(true)
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(db.getMessageById(id)?.read).toBe(0)
+  expect(askerMail()).toEqual([])
+})
+
+it('skips a never-started failure after its card is retried', async () => {
+  const id = request('fix this')
+  refuse('m1', id, HOST_STOPPED, { card: 'card-1' })
+  const failure = refusedSend('m1')
+  const snapshot = await failure.read()
+
+  await settleBotRequestFailure(runtime(), {
+    ...failure,
+    read: async () => {
+      refuse('m2', id, HOST_STOPPED, { card: 'card-1' })
+      return snapshot
+    }
+  })
+  expect(askerMail()).toEqual([])
+  await settleBotRequestFailure(runtime(), refusedSend('m2'))
+  expect(notices()).toEqual([expect.stringContaining('waits as a Retry card')])
+})
+
+it('relays a pending notice as plain mail and keeps the question open on its home computer', async () => {
+  const home = new OrchestrationDb(':memory:')
+  try {
+    const conversation = home.openHomePeerMailConversation({
+      environmentId: 'env_helper',
+      peerFingerprint: 'helper-fingerprint',
+      localParty: 'term_asker',
+      localPaneKey: null
+    })
+    const conversationId = conversation.conversation_id
+    const id = request('review this', 'question')
+    db.linkPeerMailMessage({
+      conversationId,
+      peerFingerprint: 'asker-fingerprint',
+      messageId: id,
+      senderLabel: 'Asker on Asking computer'
+    })
+    recordPeerQuestionOut(home, {
+      messageId: id,
+      conversationId,
+      environmentId: 'env_helper',
+      peerFingerprint: 'helper-fingerprint',
+      asker: 'term_asker',
+      threadId: id
+    })
+    refuse('m1', id, HOST_STOPPED)
+
+    await settleBotRequestFailure(runtime(), refusedSend('m1'))
+    const relayed = db.listFederationRelay({
+      dispatchId: conversationId,
+      direction: 'to_home',
+      afterSequence: 0
+    })
+    expect(relayed).toHaveLength(1)
+    const relay = relayed[0]!
+    expect(relay.kind).toBe('peer_mail')
+    const payload = PeerMailRelayPayload.parse(JSON.parse(relay.payload))
+    expect(payload.threadId).toBeNull()
+    expect(payload).not.toHaveProperty('replyTo')
+    expect(payload).not.toHaveProperty('notice')
+    const stored = storePeerReply(runtime(), home, conversation, relay.message_id, payload)
+    expect(stored?.thread_id).toBeNull()
+    expect(stored?.body).toContain(`Helper's chat didn't hand your question ${id}`)
+    expect(
+      home.db.prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?').get(id)
+    ).toEqual({ awaiting: 1 })
+  } finally {
+    home.close()
+  }
+})
+
+const UNVERIFIED_ASKER = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a3')}`
+const fromUnverified = (id: string): void => {
+  db.db.prepare('UPDATE messages SET from_handle = ? WHERE id = ?').run(UNVERIFIED_ASKER, id)
+}
+
+it('an unverified sender among several requests in one send keeps no other sender from its word', async () => {
+  const r1 = request('from a chat', 'question')
+  const r2 = request('from the run', 'question')
+  fromUnverified(r1)
+  refuse('m1', [r1, r2], HOST_STOPPED, { card: 'card-1' })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r2), thread: null }])
+  expect(askerMail()[0]?.body).toContain('Retry card')
+  // The unverified one is left open, neither claimed nor ended.
+  expect(
+    db.db.prepare('SELECT 1 FROM bot_request_pending_notices WHERE message_id = ?').get(r1)
+  ).toBeUndefined()
+  expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
 })

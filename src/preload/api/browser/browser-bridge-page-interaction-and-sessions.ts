@@ -28,6 +28,7 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   GrabIntent
 } from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserDataImportRequest } from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs
@@ -179,6 +180,8 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
   extractHoverPayload: (args: { browserPageId: string }) =>
     ipcRenderer.invoke('browser:extractHoverPayload', args),
+  navigateGrabSelection: (args: { browserPageId: string; direction: string }) =>
+    ipcRenderer.invoke('browser:navigateGrabSelection', args),
   captureCleanPage: (args: BrowserCaptureCleanPageArgs): Promise<BrowserCleanPageCapture | null> =>
     ipcRenderer.invoke('browser:captureCleanPage', args),
   onGrabModeToggle: (
@@ -247,6 +250,8 @@ export const browserPageInteractionAndSessionsApi = {
   sessionImportFromBrowser: (
     args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
+    ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),

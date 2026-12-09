@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
+import { isOrcaWorkerStartTool } from '../../background-tasks/claude-background-task-row-writer'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -53,6 +54,8 @@ export type ClaudeMessageJournalContext = {
   streamedThinking: ClaudeStreamedThinking
   subagents: ClaudeSubagentIdentities
   toolOrigins: ClaudeToolOriginRegistry
+  /** True for a forwarded top-level Monitor tool call. */
+  isMonitorCall: (toolUseId: string) => boolean
   backgroundTasks: ClaudeBackgroundTaskRows
   providerFallback: ClaudeProviderFrameFallback
   /** Stamp producer identity and retain rows needing later identity corrections. */
@@ -202,7 +205,12 @@ export function journalClaudeMessage(
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
-      ctx.toolOrigins.recordTopLevel(tool.id)
+      ctx.toolOrigins.recordTopLevel(
+        tool.id,
+        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
+          ? agentJournalItemKey(ctx.turn.identity)
+          : undefined
+      )
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
@@ -227,8 +235,7 @@ export function journalClaudeMessage(
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
-      tool.name === 'Monitor' &&
-      ctx.toolOrigins.has(result.toolUseId)
+      ctx.isMonitorCall(result.toolUseId)
     ) {
       ctx.backgroundTasks.observeMonitorToolResult(
         claudeRecord(message.tool_use_result)?.taskId,

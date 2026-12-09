@@ -2,12 +2,13 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
+import { runtimeHostKeyFingerprint } from '../catalog/runtime-environment-host-key'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RuntimeEnvironmentPortForwardsChanged
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   addPairedPortForward,
@@ -19,9 +20,11 @@ import {
   pairedPortForwardEnvironmentIds,
   removePairedPortForward,
   resetPairedPortForwardTunnel,
-  restorePairedPortForwards,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
+import { wslHostSharesLoopback } from '../../../ports/paired-forwards/wsl-host-shared-loopback'
+import { restorePairedPortForwardsWhenVerified } from '../../../ports/paired-forwards/wsl-mirrored-forward-migration'
+import { readWslMirroredNetworking } from '../../../wsl/networking/wsl-mirrored-networking'
 import {
   endPairedForwardSession,
   endPairedForwardSessionOnAbort
@@ -32,7 +35,6 @@ import {
   takeRestoredPairedPortForwardMoves
 } from '../../../ports/paired-forwards/paired-port-forward-saved'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
-import { trackRuntimeEnvironmentVerifiedTransitions } from '../status/runtime-environment-verified-transitions'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
@@ -53,6 +55,12 @@ const ForwardSpec = lazyZodSchema(() =>
   })
 )
 
+// Set at registration, where the environment store's path is known.
+let sharesLoopback = async (_environmentId: string): Promise<boolean> => false
+let pairedHostKey = async (_environmentId: string): Promise<string> => {
+  throw new Error('Port forwarding is not ready')
+}
+
 // A person's disconnect stops the server's forwards; a transport swap only redials them.
 onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
   if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
@@ -62,12 +70,10 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
   resetPairedPortForwardTunnel(environmentId)
 })
 
-// One restore pass each time a server comes back; an older server without forwarding restores none.
 onRuntimeEnvironmentStatusPublished(
-  trackRuntimeEnvironmentVerifiedTransitions((environmentId, snapshot) => {
-    if (snapshot.status?.capabilities?.includes(NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY)) {
-      void restorePairedPortForwards(environmentId)
-    }
+  restorePairedPortForwardsWhenVerified({
+    sharesLoopback: (environmentId) => sharesLoopback(environmentId),
+    hostKey: (environmentId) => pairedHostKey(environmentId)
   })
 )
 
@@ -76,12 +82,32 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   getUserDataPath: () => string
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
 }): void {
+  pairedHostKey = async (environmentId) =>
+    runtimeHostKeyFingerprint(
+      getPreferredPairedRuntimeConnection(
+        await resolveEnvironment(options.getUserDataPath(), environmentId)
+      ).hostPublicKeyB64
+    )
+  sharesLoopback = (environmentId) =>
+    wslHostSharesLoopback({
+      platform: process.platform,
+      loadEnvironment: () => resolveEnvironment(options.getUserDataPath(), environmentId),
+      mirrored: () => readWslMirroredNetworking()
+    })
   configurePairedPortForwards({
-    resolveConnection: async (environmentId) => {
+    resolveConnection: async (environmentId, resolveOptions) => {
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
       }
-      const environment = await resolveEnvironment(options.getUserDataPath(), environmentId)
+      // Prepare managed SSH tunnels / WSL bridges only when dialing, not during lazy restore.
+      const environment = resolveOptions?.prepare
+        ? await resolveManagedRuntimeEnvironment(
+            options.getUserDataPath(),
+            environmentId,
+            undefined,
+            'network.portForward'
+          )
+        : await resolveEnvironment(options.getUserDataPath(), environmentId)
       return getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,
@@ -106,7 +132,8 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
         environmentId: EnvironmentId,
         remotePort: Port,
         label: Label,
-        session: Session.optional()
+        session: Session.optional(),
+        verify: z.boolean().optional()
       })
       .parse(input)
     if (args.session) {
@@ -116,6 +143,9 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
     }
     return ensurePairedPortForward(args)
   })
+  ipcMain.handle('runtimeEnvironments:wslHostSharesLoopback', (_event, input: unknown) =>
+    sharesLoopback(z.object({ environmentId: EnvironmentId }).parse(input).environmentId)
+  )
   ipcMain.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
     endPairedForwardSession(z.object({ session: Session }).parse(input).session)
   )

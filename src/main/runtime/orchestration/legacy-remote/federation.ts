@@ -2,6 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
 import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
+import { resolveDeliveryDispatchCliTarget } from '../workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
 import { OrchestrationError } from '../orchestration-error'
@@ -43,6 +44,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
     },
     requires: ['accounts'],
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationAttachStartParams,
     handler: async (params, context) => {
       const { runtime, orchestrationMutation } = context
@@ -120,6 +122,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let worktree
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
+      let warning: string | undefined
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -144,15 +147,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),
             setupSource,
             effects,
-            onSetup: (created) => {
-              setup = created
-            },
-            onStage: (stage) => {
-              failedStage = stage
-            }
+            onSetup: (created, setupWarning) => ((setup = created), (warning = setupWarning)),
+            onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
-          ;({ worktree, terminalHandle, terminalCreation } = await launchAgent())
+          ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
         } else {
           worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
             throw new OrchestrationError(
@@ -191,7 +190,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             })
           } else {
             failedStage = 'terminal_create'
-            ;({ terminalHandle, terminalCreation } = await launchAgent(worktree))
+            ;({ terminalHandle, terminalCreation, warning } = await launchAgent(worktree))
           }
         }
         if (!worktree || !terminalHandle) {
@@ -259,7 +258,10 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // Enforce the execution host's nesting cap using its own setting.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
-              ...runtime.getTerminalOrchestrationCliTarget(terminalHandle)
+              ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+                recheckLiveForeground: Boolean(params.terminal),
+                fallbackAgent: params.terminal ? null : agent
+              }))
             })
           }
         }).finally(() => briefGuard?.dispose())
@@ -282,6 +284,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           launch: launch.receipt,
           effects,
           ...(prompt.prompt ? { prompt: prompt.prompt } : {}),
+          ...(warning ? { warning } : {}),
           residualResources: []
         }
       } catch (error) {
@@ -292,7 +295,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           failedStage,
           error,
           setup,
-          launch: launch.receipt
+          launch: launch.receipt,
+          warning
         })
       } finally {
         releaseTerminalClaim()

@@ -39,6 +39,9 @@ vi.mock('../providers/grok/grok-fetcher', () => ({ fetchGrokRateLimits: unavaila
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
 }))
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: unavailable('antigravity')
+}))
 vi.mock('../providers/cursor/cursor-fetcher', () => ({
   fetchCursorRateLimits: unavailable('cursor')
 }))
@@ -50,6 +53,12 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
+}))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: async () => ({
+    configured: false,
+    rateLimits: await unavailable('copilot')()
+  })
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -235,6 +244,41 @@ it('starts Claude backoff when a hold expires during full refresh preparation', 
     expect((await service.refreshIfStale()).claude?.session?.usedPercent).toBe(72)
   } finally {
     homePrepared.resolve(ready)
+    service.stop()
+  }
+})
+
+it('waits five minutes to resend a login after a refresh throws', async () => {
+  const service = new RateLimitService()
+  const claude = vi.mocked(fetchActiveClaudeRateLimits)
+  claude.mockImplementation(async () => claudeFailure('Sign in again'))
+  let lookups = 0
+  // Fails only on the lookup that follows the provider requests.
+  service.setCodexHomePathResolver(() => {
+    lookups += 1
+    if (lookups % 2 === 0) {
+      throw new Error('EACCES')
+    }
+    return { kind: 'ready', codexHomePath: null }
+  })
+
+  try {
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(start + 299_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(1)
+    await expect(service.refresh()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(2)
+
+    vi.setSystemTime(start + 598_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(2)
+    vi.setSystemTime(start + 599_000)
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(3)
+  } finally {
     service.stop()
   }
 })

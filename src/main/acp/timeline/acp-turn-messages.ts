@@ -4,6 +4,9 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineTextChannel } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 
+/** Unnumbered chunks without a messageId share one stream so a channel switch ends the open message. */
+export const ACP_ANONYMOUS_TEXT_STREAM = 'message'
+
 /** One provider message may contain both reasoning and visible text. */
 export function acpNamedTextKey(messageId: string, channel: ProviderTimelineTextChannel): string {
   return `message:${JSON.stringify([messageId, channel])}`
@@ -24,6 +27,7 @@ export type AcpTextDrop = {
 
 export class AcpTurnMessages {
   private readonly turns = new Map<string, MessagePosition>()
+  private readonly planSnapshots = new Map<string, number>()
   /** Turns an earlier app began: its saved messages hold the first ordinals, so these never reuse them. */
   private readonly carried = new Map<string, string>()
   /** The numbered message the last keyed update ended, until taken. */
@@ -31,7 +35,10 @@ export class AcpTurnMessages {
   /** The relayed prompt running, whose untagged updates are numbered in it. */
   private prompt: string | undefined
 
-  constructor(private readonly owners: AcpItemOwnership) {}
+  constructor(
+    private readonly owners: AcpItemOwnership,
+    private readonly structuredPlanTasks = false
+  ) {}
 
   /** Keep trailing chunks on the provider message's original turn. */
   owner(
@@ -114,7 +121,11 @@ export class AcpTurnMessages {
       update.sessionUpdate === 'agent_thought_chunk'
     const resets =
       chunk ||
-      ['user_message_chunk', 'tool_call', 'tool_call_update', 'plan'].includes(update.sessionUpdate)
+      update.sessionUpdate === 'user_message_chunk' ||
+      update.sessionUpdate === 'tool_call' ||
+      update.sessionUpdate === 'plan' ||
+      (this.structuredPlanTasks &&
+        (update.sessionUpdate === 'plan_update' || update.sessionUpdate === 'plan_removed'))
     if (resets && state.channel !== undefined && state.channel !== update.sessionUpdate) {
       this.ended = this.position(scope, state.ordinal)
       state.channel = undefined
@@ -134,6 +145,35 @@ export class AcpTurnMessages {
     const ended = this.ended
     this.ended = undefined
     return ended
+  }
+
+  /** Close an open numbered assistant stream at an in-turn reply boundary so the next reply starts a new row. */
+  closeOpen(turn: string | undefined, running?: string): string | undefined {
+    const scope = turn ?? (running !== undefined && running === this.prompt ? running : undefined)
+    if (scope === undefined) {
+      return undefined
+    }
+    const state = this.turns.get(scope)
+    if (!state || state.channel !== 'agent_message_chunk') {
+      return undefined
+    }
+    state.channel = undefined
+    return this.position(scope, state.ordinal)
+  }
+
+  /** Deterministic replay-safe key for an in-turn reply boundary marker. */
+  boundaryKey(turn: string, ordinal: number): string {
+    const carried = this.carried.get(turn)
+    return `reply-boundary:${JSON.stringify(carried ? [turn, ordinal, carried] : [turn, ordinal])}`
+  }
+
+  /** Deterministic replay-safe key per structured ACP plan snapshot so later updates bypass settled-tool guards. */
+  planSnapshotKey(turn: string | undefined, running?: string): string {
+    const scope = turn ?? (running !== undefined && running === this.prompt ? running : 'thread')
+    const ordinal = (this.planSnapshots.get(scope) ?? 0) + 1
+    this.planSnapshots.set(scope, ordinal)
+    const carried = turn === undefined ? undefined : this.carried.get(turn)
+    return `acp-plan-snapshot:${JSON.stringify(carried ? [scope, ordinal, carried] : [scope, ordinal])}`
   }
 
   private position(turn: string, ordinal: number): string {
@@ -158,12 +198,14 @@ export class AcpTurnMessages {
 
   dispose(): void {
     this.turns.clear()
+    this.planSnapshots.clear()
     this.carried.clear()
     this.prompt = undefined
   }
 
   end(turn: string): void {
     this.turns.delete(turn)
+    this.planSnapshots.delete(turn)
     this.carried.delete(turn)
     if (this.prompt === turn) {
       this.prompt = undefined

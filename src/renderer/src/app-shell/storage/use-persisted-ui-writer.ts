@@ -9,9 +9,14 @@ import {
 import { adoptChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { WebUiApi } from '@/web/preload-api/preferences/web-ui-api'
 import {
+  sendDesktopPersistedUIUpdates,
+  webHostOwnsActivityMarks
+} from './persisted-ui-activity-mark-writes'
+import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
+  persistedRightSidebarOpen,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -69,6 +74,22 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
         manuallyUnreadTurnsByPaneKey,
         ...hostAndOtherLocalChanges
       } = changed
+      // A host with its own mark store hears read marks from activity-mark-host-sync, per key and in its keys;
+      // until its capabilities are known they wait here, so an older host's own reads are never overwritten whole.
+      const hostOwnsMarks = webHostOwnsActivityMarks()
+      if (
+        hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey &&
+        baseline &&
+        hostOwnsMarks !== false
+      ) {
+        const { acknowledgedAgentsByPaneKey } = hostAndOtherLocalChanges
+        delete hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey
+        if (hostOwnsMarks) {
+          useAppStore.setState({
+            persistedUIWriteBaseline: { ...baseline, acknowledgedAgentsByPaneKey }
+          })
+        }
+      }
       if (activityClearedAtByPaneKey || manuallyUnreadTurnsByPaneKey) {
         marks = {
           ...(activityClearedAtByPaneKey && { activityClearedAtByPaneKey }),
@@ -114,8 +135,7 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
           persistedUIWriteBaseline: { ...baseline, ...persisted.marks }
         })
       } else {
-        const send = window.api.ui.setWithAck ?? window.api.ui.set
-        request = send(updates)
+        request = sendDesktopPersistedUIUpdates(updates, baseline)
       }
     } catch {
       // Settle even synchronous failure so fields cannot stay pinned against hydration forever.
@@ -184,7 +204,7 @@ export function usePersistedUIWriter(): void {
       gitGraphFiltersByWorktree: s.gitGraphFiltersByWorktree,
       sidebarWidth: s.sidebarWidth,
       sidebarOpen: s.sidebarOpen,
-      rightSidebarOpen: s.rightSidebarOpen,
+      rightSidebarOpen: persistedRightSidebarOpen(s),
       rightSidebarTab: s.rightSidebarTab,
       rightSidebarExplorerView: s.rightSidebarExplorerView,
       rightSidebarWidth: s.rightSidebarWidth,

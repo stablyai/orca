@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import type { WindowsJobObjectApi } from './windows-job-object'
+import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import {
   createProcessTableSnapshotReader,
   readProcessSnapshot
@@ -11,7 +11,7 @@ import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times through limited query handles; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {
@@ -51,7 +51,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 
 /** `resolve` is optional so a test can inject a bare function for the require alone. */
 type NativeRequire = ((specifier: string) => unknown) & {
@@ -169,7 +169,7 @@ type ProcessRowProjection<Row> = {
   cimFallback?: () => Promise<Row[]>
 }
 
-/** Request creation time via limited query handles when supported; identity omits command lines and never reads process memory. */
+/** Request creation time from the snapshot when supported; identity omits command lines and never reads process memory. */
 const IDENTITY_PROJECTION: ProcessRowProjection<WindowsProcessIdentityRow> = {
   flags: (native) => native.ProcessDataFlag.None | (native.ProcessDataFlag.CreationTime ?? 0),
   fromNative: toIdentityRow
