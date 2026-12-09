@@ -217,7 +217,7 @@ it('agrees on browser choices across local, paired desktop, paired web, and CLI-
   ).toEqual(['regular', 'paired'])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: true, pairedWebClient: true })
-  ).toEqual(['paired', 'regular'])
+  ).toEqual(['regular'])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: false, pairedWebClient: false })
   ).toEqual(['paired'])
@@ -290,6 +290,23 @@ it('restarts a waiting paired Orca sign-in in the regular browser when chosen fr
       expect.objectContaining({ onOpenedInOrca: expect.any(Function) })
     )
   })
+})
+
+it('keeps the browser picker on a waiting desktop row during paste-back fallback', async () => {
+  const tool = {
+    name: 'posthog',
+    transport: 'http' as const,
+    detail: 'https://mcp.posthog.com/mcp',
+    remote: true,
+    signIn: { state: 'signed-out' as const }
+  }
+  // No oauthLoopback on window.api forces paste-back fallback on paired desktop.
+  await connectBotTool(remoteBot, 'posthog', true)
+  const { result } = renderHook(() => useBotToolSignInAction(remoteBot, tool, undefined))
+
+  expect(result.current.face).toBe('waiting')
+  expect(result.current.pasteBack).toBe(true)
+  expect(result.current.action?.choices).toEqual(['regular', 'paired'])
 })
 
 it('omits browser choices on Windows only for local Claude agent-CLI tools', () => {

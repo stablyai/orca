@@ -99,6 +99,10 @@ export function botToolSignInBrowserChoices(
   if (!owned && hostId === LOCAL_EXECUTION_HOST_ID && windowsDesktop && agent !== 'codex') {
     return undefined
   }
+  // The paired web client has no Orca browser and always signs in via the regular browser.
+  if (owned && pairedWebClient) {
+    return ['regular']
+  }
   return connectorBrowserChoices('loopback', {
     hostId,
     pairedFallback: owned,
@@ -156,12 +160,14 @@ export function useBotToolSignInAction(
       })
     : undefined
   const { line } = botToolSignInWords(face, t, tool.name, hostName)
+  // On a single-browser paste row (web/phone), the page opens again beside its paste field; keep
+  // the picker when the user can switch to another browser (e.g. paired Orca browser).
+  const hideForPaste = face === 'waiting' && hostedUrl !== null && (choices?.length ?? 0) <= 1
   return {
     face,
     line,
-    // A pasted sign-in's page opens again beside its paste field, so a narrow row keeps one line each.
     action:
-      actionLabel && !(face === 'waiting' && hostedUrl)
+      actionLabel && !hideForPaste
         ? {
             label: actionLabel,
             run: face === 'waiting' ? openAgain : run,
