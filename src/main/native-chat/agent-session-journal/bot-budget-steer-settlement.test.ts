@@ -3,7 +3,7 @@ import Database from '../../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { recordBotBudgetCheckpoint } from './bot-budget-checkpoint-ledger'
-import { settleBotBudgetTurn } from './bot-budget-turn-ownership'
+import { settleBotBudgetTurn, settleBotBudgetAcceptedSteer } from './bot-budget-turn-ownership'
 import { readBotBudgetStatus, writeBotBudgetPolicy } from './bot-budget-policy'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 
@@ -74,6 +74,24 @@ it('settles accepted same-bot steers with their answering turn without charging 
       { id: 'a', metering_complete: 1, completed_at: now + 2 },
       { id: 'b', metering_complete: 1, completed_at: now + 2 }
     ])
+    insert.run('c', agentJournalSubmissionKey('c'), 4, now + 1)
+    db.prepare(`INSERT INTO journal_submission_attempts
+      (session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,accepted_sequence,
+      steer_turn_item_id,fingerprint,dispatch_state,payload_json)
+      VALUES('chat','epoch','c',4,0,1,?,3,?,6,'turn','c','accepted','{}')`).run(
+      agentJournalSubmissionKey('c'),
+      now + 1
+    )
+    db.prepare("UPDATE journal_items SET turn_completed_at=? WHERE item_id='turn'").run(now + 2)
+    settleBotBudgetAcceptedSteer(db, target, {
+      dispatchState: 'accepted',
+      answeredInTurn: { via: 'steer', turnItemId: 'turn' }
+    })
+    expect(
+      db
+        .prepare("SELECT metering_complete,completed_at FROM bot_budget_admissions WHERE id='c'")
+        .get()
+    ).toEqual({ metering_complete: 1, completed_at: now + 2 })
     writeBotBudgetPolicy(
       db,
       {

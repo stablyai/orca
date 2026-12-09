@@ -1,4 +1,5 @@
 import { beforeJournalRequestWrite } from './journal-writer-request-events'
+import { settleBotBudgetAcceptedSteer } from './bot-budget-turn-ownership'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import type Database from '../../sqlite/sync-database'
 import {
@@ -57,6 +58,7 @@ export function writeJournalDomainDispatchAttempt(
     target.epoch,
     next.clientMessageId
   )
+  settleBotBudgetAcceptedSteer(db, target, next)
 }
 
 export function latestJournalDomainFamilyAttempt(

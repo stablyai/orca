@@ -92,14 +92,42 @@ export function settleBotBudgetTurn(
   if (!turn || turn.state === 'running' || item.agentId || !turn.completedAt) {
     return
   }
-  const admission = botBudgetTurnAdmission(db, target, item.itemId)
+  settleBotBudgetTurnCoverage(db, target, item.itemId, turn.completedAt)
+}
+
+export function settleBotBudgetAcceptedSteer(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  submission: Pick<AgentJournalSubmission, 'dispatchState' | 'answeredInTurn'>
+): void {
+  const answered = submission.answeredInTurn
+  if (submission.dispatchState !== 'accepted' || answered?.via !== 'steer') {
+    return
+  }
+  const row = db
+    .prepare(
+      'SELECT turn_completed_at FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND root=1'
+    )
+    .get(target.sessionId, target.epoch, answered.turnItemId)
+  if (row?.turn_completed_at !== null && row?.turn_completed_at !== undefined) {
+    settleBotBudgetTurnCoverage(db, target, answered.turnItemId, Number(row.turn_completed_at))
+  }
+}
+
+function settleBotBudgetTurnCoverage(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  turnItemId: string,
+  completedAt: number
+): void {
+  const admission = botBudgetTurnAdmission(db, target, turnItemId)
   if (admission) {
     db.prepare(
       'UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?) WHERE id=? AND metering_complete=1'
-    ).run(turn.completedAt, admission.id)
+    ).run(completedAt, admission.id)
     db.prepare(`UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?),metering_complete=1,
       unavailable=MAX(unavailable,(SELECT unavailable FROM bot_budget_admissions WHERE id=?))
-      WHERE session_id=? AND epoch=? AND bot_id=? AND EXISTS(
+      WHERE session_id=? AND epoch=? AND bot_id=? AND admitted_at<=? AND EXISTS(
         SELECT 1 FROM journal_submission_attempts steer WHERE steer.session_id=bot_budget_admissions.session_id
           AND steer.epoch=bot_budget_admissions.epoch AND steer.item_id=bot_budget_admissions.input_item_id
           AND steer.current=1 AND steer.dispatch_state='accepted' AND steer.steer_turn_item_id=?
@@ -108,12 +136,13 @@ export function settleBotBudgetTurn(
             AND newer.epoch=bot_budget_admissions.epoch AND newer.input_item_id=bot_budget_admissions.input_item_id
             AND newer.sequence>bot_budget_admissions.sequence AND newer.sequence<=steer.accepted_sequence)
       ) AND EXISTS(SELECT 1 FROM bot_budget_admissions opener WHERE opener.id=? AND opener.metering_complete=1)`).run(
-      turn.completedAt,
+      completedAt,
       admission.id,
       target.sessionId,
       target.epoch,
       admission.botId,
-      item.itemId,
+      completedAt,
+      turnItemId,
       admission.id
     )
   }
