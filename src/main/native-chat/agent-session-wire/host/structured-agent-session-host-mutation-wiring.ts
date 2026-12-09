@@ -1,3 +1,4 @@
+import { configureStructuredAgentSessionModel } from '../options/structured-agent-session-model-picks'
 import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-agent-session-kept-agent'
 import {
   cancelStructuredAgentSessionTurn,
@@ -112,9 +113,10 @@ export function createStructuredAgentSessionHostMutationContext(
 }
 
 /** Resolve context per call so moved maps/fences cannot become stale closures. */
-export function structuredAgentSessionMutationDelegates(
+export function delegates(
   context: () => HostMutationContext,
-  attachContext: () => StructuredAgentSessionAttachContext
+  attachContext: () => StructuredAgentSessionAttachContext,
+  host: { readModelCatalog: Parameters<typeof configureStructuredAgentSessionModel>[1] }
 ) {
   return {
     cancel: (
@@ -151,6 +153,8 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
+    configureModel: (input: Parameters<typeof configureStructuredAgentSessionModel>[2]) =>
+      configureStructuredAgentSessionModel(context(), host.readModelCatalog, input),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

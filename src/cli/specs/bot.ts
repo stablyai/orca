@@ -63,6 +63,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'chat-options'],
+    summary: "Read or set the model and reasoning effort of a bot's existing owner Home Chat",
+    usage: 'orca bot chat-options --bot <name> [--model <provider-id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    notes: [
+      'Use an exact name or bot id. Omit both options to read the saved choices. Changes are used on the next turn.',
+      'From an agent session, run from the bot’s owner Home Chat against the runtime that can verify that session. Use an owner shell for a paired runtime.'
+    ],
+    examples: [
+      'orca bot chat-options --bot "My Bot" --model gpt-6.2-astra --effort high',
+      'orca bot chat-options --bot "My Bot" --json'
+    ]
+  },
+  {
     path: ['bot', 'chats', 'open'],
     summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
     usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',

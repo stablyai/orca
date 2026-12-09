@@ -53,6 +53,8 @@ import {
   type BotBackgroundRuns
 } from '../../../bots/bot-background-run-records'
 
+import { BOT_HOME_CHAT_OPTIONS_METHOD } from './bots-home-chat-options'
+
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
@@ -146,6 +148,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
 })
 
 export const BOT_CHATS_METHODS = [
+  BOT_HOME_CHAT_OPTIONS_METHOD,
   BOT_CHATS_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
