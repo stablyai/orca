@@ -52,9 +52,10 @@ export function applyJournalBotBudgetMaintenance(
         kind: 'bot-budget-active-sources',
         sourceIds: db
           .prepare(
-            'SELECT source_id FROM bot_budget_unavailable WHERE bot_id=? AND completed_at IS NULL'
+            `SELECT source_id FROM bot_budget_unavailable WHERE bot_id=? AND completed_at IS NULL
+            UNION SELECT source_id FROM bot_budget_unavailable_history WHERE bot_id=? AND completed_at IS NULL`
           )
-          .all(operation.botId)
+          .all(operation.botId, operation.botId)
           .map((row) => String(row.source_id))
       }
     case 'bot-budget-unavailable-end':

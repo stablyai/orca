@@ -112,6 +112,9 @@ it('keeps certified ends monotonic per incarnation and preserves debt while allo
       now: now + 2,
       active: false
     })
+    expect(
+      applyJournalBotBudgetMaintenance(db, { kind: 'bot-budget-active-sources', botId: 'bot' })
+    ).toEqual({ kind: 'bot-budget-active-sources', sourceIds: [overlapping.sourceId] })
     expect(readBotBudgetStatus(db, 'bot', Date.parse('2026-03-10T04:00:00Z')).reason).toBe(
       'accounting_unavailable'
     )
@@ -121,6 +124,9 @@ it('keeps certified ends monotonic per incarnation and preserves debt while allo
       incarnation: '1',
       now: now + 3
     })
+    expect(
+      applyJournalBotBudgetMaintenance(db, { kind: 'bot-budget-active-sources', botId: 'bot' })
+    ).toEqual({ kind: 'bot-budget-active-sources', sourceIds: [] })
     expect(readBotBudgetStatus(db, 'bot', Date.parse('2026-03-10T04:00:00Z')).reason).toBe(
       'available'
     )

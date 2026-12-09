@@ -58,6 +58,7 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
       PRIMARY KEY(bot_id,source_id,incarnation)
     );
     CREATE INDEX IF NOT EXISTS bot_budget_unavailable_history_bot ON bot_budget_unavailable_history(bot_id,started_at,completed_at);
+    CREATE INDEX IF NOT EXISTS bot_budget_unavailable_history_active ON bot_budget_unavailable_history(bot_id,source_id) WHERE completed_at IS NULL;
     CREATE TABLE IF NOT EXISTS bot_budget_checkpoints (
       provider TEXT NOT NULL, source_id TEXT NOT NULL, bot_id TEXT NOT NULL, admission_id TEXT NOT NULL,
       cost_microusd INTEGER NOT NULL, result_index INTEGER, observed_at INTEGER NOT NULL,
