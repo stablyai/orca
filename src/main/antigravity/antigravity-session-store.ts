@@ -1,5 +1,6 @@
 // Per-chat `--app-data-dir` slots for `agy acp`: isolated conversation stores with shared auth,
-// settings, plugin data and MCP credentials, plus recoverable lazy migration from canonical stores.
+// settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
+// from canonical stores.
 
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
@@ -12,6 +13,7 @@ import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
+import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
@@ -32,7 +34,10 @@ const ignore =
 const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
   p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
 
-async function linkMcpTokens(
+/** Links a slot's copy of shared agy state to the canonical file. `seed` creates a missing canonical
+ *  MCP token file; `linkMissing` links even without a canonical file, so the first writer creates
+ *  it through the link and every slot keeps sharing it. */
+async function linkSharedFile(
   src: string,
   dst: string,
   plat: NodeJS.Platform,
@@ -201,12 +206,15 @@ export function prepareAntigravitySessionStore(input: {
       await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch(() => undefined)
     }
     const mcp = 'mcp_oauth_tokens.json'
-    await linkMcpTokens(
+    await linkSharedFile(
       join(canon, mcp),
       join(slotDir, mcp),
       plat,
       input.isOrcaOwnedHome,
       canonExists
+    )
+    await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
+      linkSharedFile(source, target, plat, false, false)
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
     const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)

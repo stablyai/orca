@@ -106,8 +106,11 @@ export function setSessionParseCacheColdTier(next: SessionParseCacheColdTier | n
   readScopeCwds.clear()
 }
 
-export function clearSessionScopeCwdKnowledge(): void {
+export function clearSessionScopeCwdKnowledge(options?: { clearReadCache?: boolean }): void {
   scopeKnowledge.clear()
+  if (options?.clearReadCache && coldTier !== null) {
+    readScopeCwds.clear()
+  }
 }
 
 /**

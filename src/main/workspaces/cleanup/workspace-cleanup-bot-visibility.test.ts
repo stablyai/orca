@@ -12,6 +12,7 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
@@ -49,26 +50,30 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
     const items = BotItemsStore.open(':memory:')
     let runner: WorkspaceCleanupRunner | undefined
     try {
-      const [repoPath, activePath, sharedPath] = [join(root, 'r'), join(root, 'a'), join(root, 's')]
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))
-      )
-      const g = (a: string[]) =>
+      const repoPath = join(root, 'r')
+      // Why: the scan's Git inherits this process's Git env (vitest setup already drops hook repo vars), so
+      // the fixture must too, or a GIT_CONFIG_GLOBAL autocrlf split leaves fresh checkouts dirty to the scan.
+      const g = (a: string[], cwd = repoPath) =>
         execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...a], {
-          cwd: repoPath,
-          env
-        })
-      execFileSync('git', ['init', '-b', 'main', repoPath], { env })
+          cwd,
+          encoding: 'utf8'
+        }).trim()
+      // Why: the scan ids worktrees by Git's checkout spelling (C:/… under Git for Windows), not node:path's.
+      const addWorktree = (branch: string, checkoutPath: string) => {
+        g(['worktree', 'add', '-b', branch, checkoutPath, 'main'])
+        return g(['rev-parse', '--show-toplevel'], checkoutPath)
+      }
+      execFileSync('git', ['init', '-b', 'main', repoPath])
       writeFileSync(join(repoPath, 'README.md'), 'init\n')
       g(['add', '.'])
       g(['commit', '-m', 'init'])
-      g(['worktree', 'add', '-b', 'bot/active', activePath, 'main'])
-      g(['worktree', 'add', '-b', 'bot/shared', sharedPath, 'main'])
+      const activePath = addWorktree('bot/active', join(root, 'a'))
+      const sharedPath = addWorktree('bot/shared', join(root, 's'))
       writeFileSync(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo teardown\n')
 
       const repo: Repo = { id: 'r1', path: repoPath, displayName: 'a', badgeColor: '', addedAt: 0 }
-      const activeId = `${repo.id}::${activePath}`
-      const sharedId = `${repo.id}::${sharedPath}`
+      const activeId = composeWorktreeId(repo.id, activePath)
+      const sharedId = composeWorktreeId(repo.id, sharedPath)
       const ts = new Date(OLD - 30_000).toISOString().replace('T', ' ').slice(0, 19)
       const sql = (q: string, ...p: string[]) => db.db.prepare(q).run(...p)
       db.db.exec(

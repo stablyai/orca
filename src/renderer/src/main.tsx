@@ -20,12 +20,9 @@ import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-
 import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
 import { installOwnerNoticeSound } from './attention/owner-notice-sound'
-import { shouldEnableReactGrab } from './diagnostics/react-commits/react-grab-dev-gate'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
-import './lib/pane-manager/terminal-rendering/pane-webgl-renderer'
-import { primeTerminalWebglAddon } from './lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'
 import { SkillWarningPreviewLauncher } from './components/skills/installation/preview/SkillWarningPreviewLauncher'
 import { installBrowserClientPageRenderer } from './components/browser-pane/host-guest/client-pages/browser-client-page-renderer-installation'
 import { registerBrowserClientPageGuestMessageHandler } from './components/browser-pane/host-guest/client-pages/browser-client-page-retained-elements'
@@ -53,17 +50,6 @@ installAutomationHostDiagnostic()
 // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
 trackPageFocusLossForTerminalIme()
 trackWindowMoveTerminalFocusRelease()
-
-if (
-  import.meta.env.DEV &&
-  shouldEnableReactGrab({
-    dev: import.meta.env.DEV,
-    enableFlag: import.meta.env.VITE_ENABLE_REACT_GRAB
-  })
-) {
-  void import('react-grab').then(({ init }) => init())
-  void import('react-grab/styles.css')
-}
 
 applyWindowMaterialToDocument()
 const cachedPluginTheme = readCachedPluginAppTheme()
@@ -109,5 +95,7 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
 )
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
-// Defer the 243KB WebGL addon until first render; panes need it only much later, keeping it off boot’s import graph.
-void primeTerminalWebglAddon()
+// Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
+void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer')
+  .then(() => import('./lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
+  .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())
