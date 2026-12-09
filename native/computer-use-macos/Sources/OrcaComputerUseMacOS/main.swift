@@ -324,6 +324,8 @@ final class Provider {
             return try launchApp(params: params)
         case "listWindows":
             return try listWindows(params: params)
+        case "captureWindow":
+            return try captureWindow(params: params)
         case "getAppState":
             let params = isForegroundRequest(params) ? try recoverRequestedWindow(params: params) : params
             return try renderSnapshot(observe(params: params))
@@ -833,6 +835,7 @@ final class Provider {
                     "elementFrames": true,
                     "ocr": false,
                     "disabledState": true,
+                    "windowCapture": true,
                 ],
                 "actions": [
                     "click": true,
@@ -980,6 +983,56 @@ final class Provider {
         return [
             "app": renderListedApp(app),
             "windows": windows,
+        ]
+    }
+
+    /// One window's current pixels for a live preview: no accessibility walk or snapshot cache, and nothing is raised.
+    private func captureWindow(params: [String: JSONValue]) throws -> [String: Any] {
+        let rawPid = try requiredInteger(params, "pid")
+        guard let windowId = try requestedWindowId(params) else {
+            throw ProviderError.coded("invalid_argument", "missing windowId")
+        }
+        guard let pid = pid_t(exactly: rawPid), let app = appByPid(pid) else {
+            throw ProviderError.coded("app_not_found", "app pid:\(rawPid) is not running")
+        }
+        try rejectBlockedApp(app)
+        // Why: apps keep closed windows off screen, outside every Space; minimized and other-Space ones stay in one.
+        guard let candidate = WindowCapture.candidate(windowId: windowId, pid: app.pid),
+              candidate.isOnScreen || WindowSpaces.windowsInAnySpace([windowId])?.contains(windowId) != false
+        else {
+            throw ProviderError.coded("window_not_found", "window \(Int(windowId)) of \(app.name) is closed")
+        }
+        // Why: probing image APIs before the TCC preflight can raise a Screen Recording prompt.
+        guard screenCaptureTrustedSettled() else {
+            throw ProviderError.coded("permission_denied", "Screen Recording permission is required for Orca Computer Use to show this window.")
+        }
+        let maxEdge = min(max(try optionalInteger(params, "maxEdge") ?? 960, 160), 1600)
+        let image = candidate.isOnScreen ? WindowCapture.previewImage(candidate, maxEdge: maxEdge) : nil
+        var screenshot: Any = NSNull()
+        if let image,
+           let encoded = ScreenshotEncoding.encode(image, windowWidth: candidate.bounds.width, options: ScreenshotOptions(format: .jpeg, maxEdge: maxEdge)) {
+            screenshot = [
+                "data": encoded.data.base64EncodedString(),
+                "format": encoded.format.rawValue,
+                "width": encoded.width,
+                "height": encoded.height,
+                "scale": Double(encoded.width) / max(Double(candidate.bounds.width), 1),
+            ]
+        }
+        return [
+            "app": [
+                "name": app.name,
+                "bundleId": jsonNullable(app.bundleId),
+                "pid": Int(app.pid),
+            ],
+            "window": [
+                "id": Int(candidate.windowId),
+                "title": candidate.title ?? "",
+                "width": Int(candidate.bounds.width.rounded()),
+                "height": Int(candidate.bounds.height.rounded()),
+                "isOffscreen": !candidate.isOnScreen,
+            ],
+            "screenshot": screenshot,
         ]
     }
 
@@ -3739,6 +3792,22 @@ private struct WindowCapture {
         } else {
             self.image = nil
         }
+    }
+
+    /// One window of the process, read without listing every window on the system.
+    static func candidate(windowId: CGWindowID, pid: pid_t) -> WindowCandidate? {
+        // The array holds raw CGWindowIDs, not CFNumbers, so it is built without value callbacks.
+        var ids: [UnsafeRawPointer?] = [UnsafeRawPointer(bitPattern: UInt(windowId))]
+        guard let array = CFArrayCreate(kCFAllocatorDefault, &ids, 1, nil) else { return nil }
+        let infos = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []
+        guard let info = infos.first, info[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
+        return candidate(info, includeOffScreen: true)
+    }
+
+    /// A preview frame: nominal resolution when that already fills `maxEdge`, since Retina pixels cost twice the capture.
+    static func previewImage(_ candidate: WindowCandidate, maxEdge: Int) -> CGImage? {
+        let nominal = max(candidate.bounds.width, candidate.bounds.height) >= CGFloat(maxEdge)
+        return CGWindowListCreateImage(.null, [.optionIncludingWindow], candidate.windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution])
     }
 
     /// Off-screen windows include minimized, hidden and other-Space ones, but also closed windows apps keep; see `windowInventory`.

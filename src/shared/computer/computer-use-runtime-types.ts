@@ -187,6 +187,8 @@ export type ComputerProviderCapabilities = {
       treeDiff?: boolean
       // Tree lines mark disabled elements with a `(disabled)` trait. Absent from older Linux and Windows providers.
       disabledState?: boolean
+      // Captures one window's pixels without reading its tree (live preview). Absent from older providers.
+      windowCapture?: boolean
     }
     actions: {
       click: boolean
@@ -223,6 +225,13 @@ export type ComputerWindowListWindow = ComputerWindowInfo & {
 export type ComputerListWindowsResult = {
   app: ComputerAppInfo
   windows: ComputerWindowListWindow[]
+}
+
+export type ComputerWindowCaptureResult = {
+  app: ComputerAppInfo
+  window: { id: number; title: string; width: number; height: number; isOffscreen: boolean }
+  // Null when the window is minimized, hidden or on another Space, so it has no pixels to show.
+  screenshot: ComputerScreenshotData | null
 }
 
 export type ComputerLaunchAppResult = {

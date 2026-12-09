@@ -3,11 +3,13 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export type ComputerCliTarget = {
   session?: string
   worktree?: string
   app: ComputerAppQuery
+  callerSessionId?: string
 }
 
 export async function getComputerCommandTarget(
@@ -24,11 +26,19 @@ export async function getComputerCommandTarget(
       'Computer-use targeting accepts either --session or --worktree, not both'
     )
   }
+  const caller = computerCallerChat(client)
   if (session) {
-    return { session, app }
+    return { session, app, ...caller }
   }
   return {
     app,
-    worktree: await getBrowserWorktreeSelector(flags, cwd, client)
+    worktree: await getBrowserWorktreeSelector(flags, cwd, client),
+    ...caller
   }
+}
+
+/** Names the chat running this command so its live preview follows the window; a session id names a chat only on its own host. */
+function computerCallerChat(client: RuntimeClient): { callerSessionId?: string } {
+  const sessionId = readInjectedAgentSessionId()
+  return sessionId && !client.isRemote ? { callerSessionId: sessionId } : {}
 }

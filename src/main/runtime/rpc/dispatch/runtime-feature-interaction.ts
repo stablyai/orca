@@ -29,10 +29,12 @@ export function getRuntimeFeatureInteractionId(
   if (method === 'computer.permissions') {
     return 'computer-use-setup'
   }
+  // Watching an agent's window from chat is not the person using computer use.
   if (
     method.startsWith('computer.') &&
     method !== 'computer.capabilities' &&
-    method !== 'computer.permissionsStatus'
+    method !== 'computer.permissionsStatus' &&
+    method !== 'computer.livePreview'
   ) {
     return 'computer-use'
   }

@@ -6,7 +6,8 @@ import type {
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
-  ComputerSnapshotResult
+  ComputerSnapshotResult,
+  ComputerWindowCaptureResult
 } from '../../../shared/computer/computer-use-runtime-types'
 import {
   assertMacOSProviderCapability,
@@ -59,6 +60,11 @@ export class MacOSNativeProviderClient {
   async listWindows(params: unknown): Promise<ComputerListWindowsResult> {
     await this.ensureCapability('windows', 'list')
     return (await this.call('listWindows', params)) as ComputerListWindowsResult
+  }
+  async captureWindow(params: unknown): Promise<ComputerWindowCaptureResult> {
+    await this.ensureCapability('observation', 'windowCapture')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the helper's captureWindow reply has this shape; sibling methods cast the same way.
+    return (await this.call('captureWindow', params)) as ComputerWindowCaptureResult
   }
   async snapshot(params: unknown): Promise<ComputerSnapshotResult> {
     return (await this.call('getAppState', params)) as ComputerSnapshotResult

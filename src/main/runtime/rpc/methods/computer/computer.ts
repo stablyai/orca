@@ -1,13 +1,16 @@
 import {
   callComputerSidecarAction,
   callComputerSidecarCapabilities,
+  callComputerSidecarCaptureWindow,
   callComputerSidecarLaunchApp,
   callComputerSidecarListApps,
   callComputerSidecarListWindows,
   callComputerSidecarSnapshot
 } from '../../../../computer/sidecar-transport/sidecar-client'
 import { assertTeamAllowsComputerUse } from '../../../../computer/computer-team-policy'
-import { defineMethod } from '../../core'
+import { computerLivePreviewTargets } from '../../../../computer/live-preview/computer-live-preview-targets'
+import { ComputerLivePreviewReader } from '../../../../computer/live-preview/computer-live-preview'
+import { defineMethod, type RpcContext } from '../../core'
 import {
   Click,
   ComputerObserveTarget,
@@ -26,8 +29,29 @@ import {
 } from '../../../../../shared/rpc-contract/computer/computer-schemas-params'
 import {
   ComputerCapabilitiesParams,
+  ComputerLivePreviewParams,
   ComputerPermissionsStatusParams
 } from '../../../../../shared/rpc-contract/computer/computer-params'
+
+const livePreview = new ComputerLivePreviewReader(
+  computerLivePreviewTargets,
+  callComputerSidecarCaptureWindow
+)
+
+/** Runs a targeted call and records its window for the calling chat's live preview. */
+async function targetedCall<P extends { callerSessionId?: string }, R>(
+  params: P,
+  ctx: RpcContext,
+  run: (params: Omit<P, 'callerSessionId'>) => Promise<R>
+): Promise<R> {
+  const { callerSessionId, ...forwarded } = params
+  const result = await run(forwarded)
+  // A session id names a chat only on its own host, and only this host's CLI can claim one.
+  if (callerSessionId && ctx.caller?.kind === 'local-cli' && ctx.pairedDeviceId === undefined) {
+    computerLivePreviewTargets.note(callerSessionId, result)
+  }
+  return result
+}
 
 export const COMPUTER_METHODS = [
   defineMethod({
@@ -72,6 +96,18 @@ export const COMPUTER_METHODS = [
     }
   }),
   defineMethod({
+    name: 'computer.livePreview',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    params: ComputerLivePreviewParams,
+    handler: async (params) => {
+      return await livePreview.read(params.sessionId, {
+        frame: params.frame === true,
+        maxEdge: params.maxEdge ?? 960
+      })
+    }
+  }),
+  defineMethod({
     name: 'computer.launchApp',
     permission: 'desktop-control',
     share: 'not-shared',
@@ -94,8 +130,8 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: ComputerObserveTarget,
-    handler: async (params) => {
-      return await callComputerSidecarSnapshot(params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, callComputerSidecarSnapshot)
     }
   }),
   defineMethod({
@@ -103,8 +139,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: Click,
-    handler: async (params) => {
-      return await callComputerSidecarAction('click', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('click', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -112,8 +150,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: PerformSecondaryAction,
-    handler: async (params) => {
-      return await callComputerSidecarAction('performSecondaryAction', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('performSecondaryAction', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -121,8 +161,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: Scroll,
-    handler: async (params) => {
-      return await callComputerSidecarAction('scroll', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('scroll', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -130,8 +172,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: Drag,
-    handler: async (params) => {
-      return await callComputerSidecarAction('drag', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('drag', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -139,8 +183,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: TypeText,
-    handler: async (params) => {
-      return await callComputerSidecarAction('typeText', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('typeText', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -148,8 +194,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: PressKey,
-    handler: async (params) => {
-      return await callComputerSidecarAction('pressKey', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('pressKey', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -157,8 +205,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: Hotkey,
-    handler: async (params) => {
-      return await callComputerSidecarAction('hotkey', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('hotkey', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -166,8 +216,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: PasteText,
-    handler: async (params) => {
-      return await callComputerSidecarAction('pasteText', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('pasteText', forwarded)
+      )
     }
   }),
   defineMethod({
@@ -175,8 +227,10 @@ export const COMPUTER_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: SetValue,
-    handler: async (params) => {
-      return await callComputerSidecarAction('setValue', params)
+    handler: async (params, ctx) => {
+      return await targetedCall(params, ctx, (forwarded) =>
+        callComputerSidecarAction('setValue', forwarded)
+      )
     }
   })
 ]

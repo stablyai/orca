@@ -7,7 +7,8 @@ import type {
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
-  ComputerSnapshotResult
+  ComputerSnapshotResult,
+  ComputerWindowCaptureResult
 } from '../../../shared/computer/computer-use-runtime-types'
 import {
   normalizeComputerActionResult,
@@ -21,35 +22,14 @@ import { assertTeamAllowsComputerUse } from '../computer-team-policy'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
+import {
+  isSidecarResponse,
+  type ComputerSidecarMethod,
+  type ComputerSidecarRequest
+} from './computer-sidecar-wire'
 
 // Bundled beside orcad.js on servers and under out/main on desktop.
 export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
-
-type ComputerSidecarMethod =
-  | 'capabilities'
-  | 'listApps'
-  | 'launchApp'
-  | 'listWindows'
-  | 'getAppState'
-  | 'click'
-  | 'performSecondaryAction'
-  | 'scroll'
-  | 'drag'
-  | 'typeText'
-  | 'pressKey'
-  | 'hotkey'
-  | 'pasteText'
-  | 'setValue'
-
-type ComputerSidecarRequest = {
-  id: number
-  method: ComputerSidecarMethod
-  params: unknown
-}
-
-type ComputerSidecarResponse =
-  | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: { code: string; message: string } }
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -84,6 +64,15 @@ export async function callComputerSidecarListWindows(
   return (await getComputerSidecar().call('listWindows', params)) as ComputerListWindowsResult
 }
 
+export async function callComputerSidecarCaptureWindow(params: {
+  pid: number
+  windowId: number
+  maxEdge: number
+}): Promise<ComputerWindowCaptureResult> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sidecar returns the provider's captureWindow result unchanged, like its sibling calls.
+  return (await getComputerSidecar().call('captureWindow', params)) as ComputerWindowCaptureResult
+}
+
 export async function callComputerSidecarSnapshot(
   params: unknown
 ): Promise<ComputerSnapshotResult> {
@@ -93,7 +82,7 @@ export async function callComputerSidecarSnapshot(
 export async function callComputerSidecarAction(
   method: Exclude<
     ComputerSidecarMethod,
-    'capabilities' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
+    'capabilities' | 'listApps' | 'launchApp' | 'listWindows' | 'captureWindow' | 'getAppState'
   >,
   params: unknown
 ): Promise<ComputerActionResult> {
@@ -326,12 +315,4 @@ class ComputerSidecarProcess {
     this.childListenerCleanup = null
     cleanup?.()
   }
-}
-
-function isSidecarResponse(message: unknown): message is ComputerSidecarResponse {
-  if (!message || typeof message !== 'object') {
-    return false
-  }
-  const record = message as Record<string, unknown>
-  return typeof record.id === 'number' && typeof record.ok === 'boolean'
 }
