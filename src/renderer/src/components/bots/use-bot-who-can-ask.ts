@@ -34,7 +34,6 @@ import { botErrorMessage } from './bot-presentation'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { botPersonName } from './bot-person-suffixes'
-import { useBotAccessPlace } from './use-bot-access-place'
 import { useBotHostLabel } from './use-bot-host-label'
 import { saveFailureMessage, type SaveFailure } from './who-can-ask-save-failure'
 
@@ -86,7 +85,6 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const t = useTranslate()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
-  const place = useBotAccessPlace(bot.hostId)
   const listed = service.listed(bot.members)
   // The owner is You only when this device runs as the bot's own account; else it is named.
   const onOwnAccount = useBotHostOnOwnAccount(bot.hostId)
@@ -154,14 +152,14 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         workspace: service.workspace
       },
       // A request's Reject declines it; Escape or a press outside leaves it waiting.
-      request ? () => void decideAccessRequest(request, 'declined', place.named) : undefined
+      request ? () => void decideAccessRequest(request, 'declined') : undefined
     )
     if (!confirmed) {
       return false
     }
     // A request's person is added by the host once the cloud records the grant.
     if (request) {
-      await decideAccessRequest(request, 'granted', place.named)
+      await decideAccessRequest(request, 'granted')
       return true
     }
     return saveMembers(
@@ -174,7 +172,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const review = (request: HostAccessRequest): void => {
     const grant = grantAccessRequest(bot, request)
     if (grant.kind === 'listed') {
-      void decideAccessRequest(request, 'granted', place.named)
+      void decideAccessRequest(request, 'granted')
       return
     }
     if (grant.kind === 'full') {
@@ -265,7 +263,6 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     review,
     remove,
     keepOnlyMe,
-    decline: (request: HostAccessRequest) =>
-      void decideAccessRequest(request, 'declined', place.named)
+    decline: (request: HostAccessRequest) => void decideAccessRequest(request, 'declined')
   }
 }

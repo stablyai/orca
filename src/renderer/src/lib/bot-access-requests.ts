@@ -14,6 +14,7 @@ import {
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { accessDecideFailureMessage } from './bot-access-decide-failure'
+import { readBotAccessNamedHost } from '@/components/bots/use-bot-access-place'
 import { botPersonName } from '@/components/bots/bot-person-suffixes'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -167,14 +168,10 @@ export function watchAccessRequests(): () => void {
   )
 }
 
-/**
- * Closes a request on the host, as a paired phone does: Grant also adds its person to the bot's list.
- * `named` is the paired host's name for a signed-out failure; null or absent words it as this computer.
- */
+/** Closes a request on the host, as a paired phone does: Grant also adds its person to the bot's list. */
 export async function decideAccessRequest(
   request: HostAccessRequest,
-  decision: BotAccessDecision,
-  named: string | null = null
+  decision: BotAccessDecision
 ): Promise<void> {
   decided.add(request.requestId)
   requests = requests.filter((entry) => !sameRequest(entry, request))
@@ -198,6 +195,8 @@ export async function decideAccessRequest(
     decided.delete(request.requestId)
     requests = [request, ...requests]
     publish()
+    // The host's name only matters when the answer fails, so it is read then, not watched.
+    const named = readBotAccessNamedHost(request.hostId)
     const message = accessDecideFailureMessage(request, result.error, named, translate)
     if (message) {
       toast.error(message)
