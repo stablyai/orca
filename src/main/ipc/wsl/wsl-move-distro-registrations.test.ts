@@ -121,11 +121,18 @@ describe('wslMove:distroRegistrations', () => {
     expect(await ask(1)).toHaveLength(2)
   })
 
-  it('re-reads on the next ask after a failed read, instead of serving unknown for a minute', async () => {
-    gate.regFails = 1
+  it('keeps a failed read 15 s across focus asks, then reads again; Check again reads at once', async () => {
+    gate.regFails = 2
     expect(await ask(1)).toBeNull()
-    now += 1_000
-    expect(await ask(2)).toHaveLength(2)
+    now += 5_000
+    expect(await ask(2)).toBeNull()
+    now += 5_000
+    expect(await ask(1)).toBeNull()
+    expect(spawned).toHaveLength(1)
+    now += 5_000
+    expect(await ask(2)).toBeNull()
     expect(spawned).toHaveLength(2)
+    expect(await ask(1, { fresh: true })).toHaveLength(2)
+    expect(spawned).toHaveLength(3)
   })
 })

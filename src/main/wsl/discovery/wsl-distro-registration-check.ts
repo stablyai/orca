@@ -18,7 +18,7 @@ let shared: {
 /**
  * One registry read shared by every caller (and every window) within `maxAgeMs`; a failed read is
  * shared as unknown. `maxAgeMs: 0` reads now, and that fresh read serves later callers too.
- * `retryFailed`: a settled failed read is not reused, so a reg.exe timeout costs one ask, not a TTL.
+ * `retryFailed`: a settled failed read is reused only for SHARED_READ_TTL_MS, not the whole `maxAgeMs`.
  */
 export function readWslDistroRegistrationsShared(
   now: () => number = Date.now,
@@ -26,7 +26,11 @@ export function readWslDistroRegistrationsShared(
   maxAgeMs: number = SHARED_READ_TTL_MS,
   { retryFailed = false }: { retryFailed?: boolean } = {}
 ): Promise<WslDistroRegistration[] | null> {
-  if (shared && now() - shared.at < maxAgeMs && !(retryFailed && shared.failed)) {
+  const age = shared ? now() - shared.at : Number.POSITIVE_INFINITY
+  // A failed read lives SHARED_READ_TTL_MS for retryFailed callers: long enough that focus can't
+  // spawn reg.exe each time with WSL missing, short enough that the cards don't wait a minute.
+  const failedTooLong = retryFailed && shared?.failed === true && age >= SHARED_READ_TTL_MS
+  if (shared && age < maxAgeMs && !failedTooLong) {
     return shared.registrations
   }
   const entry: NonNullable<typeof shared> = {
