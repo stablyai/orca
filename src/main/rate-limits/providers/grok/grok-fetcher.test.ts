@@ -43,7 +43,9 @@ afterEach(() => {
   }
 })
 
-function mockCursorDashboard(planInfoReply?: { status: number; body: unknown }): void {
+type DashboardReply = { status: number; body: unknown }
+
+function mockCursorDashboard(overrides: Record<string, DashboardReply> = {}): void {
   const weekReset = NOW + 3 * 86_400_000
   const responses: Record<string, unknown> = {
     GetCurrentPeriodUsage: {
@@ -61,10 +63,7 @@ function mockCursorDashboard(planInfoReply?: { status: number; body: unknown }):
   }
   fetchMock.mockImplementation(async (url: string) => {
     const method = url.slice(url.lastIndexOf('/') + 1)
-    const reply =
-      method === 'GetPlanInfo' && planInfoReply
-        ? planInfoReply
-        : { status: 200, body: responses[method] }
+    const reply = overrides[method] ?? { status: 200, body: responses[method] }
     return new Response(JSON.stringify(reply.body), { status: reply.status })
   })
 }
@@ -97,7 +96,7 @@ it.each([
   ['an unreadable body', { status: 200, body: null }]
 ])('reports GetPlanInfo %s instead of relabelling a weekly plan as monthly', async (_, reply) => {
   writeAuth({ 'cursor::session': cursorSession })
-  mockCursorDashboard(reply)
+  mockCursorDashboard({ GetPlanInfo: reply })
 
   const result = await fetchGrokRateLimits()
 
@@ -105,6 +104,22 @@ it.each([
   expect(result.weekly).toBeNull()
   expect(result.monthly).toBeUndefined()
 })
+
+it.each([
+  ['an unreadable body', { status: 200, body: null }, 'parse'],
+  ['HTTP 429', { status: 429, body: {} }, 'rate-limited']
+])(
+  'classifies GetCurrentPeriodUsage %s so the stale policy keeps the last window',
+  async (_, reply, kind) => {
+    writeAuth({ 'cursor::session': cursorSession })
+    mockCursorDashboard({ GetCurrentPeriodUsage: reply })
+
+    const result = await fetchGrokRateLimits()
+
+    expect(result.status).toBe('error')
+    expect(result.usageMetadata?.failureKind).toBe(kind)
+  }
+)
 
 it('reads a fresh alternate issuer listed after an expired one and the Cursor session', async () => {
   writeAuth({

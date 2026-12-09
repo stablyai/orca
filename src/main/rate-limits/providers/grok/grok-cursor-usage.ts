@@ -88,8 +88,11 @@ function mapGrokCursorUsage(
   planInfo: RpcOutcome
 ): GrokCursorUsage | { failure: FailedRpc } | null {
   const usage = currentPeriodSchema.safeParse(currentPeriod)
-  const pool = usage.success ? usage.data.planUsage : null
-  if (!usage.success || !pool) {
+  if (!usage.success) {
+    return { failure: { kind: 'invalid' } }
+  }
+  const pool = usage.data.planUsage
+  if (!pool) {
     return null
   }
   const limit = finiteNumber(pool.limit)
@@ -180,7 +183,8 @@ function failedRpcResult(outcome: FailedRpc): ProviderRateLimits {
     'error',
     outcome.status === 401 || outcome.status === 403
       ? `Grok usage request unauthorized (HTTP ${outcome.status})`
-      : `Grok usage request failed (HTTP ${outcome.status})`
+      : `Grok usage request failed (HTTP ${outcome.status})`,
+    outcome.status === 429 ? { failureKind: 'rate-limited' } : undefined
   )
 }
 
