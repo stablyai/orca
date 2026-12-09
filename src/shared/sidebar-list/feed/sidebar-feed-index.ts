@@ -175,6 +175,32 @@ export function createHostScopedRepoOf(
   return (worktree) => repoOfWorktree(repoMap, reposByHost, worktree)
 }
 
+/**
+ * Group membership for a stamped host uses only that host's registration.
+ * Unstamped rows keep the one-per-id fallback; a missing host registration stays unknown.
+ */
+export function createHostMatchingRepoOf(
+  repos: readonly Repo[],
+  repoMap: ReadonlyMap<string, Repo>
+): SidebarFeedIndex['repoOf'] {
+  const reposByHost = new Map<ExecutionHostId, Map<string, Repo>>()
+  for (const repo of repos) {
+    const hostId = getRepoExecutionHostId(repo)
+    let byId = reposByHost.get(hostId)
+    if (!byId) {
+      byId = new Map()
+      reposByHost.set(hostId, byId)
+    }
+    byId.set(repo.id, repo)
+  }
+  return (worktree) => {
+    if (worktree.hostId == null) {
+      return repoMap.get(worktree.repoId)
+    }
+    return reposByHost.get(worktree.hostId)?.get(worktree.repoId)
+  }
+}
+
 export function indexSidebarFeed(
   domains: SidebarFeedDomains,
   repos: readonly Repo[],

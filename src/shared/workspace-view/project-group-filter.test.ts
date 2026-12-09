@@ -6,6 +6,7 @@ import {
 } from './workspace-row-filters'
 import {
   filterProjectGroupsForGroupFilter,
+  filterReposForGroupFilter,
   rowMatchesProjectGroupFilter,
   UNGROUPED_PROJECT_GROUP_FILTER_ID
 } from './project-group-filter'
@@ -81,5 +82,17 @@ describe('project group filter', () => {
   it('keeps a row whose group the host did not send', () => {
     expect(rowMatchesProjectGroupFilter(undefined, ['work'])).toBe(true)
     expect(kept(['lab'])).toContain('unknown')
+  })
+
+  it('treats a known catalog repo that omits membership as ungrouped', () => {
+    const catalog = [
+      { id: 'a', projectGroupId: 'work' },
+      { id: 'b' },
+      { id: 'c', projectGroupId: null }
+    ]
+    expect(filterReposForGroupFilter(catalog, ['work']).map((repo) => repo.id)).toEqual(['a'])
+    expect(
+      filterReposForGroupFilter(catalog, [UNGROUPED_PROJECT_GROUP_FILTER_ID]).map((repo) => repo.id)
+    ).toEqual(['b', 'c'])
   })
 })

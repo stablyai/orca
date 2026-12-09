@@ -49,7 +49,7 @@ export function filterProjectGroupsForGroupFilter<
   return groups.filter((group) => keep.has(group.id))
 }
 
-/** Projects in a selected group, plus any whose group the catalog did not name. */
+/** Projects in a selected group. Known catalog rows that omit membership are ungrouped. */
 export function filterReposForGroupFilter<Repo extends { projectGroupId?: string | null }>(
   repos: readonly Repo[],
   selectedIds: readonly string[]
@@ -58,7 +58,8 @@ export function filterReposForGroupFilter<Repo extends { projectGroupId?: string
     return repos
   }
   const filtered = repos.filter((repo) =>
-    rowMatchesProjectGroupFilter(repo.projectGroupId, selectedIds)
+    // Desktop and feed catalogs only pass known registrations; omitted means ungrouped.
+    rowMatchesProjectGroupFilter(repo.projectGroupId ?? null, selectedIds)
   )
   return filtered.length === repos.length ? repos : filtered
 }
