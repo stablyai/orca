@@ -652,6 +652,7 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
+      "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",
       "annotateModeWithShortcut": "Annotate, grab or draw ({{value0}})",
@@ -3677,6 +3678,7 @@
         "ports": {
           "serverPortForward": {
             "updateServer": "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
+            "unavailableInWeb": "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
             "failed": "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
             "forwarded": "Forwarded port {{port}} from {{host}}",
             "opened": "Opened {{address}} in your default browser.",
@@ -20205,6 +20207,7 @@
             "appearanceMatchOrca": "Match Orca",
             "appearanceLight": "Light",
             "appearanceDark": "Dark",
+            "fitWidth": "Fit to Width",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {

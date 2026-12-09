@@ -4,7 +4,7 @@ import { acpConcreteModelId } from '../options/acp-model-menu'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
-import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
@@ -272,6 +272,171 @@ it('resolves unambiguous agy grouped selectors and rejects ambiguous or conflict
   expect(
     acpConcreteModelId('other-alias', 'low', state, ANTIGRAVITY_ACP_DIALECT, duplicateSelectors)
   ).toBe('other-alias')
+})
+
+const GROUPED_GATEWAY = {
+  models: {
+    currentModelId: 'copilot/gemini-4-neon:low',
+    availableModels: [
+      { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' },
+      { modelId: 'copilot/gpt-6.2-sol:low', name: 'GPT-6.2 Sol · Copilot (Low)' },
+      { modelId: 'copilot/gpt-6.2-sol:max', name: 'GPT-6.2 Sol · Copilot (Max)' },
+      { modelId: 'copilot/gpt-6.1-sol-low', name: 'GPT-6.1 Sol · Copilot (Low)' },
+      { modelId: 'copilot/gpt-6.1-sol-high', name: 'GPT-6.1 Sol · Copilot (High)' },
+      { modelId: 'a/collision:low', name: 'Colliding · Copilot (Low)' },
+      { modelId: 'b/collision:high', name: 'Colliding · Copilot (High)' },
+      { modelId: 'copilot/dup:low', name: 'Duplicate · Copilot (Low)' },
+      { modelId: 'copilot/dup:high', name: 'Duplicate · Copilot (High)' },
+      { modelId: 'copilot/odd:low', name: 'Odd · Copilot (Low)' },
+      { modelId: 'copilot/odd:high', name: 'Odd · Copilot (High)' },
+      { modelId: 'copilot/odd:ultra', name: 'Odd · Copilot (Ultra)' },
+      { modelId: 'copilot/split:low', name: 'Split · Copilot (Low)' },
+      { modelId: 'copilot/split:high', name: 'Split · Copilot (High)' },
+      { modelId: 'copilot/split:max', name: 'Split Max · Copilot (Max)' },
+      { modelId: 'copilot/solo', name: 'Solo · Copilot' },
+      { modelId: 'copilot/solo-low', name: 'Solo · Copilot (Low)' },
+      { modelId: 'copilot/solo-high', name: 'Solo · Copilot (High)' },
+      { modelId: 'copilot/vega:low', name: 'Vega · Copilot (Low)' },
+      { modelId: 'copilot/vega:high', name: 'Vega · Copilot (High)' },
+      { modelId: 'copilot/vega:extra-high', name: 'Vega · Copilot (Extra High)' }
+    ]
+  },
+  configOptions: [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'gemini-4-neon-·-copilot',
+      options: [
+        { value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' },
+        { value: 'gpt-6.2-sol-·-copilot', name: 'GPT-6.2 Sol · Copilot' },
+        { value: 'gpt-6.1-sol-·-copilot', name: 'GPT-6.1 Sol · Copilot' },
+        { value: 'colliding-·-copilot', name: 'Colliding · Copilot' },
+        { value: 'dup-a', name: 'Duplicate · Copilot' },
+        { value: 'dup-b', name: 'Duplicate · Copilot' },
+        { value: 'odd-·-copilot', name: 'Odd · Copilot' },
+        { value: 'split-·-copilot', name: 'Split · Copilot' },
+        { value: 'solo-·-copilot', name: 'Solo · Copilot' },
+        { value: 'vega-·-copilot', name: 'Vega · Copilot' }
+      ]
+    },
+    {
+      id: 'thought_level',
+      name: 'Thinking Level',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: 'low',
+      options: [{ value: 'low', name: 'Low' }]
+    }
+  ]
+} satisfies { models: SessionModelState; configOptions: SessionConfigOption[] }
+
+function readGroupedGatewayMenu() {
+  const options = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
+  options.adoptSession(GROUPED_GATEWAY, 'new')
+  return options.read().models
+}
+
+it('advertises efforts for non-running agy grouped selectors and rejects ambiguous names', () => {
+  const models = readGroupedGatewayMenu()
+  const efforts = (id: string) => {
+    const model = models.find((entry) => entry.id === id)
+    return [model?.efforts, model?.effortsKnown]
+  }
+  // The running selector keeps its live thought_level menu.
+  expect(efforts('gemini-4-neon-·-copilot')).toEqual([[{ value: 'low', label: 'Low' }], undefined])
+  expect(efforts('gpt-6.2-sol-·-copilot')).toEqual([
+    [
+      { value: 'low', label: 'Low' },
+      { value: 'max', label: 'Max' }
+    ],
+    undefined
+  ])
+  expect(efforts('gpt-6.1-sol-·-copilot')).toEqual([
+    [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ],
+    undefined
+  ])
+  // A hyphen family whose base id is itself listed under the selector's name.
+  expect(efforts('solo-·-copilot')).toEqual([
+    [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ],
+    undefined
+  ])
+  // A family variant listed under another name is left out: the selector cannot resolve to it.
+  expect(efforts('split-·-copilot')).toEqual([
+    [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ],
+    undefined
+  ])
+  // Names shared across families or by two selectors stay unresolved instead of guessing, and so
+  // does a group with a non-standard level the family's efforts would leave out.
+  for (const id of ['colliding-·-copilot', 'dup-a', 'dup-b', 'odd-·-copilot', 'vega-·-copilot']) {
+    expect(efforts(id)).toEqual([[], false])
+  }
+})
+
+it('resolves every effort advertised for an agy grouped selector to that level of its variants', () => {
+  const { models, configOptions } = GROUPED_GATEWAY
+  const advertised = readGroupedGatewayMenu().flatMap(({ id, efforts }) =>
+    efforts.map(({ value }) => ({ id, effort: value }))
+  )
+  expect(advertised.length).toBeGreaterThan(1)
+  const variantIds = new Set(models.availableModels.map(({ modelId }) => modelId))
+  for (const { id, effort } of advertised) {
+    const resolved = acpConcreteModelId(id, effort, models, ANTIGRAVITY_ACP_DIALECT, configOptions)
+    expect(resolved !== undefined && variantIds.has(resolved), `${id} ${effort}`).toBe(true)
+    expect(resolved?.endsWith(`:${effort}`) || resolved?.endsWith(`-${effort}`)).toBe(true)
+  }
+  // A `:` level may contain `-`, so the rest of its group still resolves.
+  expect(
+    acpConcreteModelId('vega-·-copilot', 'low', models, ANTIGRAVITY_ACP_DIALECT, configOptions)
+  ).toBe('copilot/vega:low')
+})
+
+it('keeps a grouped selector whose name another select group shares unresolved in menu and write', () => {
+  const group = (id: string, name: string, value: string) => ({
+    group: id,
+    name,
+    options: [{ value, name: 'Shared' }]
+  })
+  const configOptions: SessionConfigOption[] = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'gemini-3.5-flash',
+      options: [
+        group('copilot', 'Copilot', 'shared-a'),
+        group('other', 'Other', 'shared-b'),
+        group('google', 'Google', 'gemini-3.5-flash')
+      ]
+    }
+  ]
+  const models = {
+    currentModelId: 'gemini-3.5-flash',
+    availableModels: [
+      { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' },
+      { modelId: 'x/shared:low', name: 'Shared (Copilot) (Low)' },
+      { modelId: 'x/shared:high', name: 'Shared (Copilot) (High)' }
+    ]
+  }
+  const options = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
+  options.adoptSession({ models, configOptions }, 'new')
+  const row = options.read().models.find((model) => model.id === 'shared-a')
+  expect([row?.label, row?.efforts, row?.effortsKnown]).toEqual(['Shared (Copilot)', [], false])
+  expect(
+    acpConcreteModelId('shared-a', 'low', models, ANTIGRAVITY_ACP_DIALECT, configOptions)
+  ).toBe('shared-a')
 })
 
 it('collapses flat agy acp colon variants and writes effort through the model config option', async () => {
