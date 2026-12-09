@@ -112,7 +112,7 @@ export function botItemWaitingCard(
   const firstTrigger = link.on?.[0]
   const what = firstTrigger ? waitingTriggerSubject(firstTrigger, t) : null
   const base = what
-    ? t('bots.items.row.waitingOn', 'Waiting on {{what}}', { what })
+    ? t('bots.items.row.waitingOnEvent', 'Waiting on {{what}}', { what })
     : t('bots.items.row.waitingOnReminder', 'Waiting on reminder')
   const heading =
     link.wakesAt !== undefined
