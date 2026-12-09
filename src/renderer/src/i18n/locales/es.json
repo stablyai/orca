@@ -24933,6 +24933,9 @@
         "blockedFromOrigin": "{{origin}} intentó abrir una ventana emergente que Orca no admite aquí.",
         "blockedFromSite": "Un sitio intentó abrir una ventana emergente que Orca no admite aquí."
       }
+    },
+    "import": {
+      "cookiesHost": "Se importan en {{host}}"
     }
   },
   "runtimeRpc": {
@@ -25189,6 +25192,7 @@
       "full": "Raíz del repositorio",
       "back": "Volver a {{path}}",
       "retry": "Reintentar",
+      "startingDistro": "Iniciando {{distro}}…",
       "sparseStatus": "Checkout disperso",
       "scopeDetails": "Acerca del alcance del checkout disperso",
       "scopeExplanation": "El selector de carpetas cambia lo que ves, no los archivos del checkout. La raíz del repositorio incluye los archivos presentes en la raíz y en las carpetas superiores.",

@@ -24217,6 +24217,9 @@
         "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
         "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} にインポート"
     }
   },
   "runtimeRpc": {
@@ -25191,6 +25194,7 @@
       "full": "リポジトリのルート",
       "back": "{{path}} に戻る",
       "retry": "再試行",
+      "startingDistro": "{{distro}} を起動しています…",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",

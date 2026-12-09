@@ -24512,6 +24512,9 @@
         "blockedFromOrigin": "{{origin}}에서 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다.",
         "blockedFromSite": "한 사이트가 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다."
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}}(으)로 가져옴"
     }
   },
   "runtimeRpc": {
@@ -25517,6 +25520,7 @@
       "full": "저장소 루트",
       "back": "{{path}}(으)로 돌아가기",
       "retry": "다시 시도",
+      "startingDistro": "{{distro}} 시작 중…",
       "sparseStatus": "스파스 체크아웃",
       "scopeDetails": "스파스 체크아웃 범위 안내",
       "scopeExplanation": "폴더 선택은 표시 범위만 바꾸며 체크아웃된 파일은 바꾸지 않습니다. 저장소 루트에는 루트와 상위 폴더에 체크아웃된 파일도 표시됩니다.",

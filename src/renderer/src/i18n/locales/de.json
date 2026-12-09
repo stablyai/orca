@@ -706,6 +706,9 @@
         "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
         "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
       }
+    },
+    "import": {
+      "cookiesHost": "Wird in {{host}} importiert"
     }
   },
   "editor": {
@@ -25741,6 +25744,7 @@
       "full": "Repository-Stammverzeichnis",
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
+      "startingDistro": "{{distro}} wird gestartet…",
       "sparseStatus": "Partieller Checkout",
       "scopeDetails": "Zum Umfang des partiellen Checkouts",
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",

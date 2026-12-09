@@ -14,6 +14,7 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
+import { resolveEffectiveUpdatePolicyLocks } from './automatic-updates-setting-state'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
@@ -45,9 +46,11 @@ export function UpdateDelaySetting(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
-  const teamDelayDays = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
+  const teamPolicy = useAppStore(
+    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
   )
+  const machinePolicy = useAppStore((s) => s.orcaProfileAuthStatus?.managedUpdatePolicy)
+  const { delayLock } = resolveEffectiveUpdatePolicyLocks(teamPolicy, machinePolicy, null)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const updateStatus = useAppStore((s) => s.updateStatus)
   const labelId = useId()
@@ -88,9 +91,9 @@ export function UpdateDelaySetting(): React.JSX.Element {
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
+        className={delayLock === null ? 'flex-nowrap' : undefined}
         control={
-          teamDelayDays === undefined ? (
+          delayLock === null ? (
             <Select
               value={String(delayDays)}
               onValueChange={(value) => setDelayDays(Number(value))}
@@ -108,9 +111,11 @@ export function UpdateDelaySetting(): React.JSX.Element {
             </Select>
           ) : (
             <span className="text-sm text-muted-foreground">
-              {t('settings.updateDelay.teamManaged', 'Set by your team')}
+              {delayLock.source === 'organization'
+                ? t('settings.updateDelay.organizationManaged', 'Set by your organization')
+                : t('settings.updateDelay.teamManaged', 'Set by your team')}
               {' · '}
-              {formatDelayDays(teamDelayDays, t, intlLocale)}
+              {formatDelayDays(delayLock.days, t, intlLocale)}
             </span>
           )
         }

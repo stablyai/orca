@@ -2,6 +2,7 @@
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   GmailDraftView,
   GmailModifyView,
@@ -40,7 +41,7 @@ export function parseDraftRef(ref: string): string {
   const id = /^gmail:draft:([A-Za-z0-9_-]+)$/.exec(trimmed)?.[1] ?? trimmed
   if (!/^[A-Za-z0-9_-]+$/.test(id)) {
     throw new GoogleToolError(
-      `"${trimmed.slice(0, 80)}" isn't a draft id. Use the gmail:draft:… ref \`orca gmail draft\` prints.`
+      `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't a draft id. Use the gmail:draft:… ref \`orca gmail draft\` prints.`
     )
   }
   return id
