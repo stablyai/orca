@@ -14,6 +14,7 @@ import { botConnectorTitleText } from './bot-connector-titles'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
+import { botPersonName } from './bot-person-suffixes'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
@@ -59,7 +60,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
       return {
         key: need.key,
         icon: <UserPlus className={cn(GLYPH, 'text-agent-question')} />,
-        title: need.request.requester.name || need.request.requester.handle,
+        title: botPersonName(t, need.request.requester),
         detail: t('bots.hover.access', 'Asked for access')
       }
     case 'paired-ask':

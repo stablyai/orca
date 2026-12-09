@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const rpc = vi.fn()
+const toastError = vi.fn()
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
+vi.mock('sonner', () => ({ toast: { error: toastError, info: vi.fn() } }))
+vi.mock('@/components/bots/bot-settings-open', () => ({ openBotSettings: vi.fn() }))
+vi.mock('./bot-catalog', () => ({
+  readBots: () => [],
+  readBotsEnabled: () => false,
+  refreshBotHost: vi.fn(async () => {})
+}))
+vi.mock('./bot-hosts', () => ({
+  botHostTarget: (hostId: string) => hostId,
+  forEachBotHost: vi.fn()
+}))
+vi.mock('./bots-changed-window-event', () => ({ onBotsChanged: () => () => {} }))
+
+const { decideAccessRequest } = await import('./bot-access-requests')
+type HostAccessRequest = Parameters<typeof decideAccessRequest>[0]
+
+let next = 0
+function request(): HostAccessRequest {
+  next += 1
+  return {
+    requestId: `r${next}`,
+    botId: 'b1',
+    source: 'slack',
+    workspaceId: 'T1',
+    workspaceName: 'Acme',
+    requester: { id: 'U1', name: 'Dana', handle: 'dana', detail: '' },
+    createdAt: 0,
+    expiresAt: 1,
+    hostId: 'local' as HostAccessRequest['hostId']
+  }
+}
+
+describe('decideAccessRequest failures', () => {
+  beforeEach(() => {
+    rpc.mockReset()
+    toastError.mockReset()
+  })
+
+  it('closes an expired request silently, as before', async () => {
+    rpc.mockResolvedValue({ ok: false, error: 'expired' })
+    await decideAccessRequest(request(), 'granted', 'm4 air')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['full', 'Remove someone before adding Dana.'],
+    ['granted_not_added', 'Access given, but Dana wasn’t added to Who can ask.'],
+    ['signed_out', 'Sign in to Orca Cloud on m4 air to answer requests.'],
+    ['not_this_host', 'Couldn’t save your answer. Try again.']
+  ])('says what happened for %s', async (error, message) => {
+    rpc.mockResolvedValue({ ok: false, error })
+    await decideAccessRequest(request(), 'granted', 'm4 air')
+    expect(toastError).toHaveBeenCalledWith(message)
+  })
+
+  it('keeps the generic message when the host cannot be reached', async () => {
+    rpc.mockRejectedValue(new Error('gone'))
+    await decideAccessRequest(request(), 'declined')
+    expect(toastError).toHaveBeenCalledWith('Couldn’t save your answer. Try again.')
+  })
+
+  it('says this computer when the place has no name', async () => {
+    rpc.mockResolvedValue({ ok: false, error: 'signed_out' })
+    await decideAccessRequest(request(), 'granted')
+    expect(toastError).toHaveBeenCalledWith(
+      'Sign in to Orca Cloud on this computer to answer requests.'
+    )
+  })
+
+  it('saves quietly on success', async () => {
+    rpc.mockResolvedValue({ ok: true, value: undefined })
+    await decideAccessRequest(request(), 'declined')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+})

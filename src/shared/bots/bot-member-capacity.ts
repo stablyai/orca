@@ -11,14 +11,28 @@ import {
   type BotMember
 } from '../bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../connectors/connector-cloud-contract'
+import { personStandingFields, personStandingShape } from './connector-person-name'
 
 const BotMembersFullSchema = lazyZodSchema(() =>
   z.object({
     /** `bot`: the bot's own limit; `workspace`: one Linear workspace's or GitHub installation's. */
     scope: z.enum(['bot', 'workspace']),
     limit: z.number(),
-    /** Who could not be added, by name. */
-    names: z.array(z.string())
+    /** Who could not be added, by name: today's labelled English, which older readers show as is. */
+    names: z.array(z.string()),
+    /** The same people, for a reader that words their standing itself; absent from an older host, and a
+     *  bad or oversized list reads as absent, so the names stand in. */
+    people: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(200),
+          name: z.string().max(200),
+          ...personStandingShape
+        })
+      )
+      .max(BOT_MAX_MEMBERS)
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -71,7 +85,17 @@ export function planBotMemberAdds(
     full: {
       scope,
       limit: scope === 'bot' ? BOT_MAX_MEMBERS : CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-      names: refused.map(({ member }) => member.name || member.id)
+      names: refused.map(({ member }) => member.name || member.id),
+      // Past the bound the reader falls back to names anyway, so it isn't sent.
+      ...(refused.length <= BOT_MAX_MEMBERS
+        ? {
+            people: refused.map(({ member }) => ({
+              id: member.id,
+              name: member.name,
+              ...personStandingFields(member)
+            }))
+          }
+        : {})
     }
   }
 }

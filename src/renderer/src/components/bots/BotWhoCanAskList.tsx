@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
+import type { PersonStanding } from '../../../../shared/bots/connector-person-name'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
@@ -19,8 +20,8 @@ import type {
 import { AttentionDot } from './AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
-import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
+import { botPersonName } from './bot-person-suffixes'
 
 /** complete is false when the service's people are too many to read whole. */
 export type BotWhoCanAskFound = {
@@ -34,6 +35,8 @@ export type BotWhoCanAskFound = {
     role?: true
     group?: true
     color?: number
+    standing?: PersonStanding
+    plainName?: string
   }[]
   complete: boolean
 }
@@ -103,7 +106,7 @@ function AccessRequestRows({
           <li key={request.requestId} className="flex h-9 items-center gap-2 text-sm">
             <AttentionDot />
             <span className="min-w-0 flex-1 truncate">
-              {accessRequestPerson(request)}
+              {botPersonName(t, request.requester)}
               <span className="ml-1.5 text-xs text-muted-foreground">{requestLine(request)}</span>
             </span>
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
@@ -182,7 +185,7 @@ export function BotWhoCanAskList({
     keepOnlyMe,
     decline
   } = useBotWhoCanAsk(bot, service)
-  const others = listed.map((member) => member.name || member.id)
+  const others = listed.map((member) => botPersonName(t, member))
   const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
   const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
   const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
@@ -338,7 +341,7 @@ export function BotWhoCanAskList({
           <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1">
               {t('bots.whoCanAsk.keptOnlyMe', 'Removed {{names}}.', {
-                names: keptOnlyMe.map((member) => member.name || member.id).join(', ')
+                names: keptOnlyMe.map((member) => botPersonName(t, member)).join(', ')
               })}
             </span>
             {/* Giving them access back is a grant, so it asks first like any add. */}

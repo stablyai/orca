@@ -41,6 +41,7 @@ import {
 import type { BotAccessRequests } from './use-bot-access-requests'
 import { mobileBotAccessCopy, mobileBotAccessNames } from './mobile-bot-access-copy'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
+import { phonePersonName } from './phone-person-suffixes'
 
 /** One connector's list: its people and Add people. */
 function ConnectorPeople(props: {
@@ -171,7 +172,7 @@ export function MobileBotWhoCanAskPage(props: {
           grant={{
             people: picking.picked.map((member) => ({
               id: member.id,
-              name: member.name || member.id
+              name: whoCanAskName(member, t)
             })),
             connector: adding.kind,
             workspace: adding.workspace
@@ -199,12 +200,12 @@ export function MobileBotWhoCanAskPage(props: {
       return (
         <ConfirmContent
           title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', {
-            name: whoCanAskName(removing)
+            name: whoCanAskName(removing, t)
           })}
           message={t(
             'bots.settings.removeConfirmMessage',
             '{{name}} can no longer ask {{botName}}.',
-            { name: whoCanAskName(removing), botName: bot.name }
+            { name: whoCanAskName(removing, t), botName: bot.name }
           )}
           confirmLabel={t('bots.settings.remove', 'Remove')}
           destructive
@@ -225,7 +226,11 @@ export function MobileBotWhoCanAskPage(props: {
       if (failed.length > 0) {
         props.showToast(
           mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
+            names: mobileBotAccessNames(
+              t,
+              failed.map((member) => whoCanAskName(member, t)),
+              getUiIntlLocale()
+            )
           }),
           2400
         )
@@ -319,15 +324,14 @@ function addFailedLine(error: unknown, picked: readonly BotMember[], t: Translat
     return t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
       names: mobileBotAccessNames(
         t,
-        picked.map((member) => member.name || member.id),
+        picked.map((member) => whoCanAskName(member, t)),
         getUiIntlLocale()
       )
     })
   }
-  const values = {
-    names: mobileBotAccessNames(t, full.names, getUiIntlLocale()),
-    count: full.limit
-  }
+  // Each refused person in the phone's language; an older host sends only labelled names.
+  const names = full.people ? full.people.map((person) => phonePersonName(t, person)) : full.names
+  const values = { names: mobileBotAccessNames(t, names, getUiIntlLocale()), count: full.limit }
   return full.scope === 'bot'
     ? t(
         'bots.whoCanAsk.fullBot',

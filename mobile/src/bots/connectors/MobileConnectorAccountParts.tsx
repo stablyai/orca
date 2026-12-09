@@ -60,12 +60,12 @@ export function useConnectorPeople(props: {
     ) : removing ? (
       <ConfirmContent
         title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', {
-          name: whoCanAskName(removing)
+          name: whoCanAskName(removing, t)
         })}
         message={t(
           'bots.settings.removeConfirmMessage',
           '{{name}} can no longer ask {{botName}}.',
-          { name: whoCanAskName(removing), botName: bot.name }
+          { name: whoCanAskName(removing, t), botName: bot.name }
         )}
         confirmLabel={t('bots.settings.remove', 'Remove')}
         destructive

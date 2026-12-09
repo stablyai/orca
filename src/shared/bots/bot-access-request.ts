@@ -10,6 +10,7 @@ import {
 } from '../bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../connectors/connector-client-limits'
 import type { ConnectorAccessRequest } from '../connector-bot-access-contract'
+import { personStandingFields } from './connector-person-name'
 
 const ACCESS_NOTICE_PREFIX = 'bot-access-request:'
 
@@ -121,7 +122,14 @@ export function grantAccessRequest(bot: Bot, request: ConnectorAccessRequest): A
     kind: 'add',
     members: addBotMembers(
       bot.members,
-      [{ id, name: accessRequestPerson(request), ...(avatarUrl ? { avatarUrl } : {}) }],
+      [
+        {
+          id,
+          name: accessRequestPerson(request),
+          ...(avatarUrl ? { avatarUrl } : {}),
+          ...personStandingFields(request.requester)
+        }
+      ],
       list
     )
   }

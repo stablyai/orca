@@ -23,7 +23,14 @@ function BotChatMentionTitle({
   if (!chat) {
     return <>{botChatIdLabel(chatId)}</>
   }
-  return <>{chat.title || t('bots.chats.untitled', 'New chat')}</>
+  // Home Chat's stored title is English data.
+  return (
+    <>
+      {chat.origin === 'home'
+        ? t('bots.chats.home', 'Home Chat')
+        : chat.title || t('bots.chats.untitled', 'New chat')}
+    </>
+  )
 }
 
 /** Renders a sent chat pick's title, read from the bots on the computer the chat's agent runs on. */
