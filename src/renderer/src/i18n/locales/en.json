@@ -7185,7 +7185,8 @@
               }
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available"
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
