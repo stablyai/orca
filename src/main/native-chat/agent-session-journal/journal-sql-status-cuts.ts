@@ -11,12 +11,9 @@ import {
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -25,21 +22,13 @@ import {
   hasPendingJournalSubmission,
   isJournalCutBudgetExhausted,
   readJournalSqlTurnUsageLimit,
-  readJournalSqlTurnUsageLimitBetween,
+  returnedToCard,
   scanJournalRequestBoundary,
+  usageLimitChainStep,
   type JournalCutRowBudget
 } from './journal-sql-usage-limit-lookup'
 
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
-
-/** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
-  }
-  const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
-}
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
@@ -193,84 +182,17 @@ export function readUsageLimitChain(
   let inputBound = Infinity
   const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
   while (current && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
-    const userItemId = readAgentJournalTurn(current.body)?.userItemId
-    if (!userItemId) {
-      break
-    }
-    const alias = state.scope.db
-      .prepare(`SELECT item_id FROM journal_item_aliases
-      WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-      .get(...state.scope.prefix, userItemId)
-    const input = state.inputForItem(
-      alias ? String(state.scope.examined(alias).item_id) : userItemId
-    )
-    const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
-    const tag =
-      input?.origin === 'host'
-        ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-        : undefined
-    if (!input || !tag || ordinal >= inputBound) {
-      break
-    }
-    const openerKeys = new Set([userItemId, agentJournalSubmissionKey(input.clientMessageId)])
-    const maxRows = budget?.remaining
-    const prevScan = scanJournalRequestBoundary(
-      state
-        .select({
-          kind: 'turns',
-          root: true,
-          beforePosition: currentPosition,
-          ...(maxRows !== undefined ? { maxRows } : {})
-        })
-        [Symbol.iterator](),
-      state
-        .select({
-          kind: 'users',
-          before: currentPosition,
-          ...(maxRows !== undefined ? { maxRows } : {})
-        })
-        [Symbol.iterator](),
-      budget,
-      (candidate) =>
-        openerKeys.has(candidate.item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
-    )
-    if (prevScan.kind === 'bounded') {
+    const step = usageLimitChainStep(state, current, currentPosition, inputBound, commands, budget)
+    if (step === 'bounded') {
       return { bounded: true, chain }
     }
-    if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
-      break
-    }
-    const previous = prevScan.candidate
-    if (!consumeJournalCutRow(budget)) {
-      return { bounded: true, chain }
-    }
-    const limit = readJournalSqlTurnUsageLimitBetween(
-      state,
-      previous.item.itemId,
-      previous.position,
-      currentPosition
-    )
-    if (!limit) {
-      break
-    }
-    const reset =
-      limit.resetsAt ??
-      (input.usageLimitContinuation?.resetFromSwitch === true &&
-      input.usageLimitContinuation.turnItemId === previous.item.itemId
-        ? input.usageLimitContinuation.resetsAt
-        : undefined)
-    if (
-      reset === undefined ||
-      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
-    ) {
+    if (!step) {
       break
     }
     chain++
-    current = previous.item
-    currentPosition = previous.position
-    inputBound = ordinal
+    current = step.previous.item
+    currentPosition = step.previous.position
+    inputBound = step.ordinal
   }
   return { bounded: false, chain }
 }

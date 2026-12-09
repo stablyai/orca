@@ -15,7 +15,6 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import {
@@ -30,9 +29,25 @@ import type {
 import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import {
+  isAccountSwitchCandidateCut,
+  sendSettlingHold,
+  switchTakesCut,
+  type SwitchPassResult
+} from './structured-agent-session-usage-limit-switch-hold'
+export {
+  usageLimitDeliveryHooks as deliveryHooks,
+  withSwitchHoldAdmission as heldAdmission
+} from './structured-agent-session-usage-limit-switch-hold'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
+  /** Sync: the sweep's switch filter would take this cut now. */
+  switchCandidate?: (id: string, cut: HostUsageLimitCut) => boolean
+  /** Republishes a chat's status and turn end. */
+  reobserve?: (id: string) => void
+  /** Forwards a pre-restart cut's recorded failure to the chat's mail readers once more. */
+  replayTurnFailure?: (id: string, turnItemId: string) => Promise<void>
 }
 
 function beginAccountSwitch(
@@ -103,18 +118,7 @@ function beginAccountSwitch(
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
-        if (
-          cut.chain !== 0 ||
-          turnEndedAt === undefined ||
-          cut.fence === undefined ||
-          !record ||
-          record.location.executionHostId !== store.hostId ||
-          record.location.wslDistro !== null
-        ) {
-          return
-        }
-        const floor = after.get(record.provider)
-        if (floor === undefined || turnEndedAt <= floor) {
+        if (!record || !turnEndedAt || !isAccountSwitchCandidateCut(store, after, id, cut)) {
           return
         }
         const entry = cut.signedOut
@@ -146,7 +150,9 @@ function beginAccountSwitch(
           }
         }
       },
-      apply: async () => {
+      /** What it did for each candidate: switched its cut, or skipped its busy provider. */
+      apply: async (): Promise<SwitchPassResult> => {
+        const applied = new Map<string, 'switched' | 'busy'>()
         await notes.flush(active)
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
@@ -196,6 +202,7 @@ function beginAccountSwitch(
               }
             })
           if (!adapter.idle()) {
+            candidates.forEach((c) => applied.set(c.id, 'busy'))
             continue
           }
           let failed = false
@@ -220,6 +227,7 @@ function beginAccountSwitch(
               ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
+            ;(moved.handled ?? [moved]).forEach((c) => applied.set(c.id, 'switched'))
             skipped.delete(provider)
             if (active()) {
               await notes.writeResult(moved, adapter.label, canNote)
@@ -235,6 +243,7 @@ function beginAccountSwitch(
             })
           }
         }
+        return applied
       }
     }
   }
@@ -243,7 +252,10 @@ function beginAccountSwitch(
 export function start(
   context: StructuredAgentSessionMutationContext,
   host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
-  delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
+  delivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd' | 'replayTurnFailure'
+  >
 ): StructuredAgentSessionUsageLimitContinue {
   const readLoadedSweepCut = (id: string) => delivery.readUsageLimitCut(id, true)
   const limit = new StructuredAgentSessionUsageLimitContinue({
@@ -263,9 +275,16 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    send: (params) =>
+      sendSettlingHold(limit.switchHolds, params, () =>
+        host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params)
+      ),
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, readLoadedSweepCut),
+    switchCandidate: (id, cut) => switchTakesCut(context.deps, id, cut),
+    reobserve: delivery.reobserveTurnEnd,
+    replayTurnFailure: (id, turn) =>
+      host.conversation(id).then(() => delivery.replayTurnFailure(id, turn)),
     now: context.now
   })
   limit.start()
@@ -280,18 +299,4 @@ export function opened(
 ): void {
   limit?.forget(id)
   queued.onOpened(id)
-}
-
-/** What the status feed says of a cut: a republish of a chat that isn't open (a bot's replaced Home
- *  Chat, loaded again to move its queue) carries no usage-limit stop; reopened, it says its state. */
-export function published(
-  host: Pick<StructuredAgentSessionHost, 'deps'> & {
-    usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState'>
-  },
-  id: string,
-  cut: HostUsageLimitCut | null
-): AgentSessionStatusSummary['usageLimitContinue'] {
-  return cut && isUsageLimitChatOpen(host.deps.store, id)
-    ? host.usageLimitContinue?.readState(id, cut)
-    : undefined
 }

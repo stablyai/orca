@@ -5,6 +5,7 @@ import type {
 } from './structured-agent-session-usage-limit-chain'
 import {
   switchFreeIdentity,
+  usageLimitContinueIdentity as identity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -230,4 +231,60 @@ export async function evaluateCleanupUsageLimitWait(args: {
     return 'none'
   }
   return args.isScheduledOrEligible(cut) ? 'waiting' : 'none'
+}
+
+/** See usageLimitCutDisposition; the cut read as the journal stands now. */
+export async function readUsageLimitDispositionForController(
+  id: string,
+  turnItemId: string,
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
+  cold: Pick<UsageLimitColdCuts, 'read'>,
+  holds: Pick<UsageLimitAccountHolds, 'schedulable'>,
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  enabled: boolean
+): Promise<UsageLimitCutDisposition> {
+  const raw = await cold.read(id, true)
+  const record = deps.host.store.getRecord(id)
+  const active = activeUsageLimitCut(record, raw)
+  const cut = active && !active.signedOut ? active : null
+  const attempt = attempts.get(id)
+  return usageLimitCutDisposition({
+    cut,
+    turnItemId,
+    continuable:
+      cut !== null &&
+      enabled &&
+      holds.schedulable(id, cut, deps.now()) &&
+      record?.location.executionHostId === deps.host.store.hostId &&
+      isUsageLimitChatOpen(deps.host.store, id),
+    cancel: record?.usageLimitContinueCancel,
+    attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
+  })
+}
+
+export type UsageLimitCancelInput = { sessionId: string; turnItemId: string; resetsAt: number }
+
+/** Writes a person's cancel or resume of the chat's current cut; another cut is left alone. */
+export function updateUsageLimitCancel(
+  ctx: { deps: UsageLimitContinueDeps; cold: UsageLimitColdCuts; holds: UsageLimitAccountHolds },
+  input: UsageLimitCancelInput,
+  write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
+  allowSwitch = false
+): Promise<void> {
+  const { deps, cold, holds } = ctx
+  return deps.serialize(input.sessionId, async () => {
+    const record = deps.host.store.getRecord(input.sessionId)
+    const read = activeUsageLimitCut(record, await cold.read(input.sessionId, true))
+    const cut = read && holds.withSwitchReset(input.sessionId, read)
+    const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
+    if (!cut || (identity(cut) !== identity(input) && !switched)) {
+      return
+    }
+    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+    if (allowSwitch) {
+      const provider = deps.host.store.getRecord(input.sessionId)?.provider
+      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
+    }
+    deps.publish(input.sessionId)
+  })
 }

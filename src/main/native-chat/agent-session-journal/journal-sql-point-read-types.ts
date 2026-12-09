@@ -88,6 +88,7 @@ export type JournalSqlPointRead = {
     | { kind: 'usage-limit-sweep-cut' }
     | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }
+    | { kind: 'usage-limit-continued-turn'; turnId: string }
     | { kind: 'input-read'; operation: JournalInputRead }
     | { kind: 'metadata' }
     | { kind: 'item'; itemId: string }
@@ -141,6 +142,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }
+  | { kind: 'usage-limit-continued-turn'; turnId: string | null }
   | { kind: 'input-read'; result: JournalInputReadResult }
   | {
       kind: 'metadata'

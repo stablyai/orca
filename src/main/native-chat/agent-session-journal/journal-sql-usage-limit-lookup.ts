@@ -2,6 +2,13 @@
 import type Database from '../../sqlite/sync-database'
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
+import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import { usageLimitContinueTag } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './database/journal-submission-window-indexes'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
@@ -173,4 +180,123 @@ export function readJournalSqlUsageLimitChats(
     )
     .all(JSON.stringify(sessionIds))
     .map((row) => String(row.session_id))
+}
+
+/** A refused send its queued card took back is not a request; only user rows need the lookup. */
+export function returnedToCard(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item']
+): boolean {
+  if (item.body.kind !== 'message' || item.body.role !== 'user') {
+    return false
+  }
+  const send = state.inputForItem(item.itemId)
+  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
+}
+
+/** The turn whose usage-limit cut `turnId`'s automatic opener continued: one step of that walk. */
+export function readJournalSqlUsageLimitContinuedTurn(
+  state: JournalSqlStatusContext,
+  turnId: string
+): string | null {
+  const current = state.displayed(turnId)
+  const row = state.scope.db
+    .prepare(`SELECT sequence,sequence_index,ordinal FROM journal_items
+      WHERE session_id=? AND epoch=? AND item_id=?`)
+    .get(...state.scope.prefix, turnId)
+  if (!current || !row) {
+    return null
+  }
+  state.scope.examined(row)
+  const position = {
+    sequence: Number(row.sequence),
+    sequenceIndex: Number(row.sequence_index),
+    ordinal: Number(row.ordinal)
+  }
+  const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
+  const step = usageLimitChainStep(state, current, position, Infinity, commands)
+  return step && step !== 'bounded' ? step.previous.item.itemId : null
+}
+
+export function usageLimitChainStep(
+  state: JournalSqlStatusContext,
+  current: AgentJournalRenderItem,
+  currentPosition: JournalStatusItem['position'],
+  inputBound: number,
+  commands: ReturnType<typeof commandTurnsByBody>,
+  budget?: JournalCutRowBudget
+): 'bounded' | { previous: JournalStatusItem; ordinal: number } | null {
+  const userItemId = readAgentJournalTurn(current.body)?.userItemId
+  if (!userItemId) {
+    return null
+  }
+  const alias = state.scope.db
+    .prepare(`SELECT item_id FROM journal_item_aliases
+    WHERE session_id=? AND epoch=? AND provider_item_id=?`)
+    .get(...state.scope.prefix, userItemId)
+  const input = state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
+  const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
+  const tag =
+    input?.origin === 'host'
+      ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
+      : undefined
+  if (!input || !tag || ordinal >= inputBound) {
+    return null
+  }
+  const openerKeys = new Set([userItemId, agentJournalSubmissionKey(input.clientMessageId)])
+  const maxRows = budget?.remaining
+  const prevScan = scanJournalRequestBoundary(
+    state
+      .select({
+        kind: 'turns',
+        root: true,
+        beforePosition: currentPosition,
+        ...(maxRows !== undefined ? { maxRows } : {})
+      })
+      [Symbol.iterator](),
+    state
+      .select({
+        kind: 'users',
+        before: currentPosition,
+        ...(maxRows !== undefined ? { maxRows } : {})
+      })
+      [Symbol.iterator](),
+    budget,
+    (candidate) =>
+      openerKeys.has(candidate.item.itemId) ||
+      isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
+      returnedToCard(state, candidate.item)
+  )
+  if (prevScan.kind === 'bounded') {
+    return 'bounded'
+  }
+  if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
+    return null
+  }
+  const previous = prevScan.candidate
+  if (!consumeJournalCutRow(budget)) {
+    return 'bounded'
+  }
+  const limit = readJournalSqlTurnUsageLimitBetween(
+    state,
+    previous.item.itemId,
+    previous.position,
+    currentPosition
+  )
+  if (!limit) {
+    return null
+  }
+  const reset =
+    limit.resetsAt ??
+    (input.usageLimitContinuation?.resetFromSwitch === true &&
+    input.usageLimitContinuation.turnItemId === previous.item.itemId
+      ? input.usageLimitContinuation.resetsAt
+      : undefined)
+  if (
+    reset === undefined ||
+    usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
+  ) {
+    return null
+  }
+  return { previous, ordinal }
 }

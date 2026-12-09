@@ -67,6 +67,17 @@ export class StructuredAgentSessionRequestFailures {
     }
   ) {}
 
+  /** A failure a quit may have held, forwarded again from the journal: its readers drop it when
+   *  they already delivered it (the worker report fence, the bot request's settled outcome). */
+  replayTurnFailure = (sessionId: string, id: string): void => {
+    const journal = this.deps.sessions.get(sessionId)?.journal
+    if (journal) {
+      const { agent } = journal.identity
+      const read = () => journal.readInOrder((reads) => reads.requestFailure('turn', id))
+      this.deps.onFailure({ sessionId, agent, kind: 'turn', id, outcome: 'failure', read })
+    }
+  }
+
   forget = (sessionId: string): void => {
     this.sources.get(sessionId)?.turnLifetime?.abort()
     this.sources.delete(sessionId)

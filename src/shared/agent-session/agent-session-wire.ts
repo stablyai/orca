@@ -216,6 +216,8 @@ export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
   usageLimitContinue?: AgentSessionUsageLimitContinue
+  /** Display only: another saved account may take over this failed turn; status stays the failure. */
+  usageLimitSwitchHold?: { turnItemId: string }
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
   workspaceId: string

@@ -2,6 +2,7 @@ import type { AgentJournalItemBody } from '../../shared/agent-session/journal/ag
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { botRequestIdsOf } from './bot-turn-window'
 import { readNewestBotActingTurn } from './bot-acting-turn-read'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):
  *  its opener and the sends it steered in, never one the host only scoped to it. None when the
@@ -9,16 +10,24 @@ import { readNewestBotActingTurn } from './bot-acting-turn-read'
  *  a worker's report) works on the requests of the acting turn that ended before it.
  *  `turnId`: the ended turn's id, or a failed request's item id. */
 export async function botRequestsTurnAnswered(
-  reads: Pick<JournalSqlReads, 'turnAttribution' | 'operationWindow'>,
+  reads: Pick<JournalSqlReads, 'turnAttribution' | 'operationWindow' | 'usageLimitContinuedTurn'>,
   turnId: string,
   isBotRequest: (messageId: string) => boolean,
   { reportFallback }: { reportFallback: boolean }
 ): Promise<string[]> {
-  const { messages } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
+  const { messages, opener } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
   if (!messages?.length) {
     return []
   }
   const requests = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
+  // Orca's own continue after a usage limit works on the requests of the turn it continues.
+  const continued =
+    requests.length === 0 && opener && isUsageLimitContinueMessage(opener.body)
+      ? await reads.usageLimitContinuedTurn(turnId)
+      : null
+  if (continued) {
+    return botRequestsTurnAnswered(reads, continued, isBotRequest, { reportFallback: false })
+  }
   if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
     return requests
   }
@@ -35,6 +44,13 @@ export async function botRequestsTurnAnswered(
   )
   return acting.requestIds
 }
+
+const isUsageLimitContinueMessage = (body: AgentJournalItemBody): boolean =>
+  body.kind === 'message' &&
+  body.role === 'user' &&
+  body.blocks.length === 1 &&
+  body.blocks[0]?.type === 'text' &&
+  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' && body.from !== undefined

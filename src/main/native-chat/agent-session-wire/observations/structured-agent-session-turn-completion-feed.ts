@@ -64,6 +64,8 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
+  /** Another saved account may take this failed turn over; its status publish decided first. */
+  switchHeld?: (sessionId: string, requestId: string) => boolean
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
@@ -190,14 +192,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           readAsksOnlyQuestions: () => next.asksOnlyQuestions,
           readLatestState: () => next.latestState,
           readTurnHold: (latest) =>
-            latest.latestRequest
-              ? structuredAgentSessionTurnHold(
-                  latest,
-                  latest.latestRequest,
-                  () => this.deps.readChildWork(sessionId),
-                  () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
-                )
-              : null,
+            latest.latestRequest ? this.turnHold(sessionId, latest, latest.latestRequest) : null,
           broadcastPromptAware: (event, heard) => this.broadcast(event, 'prompt-aware', heard)
         })
       }
@@ -287,14 +282,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     // Live work defers this end. One running workers hold is news now to those who hear held ends:
     // its words are sent with it. A continuing goal's is not, as its later turns finish the answer.
-    const hold = structuredAgentSessionTurnHold(
-      state,
-      request,
-      () => this.deps.readChildWork(sessionId),
-      () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
-    )
+    const hold = this.turnHold(sessionId, state, request)
     if (hold) {
-      if (hold === 'goal' || sameMark(baseline.held, request)) {
+      // Not settled: the hold's release observes this end again and announces it then.
+      if (hold === 'goal' || hold === 'switch' || sameMark(baseline.held, request)) {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
@@ -313,6 +304,19 @@ export class StructuredAgentSessionTurnCompletionFeed {
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
     }
   }
+
+  private turnHold = (
+    id: string,
+    state: StructuredAgentSessionStatusState,
+    request: StructuredAgentSessionLatestRequest
+  ) =>
+    structuredAgentSessionTurnHold(
+      state,
+      request,
+      () => this.deps.readChildWork(id),
+      () => this.deps.readAsyncQuestionsSkippedThrough?.(id),
+      () => this.deps.switchHeld?.(id, request.id) === true
+    )
 
   private completionOf(
     sessionId: string,

@@ -24,6 +24,10 @@ type FailureWords = {
 const failures = new Map<string, FailureWords>()
 
 export function noteBotQuestionFailure(sessionId: string, words: FailureWords): void {
+  // A failure forwarded again (a restart's replay) keeps the words it was first given.
+  if (failures.get(sessionId)?.requestId === words.requestId) {
+    return
+  }
   failures.delete(sessionId)
   failures.set(sessionId, words)
   // Only a chat's latest turn is worded, so the oldest chats' words can go.

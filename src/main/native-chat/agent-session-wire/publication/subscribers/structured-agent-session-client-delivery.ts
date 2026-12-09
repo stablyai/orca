@@ -1,13 +1,12 @@
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
-import type { HostUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
+import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-usage-limit-switch-hold'
 import { readForkMarker } from '../history/agent-session-fork-marker'
 import { StructuredAgentSessionJournalObservers } from '../../observations/structured-agent-session-journal-observers'
 import type { StructuredAgentSessionConversations } from '../../host/structured-agent-session-conversations'
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
-import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
+import { createStructuredAgentSessionHostRequestFailures as createRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
 import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -76,13 +75,10 @@ export class StructuredAgentSessionClientDelivery {
       StructuredAgentSessionConversations,
       'publish' | 'endPublications'
     >,
-    readUsageLimitContinue?: (
-      id: string,
-      cut: HostUsageLimitCut | null
-    ) => AgentSessionStatusSummary['usageLimitContinue'],
+    usageLimit?: UsageLimitDeliveryHooks,
     readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
   ) {
-    this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
+    this.requestFailures = createRequestFailures(sessions, deps, usageLimit, this.readUsageLimitCut)
     this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
     this.statusFeed = createStructuredAgentSessionHostStatusFeed({
       onPublished: this.savedStatus.observe,
@@ -93,7 +89,8 @@ export class StructuredAgentSessionClientDelivery {
       deps,
       onAgentStarted,
       onChildWorkChanged,
-      readUsageLimitContinue
+      readUsageLimitContinue: usageLimit?.read,
+      switchHoldsEnd: usageLimit?.holdsEnd
     })
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
@@ -102,7 +99,8 @@ export class StructuredAgentSessionClientDelivery {
         (await this.journalProjection(sessionId, journal))?.state ?? null,
       readChildWork: (sessionId) => this.statusFeed.readChildWork(sessionId),
       readAsyncQuestionsSkippedThrough: (sessionId) =>
-        this.deps().store.getRecord(sessionId)?.asyncQuestionsSkippedThrough
+        this.deps().store.getRecord(sessionId)?.asyncQuestionsSkippedThrough,
+      switchHeld: usageLimit?.held
     })
     this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
       this.settlementReading(sessionId, this.requireJournal(sessionId))
@@ -153,6 +151,13 @@ export class StructuredAgentSessionClientDelivery {
     const p = await this.journalProjection(id)
     return p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
   }
+
+  /** A settled switch hold's end, read again: status without the hold, and its completion. */
+  reobserveTurnEnd = (id: string): void =>
+    void this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
+
+  replayTurnFailure = (id: string, turnItemId: string) =>
+    this.requestFailures.replayTurnFailure(id, turnItemId)
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
 
@@ -271,8 +276,7 @@ export class StructuredAgentSessionClientDelivery {
     this.statusFeed.remove(sessions)
   )
 
-  readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
-    this.statusFeed.readPublished(sessionId)
+  readStatusSummary = (id: string) => this.statusFeed.readPublished(id)
 
   /** A live chat's current work as of its last status publish; sync, for bot readers. */
   readPublishedWork = (sessionId: string) => this.statusFeed.readPublishedWork(sessionId)

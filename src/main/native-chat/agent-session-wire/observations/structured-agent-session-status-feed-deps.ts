@@ -51,6 +51,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** Another saved account may take this failed cut over; the status itself is unchanged. */
+  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null, requestId?: string) => boolean
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number

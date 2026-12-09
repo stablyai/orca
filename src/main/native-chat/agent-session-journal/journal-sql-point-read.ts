@@ -28,6 +28,7 @@ import {
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
+import { readJournalSqlUsageLimitContinuedTurn } from './journal-sql-usage-limit-lookup'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
@@ -184,6 +185,11 @@ function read(
         kind: 'status-state',
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
+    }
+    case 'usage-limit-continued-turn': {
+      const state = new JournalSqlStatusContext(scope)
+      const turnId = readJournalSqlUsageLimitContinuedTurn(state, operation.turnId)
+      return { kind: 'usage-limit-continued-turn', turnId }
     }
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':

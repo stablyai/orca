@@ -62,6 +62,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** The turn whose usage-limit cut this turn's automatic opener continued; null for any other. */
+  usageLimitContinuedTurn(turnId: string): Promise<string | null>
   /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
   turnAnswersConversation(
     turnId: string,

@@ -188,7 +188,10 @@ export class StructuredAgentSessionStatusFeed {
   ): void {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const summary = structuredAgentSessionStatusSummary({
+    const cut = projection.usageLimitCut
+    const request = projection.state.latestRequest?.id
+    const held = cut && this.deps.switchHoldsEnd?.(sessionId, cut, request) === true
+    const built = structuredAgentSessionStatusSummary({
       sessionId,
       session,
       starting: this.deps.starting?.(sessionId),
@@ -196,12 +199,15 @@ export class StructuredAgentSessionStatusFeed {
       record,
       state: projection.state,
       stopping: projection.stopping,
-      usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
+      usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, cut),
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
+    const summary = held
+      ? { ...built, usageLimitSwitchHold: { turnItemId: cut.turnItemId } }
+      : built
     notifyStructuredStatusPublication(this.deps, summary)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
