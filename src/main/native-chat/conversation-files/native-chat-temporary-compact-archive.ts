@@ -16,7 +16,10 @@ import {
 } from './native-chat-temporary-checkout-inspection'
 import type { TemporaryCheckoutArchive } from './native-chat-temporary-checkout-archive'
 import { temporaryRecoveryFiles } from './native-chat-temporary-recovery-files'
-import { recoverTemporaryIndexTrees } from './native-chat-temporary-recovery-index'
+import {
+  recoverTemporaryIndexTrees,
+  type TemporaryIndexReconstruction
+} from './native-chat-temporary-recovery-index'
 import { temporaryPublishedBases } from './native-chat-temporary-published-bases'
 import {
   createTemporaryRecoveryBundle,
@@ -77,22 +80,29 @@ export async function archiveCompactTemporaryCheckout(
   }
   const select = (readGit: typeof git) =>
     temporaryRecoveryFiles(path, snapshot.head, snapshot.files, readGit, privateIndex)
-  let rebuildIndexTrees = false
+  const reconstruction: TemporaryIndexReconstruction = { trees: false, blobs: new Map() }
   const selected = await select(git)
     .catch((error: unknown) =>
-      recoverTemporaryIndexTrees(
-        {
-          path,
-          directory,
-          commonDirectory: snapshot.commonDirectory,
-          indexFile: privateIndex,
-          stagedEntries,
-          git
-        },
-        error,
-        select
+      withTemporaryArchiveSpace(directory, reserve, stopped, (signal) =>
+        recoverTemporaryIndexTrees(
+          {
+            path,
+            directory,
+            commonDirectory: snapshot.commonDirectory,
+            indexFile: privateIndex,
+            stagedEntries,
+            git,
+            signal,
+            reconstruction,
+            regularFiles: new Set(
+              snapshot.files.filter((file) => file.kind === 'file').map((file) => file.path)
+            )
+          },
+          error,
+          select
+        )
       ).then((selected) => {
-        rebuildIndexTrees = true
+        reconstruction.trees = true
         return selected
       })
     )
@@ -187,7 +197,7 @@ export async function archiveCompactTemporaryCheckout(
       metadata,
       (cwd, args, input) => git(cwd, args, input, signal),
       published.objects,
-      rebuildIndexTrees
+      reconstruction
     )
   )
   if (!(await temporaryCheckoutUnchanged(path, snapshot, stopped))) {

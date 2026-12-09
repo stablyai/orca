@@ -8,7 +8,7 @@ import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkou
 import { prepareChatTemporaryFolder } from './native-chat-temporary-folder'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 
-it('reconstructs exact index trees privately but retains a copy whose blob data is missing', async () => {
+it('reconstructs exact index trees and matching blobs privately, retaining mismatched bytes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-index-tree-recovery-'))
   try {
     const key = '8'.repeat(32)
@@ -39,9 +39,9 @@ it('reconstructs exact index trees privately but retains a copy whose blob data 
     await writeFile(join(working, 'local.txt'), 'unstaged private')
     const objectPath = (oid: string) =>
       join(working, '.git', 'objects', oid.slice(0, 2), oid.slice(2))
-    const blobBytes = await readFile(objectPath(blob))
     await rm(objectPath(tree))
     await rm(objectPath(blob))
+    await writeFile(join(working, 'nested', 'source.txt'), 'different uncommitted bytes')
     const options = {
       apply: true,
       reclaimCheckouts: true,
@@ -62,8 +62,12 @@ it('reconstructs exact index trees privately but retains a copy whose blob data 
     expect(retained.chats[0].heldCheckouts[0].reason).toContain(blob)
     expect(await readFile(join(working, '.git', 'index'))).toEqual(originalIndex)
     expect(await readFile(join(working, 'local.txt'), 'utf8')).toBe('unstaged private')
+    expect(await readFile(join(working, 'nested', 'source.txt'), 'utf8')).toBe(
+      'different uncommitted bytes'
+    )
     await expect(stat(objectPath(tree))).rejects.toMatchObject({ code: 'ENOENT' })
-    await writeFile(objectPath(blob), blobBytes)
+    await expect(stat(objectPath(blob))).rejects.toMatchObject({ code: 'ENOENT' })
+    await writeFile(join(working, 'nested', 'source.txt'), 'published')
     const reclaimed = await reclaimChatTemporaryBudget(directory, options)
     expect(reclaimed.chats[0].heldCheckouts).toEqual([])
     expect(reclaimed.checkoutsRemoved).toBe(1)

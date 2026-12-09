@@ -1,4 +1,7 @@
-import { temporaryRecoveryIndexTree } from './native-chat-temporary-recovery-index'
+import {
+  temporaryRecoveryIndexTree,
+  type TemporaryIndexReconstruction
+} from './native-chat-temporary-recovery-index'
 import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
 import { copyFile, lstat, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
@@ -31,7 +34,7 @@ export async function createTemporaryRecoveryBundle(
   metadata: TemporaryRecoveryMetadata,
   git: TemporaryStorageGit,
   additionalObjects: readonly string[] = [],
-  rebuildIndexTrees = false
+  reconstruction?: TemporaryIndexReconstruction
 ): Promise<{ checkpoint: string; bundleDigest: string }> {
   const store = join(directory, '.packing.git')
   const verifier = join(directory, '.verification.git')
@@ -53,11 +56,16 @@ export async function createTemporaryRecoveryBundle(
         await writeFile(join(path, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
       }
     }
+    for (const [oid, path] of reconstruction?.blobs ?? []) {
+      if ((await git(store, ['hash-object', '-w', '--no-filters', '--', path])).trim() !== oid) {
+        throw new Error('Indexed blob changed before bundle preservation')
+      }
+    }
     const sourceIndex = join(snapshot.gitDirectory, 'index')
     await ((await lstat(sourceIndex).catch(() => null))
       ? copyFile(sourceIndex, join(store, 'index'))
       : git(store, ['read-tree', '--empty']))
-    const staged = await temporaryRecoveryIndexTree(store, git, rebuildIndexTrees)
+    const staged = await temporaryRecoveryIndexTree(store, git, reconstruction?.trees)
     await writeFile(join(store, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
     const mergeRoots: string[] = []
     const mergeTrees: string[] = []
