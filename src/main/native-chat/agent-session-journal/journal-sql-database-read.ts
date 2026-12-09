@@ -1,3 +1,4 @@
+import { readJournalConversationActivity } from './journal-conversation-activity'
 import type Database from '../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
 import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
@@ -60,6 +61,11 @@ function read(
   operation: JournalSqlDatabaseRead
 ): JournalSqlDatabaseReadResult {
   switch (operation.kind) {
+    case 'conversation-activity':
+      return {
+        kind: operation.kind,
+        rows: operation.sessionIds.map((id) => readJournalConversationActivity(db, id))
+      }
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
     case 'rewind-checkpoints':

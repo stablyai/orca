@@ -316,6 +316,7 @@ export class StructuredAgentSessionHost {
   currentWorkAtRest = this.reads.currentWorkAtRest
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
+  onJournalPublication = this.clientDelivery.onJournalPublication
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
   subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)

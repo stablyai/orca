@@ -13466,6 +13466,7 @@
             "workspaceCreate": "在你的本機專案及透過 SSH 連線的專案中建立工作區（新的 Git 分支和工作樹）；專案的設定指令碼會依專案設定執行",
             "automationRead": "讀取你的自動化：名稱、提示詞、代理程式、專案、工作區和排程",
             "automationWrite": "建立依排程在你的專案中啟動代理程式的自動化（即使外掛未執行也會進行），並可變更或刪除自動化（變更或刪除並非此外掛建立的自動化，或修改使用額外代理程式設定的自動化所執行的內容前，Orca 都會先向你確認）",
+            "conversationActivity": "讀取本機 Orca 對話的 ID、未讀標記、訊息時間和回覆版本；不讀取對話內容",
             "historyRead": "從 Orca 支援的程式設計代理程式的歷史檔案，讀取這台電腦上過往代理程式工作階段的清單，包括 Windows 上執行中的 WSL 發行版（不含 SSH 或其他電腦、Antigravity IDE 對話或子代理程式逐字稿）：每個工作階段的標題（通常是第一則訊息的開頭）、代理程式、工作區、分支、時間，以及訊息數和 token 數；絕不讀取對話本身"
           },
           "decisionFailed": "無法儲存權限決定。請重試。",
@@ -14995,6 +14996,7 @@
           "needsWorkspace": "需要開啟的工作區"
         },
         "PluginContributionActionEvents": {
+          "conversationActivityChanged": "本機對話活動變更時",
           "worktreeCreated": "建立工作區時",
           "worktreeRemoved": "移除工作區時",
           "agentStatusChanged": "代理狀態變更時",

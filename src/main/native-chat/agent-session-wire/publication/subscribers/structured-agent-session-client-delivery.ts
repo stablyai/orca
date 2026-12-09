@@ -247,6 +247,8 @@ export class StructuredAgentSessionClientDelivery {
 
   /** Observe every journal publication, including row-free wakes, without opening a client stream.
    *  `seed` reads the journal as it is now, so an observer comparing publications has a baseline. */
+  onJournalPublication = (notify: (id: string) => void) => this.journalObservers.onPublished(notify)
+
   observeJournalPublications = (
     sessionId: string,
     observer: (journal: AgentSessionJournal) => void,

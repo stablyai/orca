@@ -4,6 +4,15 @@ type JournalObserver = (journal: AgentSessionJournal) => void
 
 /** Observers of a session's journal publications, row-free wakes included, outside any client stream. */
 export class StructuredAgentSessionJournalObservers {
+  private readonly invalidations = new Set<(sessionId: string) => void>()
+
+  onPublished(observer: (sessionId: string) => void): () => void {
+    this.invalidations.add(observer)
+    return () => {
+      this.invalidations.delete(observer)
+    }
+  }
+
   private readonly bySession = new Map<string, Set<JournalObserver>>()
 
   constructor(private readonly onFailure: (sessionId: string, error: unknown) => void) {}
@@ -20,6 +29,13 @@ export class StructuredAgentSessionJournalObservers {
   }
 
   publish(sessionId: string, journal: AgentSessionJournal): void {
+    for (const notify of this.invalidations) {
+      try {
+        notify(sessionId)
+      } catch (error) {
+        this.onFailure(sessionId, error)
+      }
+    }
     for (const observer of this.bySession.get(sessionId) ?? []) {
       try {
         observer(journal)
@@ -30,6 +46,7 @@ export class StructuredAgentSessionJournalObservers {
   }
 
   clear(): void {
+    this.invalidations.clear()
     this.bySession.clear()
   }
 }
