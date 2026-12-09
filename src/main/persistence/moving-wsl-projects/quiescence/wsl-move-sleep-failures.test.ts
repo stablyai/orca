@@ -18,6 +18,9 @@ beforeEach(() => {
   // A live worktree: Git writes a `.git` file into every linked checkout.
   mkdirSync(join(root, 'live'))
   writeFileSync(join(root, 'live', '.git'), 'gitdir: /repo/.git/worktrees/live\n')
+  // A checkout Git's listing missed (a listing gap): it keeps its `.git`.
+  mkdirSync(join(root, 'unlisted-git'))
+  writeFileSync(join(root, 'unlisted-git', '.git'), 'gitdir: /repo/.git/worktrees/unlisted-git\n')
   // #61856: a removed worktree whose path came back as an empty folder.
   mkdirSync(join(root, 'empty'))
   // A leftover folder with files but no `.git`.
@@ -69,8 +72,11 @@ describe('wslMoveSleepFailures', () => {
     await expect(failures(['empty'])).resolves.toEqual([id('empty')])
   })
 
-  it('keeps refusing a not-found worktree that still has `.git`, such as a listing gap', async () => {
-    await expect(failures(['live'])).resolves.toEqual([id('live')])
+  it('keeps refusing a not-found worktree that still has `.git`, even when Git does not list it', async () => {
+    await expect(failures(['unlisted-git', 'live'])).resolves.toEqual([
+      id('unlisted-git'),
+      id('live')
+    ])
   })
 
   it('keeps refusing a removed worktree while a terminal of it runs', async () => {

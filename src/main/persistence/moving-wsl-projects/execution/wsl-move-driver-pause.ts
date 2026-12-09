@@ -10,7 +10,7 @@ import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'
 import { sleepUntilPaused } from '../quiescence/wsl-move-quiesce'
-import { wslMovePauseFailedReasons } from '../quiescence/wsl-move-pause-failed-reasons'
+import { wslMovePauseFailedReasons } from '../quiescence/wsl-move-pause-refusal'
 
 const sessionsOf = (panes: readonly WslMoveRestoreHintPane[]): string =>
   JSON.stringify(panes.map((pane) => pane.sessionId).sort())
