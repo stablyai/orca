@@ -1,6 +1,7 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { JiraIssueListFiltersParam } from '../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import { JiraFavouriteFilterParams } from '../../../shared/rpc-contract/jira/jira-favourite-filter-params'
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { JiraMediaFormat } from '../../../shared/jira/jira-attachment-image'
 import { connect, disconnect, getStatus, selectSite, testConnection } from '../../jira/client'
@@ -33,7 +34,7 @@ const VALID_FILTERS = new Set<JiraIssueFilter>(['assigned', 'reported', 'all', '
 const issueSummaryRequests = new JiraCancellableRequests()
 const searchRequests = new JiraCancellableRequests()
 
-export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
+export function registerJiraHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('jira:connect', async (_event, args: JiraConnectArgs) => {
     if (
       typeof args?.siteUrl !== 'string' ||

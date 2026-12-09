@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   listAssignableUsers,
@@ -9,7 +10,7 @@ function normalizeSiteId(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-export function registerJiraUserSearchHandlers(ipc: IpcHandleRegistrar): void {
+export function registerJiraUserSearchHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'jira:listAssignableUsers',
     async (_event, args: { key: string; query?: string; siteId?: string }) => {

@@ -19,7 +19,6 @@ export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
-export const BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
 /** Row 5 invoke channels: terminal process identity, attach/spawn, inspection and restoration. */
 export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
@@ -208,26 +207,6 @@ export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
 
-export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>
-  z
-    .object({
-      reference: z.string().uuid(),
-      siteId: z.string().min(1).max(256),
-      meta: z
-        .object({
-          id: z.string().min(1).max(256),
-          filename: z.string().max(1024),
-          mimeType: z.string().min(1).max(128),
-          size: z.number().nonnegative(),
-          contentUrl: z.string().max(4096).optional()
-        })
-        .strip(),
-      expiresAt: z.number().finite()
-    })
-    .strip()
-)
-export type JiraImageGrantSnapshot = z.infer<typeof JiraImageGrantSnapshotSchema>
-
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z
@@ -247,31 +226,6 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
-
-export const BackendRuntimeCoreIpcJiraImageParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      reference: z.string().min(1).max(2048),
-      fallbackGrant: JiraImageGrantSnapshotSchema.optional()
-    })
-    .strip()
-)
-export type BackendRuntimeCoreIpcJiraImageParams = z.infer<
-  typeof BackendRuntimeCoreIpcJiraImageParamsSchema
->
-
-export const BackendRuntimeCoreIpcJiraImageResultSchema = lazyZodSchema(() =>
-  z
-    .object({
-      data: z.instanceof(Uint8Array),
-      mimeType: z.string().min(1).max(128)
-    })
-    .strip()
-    .nullable()
-)
-export type BackendRuntimeCoreIpcJiraImageResult = z.infer<
-  typeof BackendRuntimeCoreIpcJiraImageResultSchema
->
 
 export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
   return {

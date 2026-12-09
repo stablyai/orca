@@ -1,21 +1,12 @@
 import { protocol } from 'electron'
 import { JIRA_IMAGE_SCHEME, jiraImageReference } from '../../../shared/jira/jira-attachment-image'
-import type { AttachmentImageBytes } from './image-cache'
-
-export type JiraAttachmentImageReader = (
-  reference: string,
-  signal?: AbortSignal
-) => Promise<AttachmentImageBytes | null>
 
 export const JIRA_IMAGE_CUSTOM_SCHEME: Electron.CustomScheme = {
   scheme: JIRA_IMAGE_SCHEME,
   privileges: { standard: true, secure: true, stream: true }
 }
 
-export async function handleJiraImageRequest(
-  request: Request,
-  readImage?: JiraAttachmentImageReader
-): Promise<Response> {
+export async function handleJiraImageRequest(request: Request): Promise<Response> {
   const reference = jiraImageReference(request.url)
   if (!reference) {
     return new Response(null, { status: 404 })
@@ -24,9 +15,8 @@ export async function handleJiraImageRequest(
     return new Response(null, { status: 405 })
   }
   try {
-    const image = readImage
-      ? await readImage(reference, request.signal)
-      : await (await import('./image-read')).readGrantedAttachmentImage(reference, request.signal)
+    const { readGrantedAttachmentImage } = await import('./image-read')
+    const image = await readGrantedAttachmentImage(reference, request.signal)
     if (!image) {
       return new Response(null, { status: 404 })
     }
@@ -44,5 +34,5 @@ export async function handleJiraImageRequest(
 }
 
 export function installJiraImageProtocolHandler(): void {
-  protocol.handle(JIRA_IMAGE_SCHEME, (request) => handleJiraImageRequest(request))
+  protocol.handle(JIRA_IMAGE_SCHEME, handleJiraImageRequest)
 }
