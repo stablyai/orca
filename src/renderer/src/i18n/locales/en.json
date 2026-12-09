@@ -25100,7 +25100,7 @@
           "customResource": "Custom",
           "customResourceId": "Custom resource ID",
           "customResourcePlaceholder": "volc.seedasr.sauc.duration",
-          "storage": "Credentials are stored in Orca encrypted storage on this host.",
+          "storage": "Credentials are stored in Orca on this host and encrypted when an OS keyring is available.",
           "clear": "Clear credentials",
           "clearLabel": "Remove Doubao credentials",
           "save": "Save and verify",
@@ -25113,6 +25113,7 @@
           "setUp": "Set up",
           "rowConfigured": "Doubao credentials are saved for real-time cloud dictation.",
           "rowMissing": "Set up Doubao credentials before selecting its real-time speech model.",
+          "credentialsUnreadable": "Saved credentials cannot be read by this Orca. Forget them before setting up Doubao again.",
           "credentialName": "Your Doubao credentials"
         },
         "input": {

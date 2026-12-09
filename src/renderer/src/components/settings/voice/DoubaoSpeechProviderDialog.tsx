@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
@@ -37,6 +37,9 @@ function isAuthMode(value: string): value is DoubaoSpeechAuthMode {
 type Props = {
   open: boolean
   configured: DoubaoSpeechCredentialsSummary | null
+  credentialExists: boolean
+  credentialReadable: boolean
+  credentialStatusLoaded: boolean
   pendingModelId: string | null
   onOpenChange: (open: boolean) => void
   onSaved: (
@@ -59,9 +62,20 @@ function emptyDraft(configured: DoubaoSpeechCredentialsSummary | null): DoubaoSp
   }
 }
 
+function withPending(
+  setPending: (pending: boolean) => void,
+  action: () => Promise<void>
+): Promise<void> {
+  setPending(true)
+  return action().finally(() => setPending(false))
+}
+
 export function DoubaoSpeechProviderDialog({
   open,
   configured,
+  credentialExists,
+  credentialReadable,
+  credentialStatusLoaded,
   pendingModelId,
   onOpenChange,
   onSaved,
@@ -70,11 +84,13 @@ export function DoubaoSpeechProviderDialog({
   const t = useTranslate()
   const [draft, setDraft] = useState(() => emptyDraft(configured))
   const [pending, setPending] = useState(false)
+  const wasOpen = useRef(false)
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpen.current) {
       setDraft(emptyDraft(configured))
     }
+    wasOpen.current = open
   }, [configured, open])
 
   const keepsSavedCredential = configured?.authMode === draft.authMode
@@ -83,45 +99,49 @@ export function DoubaoSpeechProviderDialog({
       ? Boolean(draft.apiKey.trim() || keepsSavedCredential)
       : Boolean((draft.appKey.trim() && draft.accessKey.trim()) || keepsSavedCredential)
   const isPreset = RESOURCE_CHOICES.some((resourceId) => resourceId === draft.resourceId)
-  const save = async (event: React.FormEvent): Promise<void> => {
+  const save = (event: React.FormEvent): void => {
     event.preventDefault()
-    if (pending || !draft.resourceId.trim() || !credentialsPresent) {
+    if (
+      pending ||
+      !credentialStatusLoaded ||
+      (credentialExists && !credentialReadable) ||
+      !draft.resourceId.trim() ||
+      !credentialsPresent
+    ) {
       return
     }
-    setPending(true)
-    try {
-      const result = await window.api.speech.saveDoubaoCredentials(draft)
-      onSaved(result, pendingModelId)
-      toast.success(t('components.settings.voice.doubao.saved', 'Doubao credentials saved'))
-      onOpenChange(false)
-    } catch (error) {
-      toast.error(
-        readIpcErrorMessage(error) ??
-          t('components.settings.voice.doubao.saveFailed', 'Could not verify or save credentials')
-      )
-    } finally {
-      setPending(false)
-    }
+    void withPending(setPending, async () => {
+      try {
+        const result = await window.api.speech.saveDoubaoCredentials(draft)
+        onSaved(result, pendingModelId)
+        toast.success(t('components.settings.voice.doubao.saved', 'Doubao credentials saved'))
+        onOpenChange(false)
+      } catch (error) {
+        toast.error(
+          readIpcErrorMessage(error) ??
+            t('components.settings.voice.doubao.saveFailed', 'Could not verify or save credentials')
+        )
+      }
+    })
   }
 
-  const clear = async (): Promise<void> => {
+  const clear = (): void => {
     if (pending) {
       return
     }
-    setPending(true)
-    try {
-      await window.api.speech.clearDoubaoCredentials()
-      onCleared()
-      toast.success(t('components.settings.voice.doubao.cleared', 'Doubao credentials cleared'))
-      onOpenChange(false)
-    } catch (error) {
-      toast.error(
-        readIpcErrorMessage(error) ??
-          t('components.settings.voice.doubao.clearFailed', 'Could not clear credentials')
-      )
-    } finally {
-      setPending(false)
-    }
+    void withPending(setPending, async () => {
+      try {
+        await window.api.speech.clearDoubaoCredentials()
+        onCleared()
+        toast.success(t('components.settings.voice.doubao.cleared', 'Doubao credentials cleared'))
+        onOpenChange(false)
+      } catch (error) {
+        toast.error(
+          readIpcErrorMessage(error) ??
+            t('components.settings.voice.doubao.clearFailed', 'Could not clear credentials')
+        )
+      }
+    })
   }
 
   const setAuthMode = (authMode: DoubaoSpeechAuthMode): void => {
@@ -310,15 +330,23 @@ export function DoubaoSpeechProviderDialog({
               />
             ) : null}
           </div>
+          {credentialExists && !credentialReadable ? (
+            <p role="alert" className="text-xs text-status-warning">
+              {t(
+                'components.settings.voice.doubao.credentialsUnreadable',
+                'Saved credentials cannot be read by this Orca. Forget them before setting up Doubao again.'
+              )}
+            </p>
+          ) : null}
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
             <Lock className="size-3 shrink-0" />
             {t(
               'components.settings.voice.doubao.storage',
-              'Credentials are stored in Orca encrypted storage on this host.'
+              'Credentials are stored in Orca on this host and encrypted when an OS keyring is available.'
             )}
           </p>
           <DialogFooter>
-            {configured ? (
+            {credentialExists ? (
               <Button
                 type="button"
                 variant="outline"
@@ -330,7 +358,13 @@ export function DoubaoSpeechProviderDialog({
             ) : null}
             <Button
               type="submit"
-              disabled={pending || !draft.resourceId.trim() || !credentialsPresent}
+              disabled={
+                pending ||
+                !credentialStatusLoaded ||
+                (credentialExists && !credentialReadable) ||
+                !draft.resourceId.trim() ||
+                !credentialsPresent
+              }
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               {pending

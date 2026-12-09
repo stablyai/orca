@@ -50,6 +50,7 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
   private readonly readyReject: (error: Error) => void
   private finishWaiter: FinishWaiter | null = null
   private finishPromise: Promise<void> | null = null
+  private messageQueue: Promise<void> = Promise.resolve()
   private closeTimer: ReturnType<typeof setTimeout> | null = null
   private accepting = true
   private settled = false
@@ -131,6 +132,10 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
   }
 
   private readonly handleOpen = (): void => {
+    void this.sendInitialRequest()
+  }
+
+  private async sendInitialRequest(): Promise<void> {
     if (this.settled) {
       return
     }
@@ -140,7 +145,11 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
         language: this.options.language,
         vocabulary: this.options.vocabulary
       })
-      this.socket.send(encodeDoubaoFullClientRequest(request))
+      const frame = await encodeDoubaoFullClientRequest(request)
+      if (this.settled) {
+        return
+      }
+      this.socket.send(frame)
       this.audio.open()
       this.readyResolve()
     } catch (error) {
@@ -149,6 +158,10 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
   }
 
   private readonly handleMessage = (data: RawData): void => {
+    this.messageQueue = this.messageQueue.then(() => this.consumeMessage(data))
+  }
+
+  private async consumeMessage(data: RawData): Promise<void> {
     if (this.settled) {
       return
     }
@@ -158,7 +171,7 @@ export class DoubaoRealtimeSession implements CloudDictationSession {
         : data instanceof ArrayBuffer
           ? Buffer.from(data)
           : Buffer.concat(data)
-      const frame = decodeDoubaoSaucFrame(bytes)
+      const frame = await decodeDoubaoSaucFrame(bytes)
       if (frame.messageType === 0xf) {
         this.fail(
           `Doubao transcription failed (${frame.errorCode ?? 'unknown'}): ${String(frame.payload)}`

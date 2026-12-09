@@ -32,6 +32,8 @@ export type SpeechApi = {
   getDoubaoCredentials: () => Promise<{
     provider: DoubaoSpeechCredentialsSummary | null
     protection: SecretAtRestProtection | null
+    exists: boolean
+    readable: boolean
   }>
   saveDoubaoCredentials: (credentials: DoubaoSpeechCredentials) => Promise<{
     provider: DoubaoSpeechCredentialsSummary | null

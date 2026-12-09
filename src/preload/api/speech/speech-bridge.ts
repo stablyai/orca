@@ -40,6 +40,8 @@ export const speechApi = {
   getDoubaoCredentials: (): Promise<{
     provider: DoubaoSpeechCredentialsSummary | null
     protection: SecretAtRestProtection | null
+    exists: boolean
+    readable: boolean
   }> => ipcRenderer.invoke('speech:getDoubaoCredentials'),
   saveDoubaoCredentials: (
     credentials: DoubaoSpeechCredentials

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gunzip, gzip } from 'node:zlib'
 import type { DoubaoSpeechCredentials } from '../../shared/speech/speech-types'
 
 export const DOUBAO_SAUC_ENDPOINT = 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async'
@@ -17,6 +18,9 @@ const MESSAGE_FULL_CLIENT_REQUEST = 0x1
 const MESSAGE_AUDIO_ONLY_REQUEST = 0x2
 const MESSAGE_FULL_SERVER_RESPONSE = 0x9
 const MESSAGE_ERROR_RESPONSE = 0xf
+const MAX_DECOMPRESSED_RESPONSE_BYTES = 1024 * 1024
+const gzipAsync = promisify(gzip)
+const gunzipAsync = promisify(gunzip)
 const FLAG_SEQUENCE = 0x1
 const SERIALIZATION_NONE = 0
 const SERIALIZATION_JSON = 1
@@ -180,20 +184,26 @@ function doubaoLanguageHint(language?: string): string | undefined {
   return hints[base]
 }
 
-export function encodeDoubaoFullClientRequest(request: Record<string, unknown>): Buffer {
-  const payload = gzipSync(Buffer.from(JSON.stringify(request)))
+export async function encodeDoubaoFullClientRequest(
+  request: Record<string, unknown>
+): Promise<Buffer> {
+  const payload = await gzipAsync(Buffer.from(JSON.stringify(request)))
   const body = Buffer.allocUnsafe(4 + payload.byteLength)
   body.writeUInt32BE(payload.byteLength, 0)
   payload.copy(body, 4)
   return encodeFrame(MESSAGE_FULL_CLIENT_REQUEST, 0, SERIALIZATION_JSON, COMPRESSION_GZIP, body)
 }
 
-export function encodeDoubaoAudioRequest(pcm: Buffer, sequence: number, last = false): Buffer {
+export async function encodeDoubaoAudioRequest(
+  pcm: Buffer,
+  sequence: number,
+  last = false
+): Promise<Buffer> {
   if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > 0x7fffffff) {
     throw new RangeError('Doubao audio sequence must be a positive 32-bit integer')
   }
   const signedSequence = last ? -sequence : sequence
-  const payload = gzipSync(pcm)
+  const payload = await gzipAsync(pcm)
   const body = Buffer.allocUnsafe(8 + payload.byteLength)
   body.writeInt32BE(signedSequence, 0)
   body.writeUInt32BE(payload.byteLength, 4)
@@ -223,7 +233,7 @@ function encodeFrame(
   return frame
 }
 
-export function decodeDoubaoSaucFrame(input: Buffer): DoubaoSaucDecodedFrame {
+export async function decodeDoubaoSaucFrame(input: Buffer): Promise<DoubaoSaucDecodedFrame> {
   if (input.byteLength < 4 || input[0] >> 4 !== PROTOCOL_VERSION) {
     throw new Error('Invalid Doubao SAUC frame header')
   }
@@ -273,7 +283,7 @@ export function decodeDoubaoSaucFrame(input: Buffer): DoubaoSaucDecodedFrame {
 
   let payload = input.subarray(offset)
   if (compression === COMPRESSION_GZIP && payload.byteLength > 0) {
-    payload = gunzipSync(payload)
+    payload = await gunzipAsync(payload, { maxOutputLength: MAX_DECOMPRESSED_RESPONSE_BYTES })
   } else if (compression !== COMPRESSION_NONE) {
     throw new Error('Unsupported Doubao SAUC compression')
   }

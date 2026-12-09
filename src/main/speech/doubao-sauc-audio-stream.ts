@@ -16,6 +16,8 @@ export class DoubaoSaucAudioStream {
   private audioSequence = 0
   private pendingAudio: Buffer[] = []
   private pendingBytes = 0
+  private compressionQueue: Promise<void> = Promise.resolve()
+  private compressionQueueBytes = 0
   private opened = false
   private failed = false
   private accepting = true
@@ -99,14 +101,33 @@ export class DoubaoSaucAudioStream {
     if (this.socket.readyState !== WebSocket.OPEN || this.failed) {
       return
     }
-    const frame = encodeDoubaoAudioRequest(pcm, ++this.audioSequence, last)
-    if (this.socket.bufferedAmount + frame.byteLength > MAX_PENDING_BYTES) {
+    if (this.compressionQueueBytes + pcm.byteLength > MAX_PENDING_BYTES) {
       this.fail('Doubao audio upload fell behind. Check your connection and try again.')
       return
     }
-    this.socket.send(frame, (error) => {
-      if (error) {
-        this.fail(`Doubao audio upload failed: ${error.message}`)
+    this.compressionQueueBytes += pcm.byteLength
+    const sequence = ++this.audioSequence
+    this.compressionQueue = this.compressionQueue.then(async () => {
+      try {
+        if (this.failed || this.socket.readyState !== WebSocket.OPEN) {
+          return
+        }
+        const frame = await encodeDoubaoAudioRequest(pcm, sequence, last)
+        if (this.socket.bufferedAmount + frame.byteLength > MAX_PENDING_BYTES) {
+          this.fail('Doubao audio upload fell behind. Check your connection and try again.')
+          return
+        }
+        this.socket.send(frame, (error) => {
+          if (error) {
+            this.fail(`Doubao audio upload failed: ${error.message}`)
+          }
+        })
+      } catch (error) {
+        this.fail(
+          `Doubao audio upload failed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      } finally {
+        this.compressionQueueBytes -= pcm.byteLength
       }
     })
   }

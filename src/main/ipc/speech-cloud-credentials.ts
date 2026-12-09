@@ -15,6 +15,8 @@ import {
 } from '../speech/openai-compatible-speech-provider-store'
 import {
   clearDoubaoSpeechCredentials,
+  canReadDoubaoSpeechCredentials,
+  hasDoubaoSpeechCredentials,
   getDoubaoSpeechCredentialsProtection,
   summarizeDoubaoSpeechCredentials
 } from '../speech/doubao-speech-credential-store'
@@ -47,13 +49,25 @@ export function registerCloudSpeechCredentialHandlers(ipc: IpcHandleRegistrar): 
   )
   ipc.handle('speech:clearOpenAiCompatibleProvider', () => clearOpenAiCompatibleSpeechProvider())
   ipc.handle('speech:getDoubaoCredentials', async () => {
+    let exists: boolean
     try {
+      exists = await hasDoubaoSpeechCredentials()
+    } catch {
+      return { provider: null, protection: null, exists: true, readable: false }
+    }
+    if (!exists) {
+      return { provider: null, protection: null, exists: false, readable: false }
+    }
+    try {
+      const provider = await summarizeDoubaoSpeechCredentials()
       return {
-        provider: await summarizeDoubaoSpeechCredentials(),
-        protection: await getDoubaoSpeechCredentialsProtection()
+        provider,
+        protection: await getDoubaoSpeechCredentialsProtection(),
+        exists,
+        readable: provider !== null && (await canReadDoubaoSpeechCredentials())
       }
     } catch {
-      return { provider: null, protection: null }
+      return { provider: null, protection: null, exists, readable: false }
     }
   })
   ipc.handle('speech:saveDoubaoCredentials', async (_event, input: unknown) => ({

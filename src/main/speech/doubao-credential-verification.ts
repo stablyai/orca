@@ -56,33 +56,39 @@ export async function verifyDoubaoSpeechCredentials(
       reject(new Error(sanitizeDoubaoSpeechError(message, credentials)))
     }
     socket.once('open', () => {
-      try {
-        const request = buildDoubaoSaucRequest({ connectId })
-        socket.send(encodeDoubaoFullClientRequest(request), (error) => {
-          if (error) {
-            fail(`Doubao credential verification failed: ${error.message}`)
-            return
-          }
+      void (async () => {
+        try {
+          const request = buildDoubaoSaucRequest({ connectId })
+          const frame = await encodeDoubaoFullClientRequest(request)
           if (settled) {
             return
           }
-          settled = true
-          clearTimeout(timer)
-          socket.close(1000, 'Credential check complete')
-          const closeGuard = setTimeout(() => {
-            socket.terminate()
-            agent.destroy()
-          }, 1_000)
-          closeGuard.unref?.()
-          socket.once('close', () => {
-            clearTimeout(closeGuard)
-            closeTimer()
+          socket.send(frame, (error) => {
+            if (error) {
+              fail(`Doubao credential verification failed: ${error.message}`)
+              return
+            }
+            if (settled) {
+              return
+            }
+            settled = true
+            clearTimeout(timer)
+            socket.close(1000, 'Credential check complete')
+            const closeGuard = setTimeout(() => {
+              socket.terminate()
+              agent.destroy()
+            }, 1_000)
+            closeGuard.unref?.()
+            socket.once('close', () => {
+              clearTimeout(closeGuard)
+              closeTimer()
+            })
+            resolve()
           })
-          resolve()
-        })
-      } catch (error) {
-        fail(error instanceof Error ? error.message : String(error))
-      }
+        } catch (error) {
+          fail(error instanceof Error ? error.message : String(error))
+        }
+      })()
     })
     socket.once('unexpected-response', (_request, response) => {
       fail(`Doubao rejected the credentials or resource ID (${response.statusCode}).`)

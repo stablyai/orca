@@ -78,12 +78,9 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      const nextVoiceSettings = { ...voiceSettingsRef.current, ...updates }
+      voiceSettingsRef.current = nextVoiceSettings
+      updateSettings({ voice: nextVoiceSettings })
     },
     [updateSettings]
   )
@@ -341,7 +338,14 @@ export function VoicePane({
                 }
                 selected={selectedModel?.provider === 'doubao'}
                 onSelectModel={(modelId) => updateVoiceSettings({ sttModel: modelId })}
-                onClearSelectedModel={() => updateVoiceSettings({ sttModel: '' })}
+                onClearSelectedModel={() => {
+                  const currentModel = catalog.find(
+                    (model) => model.id === voiceSettingsRef.current.sttModel
+                  )
+                  if (currentModel?.provider === 'doubao') {
+                    updateVoiceSettings({ sttModel: '' })
+                  }
+                }}
                 onRefreshModelStates={refreshModelStates}
                 onSetupConsumed={() => setPendingCloudModelId(null)}
               />

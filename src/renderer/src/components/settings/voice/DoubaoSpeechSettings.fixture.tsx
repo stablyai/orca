@@ -55,6 +55,9 @@ export const credentialDialog = defineFixture({
     <DoubaoSpeechProviderDialog
       open
       configured={credentials}
+      credentialExists
+      credentialReadable
+      credentialStatusLoaded
       pendingModelId={null}
       onOpenChange={() => {}}
       onSaved={() => {}}

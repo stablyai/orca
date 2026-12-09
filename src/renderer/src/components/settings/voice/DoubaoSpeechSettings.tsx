@@ -28,6 +28,9 @@ export function DoubaoSpeechSettings({
   const t = useTranslate()
   const [configured, setConfigured] = useState<DoubaoSpeechCredentialsSummary | null>(null)
   const [protection, setProtection] = useState<SecretAtRestProtection | null>(null)
+  const [credentialsExist, setCredentialsExist] = useState(false)
+  const [credentialsReadable, setCredentialsReadable] = useState(true)
+  const [credentialStatusLoaded, setCredentialStatusLoaded] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   useEffect(() => {
@@ -38,9 +41,16 @@ export function DoubaoSpeechSettings({
         if (!cancelled) {
           setConfigured(status.provider)
           setProtection(status.protection)
+          setCredentialsExist(status.exists)
+          setCredentialsReadable(status.readable)
         }
       })
       .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setCredentialStatusLoaded(true)
+        }
+      })
     return () => {
       cancelled = true
     }
@@ -51,6 +61,8 @@ export function DoubaoSpeechSettings({
       await window.api.speech.clearDoubaoCredentials()
       setConfigured(null)
       setProtection(null)
+      setCredentialsExist(false)
+      setCredentialsReadable(true)
       if (selected) {
         onClearSelectedModel()
       }
@@ -72,6 +84,9 @@ export function DoubaoSpeechSettings({
   ): void => {
     setConfigured(result.provider)
     setProtection(result.protection)
+    setCredentialsExist(true)
+    setCredentialsReadable(true)
+    setCredentialStatusLoaded(true)
     if (modelId) {
       onSelectModel(modelId)
     }
@@ -82,6 +97,8 @@ export function DoubaoSpeechSettings({
   const handleCleared = (): void => {
     setConfigured(null)
     setProtection(null)
+    setCredentialsExist(false)
+    setCredentialsReadable(true)
     if (selected) {
       onClearSelectedModel()
     }
@@ -91,7 +108,7 @@ export function DoubaoSpeechSettings({
 
   return (
     <>
-      {configured ? (
+      {credentialsExist ? (
         <div data-settings-row="" className="py-3 empty:hidden">
           <UnsealedCredentialNotice
             protection={protection}
@@ -104,7 +121,7 @@ export function DoubaoSpeechSettings({
       ) : null}
       <OpenAiTranscriptionSettingsRow
         variant="doubao"
-        configured={configured !== null}
+        configured={credentialsExist}
         disabled={false}
         onConfigure={() => setDialogOpen(true)}
         onClear={() => void clear()}
@@ -112,6 +129,9 @@ export function DoubaoSpeechSettings({
       <DoubaoSpeechProviderDialog
         open={dialogOpen || setupModelId !== null}
         configured={configured}
+        credentialExists={credentialsExist}
+        credentialReadable={credentialsReadable}
+        credentialStatusLoaded={credentialStatusLoaded}
         pendingModelId={setupModelId}
         onOpenChange={(open) => {
           setDialogOpen(open)

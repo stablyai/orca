@@ -20,13 +20,13 @@ const credentials: DoubaoSpeechCredentials = {
 }
 
 describe('Doubao SAUC protocol', () => {
-  it('encodes a gzipped JSON client request and maps vocabulary only when present', () => {
+  it('encodes a gzipped JSON client request and maps vocabulary only when present', async () => {
     const request = buildDoubaoSaucRequest({
       connectId: 'connect-id',
       language: 'zh',
       vocabulary: ['Orca', 'Orca', 'Voice']
     })
-    const frame = encodeDoubaoFullClientRequest(request)
+    const frame = await encodeDoubaoFullClientRequest(request)
 
     expect([...frame.subarray(0, 4)]).toEqual([0x11, 0x10, 0x11, 0])
     expect(frame.readUInt32BE(4)).toBe(frame.byteLength - 8)
@@ -57,15 +57,15 @@ describe('Doubao SAUC protocol', () => {
     expect(empty.request).not.toHaveProperty('corpus')
   })
 
-  it('encodes the final audio packet with a negative sequence', () => {
-    const frame = encodeDoubaoAudioRequest(Buffer.from([1, 2, 3]), 7, true)
+  it('encodes the final audio packet with a negative sequence', async () => {
+    const frame = await encodeDoubaoAudioRequest(Buffer.from([1, 2, 3]), 7, true)
 
     expect([...frame.subarray(0, 4)]).toEqual([0x11, 0x23, 0x01, 0])
     expect(frame.readInt32BE(4)).toBe(-7)
     expect(gunzipSync(frame.subarray(12))).toEqual(Buffer.from([1, 2, 3]))
   })
 
-  it('decodes gzip and uncompressed full server responses', () => {
+  it('decodes gzip and uncompressed full server responses', async () => {
     const response = { result: { utterances: [{ text: 'hello', definite: true }] } }
     const json = Buffer.from(JSON.stringify(response))
     const gzip = gzipSync(json)
@@ -73,7 +73,7 @@ describe('Doubao SAUC protocol', () => {
     full.set([0x11, 0x90, 0x11, 0], 0)
     full.writeUInt32BE(gzip.byteLength, 4)
     gzip.copy(full, 8)
-    expect(decodeDoubaoSaucFrame(full).payload).toEqual(
+    expect((await decodeDoubaoSaucFrame(full)).payload).toEqual(
       JSON.parse(gunzipSync(gzip).toString('utf8'))
     )
 
@@ -81,10 +81,20 @@ describe('Doubao SAUC protocol', () => {
     plain.set([0x11, 0x90, 0x10, 0], 0)
     plain.writeUInt32BE(json.byteLength, 4)
     json.copy(plain, 8)
-    expect(decodeDoubaoSaucFrame(plain).payload).toEqual(response)
+    expect((await decodeDoubaoSaucFrame(plain)).payload).toEqual(response)
   })
 
-  it('reads the final-package flag alongside a server sequence', () => {
+  it('rejects gzip responses that expand beyond the response limit', async () => {
+    const gzip = gzipSync(Buffer.from(JSON.stringify({ text: 'x'.repeat(1024 * 1024) })))
+    const frame = Buffer.alloc(8 + gzip.byteLength)
+    frame.set([0x11, 0x90, 0x11, 0], 0)
+    frame.writeUInt32BE(gzip.byteLength, 4)
+    gzip.copy(frame, 8)
+
+    await expect(decodeDoubaoSaucFrame(frame)).rejects.toThrow()
+  })
+
+  it('reads the final-package flag alongside a server sequence', async () => {
     const payload = Buffer.from('{}')
     const frame = Buffer.alloc(12 + payload.byteLength)
     frame.set([0x11, 0x93, 0x10, 0], 0)
@@ -92,7 +102,7 @@ describe('Doubao SAUC protocol', () => {
     frame.writeUInt32BE(payload.byteLength, 8)
     payload.copy(frame, 12)
 
-    expect(decodeDoubaoSaucFrame(frame)).toEqual({
+    expect(await decodeDoubaoSaucFrame(frame)).toEqual({
       messageType: 0x9,
       sequence: 42,
       event: undefined,
@@ -101,7 +111,7 @@ describe('Doubao SAUC protocol', () => {
     })
   })
 
-  it('parses the error code and message from an error frame', () => {
+  it('parses the error code and message from an error frame', async () => {
     const message = Buffer.from('resource rejected')
     const frame = Buffer.alloc(12 + message.byteLength)
     frame.set([0x11, 0xf0, 0, 0], 0)
@@ -109,7 +119,7 @@ describe('Doubao SAUC protocol', () => {
     frame.writeUInt32BE(message.byteLength, 8)
     message.copy(frame, 12)
 
-    expect(decodeDoubaoSaucFrame(frame)).toEqual({
+    expect(await decodeDoubaoSaucFrame(frame)).toEqual({
       messageType: 0xf,
       errorCode: 401,
       event: undefined,

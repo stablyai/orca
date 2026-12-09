@@ -16,6 +16,7 @@ import {
   canReadDoubaoSpeechCredentials,
   clearDoubaoSpeechCredentials,
   doubaoSpeechCredentialEnvelopeFile,
+  hasDoubaoSpeechCredentials,
   readDoubaoSpeechCredentials,
   resolveDoubaoSpeechCredentialInput,
   saveDoubaoSpeechCredentials,
@@ -114,6 +115,17 @@ describe('Doubao speech credential store', () => {
     await expect(readDoubaoSpeechCredentials()).rejects.toThrow(
       'Saved Doubao speech credentials are invalid'
     )
+  })
+
+  it('keeps unreadable sealed credentials available to forget', async () => {
+    await mkdirSync(join(homeState.dir, '.orca'), { recursive: true })
+    writeFileSync(
+      doubaoSpeechCredentialEnvelopeFile().path,
+      'orca-doubao-speech:v1:encrypted:Zm9yZWlnbi1jaXBoZXJ0ZXh0'
+    )
+
+    expect(await hasDoubaoSpeechCredentials()).toBe(true)
+    expect(await canReadDoubaoSpeechCredentials()).toBe(false)
   })
 
   it('clears the credential envelope', async () => {
