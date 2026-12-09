@@ -1,4 +1,5 @@
-import { EventEmitter } from 'node:events'
+import { spawn } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -459,6 +460,63 @@ describe('ProviderRelayHost.close', () => {
       })
       expect(state.treeCloseUnproven).toBe(true)
       expect(state.canRemove(true, result)).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'settles an unobservable supervised POSIX close on retry only once its process group is empty',
+    async () => {
+      const groupMember = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        detached: true,
+        stdio: 'ignore'
+      })
+      const memberExit = once(groupMember, 'exit')
+      let memberExited = false
+      try {
+        await once(groupMember, 'spawn')
+        const pgid = groupMember.pid!
+        const makeManaged = () => {
+          const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+          Object.assign(managed, { supervised: true })
+          Object.assign(managed.child, { groupVerdict: 'unverifiable', writerPid: pgid })
+          return managed
+        }
+        const tree = (unobservable: boolean) => ({
+          capture: async () => {},
+          reap: async () => 'unverifiable' as const,
+          treeVerdict: 'unverifiable' as const,
+          treeUnobservable: unobservable
+        })
+
+        // Group still has a live member: stays unproven.
+        const unobservable = new ProviderRelayCloseState()
+        const managed = makeManaged()
+        const whileAlive = await unobservable.close(true, managed, tree(true))
+        expect(unobservable.treeCloseUnproven).toBe(true)
+        expect(unobservable.canRemove(true, whileAlive)).toBe(false)
+
+        groupMember.kill('SIGKILL')
+        await memberExit
+        memberExited = true
+
+        // Observed tree (treeUnobservable: false) still must not settle from group absence alone.
+        const observed = new ProviderRelayCloseState()
+        const observedResult = await observed.close(true, makeManaged(), tree(false))
+        expect(observed.treeCloseUnproven).toBe(true)
+        expect(observed.canRemove(true, observedResult)).toBe(false)
+
+        // Unobservable tree settles on retry once the owned process group is empty.
+        const afterExit = await unobservable.close(false, managed, tree(true))
+        expect(unobservable.treeCloseUnproven).toBe(false)
+        expect(unobservable.canRemove(false, afterExit)).toBe(true)
+      } finally {
+        if (!memberExited && groupMember.pid) {
+          try {
+            process.kill(-groupMember.pid, 'SIGKILL')
+          } catch {}
+          await memberExit.catch(() => {})
+        }
+      }
     }
   )
 

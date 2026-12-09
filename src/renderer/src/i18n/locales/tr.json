@@ -6473,7 +6473,12 @@
             "notYetUpdated": "Henüz güncellenmedi",
             "rateLimitResetsAvailable_other": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
             "rateLimitResetsAvailable_one": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
-            "unsupportedOwner": "{{server}} için kullanım bilgisi alınamıyor"
+            "unsupportedOwner": "{{server}} için kullanım bilgisi alınamıyor",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -15292,7 +15297,8 @@
           "usingEnv": "Ortamdan DEEPSEEK_API_KEY kullanılıyor",
           "notConfiguredHelp": "Aşağıda bir DeepSeek API anahtarı kaydedin veya ortamınızda DEEPSEEK_API_KEY değişkenini ayarlayın.",
           "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
-          "keySaveFailed": "DeepSeek API anahtarı güncellenemedi."
+          "keySaveFailed": "DeepSeek API anahtarı güncellenemedi.",
+          "subtitle": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda ve mobilde takip edin."
         }
       },
       "right": {
@@ -27533,7 +27539,22 @@
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
       "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
-      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin.",
+      "moveFailed": "{{distro}} ana bilgisayarı kurulamadı."
+    },
+    "removalNotice": {
+      "label": "{{distro}} içinde Windows'tan açılan WSL projeleri",
+      "titleOne": "{{distro}} içindeki 1 proje Windows'tan açılıyor",
+      "titleMany": "{{distro}} içindeki {{n}} proje Windows'tan açılıyor",
+      "why": "Gelecekteki bir güncelleme, WSL projelerini Windows'tan açmayı bırakacak. Dosyalarınız olduğu yerde kalır.",
+      "switchOff": "WSL ana bilgisayarlarını açın, ardından bunları {{distro}} ana bilgisayarına taşıyın.",
+      "declined": "Orca'da kullanmaya devam etmek için bunları {{distro}} ana bilgisayarına taşıyın.",
+      "copyCommand": "Komutu kopyala",
+      "copied": "Komut kopyalandı",
+      "turnOn": "WSL ana bilgisayarlarını aç",
+      "dismiss": "Kapat",
+      "wsl1": "{{distro}} WSL 1 kullanıyor ve bir Orca ana bilgisayarı çalıştıramaz. {{command}} ile dönüştürün, ardından projeleri ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "checkAgain": "Yeniden denetle"
     }
   },
   "automations": {

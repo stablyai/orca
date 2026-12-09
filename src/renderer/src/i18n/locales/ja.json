@@ -5648,7 +5648,12 @@
             "updatedAgo": "{{time}}に更新",
             "notYetUpdated": "未更新",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
-            "unsupportedOwner": "{{server}} では使用量を利用できません"
+            "unsupportedOwner": "{{server}} では使用量を利用できません",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
@@ -14390,7 +14395,8 @@
           "usingEnv": "環境変数 DEEPSEEK_API_KEY を使用しています",
           "notConfiguredHelp": "下で DeepSeek API キーを保存するか、環境変数 DEEPSEEK_API_KEY を設定してください。",
           "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
-          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。"
+          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。",
+          "subtitle": "DeepSeek API のプリペイド残高をステータスバーとモバイルで確認できます。"
         }
       },
       "right": {
@@ -27251,7 +27257,22 @@
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
       "choiceFailed": "選択を保存できませんでした。もう一度お試しください。",
-      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。"
+      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。",
+      "moveFailed": "{{distro}} ホストを設定できませんでした。"
+    },
+    "removalNotice": {
+      "label": "{{distro}} で Windows から開いている WSL プロジェクト",
+      "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
+      "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
+      "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
+      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
+      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "copyCommand": "コマンドをコピー",
+      "copied": "コマンドをコピーしました",
+      "turnOn": "WSL ホストをオンにする",
+      "dismiss": "閉じる",
+      "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからプロジェクトをホストに移動するか、Orca から削除してください。",
+      "checkAgain": "再確認"
     }
   },
   "automations": {

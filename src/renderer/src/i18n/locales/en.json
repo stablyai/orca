@@ -28262,7 +28262,22 @@
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
       "choiceFailed": "Couldn't save your choice. Try again.",
-      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment.",
+      "moveFailed": "Couldn't set up the {{distro}} host."
+    },
+    "removalNotice": {
+      "label": "WSL projects opened from Windows in {{distro}}",
+      "titleOne": "1 project in {{distro}} is opened from Windows",
+      "titleMany": "{{n}} projects in {{distro}} are opened from Windows",
+      "why": "A future update stops opening WSL projects from Windows. Your files stay where they are.",
+      "switchOff": "Turn on WSL hosts, then move them to the {{distro}} host.",
+      "declined": "Move them to the {{distro}} host to keep using them in Orca.",
+      "copyCommand": "Copy command",
+      "copied": "Command copied",
+      "turnOn": "Turn on WSL hosts",
+      "dismiss": "Dismiss",
+      "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move the projects to its host, or remove them from Orca.",
+      "checkAgain": "Check again"
     }
   },
   "onboarding": {

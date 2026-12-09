@@ -6464,7 +6464,12 @@
             "473d45cd0f": "Guthaben {{value0}}",
             "f21b2ba897": "Credits",
             "56c0d70577": "Unbegrenzt",
-            "87b5bda4d3": "{{value0}} Credits verfügbar"
+            "87b5bda4d3": "{{value0}} Credits verfügbar",
+            "deepseek": {
+              "expired": {
+                "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"
@@ -15283,7 +15288,8 @@
           "usingEnv": "DEEPSEEK_API_KEY aus der Umgebung wird verwendet",
           "notConfiguredHelp": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY in deiner Umgebung.",
           "usingEnvHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung dieses Computers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
-          "keySaveFailed": "Der DeepSeek-API-Schlüssel konnte nicht aktualisiert werden."
+          "keySaveFailed": "Der DeepSeek-API-Schlüssel konnte nicht aktualisiert werden.",
+          "subtitle": "Das vorausbezahlte Guthaben für die DeepSeek API in der Statusleiste und auf Mobilgeräten im Blick behalten."
         }
       },
       "right": {
@@ -26902,7 +26908,22 @@
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
       "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
-      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal.",
+      "moveFailed": "Der Host {{distro}} konnte nicht eingerichtet werden."
+    },
+    "removalNotice": {
+      "label": "Von Windows aus geöffnete WSL-Projekte in {{distro}}",
+      "titleOne": "1 Projekt in {{distro}} wird von Windows aus geöffnet",
+      "titleMany": "{{n}} Projekte in {{distro}} werden von Windows aus geöffnet",
+      "why": "Ein zukünftiges Update öffnet WSL-Projekte nicht mehr von Windows aus. Deine Dateien bleiben, wo sie sind.",
+      "switchOff": "Aktiviere WSL-Hosts und verschiebe sie dann auf den Host {{distro}}.",
+      "declined": "Verschiebe sie auf den Host {{distro}}, um sie weiter in Orca zu nutzen.",
+      "copyCommand": "Befehl kopieren",
+      "copied": "Befehl kopiert",
+      "turnOn": "WSL-Hosts aktivieren",
+      "dismiss": "Ausblenden",
+      "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere die Distribution mit {{command}} und verschiebe die Projekte dann auf ihren Host oder entferne sie aus Orca.",
+      "checkAgain": "Erneut prüfen"
     }
   },
   "onboarding": {

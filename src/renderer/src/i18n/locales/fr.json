@@ -6183,7 +6183,12 @@
             "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
             "rateLimitResetsAvailable_other": "{{count}} réinitialisations de limite de débit disponibles",
             "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles",
-            "unsupportedOwner": "Utilisation indisponible pour {{server}}"
+            "unsupportedOwner": "Utilisation indisponible pour {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clé API DeepSeek a été refusée. Remplacez-la dans Paramètres."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Hôte SSH"
@@ -15116,7 +15121,8 @@
           "usingEnv": "Utilisation de la variable d’environnement DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY dans votre environnement.",
           "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
-          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué."
+          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué.",
+          "subtitle": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile."
         }
       },
       "right": {
@@ -28090,7 +28096,22 @@
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
       "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
-      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
+      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant.",
+      "moveFailed": "Impossible de configurer l’hôte {{distro}}."
+    },
+    "removalNotice": {
+      "label": "Projets WSL ouverts depuis Windows dans {{distro}}",
+      "titleOne": "1 projet de {{distro}} est ouvert depuis Windows",
+      "titleMany": "{{n}} projets de {{distro}} sont ouverts depuis Windows",
+      "why": "Une future mise à jour n’ouvrira plus les projets WSL depuis Windows. Vos fichiers restent où ils sont.",
+      "switchOff": "Activez les hôtes WSL, puis déplacez-les vers l’hôte {{distro}}.",
+      "declined": "Déplacez-les vers l’hôte {{distro}} pour continuer à les utiliser dans Orca.",
+      "copyCommand": "Copier la commande",
+      "copied": "Commande copiée",
+      "turnOn": "Activer les hôtes WSL",
+      "dismiss": "Ignorer",
+      "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez les projets vers son hôte, ou retirez-les d’Orca.",
+      "checkAgain": "Vérifier à nouveau"
     }
   },
   "automations": {

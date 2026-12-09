@@ -5200,7 +5200,12 @@
             "rateLimitResetsAvailable_one": "{{count}} redefinição de limite de taxa disponível",
             "rateLimitResetsAvailable_other": "{{count}} redefinições de limite de taxa disponíveis",
             "rateLimitResetsAvailable_many": "{{count}} redefinições de limite de taxa disponíveis",
-            "unsupportedOwner": "Uso indisponível para {{server}}"
+            "unsupportedOwner": "Uso indisponível para {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "A chave de API do DeepSeek foi rejeitada. Substitua-a em Configurações."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"
@@ -11672,7 +11677,8 @@
           "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente.",
           "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
-          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek."
+          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek.",
+          "subtitle": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular."
         }
       },
       "right": {
@@ -28031,7 +28037,22 @@
       "notNow": "Agora não",
       "dontAskAgain": "Não perguntar novamente",
       "choiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
-      "choiceBusy": "Não foi possível salvar essa escolha enquanto {{distro}} está ocupado. Tente novamente em instantes."
+      "choiceBusy": "Não foi possível salvar essa escolha enquanto {{distro}} está ocupado. Tente novamente em instantes.",
+      "moveFailed": "Não foi possível configurar o host {{distro}}."
+    },
+    "removalNotice": {
+      "label": "Projetos do WSL abertos pelo Windows em {{distro}}",
+      "titleOne": "1 projeto em {{distro}} é aberto pelo Windows",
+      "titleMany": "{{n}} projetos em {{distro}} são abertos pelo Windows",
+      "why": "Uma atualização futura deixará de abrir projetos do WSL pelo Windows. Seus arquivos ficam onde estão.",
+      "switchOff": "Ative os hosts do WSL e depois mova-os para o host {{distro}}.",
+      "declined": "Mova-os para o host {{distro}} para continuar a usá-los no Orca.",
+      "copyCommand": "Copiar comando",
+      "copied": "Comando copiado",
+      "turnOn": "Ativar hosts do WSL",
+      "dismiss": "Dispensar",
+      "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta-o com {{command}} e depois mova os projetos para o host dele, ou remova-os do Orca.",
+      "checkAgain": "Verificar novamente"
     }
   },
   "automations": {

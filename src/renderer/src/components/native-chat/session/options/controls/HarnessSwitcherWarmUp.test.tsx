@@ -8,7 +8,6 @@ import type {
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
-import { requestHarnessWarmUp, resetHarnessWarmUpForTests } from './HarnessSwitcherWarmUp'
 import { NativeChatPaneLifetime } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { TooltipProvider } from '../../../../ui/tooltip'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
@@ -40,7 +39,6 @@ vi.mock('./use-harness-switcher-entries', () => ({
 afterEach(() => {
   cleanup()
   inventory.reads = 0
-  resetHarnessWarmUpForTests()
 })
 
 const LIVE: SessionOptionDescriptor[] = [
@@ -68,7 +66,7 @@ const harnessSwitch: NativeChatHarnessSwitchControl = {
   switchTo: async () => true
 }
 
-function renderComposer(shown = true) {
+function renderComposer(shown = true, worktreeId?: string) {
   render(
     <NativeChatPaneLifetime isVisible shown={shown} conversationKey="chat">
       <TooltipProvider>
@@ -76,7 +74,7 @@ function renderComposer(shown = true) {
           surface={surface}
           snapshot={LIVE}
           isWorking={false}
-          harnessSwitch={harnessSwitch}
+          harnessSwitch={worktreeId ? { ...harnessSwitch, worktreeId } : harnessSwitch}
         />
       </TooltipProvider>
     </NativeChatPaneLifetime>
@@ -94,7 +92,7 @@ it('warms inventory on focus so first open shows every agent with no flash', asy
 })
 
 it('reads nothing from a pane kept connected but hidden while a workspace hands off to it', async () => {
-  renderComposer(false)
-  await act(async () => requestHarnessWarmUp())
+  const button = renderComposer(false, 'wt-hidden')
+  await act(async () => fireEvent.focus(button))
   expect(inventory.reads).toBe(0)
 })

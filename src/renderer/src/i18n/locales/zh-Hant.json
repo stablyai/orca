@@ -27194,7 +27194,22 @@
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
       "choiceFailed": "無法儲存你的選擇。請再試一次。",
-      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。"
+      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。",
+      "moveFailed": "無法設定 {{distro}} 主機。"
+    },
+    "removalNotice": {
+      "label": "{{distro}} 中從 Windows 開啟的 WSL 專案",
+      "titleOne": "{{distro}} 中有 1 個專案是從 Windows 開啟的",
+      "titleMany": "{{distro}} 中有 {{n}} 個專案是從 Windows 開啟的",
+      "why": "未來的更新將不再支援從 Windows 開啟 WSL 專案。你的檔案會保留在原處。",
+      "switchOff": "請開啟 WSL 主機，然後把它們移到 {{distro}} 主機。",
+      "declined": "將它們移到 {{distro}} 主機，即可繼續在 Orca 中使用。",
+      "copyCommand": "複製命令",
+      "copied": "已複製命令",
+      "turnOn": "開啟 WSL 主機",
+      "dismiss": "關閉",
+      "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請用 {{command}} 轉換，然後把專案移到它的主機，或從 Orca 中移除。",
+      "checkAgain": "再次檢查"
     }
   },
   "automations": {

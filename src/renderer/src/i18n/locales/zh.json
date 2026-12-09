@@ -27233,7 +27233,22 @@
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
       "choiceFailed": "无法保存你的选择。请重试。",
-      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。",
+      "moveFailed": "无法设置 {{distro}} 主机。"
+    },
+    "removalNotice": {
+      "label": "{{distro}} 中从 Windows 打开的 WSL 项目",
+      "titleOne": "{{distro}} 中有 1 个项目是从 Windows 打开的",
+      "titleMany": "{{distro}} 中有 {{n}} 个项目是从 Windows 打开的",
+      "why": "未来的更新将不再支持从 Windows 打开 WSL 项目。你的文件会保留在原处。",
+      "switchOff": "请开启 WSL 主机，然后把它们移到 {{distro}} 主机。",
+      "declined": "将它们移到 {{distro}} 主机，即可继续在 Orca 中使用。",
+      "copyCommand": "复制命令",
+      "copied": "已复制命令",
+      "turnOn": "开启 WSL 主机",
+      "dismiss": "关闭",
+      "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请用 {{command}} 转换，然后把项目移到它的主机，或从 Orca 中移除。",
+      "checkAgain": "再次检查"
     }
   },
   "automations": {
