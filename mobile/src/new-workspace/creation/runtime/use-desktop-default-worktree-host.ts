@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../src/shared/execution-host/execution-host'
+import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 
 const cachedDefaultWorktreeHostByHostId = new Map<string, ExecutionHostId | null>()
@@ -15,7 +19,9 @@ export function writeCachedDefaultWorktreeHost(
 /** Latches and caches the desktop host's defaultWorktreeHostId per hostId so repeat opens pick on frame 1. */
 export function useDesktopDefaultWorktreeHost(hostId?: string): {
   defaultWorktreeHostId: ExecutionHostId | null
+  preferredProjectHostId: ExecutionHostId | null
   settingsLoaded: boolean
+  recordPickedRepo: (repo: MobileWorkspaceRepo) => void
   observeDesktopRuntime: (
     isDesktopClient: boolean,
     runtime: {
@@ -28,9 +34,14 @@ export function useDesktopDefaultWorktreeHost(hostId?: string): {
   const [defaultWorktreeHostId, setDefaultWorktreeHostId] = useState<ExecutionHostId | null>(() =>
     hostId ? (cachedDefaultWorktreeHostByHostId.get(hostId) ?? null) : null
   )
+  const [pickedHostId, setPickedHostId] = useState<ExecutionHostId | null>(null)
   const [settingsLoaded, setSettingsLoaded] = useState(() =>
     Boolean(hostId && cachedDefaultWorktreeHostByHostId.has(hostId))
   )
+
+  function recordPickedRepo(repo: MobileWorkspaceRepo): void {
+    setPickedHostId(getRepoExecutionHostId(repo))
+  }
 
   function observeDesktopRuntime(
     isDesktopClient: boolean,
@@ -55,5 +66,11 @@ export function useDesktopDefaultWorktreeHost(hostId?: string): {
     }
   }
 
-  return { defaultWorktreeHostId, settingsLoaded, observeDesktopRuntime }
+  return {
+    defaultWorktreeHostId,
+    preferredProjectHostId: pickedHostId ?? defaultWorktreeHostId,
+    settingsLoaded,
+    recordPickedRepo,
+    observeDesktopRuntime
+  }
 }
