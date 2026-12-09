@@ -5,6 +5,10 @@ import {
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import {
+  decodeTextWithByteOrderMark,
+  hasUtf16ByteOrderMark
+} from '../../../shared/text/byte-order-mark'
+import {
   fileTooLargeError,
   openLocalRegularFile,
   readImageFileSignature,
@@ -55,13 +59,17 @@ export async function readLocalFileContent(
       }
     }
     // Probe large unknown binaries before allocating their whole body.
-    if (
-      stats.size > BINARY_PROBE_BYTES &&
-      isBinaryBuffer(await readLocalFilePrefix(handle, BINARY_PROBE_BYTES))
-    ) {
-      return { content: '', isBinary: true }
+    if (stats.size > BINARY_PROBE_BYTES) {
+      const probe = await readLocalFilePrefix(handle, BINARY_PROBE_BYTES)
+      if (!hasUtf16ByteOrderMark(probe) && isBinaryBuffer(probe)) {
+        return { content: '', isBinary: true }
+      }
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
+    const utf16 = hasUtf16ByteOrderMark(buffer) ? decodeTextWithByteOrderMark(buffer) : undefined
+    if (utf16 !== undefined) {
+      return { content: utf16, isBinary: false }
+    }
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }
