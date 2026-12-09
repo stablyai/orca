@@ -232,7 +232,7 @@ export function useBotItemQuestionSteps(
           hold(stored(apply.index, posting[apply.index] ?? null))
         }
         const skipped = lines.filter((index) => !posting[index])
-        post(comment, skipped)
+        post(comment, skipped.length ? skipped : undefined)
         return 'sent'
       }
       return lines.length > 0 ? 'empty' : 'none'
@@ -287,7 +287,7 @@ export function useBotItemQuestionSteps(
           return over
         }
         target.release()
-        post(comment, skipped)
+        post(comment, skipped.length ? skipped : undefined)
       } else {
         const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
