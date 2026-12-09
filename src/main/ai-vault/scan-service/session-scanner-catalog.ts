@@ -5,6 +5,7 @@ import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import {
+  aiVaultWslReaderPreparing,
   isAiVaultScanCancelledError,
   type AiVaultListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -104,7 +105,7 @@ export function createSessionScannerCatalog(
     }
     try {
       const result = await scan()
-      if (index && ticket !== undefined && !signal.aborted) {
+      if (index && ticket !== undefined && !signal.aborted && !aiVaultWslReaderPreparing(result)) {
         try {
           const recorded = index.record(
             scope,

@@ -8,6 +8,7 @@ import {
   resetAiVaultWslSessionCarryover
 } from './ai-vault-wsl-session-carryover'
 import {
+  aiVaultWslReaderPreparing,
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
@@ -172,9 +173,6 @@ export async function listAiVaultSessions(
         wslConfirmed
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
-      const preparingWslReader =
-        result.wslReaderPreparing === true ||
-        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
       if (
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
@@ -195,7 +193,7 @@ export async function listAiVaultSessions(
             forgetAllCachedLists()
             forcedRefreshEpoch++
           }
-          if (!preparingWslReader) {
+          if (!aiVaultWslReaderPreparing(result)) {
             rememberCachedList({
               key,
               depth,

@@ -37,7 +37,6 @@
 1 src/main/ai-vault/discovery/session-scanner-agent-sources.ts
 3 src/main/ai-vault/discovery/session-scanner-roots.ts
 1 src/main/ai-vault/discovery/session-scanner-source-discovery.ts
-1 src/main/ai-vault/listing/cached-session-list.ts
 9 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
 1 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
 20 src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts # +1: pruneOtherSessionParseCacheVersions once per scanner-child database open; +5: resume-point side table access, orphan prune and delete with its row, scanner child only
@@ -46,9 +45,7 @@
 4 src/main/ai-vault/parse-cache/session-resume-points.ts # scanner child only: one resume-point read on a restart restore, one write per grown >=8 MB Codex rollout
 2 src/main/ai-vault/parse-cache/session-scanner-parse-cache.ts # scanner child only: restore and persist of large Codex resume points, never on Electron main
 1 src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts
-1 src/main/ai-vault/scan-service/session-scanner-background.ts
 2 src/main/ai-vault/scan-service/session-scanner-service-entry-path.ts
-1 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 2 src/main/ai-vault/scanners/devin/session-scanner-devin-db.ts
 1 src/main/ai-vault/scanners/hermes/session-scanner-hermes-sources.ts
 1 src/main/ai-vault/scanners/omp/omp-session-root.ts

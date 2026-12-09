@@ -288,6 +288,13 @@ export type AiVaultListResult = {
   sessionIndex?: AiVaultSessionIndexCheckpoint
 }
 
+export function aiVaultWslReaderPreparing(result: AiVaultListResult): boolean {
+  return (
+    result.wslReaderPreparing === true ||
+    result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+  )
+}
+
 export function aiVaultAgentLabel(agent: AiVaultAgent): string {
   return AI_VAULT_AGENT_LABELS[agent]
 }
