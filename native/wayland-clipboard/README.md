@@ -4,7 +4,9 @@ Orca text copies on native Wayland use `orca-wayland-clipboard` instead of askin
 Electron to own the clipboard. A rejected or reused input serial can leave
 Chromium returning its own cached text after other applications copy something.
 After the helper acknowledges publication, the main process discards that source
-and cache. Ordinary UI copies and terminal copies share a bounded queue, preserving
+and cache. Under WSLg the main process discards it before running the helper
+instead: a Chromium selection change while WSLg's compositor is converting the
+helper's Xwayland selection can abort the compositor. Ordinary UI copies and terminal copies share a bounded queue, preserving
 request order even when validation yields.
 
 The helper prefers `ext_data_control_v1`, then `zwlr_data_control_v1`. These
