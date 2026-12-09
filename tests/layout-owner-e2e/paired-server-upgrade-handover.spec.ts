@@ -475,10 +475,6 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
   test('offline relaunch on layout.remoteClient.v1 server: desktop still shows the same tab list when server is unreachable', async ({
     testRepoPath
   }, testInfo) => {
-    test.fail(
-      true,
-      'Requires PR 1-4 (layout.remoteClient.v1 pure-client path with offline relaunch tab list preservation)'
-    )
     test.setTimeout(300_000)
 
     const host = await launchHeadlessPairedRuntimeHost({ pinnedServePort: true })
