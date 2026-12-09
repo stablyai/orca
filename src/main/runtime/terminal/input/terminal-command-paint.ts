@@ -58,14 +58,22 @@ export class TerminalCommandPaint {
   /** When a report restored across the reattach was admitted for the process now running. */
   private restoredReportAt: number | null = null
   private markerEndInChunk = -1
+  private paintStartInChunk = -1
+  private nextStartBeginsPaintSpan = true
   /** A finish mark in a pane with an agent, held until the foreground read says whose it was: the
    *  reports it would retire. */
   private heldFinish: FinishedReports | null = null
   /** Armed at each command start; absent before the first marker, where no command is attributable. */
   private composers: DraftPasteReadyScannerGroup | null = null
   private readonly scanner = createOsc133CommandFinishedScanner(
-    () => {},
+    () => {
+      this.nextStartBeginsPaintSpan = true
+    },
     (endInChunk) => {
+      if (this.nextStartBeginsPaintSpan) {
+        this.paintStartInChunk = endInChunk
+      }
+      this.nextStartBeginsPaintSpan = false
       this.markerEndInChunk = endInChunk
     }
   )
@@ -85,6 +93,7 @@ export class TerminalCommandPaint {
       this.retiredStatus = reports.lastExplicitAgentStatus ?? null
     }
     this.markerEndInChunk = -1
+    this.nextStartBeginsPaintSpan = true
     let finishEnd = this.scanner.scan(data)
     const marks: CommandPaintMarks = { finishHeld: false, heldFinishStarted: false }
     // A command start before the read answers: the held finish counts, as before.
@@ -129,8 +138,9 @@ export class TerminalCommandPaint {
           this.retiredStatus = reports.lastExplicitAgentStatus ?? null
         }
       }
-      // Why the rest of this chunk counts: a fast binary can paint in the same read as the marker.
-      this.runCommand(data.slice(this.markerEndInChunk))
+      // A later start in the same command can come from the app. Preserve earlier paint in this
+      // read, but keep the latest start as the composer's boundary.
+      this.runCommand(data)
       return marks
     }
     // Between commands too: a prompt after the finish paints, as it does in the finish's read.
@@ -168,10 +178,15 @@ export class TerminalCommandPaint {
     this.composers = EMPTY_COMPOSER_GROUP
   }
 
-  private runCommand(commandOutput: string): void {
+  private runCommand(data: string): void {
+    const commandOutput = data.slice(this.markerEndInChunk)
+    const paintOutput =
+      this.paintStartInChunk === this.markerEndInChunk
+        ? commandOutput
+        : data.slice(this.paintStartInChunk)
     this.betweenCommands = false
     this.repaintRequestable = false
-    this.settlePaint(!hasVisibleTerminalText(normalizeTerminalChunk(commandOutput).text), true)
+    this.settlePaint(!hasVisibleTerminalText(normalizeTerminalChunk(paintOutput).text), true)
     this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }
@@ -249,7 +264,9 @@ export class TerminalCommandPaint {
     this.startSeen = false
     this.startFollowsFinishInRead = false
     this.betweenCommands = false
-    this.awaitingPaint = this.repaintRequestable = this.launchPaintArmed = false
+    // Reopen attribution, not the quiet lane: a gap cannot prove a pending launch painted.
+    this.awaitingPaint = this.launchPaintArmed = this.awaitsLaunchPaint()
+    this.repaintRequestable = false
     this.composers = null
     this.restoredReportAt = null
   }

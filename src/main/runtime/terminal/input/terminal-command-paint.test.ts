@@ -24,6 +24,7 @@ function pane() {
       }
     },
     launch: () => awaitTerminalLaunchPaint(record),
+    gap: () => record.commandPaint?.noteGap(),
     awaitsLaunchPaint: () => record.commandPaint?.awaitsLaunchPaint() ?? false
   }
 }
@@ -44,6 +45,18 @@ describe('a fresh explicit-command launch', () => {
     expect(marked.awaitsLaunchPaint()).toBe(false)
   })
 
+  it('keeps a pending launch armed through an output gap, until visible output resumes', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(`${START}\x1b[?25l`)
+    terminal.gap()
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.feed('\x1b[2J')
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.feed('Ready')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+  })
+
   it('does not take a banner or echoed line before its command start as its paint', () => {
     const terminal = pane()
     terminal.launch()
@@ -55,7 +68,7 @@ describe('a fresh explicit-command launch', () => {
     expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
-  it('counts paint in the same read as its command start, after the last start', () => {
+  it('counts paint in the same read as its command start', () => {
     const terminal = pane()
     terminal.launch()
     terminal.feed(`claude\r\n${START}Ready`)
@@ -65,6 +78,27 @@ describe('a fresh explicit-command launch', () => {
     restarted.launch()
     restarted.feed(`${START}${FINISH}${START}`)
     expect(restarted.awaitsLaunchPaint()).toBe(true)
+  })
+
+  it.each([false, true])('keeps coalesced paint from the current command (early: %j)', (early) => {
+    const terminal = pane()
+    if (!early) {
+      terminal.launch()
+    }
+    terminal.feed(`${START}Ready${START}`)
+    if (early) {
+      terminal.launch()
+    }
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+  })
+
+  it('does not borrow coalesced paint from before the first start or across a finish', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(`Banner${START}Previous${FINISH}Prompt${START}${START}`)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.feed('Ready')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
   it('keeps what the observer saw when the launch metadata arrives after the start', () => {
