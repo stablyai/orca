@@ -56,8 +56,9 @@ export function useMobileSessionViewMode(args: {
   hostViews?: ReadonlyMap<string, MobileSessionView>
   /** Resolves false when the host did not store the pick; it then stops overriding the host's view. */
   onViewChosen?: (tabId: string, view: MobileSessionView) => Promise<boolean>
+  onSelectTerminalView?: (tabId: string) => void
 }): MobileSessionViewModeController {
-  const { hostId, worktreeId, hostViews = NO_HOST_VIEWS, onViewChosen } = args
+  const { hostId, worktreeId, hostViews = NO_HOST_VIEWS, onViewChosen, onSelectTerminalView } = args
   const { pendingViews, pendingViewsRef, hostViewsRef, hold, settle } = useHostPendingViews(
     hostId,
     worktreeId,
@@ -162,6 +163,9 @@ export function useMobileSessionViewMode(args: {
 
   const setTabView = useCallback(
     (tabId: string, nextView: MobileSessionView) => {
+      if (nextView === 'terminal') {
+        onSelectTerminalView?.(tabId)
+      }
       const current = viewOverridesStateRef.current
       const currentScope = isOverrideScope(current, hostId, worktreeId)
         ? current
@@ -226,7 +230,7 @@ export function useMobileSessionViewMode(args: {
         setViewOverridesState(reconciledState)
       })
     },
-    [ensureViewOverridesRuntime, hold, hostId, settle, worktreeId]
+    [ensureViewOverridesRuntime, hold, hostId, onSelectTerminalView, settle, worktreeId]
   )
 
   const toggleTabChatView = useCallback(

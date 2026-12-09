@@ -62,6 +62,11 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
+  turnAnswersConversation(
+    turnId: string,
+    conversation: { source: string; externalId: string }
+  ): Promise<boolean>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
@@ -96,7 +101,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     nextOrdinal: number | null
   }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
-  observer(input: JournalObserverRead): Promise<JournalObserverResult>
+  observer(
+    input: JournalObserverRead,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalObserverResult>
   work(input: JournalSqlWorkRead, options?: { signal?: AbortSignal }): Promise<JournalSqlWorkResult>
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>

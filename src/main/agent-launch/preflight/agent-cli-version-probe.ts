@@ -1,6 +1,7 @@
 import { access, constants } from 'node:fs/promises'
 import {
   assertStructuredAgentResolutionCurrent,
+  bareCommandAbsentFromSpawnPath,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -72,6 +73,18 @@ export async function readAgentCliVersion(
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
+  const spawnEnv = launch.env ?? process.env
+  // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
+  const absent = await bareCommandAbsentFromSpawnPath(
+    launch.program,
+    spawnEnv.PATH ?? spawnEnv.Path,
+    launch.cwd ?? process.cwd(),
+    operation?.signal
+  )
+  assertStructuredAgentResolutionCurrent(operation)
+  if (absent) {
+    return { version: null, started: false }
+  }
   let result
   try {
     result = await runProcess({

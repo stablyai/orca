@@ -43,7 +43,7 @@ const RENDER_OPTIONS = {
 export const MERMAID_SVG_SANITIZE_CONFIG = {
   USE_PROFILES: { html: true, svg: true, mathMl: true },
   FORBID_TAGS:
-    'form input button select textarea datalist option optgroup fieldset legend label output'.split(
+    'style form input button select textarea datalist option optgroup fieldset legend label output'.split(
       ' '
     ),
   ADD_TAGS: ['foreignobject'],
