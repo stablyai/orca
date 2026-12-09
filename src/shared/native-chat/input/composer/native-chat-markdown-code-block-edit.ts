@@ -46,8 +46,9 @@ export function codeBlockEdit(text: string, from: number, to: number): MarkdownT
     { from: first.start, to: first.start, text: `${fence}\n` },
     { from: last.end, to: last.end, text: `\n${fence}` }
   ]
-  const end = mapOffset(changes.slice(0, 1), to)
-  return { changes, selection: { start: mapOffset(changes, from), end } }
+  // Through the opening fence only, so a caret at the last line's end stays before the closing one.
+  const opening = changes.slice(0, 1)
+  return { changes, selection: { start: mapOffset(opening, from), end: mapOffset(opening, to) } }
 }
 
 /** The fence lines right around the selected ones, when they open and close the same block. */

@@ -186,14 +186,33 @@ function codeEdit(text: string, from: number, to: number): MarkdownTextEdit {
   })
 }
 
+function ticksBefore(text: string, at: number, stop = 0): number {
+  let count = 0
+  while (at - count > stop && text[at - count - 1] === '`') {
+    count++
+  }
+  return count
+}
+
+function ticksAfter(text: string, at: number, stop = text.length): number {
+  let count = 0
+  while (at + count < stop && text[at + count] === '`') {
+    count++
+  }
+  return count
+}
+
 /** Removes equal backtick fences around the selection, padded or not, as codeEdit writes them. */
 function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | null {
+  if (text.slice(from, to).includes('\n')) {
+    return unwrapCodeLines(text, from, to)
+  }
   for (const pad of [0, 1]) {
     if (pad === 1 && (text[from - 1] !== ' ' || text[to] !== ' ')) {
       continue
     }
-    const open = /`*$/.exec(text.slice(0, from - pad))![0].length
-    const close = /^`*/.exec(text.slice(to + pad))![0].length
+    const open = ticksBefore(text, from - pad)
+    const close = ticksAfter(text, to + pad)
     const inner = text.slice(from, to).match(/`+/g) ?? []
     // A run as long as the fence inside would have closed it, so these ticks are not one span.
     if (open > 0 && open === close && !inner.some((ticks) => ticks.length === open)) {
@@ -206,6 +225,51 @@ function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | 
     }
   }
   return null
+}
+
+/** Removes the span codeEdit wrote on each selected line, or nothing unless every line has one. */
+function unwrapCodeLines(text: string, from: number, to: number): MarkdownTextEdit | null {
+  const changes: MarkdownTextChange[] = []
+  for (let line = lineAt(text, from); line.start <= to; line = lineAt(text, line.end + 1)) {
+    const start = Math.max(line.start, from)
+    const stop = Math.min(line.end, to)
+    // The first and last lines' fences sit outside the selection, just past its ends.
+    const padBefore = text[start - 1] === ' ' && text[start - 2] === '`' ? 1 : 0
+    const padAfter = text[stop] === ' ' && text[stop + 1] === '`' ? 1 : 0
+    const a = start - padBefore - ticksBefore(text, start - padBefore, line.start)
+    const b = stop + padAfter + ticksAfter(text, stop + padAfter, line.end)
+    const run = text.slice(a, b)
+    const lead = run.length - run.trimStart().length
+    const body = run.trim()
+    if (body !== '') {
+      const span = codeSpan(body)
+      if (!span) {
+        return null
+      }
+      const at = a + lead
+      changes.push({ from: at, to: at + span.open, text: '' })
+      changes.push({ from: at + body.length - span.close, to: at + body.length, text: '' })
+    }
+    if (line.end >= to) {
+      break
+    }
+  }
+  return changes.length > 0 ? edit(changes, mapOffset(changes, from), mapOffset(changes, to)) : null
+}
+
+/** The fence lengths, padding included, of a code span that covers all of `body`. */
+function codeSpan(body: string): { open: number; close: number } | null {
+  const ticks = ticksAfter(body, 0)
+  if (ticks === 0 || body.length < ticks * 2 || ticksBefore(body, body.length) !== ticks) {
+    return null
+  }
+  const inner = body.slice(ticks, body.length - ticks)
+  const padded = inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ')
+  const pad = padded && /^ `|` $/.test(inner) ? 1 : 0
+  if ((inner.match(/`+/g) ?? []).some((run) => run.length === ticks)) {
+    return null
+  }
+  return { open: ticks + pad, close: ticks + pad }
 }
 
 const URL_LIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|www\.)\S+$/i
