@@ -288,7 +288,12 @@ export function AppWorkspaceShell(props: {
                 <div
                   ref={pageColumnRef}
                   data-app-page-column=""
-                  className="relative flex flex-1 min-w-0 min-h-0 flex-col"
+                  // Isolate non-workspace pages so sticky headers stay below the rail, sidebar handles, and floating panels.
+                  className={
+                    layout.terminalWorkbenchVisible
+                      ? 'relative flex flex-1 min-w-0 min-h-0 flex-col'
+                      : 'relative isolate flex flex-1 min-w-0 min-h-0 flex-col'
+                  }
                 >
                   {layout.shouldMountTerminalWorkbench ? (
                     <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
@@ -347,7 +352,7 @@ export function AppWorkspaceShell(props: {
             <RightSidebar />
           </RecoverableRenderErrorBoundary>
         ) : null}
-        {/* Why: outside the content column, whose `isolation` would scope its z-index under the right sidebar. */}
+        {/* Why: outside the content column so the parked launcher stays above the right sidebar too. */}
         {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
           <MemoFloatingTerminalToggleButton
             open={floatingWorkspace.open}
