@@ -37,6 +37,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../../../shared/workspace-view/project-group-filter'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -53,6 +54,20 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   filterRepoIds: ({ state, worktree }) => {
     if (!worktree.id.startsWith('folder:') && !state.filterRepoIds.includes(worktree.repoId)) {
       state.setFilterRepoIds([...state.filterRepoIds, worktree.repoId])
+    }
+  },
+  filterProjectGroupIds: ({ state, worktree, repo }) => {
+    const selected = state.filterProjectGroupIds
+    if (selected.length === 0) {
+      return
+    }
+    const groupId = projectGroupIdForReveal(state, worktree, repo)
+    if (groupId === undefined) {
+      return
+    }
+    const token = groupId ?? UNGROUPED_PROJECT_GROUP_FILTER_ID
+    if (!selected.includes(token)) {
+      state.setFilterProjectGroupIds([...selected, token])
     }
   },
   visibleHostIds: ({ state, targetHostId }) => {
@@ -97,6 +112,23 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   },
   // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
   alwaysShowDefaultBranchWorkspace: () => {}
+}
+
+function projectGroupIdForReveal(
+  state: AppState,
+  worktree: Worktree,
+  repo: Repo | undefined
+): string | null | undefined {
+  const workspaceScope = parseWorkspaceKey(worktree.id)
+  if (workspaceScope?.type === 'folder') {
+    return selectFolderWorkspaces(state).find(
+      (candidate) => candidate.id === workspaceScope.folderWorkspaceId
+    )?.projectGroupId
+  }
+  if (!repo || repo.projectGroupId === undefined) {
+    return undefined
+  }
+  return repo.projectGroupId
 }
 
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {

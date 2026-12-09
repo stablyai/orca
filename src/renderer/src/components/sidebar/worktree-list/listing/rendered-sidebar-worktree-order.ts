@@ -42,6 +42,11 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import {
+  filterFolderWorkspacesForGroupFilter,
+  filterProjectGroupsForGroupFilter,
+  filterReposForGroupFilter
+} from '../../../../../../shared/workspace-view/project-group-filter'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -81,7 +86,10 @@ export function computeRenderedSidebarRows(
   const repoMap = getIndexedRepoMap(state.repos)
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
-  const visibleRepos = filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId)
+  const visibleRepos = filterReposForGroupFilter(
+    filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId),
+    state.filterProjectGroupIds
+  )
   // The mounted list's notice inputs: their rows decide which host sections exist.
   const noticeInputs = {
     repos: visibleRepos,
@@ -104,10 +112,9 @@ export function computeRenderedSidebarRows(
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
-    projectGroups: filterProjectGroupsForVisibleHosts(
-      projectGroups,
-      visibleHostIdSet,
-      defaultHostId
+    projectGroups: filterProjectGroupsForGroupFilter(
+      filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+      state.filterProjectGroupIds
     ),
     // Same empty-project headers as the mounted list.
     placeholderRepoIds: getEmptyProjectPlaceholderRepoIds({
@@ -129,11 +136,14 @@ export function computeRenderedSidebarRows(
       projectHostSetups: projection.setups,
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
-    folderWorkspaces: filterFolderWorkspacesForVisibleHosts(
-      selectFolderWorkspaces(state),
-      projectGroups,
-      visibleHostIdSet,
-      defaultHostId
+    folderWorkspaces: filterFolderWorkspacesForGroupFilter(
+      filterFolderWorkspacesForVisibleHosts(
+        selectFolderWorkspaces(state),
+        projectGroups,
+        visibleHostIdSet,
+        defaultHostId
+      ),
+      state.filterProjectGroupIds
     ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
