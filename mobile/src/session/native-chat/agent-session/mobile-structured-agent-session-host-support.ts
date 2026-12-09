@@ -27,6 +27,7 @@ import {
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
@@ -109,6 +110,8 @@ export type StructuredAgentSessionHostSupport = {
   mcpServers?: boolean
   /** The host takes a phone's switch between its saved Antigravity accounts. */
   phoneProviderAccountSwitch?: boolean
+  /** agentSession.subscribe installs the structured host itself; skip legacy hold/release RTT. */
+  subscribeInstallsHost?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -168,6 +171,9 @@ export function structuredAgentSessionHostSupport(
     mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
     phoneProviderAccountSwitch: capabilities.includes(
       PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
+    ),
+    subscribeInstallsHost: capabilities.includes(
+      AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
     )
   }
 }
