@@ -4,7 +4,7 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { GhExecOptions } from '../github-exec-scope'
-import { isPendingApprovalSuiteWithoutRuns } from './pr-check-rollup'
+import { getSuiteWithoutRunsDetailConclusion } from './check-suite-without-runs'
 import type { PRChecksObservation } from './pr-checks-last-outcome'
 import {
   mapRestCheckRun,
@@ -65,21 +65,26 @@ export async function readRestPRCheckObservation(
       const represented = new Set(
         runs.flatMap((run) => (run.check_suite ? [run.check_suite.id] : []))
       )
-      checks.push(
-        ...suites
-          .filter((suite) =>
-            isPendingApprovalSuiteWithoutRuns(
-              suite.conclusion,
-              suite.id !== undefined && represented.has(suite.id)
-            )
-          )
-          .map((suite, index) => ({
-            name: getPendingApprovalCheckSuiteName(suite, headSha, index),
-            status: 'completed' as const,
-            conclusion: 'action_required' as const,
+      let suiteOnlyIndex = 0
+      for (const suite of suites) {
+        const conclusion = getSuiteWithoutRunsDetailConclusion(
+          {
+            status: suite.status,
+            conclusion: suite.conclusion,
+            checkRunsCount: suite.latest_check_runs_count
+          },
+          suite.id !== undefined && represented.has(suite.id)
+        )
+        if (conclusion) {
+          checks.push({
+            name: getPendingApprovalCheckSuiteName(suite, headSha, suiteOnlyIndex),
+            status: 'completed',
+            conclusion,
             url: getPendingApprovalCheckSuiteUrl(ownerRepo, headSha, suite.id)
-          }))
-      )
+          })
+          suiteOnlyIndex += 1
+        }
+      }
     }
     const observedHeadSha = normalizePRCheckHeadSha(headSha)
     if (checks.length === 0 && (!statuses || !suites)) {

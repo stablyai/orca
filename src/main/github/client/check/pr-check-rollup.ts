@@ -4,25 +4,13 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import type { GhExecOptions } from '../github-exec-scope'
 import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
+import { suiteWithoutRunsRollupRow } from './check-suite-without-runs'
 
 type ConnectionKind = 'contexts' | 'suites'
 
 /** Pages per connection for CI-line reads; a longer read is incomplete and decides nothing.
  *  Other callers read every page. */
 export const PR_CHECK_PAGE_LIMIT = 10
-
-/** A suite waiting for approval reads as a blocker, tagged so it is never taken for a real check. */
-export const PENDING_APPROVAL_ROLLUP_ROW = {
-  status: 'COMPLETED',
-  conclusion: 'ACTION_REQUIRED',
-  pendingApproval: true
-} as const
-
-export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: boolean): boolean {
-  return (
-    typeof conclusion === 'string' && conclusion.toLowerCase() === 'action_required' && !hasRuns
-  )
-}
 
 export function prCheckRollupFields(
   kind?: ConnectionKind,
@@ -47,7 +35,7 @@ export function prCheckRollupFields(
     ${
       kind !== 'contexts'
         ? `checkSuites(first: 100, after: $suitesCursor) {
-      nodes { databaseId conclusion ${detailed ? 'url app { name slug }' : ''} }
+      nodes { databaseId status conclusion checkRuns { totalCount } ${detailed ? 'url app { name slug }' : ''} }
       pageInfo { hasNextPage endCursor }
     }`
         : ''
@@ -55,6 +43,9 @@ export function prCheckRollupFields(
   } } }`
 }
 
+const checkStatus = lazyZodSchema(() =>
+  z.enum(['COMPLETED', 'IN_PROGRESS', 'QUEUED', 'REQUESTED', 'WAITING', 'PENDING'])
+)
 const checkConclusion = lazyZodSchema(() =>
   z.enum([
     'ACTION_REQUIRED',
@@ -74,7 +65,7 @@ const contextSchema = lazyZodSchema(() =>
       __typename: z.literal('CheckRun'),
       name: z.string().optional(),
       databaseId: z.number().nullish(),
-      status: z.enum(['COMPLETED', 'IN_PROGRESS', 'QUEUED', 'REQUESTED', 'WAITING', 'PENDING']),
+      status: checkStatus,
       conclusion: checkConclusion.nullable(),
       detailsUrl: z.string().nullish(),
       url: z.string().nullish(),
@@ -106,7 +97,9 @@ const pageInfoSchema = lazyZodSchema(() =>
 const suiteSchema = lazyZodSchema(() =>
   z.object({
     databaseId: z.number(),
+    status: checkStatus.nullish(),
     conclusion: checkConclusion.nullable(),
+    checkRuns: z.object({ totalCount: z.number().int().nonnegative() }).nullish(),
     url: z.string().nullish(),
     app: z.object({ name: z.string().nullish(), slug: z.string().nullish() }).nullish()
   })
@@ -223,11 +216,17 @@ export function prCheckRollupRows({ contexts, suites }: PRCheckPages): unknown[]
   )
   return [
     ...contexts,
-    ...suites
-      .filter((suite) =>
-        isPendingApprovalSuiteWithoutRuns(suite.conclusion, representedSuites.has(suite.databaseId))
+    ...suites.flatMap((suite) => {
+      const row = suiteWithoutRunsRollupRow(
+        {
+          status: suite.status,
+          conclusion: suite.conclusion,
+          checkRunsCount: suite.checkRuns?.totalCount
+        },
+        representedSuites.has(suite.databaseId)
       )
-      .map(() => ({ ...PENDING_APPROVAL_ROLLUP_ROW }))
+      return row ? [row] : []
+    })
   ]
 }
 
