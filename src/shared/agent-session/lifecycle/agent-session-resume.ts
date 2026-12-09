@@ -13,6 +13,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 export const RESUMABLE_TUI_AGENTS = [
   'claude',
   'codebuddy',
+  'codebuddy-cn',
   'codex',
   'qoder',
   'qoder-cn',
@@ -207,6 +208,7 @@ export function extractAgentProviderSession(
     case 'qwen-code':
     case 'qoder':
     case 'codebuddy':
+    case 'codebuddy-cn':
     case 'claude':
     case 'codex': {
       const id = readSessionId(payload, ['session_id'])

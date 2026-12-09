@@ -15,6 +15,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   trae: require('../../../../src/shared/agent-icons/trae.png'),
   'prime-agent': require('../../../../src/shared/agent-icons/prime-agent.png'),
   codebuddy: require('../../../../src/shared/agent-icons/codebuddy.png'),
+  'codebuddy-cn': require('../../../../src/shared/agent-icons/codebuddy.png'),
   qoder: require('../../../../src/shared/agent-icons/qoder.png'),
   'qoder-cn': require('../../../../src/shared/agent-icons/qoder-cn.png'),
   gemini: require('../../../../src/shared/agent-icons/gemini.png'),

@@ -25,6 +25,8 @@ export type BuildPtyHostEnvOptions = {
   isWsl?: boolean
   /** WSL relay target; null selects the default distro. Read only for WSL spawns. */
   wslDistro?: string | null
+  /** Pre-resolved WSL guest Linux home (or UNC path) for guest-isolated terminal config dirs; null skips sync probing. */
+  wslGuestHome?: string | null
   /** Loaded WSL hook relay manager when assembling a WSL PTY environment. */
   wslHookRelay?: WslHookRelayManager | null
   agentStatusHooksEnabled: boolean

@@ -12,6 +12,7 @@ import {
   getRemoteConfigPath,
   OPENCLAUDE_HOOK_SETTINGS
 } from './hook-settings'
+import { CODEBUDDY_CN_HOOK_SETTINGS, codebuddyCnHookService } from '../../codebuddy/hook-service'
 import { QWEN_CODE_HOOK_SETTINGS } from '../../qwen-code/hook-service'
 
 const home = homedir()
@@ -53,6 +54,37 @@ describe('Claude hook default config directory resolution', () => {
     for (const invalid of ['', '   ', './relative-qwen', 'relative-qwen']) {
       vi.stubEnv('QWEN_HOME', invalid)
       expect(getConfigPath(QWEN_CODE_HOOK_SETTINGS)).toBe(join(home, '.qwen', 'settings.json'))
+    }
+  })
+
+  it('follows CODEBUDDY_CN_CONFIG_DIR for codebuddyCnHookService without leaking CODEBUDDY_CONFIG_DIR', () => {
+    const custom = join(tmpdir(), 'orca-codebuddy-cn-config')
+    const explicit = join(tmpdir(), 'explicit-codebuddy-cn')
+    vi.stubEnv('CODEBUDDY_CONFIG_DIR', join(tmpdir(), 'orca-intl-codebuddy'))
+    vi.stubEnv('CODEBUDDY_CN_CONFIG_DIR', custom)
+
+    expect(getConfigPath(CODEBUDDY_CN_HOOK_SETTINGS)).toBe(join(custom, 'settings.json'))
+    expect(getConfigPath(CODEBUDDY_CN_HOOK_SETTINGS, explicit)).toBe(
+      join(explicit, 'settings.json')
+    )
+    expect(codebuddyCnHookService.getStatus().configPath).toBe(join(custom, 'settings.json'))
+
+    vi.stubEnv('CODEBUDDY_CN_CONFIG_DIR', '~/.codebuddy-cn-tilde')
+    expect(getConfigPath(CODEBUDDY_CN_HOOK_SETTINGS)).toBe(
+      join(home, '.codebuddy-cn-tilde', 'settings.json')
+    )
+    expect(codebuddyCnHookService.getStatus().configPath).toBe(
+      join(home, '.codebuddy-cn-tilde', 'settings.json')
+    )
+
+    for (const invalid of ['', '   ', './relative-codebuddy-cn', 'relative-codebuddy-cn']) {
+      vi.stubEnv('CODEBUDDY_CN_CONFIG_DIR', invalid)
+      expect(getConfigPath(CODEBUDDY_CN_HOOK_SETTINGS)).toBe(
+        join(home, '.codebuddy-cn', 'settings.json')
+      )
+      expect(codebuddyCnHookService.getStatus().configPath).toBe(
+        join(home, '.codebuddy-cn', 'settings.json')
+      )
     }
   })
 

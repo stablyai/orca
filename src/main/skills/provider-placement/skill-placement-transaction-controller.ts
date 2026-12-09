@@ -18,6 +18,7 @@ import {
   recoverSkillPlacementTransaction
 } from './skill-placement-transaction'
 import {
+  providersShareDefaultSkillRoot,
   resolveSkillProviderDestinations,
   type SkillProviderDestination,
   type SkillProviderRootOverrides
@@ -62,11 +63,8 @@ export function createSkillPlacementTransaction(input: {
         detectedProviders: [...selected],
         providerRootOverrides
       }).filter((destination) => !destination.readsCanonicalRoot)
-      const desiredPathByProvider = new Map(
-        destinations.map((destination) => [
-          destination.provider,
-          normalizedPath(destination.rootPath)
-        ])
+      const desiredRoots = new Set(
+        destinations.map((destination) => normalizedPath(destination.rootPath))
       )
       for (const placement of previous?.placements ?? []) {
         if (
@@ -81,7 +79,11 @@ export function createSkillPlacementTransaction(input: {
           (destination) =>
             normalizedPath(destination.rootPath) === normalizedPath(dirname(placement.path))
         )
-        if (claimedBy && claimedBy.provider !== placement.provider) {
+        if (
+          claimedBy &&
+          claimedBy.provider !== placement.provider &&
+          !providersShareDefaultSkillRoot(input.scope, claimedBy.provider, placement.provider)
+        ) {
           throw new Error('skill-install-provider-root-ownership-conflict')
         }
       }
@@ -95,10 +97,11 @@ export function createSkillPlacementTransaction(input: {
             return []
           }
           const rootPath = dirname(placement.path)
-          const key = `${placement.provider}:${normalizedPath(rootPath)}`
+          const normalizedRoot = normalizedPath(rootPath)
+          const key = `${placement.provider}:${normalizedRoot}`
           if (
             placement.topology === 'canonical-copy' ||
-            desiredPathByProvider.get(placement.provider) === normalizedPath(rootPath) ||
+            desiredRoots.has(normalizedRoot) ||
             previousDestinationKeys.has(key)
           ) {
             return []

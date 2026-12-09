@@ -18,6 +18,30 @@ function normalizedPath(path: string): string {
   return process.platform === 'win32' ? normalized.toLocaleLowerCase('en-US') : normalized
 }
 
+export function providersShareDefaultSkillRoot(
+  scope: 'global' | 'workspace',
+  first: SkillInstallProviderId,
+  second: SkillInstallProviderId
+): boolean {
+  if (first === second) {
+    return true
+  }
+  const firstEntry = SKILL_INSTALL_PROVIDERS.find((provider) => provider.id === first)
+  const secondEntry = SKILL_INSTALL_PROVIDERS.find((provider) => provider.id === second)
+  const firstSegments =
+    scope === 'global' ? firstEntry?.globalSegments : firstEntry?.workspaceSegments
+  const secondSegments =
+    scope === 'global' ? secondEntry?.globalSegments : secondEntry?.workspaceSegments
+  return (
+    firstSegments !== null &&
+    secondSegments !== null &&
+    firstSegments !== undefined &&
+    secondSegments !== undefined &&
+    firstSegments.length === secondSegments.length &&
+    firstSegments.every((segment, index) => segment === secondSegments[index])
+  )
+}
+
 export function resolveSkillProviderDestinations(input: {
   scope: 'global' | 'workspace'
   homeDirectory: string
@@ -32,7 +56,7 @@ export function resolveSkillProviderDestinations(input: {
   }
   const destinations: SkillProviderDestination[] = []
   const canonicalRoot = join(scopeRoot, '.agents', 'skills')
-  const claimedPlacementRoots = new Set<string>()
+  const claimedPlacementRoots = new Map<string, { overridden: boolean }>()
   for (const provider of SKILL_INSTALL_PROVIDERS) {
     if (!detected.has(provider.id)) {
       continue
@@ -48,10 +72,16 @@ export function resolveSkillProviderDestinations(input: {
     const readsCanonicalRoot = normalizedPath(rootPath) === normalizedPath(canonicalRoot)
     if (!readsCanonicalRoot) {
       const normalizedRoot = normalizedPath(rootPath)
-      if (claimedPlacementRoots.has(normalizedRoot)) {
-        throw new Error('skill-install-provider-root-collision')
+      const existingClaim = claimedPlacementRoots.get(normalizedRoot)
+      if (existingClaim) {
+        // Providers declaring identical default segments (e.g. codebuddy and codebuddy-cn sharing
+        // workspace .codebuddy/skills) share one placement root; override-induced collisions fail.
+        if (existingClaim.overridden || Boolean(overriddenRoot)) {
+          throw new Error('skill-install-provider-root-collision')
+        }
+        continue
       }
-      claimedPlacementRoots.add(normalizedRoot)
+      claimedPlacementRoots.set(normalizedRoot, { overridden: Boolean(overriddenRoot) })
     }
     destinations.push({ provider: provider.id, readsCanonicalRoot, rootPath })
   }

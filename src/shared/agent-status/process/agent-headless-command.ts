@@ -20,6 +20,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   'qoder-cn': isQoderHeadlessCommand,
   claude: isPrintModeHeadlessOneShotCommand,
   codebuddy: isCodebuddyNonInteractiveCommand,
+  'codebuddy-cn': isCodebuddyNonInteractiveCommand,
   trae: isPrintModeHeadlessOneShotCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,
   'minimax-code': isMiniMaxCodeNonInteractiveCommand,

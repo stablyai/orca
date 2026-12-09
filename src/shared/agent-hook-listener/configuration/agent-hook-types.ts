@@ -8,6 +8,7 @@ export const AGENT_HOOK_TARGETS = [
   'qoder-cn',
   'qwen-code',
   'codebuddy',
+  'codebuddy-cn',
   'gemini',
   'antigravity',
   'amp',

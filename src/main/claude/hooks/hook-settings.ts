@@ -22,27 +22,14 @@ import {
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
-import { hookDefaultConfigDir } from './hook-default-config-dir'
+import { hookDefaultConfigDir, type ClaudeCompatibleHookSettings } from './hook-default-config-dir'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
 } from './claude-async-permission-request'
 
-export type ClaudeCompatibleHookSettings = {
-  configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
-  scriptBaseName:
-    | 'claude-hook'
-    | 'openclaude-hook'
-    | 'qoder-hook'
-    | 'qoder-cn-hook'
-    | 'qwen-code-hook'
-    | 'codebuddy-hook'
-  usesWindowsCompatLauncher: boolean
-  windowsHookShell?: 'powershell'
-  /** For agents whose CLI relocates its global settings away from ~/<configDirName>. */
-  defaultConfigDir?: () => string
-}
+export type { ClaudeCompatibleHookSettings }
 
 export const CLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   configDirName: '.claude',
