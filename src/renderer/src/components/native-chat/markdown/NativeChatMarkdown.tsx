@@ -49,6 +49,10 @@ import {
 } from '../native-chat-markdown-mentions'
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
+import {
+  linkJiraIssueKeys,
+  type JiraKeySites
+} from '../../../../../shared/jira/jira-issue-key-links'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import './native-chat-markdown.css'
 
@@ -280,6 +284,10 @@ function createNativeChatImageExtension(
   }
 }
 
+const remarkJiraIssueKeys =
+  (sites: JiraKeySites) => () => (tree: Parameters<typeof linkJiraIssueKeys>[0]) =>
+    linkJiraIssueKeys(tree, sites)
+
 export function NativeChatMarkdown({
   className,
   linkifyFilePaths = false,
@@ -303,35 +311,38 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
-    () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
-      ),
-    [
-      everyone,
-      mentionNames,
+  const { githubRepo, jira } = useContext(NativeChatLinkPeekContext)
+  const jiraKeySites = variant === 'document' && jira?.keySites.size ? jira.keySites : null
+  const extension = useMemo(() => {
+    const base = createNativeChatImageExtension(
+      visualExtension,
       onLinkClick,
-      renderImages,
+      mentionNames,
+      everyone,
       slackMentions,
       slackPeople,
-      variant,
-      visualExtension
-    ]
-  )
+      renderImages,
+      variant === 'document'
+    )
+    return jiraKeySites
+      ? { ...base, remarkPlugins: [...base.remarkPlugins, remarkJiraIssueKeys(jiraKeySites)] }
+      : base
+  }, [
+    everyone,
+    jiraKeySites,
+    mentionNames,
+    onLinkClick,
+    renderImages,
+    slackMentions,
+    slackPeople,
+    variant,
+    visualExtension
+  ])
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
-  const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),

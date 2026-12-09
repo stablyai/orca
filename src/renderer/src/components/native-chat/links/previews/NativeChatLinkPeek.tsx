@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
+import { NativeChatJiraPeekBody, jiraPeekTarget } from './NativeChatJiraLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { previewableWebUrl } from './native-chat-web-link-preview'
@@ -36,6 +37,11 @@ export function NativeChatLinkPeek({
   const peek = useContext(NativeChatLinkPeekContext)
   const body = useMemo(() => {
     const { webPreviews } = peek
+    // A web fetch can't read a signed-in Jira page, so a connected site's links get the summary instead.
+    const jira = href ? jiraPeekTarget(peek.jira?.sites, href) : null
+    if (jira) {
+      return <NativeChatJiraPeekBody key={`${jira.site.id}:${jira.issueKey}`} {...jira} />
+    }
     const webUrl = webPreviews ? previewableWebUrl(href) : null
     const webBody = webUrl ? (
       <NativeChatWebPeekBody

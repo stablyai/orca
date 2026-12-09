@@ -41,7 +41,7 @@ export type JiraSlice = {
   checkJiraConnection: () => Promise<void>
   readJiraStatus: (sourceContext: TaskSourceContext) => Promise<JiraConnectionStatus>
   lookupJiraIssueSummary: (
-    sourceContext: TaskSourceContext,
+    sourceContext: TaskSourceContext | null,
     key: string,
     siteId: string,
     options?: JiraIssueSummaryLookupOptions
