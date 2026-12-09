@@ -9,7 +9,7 @@ import {
   type RelayChannelEvent
 } from './provider-relay-line-pieces'
 import { retryRelayAttach } from './provider-relay-attach-retry'
-import { policyForDaemon } from './provider-relay-detach-policy-for'
+import { policyForDaemon } from './provider-relay-daemon-policy'
 import {
   captureProviderRelayInventory,
   retainProviderRelay,

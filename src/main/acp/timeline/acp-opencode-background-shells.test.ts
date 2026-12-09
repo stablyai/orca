@@ -3,7 +3,8 @@ import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-t
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
-import { policyFor, policyForDaemon } from '../../provider-relay/provider-relay-detach-policy-for'
+import { policyFor } from '../../provider-relay/provider-relay-detach-policy-for'
+import { policyForDaemon } from '../../provider-relay/provider-relay-daemon-policy'
 import {
   ProviderRelayDetachedCap,
   RELAY_DETACHED_CAP_MS,
