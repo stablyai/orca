@@ -30,7 +30,7 @@ export type AgentPaneRestartRefusal =
   | 'create_failed'
 
 export type AgentPaneRestartResult =
-  | { ok: true; ptyId: string; keptOldAccount?: true }
+  | { ok: true; ptyId: string; keptOldAccount?: true; followupAccepted?: Promise<boolean> }
   | { ok: false; reason: AgentPaneRestartRefusal }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
@@ -211,6 +211,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
           return refuse('create_failed')
         }
+        const prompt = stopResult.keptOldAccount ? undefined : session.followupPrompt
+        const followup = prompt ? Promise.withResolvers<boolean>() : undefined
         const created = await this.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
           wasActive,
@@ -219,15 +221,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
-            ...(session.followupPrompt && !stopResult.keptOldAccount
-              ? {
-                  startupFollowup: {
-                    agent: session.agent,
-                    prompt: session.followupPrompt,
-                    onFailed: () => this.terminalWorkerRestartResume.reportRestingPane(ownPaneKey)
-                  }
-                }
-              : {}),
+            ...(prompt &&
+              followup && {
+                startupFollowup: { agent: session.agent, prompt, onSettled: followup.resolve }
+              }),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,
@@ -243,9 +240,12 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           }
         )
         if (created.tab.status === 'ready' && created.tab.ptyId) {
-          return stopResult.keptOldAccount
-            ? { ok: true, ptyId: created.tab.ptyId, keptOldAccount: true }
-            : { ok: true, ptyId: created.tab.ptyId }
+          return {
+            ok: true,
+            ptyId: created.tab.ptyId,
+            ...(stopResult.keptOldAccount && { keptOldAccount: true }),
+            ...(followup && { followupAccepted: followup.promise })
+          }
         }
         claim.settleFailure(dispatched)
         return await failedStart()
