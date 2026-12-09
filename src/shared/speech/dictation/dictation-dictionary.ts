@@ -2,6 +2,8 @@
  * A word or phrase dictation should spell `term`'s way, optionally also replacing what the model hears instead.
  * `hint` marks the repo name: it biases recognition and joins its words, but never recases a single word.
  */
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+
 export type DictationTerm = { term: string; heardAs?: string; hint?: true }
 
 export const MAX_DICTATION_TERMS = 500
@@ -20,9 +22,11 @@ export function normalizeDictationTerms(value: unknown): DictationTerm[] | undef
     if (typeof term !== 'string' || !term.trim()) {
       continue
     }
-    const spelling = term.trim().slice(0, MAX_DICTATION_TERM_LENGTH)
+    const spelling = sliceAtCodeUnitLimit(term.trim(), MAX_DICTATION_TERM_LENGTH)
     const alias =
-      typeof heardAs === 'string' ? heardAs.trim().slice(0, MAX_DICTATION_TERM_LENGTH) : ''
+      typeof heardAs === 'string'
+        ? sliceAtCodeUnitLimit(heardAs.trim(), MAX_DICTATION_TERM_LENGTH)
+        : ''
     // The same spelling and alias twice is one stored entry.
     const id = `${spelling}\u0000${alias}`
     if (seen.has(id)) {
@@ -45,7 +49,7 @@ export function dictationTermsFor(
   voice: { dictationTerms?: unknown; dictationRepoNameHint?: boolean } | undefined,
   repo: { dictationTerms?: unknown; displayName?: string } | undefined
 ): DictationTerm[] {
-  const name = repo?.displayName?.trim().slice(0, MAX_DICTATION_TERM_LENGTH)
+  const name = sliceAtCodeUnitLimit(repo?.displayName?.trim() ?? '', MAX_DICTATION_TERM_LENGTH)
   return [
     ...(normalizeDictationTerms(repo?.dictationTerms) ?? []),
     ...(normalizeDictationTerms(voice?.dictationTerms) ?? []),
