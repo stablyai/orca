@@ -124,7 +124,9 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl', '.zst'],
     filePredicate: (filePath) =>
       !filePath.toLowerCase().endsWith('.zst') ||
-      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath))
+      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    // Managed account homes link their sessions folder to the shared one.
+    dedupeRealRootDirs: true
   },
   gemini: {
     rootDirs: (options, wslHomeDirs) =>
