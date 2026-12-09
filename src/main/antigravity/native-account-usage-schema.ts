@@ -7,7 +7,10 @@ import type {
   RateLimitWindow
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import {
+  resolveStoredAntigravityEmail,
+  type AntigravityNativeCredential
+} from './native-credential-codec'
 
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
@@ -210,7 +213,7 @@ export function buildAntigravityAccountUsageList(
 ): AntigravityAccountUsage[] {
   return vault.accounts.map((account) => ({
     accountId: account.id,
-    email: account.email,
+    email: resolveStoredAntigravityEmail(account),
     ...(account.displayName ? { displayName: account.displayName } : {}),
     active: activeAccountId === account.id,
     ...(vault.selectedAccountId === account.id ? { selected: true as const } : {}),
