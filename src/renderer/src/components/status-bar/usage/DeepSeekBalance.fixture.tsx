@@ -31,6 +31,17 @@ const deepSeekMultiCurrency: ProviderRateLimits = {
   status: 'ok'
 }
 
+const deepSeekZeroUsd: ProviderRateLimits = {
+  ...deepSeekMultiCurrency,
+  prepaidBalance: {
+    available: true,
+    entries: [
+      { currencyCode: 'USD', total: 0, granted: 0, toppedUp: 0 },
+      { currencyCode: 'CNY', total: 7.25, granted: 0, toppedUp: 7.25 }
+    ]
+  }
+}
+
 const sampleClaude: ProviderRateLimits = {
   provider: 'claude',
   planType: 'max',
@@ -95,8 +106,12 @@ export const statusBarAndDetails = defineFixture({
         <ProviderSegment p={sampleClaude} display="used" mode="compact" />
         <ProviderSegment p={deepSeekMultiCurrency} display="used" mode="compact" />
       </div>
+      <div className="flex items-center gap-4 whitespace-nowrap rounded border border-border bg-[var(--bg-titlebar,var(--card))] px-3 py-1.5 text-[11px]">
+        <ProviderSegment p={deepSeekZeroUsd} display="used" mode="verbose" />
+        <ProviderSegment p={deepSeekZeroUsd} display="used" mode="compact" />
+      </div>
       <div className="w-[300px] rounded-lg border border-border bg-popover p-3.5 shadow-sm">
-        <ProviderPanel p={deepSeekMultiCurrency} />
+        <ProviderPanel p={deepSeekZeroUsd} />
       </div>
     </div>
   )
@@ -112,7 +127,7 @@ export const usageRoster = defineFixture({
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-[420px]" variant="picker">
           <UsageRosterPanel
-            providers={[sampleClaude, deepSeekMultiCurrency]}
+            providers={[sampleClaude, deepSeekZeroUsd]}
             display="used"
             statusBarUsageMode="verbose"
             onStatusBarUsageModeChange={noop}
