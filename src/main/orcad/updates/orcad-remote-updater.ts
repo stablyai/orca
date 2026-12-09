@@ -61,9 +61,7 @@ type Operation = { kind: 'checking' | 'downloading' | 'installing'; settled: Pro
 function requireUpdatePin(version: string | undefined): string {
   const pin = version?.trim()
   if (!pin) {
-    throw new Error(
-      'This server update must come from a desktop that holds the team update policy.'
-    )
+    throw new Error('remote_update_manual_required')
   }
   return pin
 }

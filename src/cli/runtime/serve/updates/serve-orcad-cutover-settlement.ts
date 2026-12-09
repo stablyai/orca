@@ -1,4 +1,9 @@
 /** Ends a cutover on one proven slot. Collection is never run here: the generation that serves next owns it. */
+import { join } from 'node:path'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../../shared/app-lifecycle/identity/app-version'
 import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type {
@@ -13,16 +18,56 @@ import type {
 } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import {
   putTransactionIncumbentBack,
+  readRemoteOrcadBuildHash,
+  resolveOrcadSlotIdentity,
   withActivatedVersion,
   withOrcadActivationCandidateReady,
   writeOrcadActivationRecord,
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { readBaseTarballManifest } from './serve-orcad-slot-selection'
 import { supervisedOrcadRecoveryOptions } from './serve-orcad-recovery-options'
 import {
   clearOrcadUpdateFailureNotice,
   writeOrcadUpdateFailureNotice
 } from './serve-orcad-pending-intent'
+
+/** Identifies the build to return to on rollback, matching boot selection when a newer base tarball outranks the record. */
+export async function resolveCutoverIncumbent(options: {
+  appRoot: string
+  fromVersion: string
+  recordBefore: OrcadActivationRecord
+  slotOpts: OrcadSlotOptions
+}): Promise<{ incumbent: OrcadSlotIdentity; previousBase?: OrcadBaseIdentity }> {
+  const { recordBefore, slotOpts } = options
+  const base = await readBaseTarballManifest(options.appRoot)
+  const newerBase =
+    base !== null &&
+    recordBefore.active !== null &&
+    recordBefore.activeAppVersion !== undefined &&
+    isValidAppVersion(recordBefore.activeAppVersion) &&
+    isValidAppVersion(base.appVersion) &&
+    compareAppVersions(recordBefore.activeAppVersion, base.appVersion) < 0
+  const incumbentIsBase = !recordBefore.active || newerBase
+  const recorded = incumbentIsBase ? base?.appVersion : recordBefore.activeAppVersion
+  if (recorded !== options.fromVersion) {
+    throw new Error(
+      `server ${options.fromVersion} asked for the update, but the profile records ${recorded ?? 'no build'}.`
+    )
+  }
+  if (!incumbentIsBase && recordBefore.active) {
+    return { incumbent: await resolveOrcadSlotIdentity(slotOpts, recordBefore.active) }
+  }
+  if (!base) {
+    throw new Error('the base tarball manifest is missing.')
+  }
+  const remoteDir = join(options.appRoot, 'orcad')
+  const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
+  return {
+    incumbent: { version: base.orcadVersion, remoteDir, buildHash },
+    previousBase: { orcadVersion: base.orcadVersion, buildHash }
+  }
+}
 
 /** Retiring slots and runtimes is queued for the serving generation, which re-reads every pin when it runs. */
 export type OrcadSettlementMaintenance = {

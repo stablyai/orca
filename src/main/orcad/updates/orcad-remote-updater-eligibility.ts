@@ -33,7 +33,8 @@ export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): Linu
   if (platform !== 'linux') {
     return null
   }
-  return arch === 'x64' || arch === 'arm64' ? arch : null
+  // arm64 stays gated off until tested on an arm64 Linux machine.
+  return arch === 'x64' ? arch : null
 }
 
 /** The slot store may not exist yet; its nearest existing ancestor decides. */
@@ -65,7 +66,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Base tarballs (`node-tarball`, `standalone-bun`) and `activated-slot` are eligible for supervised updates; `none` is not. */
+/** Node base tarballs (`node-tarball`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'activated-slot'
