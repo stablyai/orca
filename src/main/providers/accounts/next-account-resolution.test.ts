@@ -73,10 +73,14 @@ it('returns to the highest tier after its reset and only pulls eligible reserve 
       await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toMatchObject({
         id: 'reserve'
       })
-      // A signed-out regular account may still have room, so the reserve stays closed.
-      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account) =>
-        account.id === 'second' ? { ...account, signedOutAt: NOW } : account
-      )
+      // A signed-out regular account may still have room, so the reserve stays closed. That holds
+      // for the account the switch leaves too, which is no candidate.
+      const signedIn = settings.claudeManagedAccounts
+      const signedOut = (id: string) =>
+        signedIn.map((account) => (account.id === id ? { ...account, signedOutAt: NOW } : account))
+      settings.claudeManagedAccounts = signedOut('active')
+      await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toBeUndefined()
+      settings.claudeManagedAccounts = signedOut('second')
       await expect(pick([first, reserve])).resolves.toBeUndefined()
       settings.reserveAllowed = { claude: true }
       await expect(pick([first, reserve])).resolves.toMatchObject({ id: 'reserve' })

@@ -2,7 +2,8 @@ import { join } from 'node:path'
 import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-account-in-order'
 import {
   accountSwitchCandidates,
-  isAccountInReserve
+  isAccountInReserve,
+  isSignedOutRegularAccount
 } from '../../../shared/agent-accounts/account-tier-order'
 import {
   normalizeProviderAccountOrder,
@@ -183,11 +184,11 @@ export async function resolveNextHostAccount(input: {
     return false
   }
 
-  let regularMayHaveRoom: boolean | undefined
+  let regularMayHaveRoom = isSignedOutRegularAccount(tiers, roster, activeAccount.id) || undefined
   for (const account of candidates) {
     input.assertCurrent?.()
     if (!reserveAllowed && isAccountInReserve(tiers, account.id)) {
-      // Regular accounts sort first, so the flags here describe only them.
+      // Regular accounts sort first, so the flags describe only them; the seed is the one left.
       regularMayHaveRoom ??= flags.notSignedIn || flags.couldNotCheck || flags.historyBlocked
       if (regularMayHaveRoom) {
         continue
