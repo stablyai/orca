@@ -26,6 +26,20 @@ describe('claude update plan', () => {
   })
 })
 
+describe('claude release source', () => {
+  it.each([
+    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', 'claude-npm'],
+    [
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe',
+      'claude-npm'
+    ],
+    ['/Users/a/.local/share/claude/versions/2.1.339', 'claude'],
+    ['C:\\Users\\a\\.local\\bin\\claude.exe', 'claude']
+  ])('%s', (realPath, kind) => {
+    expect(agentCliUpdateDefinition('claude').latest('2.1.332', realPath)).toEqual({ kind })
+  })
+})
+
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
   const platform = process.platform

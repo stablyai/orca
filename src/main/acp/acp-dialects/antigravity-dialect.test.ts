@@ -5,6 +5,7 @@ import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import { AcpAgentError } from '../transport/acp-errors'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -207,6 +208,72 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
   ).toEqual({ model: 'magpie/copilot/gemini-4-neon:high' })
 })
 
+it('resolves unambiguous agy grouped selectors and rejects ambiguous or conflicting variants', () => {
+  const alias = 'gemini-4-neon-·-copilot'
+  const config: SessionConfigOption[] = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: alias,
+      options: [
+        { value: alias, name: 'Gemini 4 Neon · Copilot' },
+        { value: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' }
+      ]
+    }
+  ]
+  const state = {
+    currentModelId: 'copilot/gemini-4-neon:low',
+    availableModels: [
+      { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' },
+      { modelId: 'other/gemini-4-neon:high', name: 'Gemini 4 Neon · Other (High)' },
+      { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' },
+      { modelId: 'gw/gemini-3.5-flash:low', name: 'Gemini 3.5 Flash (Low)' }
+    ]
+  }
+  expect(acpConcreteModelId(alias, 'low', state, ANTIGRAVITY_ACP_DIALECT, config)).toBe(
+    'copilot/gemini-4-neon:low'
+  )
+  expect(acpConcreteModelId(alias, 'high', state, ANTIGRAVITY_ACP_DIALECT, config)).toBe(
+    'copilot/gemini-4-neon:high'
+  )
+  // Concrete model IDs stay intact even when another variant shares their display name.
+  expect(
+    acpConcreteModelId('gemini-3.5-flash', 'low', state, ANTIGRAVITY_ACP_DIALECT, config)
+  ).toBe('gemini-3.5-flash')
+  // Concrete colon variant paired with a disagreeing thought_level cannot confirm either level.
+  expect(
+    acpConcreteModelId('copilot/gemini-4-neon:low', 'high', state, ANTIGRAVITY_ACP_DIALECT, config)
+  ).toBeUndefined()
+  // Display-name collisions across families or selectors stay unresolved instead of guessing.
+  const ambiguous = {
+    currentModelId: 'a/gemini-4-neon:low',
+    availableModels: [
+      { modelId: 'a/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'b/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+    ]
+  }
+  expect(acpConcreteModelId(alias, 'low', ambiguous, ANTIGRAVITY_ACP_DIALECT, config)).toBe(alias)
+  const duplicateSelectors: SessionConfigOption[] = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'other-alias',
+      options: [
+        { value: alias, name: 'Gemini 4 Neon · Copilot' },
+        { value: 'other-alias', name: 'Gemini 4 Neon · Copilot' }
+      ]
+    }
+  ]
+  expect(
+    acpConcreteModelId('other-alias', 'low', state, ANTIGRAVITY_ACP_DIALECT, duplicateSelectors)
+  ).toBe('other-alias')
+})
+
 it('collapses flat agy acp colon variants and writes effort through the model config option', async () => {
   const availableModels = [
     { modelId: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
@@ -365,4 +432,11 @@ it('collapses flat agy acp colon variants and writes effort through the model co
     () => true
   )
   expect(writes).toEqual([])
+})
+
+// agy 1.5.25 answers a prompt for a session it no longer holds with only a message, no data.
+it('treats a top-level Session not found for this session as session loss', () => {
+  const lost = (id: string) => new AcpAgentError(-32002, `Session not found: ${id}`)
+  expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-1'), 'agy-1')).toBe(true)
+  expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-2'), 'agy-1')).toBe(false)
 })

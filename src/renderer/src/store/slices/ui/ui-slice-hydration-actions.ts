@@ -123,7 +123,6 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
-          groupByHost: ui.groupByHost === true,
           sortBy,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.
           projectOrderBy: ui.projectOrderBy,
@@ -241,9 +240,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)
         const previousBaseline = s.persistedUIWriteBaseline
-        const pending = previousBaseline
-          ? diffPersistedUIWriteFields(capturePersistedUIWriteBaseline(s), previousBaseline)
-          : {}
+        const local = capturePersistedUIWriteBaseline(s)
+        const pending = previousBaseline ? diffPersistedUIWriteFields(local, previousBaseline) : {}
         const { baseline: nextWriteBaseline, localMarks } = hydrateChatReadMarks(
           s,
           authoritative,
@@ -257,8 +255,15 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // In-flight fields too: a flip-back to the baseline value diffs empty.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
           if (s.persistedUIWriteInFlightCounts[field]) {
-            Object.assign(hydrated, { [field]: s[field] })
+            Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        if (s.rightSidebarOpenBeforeBots !== null) {
+          // A bot page keeps its own panel; the workspace choice waits until bots are left.
+          Object.assign(hydrated, {
+            rightSidebarOpen: s.rightSidebarOpen,
+            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen
+          })
         }
         if (!web && previousBaseline) {
           // Per key, not whole: a kept local record would resend what the host evicted and drop other devices' marks.

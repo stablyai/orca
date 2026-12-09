@@ -20,6 +20,7 @@ import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-sur
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import { archivedResumeSpec, reopenArchivedWorker } from '../worker-start-archive-resume'
 import {
+  joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
@@ -249,6 +250,7 @@ async function launchWorkerAgent(
     })
     throw error
   }
+  const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
   return {
     mode: launched.receipt,
     launch: launchedWorkerReceipt(args, structuredSession),
@@ -258,7 +260,7 @@ async function launchWorkerAgent(
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
     ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
-    ...(launched.warning ? { warning: launched.warning } : {})
+    ...(warning ? { warning } : {})
   }
 }
 

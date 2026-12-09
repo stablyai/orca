@@ -29,10 +29,7 @@ import {
 } from './start/launch/worker-account-launch'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
-import {
-  receivingSidePermission,
-  snapshotCoordinatorChatPermission
-} from './start/worker-chat-permission'
+import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import { localWorkerStartReceipt } from './start/local-worker-start-receipt'
 import { decideAccountStartMode, prepareLocalWorkerStart } from './start/local-worker-start-prepare'
@@ -83,7 +80,7 @@ export async function startWorker(
   const parentPermission =
     startParams.on || startParams.terminal
       ? undefined
-      : await snapshotCoordinatorChatPermission(orchestrationCaller, runtime, startParams)
+      : snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -140,7 +137,7 @@ export async function startWorker(
     existingTask,
     orchestrationMutation,
     mode: attached.modeFor(mode),
-    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission),
+    parentPermission,
     chatLineage,
     helperCreator,
     followUp

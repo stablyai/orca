@@ -90,7 +90,24 @@ export function claimLostWorkerRestart(
   }
 }
 
-function readClaimable(db: OrchestrationDb, dispatchId: string): WorkerRestartResumeClaim | null {
+/** Reads an open Dispatch's claim for an in-place pane replacement without writing a restart stage. */
+export function readReplacedWorkerRestartClaim(
+  db: OrchestrationDb | null,
+  dispatchId: string
+): WorkerRestartResumeClaim | null {
+  try {
+    return db ? readClaimable(db, dispatchId, { allowResumedStage: true }) : null
+  } catch (error) {
+    console.warn('[orchestration] reading a worker replacement claim failed', dispatchId, error)
+    return null
+  }
+}
+
+function readClaimable(
+  db: OrchestrationDb,
+  dispatchId: string,
+  options: { allowResumedStage?: boolean } = {}
+): WorkerRestartResumeClaim | null {
   const dispatch = db.getDispatchContextById(dispatchId)
   const worker = db.getWorkerDispatch(dispatchId)
   const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
@@ -100,7 +117,7 @@ function readClaimable(db: OrchestrationDb, dispatchId: string): WorkerRestartRe
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'ready' ||
-    worker.stage === WORKER_RESTART_RESUMED_STAGE ||
+    (!options.allowResumedStage && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
     resource.ownership_state !== 'owned' ||
     !RESUMABLE_RELEASE_STATES.includes(resource.release_state) ||

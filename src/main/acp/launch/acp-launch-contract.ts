@@ -18,7 +18,7 @@ import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
+import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
@@ -151,6 +151,9 @@ export type AcpLaunchSpec = {
   ): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
+  /** The model (name or id) the agent's own settings start it on, which its ACP server does not
+   *  apply to a new session. */
+  configuredModel?(env: Readonly<Record<string, string>>): Promise<string | undefined>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -238,14 +241,12 @@ export type AcpLaunchSpec = {
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
-  modelDiscovery: AcpModelDiscovery
+  modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */
-  modelConfigFiles?(input: {
-    env: Readonly<Record<string, string>>
-    homePath: string
-    directory: string
-  }): string[]
+  modelConfigFiles?: discoveryPolicy.AcpModelConfigFiles
+  /** Per-model efforts declared in the agent's config files, filling unobserved models without probing. */
+  modelConfigEfforts?: discoveryPolicy.AcpModelConfigEfforts
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
   /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */

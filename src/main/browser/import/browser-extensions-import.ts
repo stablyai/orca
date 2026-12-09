@@ -19,7 +19,10 @@ import {
   stageWebStoreExtension,
   type StagedWebStoreExtension
 } from '../extensions/installation/browser-extension-webstore-install'
-import { requestBrowserExtensionInstallPrompt } from '../extensions/permissions/browser-extension-install-prompt'
+import {
+  requestBrowserExtensionInstallOutcome,
+  type BrowserExtensionInstallPromptOutcome
+} from '../extensions/permissions/browser-extension-install-prompt'
 import { downloadWebStoreCrx } from '../extensions/web-store/browser-extension-webstore-download'
 import { notifyChromeWebStoreInstalled } from '../extensions/web-store/browser-extension-webstore-events'
 import { isBrowserExtensionEnabledInProfile } from '../extensions/web-store/browser-extension-webstore-service'
@@ -27,6 +30,7 @@ import {
   classifyChromiumProfileExtensions,
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
 
@@ -64,7 +68,7 @@ function emptyExtensionError(error: string): BrowserExtensionsImportCategoryResu
 
 function summarizeInstallError(error: unknown): string {
   const message = error instanceof Error && error.message ? error.message : String(error)
-  return message.length > 140 ? `${message.slice(0, 137)}…` : message
+  return message.length > 140 ? `${sliceAtCodeUnitLimit(message, 137)}…` : message
 }
 
 function formatBatchPromptName(names: readonly string[]): string {
@@ -79,7 +83,7 @@ async function promptForStagedExtensions(
   profileId: string,
   stagedItems: readonly StagedImportItem[],
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<BrowserExtensionInstallPromptOutcome> {
   const profileLabel = browserSessionRegistry.getProfile(profileId)?.label ?? null
   const permissions = [...new Set(stagedItems.flatMap((item) => item.staged.access.permissions))]
   const hostPermissions = [
@@ -92,7 +96,7 @@ async function promptForStagedExtensions(
         stagedItems[0].staged.summary.iconPath
       )
     : null
-  return requestBrowserExtensionInstallPrompt(
+  return requestBrowserExtensionInstallOutcome(
     renderer,
     {
       kind: 'install',
@@ -141,6 +145,9 @@ export async function importBrowserExtensionsFromProfile(
   let installedCount = 0
   let alreadyInstalledCount = 0
   let listChanged = false
+  // Declining the prompt is the user's choice, not a failure, but it must not hide real failures.
+  let promptDeclined = false
+  let anyItemFailed = false
 
   for (const item of classified) {
     if (item.kind === 'skipped') {
@@ -167,6 +174,7 @@ export async function importBrowserExtensionsFromProfile(
         installedNames.push(existing.name || item.name)
         listChanged = true
       } else {
+        anyItemFailed = true
         skippedItems.push({ id: item.id, name: existing.name || item.name, reason: enabled.error })
       }
       continue
@@ -201,6 +209,7 @@ export async function importBrowserExtensionsFromProfile(
             stagedItems.push({ id, name, staged })
           }
         } catch (error) {
+          anyItemFailed = true
           skippedItems.push({ id, name, reason: summarizeInstallError(error) })
         }
       }
@@ -210,13 +219,14 @@ export async function importBrowserExtensionsFromProfile(
       if (options.waitBeforePrompt) {
         await options.waitBeforePrompt
       }
-      const accepted = await promptForStagedExtensions(
+      const outcome = await promptForStagedExtensions(
         options.renderer,
         profileId,
         stagedItems,
         options.signal
       )
-      if (!accepted) {
+      if (outcome !== 'accepted') {
+        promptDeclined = outcome === 'declined'
         for (const item of stagedItems) {
           skippedItems.push({
             id: item.id,
@@ -269,7 +279,7 @@ export async function importBrowserExtensionsFromProfile(
   const status =
     skippedItems.length === 0
       ? 'success'
-      : totalHandled > 0 || toDownload.length === 0
+      : totalHandled > 0 || toDownload.length === 0 || (promptDeclined && !anyItemFailed)
         ? 'warning'
         : 'error'
 

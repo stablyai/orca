@@ -20,7 +20,12 @@ export type BotDiscordSetupStep =
   | { kind: 'cap'; used: number; limit: number }
   | { kind: 'waiting-link' }
   | { kind: 'link'; state: ConnectorDiscordState; error: string | null }
-  | { kind: 'install'; state: ConnectorDiscordState; account: ConnectorDiscordUser }
+  | {
+      kind: 'install'
+      state: ConnectorDiscordState
+      account: ConnectorDiscordUser
+      error: string | null
+    }
   | { kind: 'done'; server: BotDiscordServer; account: ConnectorDiscordUser | null }
 
 /** Counts non-Slack sharedAppWorkspaces against the 8-workspace limit (including Discord's DM row). */
@@ -48,6 +53,23 @@ export function withDiscordServer(
     : [...servers, clean]
 }
 
+/** True when another agent on this account answers in `guildId`, so mentioning this one needs its handle. */
+export function discordNeedsHandle(
+  bot: Pick<Bot, 'id' | 'hostId'>,
+  accountBots: readonly Bot[],
+  guildId: string,
+  guildDefaultBotId: string | null = null
+): boolean {
+  if (guildDefaultBotId && guildDefaultBotId !== bot.id) {
+    return true
+  }
+  return accountBots.some(
+    (other) =>
+      !(other.id === bot.id && other.hostId === bot.hostId) &&
+      botDiscordServers(other).some((entry) => entry.guildId === guildId)
+  )
+}
+
 export function findNewlyConnectedDiscordGuild(
   guilds: readonly ConnectorDiscordGuild[],
   knownGuildIds: ReadonlySet<string>,
@@ -71,7 +93,6 @@ export function botDiscordSetupStep(
     atCap: boolean
     usedWorkspaces: number
     repairGuildId?: string
-    backToStep1?: boolean
   }
 ): BotDiscordSetupStep {
   if (opts.doneServer) {
@@ -100,11 +121,8 @@ export function botDiscordSetupStep(
     }
   }
   const account = view.discord.accounts[0]
-  return account && !opts.backToStep1
-    ? { kind: 'install', state: view.discord, account }
-    : {
-        kind: 'link',
-        state: view.discord,
-        error: connect.status === 'failed' ? connect.error : null
-      }
+  const error = connect.status === 'failed' ? connect.error : null
+  return account
+    ? { kind: 'install', state: view.discord, account, error }
+    : { kind: 'link', state: view.discord, error }
 }

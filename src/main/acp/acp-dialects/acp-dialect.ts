@@ -1,6 +1,9 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -121,6 +124,8 @@ export type AcpChildSessionReport = {
   started?: true
   /** Why a failed child failed. */
   error?: string
+  /** Tool-only child update from the root stream; attribute rows without opening live child-work state. */
+  updateOnly?: true
   update?: SessionNotification
 }
 
@@ -152,6 +157,11 @@ export type AcpDialectNotification =
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       usage?: AgentSessionContextUsage
+      /** A model response completed; see `usageAwaitsResponse`. */
+      responded?: true
+      /** Used count from a completed response's billing; applies only while the session has never
+       *  reported `usage.used`. */
+      billedUsed?: AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -241,6 +251,9 @@ export type AcpDialect = {
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** The used count omits the system prompt until the session's first model response, so it is
+   *  held back until one completes. */
+  usageAwaitsResponse?: true
   /** An `in_progress` execute call still open when later planner output arrives in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
@@ -265,6 +278,8 @@ export type AcpDialect = {
   ): AcpIdleWorkChange | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
+  /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */
+  toolCallAgentId?(sessionId: string, toolCallId: string): string | undefined
   notification?(method: string, params: unknown, at: number): AcpDialectNotification | undefined
   /** Completion of an independent text task, apart from interactive turn projection. */
   textTaskCompletion?(
@@ -323,14 +338,19 @@ export type AcpDialect = {
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
+  /** A prompt refused unrun because another turn is active; it is resent until accepted or cancelled. */
+  promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
+  /** Context the agent reports in the prompt result's `_meta`. */
+  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
   compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
-  /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
+  /** Usage reported during a compaction (its `usage_update` or the dialect's own count) is not the
+   *  compacted context's. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined

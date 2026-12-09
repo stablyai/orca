@@ -20,7 +20,7 @@ import {
 } from '../terminal-state/wsl-move-slept-scrollback'
 
 export async function journalSleptWslMove(
-  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath'>,
+  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator'>,
   prepared: WslMovePrepared,
   migrationId: string,
   startedAt: Date,
@@ -43,6 +43,7 @@ export async function journalSleptWslMove(
       manifest: exported.manifest,
       destinationName: prepared.host.name,
       automationsToReenable: exported.automationsToReenable,
+      initiator: deps.initiator,
       now: () => startedAt
     })
   } catch (error) {

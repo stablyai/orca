@@ -174,7 +174,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
       resumeWorkOnRestart: () =>
         this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true ||
         process.env[RESUME_WORK_ON_RESTART_ENV] === '1',
-      reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey),
+      reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
       reportContinueWithheld: (dispatchId, handle, hold) =>
         this.reportWithheldRestartContinue(dispatchId, handle, hold),
       decideHeldRest: (dispatchId) =>

@@ -22,7 +22,6 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import type { StructuredAgentSessionAttachmentPreparation } from '../../session/structured/delivery/structured-agent-session-send-slot'
 import { useCallback } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import {
@@ -113,6 +112,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.sendBlockedReason !== undefined &&
         (!hostCommand || structuredAgentSessionCommandChangesConversation(text, agent))
       ) {
+        structuredTransport.onError(structuredTransport.sendBlockedReason)
         return false
       }
       // A command picked while images await re-attaching would send them without a file.
@@ -238,8 +238,6 @@ export function useNativeChatStructuredComposerSend({
         }
       }
       const targetSelection = structuredTransport.harnessSwitch?.targetSelection
-      const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
-        stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,
@@ -248,9 +246,11 @@ export function useNativeChatStructuredComposerSend({
         {
           ...intent,
           ...(targetSelection ? { targetSelection } : {}),
-          ...(prepareAttachments
-            ? { prepareAttachments, onSettled: () => stagedInput?.release() }
-            : {}),
+          ...(stagedInput && {
+            prepareAttachments: (input, _, controls) =>
+              stagedInput.prepare(input, structuredTransport, controls),
+            onSettled: () => stagedInput.release()
+          }),
           // Read if the message comes back: only a reply this send took, still undecided since, returns.
           ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
         },

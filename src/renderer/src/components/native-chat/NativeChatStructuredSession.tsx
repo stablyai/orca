@@ -75,7 +75,7 @@ import {
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
-  const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId)
+  const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId, props.isVisible)
   const fileLinkContext = useNativeChatFileLinkContext(props.tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
@@ -169,15 +169,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
-  const hostFind = useStructuredNativeChatHostFind(props.target, props.sessionId, controller)
+  const hostFind = useStructuredNativeChatHostFind(
+    props.target,
+    props.sessionId,
+    controller,
+    surface.find.isOpen
+  )
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
-    controller,
     worktreeId: ownerWorktreeId ?? undefined,
-    transportEnabled: provisionalLaunch.transportEnabled
+    transportEnabled: provisionalLaunch.transportEnabled,
+    queuedCards: submits.queuedMessages.cards
   })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
