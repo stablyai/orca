@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -109,13 +109,124 @@ describe('daemon command arguments', () => {
     ).toThrow(/together/)
   })
 
-  it('declines live handover on Linux and Windows and keeps macOS cross-protocol enabled', () => {
-    expect(liveHandoverDeclineReason('same-protocol', 'linux')).toMatch(/Linux/)
-    expect(liveHandoverDeclineReason('cross-protocol', 'linux')).toMatch(/Linux/)
-    expect(liveHandoverDeclineReason('same-protocol', 'win32')).toMatch(/Windows/)
-    expect(liveHandoverDeclineReason('cross-protocol', 'win32')).toMatch(/Windows/)
-    expect(liveHandoverDeclineReason('same-protocol', 'darwin')).toMatch(/same-protocol/)
-    expect(liveHandoverDeclineReason('cross-protocol', 'darwin')).toBeNull()
+  it('derives the Linux cross-protocol handover gate from host and daemon cgroups and declines same-protocol', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-handover-gate-'))
+    try {
+      const runtimeDir = join(dir, 'runtime')
+      const procRoot = join(dir, 'proc')
+      const daemonPidPath = join(runtimeDir, 'daemon.pid')
+      mkdirSync(runtimeDir, { recursive: true })
+      mkdirSync(join(procRoot, '4242'), { recursive: true })
+      mkdirSync(join(procRoot, '4141'), { recursive: true })
+
+      // Same-protocol is declined on Linux just like macOS.
+      expect(
+        await liveHandoverDeclineReason('same-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toMatch(/same-protocol/)
+
+      // Missing host pid record -> declined.
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toMatch(/process record/)
+
+      writeFileSync(join(runtimeDir, 'pty-host-v1.pid'), JSON.stringify({ pid: 4242 }))
+      // Missing /proc/<pid>/cgroup -> declined.
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toMatch(/scope/)
+
+      // Host in orca-daemon-* scope (v1.4.292-299 or fallback) -> declined.
+      writeFileSync(
+        join(procRoot, '4242', 'cgroup'),
+        '0::/user.slice/user-1000.slice/user@1000.service/orca-daemon-old.scope\n'
+      )
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toMatch(/daemon scope/)
+
+      // Host in its own orca-terminal-host-* scope -> allowed.
+      writeFileSync(
+        join(procRoot, '4242', 'cgroup'),
+        '0::/user.slice/user-1000.slice/user@1000.service/orca-terminal-host-abc.scope\n'
+      )
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toBeNull()
+
+      // Unscoped host adopted by a scoped daemon (orca-daemon-*) -> declined (F2).
+      writeFileSync(join(procRoot, '4242', 'cgroup'), '0::/user.slice/session-1.scope\n')
+      writeFileSync(daemonPidPath, JSON.stringify({ pid: 4141 }))
+      writeFileSync(
+        join(procRoot, '4141', 'cgroup'),
+        '0::/user.slice/user-1000.slice/user@1000.service/orca-daemon-new.scope\n'
+      )
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toMatch(/daemon-bound terminal slice/)
+
+      // Unscoped host with unreadable daemon scope -> declined (F2).
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          procRoot
+        })
+      ).toMatch(/daemon scope/)
+
+      // Genuinely unscoped host and daemon (no user manager) -> allowed.
+      writeFileSync(join(procRoot, '4141', 'cgroup'), '0::/user.slice/session-1.scope\n')
+      expect(
+        await liveHandoverDeclineReason('cross-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toBeNull()
+
+      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'win32' })).toMatch(
+        /Windows/
+      )
+      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toMatch(
+        /Windows/
+      )
+      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toMatch(
+        /same-protocol/
+      )
+      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'darwin' })).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('preserves running automatic-work marker across rebind, counts adopted sessions in growth and gate', async () => {

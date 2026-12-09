@@ -5,7 +5,10 @@ import {
 } from './wsl-mapped-drive-verification'
 import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
 
-/** Main only: gives the access gate its mapped-drive checks without importing them into workers. */
+/**
+ * For the process that owns the store (main, or a backend or orcad core): gives the access gate
+ * its mapped-drive checks without importing them into workers.
+ */
 export function installMainWslMappedDriveChecks(): void {
   installWslMappedDriveChecks({
     recheckInBackground: (path) => recheckWslMappedDriveInBackground(path),

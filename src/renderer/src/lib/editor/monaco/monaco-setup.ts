@@ -56,14 +56,23 @@ globalThis.MonacoEnvironment = {
   }
 }
 
-// Sandboxed workers cannot resolve project imports, and inline diffs can concatenate invalid programs; disable diagnostic categories while retaining useful tokenization.
+// Sandboxed workers cannot resolve project imports, and inline diffs can concatenate invalid programs; disable diagnostics (and the DiagnosticsAdapter so opening a TS/JS file or idle-stopping does not spawn ts.worker just to run Promise.all([])) while retaining Monarch tokenization and on-demand hover/completion.
 const diagnosticsOptions = {
   noSemanticValidation: true,
   noSuggestionDiagnostics: true,
-  noSyntaxValidation: true
+  noSyntaxValidation: true,
+  onlyVisible: true
 }
 monacoTS.typescriptDefaults.setDiagnosticsOptions(diagnosticsOptions)
 monacoTS.javascriptDefaults.setDiagnosticsOptions(diagnosticsOptions)
+monacoTS.typescriptDefaults.setModeConfiguration({
+  ...monacoTS.typescriptDefaults.modeConfiguration,
+  diagnostics: false
+})
+monacoTS.javascriptDefaults.setModeConfiguration({
+  ...monacoTS.javascriptDefaults.modeConfiguration,
+  diagnostics: false
+})
 
 // TSX/JSX share TypeScript/JavaScript defaults; preserve JSX parsing without emission to avoid TS17004 on tags.
 monacoTS.typescriptDefaults.setCompilerOptions({

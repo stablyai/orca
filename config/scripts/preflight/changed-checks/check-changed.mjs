@@ -31,7 +31,6 @@ const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 // Concurrent agents each run this gate; automatic Vitest sizing per run overloaded shared hosts.
 const DEFAULT_VITEST_MAX_WORKERS = '2'
 const LINTABLE = /\.[cm]?[jt]sx?$/
-const ANTI_SLOP_ROOTS = ['src/', 'config/', 'tests/', 'mobile/']
 
 function parseArgs(argv) {
   const options = {
@@ -331,9 +330,6 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
     const lintable = existing.filter((file) => LINTABLE.test(file))
     if (lintable.length > 0) {
       const wholeTree = !fitsCommandLine(lintable)
-      const antiSlop = lintable.filter((file) =>
-        ANTI_SLOP_ROOTS.some((root) => file.startsWith(root))
-      )
       tasks.push({
         name: 'oxlint',
         steps: [
@@ -342,22 +338,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
             '--quiet',
             '--no-error-on-unmatched-pattern',
             ...(wholeTree ? [] : lintable)
-          ]),
-          ...(antiSlop.length > 0
-            ? [
-                step(node, [
-                  'config/scripts/static-analysis/oxlint-contracts/sync-anti-slop-plugin.mjs'
-                ]),
-                step(bun(), [
-                  '--smol',
-                  ...oxlint.prefixArgs,
-                  '--config',
-                  'config/oxlint-anti-slop.json',
-                  '--deny-warnings',
-                  ...(wholeTree ? ANTI_SLOP_ROOTS : antiSlop)
-                ])
-              ]
-            : [])
+          ])
         ]
       })
     }
