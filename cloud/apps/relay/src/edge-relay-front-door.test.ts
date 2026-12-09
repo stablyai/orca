@@ -69,6 +69,27 @@ describe('director/edge.json frontDoor', () => {
     })
   })
 
+  it('frontDoor.countryPermille: an integer 0-1000; a bad one drops frontDoor like any bad frontDoor value', () => {
+    expect(parse({ frontDoor: { url: DOOR, countries: ['cn'], countryPermille: 10 } })?.flags.frontDoor).toEqual({
+      url: DOOR,
+      countries: ['CN'],
+      countryPermille: 10
+    })
+    for (const countryPermille of [0, 1000]) {
+      expect(parse({ frontDoor: { url: DOOR, countryPermille } })?.flags.frontDoor).toEqual({ url: DOOR, countryPermille })
+    }
+    const previous: EdgeControlFlags = { mode: 'on', frontDoor: { url: DOOR, countries: ['CN'], countryPermille: 10 } }
+    for (const countryPermille of [-1, 1001, 1.5, '10', null]) {
+      const body = { v: 1, flags: { mode: 'on', rolloutPermille: 5, frontDoor: { url: DOOR, countries: ['CN'], countryPermille } } }
+      expect(parseEdgeControl(body)).toEqual({ flags: { mode: 'on', rolloutPermille: 5 }, ignoredKeys: ['frontDoor'] })
+      // Over a good one: the last applied frontDoor (with its countryPermille) stays.
+      expect(parseEdgeControlOver(body, previous)).toEqual({
+        flags: { mode: 'on', rolloutPermille: 5, frontDoor: previous.frontDoor },
+        ignoredKeys: ['frontDoor']
+      })
+    }
+  })
+
   it('a trailing slash on the URL is the same origin', () => {
     expect(parse({ frontDoor: { url: `${DOOR}/`, hosts: [HOST] } })?.flags.frontDoor).toEqual({ url: DOOR, hosts: [HOST] })
   })
@@ -132,6 +153,34 @@ describe('edgeFrontDoorFor', () => {
     // No position: no ramp, the exclusion wins.
     expect(edgeFrontDoorFor(f, urls, OTHER, 'asia-east2', 'CN')).toBeUndefined()
     expect(edgeFrontDoorFor(f, urls, OTHER, 'asia-east2', null, { bucketPermille: 0, regionalPermille: 1000 })).toBeUndefined()
+  })
+
+  it('frontDoor.countryPermille maps a country-only match by its bucket; hosts and the ramp ignore it', () => {
+    const staged = (countryPermille?: number, extra: Partial<EdgeControlFlags> = {}) =>
+      flags({ url: DOOR, countries: ['CN'], hosts: [HOST], ...(countryPermille === undefined ? {} : { countryPermille }) }, extra)
+    const at = (bucketPermille: number) => ({ bucketPermille, regionalPermille: 1000 })
+    // Absent: every country match, whatever its bucket, as before.
+    expect(edgeFrontDoorFor(staged(), urls, OTHER, 'us-central1', 'CN', at(999))).toEqual({ url: DOOR, byCountry: true })
+    expect(edgeFrontDoorFor(staged(), urls, OTHER, 'us-central1', 'CN')).toEqual({ url: DOOR, byCountry: true })
+    // Present: only under it.
+    expect(edgeFrontDoorFor(staged(10), urls, OTHER, 'us-central1', 'CN', at(9))).toEqual({ url: DOOR, byCountry: true })
+    expect(edgeFrontDoorFor(staged(10), urls, OTHER, 'us-central1', 'CN', at(10))).toBeUndefined()
+    expect(edgeFrontDoorFor(staged(0), urls, OTHER, 'us-central1', 'CN', at(0))).toBeUndefined()
+    expect(edgeFrontDoorFor(staged(1000), urls, OTHER, 'us-central1', 'CN', at(999))).toEqual({ url: DOOR, byCountry: true })
+    // No bucket to judge by: not mapped by country.
+    expect(edgeFrontDoorFor(staged(1000), urls, OTHER, 'us-central1', 'CN')).toBeUndefined()
+    // Other countries are untouched; a host listed by id is mapped whatever its bucket.
+    expect(edgeFrontDoorFor(staged(10), urls, OTHER, 'us-central1', 'US', at(0))).toBeUndefined()
+    expect(edgeFrontDoorFor(staged(0), urls, HOST, 'us-central1', 'CN', at(999))).toEqual({ url: DOOR, byCountry: true })
+    expect(edgeFrontDoorFor(staged(0), urls, HOST, 'us-central1', 'US', at(999))).toEqual({ url: DOOR, byCountry: false })
+    // An excluded country stays excluded; its ramp (frontDoorCountryRolloutPermille) alone admits
+    // and maps it, so countryPermille never decides an excluded host's cohort.
+    const excluded = { regionExcludeCountries: { 'asia-east2': ['CN'] }, frontDoorCountryRolloutPermille: 100 }
+    expect(edgeFrontDoorFor(staged(0, excluded), urls, OTHER, 'asia-east2', 'CN', at(50))).toEqual({ url: DOOR, byCountry: true })
+    expect(edgeFrontDoorFor(staged(1000, excluded), urls, OTHER, 'asia-east2', 'CN', at(100))).toBeUndefined()
+    // Where the country is not excluded, the ramp key gates nothing and countryPermille decides.
+    expect(edgeFrontDoorFor(staged(10, excluded), urls, OTHER, 'us-central1', 'CN', at(50))).toBeUndefined()
+    expect(edgeFrontDoorFor(staged(10, excluded), urls, OTHER, 'us-central1', 'CN', at(5))).toEqual({ url: DOOR, byCountry: true })
   })
 
   it('edgeRoute answers a ramped host the door and an unramped one nothing', () => {
