@@ -1,10 +1,12 @@
 import { toast } from 'sonner'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isPluginUiLanguage,
   normalizeUiLanguage,
   type UiLanguage
 } from '../../../../shared/i18n/ui-language'
-import { loadRendererUiLanguage, translate } from '@/i18n/i18n'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { loadRendererUiLanguage, RendererLanguageLoadError, translate } from '@/i18n/i18n'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store'
 
@@ -18,11 +20,33 @@ export async function selectUiLanguage(
   canCommit: () => boolean = () => true
 ): Promise<boolean> {
   const revision = ++selectionRevision
+  let expectedBrowserLanguage: UiLanguage | undefined
   if (!isPluginUiLanguage(next)) {
-    await loadRendererUiLanguage(next)
+    const browserLanguage = isWebClientLocation()
+      ? window.api.settings.getSync()?.uiLanguage
+      : undefined
+    try {
+      await loadRendererUiLanguage(next)
+    } catch (error) {
+      if (!(error instanceof RendererLanguageLoadError)) {
+        throw error
+      }
+      const locale = await withTimeout<string | null>(error.completion, 5_000, null)
+      if (locale === null) {
+        throw error
+      }
+      expectedBrowserLanguage = browserLanguage
+    }
   }
   const result = saving.then(async () => {
     if (revision !== selectionRevision || !canCommit()) {
+      return false
+    }
+    // Other tabs can update the shared preference without updating this tab's store.
+    if (
+      expectedBrowserLanguage !== undefined &&
+      window.api.settings.getSync()?.uiLanguage !== expectedBrowserLanguage
+    ) {
       return false
     }
     const { settings } = useAppStore.getState()
