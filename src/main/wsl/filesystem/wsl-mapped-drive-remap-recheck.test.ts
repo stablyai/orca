@@ -7,21 +7,24 @@ import {
   type WslSetup
 } from './wsl-mapped-drive-classifier-test-harness'
 
-const { readState, runProcess, seenRunning, persistent, listing } = vi.hoisted(() => ({
-  // Distros the last running list (the gate's lease) named; no wsl.exe is run to learn it.
-  seenRunning: new Set<string>(),
-  // Whether a running list was probed recently; stale when false.
-  listing: { fresh: true },
-  // HKCU\Network\<letter>\RemotePath: what a persistent mapping (`net use /persistent:yes`) saves.
-  persistent: new Map<string, string>(),
-  readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
-  // The classifier's PowerShell: the registry and connection list, never the drive.
-  runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
-    code: 0,
-    timedOut: false,
-    stdout: ''
-  }))
-}))
+const { readState, runProcess, seenRunning, persistent, listing, registryReads } = vi.hoisted(
+  () => ({
+    // Distros the last running list (the gate's lease) named; no wsl.exe is run to learn it.
+    seenRunning: new Set<string>(),
+    // Whether a running list was probed recently; stale when false.
+    listing: { fresh: true },
+    // HKCU\Network\<letter>\RemotePath: what a persistent mapping (`net use /persistent:yes`) saves.
+    persistent: new Map<string, string>(),
+    registryReads: { count: 0 },
+    readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
+    // The classifier's PowerShell: the registry and connection list, never the drive.
+    runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
+      code: 0,
+      timedOut: false,
+      stdout: ''
+    }))
+  })
+)
 
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
@@ -37,6 +40,7 @@ vi.mock('../../windows/windows-native-registry', () => ({
   loadWindowsNativeRegistry: () => ({
     HK: { CU: 1, LM: 2 },
     getRegistryKey: (root: number, path: string) => {
+      registryReads.count += 1
       const remote = root === 1 ? persistent.get(path.replace(/^Network\\/, '')) : undefined
       return remote === undefined
         ? null
@@ -79,6 +83,7 @@ const { classifierSays, classifierWaits } = installMappedDriveClassifierHarness(
 beforeEach(() => {
   wsl.distros = ['Ubuntu', 'Debian']
   persistent.clear()
+  registryReads.count = 0
   listing.fresh = true
   seenRunning.clear()
   seenRunning.add('Ubuntu')
@@ -143,8 +148,26 @@ describe('a drive saved as a running distro share', () => {
     // Outside Orca: `net use L: /delete`, `net use L: \\wsl.localhost\Debian /persistent:yes`.
     persistent.set('L', DEBIAN)
     classifierSays(`L||${DEBIAN}`)
+    // Past the second a read of the old value serves.
+    vi.setSystemTime(START + 2 * MINUTE + 1_000)
     expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
     expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the registry at most once a second for a sweep over many paths', async () => {
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    vi.setSystemTime(START + MINUTE)
+    for (let path = 0; path < 1_000; path += 1) {
+      lastKnown.isWslBackedPath(`L:\\worktrees\\${path}`)
+    }
+    expect(registryReads.count).toBe(1)
+    vi.setSystemTime(START + MINUTE + 1_000)
+    for (let path = 0; path < 1_000; path += 1) {
+      lastKnown.isWslBackedPath(`L:\\worktrees\\${path}`)
+    }
+    expect(registryReads.count).toBe(2)
+    expect(runProcess).not.toHaveBeenCalled()
   })
 
   it('catches a session-only remap to a stopped distro after a minute, never stalling a read', async () => {

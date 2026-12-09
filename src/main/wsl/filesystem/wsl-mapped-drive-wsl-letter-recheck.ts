@@ -22,6 +22,8 @@ import { isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 const MINUTE = 60_000
 // After a run, a registry value the classifier still disagrees with waits this long to rerun.
 const MISMATCH_RERUN_MS = 10_000
+// Sweeps ask about many paths on one letter in a loop: one registry read serves them this long.
+const REGISTRY_READ_TTL_MS = 1_000
 // The timer for a letter with no registry key (see timerIntervalMs).
 const TIMER_KNOWN_STOPPED_MS = MINUTE
 const TIMER_UNKNOWN_MS = 5 * MINUTE
@@ -36,9 +38,10 @@ let registry: Registry | null | undefined
 // Consecutive timed runs in which the classifier named no drive at the letter (a dropped mapping).
 const misses = new Map<string, number>()
 let running: Promise<void> | null = null
+const registryReads = new Map<string, { read: RegistryRead; at: number }>()
 
 /** The persistent mapping's remote path, read in-process (microseconds, no process); never opens the drive. */
-function readRegistryShare(letter: string): RegistryRead {
+function readRegistryShareUncached(letter: string): RegistryRead {
   if (registry === undefined) {
     try {
       registry = loadWindowsNativeRegistry()
@@ -59,6 +62,16 @@ function readRegistryShare(letter: string): RegistryRead {
   } catch {
     return 'unreadable'
   }
+}
+
+function readRegistryShare(letter: string, now: number): RegistryRead {
+  const cached = registryReads.get(letter)
+  if (cached && now >= cached.at && now - cached.at < REGISTRY_READ_TTL_MS) {
+    return cached.read
+  }
+  const read = readRegistryShareUncached(letter)
+  registryReads.set(letter, { read, at: now })
+  return read
 }
 
 function sameShare(left: string, right: string): boolean {
@@ -112,9 +125,13 @@ function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
   }
   const at = driveLetterClassifiedAt(letter)
   const age = at === undefined ? Number.POSITIVE_INFINITY : now - at
-  const persistent = readRegistryShare(letter)
+  // Nothing is due this soon after a classification: skip the registry read.
+  if (age < MISMATCH_RERUN_MS) {
+    return null
+  }
+  const persistent = readRegistryShare(letter, now)
   if (typeof persistent === 'object') {
-    return !sameShare(persistent.share, saved) && age >= MISMATCH_RERUN_MS ? 'mismatch' : null
+    return sameShare(persistent.share, saved) ? null : 'mismatch'
   }
   const interval = timerIntervalMs(letter, distro)
   return interval !== null && age >= interval ? 'timer' : null
