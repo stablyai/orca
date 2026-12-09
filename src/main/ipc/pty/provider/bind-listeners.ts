@@ -56,6 +56,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           session.pendingOverflowMarkedPtys.delete(payload.id)
           session.producerFlowControl.release(payload.id)
           clearPtyEscapeBoundary(payload.id)
+          invalidateHiddenRendererPtyTail(session, payload.id)
           session.runtime?.notePtyDataGap(payload.id)
         }
         publishPtyEndpointLoss(payload.id)

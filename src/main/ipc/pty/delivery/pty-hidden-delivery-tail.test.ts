@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { RexPtyProvider } from '../../../providers/rex-pty/rex-pty-provider'
+import { RexSessionStore } from '../../../providers/rex-pty/rex-session-store'
+import { setRexPtyProvider } from '../provider/registry'
+import { bindProviderListeners } from '../provider/bind-listeners'
 import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
 import { invalidateHiddenRendererPtyTail, updateHiddenRendererPtyClaim } from './hidden-transition'
@@ -32,8 +36,10 @@ function isDataPayload(value: unknown): value is { data: string } {
   )
 }
 
-function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean } = {}) {
-  const { tailReplayEnabled = true, retainTail = true } = options
+function createPane(
+  options: { tailReplayEnabled?: boolean; retainTail?: boolean; id?: string } = {}
+) {
+  const { tailReplayEnabled = true, retainTail = true, id = PTY } = options
   const sent: { channel: string; payload: unknown }[] = []
   let seq = 0
   const session = createPtyIpcSession({
@@ -41,7 +47,11 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
       isDestroyed: () => false,
       webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      getPtyOutputSequence: () => seq,
+      notePtyDataGap: () => {},
+      notePtyEndpointLoss: () => {}
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,
@@ -51,20 +61,16 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
   })
   wirePtyIpcSession(session)
   session.rendererPtyDispatcherReady = true
-  ptySizes.set(PTY, { cols: 80, rows: 24 })
+  ptySizes.set(id, { cols: 80, rows: 24 })
   const print = (data: string, transformed = false): void => {
     seq += data.length
-    acceptPtyDataForRenderer(
-      session,
-      { id: PTY, data, ...(transformed ? { transformed } : {}) },
-      seq
-    )
+    acceptPtyDataForRenderer(session, { id, data, ...(transformed ? { transformed } : {}) }, seq)
   }
   const pane = {
     session,
     print,
     setHidden: (hidden: boolean, mountedTail = retainTail) =>
-      updateHiddenRendererPtyClaim(session, { id: PTY, hidden, retainTail: mountedTail }),
+      updateHiddenRendererPtyClaim(session, { id, hidden, retainTail: mountedTail }),
     markers: (): PtyModelRestoreNeededEvent[] =>
       sent
         .filter((message) => message.channel === 'pty:modelRestoreNeeded')
@@ -183,6 +189,40 @@ describe('hidden delivery tail', () => {
       expect(unhide.hiddenTail).toBeUndefined()
     }
   )
+
+  it('does not replay the pre-loss hidden tail while a Rex snapshot is pending', () => {
+    class DisconnectedRex extends RexPtyProvider {
+      disconnect(id: string): void {
+        this.notifyWriteUnavailable(id)
+      }
+    }
+    const id = 'rex-hidden-tail'
+    const pane = createPane({ id })
+    const provider = new DisconnectedRex(
+      '/unused/socket',
+      new RexSessionStore('/unused/records'),
+      async () => {
+        throw new Error('unexpected snapshot decode')
+      }
+    )
+    setRexPtyProvider(provider)
+    bindProviderListeners(pane.session)
+    try {
+      pane.print('before loss\r\n')
+      expect(getRetainedHiddenPtyTailChars()).toBe(13)
+      provider.disconnect(id)
+      pane.setHidden(false)
+      expect(pane.markers().map(({ reason, hiddenTail }) => [reason, hiddenTail])).toEqual([
+        ['hidden-drop', undefined],
+        ['unhide', undefined]
+      ])
+      expect(getRetainedHiddenPtyTailChars()).toBe(0)
+    } finally {
+      setRexPtyProvider(undefined)
+      bindProviderListeners(pane.session)
+      ptySizes.delete(id)
+    }
+  })
 
   it('sends no tail that ends inside an escape sequence, including an open Kitty graphics APC', () => {
     for (const unfinished of ['tick\x1b[3', 'img \x1b_Ga=T,f=24;AA']) {

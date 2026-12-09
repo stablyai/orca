@@ -3,8 +3,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isLinuxUserAgent, isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 
+export const REX_BACKEND_SETTINGS_SECTION_ID = 'rex-backend'
+
 export function getRexBackendSearchEntry(t: Translate = translate): SettingsSearchEntry {
   return {
+    targetSectionId: REX_BACKEND_SETTINGS_SECTION_ID,
     title: t('settings.terminal.rexBackend.title', 'Terminal backend (experimental)'),
     description: t(
       'settings.terminal.rexBackend.description',

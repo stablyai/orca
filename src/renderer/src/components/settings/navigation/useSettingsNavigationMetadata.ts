@@ -206,9 +206,8 @@ export function useSettingsNavigationMetadata(
       settings?.activeRuntimeEnvironmentId
     )
   })
-  // The palette has no host picker, so use the host Settings opens on.
-  const isRexTerminalHost =
-    !isWebClient && isRexBackendSettingAvailable(pickedHost ?? runtimeTarget)
+  // The palette opens the local-only Rex result on This Device; Settings uses its active host.
+  const isRexTerminalHost = !isWebClient && isRexBackendSettingAvailable(pickedHost)
 
   return useMemo(
     () =>

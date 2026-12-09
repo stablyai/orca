@@ -1,4 +1,8 @@
-import { getRexBackendSearchEntry, isRexBackendSettingAvailable } from './rex-backend-search'
+import {
+  getRexBackendSearchEntry,
+  isRexBackendSettingAvailable,
+  REX_BACKEND_SETTINGS_SECTION_ID
+} from './rex-backend-search'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -287,7 +291,8 @@ export function TerminalPane({
     isRexBackendSettingAvailable(hostScope?.target) &&
     matchesSettingsSearch(searchQuery, getRexBackendSearchEntry(t)) ? (
       <SettingsGroup
-        key="rex-backend"
+        key={REX_BACKEND_SETTINGS_SECTION_ID}
+        id={REX_BACKEND_SETTINGS_SECTION_ID}
         title={getRexBackendSearchEntry(t).title}
         description={getRexBackendSearchEntry(t).description}
       >
