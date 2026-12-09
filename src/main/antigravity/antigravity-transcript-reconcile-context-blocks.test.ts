@@ -85,7 +85,7 @@ async function agyRecordedRequest(
       sessionId,
       journal,
       turnContext: { plan: async () => plan, launchUpdate: async () => plan },
-      record: () => record
+      record: () => record ?? null
     },
     submission,
     own
