@@ -221,14 +221,6 @@ export function UsageTrendChart({
                   className={line.strokeClass}
                   style={{ opacity }}
                 />
-              ) : line.solidPoints.length === 1 ? (
-                <circle
-                  cx={xOf(line.solidPoints[0].tMs)}
-                  cy={yOf(line.solidPoints[0].value)}
-                  r={2}
-                  className={USAGE_ACCOUNT_CHART_FILL[line.colorIndex]}
-                  style={{ opacity }}
-                />
               ) : null}
             </g>
           )
@@ -260,13 +252,6 @@ export function UsageTrendChart({
                 fill="none"
                 strokeWidth={2.25}
                 className={highlightedLine.strokeClass}
-              />
-            ) : highlightedLine.solidPoints.length === 1 ? (
-              <circle
-                cx={xOf(highlightedLine.solidPoints[0].tMs)}
-                cy={yOf(highlightedLine.solidPoints[0].value)}
-                r={2.5}
-                className={USAGE_ACCOUNT_CHART_FILL[highlightedLine.colorIndex]}
               />
             ) : null}
           </g>
