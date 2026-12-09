@@ -44,6 +44,7 @@ afterEach(async () => {
 type SummaryRow = {
   conversation_id: string
   workspace_uris: string
+  title?: string | null
   parent_conversation_id?: string
   last_modified_time?: string
 }
@@ -58,18 +59,20 @@ function writeSummariesDb(dbPath: string, rows: SummaryRow[], options?: { wal?: 
       CREATE TABLE conversation_summaries (
         conversation_id TEXT PRIMARY KEY,
         workspace_uris TEXT NOT NULL,
+        title TEXT,
         parent_conversation_id TEXT NOT NULL DEFAULT '',
         last_modified_time DATETIME NOT NULL DEFAULT ''
       );
     `)
     const insert = db.prepare(
-      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, parent_conversation_id, last_modified_time) VALUES (?, ?, ?, ?)'
+      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, title, parent_conversation_id, last_modified_time) VALUES (?, ?, ?, ?, ?)'
     )
     db.exec('BEGIN')
     for (const row of rows) {
       insert.run(
         row.conversation_id,
         row.workspace_uris,
+        row.title ?? null,
         row.parent_conversation_id ?? '',
         row.last_modified_time ?? '2026-12-01T00:00:00Z'
       )
@@ -287,6 +290,48 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     await expect(
       abortingResolver.enrich(baseSession, join(agHome, 'history.jsonl'))
     ).rejects.toThrow('cancelled')
+  })
+
+  it('renames a scanned row from conversation_summaries.title even when the transcript parse is reused', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-rename-'))
+    tempRoots.push(root)
+    const agHome = join(root, '.gemini', 'antigravity-cli')
+    const brainDir = join(agHome, 'brain')
+    await mkdir(brainDir, { recursive: true })
+    const sessionId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
+    await writeAntigravityTranscript(brainDir, sessionId, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>Investigate login timeout</USER_REQUEST>',
+        created_at: '2026-12-01T08:00:00.000Z'
+      }
+    ])
+    const dbPath = join(agHome, 'conversation_summaries.db')
+    const row = (title: string): SummaryRow[] => [
+      { conversation_id: sessionId, workspace_uris: '[]', title }
+    ]
+    writeSummariesDb(dbPath, row('Remote Login Timeout Fix'))
+    const options = { ...isolatedScanRoots(root), antigravityBrainDir: brainDir }
+
+    expect((await scanAiVaultSessions(options)).sessions).toEqual([
+      expect.objectContaining({
+        sessionId,
+        title: 'Remote Login Timeout Fix',
+        titleKind: 'named'
+      })
+    ])
+
+    // A rename rewrites only the DB, so the unchanged transcript may be reused from the parse cache.
+    await rm(dbPath, { force: true })
+    writeSummariesDb(dbPath, row('Remote Login Timeout Fix v2'))
+    expect((await scanAiVaultSessions(options)).sessions).toEqual([
+      expect.objectContaining({
+        sessionId,
+        title: 'Remote Login Timeout Fix v2',
+        titleKind: 'named'
+      })
+    ])
   })
 
   it('resolves distant parents past 10k rows, bounds oversized URIs, and handles cycles/missing/corrupt DBs', async () => {

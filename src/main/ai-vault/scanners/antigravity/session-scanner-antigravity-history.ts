@@ -133,7 +133,7 @@ export type AntigravitySummaryWorkspaceLookup = (
   historyPath: string
 ) => Promise<string | null>
 
-const EMPTY_ALREADY_RESOLVED = {
+export const EMPTY_ALREADY_RESOLVED = {
   byId: new Map<string, string | null>(),
   workspaceUriPathById: new Map<string, string | null>()
 }
