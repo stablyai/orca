@@ -113,8 +113,7 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   return { store, inputs, build }
 }
 
-/** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
- *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
+/** The newest empty chat previously made with New Chat, so a new request never takes over a task chat. */
 export async function openEmptyBotChat(
   host: BotChatTreeHost,
   bot: Bot,
@@ -122,7 +121,7 @@ export async function openEmptyBotChat(
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
-  const chats = orderedBaseChats(build.chats.values())
+  const chats = orderedBaseChats(build.chats.values()).filter((chat) => chat.keepInBotSidebar)
   return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host.launchOptions)
 }
 

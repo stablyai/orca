@@ -74,6 +74,7 @@ export type AgentSessionReserveRequest = {
   /** An adopting create's title, or the name its caller gave it (source `user`), saved with the record. */
   conversationName?: string
   conversationNameSource?: AgentSessionRecord['conversationNameSource']
+  keepInBotSidebar?: true
   /** Null when the session does not exist yet; otherwise the fence the caller last observed. */
   expectedFence: number | null
   /** A supplier is invoked only when this operation wins a new reservation. */

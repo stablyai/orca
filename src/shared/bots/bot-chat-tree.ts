@@ -70,6 +70,8 @@ export type BotChatTreeChat = {
    *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
    *  from an older host. */
   tab?: boolean
+  /** Keep this open chat directly under its bot instead of folding it under older chats. */
+  keepInBotSidebar?: true
   /** A thread the bot started on its own that the owner has not opened yet. */
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */

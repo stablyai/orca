@@ -201,6 +201,20 @@ describe('splitOlderBotSidebarChats', () => {
     })
   })
 
+  it('keeps an open sidebar chat above the older fold until its tab closes', () => {
+    const retained = chat('kept', { keepInBotSidebar: true })
+    const old = [chat('task-one'), chat('task-two')]
+
+    expect(split([...old, retained])).toEqual({
+      recent: ['kept'],
+      older: ['task-one', 'task-two']
+    })
+    expect(split([...old, { ...retained, tab: false, closed: true }])).toEqual({
+      recent: [],
+      older: ['task-one', 'task-two']
+    })
+  })
+
   it('folds a chat exactly a day after it last moved, not a moment before', () => {
     const atMark = DAYS_AGO_4 + OLDER_BOT_CHAT_AGE_MS
     expect(split(CHATS, { now: atMark }).older).toEqual(OLDER)

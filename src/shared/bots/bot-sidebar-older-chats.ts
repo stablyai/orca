@@ -129,6 +129,7 @@ export function botSidebarChatFoldTimes<T extends { id: string }>(
     const focusedAt = Math.max(0, ...ids.map((id) => knownTime(holds.focusedAt.get(id))))
     const held =
       chat.origin === 'home' ||
+      chat.keepInBotSidebar ||
       chatIsGoing(chat) ||
       datedAt === 0 ||
       heldChats.has(chat.chatId) ||

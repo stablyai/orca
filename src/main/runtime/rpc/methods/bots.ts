@@ -294,7 +294,9 @@ export const BOT_METHODS = [
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+        return {
+          sessionId: await startBotSession(runtime, onAgent, { actsFor, keepInBotSidebar: true })
+        }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)

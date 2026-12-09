@@ -74,6 +74,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
   userConversationName?: string
+  keepInBotSidebar?: true
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
@@ -150,6 +151,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
+      ...(args.keepInBotSidebar ? { keepInBotSidebar: true as const } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
       envelope: { ...args.envelope, payloadFingerprint: hostFingerprint }
@@ -199,9 +201,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,
       ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-      ...(prepared.hostLaunchDirectory
-        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
-        : {}),
+      hostLaunchDirectory: prepared.hostLaunchDirectory,
       ...(tab
         ? {
             // A chat closed while it was being made gets no tab to show before main closes it.
@@ -301,6 +301,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
   userConversationName?: string
+  keepInBotSidebar?: true
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {

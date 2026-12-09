@@ -18,6 +18,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'forkedFrom'
   | 'conversationName'
   | 'conversationNameSource'
+  | 'keepInBotSidebar'
 >
 
 export function agentSessionRecordIdentityFields(
@@ -44,6 +45,7 @@ export function agentSessionRecordIdentityFields(
     ...(conversationName && identity.conversationNameSource
       ? { conversationNameSource: identity.conversationNameSource }
       : {}),
+    ...(identity.keepInBotSidebar ? { keepInBotSidebar: true as const } : {}),
     createdAt: now,
     updatedAt: now
   }

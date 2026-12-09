@@ -20,7 +20,9 @@ export function overlayBotChats(
     unseen: ReadonlySet<string>
   }
 ): BotChatHostFacts[] {
-  const shown = chats.filter((chat) => !chat.empty || live.tabbed.has(chat.chatId))
+  const shown = chats.filter(
+    (chat) => !chat.empty || (chat.keepInBotSidebar && !chat.closed) || live.tabbed.has(chat.chatId)
+  )
   return [
     ...shown.map((chat): BotChatHostFacts => {
       const status = live.rowByPaneKey.get(chat.paneKey)
@@ -42,6 +44,7 @@ export function overlayBotChats(
         ...(chat.closed ? { closedAt: chat.lastActiveAt } : {}),
         ...(chat.preview ? { preview: chat.preview } : {}),
         tab: live.tabbed.has(chat.chatId),
+        ...(chat.keepInBotSidebar ? { keepInBotSidebar: true } : {}),
         ...(live.unseen.has(chat.chatId) ? { unseen: true } : {})
       }
     }),

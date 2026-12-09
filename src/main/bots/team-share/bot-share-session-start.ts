@@ -50,6 +50,7 @@ async function startNewBotShareSession(
   if (scope.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
+      keepInBotSidebar: true,
       actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
     })
   }
@@ -57,6 +58,7 @@ async function startNewBotShareSession(
   if (viewer) {
     // The viewer's chat beside theirs: the viewer's, listed with theirs; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
+      keepInBotSidebar: true,
       actsFor: {
         actsFor:
           viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
@@ -74,6 +76,9 @@ async function startNewBotShareSession(
   })
   return (
     empty ??
-    (await startBotSession(runtime, bot, { actsFor: { actsFor: [botShareAsker(bot, scope)] } }))
+    (await startBotSession(runtime, bot, {
+      keepInBotSidebar: true,
+      actsFor: { actsFor: [botShareAsker(bot, scope)] }
+    }))
   )
 }

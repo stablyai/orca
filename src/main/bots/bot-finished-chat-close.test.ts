@@ -31,6 +31,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { closeBotSession } from './bot-chat-session'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
@@ -175,11 +176,20 @@ describe('closeFinishedBotChat', () => {
     rig = db = itemsStore = tmpDir = undefined
   })
 
-  async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
+  async function setup(
+    sessionId: OrcaSessionId = TASK_CHAT,
+    now?: () => number,
+    attach?: NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>['attach']
+  ) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
-    const r = (rig = await createQueuedMessageTestRig({ sessionId, location: botLoc(), now }))
+    const r = (rig = await createQueuedMessageTestRig({
+      sessionId,
+      location: botLoc(),
+      now,
+      attach
+    }))
     setStructuredAgentSessionHost(r.host)
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
@@ -290,6 +300,41 @@ describe('closeFinishedBotChat', () => {
       title: 'Fix tab cleanup'
     })
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('keeps a sidebar chat open through task and quiet sweeps until explicitly closed', async () => {
+    let now = HOST_TEST_NOW
+    const {
+      rig: r,
+      store,
+      bot,
+      runtime
+    } = await setup(NO_TASK_CHAT, () => now, {
+      keepInBotSidebar: true
+    })
+    expect(await attachChat(r.host, TASK_CHAT, 'thread-temp')).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    addDoneItem(store, bot.id, NO_TASK_CHAT)
+    addDoneItem(store, bot.id, TASK_CHAT)
+
+    for (const turn of ['first', 'follow-up']) {
+      await r.settleAccepted(await r.workingSend(), turn)
+      expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'task')).toBe(false)
+    }
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
+    const place = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(place(NO_TASK_CHAT)).toBe('tab')
+
+    // A shared agent's viewer can have a tab that is backgrounded on the host.
+    await r.host.setSessionTabVisibility(NO_TASK_CHAT, false, undefined, { background: true })
+    now += QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    expect(place(NO_TASK_CHAT)).toBe('background')
+
+    await r.host.setSessionTabVisibility(NO_TASK_CHAT, true)
+    expect((await closeBotSession(runtime, NO_TASK_CHAT)).stopped).toBe(true)
+    expect(place(NO_TASK_CHAT)).toBe('closed')
   })
 
   it('commits retirement cleanly for a tabless background task chat', async () => {

@@ -6,7 +6,11 @@ import {
   physicalReload,
   savedIds
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { startBotSession } from '../bot-chat-session'
 import { showBotSessionTab } from '../bot-session-tab-show'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { botSidebarListedChats } from '../../../shared/bots/bot-sidebar-chat-groups'
+import { readBotChatTree, runtimeBotChatTreeHost } from '../bot-chat-tree-host'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { botShareAsker } from './bot-share-chats'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
@@ -90,6 +94,31 @@ it('reopens a reused empty side chat for the owner whose mobile tab was closed',
 
   expect(await startSideChat()).toBe(first)
   expect(await ownerTabs()).toContain(first)
+})
+
+it('restores a manually opened sidebar chat without adopting an empty task chat', async () => {
+  const r = await rig()
+  const bot = r.runtime.bots.list().find((entry) => entry.id === TEAMMATE.botId)!
+  const task = await startBotSession(r.runtime, bot, {
+    actsFor: { actsFor: [...OWNER_ACTS_FOR] },
+    background: true
+  })
+  const open = async () =>
+    z
+      .object({ sessionId: z.string() })
+      .parse(await r.call('owner-desk', 'bots.session.start', { botId: bot.id })).sessionId
+  const manual = await open()
+  expect(manual).not.toBe(task)
+  expect(await open()).toBe(manual)
+
+  const fresh = await rig({ opened: await physicalReload(r) })
+  expect(await fresh.hostChats()).toContain(manual)
+  const read = await readBotChatTree(runtimeBotChatTreeHost(fresh.runtime), { botId: bot.id })
+  expect(botSidebarListedChats(read.chats)).toContainEqual(
+    expect.objectContaining({ chatId: manual, keepInBotSidebar: true })
+  )
+  await fresh.close('owner-desk', manual)
+  expect(await fresh.hostChats()).not.toContain(manual)
 })
 
 it('never touches a teammate’s list when the owner’s window drops an empty Home', async () => {

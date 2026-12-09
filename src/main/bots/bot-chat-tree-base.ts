@@ -102,6 +102,7 @@ export type BotChatBaseChat = Pick<
   BotChatTreeChat,
   'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
 > & {
+  keepInBotSidebar?: true
   /** The owner's Home Chat: owner-only work (extras, handed workspaces) binds to it alone. */
   home: boolean
   /** Whose Home Chat it is, the owner's or a teammate's; absent for any other chat. Host-internal:
@@ -208,6 +209,7 @@ function botChatBaseChatOfRow(
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
+    ...(root?.keepInBotSidebar ? { keepInBotSidebar: true } : {}),
     empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
   }
 }

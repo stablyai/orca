@@ -7,6 +7,7 @@ import {
 } from '../../../../../bots/team-share/teammate-rules'
 import { withAttachPerson } from './structured-agent-session-create-tab-person'
 import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -155,16 +156,23 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
     const workspaceId = prepared.tab?.workspaceId
+    const bots = workspaceId === undefined ? [] : ctx.runtime.bots.list()
     const selects =
       workspaceId === undefined ||
       selectsInList(
         ctx.callerScope,
-        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, bots)
       )
+    const keepInBotSidebar =
+      !prepared.attachParams.fork &&
+      !prepared.attachParams.adopt &&
+      botOfHomeWorkspace(bots, workspaceId) !== null
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
       caller: callerFor(ctx),
-      prepared,
+      prepared: keepInBotSidebar
+        ? { ...prepared, attachParams: { ...prepared.attachParams, keepInBotSidebar: true } }
+        : prepared,
       activate: selects,
       person: callerTabPerson(ctx.callerScope),
       stampsActsFor: true,

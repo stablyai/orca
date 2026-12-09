@@ -32,7 +32,8 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   const open = botSidebarListedChats(chats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
-    ...open.filter((chat) => chat.origin !== 'home')
+    ...open.filter((chat) => chat.origin !== 'home' && chat.keepInBotSidebar),
+    ...open.filter((chat) => chat.origin !== 'home' && !chat.keepInBotSidebar)
   ]
   const groups = listed.map((chat): BotSidebarChatGroup<T> => ({ chat, workspaces: [] }))
   const byChatId = new Map(groups.map((group) => [group.chat.chatId, group]))

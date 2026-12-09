@@ -159,6 +159,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   conversationNameSource?: 'user'
   /** Last title reported for the active provider session so restarts ignore unchanged snapshots. */
   providerConversationTitle?: AgentSessionProviderConversationTitle
+  /** An explicitly created bot chat stays in its sidebar while open. */
+  keepInBotSidebar?: true
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   /** When a closed or backgrounded chat was reopened as a tab; restarts quiet-chat close. */
@@ -334,6 +336,7 @@ export function isPersistedAgentSessionObservationRecord(
       (record.conversationCommand === undefined ||
         isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
       hasValidOptionalConversationNamingFields(record) &&
+      (record.keepInBotSidebar === undefined || record.keepInBotSidebar === true) &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
       hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&

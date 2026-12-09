@@ -85,6 +85,7 @@ const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason)
   why === 'task' ? place !== 'closed' : place === 'background'
 
 export type CloseableBotChat = {
+  rootId: OrcaSessionId
   sessionId: OrcaSessionId
   lastActivityAt: number
   fromIds: OrcaSessionId[]
@@ -117,6 +118,7 @@ export function closeableBotChat(
   const chatIds = [...matchIds]
   const backgroundRun = isBotBackgroundRun(runtime.lookAround, record)
   if (
+    (rootId === sessionId ? record : store.getRecord(rootId))?.keepInBotSidebar ||
     botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null ||
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
@@ -129,7 +131,14 @@ export function closeableBotChat(
   }
   return isThreadLinkedChat(runtime, chatIds)
     ? null
-    : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds, backgroundRun }
+    : {
+        rootId,
+        sessionId,
+        lastActivityAt: botChatLastActivityAt(record),
+        fromIds,
+        matchIds,
+        backgroundRun
+      }
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
@@ -169,7 +178,7 @@ export async function closeIdleFinishedChat(
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
-  { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
+  { rootId, sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
@@ -208,6 +217,7 @@ export async function closeIdleFinishedChat(
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
+      !(rootId === sessionId ? live.record : store.getRecord(rootId))?.keepInBotSidebar &&
       closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
       (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&

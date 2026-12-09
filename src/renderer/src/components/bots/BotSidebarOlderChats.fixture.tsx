@@ -72,6 +72,17 @@ function backlogDay(count: number, withRecent = true): BotChatTreeChat[] {
 /** A backlog of old settled chats folds under one link; the old chat waiting on you and today's failure stay. */
 export const olderFolded = fixtureFor(backlogDay(30))
 
+const sidebarRetentionBacklog = backlogDay(3, false).map((entry) =>
+  entry.chatId === 'stale-0' ? { ...entry, title: 'Release planning' } : entry
+)
+
+export const sidebarRetentionBefore = fixtureFor(sidebarRetentionBacklog)
+export const sidebarRetentionAfter = fixtureFor(
+  sidebarRetentionBacklog.map((entry) =>
+    entry.chatId === 'stale-0' ? { ...entry, keepInBotSidebar: true } : entry
+  )
+)
+
 /** The same backlog after "Show 30 older": the toggle stays put as "Hide older", every old chat below it. */
 export const olderShown = defineFixture({
   ...olderFolded,

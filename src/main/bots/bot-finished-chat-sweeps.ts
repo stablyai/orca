@@ -91,7 +91,8 @@ async function finishedBotChatsByLastUse(
   orphans: ReturnType<typeof createOrphanSweeper>
 ): Promise<FinishedBotChat[]> {
   const store = host.deps.store
-  const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
+  const reader = conversationRecordReader(store)
+  const lineageRootOf = createCanonicalOrcaSessionResolver(reader)
   const chatOf = botHomeChatOf(store, bots)
   const quietBefore = hostNow(host) - QUIET_BOT_CHAT_CLOSE_MS
   const chatsByBot = new Map<
@@ -115,10 +116,14 @@ async function finishedBotChatsByLastUse(
       }
       continue
     }
+    const rootId = lineageRootOf(sessionId)
+    if ((rootId === sessionId ? record : reader.getRecord(rootId))?.keepInBotSidebar) {
+      continue
+    }
     const chats = chatsByBot.get(bot) ?? []
     chats.push({
       sessionId,
-      ids: [...new Set([lineageRootOf(sessionId), sessionId])],
+      ids: [...new Set([rootId, sessionId])],
       lastActivityAt
     })
     chatsByBot.set(bot, chats)
@@ -234,7 +239,9 @@ export async function closeQuietBotChats(
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const openIds = openSessionIds(store)
-  const tabPlace = sessionTabPlaceCheck(conversationRecordReader(store))
+  const reader = conversationRecordReader(store)
+  const tabPlace = sessionTabPlaceCheck(reader)
+  const lineageRootOf = createCanonicalOrcaSessionResolver(reader)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
   let checked = 0
@@ -252,6 +259,9 @@ export async function closeQuietBotChats(
       continue
     }
     const { bot, sessionId } = found
+    if (bot && reader.getRecord(lineageRootOf(sessionId))?.keepInBotSidebar) {
+      continue
+    }
     checked += 1
     try {
       const didClose = bot
