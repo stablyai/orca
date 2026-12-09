@@ -541,4 +541,130 @@ describe('layout.remoteClient.v1 server contract', () => {
     ).rejects.toThrow('method_not_found')
     expect(refusedFrames).toEqual([])
   })
+
+  it('preserves pure-client server frameSeq through replyAfterCommit (M1) and narrows applyPureClientRemoteCommand to S4 group commands (S1)', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const applyMethod = unaryMethod(eraseRpcMethods(LAYOUT_APPLY_METHODS), 'layout.apply')
+    const subscribe = streamingMethod('layout.subscribe')
+
+    // Advance desktop main's local window seq to 5 (above server frameSeq 2) via local window subscription + writes.
+    const ac = new AbortController()
+    const frames: WorkspaceLayoutStreamFrame[] = []
+    const subDone = subscribe.handler(
+      { workspaces: 'all' },
+      makeContext(fixture.runtime, { windowKey: 'main', signal: ac.signal }),
+      (raw) => pushFrame(frames, raw)
+    )
+    await flushMicrotasks()
+    const groupId = foldStream(frames).get(WS)?.groups[0]?.id ?? 'group-1'
+    for (let i = 1; i <= 5; i += 1) {
+      await applyMethod.handler(
+        {
+          command: {
+            type: 'renamePane',
+            workspace: WS,
+            tabId: TAB_ID,
+            leafId: LEAF_A,
+            title: `Local ${i}`
+          }
+        },
+        makeContext(fixture.runtime, { windowKey: 'main' })
+      )
+    }
+
+    // M1: drive layout.apply through the real defineLayoutWriteMethod -> answerLayoutWrite -> replyAfterCommit
+    // with server frameSeq both BELOW (2) and ABOVE (9) desktop main's local window seq (5).
+    let nextServerSeq = 2
+    const applyClientSpy = vi
+      .spyOn(fixture.runtime.splitWorkspaces, 'applyClient')
+      .mockImplementation(async () => ({
+        ok: true as const,
+        result: { groupId: 'g-s4' },
+        frameSeq: nextServerSeq
+      }))
+    try {
+      const belowLocal = await applyMethod.handler(
+        {
+          command: {
+            type: 'createEmptyGroup',
+            workspace: WS,
+            groupId: 'g-s4',
+            split: { besideGroupId: groupId, direction: 'right' }
+          }
+        },
+        makeContext(fixture.runtime, { windowKey: 'main' })
+      )
+      expect(belowLocal).toMatchObject({ ok: true, frameSeq: 2 })
+
+      nextServerSeq = 9
+      const aboveLocal = await applyMethod.handler(
+        {
+          command: {
+            type: 'createEmptyGroup',
+            workspace: WS,
+            groupId: 'g-s4-2',
+            split: { besideGroupId: groupId, direction: 'right' }
+          }
+        },
+        makeContext(fixture.runtime, { windowKey: 'main' })
+      )
+      expect(aboveLocal).toMatchObject({ ok: true, frameSeq: 9 })
+    } finally {
+      applyClientSpy.mockRestore()
+    }
+    ac.abort()
+    await subDone
+
+    // S1: real OrcaRuntimeWithWindowOwnership.applyLayoutCommand routes S4 group commands to remoteServerLayouts.applyDirect
+    // and lets non-S4 desktop-main commands fall through to applyRoutedLayoutCommand instead of turning them into workspace_not_found.
+    const directCalls: unknown[] = []
+    const routedCalls: unknown[] = []
+    const runtimeForS1 = Object.create(fixture.runtime, {
+      splitWorkspaces: {
+        value: {
+          route: () => null,
+          withOwnerPlacement: (_cmd: unknown, run: unknown) => run
+        }
+      },
+      remoteServerLayouts: {
+        value: {
+          applyDirect: (_ws: unknown, cmd: unknown) => {
+            directCalls.push(cmd)
+            return Promise.resolve({
+              ok: true as const,
+              result: { groupId: 'g-direct' },
+              frameSeq: 4
+            })
+          }
+        }
+      },
+      applyRoutedLayoutCommand: {
+        value: async (cmd: unknown) => {
+          routedCalls.push(cmd)
+          return { ok: true as const, result: {} }
+        }
+      }
+    })
+    const s4Reply = await runtimeForS1.applyLayoutCommand({
+      type: 'splitGroup',
+      workspace: WS,
+      tabId: TAB_ID,
+      besideGroupId: groupId,
+      direction: 'right'
+    })
+    expect(s4Reply).toEqual({ ok: true, result: { groupId: 'g-direct' }, frameSeq: 4 })
+    expect(directCalls).toHaveLength(1)
+    expect(routedCalls).toHaveLength(0)
+
+    const nonS4Reply = await runtimeForS1.applyLayoutCommand({
+      type: 'renameTab',
+      workspace: WS,
+      tabId: TAB_ID,
+      kind: 'generated',
+      title: 'Agent Title'
+    })
+    expect(nonS4Reply).toEqual({ ok: true, result: {} })
+    expect(directCalls).toHaveLength(1)
+    expect(routedCalls).toHaveLength(1)
+  })
 })

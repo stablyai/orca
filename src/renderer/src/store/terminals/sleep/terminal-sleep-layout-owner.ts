@@ -36,7 +36,8 @@ export function recordPaneSleepThroughLayoutOwner(
   records: SleepingRecords,
   recordOnly?: true
 ): void {
-  if (isPureClientPairedWorkspace(state, worktreeId)) {
+  // Server owns live/quit resume records; desktop pane-level hibernation (non-recordOnly) sends sleep to the server so the pane marks sleeping and resumes on wake (S2).
+  if (recordOnly && isPureClientPairedWorkspace(state, worktreeId)) {
     return
   }
   for (const [tabId, tabRecords] of byTab(Object.values(records), (record) => record.paneKey)) {

@@ -31,6 +31,7 @@ export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
   'setBrowserTabProfile',
   'startPane',
   'restartPane',
+  'sleep',
   'wake'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
@@ -41,6 +42,7 @@ export type ServerRemoteClientCommand = Extract<
 
 const REMOTE_CLIENT_ROUTED: ReadonlySet<string> = new Set(SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS)
 
+// Note: closeTabs/closeEmptyGroup/setGroupRatios from tab windows stay direct-to-server; the window sends only what it draws and S5 prunes on the frame.
 const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
   'splitGroup',
   'createEmptyGroup',
@@ -83,8 +85,8 @@ export function isRemoteClientRoutedCommand(
   if (command.type === 'setBrowserTabProfile') {
     return isDesktopOwnBrowserTab(drawn, worktreeId, command.browserTabId)
   }
-  // Server owns sleeping records; never mirror recordOnly wake drops from desktop store.
-  if (command.type === 'wake') {
+  // Server owns live/quit sleeping records; route only non-recordOnly pane sleep/wake actions.
+  if (command.type === 'sleep' || command.type === 'wake') {
     return !('recordOnly' in command && command.recordOnly)
   }
   return true
@@ -181,6 +183,32 @@ export function translateRemoteClientLayoutCommand(
     const tabId = route.serverTabId(command.tabId)
     const paneKey = tabId ? translatePaneKey(command.paneKey, tabId) : null
     return tabId && paneKey ? { ...command, tabId, paneKey } : null
+  }
+  if (command.type === 'sleep') {
+    if (command.recordOnly) {
+      return null
+    }
+    const tabId = route.serverTabId(command.tabId)
+    if (!tabId) {
+      return null
+    }
+    const paneKeys: string[] = []
+    for (const pk of command.paneKeys) {
+      const mapped = translatePaneKey(pk, tabId)
+      if (!mapped) {
+        return null
+      }
+      paneKeys.push(mapped)
+    }
+    const records: typeof command.records = []
+    for (const record of command.records) {
+      const mapped = translatePaneKey(record.paneKey, tabId)
+      if (!mapped) {
+        return null
+      }
+      records.push({ ...record, tabId, paneKey: mapped })
+    }
+    return { type: 'sleep', tabId, paneKeys, records }
   }
   if (command.type === 'wake') {
     if ('recordOnly' in command && command.recordOnly) {

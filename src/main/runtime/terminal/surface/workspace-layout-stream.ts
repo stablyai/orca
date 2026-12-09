@@ -24,7 +24,8 @@ import {
   addDirtyPartition,
   createStreamFailureLogger,
   LayoutStoreWatcher,
-  notifyStreamListeners
+  notifyStreamListeners,
+  resolveReplyFrameSeq
 } from './workspace-layout-stream-hydration'
 import {
   WorkspaceLayoutProjection,
@@ -231,10 +232,9 @@ export class WorkspaceLayoutStream {
         'replyAfterCommit'
       )
     }
-    // Fall back to the global sequence only when no per-window subscription is attached (e.g. headless/RPC).
     const windowSeq =
       windowKey !== undefined ? this.windowPool.readSeqForWindow(windowKey) : undefined
-    return { ...result, frameSeq: windowSeq ?? this.seq }
+    return { ...result, frameSeq: resolveReplyFrameSeq(result, windowSeq, this.seq) }
   }
 
   private watch(): void {

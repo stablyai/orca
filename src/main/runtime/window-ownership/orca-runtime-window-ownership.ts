@@ -214,10 +214,18 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
+  // Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
+  // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
   private applyPureClientRemoteCommand(
     command: WindowLayoutCommand
   ): Promise<LayoutApplyReply> | null {
-    if (!this.remoteServerLayouts || command.type === 'renameTabs' || !('workspace' in command)) {
+    if (
+      !this.remoteServerLayouts ||
+      (command.type !== 'splitGroup' &&
+        command.type !== 'createEmptyGroup' &&
+        command.type !== 'moveTab' &&
+        command.type !== 'moveTabs')
+    ) {
       return null
     }
     return this.remoteServerLayouts.applyDirect(

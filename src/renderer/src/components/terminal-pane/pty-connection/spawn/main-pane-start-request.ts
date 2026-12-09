@@ -60,6 +60,9 @@ export function startPaneThroughMain(
   )
 }
 
+/** Bounded wait for a paired server startPane to deliver a handle before surfacing failure (S3). */
+export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
+
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(
   session: ConnectPanePtySession,
@@ -77,26 +80,56 @@ export function startPaneThroughMainThenAttach(
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
-    const settleNull = (): void => resolve(null)
-    session.waitTeardowns.push(settleNull)
+    let settled = false
+    let timeout: ReturnType<typeof setTimeout> | null = null
+    const finish = (value: string | null | Promise<string | null>): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timeout !== null) {
+        clearTimeout(timeout)
+        timeout = null
+      }
+      const idx = session.waitTeardowns.indexOf(teardown)
+      if (idx !== -1) {
+        session.waitTeardowns.splice(idx, 1)
+      }
+      resolve(value)
+    }
+    const teardown = (): void => finish(null)
+    session.waitTeardowns.push(teardown)
+    if (session.runtimeEnvironmentId !== null) {
+      timeout = setTimeout(() => {
+        if (!settled) {
+          showPaneStartFailure(session, 'terminal_not_started')
+          finish(null)
+        }
+      }, ROUTED_START_WAIT_TIMEOUT_MS)
+    }
     const sent = startPaneThroughMain(session, {
       attach: () => {
+        if (settled) {
+          return
+        }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
         if (ptyId) {
           // Main started a fresh terminal: follow its output, as a window start does.
           session.resetFreshSpawnFollowOutput()
           startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
+        } else if (session.runtimeEnvironmentId !== null) {
+          showPaneStartFailure(session, 'terminal_not_started')
         }
-        resolve(ptyId)
+        finish(ptyId)
       },
       today: () => {
         settlePaneStartOwner(session.cacheKey, 'window')
-        resolve(today())
+        finish(today())
       },
-      refused: settleNull
+      refused: teardown
     })
     if (!sent) {
-      resolve(today())
+      finish(today())
     }
   })
 }

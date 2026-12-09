@@ -1,4 +1,11 @@
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  _resetLayoutFramePositionForTests,
+  afterLayoutFrame,
+  beginLayoutFramePositions,
+  noteLayoutFramePosition,
+  REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
+} from '../frames/layout-frame-position'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -594,10 +601,33 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_LOCAL)
     expect(recordSpy.mock.calls[0]?.[2]).toMatchObject({ type: 'wake', recordOnly: true })
 
+    // S2: desktop pane-level hibernation (non-recordOnly) routes translated sleep record to the pure-client server
+    // so the pane marks sleeping and resumes on wake; recordOnly sleep and store-mirroring wake stay skipped.
     recordSpy.mockClear()
     recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord })
+    expect(recordSpy).toHaveBeenCalledTimes(1)
+    expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_A)
+    const routedSleep = serverLayoutApplyFor(ENV, WS_A, recordSpy.mock.calls[0]![2])
+    expect(routedSleep?.command).toEqual({
+      type: 'sleep',
+      tabId: HOST_TAB_1,
+      paneKeys: [`${HOST_TAB_1}:${LEAF_1}`],
+      records: [{ ...remoteRecord, tabId: HOST_TAB_1, paneKey: `${HOST_TAB_1}:${LEAF_1}` }]
+    })
+
+    recordSpy.mockClear()
+    recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord }, true)
     recordPaneWakeThroughLayoutOwner(state, WS_A, remotePaneKey)
     expect(recordSpy).not.toHaveBeenCalled()
+    expect(
+      serverLayoutApplyFor(ENV, WS_A, {
+        type: 'sleep',
+        tabId: WEB_TAB_1,
+        paneKeys: [remotePaneKey],
+        records: [remoteRecord],
+        recordOnly: true
+      })
+    ).toBeNull()
   })
 
   it('routes split-workspace group commands through desktop main for S6/S7 claim joining on layout.remoteClient.v1 servers (S4)', () => {
@@ -701,6 +731,32 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
       })
     } finally {
       setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    }
+  })
+
+  it('waits on the server stream position for S4 replies and releases holds after the bounded timeout (M1)', () => {
+    _resetLayoutFramePositionForTests()
+    vi.useFakeTimers()
+    try {
+      beginLayoutFramePositions(ENV)
+      noteLayoutFramePosition(3, ENV)
+
+      const settled: string[] = []
+      afterLayoutFrame(5, () => settled.push('arrived-5'), ENV)
+      noteLayoutFramePosition(4, ENV)
+      expect(settled).toEqual([])
+      noteLayoutFramePosition(5, ENV)
+      expect(settled).toEqual(['arrived-5'])
+
+      // Missing server frameSeq never hangs tab holds forever: bounded timeout releases it.
+      afterLayoutFrame(99, () => settled.push('timed-out-99'), ENV)
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS - 1)
+      expect(settled).toEqual(['arrived-5'])
+      vi.advanceTimersByTime(1)
+      expect(settled).toEqual(['arrived-5', 'timed-out-99'])
+    } finally {
+      _resetLayoutFramePositionForTests()
+      vi.useRealTimers()
     }
   })
 })

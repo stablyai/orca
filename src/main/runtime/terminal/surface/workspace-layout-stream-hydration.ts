@@ -190,6 +190,22 @@ export function createStreamFailureLogger(): (what: string, error: unknown) => v
   }
 }
 
+export function resolveReplyFrameSeq(
+  result: object,
+  windowSeq: number | undefined,
+  fallbackSeq: number
+): number {
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    'frameSeq' in result &&
+    typeof result.frameSeq === 'number' &&
+    Number.isFinite(result.frameSeq)
+  ) {
+    return result.frameSeq
+  }
+  return windowSeq ?? fallbackSeq
+}
+
 export class LayoutStoreWatcher {
   private stopWatching: (() => void) | null = null
   hasStateWatcher = false

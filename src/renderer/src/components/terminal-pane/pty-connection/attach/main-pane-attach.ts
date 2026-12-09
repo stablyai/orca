@@ -154,6 +154,8 @@ export function restartMainStartedPane(
   }
 }
 
+export const ROUTED_RESTART_BIND_TIMEOUT_MS = 10_000
+
 function reattachRoutedPaneAfterStart(
   session: ConnectPanePtySession,
   replacedPtyId: string | null
@@ -169,6 +171,20 @@ function reattachRoutedPaneAfterStart(
       startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
       return
     }
+    let settled = false
+    const finish = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timeout)
+      unsubscribe()
+      const idx = session.waitTeardowns.indexOf(teardown)
+      if (idx !== -1) {
+        session.waitTeardowns.splice(idx, 1)
+      }
+    }
+    const teardown = (): void => finish()
     const unsubscribe = useAppStore.subscribe((state) => {
       const tabId = resolveTerminalTabId(state, session.deps.tabId)
       const nextPtyId =
@@ -176,11 +192,7 @@ function reattachRoutedPaneAfterStart(
       const start = state.terminalPaneStartsByPaneKey[session.cacheKey]
       const status = start?.status
       if (status === 'failed') {
-        unsubscribe()
-        const idx = session.waitTeardowns.indexOf(unsubscribe)
-        if (idx !== -1) {
-          session.waitTeardowns.splice(idx, 1)
-        }
+        finish()
         showPaneStartFailure(session, start.reason)
         return
       }
@@ -192,18 +204,19 @@ function reattachRoutedPaneAfterStart(
       ) {
         return
       }
-      unsubscribe()
-      const idx = session.waitTeardowns.indexOf(unsubscribe)
-      if (idx !== -1) {
-        session.waitTeardowns.splice(idx, 1)
-      }
+      finish()
       if (!session.disposed) {
         adoptMainBinding(session, state)
         session.resetFreshSpawnFollowOutput()
         startDeferredSessionReattach(session, nextPtyId, { afterMainStart: true })
       }
     })
-    session.waitTeardowns.push(unsubscribe)
+    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank (S3).
+    const timeout = setTimeout(() => {
+      finish()
+      showPaneStartFailure(session, 'terminal_not_started')
+    }, ROUTED_RESTART_BIND_TIMEOUT_MS)
+    session.waitTeardowns.push(teardown)
   }
   if (!waitsForMainPaneStart(session, attach)) {
     attach()
