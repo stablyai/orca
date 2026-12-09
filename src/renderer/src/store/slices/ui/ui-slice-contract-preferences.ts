@@ -164,7 +164,6 @@ export type UISlicePreferences = {
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   usageDetailsView: UsageDetailsView
-  setUsageDetailsView: (view: UsageDetailsView) => void
   usageDetailsViewByAgent: UsageDetailsViewByAgent
   setUsageDetailsViewForAgent: (provider: string, view: UsageDetailsView) => void
   statusBarUsageFormat: StatusBarUsageFormat
