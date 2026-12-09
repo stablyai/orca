@@ -1,6 +1,12 @@
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeSshAccess } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
+import { recordSshSignInAwaited } from '../../../ssh/authentication/ssh-credential-decline'
+import {
+  isAuthError,
+  isPassphraseError
+} from '../../../ssh/connection/reconnect/ssh-reconnect-error-classification'
+import { isSshSessionStartFailure } from '../../../ssh/connection/ssh-session-start-failure'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
 
 /**
@@ -28,5 +34,24 @@ export async function reopenSshTunnelBeforeControlDial(
   ) {
     return
   }
-  await resolveManagedRuntimeEnvironment(userDataPath, environmentId)
+  try {
+    await resolveManagedRuntimeEnvironment(userDataPath, environmentId)
+  } catch (error) {
+    // A failed dial drops its connection and so its auth-failed state; hold until the user connects.
+    if (isRejectedSshSignIn(error)) {
+      recordSshSignInAwaited(access.sshTargetId)
+    }
+    throw error
+  }
+}
+
+function isRejectedSshSignIn(error: unknown, depth = 0): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  if (isSshSessionStartFailure(error) && (isAuthError(error) || isPassphraseError(error))) {
+    return true
+  }
+  // Setup steps rethrow the dial's error as their cause.
+  return depth < 4 && isRejectedSshSignIn(error.cause, depth + 1)
 }
