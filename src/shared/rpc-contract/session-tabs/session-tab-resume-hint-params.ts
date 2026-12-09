@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { normalizeAgentProviderSession } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   isHintResumableAgent,
+  isHintSessionId,
   type PaneResumeHint
 } from '../../agent-session/lifecycle/resume/pane-resume-hint'
 
@@ -20,7 +21,9 @@ export const SessionTabResumeHint = lazyZodSchema(() =>
         .min(1)
         .max(512)
         .refine(
-          (id) => normalizeAgentProviderSession({ key: 'session_id', id })?.id === id,
+          (id) =>
+            isHintSessionId(id) &&
+            normalizeAgentProviderSession({ key: 'session_id', id })?.id === id,
           'invalid session id'
         )
     })

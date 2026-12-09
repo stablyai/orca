@@ -28,7 +28,7 @@ describe('session.tabs.activate resume hint params', () => {
   })
 
   it('rejects an id that is too long, starts with a dash or carries control characters', () => {
-    for (const id of ['x'.repeat(513), '-c', 'a\nb', ' padded ']) {
+    for (const id of ['x'.repeat(513), '-c', 'a\nb', ' padded ', 'a/b', 'a b', '$(x)', '_lead']) {
       expect(hintOf({ ...HINT, providerSession: { key: 'session_id', id } })).toBeUndefined()
     }
     const longest = 'x'.repeat(512)

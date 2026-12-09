@@ -41,4 +41,24 @@ describe('pane resume hints', () => {
     const dash = { key: 'session_id' as const, id: '-c' }
     expect(paneResumeHintRecord({ agent: 'claude', providerSession: dash }, PANE, 5)).toBeNull()
   })
+
+  it('carry only ids shaped like a real provider session id', () => {
+    const real = [
+      '0b5f6a1e-3c2d-4e8f-9a7b-1c2d3e4f5a6b',
+      'ses_7f3a9c2b1d4e',
+      'session_0b5f6a1e-3c2d-4e8f-9a7b-1c2d3e4f5a6b',
+      '20250815_143022_a1b2c3',
+      'conv.v2:abc-123'
+    ]
+    for (const id of real) {
+      expect(
+        paneResumeHintFromRecord({ agent: 'claude', providerSession: { key: 'session_id', id } })
+      ).toBeDefined()
+    }
+    for (const id of ['_lead', '.hidden', 'a/b', 'a b', 'a$(x)', 'a;b', "a'b", 'x'.repeat(513)]) {
+      const providerSession = { key: 'session_id' as const, id }
+      expect(paneResumeHintFromRecord({ agent: 'claude', providerSession })).toBeUndefined()
+      expect(paneResumeHintRecord({ agent: 'claude', providerSession }, PANE, 5)).toBeNull()
+    }
+  })
 })

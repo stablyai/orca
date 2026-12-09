@@ -12,6 +12,14 @@ import {
 // Why excluded: these resume from a file path or profile a hint never carries.
 const PATH_RESUMED_AGENTS: ReadonlySet<string> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
+// Every resumable agent's id fits: uuids, ses_/session_ prefixes, dated ids.
+const HINT_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/
+
+/** A session id a hint may carry. */
+export function isHintSessionId(id: unknown): id is string {
+  return typeof id === 'string' && HINT_SESSION_ID.test(id)
+}
+
 /** An agent a hint may name: resumable from its session id alone. */
 export function isHintResumableAgent(agent: unknown): agent is ResumableTuiAgent {
   return isResumableTuiAgent(agent) && !PATH_RESUMED_AGENTS.has(agent)
@@ -38,6 +46,7 @@ export function paneResumeHintRecord(
   })
   if (
     !providerSession ||
+    !isHintSessionId(providerSession.id) ||
     !isHintResumableAgent(hint.agent) ||
     !getAgentResumeArgv(hint.agent, providerSession)
   ) {
@@ -65,7 +74,11 @@ export function paneResumeHintFromRecord(
     key: record.providerSession.key,
     id: record.providerSession.id
   })
-  if (!providerSession || !isHintResumableAgent(record.agent)) {
+  if (
+    !providerSession ||
+    !isHintSessionId(providerSession.id) ||
+    !isHintResumableAgent(record.agent)
+  ) {
     return undefined
   }
   return {

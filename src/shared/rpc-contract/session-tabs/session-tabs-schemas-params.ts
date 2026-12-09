@@ -52,7 +52,7 @@ export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
     person: SessionTabListPerson.optional(),
-    // Gate on SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY: older hosts strip it.
+    // Sent ungated: older hosts' non-strict schema strips it.
     // A malformed hint is dropped, never the open.
     resumeHint: SessionTabResumeHint.optional().catch(undefined)
   })
