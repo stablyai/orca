@@ -80,6 +80,7 @@ vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
 let cli: BotToolsCli
 beforeEach(async () => {
   const folder = await mkdtemp(join(tmpdir(), 'codex-tool-parity-'))
+  useBotToolCredentialsRoot(join(folder, 'credentials'))
   cli = {
     botId: 'bot',
     folder,
@@ -115,7 +116,6 @@ const methods = () => server.calls.map(({ method }) => method)
 
 it('starts no Codex for signed-in-only URL tools', async () => {
   await rm(cli.folder, { recursive: true, force: true })
-  useBotToolCredentialsRoot(join(cli.folder, 'credentials'))
   installFakeSealingStore()
   const id = newBotToolCredentialId()
   const url = 'https://signed-in.example/mcp'
