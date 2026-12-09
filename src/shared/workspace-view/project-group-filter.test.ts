@@ -5,6 +5,8 @@ import {
   type WorkspaceRowFactReader
 } from './workspace-row-filters'
 import {
+  countSelectedProjectGroups,
+  filterPendingCreationRefsForGroupFilter,
   filterProjectGroupsForGroupFilter,
   filterReposForGroupFilter,
   rowMatchesProjectGroupFilter,
@@ -94,5 +96,22 @@ describe('project group filter', () => {
     expect(
       filterReposForGroupFilter(catalog, [UNGROUPED_PROJECT_GROUP_FILTER_ID]).map((repo) => repo.id)
     ).toEqual(['b', 'c'])
+  })
+
+  it('treats a missing selection like an empty one when counting groups', () => {
+    expect(countSelectedProjectGroups(undefined, ['work'])).toBe(0)
+    expect(countSelectedProjectGroups([], ['work'])).toBe(0)
+  })
+
+  it('drops pending creations whose repo is outside the selected groups', () => {
+    const refs = [
+      { creationId: '1', repoId: 'a' },
+      { creationId: '2', repoId: 'b' }
+    ]
+    const groupOf = (repoId: string) => (repoId === 'a' ? 'work' : 'lab')
+    expect(
+      filterPendingCreationRefsForGroupFilter(refs, ['work'], groupOf).map((ref) => ref.repoId)
+    ).toEqual(['a'])
+    expect(filterPendingCreationRefsForGroupFilter(refs, [], groupOf)).toEqual(refs)
   })
 })

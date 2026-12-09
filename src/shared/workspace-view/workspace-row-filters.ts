@@ -226,7 +226,10 @@ export function summarizeActiveWorkspaceFilters(
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
   const projectFilterCount =
     selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
-  const groupFilterCount = countSelectedProjectGroups(filters.filterProjectGroupIds, knownGroupIds)
+  const groupFilterCount = countSelectedProjectGroups(
+    filters.filterProjectGroupIds ?? [],
+    knownGroupIds
+  )
   return {
     activeFilterCount: counted.length + projectFilterCount + groupFilterCount,
     projectFilterCount,

@@ -78,10 +78,11 @@ export function filterFolderWorkspacesForGroupFilter<Workspace extends { project
 
 /** Known selected groups. A selection of only stale ids still counts as one so it can be cleared. */
 export function countSelectedProjectGroups(
-  selectedIds: readonly string[],
+  selectedIds: readonly string[] | undefined,
   knownGroupIds: readonly string[]
 ): number {
-  if (selectedIds.length === 0) {
+  // Older mobile caches omit the field; treat missing like an empty selection.
+  if (!selectedIds?.length) {
     return 0
   }
   const known = new Set(knownGroupIds)
@@ -92,6 +93,20 @@ export function countSelectedProjectGroups(
     }
   }
   return Math.max(selected, 1)
+}
+
+/** Drop pending creation rows whose repo is outside the active group selection. */
+export function filterPendingCreationRefsForGroupFilter<Ref extends { repoId: string }>(
+  refs: readonly Ref[],
+  selectedIds: readonly string[],
+  projectGroupIdOfRepo: (repoId: string) => string | null | undefined
+): readonly Ref[] {
+  if (selectedIds.length === 0 || refs.length === 0) {
+    return refs
+  }
+  return refs.filter((ref) =>
+    rowMatchesProjectGroupFilter(projectGroupIdOfRepo(ref.repoId) ?? null, selectedIds)
+  )
 }
 
 /** Checklist length: every group, plus Ungrouped when a project has none. */
