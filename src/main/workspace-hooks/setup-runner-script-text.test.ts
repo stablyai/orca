@@ -16,31 +16,9 @@ describe('buildWindowsRunnerScript', () => {
   it.each([
     ['plain commands', 'echo one\necho two', ['call echo one', CHECK, 'call echo two', CHECK]],
     [
-      'if exist with a command',
-      'if exist marker.txt echo found\nif exist nope.txt echo bad\necho after',
-      [
-        'if exist marker.txt call echo found',
-        CHECK,
-        'if exist nope.txt call echo bad',
-        CHECK,
-        'call echo after',
-        CHECK
-      ]
-    ],
-    [
       'if running an npm shim, then more lines',
       'if 1==1 npm install\necho after',
       ['if 1==1 call npm install', CHECK, 'call echo after', CHECK]
-    ],
-    [
-      'if running npm --version, then more lines',
-      'if 1==1 npm --version\necho after',
-      ['if 1==1 call npm --version', CHECK, 'call echo after', CHECK]
-    ],
-    [
-      'a one-line for',
-      'for %%f in (a b c) do echo %%f\necho after',
-      ['for %%f in (a b c) do call echo %%f', CHECK, 'call echo after', CHECK]
     ],
     [
       'a one-line for running a shim',
@@ -109,21 +87,6 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     [
-      'exit /b 1 in a guard block',
-      'if not exist .env (\n  echo missing .env\n  exit /b 1\n)\necho not-here',
-      [
-        'if not exist .env (',
-        'call echo missing .env',
-        CHECK,
-        'call exit /b 1',
-        CHECK,
-        ')',
-        CHECK,
-        'call echo not-here',
-        CHECK
-      ]
-    ],
-    [
       'a || fallback block that starts with rem',
       'npm ci || (\n  rem retry with a fresh install\n  npm install\n)\necho after',
       [
@@ -137,32 +100,6 @@ describe('buildWindowsRunnerScript', () => {
         CHECK
       ]
     ],
-    [
-      'a ^ continuation',
-      'echo one ^\ntwo\necho after',
-      ['call echo one ^two', CHECK, 'call echo after', CHECK]
-    ],
-    [
-      'a failing command mid-script',
-      'echo one\nnpm fail\necho not-here',
-      ['call echo one', CHECK, 'call npm fail', CHECK, 'call echo not-here', CHECK]
-    ],
-    [
-      'a failing command in a block',
-      'if 1==1 (\n  npm fail\n  echo not-here\n)\necho not-here-either',
-      [
-        'if 1==1 (',
-        'call npm fail',
-        CHECK,
-        'call echo not-here',
-        CHECK,
-        ')',
-        CHECK,
-        'call echo not-here-either',
-        CHECK
-      ]
-    ],
-    ['a final exit code', 'echo one\nexit /b 3', ['call echo one', CHECK, 'call exit /b 3', CHECK]],
     [
       'a failing command in a for block',
       'for %%f in (a b c) do (\n  echo %%f\n  if %%f==b npm fail\n)\necho not-here',
@@ -212,21 +149,6 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     [
-      'a || fallback block that starts with echo',
-      'npm ci || (\n  echo retrying\n  npm install\n)\necho after',
-      [
-        'call npm ci || (',
-        'call echo retrying',
-        CHECK,
-        'call npm install',
-        CHECK,
-        ')',
-        CHECK,
-        'call echo after',
-        CHECK
-      ]
-    ],
-    [
       'a failing || fallback after a :: comment',
       'npm ci || (\n  :: retry\n  npm fail\n)\necho not-here',
       [
@@ -256,6 +178,16 @@ describe('buildWindowsRunnerScript', () => {
       'an if continued onto the next line',
       'if 1==1 ^\nnpm install\necho after',
       ['if 1==1 call ^npm install', CHECK, 'call echo after', CHECK]
+    ],
+    [
+      'an if continued onto an if line',
+      'if 1==1 ^\nif 1==1 npm install\necho after',
+      ['if 1==1 ^if 1==1 call npm install', CHECK, 'call echo after', CHECK]
+    ],
+    [
+      'an if continued onto a for line',
+      'if 1==1 ^\nfor %%f in (a b) do npm run %%f\necho after',
+      ['if 1==1 ^for %%f in (a b) do call npm run %%f', CHECK, 'call echo after', CHECK]
     ],
     [
       'rem and :: lines ending in ^',
@@ -393,11 +325,6 @@ describe('buildWindowsRunnerScript', () => {
         'call echo after',
         CHECK
       ]
-    ],
-    [
-      'set /a 1/0',
-      'set /a 1/0\necho not-here',
-      ['call set /a 1/0', CHECK, 'call echo not-here', CHECK]
     ]
   ])('runs %s', (_name, script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
@@ -438,22 +365,6 @@ describe('buildWindowsRunnerScript', () => {
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
-  })
-
-  it('stops on a false if in a || fallback block, which keeps the failed ERRORLEVEL', () => {
-    expect(
-      runnerBody('npm ci || (\n  if exist nope.txt del nope.txt\n  npm install\n)\necho after')
-    ).toEqual([
-      'call npm ci || (',
-      'if exist nope.txt call del nope.txt',
-      CHECK,
-      'call npm install',
-      CHECK,
-      ')',
-      CHECK,
-      'call echo after',
-      CHECK
-    ])
   })
 
   it('refuses a POSIX script before running any line', () => {

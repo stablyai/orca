@@ -62,11 +62,8 @@ function buildRunnerLine(
     return { text: '\r\n', state }
   }
   const line = callEachCommand(command, state)
-  // Stop on failure; exit /b without a code keeps ERRORLEVEL, which is safe inside a ( ) block.
-  // Skip it after a line that opens a block, where it would run before a `npm ci || (` fallback,
-  // inside a for set, where cmd would read it as set items, and after a comment or label, which
-  // leaves the previous command's ERRORLEVEL in place.
-  const skipCheck = line.comment || line.opensBlock || line.state.inForSet
+  // exit /b keeps ERRORLEVEL. No check before a block's body, inside a for set, or after a comment.
+  const skipCheck = line.isComment || line.opensBlock || line.state.inForSet
   return {
     text: `${line.text}\r\n${skipCheck ? '' : 'if errorlevel 1 exit /b\r\n'}`,
     state: line.state
@@ -89,7 +86,7 @@ function callEachCommand(
 ): {
   text: string
   state: CmdParseState
-  comment: 'rem' | 'label' | null
+  isComment: boolean
   opensBlock: boolean
 } {
   let { blockDepth, inForSet } = state
@@ -99,6 +96,7 @@ function callEachCommand(
   let atCommandStart = true
   let opensBlock = false
   let reachedStatement = false
+  let isComment = false
 
   while (index < line.length) {
     if (inForSet) {
@@ -146,16 +144,10 @@ function callEachCommand(
       continue
     }
     opensBlock = false
-    const wordEnd = scanUntil(line, index, CMD_WORD_TERMINATORS)
-    const word = line.slice(index, wordEnd).toLowerCase()
+    const { word, wordEnd } = firstCommandWord(line, index)
     if (char === ':' || word === 'rem') {
-      const comment = reachedStatement ? null : char === ':' ? 'label' : 'rem'
-      return {
-        text: text + line.slice(copied),
-        state: { blockDepth, inForSet },
-        comment,
-        opensBlock
-      }
+      isComment = !reachedStatement
+      break
     }
     reachedStatement = true
     if (word === 'for') {
@@ -182,9 +174,16 @@ function callEachCommand(
   return {
     text: text + line.slice(copied),
     state: { blockDepth, inForSet },
-    comment: null,
+    isComment,
     opensBlock
   }
+}
+
+// A ^ continuation escapes the first character; cmd still reads the keyword after it.
+function firstCommandWord(line: string, index: number): { word: string; wordEnd: number } {
+  const wordStart = line[index] === '^' ? index + 1 : index
+  const wordEnd = scanUntil(line, wordStart, CMD_WORD_TERMINATORS)
+  return { word: line.slice(wordStart, wordEnd).toLowerCase(), wordEnd }
 }
 
 // End of a &, && or || that starts a new command, or -1 for a pipe or a >&/<& handle redirect.
@@ -205,7 +204,7 @@ function startsWithRem(line: string): boolean {
   while (start < line.length && COMMAND_PREFIX_CHARS.includes(line[start])) {
     start++
   }
-  return line.slice(start, scanUntil(line, start, CMD_WORD_TERMINATORS)).toLowerCase() === 'rem'
+  return firstCommandWord(line, start).word === 'rem'
 }
 
 function ifConditionEnd(line: string, from: number): number {
