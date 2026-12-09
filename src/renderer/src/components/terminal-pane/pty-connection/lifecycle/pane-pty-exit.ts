@@ -14,7 +14,10 @@ import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifec
 import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { isPtyExitReplacedByRestart } from '../../pty-transport/delivery/pty-exit-delivery'
+import {
+  isPtyExitHostLost,
+  isPtyExitReplacedByRestart
+} from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
@@ -61,7 +64,11 @@ function keepsUntouchedFreshPane(session: ConnectPanePtySession, ptyId: string):
   return session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt)
 }
 
+/** Bound consecutive host-loss respawns so a crash-looping PTY host cannot spin a visible pane. */
+const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
+
 export function bindPanePtyExit(session: ConnectPanePtySession): void {
+  let lastHostLostReplacementAt = -Infinity
   session.onExit = (
     ptyId: string,
     exitCode = 0,
@@ -117,8 +124,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     // Clear the local mark too so a rebound PTY cannot skip hidden gating.
     session.releaseHiddenRendererPtyDelivery()
     const replacedByRestart = isPtyExitReplacedByRestart(ptyId)
-    // Synthetic host loss preserves leaf↔PTY identity for reconnect; confirmed restart death permits replacement as a first spawn.
-    if (!isUnverifiedExit || replacedByRestart) {
+    const hostLost = isPtyExitHostLost(ptyId)
+    // Synthetic host loss preserves leaf↔PTY identity for reconnect; confirmed restart or host-loss death permits replacement as a first spawn.
+    if (!isUnverifiedExit || replacedByRestart || hostLost) {
       session.clearPanePtyFitBinding()
     }
     const isSuppressedExit =
@@ -156,6 +164,20 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       // Record unknown liveness before any close branch can remove the row.
       session.manager.setPaneGpuRendering(session.pane.id, true)
       session.deps.onPtyExitRef.current(ptyId, exitCode)
+      const isWslPane =
+        session.projectRuntime?.status === 'resolved' &&
+        session.projectRuntime.runtime.kind === 'wsl'
+      const now = Date.now()
+      if (
+        hostLost &&
+        session.runtimeEnvironmentId === null &&
+        !isWslPane &&
+        now - lastHostLostReplacementAt >= HOST_LOST_REPLACEMENT_COOLDOWN_MS
+      ) {
+        lastHostLostReplacementAt = now
+        // Local PTY host loss ends the process without closing the tab; replace on reveal so mounted hidden panes don't stay blank.
+        armRestartReplacement(session, ptyId)
+      }
       return
     }
     // Consume intentional-exit suppression before split close logic so in-place restart keeps its pane.
