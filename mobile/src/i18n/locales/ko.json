@@ -3588,7 +3588,7 @@
       "sendToTryAgain": "다시 시도하려면 메시지를 보내세요.",
       "sessionNotRestored": "{{agent}}이(가) 이전 세션을 다시 열 수 없어 이 채팅은 새 세션에서 계속됩니다. {{agent}}은(는) 이전 메시지를 기억하지 않습니다.",
       "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}} 에이전트를 사용할 수 없어 이 채팅은 {{agent}} 에이전트를 계속 사용합니다. 해당 컴퓨터에 {{targetAgent}} 에이전트를 설치하거나 다른 에이전트를 선택하세요.",
-      "agentSwitchNoAccount": "이 컴퓨터에서 로그인되어 있지 않아 {{targetAgent}} 에이전트로 전환하지 못했습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
+      "agentSwitchNoAccount": "이 채팅을 실행하는 컴퓨터에서 로그인되어 있지 않아 {{targetAgent}} 에이전트로 전환하지 못했습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
       "agentSwitchDropsApprovals": "{{targetAgent}} 에이전트는 작업 전에 승인을 요청할 수 없으므로, {{agent}} 에이전트가 승인을 요청하는 동안 이 채팅은 기존 에이전트를 계속 사용합니다.",
       "agentSwitchFailed": "에이전트를 전환하지 못해 이 채팅은 {{agent}} 에이전트를 계속 사용합니다.",
       "signInFirst": "먼저 로그인하세요.",

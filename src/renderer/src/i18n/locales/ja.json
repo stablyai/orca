@@ -20534,10 +20534,10 @@
         "usageLimitSendAfterReset": "リセット後にメッセージを送信すると続行できます。",
         "previousExitUnverifiable": "以前の {{agent}} を停止できませんでした。",
         "sessionNotRestored": "{{agent}} は以前のセッションを再開できなかったため、このチャットは新しいセッションで続行します。{{agent}} は以前のメッセージを覚えていません。",
-        "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使います。そのコンピューターに {{targetAgent}} をインストールするか、別のエージェントを選んでください。",
+        "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使います。そのコンピューターに {{targetAgent}} をインストールするか、別の Agent を選んでください。",
         "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送してください。このチャットでは引き続き {{agent}} を使います。",
-        "agentSwitchDropsApprovals": "{{targetAgent}} は操作前に承認を求められないため、{{agent}} が承認を求めている間は、このチャットでは現在のエージェントを使い続けます。",
-        "agentSwitchFailed": "エージェントを切り替えられなかったため、このチャットでは引き続き {{agent}} を使います。",
+        "agentSwitchDropsApprovals": "{{targetAgent}} は操作前に承認を求められないため、{{agent}} が承認を求めている間は、このチャットでは現在の Agent を使い続けます。",
+        "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使います。",
         "agentCommandNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を使って {{agent}} にサインインしてください。",
         "interactiveAgentNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を起動し、`{{slashCommand}}` を使って {{agent}} にサインインしてください。",
         "agentNotSignedIn": "{{agent}} にサインインしてください。",
@@ -20605,7 +20605,7 @@
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
         "shortenMessage": "短くするか分割してから、もう一度送信してください。",
         "optionRejected": "Agent はこの設定を受け入れませんでした。",
-        "pickUnavailable": "このチャットを実行しているコンピューターでは、選んだエージェントを利用できないため、現在のエージェントを使い続けます。そのコンピューターにインストールするか、別のエージェントを選んでください。",
+        "pickUnavailable": "このチャットを実行しているコンピューターでは、選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。",
         "goalsUnsupported": "この Agent は目標に対応していません。",
         "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
         "agentRefused": "Agent がこれを拒否しました。",
@@ -22414,9 +22414,9 @@
         "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります",
         "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
         "thisServer": "このサーバー",
-        "hostOff": "{{host}} ではまだエージェントを切り替えられません",
-        "serverOff": "このサーバーではまだエージェントを切り替えられません",
-        "hostUnreachable": "{{host}} に接続できないため、現在はエージェントを切り替えられません"
+        "hostOff": "{{host}} ではまだ Agent を切り替えられません",
+        "serverOff": "このサーバーではまだ Agent を切り替えられません",
+        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"
