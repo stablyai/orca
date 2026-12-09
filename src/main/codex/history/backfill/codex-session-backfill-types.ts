@@ -1,4 +1,8 @@
 import type { CodexSessionBridgeIncrementalOptions } from '../rollouts/codex-session-file-listing'
+import type {
+  CodexSessionIndexHealOptions,
+  CodexSessionIndexHealSummary
+} from '../index/codex-session-index-heal'
 
 export type CodexSessionBackfillSummary = {
   scanTruncated?: boolean
@@ -13,13 +17,17 @@ export type CodexSessionBackfillSummary = {
   skippedUnsupportedFilesystemFiles: number
   failedDirectories: number
   failedFiles: number
+  /** Legacy audit field removed with the unused audit modules in the follow-up cleanup PR. */
   failedHealAuditRecords: number
+  healOutcome?: CodexSessionIndexHealSummary['outcome']
+  healedThreads?: number
+  missingHealThreads?: number
+  failedHealThreads?: number
 }
 
 export type CodexSessionBackfillPaths = {
   managedSessionsRoot: string
   systemSessionsRoot: string
-  auditLogPath: string
   markerPath: string
 }
 
@@ -36,6 +44,9 @@ export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions &
   retainPendingScanDates?: boolean
   /** Recheck scheduling after async writes, before certifying completion. */
   canWriteCompletionMarker?: () => boolean
+  /** Collects published/existing target paths in memory for the inline heal step. */
+  onHealCandidate?: (targetPath: string) => void
+  healOptions?: CodexSessionIndexHealOptions
 }
 
 export type CodexSessionBackfillDate = readonly [year: string, month: string, day: string]

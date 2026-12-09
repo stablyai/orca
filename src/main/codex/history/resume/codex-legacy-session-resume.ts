@@ -12,10 +12,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
-  appendCodexSessionHealAuditRecord,
-  createCodexSessionBackfillAuditWriter
-} from '../backfill/codex-session-backfill-audit'
-import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
@@ -98,7 +94,7 @@ export async function prepareLegacySharedCodexSessionResume(
   const key = `${normalizeRuntimePathForComparison(sourcePath)}\0${normalizeRuntimePathForComparison(targetPath)}`
   let task = materializations.get(key)
   if (!task) {
-    task = materializeLegacyRollout(sourcePath, targetPath, paths.auditLogPath)
+    task = materializeLegacyRollout(sourcePath, targetPath)
     materializations.set(key, task)
     void task.then(
       () => {
@@ -165,7 +161,7 @@ export async function prepareCodexAccountRestartResume(args: {
   ) {
     await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
   }
-  await materializeLegacyRollout(args.transcriptPath, targetPath, paths.auditLogPath)
+  await materializeLegacyRollout(args.transcriptPath, targetPath)
   return args.targetHome
 }
 
@@ -212,11 +208,7 @@ async function resolveSelectedAccountCodexHomeForResume(
   }
 }
 
-async function materializeLegacyRollout(
-  sourcePath: string,
-  targetPath: string,
-  auditLogPath: string
-): Promise<void> {
+async function materializeLegacyRollout(sourcePath: string, targetPath: string): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
     throw new Error('Legacy rollout source is not a regular file.')
@@ -228,25 +220,6 @@ async function materializeLegacyRollout(
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
   }
-
-  const summary = {
-    stopped: false,
-    scannedFiles: 1,
-    linkedFiles: 0,
-    copiedFiles: 0,
-    skippedExistingFiles: 0,
-    skippedUnexpectedFiles: 0,
-    skippedSymlinkFiles: 0,
-    skippedUnsupportedFilesystemFiles: 0,
-    failedDirectories: 0,
-    failedFiles: 0,
-    failedHealAuditRecords: 0
-  }
-  await appendCodexSessionHealAuditRecord(
-    createCodexSessionBackfillAuditWriter(auditLogPath),
-    summary,
-    { action: 'targeted-resume', source: sourcePath, target: targetPath }
-  )
 }
 
 async function installRollout(sourcePath: string, targetPath: string): Promise<void> {

@@ -5,8 +5,10 @@ import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readCodexStateThreadInfo } from '../../../foreign-sqlite-readers/readers/codex-state-thread-info'
 import SyncDatabase from '../../../sqlite/sync-database'
-import { backfillManagedCodexSessionsIntoSystemHome } from '../backfill/codex-session-backfill'
-import { createCodexSessionBackfillAuditPass } from '../backfill/codex-session-backfill-audit-pass'
+import {
+  backfillManagedCodexSessionsIntoSystemHome,
+  probeCodexBackfillTargetOrSkip
+} from '../backfill/codex-session-backfill'
 import {
   listBoundedArchivedCodexSessions,
   resetArchivedCodexDiscoveryCacheForTest
@@ -71,7 +73,6 @@ describe('Codex backfill archive preservation & bounded archived discovery (#591
     const summary = await backfillManagedCodexSessionsIntoSystemHome({
       managedSessionsRoot: join(managed, 'sessions'),
       systemSessionsRoot: join(system, 'sessions'),
-      auditLogPath: join(root, 'audit.jsonl'),
       markerPath: join(root, 'marker.json')
     })
 
@@ -83,13 +84,12 @@ describe('Codex backfill archive preservation & bounded archived discovery (#591
     expect(fs.existsSync(join(system, ...DATED, existingBase))).toBe(false)
     expect(fs.existsSync(join(system, ...DATED, activeName))).toBe(true)
 
-    const pass = await createCodexSessionBackfillAuditPass(join(root, 'audit-zst.jsonl'))
     const zstSource = write(
       join(managed, ...DATED, `${activeName}.zst`),
       zstdCompressSync(Buffer.from(body('/gone')))
     )
     expect(
-      await pass.probeTargetOrSkip(
+      await probeCodexBackfillTargetOrSkip(
         summary,
         join(system, 'sessions'),
         zstSource,

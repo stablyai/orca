@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type * as Fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,22 +7,19 @@ import {
   runCodexSessionIndexHeal,
   type CodexSessionIndexHealOptions
 } from './codex-session-index-heal'
-import {
-  collectPendingHealThreads,
-  type CodexSessionIndexHealPaths
+import type {
+  CodexSessionIndexHealPaths,
+  PendingHealThread
 } from './codex-session-index-heal-state'
 
-const ledgerWrites = vi.hoisted(() => ({ appends: 0, fail: false }))
+const fsWrites = vi.hoisted(() => ({ appends: 0 }))
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof Fs>()
   return {
     ...fs,
     appendFile: async (...args: Parameters<typeof fs.appendFile>) => {
-      ledgerWrites.appends += 1
-      if (ledgerWrites.fail) {
-        throw new Error('ledger write failed')
-      }
+      fsWrites.appends += 1
       return fs.appendFile(...args)
     }
   }
@@ -30,37 +27,41 @@ vi.mock('node:fs/promises', async (original) => {
 
 let root: string | undefined
 afterEach(() => {
-  Object.assign(ledgerWrites, { appends: 0, fail: false })
+  fsWrites.appends = 0
   if (root) {
     rmSync(root, { recursive: true, force: true })
     root = undefined
   }
 })
 
-function createHealFixture(threadCount: number): CodexSessionIndexHealPaths {
+function createHealFixture(threadCount: number): {
+  paths: CodexSessionIndexHealPaths
+  candidates: PendingHealThread[]
+} {
   root = mkdtempSync(join(tmpdir(), 'orca-index-heal-'))
   const systemSessionsRoot = join(root, 'codex', 'sessions')
   const stateDir = join(root, 'backfill-state')
   mkdirSync(systemSessionsRoot, { recursive: true })
   mkdirSync(stateDir, { recursive: true })
-  const paths = {
-    auditLogPath: join(stateDir, 'audit.jsonl'),
+  const paths: CodexSessionIndexHealPaths = {
     systemSessionsRoot,
-    healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-    healMarkerPath: join(stateDir, 'index-heal-complete.json')
+    healStatePath: join(stateDir, 'index-heal-state.json')
   }
-  const audit = Array.from({ length: threadCount }, (_, index) => {
+  const candidates = Array.from({ length: threadCount }, (_, index) => {
     const threadId = `0199a1b2-c3d4-7e5f-8a9b-${index.toString(16).padStart(12, '0')}`
-    const target = join(systemSessionsRoot, `rollout-2025-01-01T10-00-00-${threadId}.jsonl`)
-    return JSON.stringify({ action: 'hardlink', target, recordId: `record-${index}` })
+    return {
+      threadId,
+      rolloutStamp: '2025-01-01T10-00-00',
+      rolloutPath: join(systemSessionsRoot, `rollout-2025-01-01T10-00-00-${threadId}.jsonl`)
+    }
   })
-  writeFileSync(paths.auditLogPath, `${audit.join('\n')}\n`)
-  return paths
+  return { paths, candidates }
 }
 
 const fakeAppServer: CodexSessionIndexHealOptions = {
   interBatchDelayMs: 0,
   readIndexedThreads: async () => ({ kind: 'missing' }),
+  isInternalSourceRollout: async () => false,
   buildInvocation: (_codexHomePath, timeoutMs) => ({
     command: 'codex',
     args: [],
@@ -71,26 +72,52 @@ const fakeAppServer: CodexSessionIndexHealOptions = {
     body({ request: async () => undefined, notify: () => undefined })
 }
 
-// Guards #60849: one sync ledger append per thread froze main for seconds under antivirus scans.
-it('records each heal batch with one async ledger append', async () => {
-  const paths = createHealFixture(600)
+// Guards #60849: healing writes zero append-only logs and only writes state when failures occur.
+it('heals 600 threads with zero appendFile calls and no state write when all succeed', async () => {
+  const { paths, candidates } = createHealFixture(600)
 
-  const summary = await runCodexSessionIndexHeal(paths, fakeAppServer)
+  const summary = await runCodexSessionIndexHeal(paths, candidates, fakeAppServer)
 
   expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 600 })
-  expect(ledgerWrites.appends).toBe(3)
-  // The reader must recognize every record the writer produced, or the next launch re-heals them.
-  expect(await collectPendingHealThreads(paths)).toEqual([])
+  expect(fsWrites.appends).toBe(0)
+  expect(existsSync(paths.healStatePath)).toBe(false)
 })
 
-it('stops after a failed ledger append without certifying the pass', async () => {
-  const paths = createHealFixture(600)
-  ledgerWrites.fail = true
+it('writes index-heal-state.json once atomically when threads fail and skips them until retryAt', async () => {
+  const { paths, candidates } = createHealFixture(10)
+  const now = 1_700_000_000_000
 
-  const summary = await runCodexSessionIndexHeal(paths, fakeAppServer)
+  const summary = await runCodexSessionIndexHeal(paths, candidates, {
+    ...fakeAppServer,
+    now: () => now,
+    runSession: async (_invocation, body) =>
+      body({
+        request: async () => {
+          throw new Error('codex app-server thread/read failed: invalid rollout')
+        },
+        notify: () => undefined
+      })
+  })
 
-  expect(summary.outcome).toBe('aborted')
-  expect(ledgerWrites.appends).toBe(1)
-  expect(existsSync(paths.healMarkerPath)).toBe(false)
-  expect(await collectPendingHealThreads(paths)).toHaveLength(600)
+  expect(summary).toMatchObject({ outcome: 'completed', failedThreads: 10 })
+  expect(fsWrites.appends).toBe(0)
+  expect(existsSync(paths.healStatePath)).toBe(true)
+  const saved = JSON.parse(readFileSync(paths.healStatePath, 'utf-8')) as {
+    v: number
+    failed: Record<string, number>
+  }
+  expect(saved.v).toBe(1)
+  expect(Object.keys(saved.failed)).toHaveLength(10)
+
+  // Re-running before retryAt skips all 10 without spawning app-server.
+  let spawns = 0
+  const retryEarly = await runCodexSessionIndexHeal(paths, candidates, {
+    ...fakeAppServer,
+    now: () => now + 60_000,
+    runSession: async () => {
+      spawns += 1
+    }
+  })
+  expect(retryEarly.outcome).toBe('up-to-date')
+  expect(spawns).toBe(0)
 })

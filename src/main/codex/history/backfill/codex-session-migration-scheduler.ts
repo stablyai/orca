@@ -28,7 +28,6 @@ export function createCodexSessionMigrationScheduler(args: {
   prepareScheduledRun?: (fullScanRequired: boolean, newFullScanRequest?: boolean) => boolean | void
   finishScheduledRun?: () => void
   startBackfill: MigrationRun
-  startIndexHeal: MigrationRun
   initialDelayMs?: number
 }): CodexSessionMigrationScheduler {
   let scheduledTimer: ReturnType<typeof setTimeout> | null = null
@@ -104,10 +103,6 @@ export function createCodexSessionMigrationScheduler(args: {
       .then((result) => {
         stoppedBackfill = isStoppedMigrationResult(result)
         incompleteBackfill = isIncompleteBackfillResult(result)
-        if (stoppedBackfill || shouldStop()) {
-          return
-        }
-        return args.startIndexHeal({ shouldStop }, systemCodexHomePathOverride)
       })
       .catch((error: unknown) => {
         console.warn('[codex-session-migration] Background session migration failed:', error)
@@ -222,10 +217,11 @@ export function createCodexSessionMigrationScheduler(args: {
   }
 }
 
-type MigrationFailureCountKey = 'failedDirectories' | 'failedFiles' | 'failedHealAuditRecords'
+type MigrationFailureCountKey = 'failedDirectories' | 'failedFiles'
 
 type MigrationResultFields = Partial<Record<MigrationFailureCountKey, unknown>> & {
   scanTruncated?: unknown
+  healOutcome?: unknown
 }
 
 function isMigrationResultFields(result: unknown): result is MigrationResultFields {
@@ -243,9 +239,10 @@ function isIncompleteBackfillResult(result: unknown): boolean {
   return (
     result.scanTruncated === true ||
     isStoppedMigrationResult(result) ||
+    result.healOutcome === 'stopped' ||
+    result.healOutcome === 'aborted' ||
     readPositiveResultCount(result, 'failedFiles') ||
-    readPositiveResultCount(result, 'failedDirectories') ||
-    readPositiveResultCount(result, 'failedHealAuditRecords')
+    readPositiveResultCount(result, 'failedDirectories')
   )
 }
 

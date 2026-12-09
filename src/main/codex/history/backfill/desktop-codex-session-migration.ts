@@ -29,11 +29,6 @@ export function createDesktopCodexSessionMigration(
     startBackfill: async (options, systemCodexHomePathOverride) => {
       const { startCodexSessionBackfillInBackground } = await import('./codex-session-backfill')
       return startCodexSessionBackfillInBackground(options, systemCodexHomePathOverride)
-    },
-    startIndexHeal: async (options, systemCodexHomePathOverride) => {
-      const { startCodexSessionIndexHealInBackground } =
-        await import('../index/codex-session-index-heal')
-      return startCodexSessionIndexHealInBackground(options, systemCodexHomePathOverride)
     }
   })
 }

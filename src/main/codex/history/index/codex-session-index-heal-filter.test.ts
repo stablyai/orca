@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,6 +7,8 @@ import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/forei
 import { handleForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-dispatch'
 import type { ForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
+import { runCodexSessionBackfillAndHealPass } from '../backfill/codex-session-backfill'
+import { markCodexSessionBackfillMarkerPending } from '../backfill/codex-session-backfill-marker'
 import { healCodexIndexPendingRollouts } from '../shared-store/codex-account-history-index'
 import { _internals as wslHistoryInternals } from '../shared-store/wsl-codex-account-history'
 import { _internals as accountHealInternals } from './codex-account-session-index-heal'
@@ -14,7 +16,13 @@ import {
   runCodexSessionIndexHeal,
   type CodexSessionIndexHealOptions
 } from './codex-session-index-heal'
-import type { CodexSessionIndexHealPaths } from './codex-session-index-heal-state'
+import {
+  HEAL_FAILED_STATE_MAX_ENTRIES,
+  HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
+  capFailedHealEntries,
+  type CodexSessionIndexHealPaths,
+  type PendingHealThread
+} from './codex-session-index-heal-state'
 import { readCodexStateDbIndexedThreads } from './codex-state-db'
 import {
   _internals as offMainInternals,
@@ -96,7 +104,7 @@ describe('Codex session index heal filtering and batching', () => {
     mkdirSync(stateDir, { recursive: true })
 
     const indexedIds: string[] = []
-    const auditLines: string[] = []
+    const candidates: PendingHealThread[] = []
     // 520 already-indexed threads (crosses the 500-param SQLite chunk boundary)
     for (let i = 0; i < 520; i += 1) {
       const id = makeThreadId(i)
@@ -108,7 +116,7 @@ describe('Codex session index heal filtering and batching', () => {
         '01',
         `rollout-2026-01-01T10-00-00-${id}.jsonl`
       )
-      auditLines.push(JSON.stringify({ action: 'hardlink', target, recordId: `r-${i}` }))
+      candidates.push({ threadId: id, rolloutStamp: '2026-01-01T10-00-00', rolloutPath: target })
     }
     // 4 unindexed rollouts with distinct sources
     const unindexedCases: { index: number; source: unknown; expectHeal: boolean }[] = [
@@ -131,17 +139,14 @@ describe('Codex session index heal filtering and batching', () => {
         `rollout-2026-01-01T10-00-00-${id}.jsonl`
       )
       writeRollout(target, id, entry.source)
-      auditLines.push(JSON.stringify({ action: 'hardlink', target, recordId: `r-${entry.index}` }))
+      candidates.push({ threadId: id, rolloutStamp: '2026-01-01T10-00-00', rolloutPath: target })
     }
 
     writeStateDb(codexHome, 'complete', indexedIds)
     const paths: CodexSessionIndexHealPaths = {
-      auditLogPath: join(stateDir, 'audit.jsonl'),
       systemSessionsRoot: sessionsRoot,
-      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+      healStatePath: join(stateDir, 'index-heal-state.json')
     }
-    writeFileSync(paths.auditLogPath, `${auditLines.join('\n')}\n`)
 
     const healedIds: string[] = []
     let spawns = 0
@@ -172,7 +177,7 @@ describe('Codex session index heal filtering and batching', () => {
       }
     }
 
-    const summary = await runCodexSessionIndexHeal(paths, options)
+    const summary = await runCodexSessionIndexHeal(paths, candidates, options)
     expect(summary).toMatchObject({
       outcome: 'completed',
       pendingThreads: 3,
@@ -184,11 +189,12 @@ describe('Codex session index heal filtering and batching', () => {
     expect(new Set(healedIds)).toEqual(
       new Set([makeThreadId(601), makeThreadId(602), makeThreadId(603)])
     )
-    expect(existsSync(paths.healMarkerPath)).toBe(true)
+    expect(existsSync(paths.healStatePath)).toBe(false)
   })
 
-  it('skips the heal without certifying the marker when Codex backfill_state is incomplete', async () => {
+  it('skips the heal without certifying the backfill marker when Codex backfill_state is incomplete', async () => {
     const root = makeTempDir('orca-heal-incomplete-')
+    const managedRoot = join(root, 'managed', 'sessions')
     const codexHome = join(root, 'codex')
     const sessionsRoot = join(codexHome, 'sessions')
     const stateDir = join(root, 'state')
@@ -196,38 +202,39 @@ describe('Codex session index heal filtering and batching', () => {
     mkdirSync(stateDir, { recursive: true })
 
     const id = makeThreadId(1)
-    const target = join(sessionsRoot, '2026', '01', '01', `rollout-2026-01-01T10-00-00-${id}.jsonl`)
-    writeRollout(target, id, 'cli')
+    const managedFile = join(
+      managedRoot,
+      '2026',
+      '01',
+      '01',
+      `rollout-2026-01-01T10-00-00-${id}.jsonl`
+    )
+    writeRollout(managedFile, id, 'cli')
     writeStateDb(codexHome, 'running', [])
 
-    const paths: CodexSessionIndexHealPaths = {
-      auditLogPath: join(stateDir, 'audit.jsonl'),
-      systemSessionsRoot: sessionsRoot,
-      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-      healMarkerPath: join(stateDir, 'index-heal-complete.json')
-    }
-    writeFileSync(
-      paths.auditLogPath,
-      `${JSON.stringify({ action: 'hardlink', target, recordId: 'r-1' })}\n`
+    const markerPath = join(stateDir, 'backfill-complete.json')
+    let spawns = 0
+    const summary = await runCodexSessionBackfillAndHealPass(
+      { managedSessionsRoot: managedRoot, systemSessionsRoot: sessionsRoot, markerPath },
+      {
+        healOptions: {
+          readIndexedThreads: async (home, ids) => readCodexStateDbIndexedThreads(home, null, ids),
+          buildInvocation: (_home, timeoutMs) => ({
+            command: 'codex',
+            args: [],
+            cliPath: null,
+            timeoutMs
+          }),
+          runSession: async () => {
+            spawns += 1
+          }
+        }
+      }
     )
 
-    let spawns = 0
-    const summary = await runCodexSessionIndexHeal(paths, {
-      readIndexedThreads: async (home, ids) => readCodexStateDbIndexedThreads(home, null, ids),
-      buildInvocation: (_home, timeoutMs) => ({
-        command: 'codex',
-        args: [],
-        cliPath: null,
-        timeoutMs
-      }),
-      runSession: async () => {
-        spawns += 1
-      }
-    })
-
-    expect(summary.outcome).toBe('stopped')
+    expect(summary?.healOutcome).toBe('stopped')
     expect(spawns).toBe(0)
-    expect(existsSync(paths.healMarkerPath)).toBe(false)
+    expect(existsSync(markerPath)).toBe(false)
   })
 
   it('falls back to healing candidates when the foreign SQLite reader worker dies mid-read', async () => {
@@ -255,29 +262,27 @@ describe('Codex session index heal filtering and batching', () => {
     expect(dbRead.kind).toBe('unreadable')
 
     const paths: CodexSessionIndexHealPaths = {
-      auditLogPath: join(stateDir, 'audit.jsonl'),
       systemSessionsRoot: sessionsRoot,
-      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+      healStatePath: join(stateDir, 'index-heal-state.json')
     }
-    writeFileSync(
-      paths.auditLogPath,
-      `${JSON.stringify({ action: 'hardlink', target, recordId: 'r-7' })}\n`
-    )
 
     let spawns = 0
-    const summary = await runCodexSessionIndexHeal(paths, {
-      buildInvocation: (_home, timeoutMs) => ({
-        command: 'codex',
-        args: [],
-        cliPath: null,
-        timeoutMs
-      }),
-      runSession: async (_inv, body) => {
-        spawns += 1
-        await body({ request: async () => ({}), notify: () => undefined })
+    const summary = await runCodexSessionIndexHeal(
+      paths,
+      [{ threadId: id, rolloutStamp: '2026-01-01T10-00-00', rolloutPath: target }],
+      {
+        buildInvocation: (_home, timeoutMs) => ({
+          command: 'codex',
+          args: [],
+          cliPath: null,
+          timeoutMs
+        }),
+        runSession: async (_inv, body) => {
+          spawns += 1
+          await body({ request: async () => ({}), notify: () => undefined })
+        }
       }
-    })
+    )
     expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 1 })
     expect(spawns).toBe(1)
   })
@@ -348,39 +353,55 @@ describe('Codex session index heal filtering and batching', () => {
     expect(new Set(cleared)).toEqual(new Set([nameIndexed, nameInternal, nameNeedsHeal]))
   })
 
-  it('persists skipped outcomes so a later audit append only queries the new thread id', async () => {
-    const root = makeTempDir('orca-heal-skip-persist-')
+  it('certifies backfill marker after heal, skips old dates on new sessions, retries failures daily and cleans up legacy upgrade files', async () => {
+    const root = makeTempDir('orca-heal-inline-')
+    const managedRoot = join(root, 'managed', 'sessions')
     const codexHome = join(root, 'codex')
     const sessionsRoot = join(codexHome, 'sessions')
     const stateDir = join(root, 'state')
     mkdirSync(sessionsRoot, { recursive: true })
     mkdirSync(stateDir, { recursive: true })
 
+    const oldDates: [string, string, string][] = [
+      ['2025', '12', '01'],
+      ['2026', '01', '01'],
+      ['2026', '01', '02']
+    ]
     const oldIds = [makeThreadId(1), makeThreadId(2), makeThreadId(3)]
-    const auditLines = oldIds.map((id, i) =>
-      JSON.stringify({
-        action: 'hardlink',
-        target: join(
-          sessionsRoot,
-          '2026',
-          '01',
-          '01',
-          `rollout-2026-01-01T10-00-0${i}-${id}.jsonl`
-        ),
-        recordId: `r-${i}`
-      })
+    for (const [i, id] of oldIds.entries()) {
+      const [y, m, d] = oldDates[i]
+      writeRollout(
+        join(managedRoot, y, m, d, `rollout-${y}-${m}-${d}T10-00-0${i}-${id}.jsonl`),
+        id,
+        'cli'
+      )
+    }
+    const failId = makeThreadId(42)
+    writeRollout(
+      join(managedRoot, '2026', '01', '02', `rollout-2026-01-02T10-00-09-${failId}.jsonl`),
+      failId,
+      'cli'
     )
     writeStateDb(codexHome, 'complete', oldIds)
-    const paths: CodexSessionIndexHealPaths = {
-      auditLogPath: join(stateDir, 'audit.jsonl'),
-      systemSessionsRoot: sessionsRoot,
-      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+    const legacyFiles = ['audit.jsonl', 'index-heal-ledger.jsonl', 'index-heal-complete.json'].map(
+      (name) => join(stateDir, name)
+    )
+    for (const file of legacyFiles) {
+      writeFileSync(file, '{"v":3}\n')
     }
-    writeFileSync(paths.auditLogPath, `${auditLines.join('\n')}\n`)
+    const paths = {
+      managedSessionsRoot: managedRoot,
+      systemSessionsRoot: sessionsRoot,
+      markerPath: join(stateDir, 'backfill-complete.json')
+    }
+    const healStatePath = join(stateDir, 'index-heal-state.json')
 
+    let now = 1_700_000_000_000
+    let spawns = 0
+    let failMode: 'fail' | 'missing' = 'fail'
     const queriedBatches: string[][] = []
-    const options: CodexSessionIndexHealOptions = {
+    const healOptions: CodexSessionIndexHealOptions = {
+      now: () => now,
       readIndexedThreads: async (home, ids) => {
         queriedBatches.push([...ids])
         return readCodexStateDbIndexedThreads(home, null, ids)
@@ -391,32 +412,80 @@ describe('Codex session index heal filtering and batching', () => {
         cliPath: null,
         timeoutMs
       }),
-      runSession: async (_inv, body) => body({ request: async () => ({}), notify: () => undefined })
+      runSession: async (_inv, body) => {
+        spawns += 1
+        await body({
+          request: async (_m, params) => {
+            if ((params as { threadId: string }).threadId === failId) {
+              throw new Error(
+                failMode === 'fail'
+                  ? 'codex app-server thread/read failed: malformed'
+                  : 'codex app-server thread/read failed: no rollout found'
+              )
+            }
+            return {}
+          },
+          notify: () => undefined
+        })
+      }
     }
 
-    await runCodexSessionIndexHeal(paths, options)
-    expect(queriedBatches).toHaveLength(1)
-    expect(queriedBatches[0]).toHaveLength(3)
+    // Upgrade pass runs full scan, records failure in index-heal-state.json, certifies marker, removes legacy files.
+    await runCodexSessionBackfillAndHealPass(paths, { healOptions })
+    expect(queriedBatches[0]).toHaveLength(4)
+    expect(spawns).toBe(1)
+    expect(existsSync(paths.markerPath)).toBe(true)
+    for (const file of legacyFiles) {
+      expect(existsSync(file)).toBe(false)
+    }
+    const saved = JSON.parse(readFileSync(healStatePath, 'utf-8')) as {
+      failed: Record<string, number>
+    }
+    expect(saved.failed[failId]).toBe(now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS)
 
-    // Append 1 new session to audit.jsonl: the next pass must query ONLY the 1 new threadId.
+    // Pane exit 1 hour later with 1 new session skips old dates and does not retry failId yet.
+    now += 60 * 60 * 1000
     const newId = makeThreadId(99)
-    const newTarget = join(
-      sessionsRoot,
-      '2026',
-      '01',
-      '02',
-      `rollout-2026-01-02T10-00-00-${newId}.jsonl`
+    writeRollout(
+      join(managedRoot, '2026', '01', '03', `rollout-2026-01-03T10-00-00-${newId}.jsonl`),
+      newId,
+      'cli'
     )
-    writeRollout(newTarget, newId, 'cli')
-    writeFileSync(
-      paths.auditLogPath,
-      `${[...auditLines, JSON.stringify({ action: 'hardlink', target: newTarget, recordId: 'r-99' })].join('\n')}\n`
-    )
+    markCodexSessionBackfillMarkerPending(paths.markerPath, sessionsRoot, [['2026', '01', '03']])
+    const bounded = await runCodexSessionBackfillAndHealPass(paths, {
+      boundedScan: true,
+      ignoreCompletionMarker: true,
+      healOptions
+    })
+    expect(bounded).toMatchObject({ linkedFiles: 1, healOutcome: 'completed', healedThreads: 1 })
+    expect(queriedBatches[1]).toContain(newId)
+    expect(queriedBatches[1]).not.toContain(oldIds[0])
+    expect(queriedBatches[1]).not.toContain(failId)
+    expect(spawns).toBe(2)
 
-    const summary = await runCodexSessionIndexHeal(paths, options)
-    expect(summary).toMatchObject({ outcome: 'completed', pendingThreads: 1, healedThreads: 1 })
-    expect(queriedBatches).toHaveLength(2)
-    expect(queriedBatches[1]).toEqual([newId])
+    // A day later, due failure is retried even with no new scan dates and pruned once gone.
+    now += HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+    failMode = 'missing'
+    await runCodexSessionBackfillAndHealPass(paths, { healOptions })
+    expect(spawns).toBe(3)
+    expect(
+      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { failed: Record<string, number> })
+        .failed
+    ).toEqual({})
+
+    // Cap drops oldest entries above 2,000.
+    const overCap = Object.fromEntries(
+      Array.from({ length: HEAL_FAILED_STATE_MAX_ENTRIES + 5 }, (_, i) => [
+        makeThreadId(i),
+        1_000 + i
+      ])
+    )
+    const capped = capFailedHealEntries(overCap)
+    expect(Object.keys(capped)).toHaveLength(HEAL_FAILED_STATE_MAX_ENTRIES)
+    expect(capped[makeThreadId(0)]).toBeUndefined()
+    expect(capped[makeThreadId(HEAL_FAILED_STATE_MAX_ENTRIES + 4)]).toBe(
+      1_000 + HEAL_FAILED_STATE_MAX_ENTRIES + 4
+    )
   })
 
   it('caps 250-read batch session timeout at 115s and bounds individual thread/read calls', async () => {
@@ -427,30 +496,25 @@ describe('Codex session index heal filtering and batching', () => {
     mkdirSync(sessionsRoot, { recursive: true })
     mkdirSync(stateDir, { recursive: true })
 
-    const auditLines = Array.from({ length: 250 }, (_, i) =>
-      JSON.stringify({
-        action: 'hardlink',
-        target: join(
-          sessionsRoot,
-          '2026',
-          '01',
-          '01',
-          `rollout-2026-01-01T10-00-00-${makeThreadId(i)}.jsonl`
-        ),
-        recordId: `r-${i}`
-      })
-    )
+    const candidates: PendingHealThread[] = Array.from({ length: 250 }, (_, i) => ({
+      threadId: makeThreadId(i),
+      rolloutStamp: '2026-01-01T10-00-00',
+      rolloutPath: join(
+        sessionsRoot,
+        '2026',
+        '01',
+        '01',
+        `rollout-2026-01-01T10-00-00-${makeThreadId(i)}.jsonl`
+      )
+    }))
     const paths: CodexSessionIndexHealPaths = {
-      auditLogPath: join(stateDir, 'audit.jsonl'),
       systemSessionsRoot: sessionsRoot,
-      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
-      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+      healStatePath: join(stateDir, 'index-heal-state.json')
     }
-    writeFileSync(paths.auditLogPath, `${auditLines.join('\n')}\n`)
 
     const batchTimeouts: number[] = []
     const requestTimeouts: (number | null | undefined)[] = []
-    const summary = await runCodexSessionIndexHeal(paths, {
+    const summary = await runCodexSessionIndexHeal(paths, candidates, {
       readIndexedThreads: async () => ({ kind: 'missing' }),
       isInternalSourceRollout: async () => false,
       buildInvocation: (_home, timeoutMs) => {
