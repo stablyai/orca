@@ -470,18 +470,24 @@ describe('closeFinishedBotChat', () => {
     // Chat with a live viewer stays open.
     const unsubscribe = await r.host.subscribe({
       id: 'sub-quiet-view',
-      sessionId: NO_TASK_CHAT,
+      sessionId: BG_TASK_CHAT,
       emit: () => {}
     })
-    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
     unsubscribe()
+
+    // A background chat a teammate lists in their own tabs stays open.
+    const deps = r.host.deps as { teammateListsChat?: (id: string) => boolean }
+    deps.teammateListsChat = (id) => id === BG_TASK_CHAT
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
+    deps.teammateListsChat = undefined
 
     // Chat with an active pending worker / Run stays open.
     const run = d.createRun({
       objective: 'worker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: NO_TASK_CHAT
+      coordinatorOrcaSessionId: BG_TASK_CHAT
     })
     const task = d.createTask({ runId: run.id, spec: 'do work' })
     d.createDispatchContext({
@@ -490,7 +496,7 @@ describe('closeFinishedBotChat', () => {
       creator: { kind: 'system' },
       maxDepth: 5
     })
-    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
     d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
 
@@ -523,8 +529,9 @@ describe('closeFinishedBotChat', () => {
     expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-eligible-after-blocked')).toMatchObject({
       ok: true
     })
+    await r.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
     await r.host.setSessionTabVisibility(NO_TASK_CHAT, false, undefined, { background: true })
-    // First two entries (TASK_CHAT and HOME) are persistently protected; NO_TASK_CHAT sits behind them.
+    // Tabbed HOME never spends the budget; linked TASK_CHAT is protected and sits ahead of NO_TASK_CHAT.
     setLinked([TASK_CHAT])
     const reader = readAgentSessionRecordStore()!
     const listAllSpy = vi.spyOn(r.host.deps.store, 'listConversations')
@@ -533,7 +540,7 @@ describe('closeFinishedBotChat', () => {
       runtime,
       QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
       clock,
-      2
+      1
     )
     const emptySessions = Object.assign(new Map(), {
       lastActivityAt: () => undefined,
@@ -566,7 +573,7 @@ describe('closeFinishedBotChat', () => {
     expect(listVisibleSpy).not.toHaveBeenCalled()
     expect(listAllSpy).not.toHaveBeenCalled()
 
-    // Day 8: first daily pass hits limit=2 on TASK_CHAT + HOME (both protected), never scanning closed history.
+    // Day 8: first daily pass hits limit=1 on protected TASK_CHAT, never scanning closed history.
     clock += QUIET_BOT_CHAT_CLOSE_MS
     await idleSweep.tick()
     expect(listAllSpy).not.toHaveBeenCalled()
@@ -584,7 +591,7 @@ describe('closeFinishedBotChat', () => {
     expect(listAllSpy).not.toHaveBeenCalled()
     expect(listVisibleSpy).toHaveBeenCalledTimes(2)
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
-    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
   })
 

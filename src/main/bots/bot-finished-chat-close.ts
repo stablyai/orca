@@ -80,9 +80,28 @@ export function isThreadLinkedChat(
   return false
 }
 
-// Quiet close skips tabbed chats: retiring a tab drops any unsent phone draft scoped to it.
-const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
-  place === 'background' || (place === 'tab' && why === 'task')
+/** Quiet close skips any chat in someone's tab list: retiring a tab drops an unsent phone draft
+ *  scoped to it. */
+export const quietCloseKeepsTab = (
+  host: StructuredAgentSessionHost,
+  place: SessionTabPlace,
+  sessionId: string,
+  workspaceId: string
+): boolean =>
+  place !== 'background' || host.deps.teammateListsChat?.(sessionId, workspaceId) === true
+
+const closeablePlace = (
+  host: StructuredAgentSessionHost,
+  store: AgentSessionRecordReader,
+  sessionId: string,
+  workspaceId: string,
+  why: FinishedBotChatCloseReason
+): boolean => {
+  const place = sessionTabPlaceCheck(store)(sessionId)
+  return why === 'task'
+    ? place !== 'closed'
+    : !quietCloseKeepsTab(host, place, sessionId, workspaceId)
+}
 
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
@@ -123,7 +142,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    !closeablePlace(sessionTabPlaceCheck(store)(sessionId), why)
+    !closeablePlace(host, store, sessionId, record.location.workspaceId, why)
   ) {
     return null
   }
@@ -208,7 +227,7 @@ export async function closeIdleFinishedChat(
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
-      closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
+      closeablePlace(host, store, sessionId, live.record.location.workspaceId, why) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&

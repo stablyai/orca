@@ -23,9 +23,11 @@ import {
   hostNow,
   isThreadLinkedChat,
   QUIET_BOT_CHAT_CLOSE_MS,
+  quietCloseKeepsTab,
   sideChatOwesNothingSync,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
+import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -233,6 +235,7 @@ export async function closeQuietBotChats(
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const openIds = openSessionIds(store)
+  const tabPlace = sessionTabPlaceCheck(conversationRecordReader(store))
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
   let checked = 0
@@ -245,7 +248,14 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      (!found.bot && !orphans.isCandidate(found.record))
+      (found.bot
+        ? quietCloseKeepsTab(
+            host,
+            tabPlace(found.sessionId),
+            found.sessionId,
+            found.record.location.workspaceId
+          )
+        : !orphans.isCandidate(found.record))
     ) {
       continue
     }
