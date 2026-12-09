@@ -49,7 +49,6 @@ export function resolveOriginTurnEnd(input: {
         (current !== undefined &&
           current.link.source === link.source &&
           current.link.externalId === link.externalId &&
-          current.link.bot?.kind !== 'bot-chat' &&
           conversationHeardTurn(current, turn.originOpener)))
   }
 }

@@ -30,7 +30,7 @@ import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sq
 import type { JournalItemAppendOptions } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import Database from '../sqlite/sync-database'
-import { formatWorkerStartWakeNote } from '../../cli/orchestration/workers/worker-start-wake-note'
+import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -753,41 +753,62 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(h.postedReplies()).toEqual([])
   })
 
-  it('10. backgrounded orca orchestration worker-start stays in Orca (live, restart, and wake note) while normal background tasks post (B2)', async () => {
+  it('10. backgrounded worker-start stays in Orca (bot launcher and plain orca, live and restart) while echo mentioning worker-start and normal tasks post (B2)', async () => {
     const h = await createRealHarness()
     const turn1ItemId = await h.startBg('ws', {
       tasks: [
         {
-          toolUseId: 'toolu_ws_live',
-          taskId: 'bg_ws_live',
-          command:
-            "cd /repo && orca orchestration worker-start --worktree new-child --spec 'fix it'"
+          toolUseId: 'toolu_ws_launcher',
+          taskId: 'bg_ws_launcher',
+          command: `cd /repo && ${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --worktree new-child --spec 'fix it'`
+        },
+        {
+          toolUseId: 'toolu_ws_plain',
+          taskId: 'bg_ws_plain',
+          command: "orca orchestration worker-start --worktree new-child --spec 'check'"
         },
         {
           toolUseId: 'toolu_ws_restart',
           taskId: 'bg_ws_restart',
-          command: "orca-dev orchestration worker-start --item 9 --spec 'review'"
+          command: `${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --item 9 --spec 'review'`
+        },
+        {
+          toolUseId: 'toolu_echo_ws',
+          taskId: 'bg_echo_ws',
+          command: `echo "${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start"`
         },
         { toolUseId: 'toolu_normal', taskId: 'bg_normal', command: 'pnpm test' }
       ]
     })
 
+    for (const [wakeUuid, taskId, toolUseId, at] of [
+      ['wake-ws-launcher', 'bg_ws_launcher', 'toolu_ws_launcher', NOW + 5_000],
+      ['wake-ws-plain', 'bg_ws_plain', 'toolu_ws_plain', NOW + 5_500]
+    ] as const) {
+      await h.runFollowupTurn({ wakeUuid, taskId, toolUseId, text: 'Worker launched.', at })
+      expect(await h.turnOrigin(wakeUuid)).toBeUndefined()
+      expect(h.postedReplies()).toEqual([])
+    }
+
     await h.runFollowupTurn({
-      wakeUuid: 'wake-ws-live',
-      taskId: 'bg_ws_live',
-      toolUseId: 'toolu_ws_live',
-      text: 'Worker launched.',
-      at: NOW + 5_000
+      wakeUuid: 'wake-echo-ws',
+      taskId: 'bg_echo_ws',
+      toolUseId: 'toolu_echo_ws',
+      text: 'Echo finished.',
+      at: NOW + 6_000
     })
-    expect(await h.turnOrigin('wake-ws-live')).toBeUndefined()
-    expect(h.postedReplies()).toEqual([])
+    expect(await h.turnOrigin('wake-echo-ws')).toBe(turn1ItemId)
+    expect(h.postedReplies()).toEqual([
+      { origin: 'delivery', externalId: THREAD.externalId, message: 'Echo finished.' }
+    ])
+    h.clearEvents()
 
     await h.runFollowupTurn({
       wakeUuid: 'wake-normal',
       taskId: 'bg_normal',
       toolUseId: 'toolu_normal',
       text: 'All checks green.',
-      at: NOW + 6_000
+      at: NOW + 6_500
     })
     expect(await h.turnOrigin('wake-normal')).toBe(turn1ItemId)
     expect(h.postedReplies()).toEqual([
@@ -802,17 +823,6 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
       at: NOW + 10_000
     })
     expect(await h.turnOrigin('wake-ws-restart')).toBeUndefined()
-    expect(h.postedReplies()).toEqual([])
-
-    await h.runFollowupTurn({
-      wakeUuid: 'wake-ws-marker',
-      taskId: 'bg_normal',
-      toolUseId: 'toolu_normal',
-      summary: formatWorkerStartWakeNote('#example-channel', 'orca'),
-      text: 'Wake note turn.',
-      at: NOW + 11_000
-    })
-    expect(await h.turnOrigin('wake-ws-marker')).toBeUndefined()
     expect(h.postedReplies()).toEqual([])
   })
 })

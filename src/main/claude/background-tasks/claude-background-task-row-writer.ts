@@ -7,6 +7,7 @@ import {
   canonicalClaudeBackgroundTaskId,
   claudeBackgroundTaskToolUseId
 } from './claude-background-task-row-lifecycle'
+import { orcaCliDisplayToolInput } from '../../../shared/cli/orca-cli-display-command'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -135,23 +136,20 @@ export function createClaudeBackgroundTaskTurnOpener(
   }
 }
 
-const WORKER_START_WAKE_MARKER =
-  'If this command finishes after this turn, Orca starts a later turn for it. That turn stays in Orca;'
-
 /** True when a Bash command invokes `orca orchestration worker-start` (ignoring quoted args). */
 export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
+  if (typeof name !== 'string' || name.toLowerCase() !== 'bash') {
+    return false
+  }
   const cmd =
-    typeof name === 'string' &&
-    name.toLowerCase() === 'bash' &&
-    input !== null &&
-    typeof input === 'object' &&
-    'command' in input
-      ? input.command
-      : undefined
+    input !== null && typeof input === 'object' && 'command' in input ? input.command : undefined
   if (typeof cmd !== 'string') {
     return false
   }
-  const parts = cmd.match(/&&|\|\||[;\n|]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&|;\n])+/g) ?? []
+  const parts =
+    orcaCliDisplayToolInput(name, cmd).match(
+      /&&|\|\||[;\n|]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&|;\n])+/g
+    ) ?? []
   for (let i = 0; i < parts.length;) {
     while (i < parts.length && /^(?:&&|\|\||[;\n|])$|^[A-Za-z_]\w*=/.test(parts[i]!)) {
       i += 1
@@ -162,7 +160,7 @@ export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
         .split(/[\\/]/)
         .pop() ?? ''
     if (
-      /^orca(?:-[a-z0-9-]+)?(?:\.exe)?$/i.test(base) &&
+      /^(?:orca(?:-[a-z0-9-]+)?(?:\.exe)?|\$\{?ORCA_CLI_COMMAND\}?)$/i.test(base) &&
       parts[i + 1] === 'orchestration' &&
       parts[i + 2] === 'worker-start'
     ) {
@@ -197,11 +195,8 @@ export function wakeClaudeTaskNotification(input: {
   const toolUseId =
     taskAliasId(message.tool_use_id) ??
     (id !== null ? (invocations.get(id)?.toolUseId ?? invocations.savedLaunch(id)) : undefined)
-  const isWakeNote = [message.summary, message.result].some(
-    (v) => typeof v === 'string' && v.includes(WORKER_START_WAKE_MARKER)
-  )
   const originTurn =
-    id !== null && !isWakeNote && invocations.parentOf(id, toolUseId) === undefined
+    id !== null && invocations.parentOf(id, toolUseId) === undefined
       ? input.resolveOrigin?.(id, toolUseId)
       : undefined
   if ((toolUseId !== undefined && input.isForwardedParentTool(toolUseId)) || originTurn) {
