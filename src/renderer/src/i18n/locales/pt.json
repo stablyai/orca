@@ -22431,6 +22431,7 @@
         "changedFiles_many": "{{count}} arquivos alterados",
         "hide": "Ocultar",
         "hidden": "O Orca não mostrará mais as diferenças dos turnos",
+        "showFewerFiles": "Mostrar menos",
         "showMoreFiles": "Mostrar mais {{count}}"
       },
       "receipt": {

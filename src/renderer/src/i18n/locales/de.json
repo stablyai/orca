@@ -21577,6 +21577,7 @@
         "partial": "Teilweiser Diff",
         "changedFiles_one": "{{count}} geänderte Datei",
         "changedFiles_other": "{{count}} geänderte Dateien",
+        "showFewerFiles": "Weniger anzeigen",
         "showMoreFiles": "{{count}} weitere anzeigen",
         "hide": "Ausblenden",
         "hidden": "Orca zeigt keine Durchgangsänderungen mehr an"

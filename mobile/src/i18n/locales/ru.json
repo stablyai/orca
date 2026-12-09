@@ -2067,6 +2067,7 @@
         "changed_other": "{{count}} изменённых файла",
         "changed_few": "{{count}} изменённых файла",
         "changed_many": "{{count}} изменённых файлов",
+        "showFewerFiles": "Показать меньше",
         "showMoreFiles": "Показать ещё {{count}}"
       },
       "connectorAsker": {

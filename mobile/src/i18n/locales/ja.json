@@ -1955,6 +1955,7 @@
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
         "partial": "部分的な差分",
+        "showFewerFiles": "表示数を減らす",
         "showMoreFiles": "さらに {{count}} 個を表示"
       },
       "composer": {

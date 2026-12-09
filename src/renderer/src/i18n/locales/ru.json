@@ -22730,6 +22730,7 @@
         "changedFiles_other": "Изменено {{count}} файла",
         "changedFiles_few": "Изменено {{count}} файла",
         "changedFiles_many": "Изменено {{count}} файла",
+        "showFewerFiles": "Показать меньше",
         "showMoreFiles": "Показать ещё: {{count}}",
         "hide": "Скрыть",
         "hidden": "Orca больше не будет показывать изменения за ход",

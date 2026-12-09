@@ -1959,6 +1959,7 @@
         "changed_one": "{{count}} geänderte Datei",
         "changed_other": "{{count}} geänderte Dateien",
         "partial": "Teilweiser Diff",
+        "showFewerFiles": "Weniger anzeigen",
         "showMoreFiles": "{{count}} weitere anzeigen"
       },
       "composer": {
