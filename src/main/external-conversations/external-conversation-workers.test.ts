@@ -477,6 +477,15 @@ describe('desktop conversation workers status counts', () => {
           },
           {
             type: 'tool_use',
+            id: 'toolu_worker_start_cmd',
+            name: 'Bash',
+            input: {
+              command: 'orca.cmd orchestration worker-start --spec "audit"',
+              run_in_background: true
+            }
+          },
+          {
+            type: 'tool_use',
             id: 'toolu_worker_wait',
             name: 'Bash',
             input: { command: 'orca orchestration check --wait', run_in_background: true }
@@ -521,6 +530,23 @@ describe('desktop conversation workers status counts', () => {
       task_type: 'local_bash',
       is_backgrounded: true,
       description: 'Launch helper'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_worker_start_cmd',
+      tool_use_id: 'toolu_worker_start_cmd',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Launch Windows helper'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_workflow',
+      task_type: 'local_workflow',
+      is_backgrounded: true,
+      description: 'Background workflow'
     })
     feed({
       type: 'system',
@@ -585,6 +611,7 @@ describe('desktop conversation workers status counts', () => {
 
     let now = START
     let currentWorkers: { state: 'working'; activity: 'working' }[] = []
+    let readTasksCalls = 0
     const emitted: ConversationEvent[] = []
     let scheduledRun: (() => void) | null = null
     const tracker = new ConversationWorkers({
@@ -593,13 +620,15 @@ describe('desktop conversation workers status counts', () => {
           {
             workers: {
               read: async () => new Map([[link.sessionId, currentWorkers]]),
-              readTasks: () =>
-                new Map([
+              readTasks: () => {
+                readTasksCalls += 1
+                return new Map([
                   [
                     link.sessionId,
                     countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))
                   ]
                 ])
+              }
             }
           },
           links
@@ -617,8 +646,17 @@ describe('desktop conversation workers status counts', () => {
       now: () => now
     })
 
+    const runScheduledPoll = async () => {
+      const run = scheduledRun
+      expect(run).not.toBeNull()
+      scheduledRun = null
+      run!()
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+
     // Both background command and subagent count (grandchild excluded); worker counts stay 0
     await tracker.check(link.paneKey, 'turn-ended')
+    expect(readTasksCalls).toBe(1)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: false,
@@ -632,10 +670,11 @@ describe('desktop conversation workers status counts', () => {
     })
     expect(scheduledRun).not.toBeNull()
 
-    // Adding an orchestration worker preserves both counts independently
+    // Adding an orchestration worker preserves both counts independently (driven by scheduled poll)
     currentWorkers = [{ state: 'working', activity: 'working' }]
     now += CONVERSATION_WORKERS_POLL_MS
-    await tracker.check(link.paneKey, 'poll')
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(2)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: true,
@@ -643,8 +682,9 @@ describe('desktop conversation workers status counts', () => {
       active: 1,
       tasks: 2
     })
+    expect(scheduledRun).not.toBeNull()
 
-    // Background command finishes -> tasks drops 2 -> 1
+    // Background command finishes -> scheduled poll reads count, drops 2 -> 1, and re-schedules
     currentWorkers = []
     feed({
       type: 'system',
@@ -654,7 +694,8 @@ describe('desktop conversation workers status counts', () => {
       status: 'completed'
     })
     now += CONVERSATION_WORKERS_POLL_MS
-    await tracker.check(link.paneKey, 'poll')
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(3)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: false,
@@ -662,8 +703,9 @@ describe('desktop conversation workers status counts', () => {
       active: 0,
       tasks: 1
     })
+    expect(scheduledRun).not.toBeNull()
 
-    // Background subagent finishes -> tasks drops 1 -> 0 and stops polling
+    // Background subagent finishes -> scheduled poll reads count, drops 1 -> 0, and stops polling
     feed({
       type: 'system',
       subtype: 'task_notification',
@@ -671,9 +713,9 @@ describe('desktop conversation workers status counts', () => {
       tool_use_id: 'toolu_bg_agent',
       status: 'completed'
     })
-    scheduledRun = null
     now += CONVERSATION_WORKERS_POLL_MS
-    await tracker.check(link.paneKey, 'poll')
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(4)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
       running: false,
@@ -682,5 +724,115 @@ describe('desktop conversation workers status counts', () => {
       tasks: 0
     })
     expect(scheduledRun).toBeNull()
+  })
+
+  it('carries fresh task counts when workers.read rejects and keeps worker and task 6-hour caps independent', async () => {
+    const link = makeLink({
+      sessionId: 'sess-thread-cap-1',
+      paneKey: chatPaneKey('sess-thread-cap-1')
+    })
+    let now = START
+    let failWorkerRead = true
+    let currentWorkers: { state: 'working'; activity: 'working' }[] = []
+    let currentTasks = 1
+    const emitted: ConversationEvent[] = []
+    let scheduledRun: (() => void) | null = null
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links) =>
+        conversationWorkerActivities(
+          {
+            workers: {
+              read: async () => {
+                if (failWorkerRead) {
+                  throw new Error('orchestration reader busy')
+                }
+                return new Map([[link.sessionId, currentWorkers]])
+              },
+              readTasks: () => new Map([[link.sessionId, currentTasks]])
+            }
+          },
+          links
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    const runScheduledPoll = async () => {
+      const run = scheduledRun
+      expect(run).not.toBeNull()
+      scheduledRun = null
+      run!()
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+
+    // First read: workers.read rejects, yet fresh task count=1 is emitted and schedules polling
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: false,
+      open: 0,
+      active: 0,
+      tasks: 1
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Task starts at t=0; worker read recovers and first worker starts at t=5h59m
+    failWorkerRead = false
+    currentWorkers = [{ state: 'working', activity: 'working' }]
+    now = START + CONVERSATION_WORKERS_MAX_RUNNING_MS - 60_000
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 1
+    })
+
+    // At t=6h: task cap expires to 0, while the 1-minute-old worker stays open/active and polling
+    now = START + CONVERSATION_WORKERS_MAX_RUNNING_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 0
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Start a fresh task at t=6h+10s, then finish it while workers.read rejects -> tasks clears to 0, open stays 1
+    currentTasks = 1
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 1
+    })
+
+    currentTasks = 0
+    failWorkerRead = true
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 0,
+      tasks: 0
+    })
   })
 })

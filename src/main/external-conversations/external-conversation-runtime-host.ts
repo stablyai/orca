@@ -18,9 +18,9 @@ export function countClaudeBackgroundTasks(records: readonly AgentChildWorkRecor
       isLiveChildWork(child) &&
       child.residency === 'background' &&
       child.parentChildWorkId === undefined &&
-      child.kind !== 'monitor' &&
       (child.kind === 'agent' ||
-        (child.operation?.input !== ORCA_ORCHESTRATION_WAIT_COMMAND &&
+        (child.kind === 'command' &&
+          child.operation?.input !== ORCA_ORCHESTRATION_WAIT_COMMAND &&
           !isOrcaWorkerStartTool('Bash', { command: child.operation?.input ?? child.description })))
   ).length
 }

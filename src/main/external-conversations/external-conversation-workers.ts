@@ -31,8 +31,8 @@ export type ConversationWorkersHost = {
   readTasks?: (sessionIds: readonly string[]) => ReadonlyMap<string, number>
 }
 
-/** A conversation's activity and counts as one read found them; `unread` where that read failed. */
-export type ConversationWorkerAnswer = WorkerRead | 'unread'
+/** A conversation's activity and counts as one read found them; `unread` where the worker read failed. */
+export type ConversationWorkerAnswer = WorkerRead | { unread: true; tasks: number } | 'unread'
 
 const NONE_WORKERS: WorkerRead = { activity: 'none', open: 0, active: 0, tasks: 0 }
 const CLEAR_WORKERS = { running: false, open: 0, active: 0, tasks: 0 } as const
@@ -71,7 +71,7 @@ export async function conversationWorkerActivities(
         ? NONE_WORKERS
         : workers
           ? workerActivityOf(workers.get(link.sessionId) ?? [], tasks?.get(link.sessionId) ?? 0)
-          : 'unread'
+          : { unread: true, tasks: tasks?.get(link.sessionId) ?? 0 }
     ])
   )
 }
@@ -109,8 +109,9 @@ type Tracked = {
   open: number
   active: number
   tasks: number
-  // When open workers or tasks began (or the first read when none was seen); bounds a running state.
+  // Separate 6-hour bounds for workers and background tasks so one never shortens the other.
   since: number
+  tasksSince: number
   unverifiableSince: number | null
 }
 
@@ -253,7 +254,10 @@ export class ConversationWorkers {
           activities === undefined
             ? 'unread'
             : (activities?.get(conversation.link.sessionId) ?? null)
-        const activity = answer === 'unread' ? this.unreadActivity(paneKey) : answer
+        const activity =
+          answer === 'unread' || (answer !== null && 'unread' in answer)
+            ? this.unreadActivity(paneKey, answer === 'unread' ? undefined : answer.tasks)
+            : answer
         if (activity !== null) {
           this.apply(paneKey, conversation, activity, entry.reasons)
         }
@@ -263,14 +267,14 @@ export class ConversationWorkers {
     this.schedule()
   }
 
-  // An unread answer is no exit: open counts stay, under the out-of-contact bound.
-  private unreadActivity(paneKey: string): WorkerRead {
+  // An unread worker read keeps open workers under the out-of-contact bound, with any fresh task count.
+  private unreadActivity(paneKey: string, freshTasks?: number): WorkerRead {
     const k = this.tracked.get(paneKey)
-    if (!k || (k.open === 0 && k.tasks === 0)) {
-      return NONE_WORKERS
+    const tasks = freshTasks ?? k?.tasks ?? 0
+    if (!k || k.open === 0) {
+      return tasks > 0 ? { activity: 'none', open: 0, active: 0, tasks } : NONE_WORKERS
     }
-    const activity = k.open > 0 ? (k.running ? 'unverifiable' : 'idle') : 'none'
-    return { activity, open: k.open, active: 0, tasks: k.tasks }
+    return { activity: k.running ? 'unverifiable' : 'idle', open: k.open, active: 0, tasks }
   }
 
   private apply(
@@ -281,22 +285,24 @@ export class ConversationWorkers {
   ): void {
     const now = this.deps.now()
     const prior = this.tracked.get(paneKey)
-    const since = !prior || (prior.open === 0 && prior.tasks === 0) ? now : prior.since
+    const since = !prior || prior.open === 0 ? now : prior.since
+    const tasksSince = !prior || prior.tasks === 0 ? now : prior.tasksSince
     const unverifiableSince =
       read.activity === 'unverifiable' ? (prior?.unverifiableSince ?? now) : null
-    const withinCap =
-      (read.open > 0 || read.tasks > 0) && now - since < CONVERSATION_WORKERS_MAX_RUNNING_MS
+    const workersWithinCap = read.open > 0 && now - since < CONVERSATION_WORKERS_MAX_RUNNING_MS
+    const tasksWithinCap = read.tasks > 0 && now - tasksSince < CONVERSATION_WORKERS_MAX_RUNNING_MS
     const unverifiableExpired =
       unverifiableSince !== null &&
       now - unverifiableSince >= CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
     // Past 15 min unverifiable, drop `running` without dropping `open` to 0 so an unreachable
     // paired host does not latch a live status line closed before the 6-hour cap.
-    const open = withinCap ? read.open : 0
-    const active = withinCap && !unverifiableExpired ? Math.min(read.active, open) : 0
-    const tasks = withinCap ? Math.min(Math.max(0, read.tasks), 1_000) : 0
+    const open = workersWithinCap ? read.open : 0
+    const active = workersWithinCap && !unverifiableExpired ? Math.min(read.active, open) : 0
+    const tasks = tasksWithinCap ? Math.min(Math.max(0, read.tasks), 1_000) : 0
+    const counts = { open, active, tasks }
     const running = open > 0 && !unverifiableExpired && read.activity !== 'idle'
     const pane = conversationPane(linked.link, linked.workspace.worktreeId)
-    this.tracked.set(paneKey, { pane, running, open, active, tasks, since, unverifiableSince })
+    this.tracked.set(paneKey, { pane, running, ...counts, since, tasksSince, unverifiableSince })
     const changed = prior
       ? running !== prior.running ||
         open !== prior.open ||
@@ -304,7 +310,7 @@ export class ConversationWorkers {
         tasks !== prior.tasks
       : reasons.has('watch') || open > 0 || tasks > 0
     if (changed) {
-      this.deps.emit({ kind: 'workers', ...pane, running, open, active, tasks })
+      this.deps.emit({ kind: 'workers', ...pane, running, ...counts })
     }
   }
 
