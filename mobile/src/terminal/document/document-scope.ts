@@ -150,7 +150,10 @@ export type TerminalDocumentSelection = {
 
 export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & {
+  t: number
+  inSurface: boolean
+}
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean

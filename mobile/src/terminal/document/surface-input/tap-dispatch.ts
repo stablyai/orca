@@ -6,6 +6,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 import { queuedNormalBufferScrollReachesRow } from '../viewport/normal-buffer-smooth-scroll'
 import { notifyTerminalSurfaceTap } from './surface-tap'
 import {
+  elementInRoot,
   eventTargetInRoot,
   touchesInRoot,
   type TerminalDocumentTargetContainer
@@ -108,6 +109,8 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   const onHandle = target === scope.handleStart || target === scope.handleEnd
   const inOverlay = targetInside(target, scope.selectionOverlay)
   const inSurface = targetInside(target, scope.surface)
+  const inContainer =
+    inSurface || targetInside(target, elementInRoot(scope.root, 'terminal-container'))
   // Only fresh single-finger surface touches can arm taps; clear stale candidates before handle drags, pinches or dismissals.
   scope.tapCandidate = null
 
@@ -135,7 +138,7 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     return
   }
 
-  if (inSurface && scope.selMode === 'select') {
+  if (inContainer && scope.selMode === 'select') {
     // Dismiss selection immediately but let the same gesture scroll/pan without requiring another touch.
     cancelSelect(scope)
     scope.touchDispatch.mode = 'surface'
@@ -145,11 +148,19 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     return
   }
 
-  if (inSurface) {
+  if (inContainer) {
     scope.touchDispatch.mode = 'surface'
     scope.touchDispatch.touchId = t.identifier
-    scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
-    armLongPress(scope, t)
+    scope.tapCandidate = {
+      x: t.clientX,
+      y: t.clientY,
+      t: Date.now(),
+      identifier: t.identifier,
+      inSurface
+    }
+    if (inSurface) {
+      armLongPress(scope, t)
+    }
   }
 }
 
@@ -223,7 +234,12 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
       // Release can precede a queued row-scroll frame; cancelled-out movement remains a tap.
       !queuedNormalBufferScrollReachesRow(scope)
     ) {
-      notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
+      // Empty ground below short grids focuses the keyboard without clamping onto the last row's links or TUI cells.
+      if (scope.tapCandidate.inSurface) {
+        notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
+      } else {
+        notify(scope, { type: 'terminal-tap' })
+      }
     }
     clearLongPress(scope)
     scope.tapCandidate = null
