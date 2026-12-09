@@ -26,10 +26,13 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
+import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
+import { readJournalFindRows } from './journal-domain-find'
+import type { JournalFindTextsRead, JournalFindTextsResult } from './journal-find-reads'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
@@ -38,6 +41,16 @@ import {
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
+
+/** Loads markdown projection lazily so idle journal readers never parse remark/rehype. */
+export async function readJournalSqlFindTexts(
+  db: Database.Database,
+  sessionId: string,
+  operation: JournalFindTextsRead
+): Promise<JournalFindTextsResult> {
+  const { readJournalFindTexts } = await import('./journal-domain-find-texts')
+  return readJournalSqlProjection(db, sessionId, (scope) => readJournalFindTexts(scope, operation))
+}
 
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(
@@ -52,6 +65,10 @@ function read(
   operation: JournalSqlPointRead['operation']
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
+    case 'find-rows':
+      return readJournalFindRows(scope, operation)
+    case 'find-texts':
+      throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':
       return {
         kind: operation.kind,
@@ -158,6 +175,7 @@ function read(
       }
     }
     case 'usage-limit-cut':
+    case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
@@ -166,6 +184,9 @@ function read(
           kind: 'usage-limit-cut-bounded',
           ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
         }
+      }
+      if (operation.kind === 'usage-limit-sweep-cut') {
+        return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
@@ -182,6 +203,7 @@ function read(
     case 'named-turn':
     case 'message-options':
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
     case 'restart-cut':
     case 'history-items':

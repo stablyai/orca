@@ -73,7 +73,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center'
   },
-  // The header's label and folded preview, which fold the card like its chevron does.
   headerFold: {
     flex: 1,
     minWidth: 0,
@@ -88,16 +87,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     minHeight: QUEUE_HEADER_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  foldedPreview: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
-    flexShrink: 1
-  },
-  foldedSender: {
-    color: colors.textPrimary,
-    fontWeight: '500'
   },
   // Wrap header actions onto their own lines at large text sizes.
   headerActionsLine: {
@@ -219,7 +208,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   caption: {
     color: colors.textSecondary,
-    fontSize: typography.metaSize
+    fontSize: typography.metaSize,
+    flexShrink: 1
   },
   editorHeading: {
     flexDirection: 'row',

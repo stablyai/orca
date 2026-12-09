@@ -38,7 +38,10 @@ export type AcpStructuredChild = Pick<
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
   resumed?: boolean
+  /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
+  loginInvalidated?: boolean
   closing?: Promise<boolean>
+  releaseSpawnWindow?: () => void
   dispose: () => void
 }
 

@@ -11,6 +11,7 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
+import { pairedRuntimeConnectionIdentity } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 export type RemoteOwnedRuntime = Pick<
   OrcaRuntimeService,
@@ -35,6 +36,7 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
+    asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -84,7 +86,8 @@ export async function callRemoteOwnedServer(
     const generation = environmentStoreWriteCount()
     const peers = pairedOrchestrationPeers(
       connection.hostPublicKeyB64,
-      connection.credential.deviceToken
+      pairedRuntimeConnectionIdentity(connection),
+      { share: now.sharedHost === true }
     )
     return () => {
       if (generation !== environmentStoreWriteCount()) {
@@ -108,11 +111,13 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
+      orchestrationPeerRun: call.asPerson
+        ? undefined
+        : {
+            runId: link.run_id,
+            conversationId: link.conversation_id,
+            label: runtime.readMachineName()
+          }
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,

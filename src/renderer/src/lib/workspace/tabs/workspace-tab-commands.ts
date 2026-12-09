@@ -40,6 +40,8 @@ export type WorkspaceTabCommand =
   | {
       type: 'close'
       target?: WorkspaceTabTarget
+      /** The workspace holding keyboard focus when it is not the active one (the floating panel). */
+      worktreeId?: string
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
@@ -86,7 +88,8 @@ function resolveActiveTab(state: TabState, worktreeId: string): Tab | null {
 
 function resolveCloseTarget(
   state: TabState,
-  target?: WorkspaceTabTarget
+  target?: WorkspaceTabTarget,
+  worktreeId = state.activeWorktreeId
 ): { worktreeId: string; tab: Tab | null; browserWorkspaceId?: string } | null {
   if (target?.kind === 'tab') {
     const tab = (state.unifiedTabsByWorktree[target.worktreeId] ?? []).find(
@@ -104,15 +107,16 @@ function resolveCloseTarget(
     )
     return { worktreeId: owner.worktreeId, tab: tab ?? null, browserWorkspaceId: owner.workspaceId }
   }
-  if (!state.activeWorktreeId) {
+  if (!worktreeId) {
     return null
   }
-  const tab = resolveActiveTab(state, state.activeWorktreeId)
+  const tab = resolveActiveTab(state, worktreeId)
   if (tab) {
-    return { worktreeId: state.activeWorktreeId, tab }
+    return { worktreeId, tab }
   }
   if (
-    !hasFocusedGroup(state, state.activeWorktreeId) &&
+    worktreeId === state.activeWorktreeId &&
+    !hasFocusedGroup(state, worktreeId) &&
     state.activeTabType === 'browser' &&
     state.activeBrowserTabId
   ) {
@@ -122,8 +126,8 @@ function resolveCloseTarget(
 }
 
 // A split landing has no tab to close, so Close collapses the pane.
-function closeFocusedSplitLanding(state: TabState): boolean {
-  const group = findFocusedSplitLandingGroup(state, state.activeWorktreeId)
+function closeFocusedSplitLanding(state: TabState, worktreeId: string | null): boolean {
+  const group = findFocusedSplitLandingGroup(state, worktreeId)
   if (group === null) {
     return false
   }
@@ -172,14 +176,14 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         window.dispatchEvent(new Event(TOGGLE_FLOATING_TERMINAL_EVENT))
         return true
       }
-      if (isFloatingWorkspacePanelFocused()) {
+      if (!command.worktreeId && isFloatingWorkspacePanelFocused()) {
         return false
       }
-      if (closeFocusedSplitLanding(state)) {
+      if (closeFocusedSplitLanding(state, command.worktreeId ?? state.activeWorktreeId)) {
         return true
       }
     }
-    const target = resolveCloseTarget(state, command.target)
+    const target = resolveCloseTarget(state, command.target, command.worktreeId)
     if (!target) {
       return false
     }

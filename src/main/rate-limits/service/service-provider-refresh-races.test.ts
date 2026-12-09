@@ -11,6 +11,7 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
 import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
@@ -76,6 +77,9 @@ vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => 
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
+}))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -154,6 +158,12 @@ describe('RateLimitService provider refresh races', () => {
     vi.mocked(fetchMuseRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('muse', 99))
+    vi.mocked(fetchCopilotRateLimits)
+      .mockReset()
+      .mockImplementation(async () => ({
+        configured: false,
+        rateLimits: okReading('copilot', 10)
+      }))
   })
 
   afterEach(() => {
@@ -260,6 +270,27 @@ describe('RateLimitService provider refresh races', () => {
     home.resolve({ kind: 'skip' })
     await pending
     expect(openCodeCredentials).not.toHaveBeenCalled()
+  })
+
+  it('settles a refresh queued after stop() while the aborted cycle unwinds', async () => {
+    const service = new RateLimitService()
+    const entered = Promise.withResolvers<void>()
+    const home = Promise.withResolvers<{ kind: 'skip' }>()
+    service.setCodexHomePathResolver(() => {
+      entered.resolve()
+      return home.promise
+    })
+    const pending = service.refresh()
+    await entered.promise
+    service.stop()
+    let queuedSettled = false
+    void service.refreshCursor().then(() => {
+      queuedSettled = true
+    })
+    home.resolve({ kind: 'skip' })
+    await pending
+    await vi.waitFor(() => expect(queuedSettled).toBe(true))
+    expect(fetchCursorRateLimits).not.toHaveBeenCalled()
   })
 
   it('skips late credential revalidation for providers hidden while a sibling is pending', async () => {
@@ -457,5 +488,27 @@ describe('RateLimitService provider refresh races', () => {
     auth.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
     expect((await pending).muse?.session?.usedPercent).toBe(60)
     expect(signal?.aborted).toBe(true)
+  })
+
+  it('drops the previous Codex bars once the login has no usage to read', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex'] })
+    expect((await service.refresh(['codex'])).codex?.session?.usedPercent).toBe(22)
+
+    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'chatgpt authentication required to read rate limits',
+      status: 'error',
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
+    expect((await service.refresh(['codex'])).codex).toMatchObject({
+      status: 'error',
+      session: null,
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
   })
 })

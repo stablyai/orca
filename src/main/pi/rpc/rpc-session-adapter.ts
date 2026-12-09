@@ -1,6 +1,6 @@
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as provider from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import * as acquisition from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -13,21 +13,24 @@ import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/age
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
 import { piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
-import { buildPiRpcLaunch } from './launch/rpc-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
 import { piAcquireFailure } from './rpc-startup-outcome'
-import { openPiStart, watchPiStartExit, capturePiProcessIdentity } from './rpc-startup-open'
+import * as piStart from './rpc-startup-open'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
+import * as piHistory from './history/rpc-history-capture'
+import * as piRelay from './relay/pi-relay-launch'
+import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './relay/pi-relay-reattach'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
     [K in 'identity' | 'spawnToken']: StructuredAgentSessionAcquireInput[K]
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  managedExtensionsEnabled?: () => boolean
   atRestCommands?: StructuredAgentSessionAtRestCommands
 }
 
@@ -36,7 +39,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
   private readonly retiring = new Set<Promise<void>>()
+  private readonly retiringHistory = new Set<Promise<void>>()
   private readonly endings = new AgentSessionStartEndings()
+  private readonly ended = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -56,6 +61,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     this.acquiring.add(id)
     const attempt = this.starts.begin(input.signal)
     let session: PiRpcSession | undefined
+    let relayed: piRelay.PiRelayedProcess | null = null
+    let releaseAdmission: (() => void) | undefined
     try {
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
@@ -69,44 +76,60 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       if (this.sessions.has(id)) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi session already owns a child'))
       }
-      let launch: PiRpcResolvedLaunch
-      try {
-        launch = await waitForPromiseWithSignal(
-          this.deps.resolveLaunch({ identity: input.identity, spawnToken: input.spawnToken }),
-          attempt.signal
-        )
-      } catch (error) {
-        // A start withdrawn while resolving is a close, not a failed preparation.
-        throw attempt.signal.aborted
-          ? new provider.AgentSessionPreSpawnError(error)
-          : provider.launchPreparationFailure(error)
-      }
+      const { launch, spec, fresh } = await piStart.resolvePiStartLaunch(
+        this.deps,
+        input,
+        attempt.signal
+      )
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
       }
-      const spec = buildPiRpcLaunch(launch)
-      const fresh = !launch.sessionFile && !launch.forkFile
-      session = new PiRpcSession(input, randomUUID(), spec, this.deps, launch, fresh)
+      ;({ relayed, releaseAdmission } = await piRelay.preparePiRelayOrAdmit(
+        this.deps,
+        input,
+        launch,
+        spec,
+        attempt.signal
+      ))
+      const generation = randomUUID()
+      session = new PiRpcSession(
+        input,
+        generation,
+        spec,
+        this.deps,
+        launch,
+        fresh,
+        relayed ?? undefined,
+        () => this.sessions.get(id)?.generation === generation
+      )
       this.sessions.set(id, session)
-      watchPiStartExit(session, input, this.endings)
+      void (session.endedBeforeAcquire ? this.ended.set(id, generation) : this.ended.delete(id))
+      piStart.watchPiStartExit(session, input, this.endings)
       this.starts.track(attempt, session.connection)
-      const process = await capturePiProcessIdentity(session, input, this.deps.readProcessStartTime)
+      if (releaseAdmission) {
+        void Promise.resolve(session.connection.spawned).then(releaseAdmission, releaseAdmission)
+        releaseAdmission = undefined
+      }
+      const process = await piStart.capturePiProcessIdentity(
+        session,
+        input,
+        piRelay.keptPiStartTime(relayed, this.deps.readProcessStartTime)
+      )
       if (session.connection.closed || attempt.signal.aborted) {
         const ending = attempt.signal.aborted ? undefined : this.endings.get(id, session.generation)
         throw ending ?? new Error('Pi exited while starting')
       }
-      return {
-        process,
-        acquisitionGeneration: session.generation
-      }
+      return { process, acquisitionGeneration: session.generation }
     } catch (error) {
       if (!session) {
+        await piRelay.releaseUnusedPiRelay(relayed)
         throw error instanceof provider.AgentSessionPreSpawnError ||
           error instanceof acquisition.AgentSessionAcquisitionExitUnprovenError
           ? error
           : new provider.AgentSessionPreSpawnError(error)
       }
       this.endings.retire(id, session.generation)
+      this.ended.delete(id)
       const result = await session.close(false).catch(() => null)
       const exited = piStartExitError(error, session.connection, result)
       if (exited) {
@@ -115,13 +138,14 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       this.starts.retainFailed(id, session.connection)
       throw new acquisition.AgentSessionAcquisitionExitUnprovenError(error)
     } finally {
+      releaseAdmission?.()
       this.starts.end(attempt)
       this.acquiring.delete(id)
     }
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = (input) =>
-    openPiStart(this.sessions, this.endings, input)
+    piStart.openPiStart(this.sessions, this.endings, input)
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const session = this.session(input.sessionId, input.fence)
@@ -150,40 +174,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     await session.connection.request('abort', {}, { timeoutMs: 2_000 })
     return { cancelled: true, ...(turnId ? { turnId } : {}) }
   }
-  awaitStoppedRequestEnd: NonNullable<StructuredAgentSessionAdapter['awaitStoppedRequestEnd']> =
-    async (id, at) => {
-      const session = this.sessions.get(id)
-      const turn = session?.lane.openTurnId
-      if (!session) {
-        return
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        if (turn) {
-          await Promise.race([
-            session.lane.whenTurnLeaves(turn),
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, Math.max(0, at + 2_000 - Date.now()))
-              timer.unref()
-            })
-          ])
-        }
-      } finally {
-        clearTimeout(timer)
-      }
-      try {
-        await session.connection.request('get_state', {}, { timeoutMs: 1_000 })
-      } catch (error) {
-        this.deps.logger.warn('Pi checkpoint could not be read before stopping', {
-          scope: 'pi-stop-checkpoint',
-          sessionId: id,
-          error
-        })
-      }
-    }
-  routePromptCancel(): { kind: 'dismiss' } {
-    return { kind: 'dismiss' }
-  }
+  awaitStoppedRequestEnd: NonNullable<StructuredAgentSessionAdapter['awaitStoppedRequestEnd']> = (
+    id,
+    at
+  ) => piStart.awaitPiStoppedRequestEnd(this.sessions.get(id), id, at, this.deps.logger)
+  routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) =>
     this.session(input.sessionId, input.fence).dialogs.respond(
       input.itemId,
@@ -224,16 +219,23 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     }
   holdsDispatch = (id: string): boolean => this.sessions.get(id)?.turns.holdsDispatch ?? false
   confirmIdle = (id: string) => this.sessions.get(id)?.dialogs.backgroundWork.confirmIdle()
+  relayOpenWork: NonNullable<StructuredAgentSessionAdapter['relayOpenWork']> = (id, working) =>
+    piSessionRelayOpenWork(this.sessions.get(id), working)
+  keptLaunchOutgrown: NonNullable<StructuredAgentSessionAdapter['keptLaunchOutgrown']> = (
+    id,
+    outdated,
+    owes
+  ) => piSessionKeptOutgrown(this.sessions.get(id), outdated, owes)
+  endedBeforeAcquire = (id: string, generation: string): boolean =>
+    this.ended.get(id) === generation
   heldSends = (id: string): ReadonlySet<string> | undefined => this.sessions.get(id)?.heldSends
-  // A released or closed session's start has no reader left for its ending.
   startupEnding = (id: string, generation: string) => this.endings.get(id, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
-  holdsLiveProviderProcess(id: string, generation: string): boolean {
-    const session = this.sessions.get(id)
-    return session?.generation === generation && !session.connection.closed
+  holdsLiveProviderProcess = (id: string, generation: string): boolean => {
+    const s = this.sessions.get(id)
+    return s?.generation === generation && !s.endedBeforeAcquire && !s.connection.closed
   }
-
-  closeSession(id: string): Promise<boolean> {
+  closeSession = (id: string): Promise<boolean> => {
     this.endings.retire(id)
     return this.close(id, true)
   }
@@ -254,13 +256,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     }
     return true
   }
-  releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return this.closeSession(input.sessionId)
-  }
-  hasOwnedAcquisition(sessionId: string): boolean {
-    return this.sessions.has(sessionId)
-  }
-  forceCloseSession(id: string): Promise<boolean> {
+  releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
+    this.closeSession(input.sessionId)
+  hasOwnedAcquisition = (sessionId: string): boolean => this.sessions.has(sessionId)
+  forceCloseSession = (id: string): Promise<boolean> => {
     this.sessions.get(id)?.fail(new Error('Pi event sink failed'))
     return this.close(id, false)
   }
@@ -278,9 +277,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     const retirement = session.retire()
     this.retiring.add(retirement)
     void retirement.then(() => this.retiring.delete(retirement))
+    piHistory.trackPiRetiredHistoryDrain(this.retiringHistory, retirement, session.history)
   }
   async closeAll(): Promise<void> {
     this.endings.clear()
+    this.ended.clear()
     await Promise.all([
       this.atRestCommands?.closeAll?.(),
       ...[...this.sessions.keys()].map((id) =>
@@ -288,12 +289,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       )
     ])
   }
-  async drainObservedExits(): Promise<void> {
-    await Promise.all([
-      ...this.retiring,
-      ...[...this.sessions.values()].map((session) => session.drainObservedExit())
-    ])
-  }
+  drainObservedExits = (): Promise<void> =>
+    piHistory.drainPiObservedExits(this.retiring, this.sessions)
+  drainPendingWrites = (): Promise<void> =>
+    piHistory.drainPiPendingWrites(this.retiringHistory, this.sessions)
   private session(id: string, fence: number): PiRpcSession {
     const session = this.sessions.get(id)
     if (

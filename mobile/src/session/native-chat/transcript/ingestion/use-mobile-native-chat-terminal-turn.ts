@@ -75,16 +75,20 @@ export function useMobileNativeChatTerminalTurn(args: {
     () => [...messages, ...pendingSendsAsMessages(args.pending ?? [], messages, workingEpoch)],
     [messages, args.pending, workingEpoch]
   )
-  // Throttle status-part previews to avoid reparsing the whole accumulated markdown per part.
-  const streamingText = useThrottledLatestValue(
-    deriveNativeChatStreamingText({
-      messages: messagesWithPending,
-      previewText: status?.lastAssistantMessage,
-      working: liveWorking,
-      previewIsToolOutput: status?.lastAssistantMessageIsToolOutput === true
-    }) ?? undefined,
-    50
+  const previewText = status?.lastAssistantMessage
+  const previewIsToolOutput = status?.lastAssistantMessageIsToolOutput === true
+  const derivedStreamingText = useMemo(
+    () =>
+      deriveNativeChatStreamingText({
+        messages: messagesWithPending,
+        previewText,
+        working: liveWorking,
+        previewIsToolOutput
+      }) ?? undefined,
+    [messagesWithPending, previewText, liveWorking, previewIsToolOutput]
   )
+  // Throttle status-part previews to avoid reparsing the whole accumulated markdown per part.
+  const streamingText = useThrottledLatestValue(derivedStreamingText, 50)
 
   // The working epoch a Stop suppressed; a newer epoch, a new send or the turn's end releases it.
   const [suppression, setSuppression] = useState<{

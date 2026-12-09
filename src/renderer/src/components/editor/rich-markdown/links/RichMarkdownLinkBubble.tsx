@@ -6,8 +6,10 @@ import { Copy, Pencil, Unlink } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { isEditorAnchorVisible, observeAnchorAncestorVisibility } from './editor-anchor-visibility'
+import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
 
 export type LinkBubbleState = {
   kind: 'markdown' | 'html-superscript'
@@ -75,16 +77,6 @@ export function getLinkBubblePosition(
   }
 }
 
-export function isLinkEditCancelShortcut(
-  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey'>,
-  isMac: boolean
-): boolean {
-  if (event.key.toLowerCase() !== 'k') {
-    return false
-  }
-  return isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-}
-
 function LinkEditInput({
   initialHref,
   onSave,
@@ -96,8 +88,6 @@ function LinkEditInput({
 }): React.JSX.Element {
   const t = useTranslate()
   const [value, setValue] = useState(initialHref)
-  const isMac = navigator.userAgent.includes('Mac')
-
   const setInputElement = useCallback((input: HTMLInputElement | null) => {
     if (!input) {
       return
@@ -123,7 +113,7 @@ function LinkEditInput({
           e.stopPropagation()
           onCancel()
         }
-        if (isLinkEditCancelShortcut(e, isMac)) {
+        if (isLinkEditorShortcut(e.nativeEvent, getShortcutPlatform())) {
           e.preventDefault()
           onCancel()
         }

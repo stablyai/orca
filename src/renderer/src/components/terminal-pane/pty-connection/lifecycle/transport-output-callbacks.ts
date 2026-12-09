@@ -89,6 +89,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
               session.startupTiming?.mark('liveData')
             }
             processExitState.detector.observe(data)
+            processExitState.wslDistroNotFound?.observe(data)
             session.dataCallback(data, meta, generation)
           }
         },

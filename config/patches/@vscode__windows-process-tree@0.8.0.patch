@@ -36,7 +36,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,25 @@
+@@ -6,12 +6,26 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -45,6 +45,7 @@ index e586cd6..458e087 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +exports.getProcessCreationTime = native === undefined ? undefined : native.getProcessCreationTime;
++exports.terminateProcessByIdentity = native === undefined ? undefined : native.terminateProcessByIdentity;
 +exports.supportedProcessDataFlags = native === undefined ? undefined : native.supportedProcessDataFlags;
 +exports.createKillOnCloseJob = native === undefined ? undefined : native.createKillOnCloseJob;
 +exports.assignProcessToJob = native === undefined ? undefined : native.assignProcessToJob;
@@ -81,7 +82,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,30 @@
+@@ -5,13 +5,31 @@
  
  import { promisify } from 'util';
  
@@ -90,6 +91,7 @@ index 7b53aad..10f51c3 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
++export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined = native?.terminateProcessByIdentity;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
 +/** A kill-on-close job, without breakaway unless asked; undefined off win32 or in an addon built before it. */
@@ -100,7 +102,7 @@ index 7b53aad..10f51c3 100644
 +/** Clears kill-on-close, then closes the job, so its members outlive it; false keeps the job open. */
 +export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
 +/** Starts a child suspended in a job, outside the caller's jobs where they allow it. */
-+export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
++export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
 +export const resumeSpawned: ((process: unknown) => boolean) | undefined = native?.resumeSpawned;
 +export const terminateSpawned: ((process: unknown) => boolean) | undefined = native?.terminateSpawned;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
@@ -141,7 +143,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,41 @@
+@@ -50,9 +52,42 @@
    worker->Queue();
  }
  
@@ -165,6 +167,7 @@ index 5253960..da7acb8 100644
 +
  Napi::Object Init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("getProcessCreationTime", Napi::Function::New(env, ReadProcessCreationTime));
++  exports.Set("terminateProcessByIdentity", Napi::Function::New(env, TerminateProcessByIdentity));
    exports.Set("getProcessList", Napi::Function::New(env, GetProcessList));
    exports.Set("getProcessCpuUsage", Napi::Function::New(env, GetProcessCpuUsage));
 +  exports.Set("spawnOutsideJob", Napi::Function::New(env, SpawnOutsideJob));
@@ -184,48 +187,184 @@ index 5253960..da7acb8 100644
  }
  
 diff --git a/src/process.cc b/src/process.cc
-index ad63727..95bd465 100644
+index ad63727..23c5044 100644
 --- a/src/process.cc
 +++ b/src/process.cc
-@@ -11,7 +11,8 @@
+@@ -6,50 +6,177 @@
+ #include "process.h"
+ #include "process_commandline.h"
+ 
+-#include <tlhelp32.h>
+ #include <psapi.h>
++#include <winternl.h>
++#include <atomic>
++#include <cstddef>
  #include <limits>
  
++// Reading lsass's command line copies System32\lsass.exe into this process, the wide string
++// malware sandboxes match with the mimikatz_lsass_mdmp YARA rule (#25582).
++static bool WithholdsCommandLine(const char* exe_name) {
++  return _stricmp(exe_name, "lsass.exe") == 0;
++}
++
++// A FILETIME count (100 ns since 1601) in Unix milliseconds; 0 when it predates 1970.
++static ULONGLONG UnixMsFromFileTime(ULONGLONG filetime) {
++  constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;
++  constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;
++  if (filetime < WINDOWS_EPOCH_OFFSET_100NS) {
++    return 0;
++  }
++  return (filetime - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;
++}
++
++// The leading fields of SYSTEM_PROCESS_INFORMATION, which winternl.h hides in Reserved1/Reserved2.
++struct SystemProcessEntry {
++  ULONG NextEntryOffset;
++  ULONG NumberOfThreads;
++  LARGE_INTEGER WorkingSetPrivateSize;
++  ULONG HardFaultCount;
++  ULONG NumberOfThreadsHighWatermark;
++  ULONGLONG CycleTime;
++  LARGE_INTEGER CreateTime;
++  LARGE_INTEGER UserTime;
++  LARGE_INTEGER KernelTime;
++  UNICODE_STRING ImageName;
++  LONG BasePriority;
++  HANDLE UniqueProcessId;
++  HANDLE InheritedFromUniqueProcessId;
++};
++static_assert(offsetof(SystemProcessEntry, ImageName) ==
++                  offsetof(SYSTEM_PROCESS_INFORMATION, ImageName),
++              "SystemProcessEntry must match SYSTEM_PROCESS_INFORMATION");
++static_assert(offsetof(SystemProcessEntry, UniqueProcessId) ==
++                  offsetof(SYSTEM_PROCESS_INFORMATION, UniqueProcessId),
++              "SystemProcessEntry must match SYSTEM_PROCESS_INFORMATION");
++static_assert(offsetof(SystemProcessEntry, InheritedFromUniqueProcessId) ==
++                  offsetof(SYSTEM_PROCESS_INFORMATION, Reserved2),
++              "SystemProcessEntry must match SYSTEM_PROCESS_INFORMATION");
++
++typedef NTSTATUS(NTAPI* NtQuerySystemInformationFn)(ULONG, PVOID, ULONG, PULONG);
++
++static NtQuerySystemInformationFn NtQuerySystemInformationEntry() {
++  static const NtQuerySystemInformationFn entry = []() -> NtQuerySystemInformationFn {
++    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
++    return ntdll == NULL ? nullptr
++                         : reinterpret_cast<NtQuerySystemInformationFn>(
++                               GetProcAddress(ntdll, "NtQuerySystemInformation"));
++  }();
++  return entry;
++}
++
++// One SystemProcessInformation snapshot: the table Toolhelp copies, read directly because it
++// also carries each process's creation time without opening the process. OpenProcess fails
++// for other accounts' processes (services, elevated ones), which left a reused pid unprovable.
++static bool QuerySystemProcesses(std::vector<ULONGLONG>& buffer, ULONG& bytes) {
++  NtQuerySystemInformationFn query = NtQuerySystemInformationEntry();
++  if (query == nullptr) {
++    return false;
++  }
++  constexpr ULONG kSystemProcessInformation = 5;
++  const NTSTATUS kStatusInfoLengthMismatch = static_cast<NTSTATUS>(0xC0000004L);
++  // The last table size, so a steady-state read takes one query.
++  static std::atomic<ULONG> size_hint{256 * 1024};
++  for (int attempt = 0; attempt < 4; attempt++) {
++    buffer.resize(size_hint.load() / sizeof(ULONGLONG));
++    bytes = static_cast<ULONG>(buffer.size() * sizeof(ULONGLONG));
++    ULONG needed = 0;
++    const NTSTATUS status = query(kSystemProcessInformation, buffer.data(), bytes, &needed);
++    if (status != kStatusInfoLengthMismatch) {
++      return NT_SUCCESS(status);
++    }
++    // Processes can start before the retry; leave room for them.
++    size_hint.store((needed > bytes ? needed : bytes) + 64 * 1024);
++  }
++  return false;
++}
++
  uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info,
 -                           DWORD process_data_flags) {
+-  // Fetch the PID and PPIDs
+-  PROCESSENTRY32 process_entry = { 0 };
+-  DWORD parent_pid = 0;
 +                           DWORD process_data_flags,
 +                           bool& walk_complete) {
-   // Fetch the PID and PPIDs
-   PROCESSENTRY32 process_entry = { 0 };
-   DWORD parent_pid = 0;
-@@ -21,7 +22,8 @@
-   if (Process32First(snapshot_handle, &process_entry)) {
-     do {
-       if (process_entry.th32ProcessID != 0) {
++  walk_complete = false;
+   uint32_t process_count = 0;
+-  HANDLE snapshot_handle = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+-  process_entry.dwSize = sizeof(PROCESSENTRY32);
+-  if (Process32First(snapshot_handle, &process_entry)) {
+-    do {
+-      if (process_entry.th32ProcessID != 0) {
 -        ProcessInfo pinfo;
-+        // Value-initialize: `memory` is otherwise stack garbage when the flag is unset.
-+        ProcessInfo pinfo{};
-         pinfo.pid = process_entry.th32ProcessID;
-         pinfo.ppid = process_entry.th32ParentProcessID;
- 
-@@ -33,23 +35,53 @@
-           GetProcessCommandLine(pinfo);
-         }
- 
-+        if (CREATIONTIME & process_data_flags) {
-+          GetProcessCreationTime(pinfo);
-+        }
-+
-         strcpy(pinfo.name, process_entry.szExeFile);
-         process_info.push_back(std::move(pinfo));
-         process_count++;
-       }
+-        pinfo.pid = process_entry.th32ProcessID;
+-        pinfo.ppid = process_entry.th32ParentProcessID;
+-
+-        if (MEMORY & process_data_flags) {
+-          GetProcessMemoryUsage(pinfo);
+-        }
+-
+-        if (COMMANDLINE & process_data_flags) {
+-          GetProcessCommandLine(pinfo);
+-        }
+-
+-        strcpy(pinfo.name, process_entry.szExeFile);
+-        process_info.push_back(std::move(pinfo));
+-        process_count++;
+-      }
 -    } while (process_count < 1024 && Process32Next(snapshot_handle, &process_entry));
-+    } while (Process32Next(snapshot_handle, &process_entry));
++  std::vector<ULONGLONG> buffer;
++  ULONG bytes = 0;
++  if (!QuerySystemProcesses(buffer, bytes)) {
++    return process_count;
    }
-+  // Read before any other call: only end-of-list completes the walk, and a partial list proves no process absent.
-+  walk_complete = GetLastError() == ERROR_NO_MORE_FILES;
++  const unsigned char* base = reinterpret_cast<const unsigned char*>(buffer.data());
++  size_t offset = 0;
++  // An entry past the buffer leaves the walk incomplete: a partial list proves no process absent.
++  while (offset + sizeof(SystemProcessEntry) <= bytes) {
++    const SystemProcessEntry& entry = *reinterpret_cast<const SystemProcessEntry*>(base + offset);
++    const DWORD pid = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(entry.UniqueProcessId));
++    if (pid != 0) {
++      // Value-initialize: `memory` is otherwise stack garbage when the flag is unset.
++      ProcessInfo pinfo{};
++      pinfo.pid = pid;
++      pinfo.ppid =
++          static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(entry.InheritedFromUniqueProcessId));
++      // Toolhelp's ANSI name: the image name in the active code page. The kernel writes it
++      // inside the buffer; anything else is untrusted and leaves the name empty.
++      const unsigned char* image = reinterpret_cast<const unsigned char*>(entry.ImageName.Buffer);
++      const bool image_in_buffer =
++          image >= base && image <= base + bytes &&
++          entry.ImageName.Length <= static_cast<size_t>(base + bytes - image);
++      const int name_length =
++          image_in_buffer ? WideCharToMultiByte(CP_ACP, 0, entry.ImageName.Buffer,
++                                                entry.ImageName.Length / sizeof(wchar_t),
++                                                pinfo.name, MAX_PATH - 1, NULL, NULL)
++                          : 0;
++      pinfo.name[name_length > 0 ? name_length : 0] = '\0';
++
++      if (MEMORY & process_data_flags) {
++        GetProcessMemoryUsage(pinfo);
++      }
++
++      if ((COMMANDLINE & process_data_flags) && !WithholdsCommandLine(pinfo.name)) {
++        GetProcessCommandLine(pinfo);
++      }
  
-   CloseHandle(snapshot_handle);
+-  CloseHandle(snapshot_handle);
++      if (CREATIONTIME & process_data_flags) {
++        pinfo.creationTimeMs =
++            UnixMsFromFileTime(static_cast<ULONGLONG>(entry.CreateTime.QuadPart));
++      }
++
++      process_info.push_back(std::move(pinfo));
++      process_count++;
++    }
++    if (entry.NextEntryOffset == 0) {
++      walk_complete = true;
++      break;
++    }
++    offset += entry.NextEntryOffset;
++  }
    return process_count;
  }
  
@@ -240,12 +379,7 @@ index ad63727..95bd465 100644
 +    ULARGE_INTEGER timestamp;
 +    timestamp.LowPart = creationTime.dwLowDateTime;
 +    timestamp.HighPart = creationTime.dwHighDateTime;
-+    constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;
-+    constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;
-+    if (timestamp.QuadPart >= WINDOWS_EPOCH_OFFSET_100NS) {
-+      process_info.creationTimeMs =
-+          (timestamp.QuadPart - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;
-+    }
++    process_info.creationTimeMs = UnixMsFromFileTime(timestamp.QuadPart);
 +  }
 +
 +  CloseHandle(hProcess);
@@ -263,7 +397,7 @@ index ad63727..95bd465 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +113,8 @@
+@@ -81,7 +208,8 @@
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
@@ -473,7 +607,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,556 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -574,11 +708,29 @@ index 0000000..77778b2
 +  delete spawned;
 +}
 +
++// A FILETIME count (100 ns since 1601) in Unix milliseconds; 0 when it predates 1970.
++ULONGLONG UnixMsFromFileTime(const FILETIME& filetime) {
++  ULARGE_INTEGER value{};
++  value.LowPart = filetime.dwLowDateTime;
++  value.HighPart = filetime.dwHighDateTime;
++  constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;
++  constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;
++  if (value.QuadPart < WINDOWS_EPOCH_OFFSET_100NS) {
++    return 0;
++  }
++  return (value.QuadPart - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;
++}
++
 +// On the JS thread.
 +void DeliverExit(Napi::Env env, Napi::Function callback, SpawnedProcess* spawned) {
 +  DWORD code = 1;
++  ULONGLONG released_at_ms = 0;
 +  if (spawned->process != nullptr) {
 +    GetExitCodeProcess(spawned->process, &code);
++    // Record the upper bound while the process handle still holds its PID.
++    FILETIME now{};
++    GetSystemTimeAsFileTime(&now);
++    released_at_ms = UnixMsFromFileTime(now);
 +  }
 +  if (spawned->wait != nullptr) {
 +    UnregisterWaitEx(spawned->wait, nullptr);
@@ -594,7 +746,12 @@ index 0000000..77778b2
 +  }
 +  if (env != nullptr && callback != nullptr) {
 +    try {
-+      callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      if (released_at_ms > 0) {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code)),
++                       Napi::Number::New(env, static_cast<double>(released_at_ms))});
++      } else {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      }
 +    } catch (const Napi::Error& error) {
 +      error.ThrowAsJavaScriptException();
 +    }
@@ -810,7 +967,7 @@ index 0000000..77778b2
 +// so a job the caller sits in (a kill-on-close host job) never holds what the
 +// child leaves behind. It joins `job` before it runs any code. Its stdio are
 +// three named pipes, `<pipePrefix>-0` (stdin), `-1` (stdout) and `-2` (stderr),
-+// which the caller connects to before resumeSpawned. onExit(code) runs once.
++// which the caller connects to before resumeSpawned. onExit(code, releasedAtMs?) runs once.
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
 +  JobHandle* job = JobArg(args);
@@ -978,12 +1135,41 @@ index 0000000..77778b2
 +  }
 +  return Napi::Boolean::New(env, TerminateProcess(spawned->process, 1) != FALSE);
 +}
++
++// terminateProcessByIdentity(pid, creationTimeMs): boolean.
++// Holds one handle from creation-time check through TerminateProcess so PID reuse cannot hit another process.
++Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args) {
++  Napi::Env env(args.Env());
++  if (args.Length() != 2 || !args[0].IsNumber() || !args[1].IsNumber()) {
++    return Napi::Boolean::New(env, false);
++  }
++  const double pid = args[0].As<Napi::Number>().DoubleValue();
++  const double expected = args[1].As<Napi::Number>().DoubleValue();
++  if (!(pid >= 1 && pid <= MAXDWORD) || pid != static_cast<DWORD>(pid) ||
++      !(expected >= 1 && expected <= 9007199254740991.0) ||
++      expected != static_cast<double>(static_cast<ULONGLONG>(expected))) {
++    return Napi::Boolean::New(env, false);
++  }
++  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE,
++                               static_cast<DWORD>(pid));
++  if (process == nullptr) {
++    return Napi::Boolean::New(env, false);
++  }
++  bool terminated = false;
++  FILETIME creation{}, exit_time{}, kernel{}, user{};
++  if (GetProcessTimes(process, &creation, &exit_time, &kernel, &user) &&
++      UnixMsFromFileTime(creation) == static_cast<ULONGLONG>(expected)) {
++    terminated = TerminateProcess(process, 1) != FALSE;
++  }
++  CloseHandle(process);
++  return Napi::Boolean::New(env, terminated);
++}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
 index 0000000..e93d028
 --- /dev/null
 +++ b/src/process_job.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +
 +#ifndef SRC_PROCESS_JOB_H_
@@ -999,6 +1185,7 @@ index 0000000..e93d028
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args);
 +Napi::Value ResumeSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateSpawned(const Napi::CallbackInfo& args);
++Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args);
 +
 +#endif  // SRC_PROCESS_JOB_H_
 diff --git a/src/process_launch.cc b/src/process_launch.cc
@@ -1197,7 +1384,7 @@ diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.
 index 70e242b..bea544b 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,26 @@
+@@ -7,9 +7,27 @@
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -1213,6 +1400,7 @@ index 70e242b..bea544b 100644
 +   */
 +  export const supportedProcessDataFlags: number | undefined;
 +  export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined;
++  export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined;
 +
 +  /** A kill-on-close job, without breakaway unless asked; null when Windows refused it. */
 +  export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined;
