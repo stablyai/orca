@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { forwardGuestShortcutInput } from './browser-guest-shortcut-dispatch'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 
 const mod = process.platform === 'darwin'
@@ -90,6 +91,30 @@ describe('forwardGuestShortcutInput address bar focus handoff', () => {
     expect(handled).toBe(true)
     expect(events).toEqual(['send:ui:toggleRightSidebar'])
   })
+})
+
+describe('forwardGuestShortcutInput tab close', () => {
+  it.each(['wt-normal', FLOATING_TERMINAL_WORKTREE_ID])(
+    'sends the shared close command for a page in %s',
+    (worktreeId) => {
+      const sent: unknown[] = []
+      const renderer = { send: (...args: unknown[]) => sent.push(args) }
+      forwardGuestShortcutInput(
+        {
+          browserTabId: 'page-7',
+          browserPage: true,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only send() is used on the resolved host WebContents.
+          resolveRenderer: () => renderer as unknown as Electron.WebContents,
+          resolveWorktreeId: () => worktreeId,
+          forwardBrowserPageZoom: () => {}
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+        { preventDefault: () => {} } as unknown as Electron.Event,
+        { ...makeModLInput(), key: 'w', code: 'KeyW' }
+      )
+      expect(sent).toEqual([['ui:closeActiveTab', { sourceId: 'page-7' }]])
+    }
+  )
 })
 
 describe('forwardGuestShortcutInput worktree navigation', () => {
