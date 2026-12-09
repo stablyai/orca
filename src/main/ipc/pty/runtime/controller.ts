@@ -72,15 +72,27 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
     },
     prepareCodexAccountRestart: async (args) => {
+      const shareHistoryAcrossAccounts =
+        deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
       const prepared = await prepareWindowsCodexAccountRestart({
         ...args,
-        shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
+        shareHistoryAcrossAccounts,
         prepareCodexResumeHome: deps.prepareCodexResumeHome
       })
-      return armRuntimeCodexAccountRestart(args.paneKey, {
-        resumeOnSelectedAccount: true,
-        ...(prepared ? { prepared: prepared.prepared } : {})
-      })
+      const keptOldAccount = prepared?.keptOldAccount === true
+      const release =
+        shareHistoryAcrossAccounts && !keptOldAccount
+          ? armRuntimeCodexAccountRestart(args.paneKey, {
+              resumeOnSelectedAccount: true,
+              ...(prepared ? { prepared: prepared.prepared } : {})
+            })
+          : prepared
+            ? armRuntimeCodexAccountRestart(args.paneKey, {
+                resumeOnSelectedAccount: false,
+                prepared: prepared.prepared
+              })
+            : () => {}
+      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
     },
     adoptStablePane: async (args) => {
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {

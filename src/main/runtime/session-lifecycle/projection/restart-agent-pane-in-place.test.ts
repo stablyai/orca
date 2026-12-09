@@ -203,7 +203,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     stopAndWait: async () => false,
     prepareCodexAccountRestart: async ({ stop }) => {
       await stop()
-      return () => {}
+      return { release: () => {} }
     },
     getForegroundProcess: async () => 'codex'
   })
@@ -233,4 +233,24 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
       useSelectedAccount: true
     })
   ).toEqual({ ok: false, reason: 'create_failed' })
+})
+
+it('releases pane-create claim when stopAndWait throws without Codex account prep', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const released = vi.fn()
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    claimStablePaneCreate: () => released,
+    stopAndWait: async () => {
+      throw new Error('daemon_stop_boom')
+    },
+    getForegroundProcess: async () => 'claude'
+  })
+  const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+    agent: 'claude',
+    providerSession
+  })
+  expect(result).toEqual({ ok: false, reason: 'stop_failed' })
+  expect(released).toHaveBeenCalledTimes(1)
 })

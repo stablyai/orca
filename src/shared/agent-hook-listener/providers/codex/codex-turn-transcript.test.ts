@@ -151,4 +151,38 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(changed).toBe(false)
     expect(transcript.rateLimits?.primary).toEqual({ usedPercent: 100, resetsAt: 1800000000 })
   })
+
+  it('ignores an expired 100% window and picks a live nearly-spent window reset', () => {
+    const expiredSec = Math.floor(Date.UTC(2026, 11, 8, 17, 0, 0) / 1000)
+    const futureSec = Math.floor(Date.UTC(2026, 11, 8, 22, 0, 0) / 1000)
+    const rollout = writeRollout([
+      {
+        type: 'event_msg',
+        timestamp: TURN_TS,
+        payload: {
+          type: 'token_count',
+          rate_limits: {
+            limit_id: 'codex',
+            primary: { used_percent: 100, window_minutes: 300, resets_at: expiredSec },
+            secondary: { used_percent: 99, window_minutes: 10080, resets_at: futureSec }
+          }
+        }
+      },
+      {
+        type: 'event_msg',
+        timestamp: TURN_TS,
+        payload: {
+          type: 'task_complete',
+          turn_id: 'turn-live-secondary',
+          error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
+        }
+      }
+    ])
+
+    const transcript = createCodexSubagentTranscriptState()
+    reconcileCodexSubagentTranscript(transcript, new Map(), rollout)
+    expect(codexTranscriptTurnEnd(transcript, 'turn-live-secondary')?.failure?.resetsAt).toBe(
+      futureSec * 1000
+    )
+  })
 })

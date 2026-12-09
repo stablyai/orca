@@ -130,11 +130,14 @@ export function codexRolloutRateLimitResetsAt(
   const live = reported.filter(
     (entry) => typeof entry.resetsAt !== 'number' || entry.resetsAt * 1000 > referenceNow
   )
+  const liveAtLimit = live.filter((entry) => entry.usedPercent >= 100)
   const fullest = live.length > 0 ? Math.max(...live.map((entry) => entry.usedPercent)) : -1
   const spent =
-    fullest >= NEARLY_SPENT_PERCENT && !reported.some((entry) => entry.usedPercent >= 100)
-      ? live.filter((entry) => entry.usedPercent >= fullest)
-      : reported.filter((entry) => entry.usedPercent >= 100)
+    liveAtLimit.length > 0
+      ? liveAtLimit
+      : fullest >= NEARLY_SPENT_PERCENT
+        ? live.filter((entry) => entry.usedPercent >= fullest)
+        : []
   const resets = spent.flatMap((entry) =>
     typeof entry.resetsAt === 'number' ? [entry.resetsAt * 1000] : []
   )

@@ -30,7 +30,7 @@ export type AgentPaneRestartRefusal =
   | 'create_failed'
 
 export type AgentPaneRestartResult =
-  | { ok: true; ptyId: string }
+  | { ok: true; ptyId: string; keptOldAccount?: true }
   | { ok: false; reason: AgentPaneRestartRefusal }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
@@ -154,10 +154,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         }
         return this.restartRefusalBeforeStop(current) ?? (beforeStop(current) ? null : 'busy')
       }
-      const initialRefusal = checkBeforeStop()
-      if (initialRefusal) {
-        return refuse(initialRefusal)
-      }
       let stopped = false
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
@@ -219,7 +215,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
-            ...(session.followupPrompt
+            ...(session.followupPrompt && !stopResult.keptOldAccount
               ? {
                   startupFollowup: {
                     agent: session.agent,
@@ -243,13 +239,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           }
         )
         if (created.tab.status === 'ready' && created.tab.ptyId) {
-          return { ok: true, ptyId: created.tab.ptyId }
+          return stopResult.keptOldAccount
+            ? { ok: true, ptyId: created.tab.ptyId, keptOldAccount: true }
+            : { ok: true, ptyId: created.tab.ptyId }
         }
-        // A dispatched spawn may still run an agent: its share stays held, as resume's does.
         claim.settleFailure(dispatched)
         return await failedStart()
       } catch (error) {
-        // Admission refusing the pane (its tab closed meanwhile) proves no spawn ran.
         const refusedBeforeSpawn =
           error instanceof Error &&
           (error.message === 'tab_not_found' || error.message === 'terminal_split_source_not_found')
@@ -260,7 +256,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         releaseRestart?.()
       }
     } catch (error) {
-      // A throw outside the stop and create must not leave the conversation held with no terminal.
       held?.settleFailure(dispatched, error)
       console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
       return { ok: false, reason: 'create_failed' }
@@ -269,9 +264,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     }
   }
 
-  /** What a restart refuses last, with no await before its stop: a viewer an older Orca would
-   *  leave on a dead pane, or a saved layout that gives the pane to another terminal or lacks its
-   *  tab, so the binding retire after the stop would refuse. Reads the partition the retire reads. */
   protected restartRefusalBeforeStop(
     pty: RuntimePtyWorktreeRecord
   ): 'viewer_cannot_follow' | 'saved_layout_differs' | null {
@@ -320,8 +312,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       const { [leafId]: _stopped, ...ptyIdsByLeafId } = layout?.ptyIdsByLeafId ?? {}
       return {
         ...tab,
-        ...(own ? { ptyId: null, incarnationId: null } : {}),
-        ...(layout && inLayout ? { parentLayout: { ...layout, ptyIdsByLeafId } } : {})
+        ...(own && { ptyId: null, incarnationId: null }),
+        ...(layout && inLayout && { parentLayout: { ...layout, ptyIdsByLeafId } })
       }
     })
     if (snapshot && tabs && changed) {

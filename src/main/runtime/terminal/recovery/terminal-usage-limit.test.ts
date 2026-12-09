@@ -655,5 +655,43 @@ describe('TerminalUsageLimit', () => {
         useSelectedAccount: true
       }
     ])
+
+    // Disabling history sharing before stop cancels an admitted move, and keptOldAccount reports unmoved.
+    const moveResults: boolean[] = []
+    let keptFallback = false
+    const mover2 = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
+        if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
+          return { ok: false, reason: 'busy' }
+        }
+        return keptFallback
+          ? { ok: true, ptyId: `${ptyId}-fallback`, keptOldAccount: true }
+          : { ok: true, ptyId: `${ptyId}-ok` }
+      }
+    })
+    hostAccount = 'codex-b'
+    currentPty = pty
+    paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
+    const paneForMove = { ...realCodex.paneForKey!(PANE_KEY)!, pty }
+    // Disable sharing during stillCurrent -> refused before stop.
+    const terminalToggle = {
+      ...terminal,
+      get resumes() {
+        return shareHistory
+      },
+      paneStillMoves: async () => {
+        shareHistory = false
+        return true
+      }
+    }
+    moveResults.push(await mover2.movePane('codex', terminalToggle, paneForMove))
+    shareHistory = true
+    keptFallback = true
+    moveResults.push(await mover2.movePane('codex', terminal, paneForMove))
+    expect(moveResults).toEqual([false, false])
   })
 })

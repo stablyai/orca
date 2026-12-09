@@ -17,13 +17,13 @@ import {
 const windowsFallbackLockProvenPtyIds = new Set<string>()
 const pendingRuntimeCodexAccountRestarts = new Map<
   string,
-  { resumeOnSelectedAccount: true; prepared?: PreparedCodexResumeHome | null }
+  { resumeOnSelectedAccount: boolean; prepared?: PreparedCodexResumeHome | null }
 >()
 const runtimeWindowsFallbackSpawns = new WeakSet<object>()
 
 export function armRuntimeCodexAccountRestart(
   paneKey: string,
-  entry: { resumeOnSelectedAccount: true; prepared?: PreparedCodexResumeHome | null }
+  entry: { resumeOnSelectedAccount: boolean; prepared?: PreparedCodexResumeHome | null }
 ): () => void {
   pendingRuntimeCodexAccountRestarts.set(paneKey, entry)
   return () => {
@@ -34,32 +34,25 @@ export function armRuntimeCodexAccountRestart(
 }
 
 export function takeRuntimeCodexAccountRestart(paneKey: string | undefined) {
-  if (!paneKey) {
-    return undefined
-  }
-  const entry = pendingRuntimeCodexAccountRestarts.get(paneKey)
-  if (entry) {
+  const entry = paneKey ? pendingRuntimeCodexAccountRestarts.get(paneKey) : undefined
+  if (entry && paneKey) {
     pendingRuntimeCodexAccountRestarts.delete(paneKey)
   }
   return entry
 }
 
-export function markRuntimeWindowsFallbackSpawn(ctx: object): void {
+export const markRuntimeWindowsFallbackSpawn = (ctx: object): void => {
   runtimeWindowsFallbackSpawns.add(ctx)
 }
 
-export function takeRuntimeWindowsFallbackSpawn(ctx: object): boolean {
-  return runtimeWindowsFallbackSpawns.delete(ctx)
-}
+export const takeRuntimeWindowsFallbackSpawn = (ctx: object): boolean =>
+  runtimeWindowsFallbackSpawns.delete(ctx)
 
 export function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
   windowsFallbackLockProvenPtyIds.delete(ptyId)
   windowsFallbackLockProvenPtyIds.add(ptyId)
   if (windowsFallbackLockProvenPtyIds.size > 256) {
-    const oldest = windowsFallbackLockProvenPtyIds.values().next().value
-    if (oldest !== undefined) {
-      windowsFallbackLockProvenPtyIds.delete(oldest)
-    }
+    windowsFallbackLockProvenPtyIds.delete(windowsFallbackLockProvenPtyIds.values().next().value!)
   }
 }
 
@@ -92,7 +85,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
   beforeStop?: () => void
   stop: () => Promise<void>
   hasStopResult: () => boolean
-}): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
+}): Promise<{ prepared: PreparedCodexResumeHome | null; keptOldAccount?: boolean } | null> {
   let stopStarted = false
   const runStop = async () => {
     stopStarted = true
@@ -141,7 +134,11 @@ export async function prepareWindowsCodexAccountRestart(args: {
       }
     }
   })
-  const fallbackOldSession = (): { prepared: PreparedCodexResumeHome | null } => ({
+  const fallbackOldSession = (): {
+    prepared: PreparedCodexResumeHome | null
+    keptOldAccount: true
+  } => ({
+    keptOldAccount: true,
     prepared: args.prepareCodexResumeHome({
       launchAgent: 'codex',
       providerSession,
@@ -150,8 +147,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
       useSelectedAccount: false
     })
   })
+  let resolved: Awaited<PreparedCodexResumeHome['preparation']> = null
   try {
-    if (!prepared || (await prepared.preparation)?.outcome !== 'resume' || !args.hasStopResult()) {
+    resolved = prepared ? await prepared.preparation : null
+    if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
       if (stopStarted) {
         return fallbackOldSession()
       }
@@ -167,7 +166,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
     throw error
   }
-  return { prepared }
+  return {
+    prepared,
+    ...(resolved.windowsRestartKeptOldAccount ? { keptOldAccount: true } : {})
+  }
 }
 
 /** Runs `prepareCodexAccountRestart` when restarting a Codex pane onto the selected account,
@@ -190,7 +192,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       beforeStop?: () => void
       stop: () => Promise<void>
       hasStopResult: () => boolean
-    }) => Promise<() => void>
+    }) => Promise<{ release: () => void; keptOldAccount?: boolean }>
   }
   useCodexAccountPrep: boolean
   intentionalPtyStops: {
@@ -209,7 +211,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   checkBeforeStop: () => Refusal | null
 }): Promise<
-  | { ok: true; stopped: true; release: () => void }
+  | { ok: true; stopped: true; keptOldAccount?: boolean; release: () => void }
   | {
       ok: false
       refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed'
@@ -251,16 +253,25 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     }
     return stopped
   }
+  const initialRefusal = args.checkBeforeStop()
+  if (initialRefusal) {
+    return { ok: false, refusal: initialRefusal, stopped: false, release }
+  }
   const prepare = args.useCodexAccountPrep
     ? args.ptyController.prepareCodexAccountRestart
     : undefined
   if (!prepare || !args.providerSession) {
-    return (await runStop())
-      ? { ok: true, stopped: true, release }
-      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
+    try {
+      return (await runStop())
+        ? { ok: true, stopped: true, release }
+        : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
+    } catch (error) {
+      release()
+      throw error
+    }
   }
   try {
-    releaseCodexRestart = await prepare({
+    const prepared = await prepare({
       paneKey: args.paneKey,
       replacesPtyId: args.pty.ptyId,
       resumeProviderSession: args.providerSession,
@@ -280,18 +291,23 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       },
       hasStopResult: () => stopped
     })
+    releaseCodexRestart = prepared.release
     return stopped
-      ? { ok: true, stopped: true, release }
+      ? {
+          ok: true,
+          stopped: true,
+          ...(prepared.keptOldAccount ? { keptOldAccount: true } : {}),
+          release
+        }
       : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
   } catch {
-    if (stopped) {
-      return { ok: false, refusal: 'create_failed', stopped: true, release }
-    }
-    return {
-      ok: false,
-      refusal: preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'),
-      stopped: false,
-      release
-    }
+    return stopped
+      ? { ok: false, refusal: 'create_failed', stopped: true, release }
+      : {
+          ok: false,
+          refusal: preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'),
+          stopped: false,
+          release
+        }
   }
 }
