@@ -85,7 +85,7 @@ export async function readCodexBackendTokens(
   signal: AbortSignal
 ): Promise<CodexBackendTokens | null> {
   const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-  const auth = JSON.parse(await readCodexBackendFile(authPath, signal)) as CodexAuthFile
+  const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
   if (!isCodexSubscriptionAuth(auth)) {
     return null
   }
@@ -129,7 +129,7 @@ export async function isCodexAuthFreshForAppServer(
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
     const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-    const auth = JSON.parse(await readCodexBackendFile(authPath, signal)) as CodexAuthFile
+    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
     const accessToken = auth.tokens?.access_token
     if (typeof accessToken !== 'string' || !accessToken) {
       return false
