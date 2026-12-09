@@ -127,6 +127,7 @@ export async function handOverBotChatToHome(
     reason: 'deleted' | 'closed' | 'replaced'
     targetSessionId?: string
     homeOf?: BotHomeOf
+    preserveAutomations?: boolean
   }
 ) {
   try {
@@ -153,7 +154,10 @@ export async function handOverBotChatToHome(
         fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
       )
     }
-    const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
+    const autosOf = () =>
+      input.preserveAutomations
+        ? []
+        : sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
     const isHome = !isRep && reason !== 'deleted' && botHomeOfSession(bot, chatId, rootOf) !== null
     let resolvedHome: BotHomeOf | undefined = input.homeOf
     const resolveHomeOf = (): BotHomeOf => {

@@ -116,7 +116,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       await snapshotBeforeStructuredAgentSessionStop(
         {
           sessionId,
-          eventSink: context.runtimeState.eventSinkFor(sessionId),
+          eventSink: await context.runtimeState.eventSinkFor(sessionId),
           logger: context.deps.logger
         },
         () => context.restartWitness?.beforeStop(sessionId)
@@ -303,7 +303,10 @@ async function detachKeptAgentUnderSerialize(
   const sink = context.runtimeState.currentEventSink(sessionId)
   const landed = sink?.drained()
   sink?.close()
-  await landed
+  const result = await landed
+  if (result?.ok && context.runtimeState.existingEventSink(sessionId) === sink) {
+    await context.runtimeState.discardEventSink(sessionId)
+  }
   return true
 }
 

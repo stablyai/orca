@@ -88,7 +88,13 @@ export function endStructuredAgentSessionReleasedChild(
     return
   }
   context.runtimeState.currentEventSink(sessionId)?.close()
-  context.runtimeState.discardEventSink(sessionId)
+  void context.runtimeState.discardEventSink(sessionId).catch((error: unknown) => {
+    context.deps.logger.warn('discarding a failed attachment sink failed', {
+      scope: 'attach-failure',
+      sessionId,
+      error
+    })
+  })
   context.publishStatus?.(sessionId)
   // Re-derive reader/queue state after releasing the live acquisition.
   context.generationEnded?.(sessionId)

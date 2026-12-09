@@ -21,9 +21,10 @@ import {
   createBotGroup,
   createBotGroupThread,
   deleteBotGroup,
-  removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
+import { removeBotFromGroups } from './bot-group-removal'
+import { repairBotGroups } from './bot-group-agent-repair'
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
@@ -50,6 +51,7 @@ import type { MessageRow } from '../runtime/orchestration/db/orchestration-recor
 import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
+import { assertBotGroupSessionAgent } from './bot-group-session-access'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 
@@ -133,8 +135,13 @@ export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: s
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   return {
     mailHeld: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
-    beforeSend: (input) =>
-      isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
+    beforeSend: (input) => {
+      if (isBotGroupMemberSession(input.sessionId)) {
+        assertBotGroupSessionAgent(runtime, input.sessionId)
+        runtimeBotGroups(runtime).reserveMailTurn(input)
+      }
+    },
+    beforeAdmission: (sessionId) => assertBotGroupSessionAgent(runtime, sessionId),
     narrowBatch: (sessionId, messages) =>
       isBotGroupMemberSession(sessionId)
         ? runtimeBotGroups(runtime).narrowMailBatch(sessionId, messages)
@@ -188,6 +195,8 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
           .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
           .catch(warn)
         void migrateBotGroupHomes(groups)
+          .catch(warn)
+          .then(() => repairBotGroups(groups))
           .catch(warn)
           .then(() => groups.resumePending())
           .catch(warn)
@@ -254,6 +263,7 @@ export class BotGroupRuntime {
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
+  repairBot = (botId: string) => repairBotGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
   newThread = (groupId: string) =>

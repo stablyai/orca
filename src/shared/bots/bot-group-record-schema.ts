@@ -29,6 +29,13 @@ export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     sessionId: z.string().min(1),
+    agent: z.enum(BOT_AGENTS).optional(),
+    automationSessionIds: z.array(z.string().min(1)).optional(),
+    retiring: z.literal(true).optional(),
+    retirementFailureTracked: z.literal(true).optional(),
+    retirementRemoval: z.literal(true).optional(),
+    retirementRemovalStartedRetirement: z.literal(true).optional(),
+    retirementHistoryVerified: z.literal(true).optional(),
     stoppedThroughSequence: z.number().int().nonnegative().optional()
   })
 )

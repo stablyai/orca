@@ -11,7 +11,7 @@ export type StructuredAgentSessionEvictionContext = {
   logger: StructuredAgentSessionLogger
   /** Drop adapter routing after lease release, retaining the conversation journal. */
   acknowledgeRelease: () => Promise<void> | void
-  discardSink: () => void
+  discardSink: () => void | Promise<void>
 }
 
 /** Advisory resume snapshots must not block child shutdown. */

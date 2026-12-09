@@ -20,8 +20,8 @@ export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScop
 
 const activeAt = (group: BotGroup, sessionId: string, rootSequence: number) =>
   group.members.some(
-    (member) =>
-      member.sessionId === sessionId && (member.stoppedThroughSequence ?? 0) < rootSequence
+    (m) =>
+      !m.retiring && m.sessionId === sessionId && (m.stoppedThroughSequence ?? 0) < rootSequence
   )
 
 /** The human request the member's turn that sends a peer question serves, read from that turn as

@@ -17,7 +17,7 @@ import type {
   StructuredMailboxPointerHost,
   StructuredMailOwner
 } from './structured-mailbox-pointer-host-contract'
-import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
+import { observeMailSend } from './structured-mailbox-pointer-observe'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
@@ -31,6 +31,7 @@ import { subscribeForRedrive } from './structured-session-journal-redrive'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { BotGroupMemberAgentMismatchError } from '../../../../../shared/bots/bot-group-member-error'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
 export function structuredPointerCallerKey(dispatchId: string): string {
@@ -130,23 +131,6 @@ function usageLimitContinueOff(
   }
   const workspaceId = host.deps.store.getRecord(sessionId)?.location.workspaceId
   return workspaceId !== undefined && continues.isWorkspaceAsleep(workspaceId) ? 'asleep' : 'other'
-}
-
-/** The host that admitted the send answers for it; this lane only acts on that answer. */
-async function observeMailSend(
-  sessionId: string,
-  operationId: string
-): Promise<StructuredMailSendState> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return { kind: 'unreadable' }
-  }
-  try {
-    return await host.sendAnswer(sessionId, operationId)
-  } catch {
-    // Unreadable proves nothing, least of all that nothing was sent.
-    return { kind: 'unreadable' }
-  }
 }
 
 export function createStructuredMailboxPointerHost(
@@ -290,6 +274,12 @@ export function createStructuredMailboxPointerHost(
             delivery: 'queue',
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
+            admitting: () => {
+              if (!input.stillOwed()) {
+                throw new StructuredMailObsoleteError()
+              }
+              owner?.beforeAdmission?.(input.sessionId)
+            },
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
@@ -313,7 +303,10 @@ export function createStructuredMailboxPointerHost(
         if (error instanceof StructuredMailObsoleteError) {
           return { kind: 'obsolete' }
         }
-        if (error instanceof StructuredMailNoRunningAgentError) {
+        if (
+          error instanceof StructuredMailNoRunningAgentError ||
+          error instanceof BotGroupMemberAgentMismatchError
+        ) {
           return { kind: 'refused' }
         }
         throw error

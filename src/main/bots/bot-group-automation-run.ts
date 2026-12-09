@@ -3,13 +3,14 @@
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { runRetirementAwareGroupOperation } from './bot-group-retiring'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import { deliverTurn } from './bot-group-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { repairBotGroupMembers } from './bot-group-agent-repair'
 import type { BotRunSend } from './bot-run-turn-watch'
 
 export function botLeftGroupRoom(botName: string): string {
@@ -22,11 +23,14 @@ export function botGroupRoomChat(
   bot: Pick<Bot, 'id'>,
   sessionId: string
 ): { title: string; sessionId: string } | null {
-  const found = groups.store.memberOf(sessionId)
+  const found = groups.store.automationMemberOf(sessionId, bot.id)
   if (found?.member.botId !== bot.id) {
     return null
   }
-  return { title: botGroupRoomTitle(found.group, found.threadId), sessionId }
+  return {
+    title: botGroupRoomTitle(found.group, found.threadId),
+    sessionId: found.member.sessionId
+  }
 }
 
 /** Posts the run's prompt in the room `sessionId` belongs to and starts its member's turn on it;
@@ -38,11 +42,13 @@ export async function sendBotGroupAutomationRun(
   text: string,
   run?: BotRunFields
 ): Promise<BotRunSend> {
-  const message = await runKeyedSerializedOperation(
-    groups.queues,
+  const message = await runRetirementAwareGroupOperation(
+    groups,
     groupOf(groups, bot, sessionId),
     async () => {
-      const found = groups.store.memberOf(sessionId)
+      assertBotRunWanted(run)
+      await repairBotGroupMembers(groups, groupOf(groups, bot, sessionId))
+      const found = groups.store.automationMemberOf(sessionId, bot.id)
       if (found?.member.botId !== bot.id) {
         throw new Error(botLeftGroupRoom(bot.name))
       }
@@ -91,11 +97,11 @@ export async function sendBotGroupAutomationRun(
   if (!turn || fingerprint === undefined) {
     throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
   }
-  return { sessionId, clientMessageId: turn.operationId, fingerprint }
+  return { sessionId: turn.sessionId, clientMessageId: turn.operationId, fingerprint }
 }
 
 function groupOf(groups: BotGroupRuntime, bot: Bot, sessionId: string): string {
-  const found = groups.store.memberOf(sessionId)
+  const found = groups.store.automationMemberOf(sessionId, bot.id)
   if (found?.member.botId !== bot.id) {
     throw new Error(botLeftGroupRoom(bot.name))
   }

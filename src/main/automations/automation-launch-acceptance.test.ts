@@ -44,6 +44,7 @@ vi.mock('../bots/bot-group-turn-reservation', () => ({
         sessionId: 'bot-group-member-1',
         botId: botIds[0],
         botName: 'Reviewer',
+        agent: bot.agent,
         operationId: 'group-turn-1'
       }
     ],
@@ -199,6 +200,8 @@ async function identityChatRun(host: ReturnType<typeof idleChatHost>) {
 /** A room with the bot as its one member, whose run post is the only line. */
 function groupRoom(): BotGroupRuntime {
   let posted: BotGroupMessage | null = null
+  const member = { botId: bot.id, sessionId: ROOM, agent: bot.agent }
+  const room = { id: 'room-1', name: 'Room', members: [member] }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a group room run reads only these
   return {
     queues: new Map(),
@@ -209,14 +212,17 @@ function groupRoom(): BotGroupRuntime {
       ensureStructuredAgentSessionHost: async () => {}
     },
     store: {
-      memberOf: () => ({ member: { botId: bot.id }, group: { id: 'room-1' }, threadId: null }),
-      room: () => ({ members: [{ sessionId: ROOM }] }),
-      get: () => ({ name: 'Room' }),
+      memberOf: () => ({ member, group: room, threadId: null }),
+      automationMemberOf: () => ({ member, group: room, threadId: null }),
+      room: () => room,
+      get: () => room,
       append: (message: BotGroupMessage) => (posted = { ...message, sequence: 1 }),
       setLatest: () => {},
       pendingContext: () => '',
       message: () => posted,
-      update: () => {},
+      update: (message: BotGroupMessage) => {
+        posted = message
+      },
       delivered: () => {}
     }
   } as unknown as BotGroupRuntime

@@ -41,6 +41,7 @@ export type BoundAttach = {
 export type AttachAttempt = {
   candidate: AttachCandidate | null
   committed: boolean
+  releaseWitness?: (() => Promise<void>) | null
   catalogSource?: AgentModelCatalogSource
   startup: StructuredAgentSessionStartupAttempt | null
   bound: BoundAttach | null
@@ -122,13 +123,20 @@ export async function publishAttachedChild(
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }
-  await input.recordOutcome()
   const { candidate } = attempt
+  if (candidate) {
+    attempt.releaseWitness = await context.runtimeState.beginEventSinkWitness(
+      sessionId,
+      input.attemptSink
+    )
+  }
+  await input.recordOutcome()
   const conversation = context.sessions.get(sessionId)
   if (!candidate || !conversation) {
     return false
   }
   context.runtimeState.adoptEventSink(sessionId, candidate.sink)
+  attempt.releaseWitness = null
   attempt.committed = candidate.sink === input.attemptSink
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)
@@ -160,4 +168,29 @@ export async function publishAttachedChild(
   }
   context.publishStatus?.(sessionId)
   return true
+}
+
+export async function discardAttachAttempt(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  attempt: AttachAttempt,
+  attemptSink: DeferredStructuredAgentSessionEventSink
+): Promise<void> {
+  if (attempt.committed) {
+    return
+  }
+  attempt.catalogSource?.release?.()
+  attemptSink.close()
+  if (attempt.releaseWitness && attempt.candidate?.sink === attemptSink) {
+    await attempt.releaseWitness().catch((error: unknown) => {
+      context.deps.logger.warn('discarding an attachment witness failed', {
+        scope: 'attach-failure',
+        sessionId,
+        error
+      })
+    })
+  }
+  if (attempt.startup) {
+    context.runtimeState.startupAttempts.abandon(sessionId, attempt.startup.attemptId)
+  }
 }
