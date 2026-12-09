@@ -8,6 +8,7 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
+  getAccountsAutomaticSwitchSearchEntries,
   getAccountsCodexSearchEntries,
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
@@ -309,10 +310,10 @@ export function AccountsPane({
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  const automaticSwitchShown = matchesSettingsSearch(searchQuery, {
-    title: automaticSwitchLabel,
-    keywords: [t('accounts.tiers.name', 'Tier name'), t('accounts.tiers.reserve', 'Reserve')]
-  })
+  const automaticSwitchShown = matchesSettingsSearch(
+    searchQuery,
+    getAccountsAutomaticSwitchSearchEntries()
+  )
   const devinKey = `devin:${accountOwnerKey}`
   const visibleSections = [
     automaticSwitching && automaticSwitchShown ? (
