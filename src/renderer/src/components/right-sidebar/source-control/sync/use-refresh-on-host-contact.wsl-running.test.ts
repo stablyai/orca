@@ -2,7 +2,11 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useRefreshOnHostContact } from './use-refresh-on-host-contact'
-import { resetWslStatusRefusalsForTests, trackWslStatusRead } from './wsl-status-refusals'
+import {
+  resetWslStatusRefusalsForTests,
+  trackWslStatusRead,
+  trackedWslStatusRefusalCountForTests
+} from './wsl-status-refusals'
 
 // Unknown payloads: an older main may send none.
 const listeners = new Set<(distro: unknown) => void>()
@@ -29,10 +33,23 @@ afterEach(() => {
 const stopped = (distro: string) =>
   new Error(`WSL distro '${distro}' is not running. Retry, or open a terminal in it, to start it.`)
 
-async function read(id: string, path: string, error: Error | null): Promise<void> {
-  await trackWslStatusRead(id, path, () =>
-    error ? Promise.reject(error) : Promise.resolve()
+async function read(id: string, error: Error | null): Promise<void> {
+  await trackWslStatusRead(id, () => (error ? Promise.reject(error) : Promise.resolve())).catch(
+    () => {}
+  )
+}
+
+/** A read held open until the test settles it with an error, or null to answer. */
+function readInFlight(id: string) {
+  let settle: (error: Error | null) => void = () => {}
+  const done = trackWslStatusRead(
+    id,
+    () =>
+      new Promise<void>((resolve, reject) => {
+        settle = (error) => (error ? reject(error) : resolve())
+      })
   ).catch(() => {})
+  return { settle: (error: Error | null) => settle(error), done }
 }
 
 function observe(id: string, path: string) {
@@ -49,8 +66,8 @@ const UBUNTU = '\\\\wsl.localhost\\Ubuntu\\home\\qa\\c'
 const NATIVE = 'C:\\Users\\qa\\proj'
 
 it('re-reads a local status once the WSL distro that refused it runs, however it started', async () => {
-  await read('a', WSL_A, stopped('orca-qa-f4'))
   const { refreshNow, hook } = observe('a', WSL_A)
+  await read('a', stopped('orca-qa-f4'))
 
   onRunning('orca-qa-f4')
   expect(refreshNow).toHaveBeenCalledTimes(1)
@@ -60,14 +77,14 @@ it('re-reads a local status once the WSL distro that refused it runs, however it
 })
 
 it("re-reads only that distro's refused worktrees, not native ones or another distro's", async () => {
-  await read('a', WSL_A, stopped('orca-qa-f4'))
-  await read('b', WSL_B, null)
-  await read('c', UBUNTU, stopped('Ubuntu'))
-  await read('n', NATIVE, null)
   const refused = observe('a', WSL_A)
   const sameDistroAnswered = observe('b', WSL_B)
   const otherDistro = observe('c', UBUNTU)
   const native = observe('n', NATIVE)
+  await read('a', stopped('orca-qa-f4'))
+  await read('b', null)
+  await read('c', stopped('Ubuntu'))
+  await read('n', null)
 
   onRunning('ORCA-QA-F4')
 
@@ -78,26 +95,45 @@ it("re-reads only that distro's refused worktrees, not native ones or another di
 })
 
 it('forgets a refusal once a later read of that worktree answers', async () => {
-  await read('a', WSL_A, stopped('orca-qa-f4'))
-  await read('a', WSL_A, null)
   const { refreshNow } = observe('a', WSL_A)
+  await read('a', stopped('orca-qa-f4'))
+  await read('a', null)
   onRunning('orca-qa-f4')
   expect(refreshNow).not.toHaveBeenCalled()
 })
 
 it('re-reads when the refusing distro started while that read was in flight', async () => {
-  const { refreshNow } = observe('a', WSL_A)
-  let refuse: (error: Error) => void = () => {}
-  const inFlight = trackWslStatusRead(
-    'a',
-    WSL_A,
-    () => new Promise<void>((_resolve, reject) => (refuse = reject))
-  ).catch(() => {})
+  const { refreshNow } = observe('a', NATIVE)
+  const read = readInFlight('a')
   onRunning('orca-qa-f4')
   expect(refreshNow).not.toHaveBeenCalled()
-  refuse(stopped('orca-qa-f4'))
-  await inFlight
+  read.settle(stopped('orca-qa-f4'))
+  await read.done
   expect(refreshNow).toHaveBeenCalledTimes(1)
+})
+
+it("replays its own distro's mid-read signal after any failure, but not after an answer", async () => {
+  const failed = observe('a', WSL_A)
+  const answered = observe('b', WSL_B)
+  const failing = readInFlight('a')
+  const answering = readInFlight('b')
+  onRunning('orca-qa-f4')
+  failing.settle(new Error('The network path was not found.'))
+  answering.settle(null)
+  await Promise.all([failing.done, answering.done])
+  expect(failed.refreshNow).toHaveBeenCalledTimes(1)
+  expect(answered.refreshNow).not.toHaveBeenCalled()
+})
+
+it('keeps no refusal for a worktree no local observer watches, or once its observer goes', async () => {
+  await read('remote', stopped('orca-qa-f4'))
+  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
+
+  const { hook } = observe('a', WSL_A)
+  await read('a', stopped('orca-qa-f4'))
+  expect(trackedWslStatusRefusalCountForTests()).toBe(1)
+  hook.unmount()
+  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
 })
 
 it('keeps re-reading only WSL-path worktrees when the signal names no distro (an older main)', () => {
