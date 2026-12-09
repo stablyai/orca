@@ -19,7 +19,11 @@ export function assertValidBranchName(branch: string): void {
   }
 }
 
-/** Leave conflicting changes to Git; trailing -- disambiguates the branch from pathspecs. */
+/**
+ * Leave conflicting changes to Git; trailing -- disambiguates the branch from pathspecs.
+ * --no-overwrite-ignore makes Git refuse where the target tracks a file the user keeps ignored
+ * (a local `.env`), instead of replacing it: status never lists ignored files, so the switch guard cannot see them.
+ */
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
@@ -29,10 +33,15 @@ export async function checkoutBranch(
   assertValidBranchName(branch)
   const args =
     creation?.kind === 'new'
-      ? ['checkout', '--no-track', '-b', branch, '--']
+      ? ['checkout', '--no-overwrite-ignore', '--no-track', '-b', branch, '--']
       : creation?.kind === 'remote'
-        ? ['checkout', '--track', '-b', branch, creation.startPoint, '--']
-        : ['checkout', ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]), '--']
+        ? ['checkout', '--no-overwrite-ignore', '--track', '-b', branch, creation.startPoint, '--']
+        : [
+            'checkout',
+            '--no-overwrite-ignore',
+            ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]),
+            '--'
+          ]
   const { stderr } = await runWithGitReadCacheInvalidation(() =>
     gitExecFileAsync(args, {
       ...gitOptionsForWorktree(worktreePath, options),
