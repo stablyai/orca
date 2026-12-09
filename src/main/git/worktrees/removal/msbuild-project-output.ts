@@ -1,3 +1,5 @@
+import type { Dirent } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openDirectory } from '../../../../shared/open-directory'
 
@@ -12,9 +14,20 @@ export function isProjectOutputDirectoryName(name: string): boolean {
   return PROJECT_OUTPUT_DIRECTORY_NAMES.has(name.toLowerCase())
 }
 
-export function isProjectFileName(name: string): boolean {
-  const lowerName = name.toLowerCase()
-  return PROJECT_FILE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix))
+// A directory named App.csproj proves nothing; a symlink counts only when it resolves to a file.
+export async function isProjectFileEntry(directory: string, entry: Dirent): Promise<boolean> {
+  const lowerName = entry.name.toLowerCase()
+  if (!PROJECT_FILE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix))) {
+    return false
+  }
+  if (!entry.isSymbolicLink()) {
+    return entry.isFile()
+  }
+  try {
+    return (await stat(join(directory, entry.name))).isFile()
+  } catch {
+    return false
+  }
 }
 
 /** Drops paths inside a bin/ or obj/ beside a project file, listing each candidate project directory once. */
@@ -66,7 +79,7 @@ async function containsProjectFile(directory: string, signal: AbortSignal): Prom
     let visited = 0
     // Streamed and capped: a candidate parent can be arbitrarily large (Windows lists it in full).
     for await (const entry of await openDirectory(directory)) {
-      if (isProjectFileName(entry.name)) {
+      if (await isProjectFileEntry(directory, entry)) {
         return true
       }
       visited += 1

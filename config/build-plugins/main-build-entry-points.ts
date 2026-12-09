@@ -65,6 +65,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'codex-history-disk-usage-worker-entry': resolve(
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts'
   ),
+  // Opening the GitHub cache and committing its rows can stall for seconds on a loaded disk.
+  'github-cache-writer-worker-entry': resolve(
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts'
+  ),
   'codex-account-copies-worker-entry': resolve(
     'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts'
   ),
