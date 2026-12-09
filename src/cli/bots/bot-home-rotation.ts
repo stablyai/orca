@@ -13,6 +13,12 @@ import { callBots, findBot } from './bot'
 export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
   'bot home-rotation get': async ({ flags, client, json }) => {
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    if (bot.shareViewer) {
+      throw new RuntimeClientError(
+        'forbidden',
+        'Home rotation settings are available only to the bot owner.'
+      )
+    }
     console.log(
       JSON.stringify(
         json
