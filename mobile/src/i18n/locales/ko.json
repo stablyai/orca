@@ -2775,7 +2775,7 @@
       "unpin": "고정 해제",
       "rename": "이름 변경",
       "markRead": "읽음으로 표시",
-      "markUnread": "읽지 않은 것으로 표시",
+      "markUnread": "읽지 않음으로 표시",
       "muteNotifications": "알림 음소거",
       "unmuteNotifications": "알림 음소거 해제",
       "status": "상태",
