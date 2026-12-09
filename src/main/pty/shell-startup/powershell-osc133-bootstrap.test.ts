@@ -7,11 +7,12 @@ import { runProcess } from '@orca/process-host'
 import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+import { buildWindowsPowerShellSpawnAttempts } from '../../providers/shell-launch/windows/shell-fallback-chain'
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 import { getPowerShellOsc133Bootstrap } from './powershell-osc133-bootstrap'
 
 const PROMPT =
-  'L1 marker-alpha.\nL2 marker-beta with an inner "quoted words" here.\nL3 marker-gamma %PATH% & done.'
+  'L1 marker-alpha.\nL2 marker-beta with an inner "quoted words" here.\nL3 marker-gamma %PATH% & $x `b done.'
 
 describe('PowerShell bootstrap agent wrappers', () => {
   it('hands the OMP wrapper escaped args on every launch path', () => {
@@ -25,9 +26,12 @@ describe('PowerShell bootstrap agent wrappers', () => {
     const bootstrap = getPowerShellOsc133Bootstrap()
     const escapeAt = bootstrap.indexOf('function Global:__OrcaEscapeNativeArgs')
     expect(escapeAt).toBeGreaterThan(-1)
-    expect(escapeAt).toBeLessThan(bootstrap.indexOf('function Global:__OrcaAgent'))
     expect(bootstrap.indexOf('function Global:omp')).toBeLessThan(escapeAt)
     expect(bootstrap.indexOf('$Global:__OrcaOsc133State = @{')).toBeGreaterThan(escapeAt)
+  })
+
+  it('defines nothing per agent, so a pane that never launches one starts as before', () => {
+    expect(getPowerShellOsc133Bootstrap()).not.toContain('__OrcaAgent')
   })
 })
 
@@ -51,11 +55,50 @@ const ARGV_AGENTS: [TuiAgent, string, string[]][] = [
   ['cursor', 'cursor-agent', []],
   ['pi', 'pi', []],
   ['grok', 'grok', ['--']],
-  ['omp', 'omp', ['--config']]
+  ['devin', 'devin', ['--']],
+  ['antigravity', 'agy', ['--prompt-interactive']]
 ]
 
+const resolveOptions = {
+  platform: 'win32' as const,
+  env: { SystemRoot: 'C:\\Windows', ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+  isRealExecutable: () => true,
+  listDirectory: () => [],
+  readAppPaths: () => []
+}
+
+/** The line the PowerShell pane types for an agent launch, as the spawn chain hands it to the shell. */
+function typedLaunchLine(agent: TuiAgent, prompt: string): string {
+  const plan = buildAgentStartupPlan({
+    agent,
+    prompt,
+    cmdOverrides: {},
+    platform: 'win32',
+    shell: 'powershell'
+  })!
+  const [powershell] = buildWindowsPowerShellSpawnAttempts({
+    shellPath: 'powershell.exe',
+    cwd: 'C:\\repo',
+    defaultCwd: 'C:\\Users\\alice',
+    startupCommand: plan.launchCommand,
+    launchAgent: agent,
+    resolveOptions
+  })
+  return powershell.startupCommand ?? plan.launchCommand
+}
+
+const cleanEnv = (): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_')))
+
+async function readRows(file: string): Promise<unknown[]> {
+  return (await readFile(file, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((row) => JSON.parse(row))
+}
+
 describe.each(SHELLS)(
-  'argv agents launched from the bootstrap under $name',
+  'argv agents launched from the pane under $name',
   ({ powershell, available }) => {
     it.skipIf(!available)('receive the prompt as one exact argument', async () => {
       const root = await mkdtemp(join(tmpdir(), 'orca-bootstrap-agents-'))
@@ -64,8 +107,6 @@ describe.each(SHELLS)(
         await mkdir(bin)
         const capture = join(root, 'capture.js')
         const out = join(root, 'argv.jsonl')
-        const freshConfig = join(root, 'fresh.yml')
-        await writeFile(freshConfig, '')
         await writeFile(
           capture,
           `require('node:fs').appendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)) + '\\n')`
@@ -77,16 +118,14 @@ describe.each(SHELLS)(
           await link(process.execPath, join(bin, `${command}.exe`)).catch(() =>
             copyFile(process.execPath, join(bin, `${command}.exe`))
           )
-          const line = buildAgentStartupPlan({
-            agent,
-            prompt: PROMPT,
-            cmdOverrides: {},
-            platform: 'win32',
-            shell: 'powershell'
-          })?.launchCommand
           // Why: the stand-in is node.exe, which takes the capture script before the agent's own args.
-          lines.push(line!.replace(`${command} `, `${command} ${quotePowerShellLiteral(capture)} `))
-          expected.push(agent === 'omp' ? [...lead, freshConfig, PROMPT] : [...lead, PROMPT])
+          lines.push(
+            typedLaunchLine(agent, PROMPT).replace(
+              '$OrcaAgentArgs = @(',
+              `$OrcaAgentArgs = @(${quotePowerShellLiteral(capture)}, `
+            )
+          )
+          expected.push([...lead, PROMPT])
         }
         await writeFile(
           join(root, 'run.ps1'),
@@ -100,49 +139,49 @@ describe.each(SHELLS)(
           program: powershell,
           args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
           cwd: root,
-          env: {
-            ...Object.fromEntries(
-              Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
-            ),
-            ORCA_OMP_FRESH_CONFIG: freshConfig
-          }
+          env: cleanEnv()
         })
         expect(result.code, JSON.stringify(result)).toBe(0)
-        const argv = (await readFile(out, 'utf8'))
-          .trim()
-          .split('\n')
-          .map((row) => JSON.parse(row))
-        expect(argv).toEqual(expected)
+        expect(await readRows(out)).toEqual(expected)
       } finally {
         await rm(root, { recursive: true, force: true })
       }
     })
 
     it.skipIf(!available)(
-      'escapes the OMP extension launch and leaves a missing agent unrecognized',
+      "keep a user's function, report the agent's exit and name a missing agent",
       async () => {
-        const root = await mkdtemp(join(tmpdir(), 'orca-bootstrap-omp-'))
+        const root = await mkdtemp(join(tmpdir(), 'orca-bootstrap-launch-'))
         try {
           const bin = join(root, 'bin')
           await mkdir(bin)
           const capture = join(root, 'capture.js')
           const out = join(root, 'argv.jsonl')
-          const extension = join(root, 'ext.js')
-          await writeFile(extension, '')
           await writeFile(
             capture,
-            `require('node:fs').appendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)) + '\\n')`
+            `require('node:fs').appendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(7)`
           )
-          // Why a shim: the wrapper puts --extension first, which node.exe would read as its own option.
-          await writeFile(join(bin, 'omp.cmd'), `@"${process.execPath}" "${capture}" %*\r\n`)
+          await link(process.execPath, join(bin, 'gemini.exe')).catch(() =>
+            copyFile(process.execPath, join(bin, 'gemini.exe'))
+          )
           await writeFile(join(root, 'bootstrap.ps1'), getPowerShellOsc133Bootstrap())
+          const withCapture = (line: string): string =>
+            line.replace(
+              '$OrcaAgentArgs = @(',
+              `$OrcaAgentArgs = @(${quotePowerShellLiteral(capture)}, `
+            )
           await writeFile(
             join(root, 'run.ps1'),
             [
               `$env:PATH = ${quotePowerShellLiteral(`${bin};`)} + $env:PATH`,
               '. .\\bootstrap.ps1',
-              `omp launch ${quotePowerShellLiteral('a "b c" d')}`,
-              'devin x'
+              // Not Application: the user's own function takes the args as typed, one per parameter.
+              `function opencode { 'opencode:' + $args.Count + ':' + ($args[1] -ceq ${quotePowerShellLiteral(PROMPT)}) }`,
+              typedLaunchLine('opencode', PROMPT),
+              withCapture(typedLaunchLine('gemini', PROMPT)),
+              "'status ' + $? + ' ' + $LASTEXITCODE",
+              typedLaunchLine('devin', PROMPT),
+              "'missing ' + $?"
             ].join('\n')
           )
           const result = await runProcess({
@@ -156,23 +195,54 @@ describe.each(SHELLS)(
               'run.ps1'
             ],
             cwd: root,
-            env: {
-              ...Object.fromEntries(
-                Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
-              ),
-              ORCA_OMP_STATUS_EXTENSION: extension
-            }
+            env: cleanEnv()
           })
+          expect(result.stdout).toContain('opencode:2:True')
+          expect(result.stdout).toContain('status False 7')
           expect(result.stderr).toMatch(/'devin' is not recognized/)
-          const argv = (await readFile(out, 'utf8'))
-            .trim()
-            .split('\n')
-            .map((row) => JSON.parse(row))
-          expect(argv).toEqual([['launch', '--extension', extension, 'a "b c" d']])
+          expect(result.stdout).toContain('missing False')
+          expect(await readRows(out)).toEqual([['--prompt-interactive', PROMPT]])
         } finally {
           await rm(root, { recursive: true, force: true })
         }
       }
     )
+
+    it.skipIf(!available)('escapes the OMP extension launch through the OMP wrapper', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'orca-bootstrap-omp-'))
+      try {
+        const bin = join(root, 'bin')
+        await mkdir(bin)
+        const capture = join(root, 'capture.js')
+        const out = join(root, 'argv.jsonl')
+        const extension = join(root, 'ext.js')
+        await writeFile(extension, '')
+        await writeFile(
+          capture,
+          `require('node:fs').appendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)) + '\\n')`
+        )
+        // Why a shim: the wrapper puts --extension first, which node.exe would read as its own option.
+        await writeFile(join(bin, 'omp.cmd'), `@"${process.execPath}" "${capture}" %*\r\n`)
+        await writeFile(join(root, 'bootstrap.ps1'), getPowerShellOsc133Bootstrap())
+        await writeFile(
+          join(root, 'run.ps1'),
+          [
+            `$env:PATH = ${quotePowerShellLiteral(`${bin};`)} + $env:PATH`,
+            '. .\\bootstrap.ps1',
+            `omp launch ${quotePowerShellLiteral('a "b c" d')}`
+          ].join('\n')
+        )
+        const result = await runProcess({
+          program: powershell,
+          args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
+          cwd: root,
+          env: { ...cleanEnv(), ORCA_OMP_STATUS_EXTENSION: extension }
+        })
+        expect(result.code, JSON.stringify(result)).toBe(0)
+        expect(await readRows(out)).toEqual([['launch', '--extension', extension, 'a "b c" d']])
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
   }
 )

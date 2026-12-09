@@ -5,13 +5,14 @@ import { expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import { getPowerShellGateAgentAliases } from '../../shell/launch/agents/powershell-argv-agent-escaping'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import {
   createSequencedSetupAgentCommands,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from './setup-agent-sequencing'
 
-it('defines the agent wrappers in the Windows gate before running the startup command', () => {
+it('defines the agent wrappers and aliases in the Windows gate before running the startup command', () => {
   const sequenced = createSequencedSetupAgentCommands({
     runnerScriptPath: `C:\\${'worktree-dir\\'.repeat(18)}orca\\setup-runner.cmd`,
     startupCommand: 'claude',
@@ -20,7 +21,7 @@ it('defines the agent wrappers in the Windows gate before running the startup co
   // Longer gates are typed into the pane instead of passed in shell argv (shell-args.ts).
   expect(sequenced.startupCommand.length).toBeLessThanOrEqual(6000)
   expect(sequenced.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toBe(
-    getPowerShellAgentWrappers()
+    `${getPowerShellAgentWrappers()}\n${getPowerShellGateAgentAliases()}`
   )
   const gate = Buffer.from(sequenced.startupCommand.split(' ').at(-1) ?? '', 'base64').toString(
     'utf16le'

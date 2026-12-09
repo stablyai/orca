@@ -3,6 +3,7 @@ import { encodePowerShellCommand } from '../../shell/launch/powershell-command-e
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
 import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import { getPowerShellGateAgentAliases } from '../../shell/launch/agents/powershell-argv-agent-escaping'
 import {
   nativeWindowsPathToPosixShellPath,
   resolveSetupRunnerCommand,
@@ -75,7 +76,7 @@ export function createSequencedSetupAgentCommands(args: {
       startupEnv: {
         [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
-        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
+        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: `${getPowerShellAgentWrappers()}\n${getPowerShellGateAgentAliases()}`
       }
     }
   }

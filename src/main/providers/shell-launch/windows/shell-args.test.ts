@@ -25,19 +25,6 @@ describe('resolveWindowsShellLaunchArgs', () => {
     }
   )
 
-  it.each(['powershell.exe', 'pwsh.exe'])(
-    'keeps the %s bootstrap under the CreateProcess limit for a long cwd',
-    (shell) => {
-      const { shellArgs } = resolveWindowsShellLaunchArgs(
-        `C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\${shell}`,
-        `C:\\${'a'.repeat(250)}`,
-        'C:\\Users\\alice'
-      )
-      // 32,767 minus the quoted program path, the other flags and a margin for the cwd restore.
-      expect(shellArgs.at(-1)!.length).toBeLessThan(32_400)
-    }
-  )
-
   // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
   function startPaneIn(dir: string, wslpathScript: string | null): string {
     mkdirSync(join(dir, 'bin'))

@@ -274,7 +274,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/pty/shell-startup/omp-shell-wrapper',
   'src/main/pty/shell-startup/powershell-osc133-bootstrap',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
-  'src/shared/shell/launch/agents/powershell-agent-wrappers',
+  'src/shared/shell/launch/agents/powershell-argv-agent-escaping',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands',
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',
