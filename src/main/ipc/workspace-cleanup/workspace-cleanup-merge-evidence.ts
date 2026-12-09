@@ -138,11 +138,13 @@ async function readMergeEvidence(
   // The proof reads the branch ref, so it only speaks for HEAD while HEAD is still that branch.
   // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
   let branchAtHead: Promise<boolean> | undefined
+  const isBranchAtHead = (): Promise<boolean> =>
+    (branchAtHead ??=
+      branchName.length > 0
+        ? resolveCommitOid(git, `refs/heads/${branchName}`).then((oid) => oid === headOid)
+        : Promise.resolve(false))
   const headLandedIn = async (targetOid: string): Promise<boolean> =>
-    branchName.length > 0 &&
-    (await (branchAtHead ??= resolveCommitOid(git, `refs/heads/${branchName}`).then(
-      (oid) => oid === headOid
-    ))) &&
+    (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
@@ -153,14 +155,21 @@ async function readMergeEvidence(
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
+  const reviewContainsHead =
+    review?.state === 'merged' &&
+    [review.headSha, review.confirmedContainedHeadOid].some(
+      (oid) => oid?.trim().toLowerCase() === head
+    )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
           provider: 'github' as const,
-          containsHead: [review.headSha, review.confirmedContainedHeadOid].some(
-            (oid) => oid?.trim().toLowerCase() === head
-          )
+          containsHead: reviewContainsHead,
+          // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
+          ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
+            ? { headOid }
+            : {})
         }
       : undefined
   const closedReview =

@@ -8,7 +8,10 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { openTestAgentSessionDatabase } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionHostSession } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -78,6 +81,7 @@ export async function cleanupAntigravityReconcileHarnesses(): Promise<void> {
     await close()
   }
   for (const root of roots.splice(0)) {
+    await closeTestAgentSessionDatabase(join(root, 'state'))
     await rm(root, { recursive: true, force: true })
   }
 }

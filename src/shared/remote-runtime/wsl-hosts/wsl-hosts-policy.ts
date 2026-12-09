@@ -15,8 +15,8 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     revision: z.number().int().positive(),
     wslHosts: z.enum(['allow', 'block']),
     /**
-     * With `block` only: `bring-back` returns already-moved projects to this computer. An unknown
-     * value reads as absent (`keep`), so a later value never drops the block itself.
+     * With `block` only. `bring-back` is retired: a block keeps moved projects on their hosts either
+     * way; the value is still read so telemetry can report it. An unknown value reads as `keep`.
      */
     movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined),
     /**
