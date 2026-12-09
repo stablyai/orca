@@ -94,9 +94,9 @@ export function createLegacyLineageTracker() {
 }
 
 export type WorkspaceViewSettings = {
-  [
-    Key in keyof FilterState as (typeof WORKSPACE_ROW_FILTER_UI_FIELDS)[Key]
-  ]?: Key extends 'filterRepoIds'
+  [Key in keyof FilterState as (typeof WORKSPACE_ROW_FILTER_UI_FIELDS)[Key]]?: Key extends
+    | 'filterRepoIds'
+    | 'filterProjectGroupIds'
     ? string[]
     : Key extends 'visibleHostIds'
       ? string[] | null

@@ -45,6 +45,7 @@ export const SIDEBAR_VIEW_UI_FIELDS = [
   'hideDetachedHeadWorkspaces',
   'hideWorkspacesFromOtherDevices',
   'filterRepoIds',
+  'filterProjectGroupIds',
   'collapsedGroups',
   'workspaceStatuses',
   'workspaceHostScope',
