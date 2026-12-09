@@ -93,30 +93,32 @@ export function hasAcceptedOrdinarySubmissionAfter(
     'journal_submission_attempts',
     'journal_submission_accepted_fence'
   )
-  // Until that index is built: a send settles at or after the fence it was handed over at, so
-  // seeking the settle fence skips the same history.
-  const rows = db
-    .prepare(
-      `SELECT item_id, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
-        FROM journal_submission_attempts INDEXED BY ${
-          ranged ? 'journal_submission_accepted_fence' : 'journal_submission_latest_fence'
-        }
-        WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-          AND accepted_sequence IS NOT NULL AND item_id<>?
-          AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?
-          ${ranged ? '' : 'AND current=1 AND dispatch_fence>=?'}`
-    )
-    .iterate(
-      target.sessionId,
-      target.epoch,
-      excludeItemId,
-      minFence,
-      beforeFence,
-      ...(ranged ? [] : [minFence])
-    )
+  // Until that index is built: walk accepted sends newest-first and stop at the first pre-switch settle fence.
+  const rows = ranged
+    ? db
+        .prepare(
+          `SELECT item_id, dispatch_fence, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
+            FROM journal_submission_attempts INDEXED BY journal_submission_accepted_fence
+            WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
+              AND accepted_sequence IS NOT NULL AND item_id<>?
+              AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?`
+        )
+        .iterate(target.sessionId, target.epoch, excludeItemId, minFence, beforeFence)
+    : db
+        .prepare(
+          `SELECT item_id, dispatch_fence, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
+            FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
+            WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
+              AND accepted_sequence IS NOT NULL AND item_id<>?
+            ORDER BY accepted_sequence DESC`
+        )
+        .iterate(target.sessionId, target.epoch, excludeItemId)
   let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   for (const row of rows) {
+    if (!ranged && Number(row.dispatch_fence) < minFence) {
+      break
+    }
     const rowFence = Number(row.effective_fence)
     if (rowFence < minFence || rowFence >= beforeFence) {
       continue

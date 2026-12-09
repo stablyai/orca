@@ -33,21 +33,24 @@ function insertAcceptedSubmission(
     dispatchFence: number
     handoverFence: number | null
     body: string
+    current?: 0 | 1
   }
 ): string {
   const messageId = `msg-${index}`
   const itemId = `sub:${index}`
+  const current = options.current ?? 1
   db.prepare(
     `INSERT INTO journal_submission_attempts(
       session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id, ordinal,
       submitted_at, accepted_sequence, submitted_sequence, fingerprint, dispatch_state,
       dispatch_fence, handover_fence, admission_body_json, payload_json
     ) VALUES(
-      'chat', 'epoch', ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, '{}'
+      'chat', 'epoch', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, '{}'
     )`
   ).run(
     messageId,
     index,
+    current,
     itemId,
     index,
     1_800_000_000_000 + index,
@@ -58,7 +61,41 @@ function insertAcceptedSubmission(
     options.handoverFence,
     options.body
   )
+  if (current === 0) {
+    db.prepare(
+      `INSERT INTO journal_items(
+        session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence, payload_json
+      ) VALUES('chat', 'epoch', ?, ?, 1, ?, 0, ?, ?)`
+    ).run(
+      itemId,
+      index,
+      index,
+      options.dispatchFence,
+      JSON.stringify({ body: JSON.parse(options.body) })
+    )
+  }
   return itemId
+}
+
+function insertRejectedSubmission(db: Database, index: number, dispatchFence: number): void {
+  db.prepare(
+    `INSERT INTO journal_submission_attempts(
+      session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id, ordinal,
+      submitted_at, accepted_sequence, submitted_sequence, fingerprint, dispatch_state,
+      dispatch_fence, handover_fence, admission_body_json, payload_json
+    ) VALUES(
+      'chat', 'epoch', ?, ?, 0, 1, ?, ?, ?, NULL, NULL, ?, 'rejected', ?, NULL, ?, '{}'
+    )`
+  ).run(
+    `rej-${index}`,
+    index,
+    `rej:${index}`,
+    index,
+    1_800_000_000_000 + index,
+    `fp-rej-${index}`,
+    dispatchFence,
+    messageBody(`rejected-${index}`)
+  )
 }
 
 // Perf contract (PR #56200): provider handoff consumption must seek the effective-fence range
@@ -152,9 +189,17 @@ it('seeks only the post-switch effective-fence range and preserves fallback equi
     expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:503')).toBe(false)
     fallbackDb.prepare(`DELETE FROM journal_submission_attempts WHERE item_id='sub:503'`).run()
 
+    fallbackDb.exec('BEGIN IMMEDIATE')
+    for (let i = 1; i <= 750; i += 1) {
+      insertRejectedSubmission(fallbackDb, 1_000 + i, 5)
+    }
+    fallbackDb.exec('COMMIT')
+
     const originalFallbackPrepare = fallbackDb.prepare.bind(fallbackDb)
     let fallbackSql: string | undefined
     let fallbackArgs: Parameters<ReturnType<Database['prepare']>['iterate']> = []
+    let fallbackRowsVisited = 0
+    let fallbackBodyLookups = 0
     const fallbackSpy = vi.spyOn(fallbackDb, 'prepare').mockImplementation((sql: string) => {
       const stmt = originalFallbackPrepare(sql)
       if (sql.includes('AS effective_fence')) {
@@ -162,7 +207,20 @@ it('seeks only the post-switch effective-fence range and preserves fallback equi
         const originalIterate = stmt.iterate.bind(stmt)
         stmt.iterate = (...args) => {
           fallbackArgs = args
-          return originalIterate(...args)
+          const rows = originalIterate(...args)
+          return (function* () {
+            for (const row of rows) {
+              fallbackRowsVisited += 1
+              yield row
+            }
+          })()
+        }
+      }
+      if (sql.includes('SELECT admission_body_json FROM journal_submission_attempts')) {
+        const originalGet = stmt.get.bind(stmt)
+        stmt.get = (...args) => {
+          fallbackBodyLookups += 1
+          return originalGet(...args)
         }
       }
       return stmt
@@ -171,18 +229,34 @@ it('seeks only the post-switch effective-fence range and preserves fallback equi
     fallbackSpy.mockRestore()
 
     expect(fallbackSql).toBeDefined()
+    expect(fallbackSql).toContain('ORDER BY accepted_sequence DESC')
     const fallbackPlan = fallbackDb
       .prepare(`EXPLAIN QUERY PLAN ${fallbackSql!}`)
       .all(...fallbackArgs)
       .map((row) => String(row.detail))
     expect(
       fallbackPlan.some((line) =>
-        line.includes(
-          'USING INDEX journal_submission_latest_fence (session_id=? AND epoch=? AND dispatch_fence>?)'
-        )
+        line.includes('USING INDEX journal_submission_acceptance (session_id=? AND epoch=?')
       )
     ).toBe(true)
-    expect(fallbackDb.prepare(fallbackSql!).all(...fallbackArgs)).toHaveLength(1)
+    expect(fallbackPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+    expect(fallbackRowsVisited).toBeLessThanOrEqual(3)
+    expect(fallbackBodyLookups).toBe(1)
+
+    // Retired/imported accepted row (current=0) must yield identical booleans on indexed and fallback paths.
+    insertAcceptedSubmission(fallbackDb, 504, {
+      dispatchFence: 5,
+      handoverFence: null,
+      body: messageBody('imported-ordinary'),
+      current: 0
+    })
+    expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(true)
+    fallbackDb.exec(
+      `CREATE INDEX journal_submission_accepted_fence
+          ON journal_submission_attempts(session_id, epoch, COALESCE(handover_fence, dispatch_fence))
+          WHERE dispatch_state='accepted' AND accepted_sequence IS NOT NULL`
+    )
+    expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(true)
   } finally {
     fallbackDb.close()
   }
