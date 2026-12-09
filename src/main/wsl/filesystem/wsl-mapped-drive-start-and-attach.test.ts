@@ -116,6 +116,9 @@ beforeEach(async () => {
   state.envReady.mockClear()
   state.realpath.mockClear()
   Object.defineProperty(process, 'platform', { value: 'win32' })
+  // As main's Windows startup does: the gate's mapped-drive checks.
+  const checks = await import('./wsl-mapped-drive-check-install')
+  checks.installMainWslMappedDriveChecks()
   const lastKnown = await import('./wsl-mapped-drive-last-known')
   lastKnown.seedWslMappedDriveAnswers([{ letter: 'L', share: SHARE, at: 1, lookup: 'read' }])
 })

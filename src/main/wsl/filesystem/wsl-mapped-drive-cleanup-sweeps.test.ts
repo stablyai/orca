@@ -86,7 +86,7 @@ function sweptStore(options: { linkedFolder?: boolean } = {}) {
 // Why: the sweep's first cold import alone can outlast a test's timeout.
 beforeAll(async () => {
   await import('../../workspaces/cleanup/chat-history/deleted-workspace-folders')
-}, 30_000)
+}, 60_000)
 
 beforeEach(async () => {
   vi.resetModules()

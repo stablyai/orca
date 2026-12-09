@@ -56,6 +56,9 @@ beforeEach(async () => {
   wsl.installation = 'present'
   wsl.distros = ['Ubuntu']
   Object.defineProperty(process, 'platform', { value: 'win32' })
+  // As main's Windows startup does: the gate's mapped-drive checks.
+  const checks = await import('./wsl-mapped-drive-check-install')
+  checks.installMainWslMappedDriveChecks()
   const lastKnown = await import('./wsl-mapped-drive-last-known')
   lastKnown.seedWslMappedDriveAnswers([
     { letter: 'L', share: SHARE, at: 1, lookup: 'read' },
@@ -169,6 +172,18 @@ describe('mid-session rechecks', () => {
     expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
     await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
     expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it("gets its rechecks from main's Windows startup, not from an import", async () => {
+    vi.resetModules()
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    lastKnown.seedWslMappedDriveAnswers([{ letter: 'D', share: null, at: 1, lookup: 'read' }])
+    classifierSays(`D||${SHARE}`)
+    const startup = await import('./wsl-mapped-drive-startup')
+    await startup.loadWslMappedDriveStartup('/nonexistent/orca-user-data')
+    const gate = await import('./wsl-unc-access-gate')
+    expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
+    await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
   })
 
   it('holds a restored shell against the distro a drive was remapped into', async () => {

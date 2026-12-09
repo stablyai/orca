@@ -4,8 +4,8 @@ import {
   readWslDistroRunningState,
   type WslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
-import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known'
-import { reverifyWslMappedDrive } from './wsl-mapped-drive-verification'
+import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
+import { reverifyWslMappedDriveFromGate } from './wsl-mapped-drive-gate-checks'
 
 // Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
 // Most stops are signalled (watcher or relay exit, or a read that saw it), but one with no Orca
@@ -46,7 +46,7 @@ export async function blockedWslDistroForPath(
   let blocked = await blockedDistro(pathDistro, leaseMs)
   if (blocked && !uncDistro) {
     // Refusing on a saved drive answer: confirm the drive still maps there (never opening it).
-    await reverifyWslMappedDrive(path)
+    await reverifyWslMappedDriveFromGate(path)
     pathDistro = wslMappedDriveDistroForPath(path)
     blocked = await blockedDistro(pathDistro, leaseMs)
   }

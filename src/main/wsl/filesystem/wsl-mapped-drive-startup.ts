@@ -49,6 +49,9 @@ export async function loadWslMappedDriveStartup(
   if (process.platform !== 'win32') {
     return async () => undefined
   }
+  const { installMainWslMappedDriveChecks } = await import('./wsl-mapped-drive-check-install')
+  // Before any answer is seeded, so the first gated read already rechecks and re-verifies.
+  installMainWslMappedDriveChecks()
   const { loadWslMappedDriveAnswers } = await import('./wsl-mapped-drive-answers-file')
   await loadWslMappedDriveAnswers(userDataPath)
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')

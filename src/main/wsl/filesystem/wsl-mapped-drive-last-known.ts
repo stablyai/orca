@@ -2,29 +2,28 @@
  * Each drive letter's last settled answer from any lookup: the WSL share it maps to, or nowhere.
  * Background paths read only these, never a drive (a mapped share's read can boot its distro).
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  isWslShare,
+  lastKnownWslMappedDrives,
+  type WslMappedDriveAnswer
+} from './wsl-mapped-drive-last-known-read'
 
-/** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
-export type WslMappedDriveLookup = 'read' | 'failed'
-
-/** A letter's settled answer: the share it maps to (null: nowhere), when, and how it was learned. */
-export type WslMappedDriveAnswer = {
-  letter: string
-  share: string | null
-  at: number
-  lookup?: WslMappedDriveLookup
-}
+export {
+  isWslBackedPath,
+  isWslMappedDriveLastKnownInWsl,
+  wslMappedDriveDistroForPath,
+  wslMappedDriveLastKnownShare,
+  wslMappedDriveLastKnownWslShare,
+  type WslMappedDriveAnswer,
+  type WslMappedDriveLookup
+} from './wsl-mapped-drive-last-known-read'
 
 type Known = Omit<WslMappedDriveAnswer, 'letter'>
 
-const lastKnown = new Map<string, Known>()
+const lastKnown = lastKnownWslMappedDrives
 // Told every changed answer, so a restart knows a drive without reading it.
 let answerSink: ((answers: WslMappedDriveAnswer[]) => void) | null = null
 let settledListeners: (() => void)[] = []
-
-function isWslShare(share: string | null): share is string {
-  return share !== null && parseWslUncPath(share) !== null
-}
 
 function settle(key: string, known: Known): void {
   lastKnown.set(key, known)
@@ -97,51 +96,4 @@ export function seedWslMappedDriveAnswers(answers: readonly WslMappedDriveAnswer
       lastKnown.set(key, lookup ? { share, at, lookup } : { share, at })
     }
   }
-}
-
-/**
- * The letter's last answer, never read here; null before any lookup of it settled, when it is
- * older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
- */
-export function wslMappedDriveLastKnownShare(
-  letter: string,
-  maxAgeMs = Number.POSITIVE_INFINITY,
-  now: number = Date.now()
-): { share: string | null; lookup?: WslMappedDriveLookup } | null {
-  const known = lastKnown.get(letter.toUpperCase())
-  return known && known.at <= now && now - known.at < maxAgeMs
-    ? { share: known.share, lookup: known.lookup }
-    : null
-}
-
-/**
- * The WSL share the letter's last answer maps into, of any age or date: a clock that moved back
- * must not turn a stopped distro's drive into one a background read may open.
- */
-export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
-  const share = lastKnown.get(letter.toUpperCase())?.share ?? null
-  return isWslShare(share) ? share : null
-}
-
-/** Whether the letter's last answer, of any age or date, maps into WSL. */
-export function isWslMappedDriveLastKnownInWsl(letter: string): boolean {
-  return wslMappedDriveLastKnownWslShare(letter) !== null
-}
-
-/**
- * The distro a drive-letter path's last answer maps into, or null. Never reads the drive, so a
- * background touch can be gated like a `\\wsl.localhost` path before it boots a stopped distro.
- */
-export function wslMappedDriveDistroForPath(path: string): string | null {
-  if (process.platform !== 'win32' || lastKnown.size === 0) {
-    return null
-  }
-  const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]
-  const share = letter ? (lastKnown.get(letter.toUpperCase())?.share ?? null) : null
-  return share ? (parseWslUncPath(share)?.distro ?? null) : null
-}
-
-/** A `\\wsl.localhost` path, or one on a drive letter last known to map into a distro. */
-export function isWslBackedPath(path: string): boolean {
-  return parseWslUncPath(path) !== null || wslMappedDriveDistroForPath(path) !== null
 }

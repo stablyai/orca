@@ -38,6 +38,9 @@ beforeEach(async () => {
   runProcess.mockReset()
   classifierSays(`L||${SHARE}`)
   Object.defineProperty(process, 'platform', { value: 'win32' })
+  // As main's Windows startup does: the gate's mapped-drive checks.
+  const checks = await import('./wsl-mapped-drive-check-install')
+  checks.installMainWslMappedDriveChecks()
   const lastKnown = await import('./wsl-mapped-drive-last-known')
   // A launch seeds what earlier runs learned; nothing here reads the drive.
   lastKnown.seedWslMappedDriveAnswers([
@@ -174,6 +177,23 @@ describe("restoring a project's terminal on the drive, as the window asks main",
       })
     ).rejects.toThrow(/orca-qa-own/)
     expect(resolveStartupCwd).not.toHaveBeenCalled()
+  })
+
+  it('never holds a pane adopted live, which already runs', async () => {
+    const { resolvePtySpawnStartupTarget } =
+      await import('../../ipc/pty/host-env/spawn-startup-target')
+    const target = await resolvePtySpawnStartupTarget({
+      worktreeId: 'repo1::L:\\home\\qa\\repo',
+      cwd: 'L:\\home\\qa\\repo',
+      sessionId: SESSION,
+      shellOverride: 'powershell.exe',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined },
+      preAdopted: true,
+      getSettings: undefined,
+      resolveStartupCwd: () => 'L:\\home\\qa\\repo',
+      wslStartHold: passive
+    })
+    expect(target.cwd).toBe('L:\\home\\qa\\repo')
   })
 
   it('holds a restore that names no cwd, from its session id alone', async () => {

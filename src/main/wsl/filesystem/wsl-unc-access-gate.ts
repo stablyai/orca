@@ -5,9 +5,11 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
 import { noteWslDistroWoken, noteWslDistrosRunning } from '../discovery/wsl-background-distro-gate'
-import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known'
-import { recheckWslMappedDriveInBackground } from './wsl-mapped-drive-verification'
-import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
+import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
+import {
+  recheckWslMappedDriveFromGate,
+  refreshWslMappedDriveFromGate
+} from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
 
 export {
@@ -59,7 +61,7 @@ export function wslDistroForPath(path: string, wslDistro?: string | null): strin
   const pathDistro = parseWslUncPath(path)?.distro ?? wslMappedDriveDistroForPath(path)
   if (!pathDistro) {
     // A drive saved as outside WSL (or unknown) may have been remapped into it since.
-    recheckWslMappedDriveInBackground(path)
+    recheckWslMappedDriveFromGate(path)
   }
   return pathDistro ?? wslDistro ?? null
 }
@@ -86,7 +88,7 @@ export async function guardWslUncPathAccess<T>(
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
   if (options.wake) {
-    await refreshWslMappedDriveForUserAct(path)
+    await refreshWslMappedDriveFromGate(path)
     const result = await runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
     noteWslDistroWokenForPath(path, options.wslDistro)
     return result
