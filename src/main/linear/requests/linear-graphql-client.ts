@@ -92,7 +92,10 @@ export class LinearGraphQLClient {
     this.baseHeaders.set(key, value)
   }
 
-  async rawRequest<Data, Variables extends Record<string, unknown> = Record<string, unknown>>(
+  private async executeRawRequest<
+    Data,
+    Variables extends Record<string, unknown> = Record<string, unknown>
+  >(
     query: string,
     variables?: Variables,
     headers?: RequestInit['headers']
@@ -112,14 +115,21 @@ export class LinearGraphQLClient {
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new LinearError(message, { raw: error, cause: error })
+      throw new LinearError(message, { cause: error })
     }
 
     let payload: Record<string, unknown> | null = null
     try {
       const parsed: unknown = await response.json()
       payload = isRecord(parsed) ? parsed : null
-    } catch {
+    } catch (parseError) {
+      if (response.ok) {
+        const message = parseError instanceof Error ? parseError.message : String(parseError)
+        throw new LinearError(`Linear API response parse failed: ${message}`, {
+          status: response.status,
+          cause: parseError
+        })
+      }
       payload = null
     }
 
@@ -143,12 +153,20 @@ export class LinearGraphQLClient {
     }
   }
 
+  rawRequest<Data, Variables extends Record<string, unknown> = Record<string, unknown>>(
+    query: string,
+    variables?: Variables,
+    headers?: RequestInit['headers']
+  ): Promise<LinearRawResponse<Data>> {
+    return this.executeRawRequest<Data, Variables>(query, variables, headers)
+  }
+
   async request<Data, Variables extends Record<string, unknown> = Record<string, unknown>>(
     query: string,
     variables?: Variables,
     headers?: RequestInit['headers']
   ): Promise<Data> {
-    const response = await this.rawRequest<Data, Variables>(query, variables, headers)
+    const response = await this.executeRawRequest<Data, Variables>(query, variables, headers)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GraphQL response matches caller's selected document shape.
     return response.data as Data
   }
