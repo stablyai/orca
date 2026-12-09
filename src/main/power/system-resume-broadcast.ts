@@ -4,11 +4,16 @@ import { publishSystemResume, publishSystemSuspend } from './system-power-lifecy
 
 export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
-type PowerLifecycleEvent = 'suspend' | 'resume'
+type PowerLifecycleEvent =
+  | 'suspend'
+  | 'resume'
+  | 'lock-screen'
+  | 'user-did-resign-active'
+  | 'thermal-state-change'
 
 type ResumeEventSource = {
-  on(event: PowerLifecycleEvent, listener: () => void): unknown
-  off(event: PowerLifecycleEvent, listener: () => void): unknown
+  on(event: PowerLifecycleEvent, listener: (...args: unknown[]) => void): unknown
+  off(event: PowerLifecycleEvent, listener: (...args: unknown[]) => void): unknown
 }
 
 type ResumeBroadcastWindow = {
@@ -20,6 +25,7 @@ type SystemResumeBroadcastOptions = {
   resumeSource?: ResumeEventSource
   getWindows?: () => ResumeBroadcastWindow[]
   now?: () => number
+  platform?: NodeJS.Platform
 }
 
 // Short sleeps cannot explain a multi-minute heartbeat gap; save breadcrumb slots.
@@ -29,9 +35,10 @@ const MIN_REPORTABLE_SUSPEND_MS = 60_000
 export function registerSystemResumeBroadcast(
   options: SystemResumeBroadcastOptions = {}
 ): () => void {
-  const resumeSource = options.resumeSource ?? powerMonitor
+  const resumeSource = options.resumeSource ?? (powerMonitor as unknown as ResumeEventSource)
   const getWindows = options.getWindows ?? (() => BrowserWindow.getAllWindows())
   const now = options.now ?? Date.now
+  const platform = options.platform ?? process.platform
   let suspendedAt: number | null = null
 
   const onSuspend = (): void => {
@@ -54,10 +61,41 @@ export function registerSystemResumeBroadcast(
     }
   }
 
+  const standbyListeners: [PowerLifecycleEvent, (...args: unknown[]) => void][] = []
+  if (platform === 'win32') {
+    const onLockScreen = (): void => {
+      recordCrashBreadcrumb('system_power_event', { event: 'lock-screen' })
+    }
+    const onUserResign = (): void => {
+      recordCrashBreadcrumb('system_power_event', { event: 'user-did-resign-active' })
+    }
+    const onThermalChange = (details?: unknown): void => {
+      const state =
+        details && typeof details === 'object' && 'state' in details
+          ? String((details as { state?: unknown }).state)
+          : undefined
+      recordCrashBreadcrumb('system_power_event', {
+        event: 'thermal-state-change',
+        ...(state ? { state } : {})
+      })
+    }
+    standbyListeners.push(
+      ['lock-screen', onLockScreen],
+      ['user-did-resign-active', onUserResign],
+      ['thermal-state-change', onThermalChange]
+    )
+    for (const [event, listener] of standbyListeners) {
+      resumeSource.on(event, listener)
+    }
+  }
+
   resumeSource.on('suspend', onSuspend)
   resumeSource.on('resume', onResume)
   return () => {
     resumeSource.off('suspend', onSuspend)
     resumeSource.off('resume', onResume)
+    for (const [event, listener] of standbyListeners) {
+      resumeSource.off(event, listener)
+    }
   }
 }
