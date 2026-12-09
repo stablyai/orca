@@ -59,12 +59,17 @@ export async function runCliChatResume(
   requestedSource: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  const source = resolveLiveCliChatResumeSource(requestedSource)
+  let source = resolveLiveCliChatResumeSource(requestedSource)
   if (!source) {
     return
   }
-  const key = keyFor(source)
-  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired || source.busy) {
+  let key = keyFor(source)
+  if (
+    pending.has(key) ||
+    isCliChatResumePaneSettling(source) ||
+    source.hostUpdateRequired ||
+    source.busy
+  ) {
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
@@ -109,18 +114,7 @@ export async function runCliChatResume(
     if (chatClosed()) {
       return false
     }
-    const current = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
-      tab: { id: source.tabId, worktreeId: source.workspaceId },
-      paneKey: source.paneKey
-    })
-    return (
-      !!current &&
-      current.executionHostId === source.executionHostId &&
-      current.providerSessionId === source.providerSessionId &&
-      CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
-        CLI_CONVERSATION_ADOPTING_AGENTS[source.agent] &&
-      current.busy !== true
-    )
+    return isCliChatResumeSourceCurrent(source) && source.busy !== true
   }
   if (!isCurrent()) {
     changed()

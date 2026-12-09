@@ -110,6 +110,7 @@ export async function prepareLegacyTranscriptImport(input: {
   }
   if (input.agent === 'dsh') {
     return prepareDshImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  }
   if (input.agent === 'jcode') {
     return prepareJcodeImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
   }
