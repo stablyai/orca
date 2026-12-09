@@ -2,6 +2,9 @@ import { useMemo } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import { getIntlLocaleForCopy } from '@/i18n/i18n'
+import { formatUsageLimitResetClock } from '../../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type {
@@ -28,7 +31,15 @@ export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
       ...(cut.resetsAt !== undefined ? { usageLimit: { resetsAt: cut.resetsAt } } : {})
     },
     'row',
-    { agentName },
+    {
+      agentName,
+      usageLimitReset: (at) =>
+        formatUsageLimitResetClock(
+          at,
+          undefined,
+          getIntlLocaleForCopy('components.native-chat.failureWords.usageLimitResetsAt')
+        )
+    },
     sayAgentSessionFailureTranslated
   )
   return (
@@ -69,10 +80,12 @@ export function useNativeChatHeldSettledTurns(
   submissions: readonly AgentJournalSubmission[] | undefined
 ): NativeChatSettledTurns | undefined {
   const held = useNativeChatOrcaStopView().usageLimitSwitchHold?.turnItemId
+  // Anchors never read reply text, so a streaming reply keeps the memo.
+  const rows = items ? rowsBesideStreamedText(items) : undefined
   return useMemo(() => {
-    const anchor = held && items ? structuredAgentTurnAnchors(items, submissions).get(held) : null
+    const anchor = held && rows ? structuredAgentTurnAnchors(rows, submissions).get(held) : null
     return anchor && settledTurns?.get(anchor)
       ? new Map(settledTurns).set(anchor, null)
       : settledTurns
-  }, [held, items, submissions, settledTurns])
+  }, [held, rows, submissions, settledTurns])
 }

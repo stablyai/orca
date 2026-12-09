@@ -386,9 +386,9 @@ export function NativeChatMessageList({
                     <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
                   ) : tailRow === 'awaiting-input' ? (
                     <NativeChatAwaitingInputRow subject={null} pending />
-                  ) : (
+                  ) : subagentId === null ? (
                     <NativeChatSwitchingAccountsLine agent={session.agent} />
-                  )}
+                  ) : null}
                   <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>

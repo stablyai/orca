@@ -218,7 +218,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueNow,
       // While another account may take the turn over, the turn line says so in place of the limit.
       usageLimitCut: switchHold ? null : unresolvedUsageLimitCut,
-      usageLimitTurnItemId,
+      usageLimitTurnItemId: switchHold ? null : usageLimitTurnItemId,
       currentTurnItemId: switchHold ? null : currentTurnItemId,
       usageLimitSwitchHold: switchHold ? unresolvedUsageLimitCut : null,
       usageLimitAutoContinue,
