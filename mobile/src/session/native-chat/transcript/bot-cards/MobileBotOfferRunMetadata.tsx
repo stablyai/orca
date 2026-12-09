@@ -20,6 +20,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 
 export function MobileBotOfferRunMetadata({
@@ -77,7 +78,9 @@ export function MobileRemoteBotOfferCard({
     null,
     { kind: 'ready' },
     botAgentLabel,
-    mobileBotCreateOfferSay(t)
+    mobileBotCreateOfferSay(t),
+    undefined,
+    mobileNativeChatSessionOptionSay(t)
   )
   return (
     <MobileBotCardFrame

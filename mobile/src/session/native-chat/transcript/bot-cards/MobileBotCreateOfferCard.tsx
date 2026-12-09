@@ -34,6 +34,7 @@ import { useRouteCapability } from '../../../../worktree/execution-hosts/use-rou
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
@@ -202,7 +203,8 @@ function MobileSameHostBotOfferCard({
             : { kind: 'ready' },
           botAgentLabel,
           say,
-          created
+          created,
+          mobileNativeChatSessionOptionSay(t)
         )
       : null
   const agent = runs?.create === 'ready' ? runs.agent : null

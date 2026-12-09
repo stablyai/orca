@@ -1,16 +1,21 @@
 // What a bot's create offer card shows: its title and line, the note and buttons while it's open, and
 // Open once the bot exists. Each platform draws it and passes its translations.
+import {
+  findCatalogModel,
+  getAgentSessionOptionLaunchCatalog
+} from '../agent-session/options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../agent-session/options/model-catalog/model-id-label'
+import {
+  nativeChatSessionChoiceShortLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionSay
+} from '../native-chat/input/session-options/native-chat-session-option-labels'
 import { isBotAgent, type Bot, type BotAgent } from '../bot-types'
 import type { BotCardSay } from '../native-chat/bot-cards/bot-card-copy'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '../workspace/identity/workspace-scope'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import { botTemplate } from './bot-templates'
-import {
-  botCreateOfferLaunchText,
-  type BotCreateOffer,
-  type BotProposal,
-  type botCreateOfferState
-} from './bot-proposal'
+import type { BotCreateOffer, BotProposal, botCreateOfferState } from './bot-proposal'
 
 type BotCreateOfferState = ReturnType<typeof botCreateOfferState>
 
@@ -221,6 +226,28 @@ export type BotCreateOfferAgent = {
   warning: string | null
 }
 
+function offerModelLabel(agent: BotAgent, modelId: string): string {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  return (
+    (catalog ? findCatalogModel(catalog, modelId)?.label : undefined) ??
+    unlistedModelLabel(agent, modelId)
+  )
+}
+
+function offerLaunchLabels(
+  agent: BotAgent,
+  launch: BotProposal['launch'],
+  optionSay: NativeChatSessionOptionSay
+): { model: string; effort: string; summary: string } {
+  const modelId = launch?.model?.trim()
+  const model = modelId ? offerModelLabel(agent, modelId) : ''
+  const effortId = launch?.options?.effort?.trim()
+  const effort = effortId
+    ? nativeChatSessionChoiceShortLabel({ value: effortId, label: effortId }, optionSay, 'effort')
+    : ''
+  return { model, effort, summary: [model, effort].filter(Boolean).join(' ') }
+}
+
 /** The agent an open card makes its bot on: the one it asks for, which is never swapped for another,
  *  else its proposer's. Null when the proposer's is one this build doesn't know. Only a requested
  *  agent is checked, so an older card creates exactly as it always has. */
@@ -230,7 +257,8 @@ export function botCreateOfferAgent(
   check: BotOfferAgentCheck,
   agentName: (agent: BotAgent) => string,
   say: BotCreateOfferSay,
-  created?: { agent: string; launch?: BotProposal['launch'] }
+  created?: { agent: string; launch?: BotProposal['launch'] },
+  optionSay: NativeChatSessionOptionSay = sayNativeChatSessionOptionEnglish
 ): BotCreateOfferAgent | null {
   if (proposal.agent) {
     const agent = created?.agent ?? proposal.agent
@@ -238,7 +266,11 @@ export function botCreateOfferAgent(
       return null
     }
     const name = agentName(agent)
-    const launch = botCreateOfferLaunchText(created ? created.launch : proposal.launch)
+    const { model, effort, summary } = offerLaunchLabels(
+      agent,
+      created ? created.launch : proposal.launch,
+      optionSay
+    )
     const label =
       check.kind === 'unavailable'
         ? say('asksFor', { agent: name })
@@ -247,8 +279,8 @@ export function botCreateOfferAgent(
       agent,
       requested: true,
       create: check.kind,
-      label: launch ? `${label} · ${launch}` : label,
-      text: launch ? `${name} · ${launch}` : name,
+      label: summary ? `${label} · ${summary}` : label,
+      text: model ? summary : effort ? `${name} · ${effort}` : name,
       warning:
         check.kind === 'unavailable'
           ? say('agentUnavailable', { agent: name, reason: check.reason })

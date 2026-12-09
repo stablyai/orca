@@ -48,6 +48,7 @@ import {
 } from '../../../../shared/bots/bot-create-offer-view'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { botCreateOfferSay } from './bot-create-offer-copy'
+import { sayNativeChatSessionOptionTranslated } from './session/options/controls/native-chat-session-option-labels-text'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -160,7 +161,8 @@ function OfferCard({
           check,
           getAgentLabel,
           say,
-          created
+          created,
+          sayNativeChatSessionOptionTranslated
         )
       : null
   const editLabel = say('edit')
