@@ -43,7 +43,7 @@ afterEach(() => {
   getRuntimeGitBranchCompare.mockReset()
 })
 
-function mount(worktreeId: string, worktreePath: string) {
+function mount(worktreeId: string, worktreePath: string, isBranchVisible = true) {
   return renderHook(() =>
     useSourceControlBranchCompare({
       activeRepoTarget: { kind: 'local' },
@@ -52,7 +52,7 @@ function mount(worktreeId: string, worktreePath: string) {
       compareBaseRef: 'origin/main',
       isFolder: false,
       branchName: 'feature',
-      isBranchVisible: true,
+      isBranchVisible,
       activeGitStatusHead: null,
       remoteStatus: undefined
     })
@@ -93,4 +93,39 @@ it('re-runs only the branch compare that distro refused once it runs', async () 
   expect(summaryStatus('wt-wsl')).not.toBe('error')
   expect(summaryStatus('wt-ubuntu')).toBe('error')
   vi.useRealTimers()
+})
+
+const stopped = () => Promise.reject(new Error(wslDistroStoppedMessage('orca-qa-f4')))
+const ready = {
+  summary: { baseRef: 'origin/main', compareRef: 'feature', status: 'ready' },
+  entries: []
+}
+const signal = (distro: string) =>
+  act(async () => listeners.forEach((listener) => listener(distro)))
+
+it("keeps a refused compare's recovery when that worktree's status read answers", async () => {
+  getRuntimeGitBranchCompare.mockImplementation(stopped)
+  const { result } = mount('wt-wsl', PATH)
+  await act(() => result.current.refreshBranchCompare())
+  // Status can answer first (it recovers on the same signal); that must not clear the compare's wait.
+  await wslStatusRefusals.track('wt-wsl', PATH, () => Promise.resolve())
+  getRuntimeGitBranchCompare.mockReset()
+  getRuntimeGitBranchCompare.mockResolvedValue(ready)
+
+  await signal('orca-qa-f4')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+  expect(getRuntimeGitBranchCompare).toHaveBeenCalledTimes(1)
+})
+
+it('does not re-run a refused compare while its branch section is hidden', async () => {
+  getRuntimeGitBranchCompare.mockImplementation(stopped)
+  const { result } = mount('wt-wsl', PATH, false)
+  await act(() => result.current.refreshBranchCompare())
+  getRuntimeGitBranchCompare.mockReset()
+
+  await signal('orca-qa-f4')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+  expect(getRuntimeGitBranchCompare).not.toHaveBeenCalled()
 })
