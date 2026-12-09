@@ -24,6 +24,7 @@ import type {
   AvailableCommand,
   ClientCapabilities,
   CompactionUpdate,
+  ContentBlock,
   InitializeResponse,
   ModelInfo,
   SessionNotification,
@@ -213,6 +214,14 @@ export type AcpListedChatModel = {
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** The agent's own steering request in place of `_session/steering`; undefined `request` sends nothing. */
+  steeringRequest?: {
+    request(
+      sessionId: string,
+      prompt: ContentBlock[]
+    ): { method: string; params: unknown } | undefined
+    injected(value: unknown): boolean
+  }
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */

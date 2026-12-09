@@ -160,14 +160,26 @@ export class AcpPendingSteers {
     const stop = this.stopped
     const { clientMessageId, prompt } = send
     let outcome: 'injected' | 'promptRequired' | 'failed' | 'unknown' = 'unknown'
+    const custom = this.deps.dialect?.steeringRequest
     try {
-      const reply = steeringReply.safeParse(
-        await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
-      )
-      if (reply.success) {
-        outcome = reply.data.outcome
-      } else if (mode === 'mail') {
-        outcome = 'failed'
+      if (custom) {
+        const request = custom.request(sessionId, prompt)
+        outcome =
+          request &&
+          custom.injected(
+            await this.deps.connection.requestExtension(request.method, request.params)
+          )
+            ? 'injected'
+            : 'failed'
+      } else {
+        const reply = steeringReply.safeParse(
+          await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
+        )
+        if (reply.success) {
+          outcome = reply.data.outcome
+        } else if (mode === 'mail') {
+          outcome = 'failed'
+        }
       }
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.

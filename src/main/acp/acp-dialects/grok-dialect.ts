@@ -11,6 +11,7 @@ import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
 import { grokSubagentStop } from './grok-subagent-stop'
 import { grokThreadGoalReport } from './grok-goal-updates'
 import { grokBackgroundTaskStop } from './grok-background-task-stop'
+import { grokInterject } from './grok-interject'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
 const toolMetaSchema = lazyZodSchema(() =>
@@ -260,6 +261,9 @@ function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) 
 }
 
 export const GROK_ACP_DIALECT: AcpDialect = {
+  // Older Grok builds without interject refuse it, and a refused steer falls back to cancel.
+  sessionSteering: () => true,
+  steeringRequest: grokInterject,
   subagentStop: grokSubagentStop,
   backgroundTaskStop: grokBackgroundTaskStop,
   // Grok queues its own task-completed turn when a background task finishes.
