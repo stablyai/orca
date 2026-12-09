@@ -3,6 +3,7 @@ import { MobileRelayServerProjectCatalogs } from './mobile-relay-server-project-
 import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
 import {
   createProjectCatalogTestHosts,
+  makeTestGroup,
   makeTestRepo
 } from './mobile-relay-server-project-catalogs.test-fixture'
 
@@ -94,6 +95,42 @@ describe('MobileRelayServerProjectCatalogs', () => {
     fake.watches.get('remote-1')?.callbacks.onChange({ catalog: true })
     await vi.advanceTimersByTimeAsync(SERVER_FETCH_TIMEOUT_MS + 10)
     expect(fake.abortSignals.some((signal) => signal.aborted)).toBe(true)
+    fake.serverGates.delete('remote-1')
+
+    catalogs.dispose()
+  })
+
+  it('retries partial projectGroup.list failures on TTL and clears idle cache on pause', async () => {
+    const fake = createProjectCatalogTestHosts(['remote-1'])
+    const catalogs = new MobileRelayServerProjectCatalogs(
+      fake.hosts,
+      () => new Map(),
+      () => Date.now()
+    )
+
+    // Cold read + watch ready; fail projectGroup.list on the first watch-covered refresh.
+    await catalogs.read()
+    await vi.advanceTimersByTimeAsync(60)
+    fake.watches.get('remote-1')?.callbacks.onChange({ catalog: true })
+
+    fake.failMethods.add('remote-1:projectGroup.list')
+    fake.serverGroups.set('remote-1', [])
+    vi.advanceTimersByTime(60_000)
+    await catalogs.read()
+    await vi.advanceTimersByTimeAsync(60)
+
+    // Group read now recovers; because the prior read was partial, the next TTL poll retries and picks it up.
+    fake.failMethods.delete('remote-1:projectGroup.list')
+    fake.serverGroups.set('remote-1', [makeTestGroup('group-recovered', 'Recovered')])
+    vi.advanceTimersByTime(60_000)
+    await catalogs.read()
+    await vi.advanceTimersByTimeAsync(60)
+    expect((await catalogs.read())[0]?.projectGroups.map((g) => g.id)).toEqual(['group-recovered'])
+
+    // Going idle retains cache, then pause() clears it so a newer window snapshot is not overridden.
+    vi.advanceTimersByTime(3 * 60_000)
+    catalogs.pause()
+    expect(await catalogs.read()).toEqual([])
 
     catalogs.dispose()
   })

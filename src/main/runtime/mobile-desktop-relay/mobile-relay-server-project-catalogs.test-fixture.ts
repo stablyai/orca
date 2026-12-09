@@ -43,6 +43,7 @@ export function createProjectCatalogTestHosts(serverIds: readonly string[]) {
   const serverGates = new Map<string, PromiseWithResolvers<void>>()
   const serverArrivals = new Map<string, () => void>()
   const failServers = new Set<string>()
+  const failMethods = new Set<string>()
   const abortSignals: AbortSignal[] = []
   const serverRepos = new Map(
     serverIds.map((id, i) => [id, [makeTestRepo(`repo-${i + 1}`, `group-${i + 1}`)]])
@@ -91,6 +92,14 @@ export function createProjectCatalogTestHosts(serverIds: readonly string[]) {
       if (failServers.has(host.environmentId)) {
         throw new Error('pairing_fence_mismatch')
       }
+      if (failMethods.has(`${host.environmentId}:${method}`)) {
+        return {
+          id: method,
+          ok: false as const,
+          _meta: { runtimeId: `rt-${host.environmentId}` },
+          error: { code: 'timeout', message: 'timed out' }
+        }
+      }
       const result =
         method === 'repo.list'
           ? { repos: serverRepos.get(host.environmentId) ?? [] }
@@ -134,6 +143,7 @@ export function createProjectCatalogTestHosts(serverIds: readonly string[]) {
     serverGates,
     serverArrivals,
     failServers,
+    failMethods,
     abortSignals,
     serverRepos,
     serverGroups,

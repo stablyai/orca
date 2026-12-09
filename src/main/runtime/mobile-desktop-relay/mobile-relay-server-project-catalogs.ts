@@ -103,6 +103,8 @@ export class MobileRelayServerProjectCatalogs {
     if (this.tracker.isActive) {
       // Clear cached server catalogs so the window's fresher snapshot is preferred if the window later closes.
       this.deactivate(true)
+    } else {
+      this.cache.clear()
     }
   }
 
@@ -214,12 +216,25 @@ export class MobileRelayServerProjectCatalogs {
       expected: host.identity,
       signal: abortController.signal
     }
+    let partialFailure = false
+    const call = async (method: string) => {
+      try {
+        const response = await this.hosts.call(host, method, undefined, opts)
+        // Older servers may omit project/setup RPCs; only transient errors or group-read failures withhold watch coverage.
+        if (
+          !response.ok &&
+          (method === 'projectGroup.list' || response.error.code !== 'method_not_found')
+        ) {
+          partialFailure = true
+        }
+        return response
+      } catch (error) {
+        partialFailure = true
+        throw error
+      }
+    }
     const bounded = await withinFetchBound(
-      fetchPairedServerCatalog(
-        environmentId,
-        (method) => this.hosts.call(host, method, undefined, opts),
-        previous
-      ).catch(() => null),
+      fetchPairedServerCatalog(environmentId, call, previous).catch(() => null),
       SERVER_FETCH_TIMEOUT_MS
     )
     if (bounded === undefined) {
@@ -244,7 +259,7 @@ export class MobileRelayServerProjectCatalogs {
         fallbackPrevious: previous,
         seq,
         startedDirtyVersion,
-        startedWatch,
+        startedWatch: partialFailure ? null : startedWatch,
         fetched,
         postFences: postSnapshot.fences,
         now: startedAt
