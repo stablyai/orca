@@ -185,7 +185,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   readonly pairedBotRosters = pairedBotRosterCache(this)
 
   /** What the work record reads: orchestration, worktrees and the conversation store. */
-  private readonly botWorkRuntime: BotWorkRuntime = {
+  protected readonly botWorkRuntime: BotWorkRuntime = {
     getOrchestrationDb: () => this.getOrchestrationDb(),
     resolveOrchestrationWorkerServer: (selector) => this.resolveOrchestrationWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => this.callOrchestrationWorkerServer(...args),

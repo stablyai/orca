@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AgentAccountRefSchema } from '../agent-accounts/launch-account-ref'
 import { readAgentSessionExecutionOptions } from '../agent-session/options/protocol/agent-session-execution-options'
 import { OptionKey } from '../rpc-contract/agent-launch/agent-launch-settings-params'
 import { parseStructuredLaunchSeedOptions } from '../native-chat/input/session-options/native-chat-session-option-defaults'
@@ -17,6 +18,15 @@ const ChoiceValue = lazyZodSchema(() =>
 /** The model and session options (effort, fast mode…) the owner picked for the bot's agent; each of its
  *  new chats starts on them. Absent, its chats start on the native chat defaults. Belongs to `agent`:
  *  changing the agent drops it. Permission stays in the bot's own `permissionMode`. */
+/** `bots.update` account fields; an empty string clears either, so the bot follows the host again. */
+export const botAccountPatchFields = () => ({
+  account: AgentAccountRefSchema.or(z.literal('')).optional(),
+  accountFallback: z
+    .enum(['host', ''])
+    .transform((value) => value || undefined)
+    .optional()
+})
+
 export const BotLaunchSchema = lazyZodSchema(() =>
   z
     .object({

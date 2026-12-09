@@ -132,6 +132,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
+  /** The usage Orca already holds, for the account hook; null where no poller runs. */
+  protected readonly accountHookUsage = async () =>
+    (await this.accounts.usageRateLimits()?.getState()) ?? null
+
   protected getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }

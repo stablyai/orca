@@ -5,6 +5,8 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   'precheck',
   'agentId',
   'extraAgentArgs',
+  'account',
+  'accountFallback',
   'launchSetupPatch',
   'runContext',
   'sourceContext',
@@ -20,3 +22,14 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   // Set only in process (a plugin's ownership ending); RPC params never carry it.
   'createdBy'
 ] as const
+
+/** The launch fields a create copies onto the stored automation. */
+export const launchFieldsOf = (input: {
+  extraAgentArgs?: string
+  account?: string
+  accountFallback?: 'host'
+}) => ({
+  extraAgentArgs: input.extraAgentArgs,
+  account: input.account,
+  accountFallback: input.accountFallback
+})

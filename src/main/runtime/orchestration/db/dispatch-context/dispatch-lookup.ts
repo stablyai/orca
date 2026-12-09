@@ -43,6 +43,42 @@ export function hasRecordedStructuredWorkerSession(
   )
 }
 
+/** The newest Dispatch this session is the assignee of: the one that started this worker. */
+export function getDispatchIdForAssigneeSession(
+  this: OrchestrationDbConnection,
+  session: string
+): string | null {
+  const row = this.db
+    .prepare(
+      `SELECT dispatch_id FROM dispatch_contexts WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(session)
+  return row &&
+    typeof row === 'object' &&
+    'dispatch_id' in row &&
+    typeof row.dispatch_id === 'string'
+    ? row.dispatch_id
+    : null
+}
+
+/** The newest worker Dispatch started in this workspace, which is where a worker's chat launches. */
+export function getLatestWorkerDispatchIdForWorktree(
+  this: OrchestrationDbConnection,
+  worktreeId: string
+): string | null {
+  const row = this.db
+    .prepare(
+      `SELECT dispatch_id FROM worker_dispatches WHERE worktree_id = ? ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(worktreeId)
+  return row &&
+    typeof row === 'object' &&
+    'dispatch_id' in row &&
+    typeof row.dispatch_id === 'string'
+    ? row.dispatch_id
+    : null
+}
+
 export function getActiveDispatchForTerminal(
   this: OrchestrationDb,
   handle: string,
@@ -200,6 +236,8 @@ export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string)
 }
 
 export type DispatchLookupMethods = {
+  getDispatchIdForAssigneeSession: typeof getDispatchIdForAssigneeSession
+  getLatestWorkerDispatchIdForWorktree: typeof getLatestWorkerDispatchIdForWorktree
   hasRecordedStructuredWorkerSession: typeof hasRecordedStructuredWorkerSession
   getActiveDispatchForTerminal: typeof getActiveDispatchForTerminal
   hasAnyDispatchContexts: typeof hasAnyDispatchContexts
@@ -214,6 +252,8 @@ export type DispatchLookupMethods = {
 
 export function attachDispatchLookup(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    getDispatchIdForAssigneeSession,
+    getLatestWorkerDispatchIdForWorktree,
     hasRecordedStructuredWorkerSession,
     getActiveDispatchForTerminal,
     hasAnyDispatchContexts,

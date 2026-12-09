@@ -2,12 +2,19 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { dispatchStarterBotId, linksOutsideLinkedChains } from './bot-item-dispatch-facts'
+import {
+  dispatchStarterBotId,
+  linksOutsideLinkedChains,
+  workerStarterBotId
+} from './bot-item-dispatch-facts'
 
 // Whether a session is an agent's own chat is orchestration's own answer; here, by name.
 vi.mock('./bot-own-chat', () => ({
-  isBotOwnChat: (record: { sessionId: string }) => record.sessionId.endsWith('-chat')
+  isBotOwnChat: (record: { sessionId: string }) => record.sessionId.endsWith('-chat'),
+  isStructuredWorkerSession: (sessionId: string) => sessionId === WORKER_ID
 }))
+const WORKER_ID = '11111111-1111-4111-8111-111111111111'
+const PLAIN_CHAT_ID = '22222222-2222-4222-8222-222222222222'
 
 const HOMES: Record<string, string> = {
   'a-chat': 'folder:home-a',
@@ -23,7 +30,9 @@ describe('dispatchStarterBotId', () => {
   ] as Bot[]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the dispatch's creator is read.
   const db = {
-    getDispatchContextById: (id: string) => ({ creator_orca_session_id: id.slice(4) })
+    getDispatchContextById: (id: string) => ({
+      creator_orca_session_id: id.slice(4)
+    })
   } as unknown as OrchestrationDb
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getRecord's session and home are read.
   const records = {
@@ -42,6 +51,59 @@ describe('dispatchStarterBotId', () => {
     expect(starter('worker-in-b-home')).toBeNull()
     expect(starter('gone-chat')).toBeNull()
     expect(starter('a-chat', null)).toBeNull()
+  })
+})
+
+describe('workerStarterBotId', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these bot fields are read.
+  const bots = [{ id: 'a', folderWorkspaceId: 'home-a' }] as Bot[]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these db reads are made.
+  const db = {
+    getDispatchIdForAssigneeSession: () => null,
+    getLatestWorkerDispatchIdForWorktree: () => 'ctx_a-chat',
+    getDispatchContextById: (id: string) => ({
+      creator_orca_session_id: id.slice(4)
+    })
+  } as unknown as OrchestrationDb
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getRecord's session and home are read.
+  const records = {
+    getRecord: (sessionId: string) => ({
+      sessionId,
+      location: { workspaceId: 'folder:home-a' }
+    })
+  } as unknown as AgentSessionRecordReader
+  const inWorkspace = (sessionId: string) => ({
+    sessionId,
+    location: { workspaceId: 'ws-1' }
+  })
+
+  it('gives a structured worker its starter’s bot', () => {
+    expect(workerStarterBotId(db, inWorkspace(WORKER_ID), bots, records)).toBe('a')
+  })
+
+  it('refuses a worker with no Dispatch row yet while a bot pins an account, and not otherwise', () => {
+    const noRow = {
+      ...db,
+      getLatestWorkerDispatchIdForWorktree: () => null
+    } as unknown as OrchestrationDb
+    const pinned = [{ id: 'a', folderWorkspaceId: 'home-a', account: 'work@example.com' }] as Bot[]
+    expect(() => workerStarterBotId(noRow, inWorkspace(WORKER_ID), pinned, records)).toThrow(
+      /not recorded yet/
+    )
+    expect(workerStarterBotId(noRow, inWorkspace(WORKER_ID), bots, records)).toBeNull()
+  })
+
+  it('uses the worker’s own Dispatch, not a later one another bot recorded in the workspace', () => {
+    const shared = {
+      ...db,
+      getDispatchIdForAssigneeSession: () => 'ctx_a-chat',
+      getLatestWorkerDispatchIdForWorktree: () => 'ctx_b-chat'
+    } as unknown as OrchestrationDb
+    expect(workerStarterBotId(shared, inWorkspace(WORKER_ID), bots, records)).toBe('a')
+  })
+
+  it('gives a plain chat in the same workspace no starter', () => {
+    expect(workerStarterBotId(db, inWorkspace(PLAIN_CHAT_ID), bots, records)).toBeNull()
   })
 })
 

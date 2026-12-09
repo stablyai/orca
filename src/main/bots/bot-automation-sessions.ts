@@ -17,6 +17,7 @@ import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { noteAutomationOfSession } from './bot-run-session-automation'
 import { automationHome } from './bot-conversation-acts-for'
 import { closeSupersededLooks } from './bot-superseded-look-close'
 import { isBotSessionThreadLinked } from './bot-chat-replacement'
@@ -150,16 +151,23 @@ export function runtimeBotAutomationSessions(
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
-    startSession: (bot, title, message, actsFor, sessionId, gates) =>
-      startBotSession(runtime, bot, {
+    startSession: (bot, title, message, actsFor, sessionId, gates) => {
+      // The launch asks which automation this is before the session exists, so the id is named first.
+      const automationId = message.run?.automationRun?.automation.id
+      const named = sessionId ?? (automationId ? randomUUID() : undefined)
+      if (named && automationId) {
+        noteAutomationOfSession(named, automationId)
+      }
+      return startBotSession(runtime, bot, {
         message,
         background: true,
         userConversationName: title,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {}),
+        ...(named ? { sessionId: named } : {}),
         ...options
-      }),
+      })
+    },
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     homeOf: (bot, target) => automationHome(runtime, bot, target)

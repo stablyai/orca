@@ -4,6 +4,9 @@ import { sessionRepliesInSlack } from '../external-conversations/external-conver
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
+import { workerStarterBotId } from '../bots/bot-item-dispatch-facts'
+import type { ClaudeUsageReader } from '../bots/bot-claude-requested-account'
+import { claudeRequestedAccountResolver } from '../bots/bot-claude-requested-account'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -21,6 +24,9 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+  /** The usage Orca already holds, for the account hook; null where no poller runs. */
+  protected abstract readonly accountHookUsage: ClaudeUsageReader
+
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
@@ -49,6 +55,18 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
     return {
+      // The account a Claude chat launches under, for every chat; see `claudeRequestedAccountResolver`.
+      resolveClaudeRequestedAccount: claudeRequestedAccountResolver({
+        store,
+        botOfRecord: (record) => this.wiredBotLookup.byHome(record.location.workspaceId),
+        botById: (botId) => this.wiredBotLookup.byId(botId),
+        // A worker's chat launches in the workspace its Dispatch made; the Dispatch names its starter.
+        workerStarterBotId: (record) => {
+          const db = this.botWorkRuntime.getOrchestrationDb()
+          return db ? workerStarterBotId(db, record, this.wiredBots()) : null
+        },
+        readUsage: this.accountHookUsage
+      }),
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({

@@ -9,7 +9,8 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { isBotOwnChat } from './bot-own-chat'
+import { isBotOwnChat, isStructuredWorkerSession } from './bot-own-chat'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 
 const ORIGIN_PREFIX = 'bot-item:'
 
@@ -83,4 +84,41 @@ export function dispatchStarterBotId(
   return record && records && isBotOwnChat(record, db, records)
     ? (botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null)
     : null
+}
+
+/**
+ * The bot whose chat started the worker this session is, through any follow-ups: a worker inherits
+ * its starter's account. Null for a plain chat (even one sharing the worker's workspace), when no bot's
+ * chat started the worker. A worker with no Dispatch recorded yet, while a bot pins an account, throws:
+ * the binding is unknown, so the launch refuses and can be retried, rather than following the host.
+ */
+export function workerStarterBotId(
+  db: OrchestrationDb,
+  record: { sessionId: string; location: { workspaceId: string } },
+  bots: readonly Bot[],
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
+): string | null {
+  if (
+    !records ||
+    !isOrcaSessionId(record.sessionId) ||
+    !isStructuredWorkerSession(record.sessionId, db, records)
+  ) {
+    return null
+  }
+  // The worker's own Dispatch, when its session is bound to one; a workspace may hold other bots' Dispatches.
+  const dispatchId =
+    db.getDispatchIdForAssigneeSession(record.sessionId) ??
+    db.getLatestWorkerDispatchIdForWorktree(record.location.workspaceId)
+  if (!dispatchId && bots.some((bot) => bot.account)) {
+    throw new Error(
+      'This worker\u2019s Dispatch is not recorded yet, so its account is not known. Start the chat again in a moment.'
+    )
+  }
+  for (const id of dispatchId ? lineageAncestors(db, dispatchId) : []) {
+    const botId = dispatchStarterBotId(db, id, bots, records)
+    if (botId) {
+      return botId
+    }
+  }
+  return null
 }

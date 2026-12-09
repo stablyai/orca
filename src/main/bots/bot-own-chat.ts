@@ -10,7 +10,7 @@ import type { SessionPartyReader } from '../runtime/orchestration/addressing/ses
 import { botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 
 /** Orchestration's own answer: a structured worker's party carries its handle; a lost one throws. */
-function isStructuredWorkerSession(
+export function isStructuredWorkerSession(
   sessionId: OrcaSessionId,
   db: SessionPartyReader,
   store: AgentSessionRecordReader
