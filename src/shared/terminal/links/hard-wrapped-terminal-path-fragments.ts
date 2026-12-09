@@ -9,11 +9,12 @@ export type HardWrappedPathFragmentRow = {
   lineLength: number
 }
 
-const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = /^[A-Za-z0-9._~@%+=:,/\\-]+$/
+// Why Unicode: folder and file names are often not ASCII (Korean, Japanese, accented Latin).
+const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = /^[\p{L}\p{M}\p{N}._~@%+=:,/\\-]+$/u
 const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
 
 export function isHardWrappedPathFragment(text: string): boolean {
-  return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[A-Za-z0-9]/.test(text)
+  return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
 }
 
 export function isIncompleteHardWrappedPathStart(text: string): boolean {
@@ -27,7 +28,9 @@ export function isHardWrappedPathContinuation(text: string): boolean {
 
 export function canStartHardWrappedPath(text: string): boolean {
   if (!isHardWrappedPathFragment(text)) {
-    return /(?:^|[\s•*>-])(?:\/|\.{1,2}\/|[A-Za-z0-9._-]+\/)[A-Za-z0-9._~@%+=:,/\\-]*$/.test(text)
+    return /(?:^|[\s•*>-])(?:\/|\.{1,2}\/|[\p{L}\p{M}\p{N}._-]+\/)[\p{L}\p{M}\p{N}._~@%+=:,/\\-]*$/u.test(
+      text
+    )
   }
 
   return /(?:\/|\\)/.test(text)
