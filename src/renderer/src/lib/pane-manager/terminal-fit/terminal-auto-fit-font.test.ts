@@ -13,7 +13,7 @@ setTerminalAutoFitConfig({ enabled: true, minColumns: 80, minFontSize: 9 })
 /** A pane whose cell width is a whole number of pixels per font size, as xterm measures it. */
 function fakePane(cellWidthBySize: Record<number, number>, base: number) {
   const pane = {
-    terminal: { options: { fontSize: base } },
+    terminal: { options: { fontSize: base, fontFamily: 'A' } },
     container: { clientWidth: 0 },
     fitAddon: {
       proposeDimensions: (): { cols: number; rows: number } | undefined => {
@@ -92,6 +92,23 @@ describe('terminal auto-fit font size', () => {
     setTerminalAutoFitPaused(terminal.pane.terminal, true)
     terminal.setUserSize(10)
     expect(terminal.fits(450, 2)).toEqual([10, 10])
+  })
+
+  it('tries whole sizes below a fractional user size', () => {
+    // 600 px: 13.5 px shows 75 columns, 13 and 12.5 px show 85; 13 is the largest that fits.
+    expect(fakePane({ 13.5: 8, 13: 7, 12.5: 7, 12: 7, 9: 5 }, 13.5).fits(600, 2)).toEqual([13, 13])
+  })
+
+  it('tries larger sizes again when the font changes at the same width', () => {
+    const cells: Record<number, number> = { ...CELLS }
+    const terminal = fakePane(cells, 14)
+    expect(terminal.fits(450, 1)).toEqual([9])
+    // A narrower font family: every size now shows 90 columns at 450 px.
+    for (const size of Object.keys(cells)) {
+      cells[Number(size)] = 5
+    }
+    terminal.pane.terminal.options.fontFamily = 'B'
+    expect(terminal.fits(450, 2)).toEqual([14, 14])
   })
 
   it('follows changed limits at the same width and shrinks to the largest size that fits', () => {

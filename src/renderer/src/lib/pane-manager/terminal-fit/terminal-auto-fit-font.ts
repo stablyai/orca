@@ -7,6 +7,8 @@ type AutoFitPane = {
   terminal: AutoFitTerminal
   container?: { clientWidth: number } | null
   fitAddon: { proposeDimensions(): { cols: number; rows: number } | undefined }
+  /** Set while the WebGL renderer draws the pane; column prediction models its whole-pixel cells only. */
+  webglAddon?: unknown
 }
 
 function proposedCols(pane: AutoFitPane): number | null {
@@ -72,31 +74,33 @@ export function planAutoFitFontSize(args: {
   }
   const fits = (size: number): boolean => (colsAt(size) ?? 0) >= minColumns
   /** The largest size from `from` down to the floor that shows enough columns, else the floor. */
-  const largestFitting = (from: number): number => {
-    for (let size = from; size > floor; size -= 1) {
-      if (fits(size)) {
-        return size
-      }
-    }
-    return floor
-  }
+  const largestFitting = (from: number): number => sizesDownFrom(from, floor).find(fits) ?? floor
   // Below a raised minimum, or above the user's size: start again from the largest size allowed.
   if (current < floor || current > base) {
     return largestFitting(base)
   }
   // Short of columns: shrink to the largest smaller size that fits, never just a proportional guess.
   if (cols < minColumns && current > floor) {
-    return largestFitting(current - 1)
+    return largestFitting(wholeSizeBelow(current))
   }
   if (current >= base || !mayGrow) {
     return current
   }
-  for (let size = base; size > current; size -= 1) {
-    if (fits(size)) {
-      return size
-    }
+  return sizesDownFrom(base, current).find(fits) ?? current
+}
+
+/** The next whole-px size below `size` (13.5 → 13, 14 → 13). */
+function wholeSizeBelow(size: number): number {
+  return Number.isInteger(size) ? size - 1 : Math.floor(size)
+}
+
+/** `top` itself (a user size may be fractional), then whole-px sizes below it, all above `bottom`. */
+function sizesDownFrom(top: number, bottom: number): number[] {
+  const sizes: number[] = []
+  for (let size = top; size > bottom; size = wholeSizeBelow(size)) {
+    sizes.push(size)
   }
-  return current
+  return sizes
 }
 
 type AutoFitState = {
@@ -149,12 +153,16 @@ export function applyTerminalAutoFitFont(pane: AutoFitPane): boolean {
     return false
   }
   const width = pane.container?.clientWidth ?? 0
-  const growKey = `${width}:${config.minColumns}:${config.minFontSize}`
+  // Anything that changes how many columns a size shows allows another try at larger sizes.
+  const { fontFamily, letterSpacing } = terminal.options
+  const growKey = `${width}:${config.minColumns}:${config.minFontSize}:${fontFamily}:${letterSpacing}`
   const mayGrow = width > 0 && growKey !== state.grewAt
   const currentCols = proposedCols(pane)
-  // Candidates are computed from font metrics; the live font changes once, to the size chosen. Only
-  // when that computation can't reproduce the current size exactly is the terminal itself probed.
-  const predict = currentCols === null ? null : createColumnPredictor(terminal, currentCols)
+  // Under WebGL, candidates are computed from font metrics and the live font changes once, to the size
+  // chosen. The DOM renderer's fractional cells, or a computation that can't reproduce the current size
+  // exactly, fall back to probing the terminal itself.
+  const predict =
+    currentCols === null || !pane.webglAddon ? null : createColumnPredictor(terminal, currentCols)
   const colsAt = (size: number): number | null => {
     if (size === current) {
       return currentCols

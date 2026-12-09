@@ -64,7 +64,8 @@ export function useTerminalFontZoom({
         nextSize =
           direction === 'in'
             ? Math.min(MAX_FONT_SIZE, currentSize + FONT_SIZE_STEP)
-            : Math.max(MIN_FONT_SIZE, currentSize - FONT_SIZE_STEP)
+            : // An auto-fitted size may already be below the zoom floor; zooming out never enlarges it.
+              Math.max(Math.min(MIN_FONT_SIZE, currentSize), currentSize - FONT_SIZE_STEP)
         setTerminalFontSizeOverride(pane.leafId, nextSize)
         // A size the user picked for this pane stays as picked: auto-fit waits until Cmd+0.
         setTerminalAutoFitPaused(pane.terminal, true)

@@ -11,6 +11,7 @@ import {
 import { useAppStore } from '../../../../store/index'
 import {
   getTerminalAdvancedTypographySearchEntries,
+  getTerminalAutoFitSearchEntry,
   getTerminalCursorSearchEntries,
   getTerminalTypographySearchEntries
 } from './terminal-typography-search'
@@ -127,10 +128,10 @@ export function TerminalAppearanceSection({
   const onServer = hostScope.target.kind === 'environment'
   const showThemeCatalog =
     !isSearching || themeCatalogMatches || (!onServer && previewAdvancedMatches)
-  const primaryTypographyMatches = matchesSettingsSearch(
-    searchQuery,
-    terminalTypographyEntries.slice(0, 2)
-  )
+  const primaryTypographyMatches = matchesSettingsSearch(searchQuery, [
+    ...terminalTypographyEntries.slice(0, 2),
+    getTerminalAutoFitSearchEntry()
+  ])
   const configImportMatches =
     showDesktopThemeImports && matchesSettingsSearch(searchQuery, configImportEntries)
   const showPrimaryTypography =
