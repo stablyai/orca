@@ -27,7 +27,7 @@ export function useTabGroupCreationCommands({
 }: {
   groupId: string
   worktreeId: string
-  worktreeState: TabGroupWorktreeSnapshot
+  worktreeState: Pick<TabGroupWorktreeSnapshot, 'mobileEmulatorEnabled'>
 }) {
   const t = useTranslate()
   const createTab = useAppStore((state) => state.createTab)
