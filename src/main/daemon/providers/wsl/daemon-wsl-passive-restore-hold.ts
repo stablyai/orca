@@ -3,6 +3,8 @@ import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-host
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 
 /** A probe started this close before a hold still counts as that spawn's own read. */
 const WSL_HOLD_READ_ANCHOR_SLACK_MS = 1
@@ -12,6 +14,21 @@ export const WSL_HOLD_READ_MAX_AGE_MS = 2_000
 /** The anchor a spawn's first hold reads after; later holds of the same spawn reuse that read. */
 export function wslHoldReadAnchor(): number {
   return performance.now() - WSL_HOLD_READ_ANCHOR_SLACK_MS
+}
+
+/**
+ * The path a restore's mapped-drive hold reads the saved answer for: its cwd, else its session's
+ * worktree, the same two places a \\wsl.localhost restore takes its distro from.
+ */
+export function wslMappedDriveRestorePath(
+  opts: Pick<PtySpawnOptions, 'cwd' | 'sessionId'>
+): string | null {
+  if (opts.cwd && wslMappedDriveDistroForPath(opts.cwd)) {
+    return opts.cwd
+  }
+  const worktreeId = opts.sessionId ? parsePtySessionId(opts.sessionId).worktreeId : null
+  const worktreePath = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : null
+  return worktreePath && wslMappedDriveDistroForPath(worktreePath) ? worktreePath : null
 }
 
 /**
@@ -34,7 +51,8 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
   sessionDistro: string | undefined
 ): Promise<void> {
   // A Windows shell in a drive mapped to a distro share boots that distro just by starting there.
-  const mappedDistro = sessionDistro ? null : wslMappedDriveDistroForPath(opts.cwd ?? '')
+  const mappedPath = sessionDistro ? null : wslMappedDriveRestorePath(opts)
+  const mappedDistro = mappedPath ? wslMappedDriveDistroForPath(mappedPath) : null
   const wslDistro = sessionDistro ?? mappedDistro ?? undefined
   const passiveRestore =
     opts.wslPassiveRestore === true && Boolean(opts.sessionId) && opts.isNewSession !== true
@@ -57,10 +75,10 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
     })
   let heldDistro = wslDistro
   let state = await readState(heldDistro)
-  if (state !== 'running' && mappedDistro && opts.cwd) {
+  if (state !== 'running' && mappedPath) {
     // Held on a saved drive answer: recheck where the drive maps (never opening it), and gate that.
-    await reverifyWslMappedDrive(opts.cwd)
-    const remapped = wslMappedDriveDistroForPath(opts.cwd)
+    await reverifyWslMappedDrive(mappedPath)
+    const remapped = wslMappedDriveDistroForPath(mappedPath)
     if (!remapped) {
       return
     }
@@ -72,4 +90,20 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
   if (state !== 'running') {
     throw new Error(wslDistroHoldMessage(heldDistro, state))
   }
+}
+
+/** E9 at a spawn's start, before any provider or cwd probe; the provider's hold reuses this read. */
+export async function holdSpawnStartOfStoppedWslDistro(
+  hold:
+    | Omit<Parameters<typeof holdPassiveRestoreOfStoppedWslDistro>[0], 'wslHoldReadAnchor'>
+    | undefined,
+  sessionDistro: string | undefined
+): Promise<number | undefined> {
+  // A drive letter mapped to a distro share is held here too, from the saved answer alone.
+  if (!hold || (!sessionDistro && !wslMappedDriveRestorePath(hold))) {
+    return undefined
+  }
+  const anchor = wslHoldReadAnchor()
+  await holdPassiveRestoreOfStoppedWslDistro({ ...hold, wslHoldReadAnchor: anchor }, sessionDistro)
+  return anchor
 }

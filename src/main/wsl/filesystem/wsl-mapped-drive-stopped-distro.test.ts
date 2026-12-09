@@ -151,6 +151,40 @@ describe('a project on a drive letter mapped to a stopped distro', () => {
   })
 })
 
+describe("restoring a project's terminal on the drive, as the window asks main", () => {
+  // An "Add folder" project row: its terminals' session ids carry the project path.
+  const SESSION = 'repo1::L:\\home\\qa\\repo@@pane1'
+  const passive = { wslPassiveRestore: true as const, sessionId: SESSION, isNewSession: false }
+
+  it('holds before any cwd probe, as a \\\\wsl.localhost project', async () => {
+    const { resolvePtySpawnStartupTarget } =
+      await import('../../ipc/pty/host-env/spawn-startup-target')
+    const resolveStartupCwd = vi.fn(() => 'L:\\home\\qa\\repo')
+    await expect(
+      resolvePtySpawnStartupTarget({
+        worktreeId: 'repo1::L:\\home\\qa\\repo',
+        cwd: 'L:\\home\\qa\\repo',
+        sessionId: SESSION,
+        shellOverride: 'powershell.exe',
+        projectRuntimeSource: { kind: 'sent', projectRuntime: undefined },
+        preAdopted: false,
+        getSettings: undefined,
+        resolveStartupCwd,
+        wslStartHold: passive
+      })
+    ).rejects.toThrow(/orca-qa-own/)
+    expect(resolveStartupCwd).not.toHaveBeenCalled()
+  })
+
+  it('holds a restore that names no cwd, from its session id alone', async () => {
+    const { holdPassiveRestoreOfStoppedWslDistro } =
+      await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
+    await expect(holdPassiveRestoreOfStoppedWslDistro(passive, undefined)).rejects.toThrow(
+      /orca-qa-own/
+    )
+  })
+})
+
 describe('user acts and live shells on the drive', () => {
   it('re-reads a remapped drive before a Start, so the old distro is not woken', async () => {
     const { refreshWslMappedDriveForUserAct } = await import('./wsl-mapped-drive-share')
