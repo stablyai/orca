@@ -25,6 +25,63 @@ function getShortcutPlatform(): NodeJS.Platform {
   return 'linux'
 }
 
+let deferredMobilePairingUnsub: (() => void) | null = null
+let mobilePairingOpenSeq = 0
+let mountedMobilePairingBridgeCount = 0
+
+function clearDeferredMobilePairing(): void {
+  deferredMobilePairingUnsub?.()
+  deferredMobilePairingUnsub = null
+}
+
+function openMobilePairingFromMain(environmentId?: string): void {
+  clearDeferredMobilePairing()
+  const seq = ++mobilePairingOpenSeq
+  const store = useAppStore.getState()
+  const requested = environmentId?.trim()
+  if (
+    requested &&
+    requested !== 'local' &&
+    !store.runtimeEnvironmentCatalogSettled &&
+    store.runtimeEnvironments.length === 0
+  ) {
+    if (mountedMobilePairingBridgeCount <= 0) {
+      return
+    }
+    deferredMobilePairingUnsub = useAppStore.subscribe((state) => {
+      if (seq !== mobilePairingOpenSeq || mountedMobilePairingBridgeCount <= 0) {
+        clearDeferredMobilePairing()
+        return
+      }
+      if (state.runtimeEnvironmentCatalogSettled || state.runtimeEnvironments.length > 0) {
+        clearDeferredMobilePairing()
+        openMobilePairingFromMain(environmentId)
+      }
+    })
+    return
+  }
+  let matched: string | null = null
+  if (requested && requested !== 'local') {
+    const exactId = store.runtimeEnvironments.find((env) => env.id === requested)
+    if (exactId) {
+      matched = exactId.id
+    } else {
+      const normalized = requested.normalize('NFKC').toLocaleLowerCase()
+      const nameMatches = store.runtimeEnvironments.filter(
+        (env) => env.name.normalize('NFKC').trim().toLocaleLowerCase() === normalized
+      )
+      matched = nameMatches.length === 1 ? nameMatches[0].id : requested
+    }
+  }
+  requestMobileQrAutoGenerate(matched ?? 'local')
+  store.openSettingsTarget({
+    pane: 'mobile',
+    repoId: null,
+    hostScope: matched ? { kind: 'environment', environmentId: matched } : { kind: 'local' }
+  })
+  store.openSettingsPage()
+}
+
 export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onOpenSettings(() => {
@@ -32,59 +89,23 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
-  let deferredMobilePairingUnsub: (() => void) | null = null
-  const clearDeferredMobilePairing = (): void => {
-    deferredMobilePairingUnsub?.()
-    deferredMobilePairingUnsub = null
-  }
-  unsubs.push(clearDeferredMobilePairing)
-
-  const openMobilePairingFromMain = (environmentId?: string): void => {
-    clearDeferredMobilePairing()
-    const store = useAppStore.getState()
-    const requested = environmentId?.trim()
-    if (
-      requested &&
-      requested !== 'local' &&
-      !store.runtimeEnvironmentCatalogSettled &&
-      store.runtimeEnvironments.length === 0
-    ) {
-      deferredMobilePairingUnsub = useAppStore.subscribe((state) => {
-        if (state.runtimeEnvironmentCatalogSettled || state.runtimeEnvironments.length > 0) {
-          clearDeferredMobilePairing()
-          openMobilePairingFromMain(environmentId)
-        }
-      })
-      return
-    }
-    let matched: string | null = null
-    if (requested && requested !== 'local') {
-      const exactId = store.runtimeEnvironments.find((env) => env.id === requested)
-      if (exactId) {
-        matched = exactId.id
-      } else {
-        const normalized = requested.normalize('NFKC').toLocaleLowerCase()
-        const nameMatches = store.runtimeEnvironments.filter(
-          (env) => env.name.normalize('NFKC').trim().toLocaleLowerCase() === normalized
-        )
-        matched = nameMatches.length === 1 ? nameMatches[0].id : requested
+  mountedMobilePairingBridgeCount += 1
+  unsubs.push(() => {
+    mountedMobilePairingBridgeCount = Math.max(0, mountedMobilePairingBridgeCount - 1)
+    queueMicrotask(() => {
+      if (mountedMobilePairingBridgeCount === 0) {
+        clearDeferredMobilePairing()
       }
-    }
-    requestMobileQrAutoGenerate(matched ?? 'local')
-    store.openSettingsTarget({
-      pane: 'mobile',
-      repoId: null,
-      hostScope: matched ? { kind: 'environment', environmentId: matched } : { kind: 'local' }
     })
-    store.openSettingsPage()
-  }
+  })
 
   const consumePendingMobilePairing = (): void => {
+    const pullSeq = mobilePairingOpenSeq
     const pending = window.api.ui.consumePendingOpenMobilePairing?.()
     if (pending && typeof pending.then === 'function') {
       void pending
         .then((item) => {
-          if (item) {
+          if (item && pullSeq === mobilePairingOpenSeq && mountedMobilePairingBridgeCount > 0) {
             openMobilePairingFromMain(item.environmentId)
           }
         })
