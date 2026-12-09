@@ -2765,6 +2765,7 @@
       "failedGeneric": "La actualización se detuvo antes de terminar.",
       "failedManual": "Este equipo se tiene que actualizar manualmente.",
       "failedPolicy": "Tu política de actualizaciones no permite esta actualización.",
+      "failedServerPolicy": "La política del administrador de este servidor no permite esta actualización.",
       "failedVersionMismatch": "La actualización descargada cambió antes de instalarse. Vuelve a comprobar antes de reintentar.",
       "failedGone": "El equipo ya no ofrece esta actualización.",
       "failedDownload": "Se interrumpió la descarga.",

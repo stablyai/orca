@@ -2698,6 +2698,7 @@
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
+      "failedServerPolicy": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
       "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",

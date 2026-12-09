@@ -2698,6 +2698,7 @@
       "failedGeneric": "Das Update wurde vor dem Abschluss abgebrochen.",
       "failedManual": "Dieser Computer muss manuell aktualisiert werden.",
       "failedPolicy": "Dieses Update ist durch deine Update-Richtlinie nicht erlaubt.",
+      "failedServerPolicy": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
       "failedVersionMismatch": "Das heruntergeladene Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
       "failedGone": "Der Computer bietet dieses Update nicht mehr an.",
       "failedDownload": "Der Download wurde unterbrochen.",

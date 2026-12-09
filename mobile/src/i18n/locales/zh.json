@@ -2667,6 +2667,7 @@
       "download": "下载",
       "failedGeneric": "更新在完成前停止了",
       "failedManual": "这台电脑需要手动更新",
+      "failedServerPolicy": "此服务器的管理员策略不允许此次更新。",
       "failedGone": "这台电脑已不再提供此更新",
       "failedDownload": "下载已中断",
       "failedTimeout": "电脑不再响应有关此更新的请求",

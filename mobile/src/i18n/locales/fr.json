@@ -2765,6 +2765,7 @@
       "failedGeneric": "La mise à jour s'est arrêtée avant la fin.",
       "failedManual": "Cet ordinateur doit être mis à jour manuellement.",
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
+      "failedServerPolicy": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour.",
       "failedVersionMismatch": "La mise à jour téléchargée a changé avant l’installation. Revérifiez avant de réessayer.",
       "failedGone": "L'ordinateur ne propose plus cette mise à jour.",
       "failedDownload": "Le téléchargement a été interrompu.",
