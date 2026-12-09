@@ -1,7 +1,25 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Pass-through, so a test can fail one marker read while the durable replace still works.
+const fsReads = vi.hoisted(() => ({ failNextMarkerRead: false }))
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  const readFileSyncWithFault = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (fsReads.failNextMarkerRead && String(args[0]).endsWith('gpu-preference.json')) {
+      fsReads.failNextMarkerRead = false
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+    }
+    return actual.readFileSync(...args)
+  }) as typeof actual.readFileSync
+  return {
+    ...actual,
+    default: { ...actual, readFileSync: readFileSyncWithFault },
+    readFileSync: readFileSyncWithFault
+  }
+})
 import {
   GPU_PREFERENCE_MARKER_FILE,
   gpuPreferenceChromiumSwitch,
@@ -101,9 +119,13 @@ describe('gpu preference marker file', () => {
   })
 
   it('a write never replaces a marker it could not read, so other profiles keep their entries', () => {
-    mkdirSync(marker())
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'work')
+    const before = readFileSync(marker(), 'utf-8')
+    fsReads.failNextMarkerRead = true
     expect(() => writeGpuPreferenceMarker(userDataPath, 'low-power', 'home')).not.toThrow()
-    expect(statSync(marker()).isDirectory()).toBe(true)
+    expect(fsReads.failNextMarkerRead).toBe(false)
+    expect(readFileSync(marker(), 'utf-8')).toBe(before)
+    expect(read('work')).toBe('high-performance')
   })
 
   it('invalidation of a missing marker is a no-op', () => {
