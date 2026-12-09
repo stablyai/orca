@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { resolveLinkedSessionFolder } from '../../ai-vault/discovery/session-root-child-links'
 
 // Ids become path segments here; a separator or dot segment would escape the bucket.
 function isSafeClaudeSessionId(sessionId: string): boolean {
@@ -22,7 +23,7 @@ function isAbsentForUserError(error: unknown): boolean {
 
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
-// lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
+// lstat, like the discovery walk's Dirent checks: symlinked files and deeper links can point outside this account.
 async function isEntry(
   path: string,
   kind: 'file' | 'directory',
@@ -44,6 +45,30 @@ async function isEntry(
   }
 }
 
+// A project folder moved elsewhere and linked back is listed by the History scan, so resume finds it too.
+async function isLinkedBucket(path: string, options: ProbeOptions): Promise<boolean> {
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  try {
+    if (!(await lstat(path)).isSymbolicLink()) {
+      return false
+    }
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    if (options.strictErrors && !isAbsentForUserError(error)) {
+      throw error
+    }
+    return false
+  }
+  const linked = await resolveLinkedSessionFolder(path, options.signal)
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  if (linked.kind === 'unreadable' && options.strictErrors && !isAbsentForUserError(linked.error)) {
+    throw linked.error
+  }
+  return linked.kind === 'folder'
+}
+
 /**
  * Claude writes `<projects>/<encoded cwd>/<id>.jsonl` and nothing deeper is a session transcript,
  * so probe the cwd bucket, then each bucket once, and stop at the first file.
@@ -63,7 +88,8 @@ export async function findClaudeSessionFile(
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
-      (await isEntry(bucketDir, 'directory', hintOptions)) &&
+      ((await isEntry(bucketDir, 'directory', hintOptions)) ||
+        (await isLinkedBucket(bucketDir, hintOptions))) &&
       (await isEntry(join(bucketDir, fileName), 'file', hintOptions))
     ) {
       return join(bucketDir, fileName)
@@ -85,7 +111,10 @@ export async function findClaudeSessionFile(
   for (const bucket of buckets) {
     options.assertCurrent?.()
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
-    if (!bucket.isDirectory()) {
+    if (
+      !bucket.isDirectory() &&
+      !(bucket.isSymbolicLink() && (await isLinkedBucket(join(projectsDir, bucket.name), options)))
+    ) {
       continue
     }
     const candidate = join(projectsDir, bucket.name, fileName)

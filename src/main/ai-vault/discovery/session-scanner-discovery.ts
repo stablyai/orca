@@ -25,7 +25,7 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import { isMissingTranscriptPathError } from './session-path-absence'
-import { SessionRootChildLinks } from './session-root-child-links'
+import { followsRootChildLink, type SessionRootChildLinks } from './session-root-child-links'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -61,6 +61,7 @@ export async function discoverFiles(args: {
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
   statCache?: SessionDiscoveryStatCache
+  rootChildLinks?: SessionRootChildLinks
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const selectFiles = args.selectFiles
@@ -207,6 +208,7 @@ export async function discoverFiles(args: {
           extensions: new Set(args.extensions),
           filePredicate: args.filePredicate,
           directoryPredicate: args.directoryPredicate,
+          rootChildLinks: args.rootChildLinks,
           signal: args.signal,
           readDirectory
         },
@@ -268,8 +270,7 @@ export async function forEachSessionFile(
   issues: AiVaultScanIssue[],
   options: SessionFileWalkOptions,
   onFile: (path: string) => void | Promise<void>,
-  depth = 0,
-  rootChildLinks = new SessionRootChildLinks(dirPath)
+  depth = 0
 ): Promise<void> {
   options.signal?.throwIfAborted()
   let entries
@@ -294,18 +295,10 @@ export async function forEachSessionFile(
     const fullPath = join(dirPath, entry.name)
     if (
       entry.isDirectory() ||
-      (depth === 0 && (await rootChildLinks.shouldFollow(entry, fullPath)))
+      (depth === 0 && (await followsRootChildLink(entry, fullPath, options)))
     ) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
-        await forEachSessionFile(
-          fullPath,
-          agent,
-          issues,
-          options,
-          onFile,
-          depth + 1,
-          rootChildLinks
-        )
+        await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
       }
       continue
     }

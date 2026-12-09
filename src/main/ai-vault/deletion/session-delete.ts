@@ -16,6 +16,7 @@ import {
 } from './session-delete-target'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isInsideLinkedSessionFolder } from '../discovery/session-root-child-links'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
@@ -51,9 +52,14 @@ export async function deleteAiVaultSessionFile(
     }
 
     const realRootsCache = new Map<string, Promise<string>>()
+    // History lists Claude project folders linked directly under a root, so delete accepts them too.
+    const inspect: LocalRemovalContext = {
+      realRootsCache,
+      linkedSessionFolders: agent === 'claude'
+    }
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, realRootsCache)
+      const inspection = await inspectLocalRemoval(removal, inspect)
       if (inspection === 'missing') {
         continue
       }
@@ -63,7 +69,7 @@ export async function deleteAiVaultSessionFile(
       ready.push(removal)
     }
     if (witnesses && witnesses.length > 0 && ready.length > 0) {
-      const witnessInspection = await inspectLocalWitnesses(witnesses, realRootsCache)
+      const witnessInspection = await inspectLocalWitnesses(witnesses, inspect)
       if (witnessInspection !== 'ready') {
         return { outcome: 'rejected', agent, reason: witnessInspection }
       }
@@ -93,14 +99,14 @@ export async function deleteAiVaultSessionFile(
 // One valid candidate proves the session, but every candidate on disk must be valid, as in the WSL batch check.
 async function inspectLocalWitnesses(
   witnesses: readonly AiVaultSessionDeleteWitness[],
-  realRootsCache: Map<string, Promise<string>>
+  context: LocalRemovalContext
 ): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let foundValid = false
   for (const witness of witnesses) {
     const { path, roots } = witness
     const inspection = await inspectLocalRemoval(
       { path, kind: witness.kind === 'file' ? 'file' : 'directory', roots },
-      realRootsCache
+      context
     )
     if (inspection === 'missing') {
       continue
@@ -124,7 +130,7 @@ async function inspectLocalWitnesses(
     for (const name of names.filter(isAntigravityChunkFileName)) {
       const chunkInspection = await inspectLocalRemoval(
         { path: join(path, name), kind: 'file', roots },
-        realRootsCache
+        context
       )
       if (chunkInspection === 'missing') {
         continue
@@ -138,10 +144,15 @@ async function inspectLocalWitnesses(
   return foundValid ? 'ready' : 'unexpected-target-kind'
 }
 
+type LocalRemovalContext = {
+  realRootsCache: Map<string, Promise<string>>
+  linkedSessionFolders: boolean
+}
+
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  realRootsCache: Map<string, Promise<string>>
+  { realRootsCache, linkedSessionFolders }: LocalRemovalContext
 ): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let stats
   try {
@@ -189,12 +200,30 @@ async function inspectLocalRemoval(
           normalizeRuntimePathForComparison(realResolvedPath) !==
             normalizeRuntimePathForComparison(root))
     )
-    if (!withinAllowedRoot) {
+    if (
+      !withinAllowedRoot &&
+      !(
+        linkedSessionFolders &&
+        (await someAsync(removal.roots, (root) => isInsideLinkedSessionFolder(root, removal.path)))
+      )
+    ) {
       return 'path-outside-known-roots'
     }
   }
 
   return 'ready'
+}
+
+async function someAsync<T>(
+  items: readonly T[],
+  predicate: (item: T) => Promise<boolean>
+): Promise<boolean> {
+  for (const item of items) {
+    if (await predicate(item)) {
+      return true
+    }
+  }
+  return false
 }
 
 function isENOTDIR(error: unknown): boolean {

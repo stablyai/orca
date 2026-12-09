@@ -95,15 +95,22 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     expect(result.sessions.map((session) => session.sessionId)).toContain('linked-session')
   })
 
-  it('lists a session once when two links point at the same folder', async () => {
-    const { root, roots } = await setup('orca-ai-vault-linked-twice-')
+  it('lists a session once when two Claude roots link to the same folder', async () => {
+    const { root, roots } = await setup('orca-ai-vault-linked-roots-')
     const cwd = '/Users/ada/shared-project'
     const store = join(root, 'elsewhere', 'shared-project-sessions')
     await writeClaudeSession(store, 'linked-once', cwd, '2026-05-01T10:00:00.000Z')
+    const profileProjectsDir = join(root, 'profile-claude-projects')
+    await mkdir(profileProjectsDir, { recursive: true })
     await linkDir(store, join(roots.claudeProjectsDir, claudeProjectDirName(cwd)))
-    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-shared-project-alias'))
+    await linkDir(store, join(profileProjectsDir, claudeProjectDirName(cwd)))
 
-    const result = await scanAiVaultSessions({ ...roots, platform: 'darwin', limit: 50 })
+    const result = await scanAiVaultSessions({
+      ...roots,
+      claudeProfileProjectsDirs: [profileProjectsDir],
+      platform: 'darwin',
+      limit: 50
+    })
 
     expect(result.sessions.map((session) => session.sessionId)).toEqual(['linked-once'])
   })

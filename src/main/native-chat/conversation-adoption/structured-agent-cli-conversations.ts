@@ -1,5 +1,6 @@
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { admitTranscriptPath } from '../transcript-discovery/transcript-path-admission'
+import { isInsideLinkedSessionFolder } from '../../ai-vault/discovery/session-root-child-links'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -63,6 +64,8 @@ export function directoryTranscriptImport(directories: {
     strictErrors?: boolean
   }) => Promise<string | null>
   handleNamesTranscript?: true
+  /** Admit transcripts in project folders linked directly under the store, as History lists them. */
+  admitLinkedSessionFolders?: true
 }): StructuredAgentTranscriptImport {
   return {
     readableContext: { kind: 'file' },
@@ -73,7 +76,12 @@ export function directoryTranscriptImport(directories: {
           )
         : null,
     admitTranscriptPath: async ({ store, transcriptPath }) =>
-      (await admitTranscriptPath(store, transcriptPath))?.path ?? null,
+      (await admitTranscriptPath(store, transcriptPath))?.path ??
+      // The spelled path keeps naming the store, so admitting it again later still passes.
+      (directories.admitLinkedSessionFolders &&
+      (await isInsideLinkedSessionFolder(store, transcriptPath))
+        ? resolve(transcriptPath)
+        : null),
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
     accountHomeCandidates: ({ settings, selectedAccountHome }) =>
       isLegacyAgentSessionAccountHome(selectedAccountHome)

@@ -22,7 +22,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
-import { SessionRootChildLinks } from '../discovery/session-root-child-links'
+import type { SessionRootChildLinks } from '../discovery/session-root-child-links'
 import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progress'
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
@@ -111,7 +111,8 @@ export async function listProjectDirs(
   scopeProjectPrefixes: ReadonlySet<string>,
   issues: IssueSink,
   signal?: AbortSignal,
-  listed?: () => void
+  listed?: () => void,
+  rootChildLinks?: SessionRootChildLinks
 ): Promise<string[]> {
   let entries
   try {
@@ -123,7 +124,6 @@ export async function listProjectDirs(
     recordRefusal(issues, rootDir, err, layout.agent)
     return []
   }
-  const links = new SessionRootChildLinks(rootDir)
   const projectDirs: string[] = []
   for (const entry of entries) {
     // Case-folded: Windows cwds differ in case, and each bucket's cwd is still checked afterwards.
@@ -131,8 +131,18 @@ export async function listProjectDirs(
       continue
     }
     const projectDir = join(rootDir, entry.name)
-    if (entry.isDirectory() || (await links.shouldFollow(entry, projectDir))) {
+    if (entry.isDirectory()) {
       projectDirs.push(projectDir)
+      continue
+    }
+    const linked = rootChildLinks
+      ? await rootChildLinks.resolve(entry, projectDir, signal)
+      : { kind: 'skip' as const }
+    throwIfAiVaultScanCancelled(signal)
+    if (linked.kind === 'folder') {
+      projectDirs.push(projectDir)
+    } else if (linked.kind === 'unreadable') {
+      recordRefusal(issues, projectDir, linked.error, layout.agent)
     }
   }
   return projectDirs

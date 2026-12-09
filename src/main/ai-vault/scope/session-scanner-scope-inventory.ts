@@ -7,6 +7,7 @@ import { openAiVaultScanSource } from '../scan-lifecycle/ai-vault-scan-progress'
 import { SCAN_ISSUE_LIMIT, recordSessionScanIssue } from '../parsing/session-scan-issues'
 import { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
+import { SessionRootChildLinks } from '../discovery/session-root-child-links'
 import type { FileWithMtime } from '../session-scanner-types'
 import {
   cachedProjectDirCwd,
@@ -75,7 +76,10 @@ export async function inventoryCwdBucketFiles(
   const prefixes = cwdBucketScopePrefixes(layout, args.scopePaths)
   const inScope = createAiVaultScopeCwdMatcher(args.scopePaths)
   let index = 0
-  for (const rootDir of args.rootDirs.flatMap(layout.bucketDirs ?? ((dir) => [dir]))) {
+  const rootDirs = args.rootDirs.flatMap(layout.bucketDirs ?? ((dir) => [dir]))
+  // Same rule and dedupe as the full scan, which follows these links for Claude only.
+  const rootChildLinks = layout.agent === 'claude' ? new SessionRootChildLinks(rootDirs) : undefined
+  for (const rootDir of rootDirs) {
     throwIfAiVaultScanCancelled(args.signal)
     let close: () => void = () => undefined
     try {
@@ -87,7 +91,8 @@ export async function inventoryCwdBucketFiles(
         args.signal,
         () => {
           close = openAiVaultScanSource(args.signal, layout.agent)
-        }
+        },
+        rootChildLinks
       )
       for (const directory of directories) {
         await yieldScanInventory(index++, args.signal)
