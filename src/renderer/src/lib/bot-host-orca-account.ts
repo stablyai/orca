@@ -4,11 +4,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  isOrcaAccountApprovalPrompt,
-  type OrcaAccountApprovalPrompt,
-  type OrcaAccountServerStatus,
-  type OrcaAccountSignInStatus
+import type {
+  OrcaAccountApprovalPrompt,
+  OrcaAccountServerStatus,
+  OrcaAccountSignInStatus
 } from '../../../shared/orca-account-server-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -17,10 +16,7 @@ import {
 import { useAppStore } from '@/store'
 import { botHostTarget, type BotRef } from './bot-hosts'
 import { recomputeOn } from './recompute-on'
-import {
-  botHostUpdateRequiredError,
-  ensureBotHostApprovalPrompt
-} from './bot-host-orca-account-browser'
+import { resolveWaitingSignInPrompt, waitBotHostSignInStep } from './bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
@@ -44,9 +40,6 @@ type HostEntry = {
   startAttempt: number
 }
 
-// The wait answers when the flow changes; past this a paired call ends and the wait asks again.
-const WAIT_TIMEOUT_MS = 60_000
-const RETRY_MS = 2_000
 const IDLE: BotHostSignInView = { phase: 'idle' }
 
 const hosts = new Map<ExecutionHostId, HostEntry>()
@@ -135,7 +128,7 @@ export function refreshBotHostOrcaAccount(
   return reading.then(() => undefined)
 }
 
-// Back from away: its last read is unproven until one sent since lands, and one still out is dropped.
+// Back from away: its last read is unproven until one sent since lands, and any prior sign-in flow is gone.
 onBotHostCameBack((hostId) => {
   const entry = hosts.get(hostId)
   if (!entry) {
@@ -143,6 +136,10 @@ onBotHostCameBack((hostId) => {
   }
   entry.reading = null
   entry.settled = false
+  if (entry.flowId !== null) {
+    entry.flowId = null
+    entry.signIn = IDLE
+  }
   notify()
 })
 
@@ -280,9 +277,13 @@ async function follow(
   bot: BotRef | undefined
 ): Promise<void> {
   const entry = entryOf(hostId)
+  const generation = botHostGeneration(hostId)
   let flow = from
   let opened = false
-  while (entry.flowId === flow.flowId) {
+  let lastPrompt: OrcaAccountApprovalPrompt | null = null
+  const isCurrent = (): boolean =>
+    entry.flowId === flow.flowId && botHostGeneration(hostId) === generation
+  while (isCurrent()) {
     if (flow.phase === 'signedIn') {
       entry.flowId = null
       setSignIn(hostId, IDLE)
@@ -298,34 +299,34 @@ async function follow(
       void refreshBotHostOrcaAccount(hostId)
       return
     }
-    if (flow.phase === 'waiting' && flow.prompt && !isOrcaAccountApprovalPrompt(flow.prompt)) {
-      cancelBotHostSignIn(hostId)
-      setSignIn(hostId, { phase: 'failed', error: botHostUpdateRequiredError(hostId) })
+    const action = resolveWaitingSignInPrompt(hostId, flow, bot, opened, lastPrompt)
+    if (action.kind === 'expired') {
+      entry.flowId = null
+      setSignIn(hostId, IDLE)
       return
     }
-    if (flow.phase === 'waiting' && isOrcaAccountApprovalPrompt(flow.prompt)) {
-      const result = ensureBotHostApprovalPrompt(hostId, flow.prompt.verificationUrl, bot, opened)
-      opened = true
-      if (!result.ok) {
-        cancelBotHostSignIn(hostId)
-        if (result.error) {
-          setSignIn(hostId, { phase: 'failed', error: result.error })
-        }
-        return
+    if (action.kind === 'fail') {
+      cancelBotHostSignIn(hostId)
+      if (action.error) {
+        setSignIn(hostId, { phase: 'failed', error: action.error })
       }
-      setSignIn(hostId, { phase: 'waiting', prompt: flow.prompt })
+      return
     }
-    const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
-      botHostTarget(hostId),
-      'orcaAccount.signIn.wait',
-      { flowId: flow.flowId, afterRevision: flow.revision },
-      { timeoutMs: WAIT_TIMEOUT_MS }
-    ).catch(() => null)
-    if (next) {
-      flow = next
-    } else {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    if (action.kind === 'show') {
+      opened = true
+      lastPrompt = action.prompt
+      setSignIn(hostId, { phase: 'waiting', prompt: action.prompt })
     }
+    const step = await waitBotHostSignInStep(hostId, flow, isCurrent)
+    if (step.ok === 'stopped') {
+      return
+    }
+    if (!step.ok) {
+      entry.flowId = null
+      setSignIn(hostId, { phase: 'failed', error: step.error })
+      return
+    }
+    flow = step.flow
   }
 }
 
