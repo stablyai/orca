@@ -22,6 +22,14 @@ export function hasVisibleOverlay(options?: VisibleOverlayOptions): boolean {
   )
 }
 
+const OPEN_DIALOG_SELECTOR =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+
+/** An open dialog owns close chords even before focus moves into it, so the tab behind stays open. */
+export function hasOpenDialog(): boolean {
+  return document.querySelector(OPEN_DIALOG_SELECTOR) !== null
+}
+
 export function getVisibleOverlays(options?: VisibleOverlayOptions): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)).filter((element) =>
     isVisibleOverlay(element, options)

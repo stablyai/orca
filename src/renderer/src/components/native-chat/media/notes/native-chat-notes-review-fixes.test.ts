@@ -93,6 +93,7 @@ it('C and Shift+C keep their meaning with CapsLock on', () => {
         annotating,
         canAnnotate: true,
         step: null,
+        close: () => calls.push('close'),
         startAnnotating: () => calls.push('start'),
         finishAnnotating: () => calls.push('finish'),
         togglePanel: () => calls.push('panel')

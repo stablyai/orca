@@ -9,6 +9,7 @@ import {
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
+import { hasOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 
 const TOPOLOGY_REFRESH_DEBOUNCE_MS = 250
 const TOPOLOGY_REFRESH_MAX_WAIT_MS = 1_000
@@ -51,7 +52,7 @@ function documentIsHidden(): boolean {
 
 /** Transition snapshots paint above all z-index layers; skip morphing while a terminal dialog is open. */
 export function terminalDialogIsOpen(): boolean {
-  return document.querySelector('[role="dialog"][data-state="open"]') !== null
+  return hasOpenDialog()
 }
 
 /** Receive relayed snapshots and request one on mount; animate column membership changes when the document permits it. */

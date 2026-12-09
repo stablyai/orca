@@ -4,7 +4,9 @@ import type {
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
+import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -148,7 +150,7 @@ export function handleNativeChatMediaEscape(
   }
 }
 
-/** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step, Shift+C to hide/show notes. */
+/** Dialog-level keys: undo/redo, C to annotate, ←/→ to step, Shift+C to hide notes, and the close-tab chord, which closes the viewer rather than the tab behind. */
 export function handleNativeChatMediaDialogKey(
   event: React.KeyboardEvent<HTMLDivElement>,
   {
@@ -156,6 +158,8 @@ export function handleNativeChatMediaDialogKey(
     annotating,
     canAnnotate,
     step,
+    keybindings,
+    close,
     startAnnotating,
     finishAnnotating,
     togglePanel
@@ -164,18 +168,25 @@ export function handleNativeChatMediaDialogKey(
     annotating: boolean
     canAnnotate: boolean
     step: { previous: (() => void) | null; next: (() => void) | null } | null
+    keybindings?: KeybindingOverrides
+    close: () => void
     startAnnotating: () => void
     finishAnnotating: () => void
     togglePanel: () => void
   }
 ): void {
+  const platform = getShortcutPlatform()
+  if (keybindingMatchesAction('tab.close', event, platform, keybindings)) {
+    event.preventDefault()
+    close()
+    return
+  }
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
   if (typing) {
     return
   }
   // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
-  const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
   if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
     if (event.shiftKey ? editor.redo() : editor.undo()) {

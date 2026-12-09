@@ -13,6 +13,8 @@ import {
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { imageClipboardPngDataUrl } from './image-png-export'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
@@ -117,6 +119,7 @@ export function PanZoomImageDialog({
   ...contentProps
 }: PanZoomImageDialogProps): React.JSX.Element {
   const openerRef = useRef<Element | null>(null)
+  const keybindings = useAppStore((s) => s.keybindings)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -125,6 +128,16 @@ export function PanZoomImageDialog({
         busy={busy}
         onKeyDown={(event) => {
           onKeyDown?.(event)
+          // Ctrl/Cmd+W closes the viewer instead of the workspace tab behind it, as Escape does.
+          if (
+            !busy &&
+            !event.defaultPrevented &&
+            keybindingMatchesAction('tab.close', event, getShortcutPlatform(), keybindings)
+          ) {
+            event.preventDefault()
+            onOpenChange(false)
+            return
+          }
           const step =
             event.key === 'ArrowLeft' ? onPrevious : event.key === 'ArrowRight' ? onNext : undefined
           if (

@@ -17,6 +17,7 @@ import {
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
+import { hasOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -176,8 +177,11 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   const previewOwnsClose = isAgentTerminalPreviewTarget(event.target)
+  // A dialog over the workbench (image viewer, prompt) owns Ctrl+W: closing the tab behind it loses live state.
+  const dialogOwnsClose = hasOpenDialog()
   if (
     !previewOwnsClose &&
+    !dialogOwnsClose &&
     handleEmptyFloatingWorkspacePanelCloseShortcut(
       useAppStore.getState(),
       event,
@@ -187,7 +191,7 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.close')) {
+  if (!event.repeat && !dialogOwnsClose && matchShortcut('tab.close')) {
     if (previewOwnsClose || floatingWorkspaceFocused) {
       return
     }
@@ -197,7 +201,7 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
-  if (!event.repeat && matchShortcut('tab.closeAll')) {
+  if (!event.repeat && !dialogOwnsClose && matchShortcut('tab.closeAll')) {
     event.preventDefault()
     notifyTerminalCapture('tab.closeAll')
     handleCloseAllFiles()

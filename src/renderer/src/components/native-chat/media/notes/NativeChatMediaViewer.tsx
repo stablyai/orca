@@ -24,6 +24,7 @@ import {
   useNativeChatMediaViewerFocusSession
 } from './use-native-chat-media-viewer-focus'
 import { useViewerZoomCommands } from '@/components/editor/viewer-viewport/use-viewer-zoom-commands'
+import { useAppStore } from '@/store/index'
 import {
   buildNativeChatMediaViewerStep,
   focusNativeChatMediaViewportSoon,
@@ -274,6 +275,8 @@ function ViewerBody({
           annotating,
           canAnnotate,
           step,
+          keybindings: useAppStore.getState().keybindings,
+          close: () => void close(),
           startAnnotating: startAnnotatingNow,
           finishAnnotating,
           togglePanel: () => setPanelHidden((hidden) => !hidden)
