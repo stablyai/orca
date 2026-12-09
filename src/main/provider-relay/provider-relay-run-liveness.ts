@@ -306,19 +306,21 @@ async function processesProvenGone(
     processStartTimeMs: Math.round(daemon.startedAtMs),
     spawnToken: ''
   })
-  if (!daemonGone && placement.workload && !requireTreeCloseProof) {
-    // Never probe spawnToken on a shared server: its env does not hold each chat's token.
-    const key = `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`
-    return (await processProvenGone(key, agent)) ? 'agent-gone' : 'unproven'
-  }
-  if (!daemonGone && (requireTreeCloseProof || !relayedPlacementRootExited(record, placement))) {
+  if (
+    !daemonGone &&
+    (requireTreeCloseProof ||
+      (!placement.workload && !relayedPlacementRootExited(record, placement)))
+  ) {
     return 'unproven'
   }
-  return (await agentProvenGone(asker, agent, deadlineMs))
-    ? daemonGone
-      ? 'daemon-and-agent-gone'
-      : 'agent-gone'
-    : 'unproven'
+  // Never probe spawnToken on a shared server: its env does not hold each chat's token.
+  const gone = placement.workload
+    ? await processProvenGone(
+        `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`,
+        agent
+      )
+    : await agentProvenGone(asker, agent, deadlineMs)
+  return gone ? (daemonGone ? 'daemon-and-agent-gone' : 'agent-gone') : 'unproven'
 }
 
 /**

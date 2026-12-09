@@ -523,6 +523,39 @@ describe('targeted provider relay liveness lookup', () => {
           processStartTimeMs: startedAtMs - 60_000
         })
         expect(await relays.providerRelayRunLiveness(reusedPid, { fresh: true })).toBe('gone')
+
+        // 6. Dead daemon + live shared server with mismatched Linux spawn token stays unknown
+        //    (both with and without requireTreeCloseProof) and never reads spawnToken.
+        const deadDaemonLiveServer = {
+          ...pooledRecord('chat-dead-daemon-live-server', 'r-dead-daemon-live-server', {
+            pid: process.pid,
+            processStartTimeMs: startedAtMs,
+            spawnToken: 'chat-own-spawn-token'
+          }),
+          lastRunPlacement: {
+            fence: 1,
+            kind: 'relayed' as const,
+            daemon: { instance: 'daemon-pooled-dead', pid: absentPid, startedAtMs },
+            relayId: 'r-dead-daemon-live-server',
+            workload: 'lease-chat-dead-daemon-live-server',
+            agent: {
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              pid: process.pid,
+              processStartTimeMs: startedAtMs,
+              spawnToken: 'chat-own-spawn-token'
+            }
+          }
+        }
+        expect(await relays.providerRelayRunLiveness(deadDaemonLiveServer, { fresh: true })).toBe(
+          'unknown'
+        )
+        expect(
+          await relays.providerRelayRunLiveness(deadDaemonLiveServer, {
+            fresh: true,
+            requireTreeCloseProof: true
+          })
+        ).toBe('unknown')
+        expect(readSpawnToken).not.toHaveBeenCalled()
       } finally {
         stopTracking()
       }
@@ -599,7 +632,7 @@ describe('targeted provider relay liveness lookup', () => {
     expect(await attachThenGone.serverFor('chat-attach-gone', run, {})).toBeNull()
     expect(attachAttempts).toBe(1)
 
-    // 2. Cached server with rejected ready (exited=false) re-asks the gate on later sends instead of wedging.
+    // 2. Rejected ready evicts the failed entry from byRelay and re-asks the gate instead of wedging.
     verdict = 'kept'
     const rejectedReady = Promise.reject(new Error('handshake failed'))
     rejectedReady.catch(() => {})
@@ -610,8 +643,30 @@ describe('targeted provider relay liveness lookup', () => {
     await expect(servers.serverFor('chat-ready', run, {})).rejects.toBeInstanceOf(
       relays.KeptProviderRelayUnreachableError
     )
-    // Server stays cached with exited=false; once the gate reports gone, the next send returns null.
+    expect(servers.find(run.relayId)).toBeUndefined()
+    // Once the gate reports gone, the next send returns null.
     verdict = 'gone'
     expect(await servers.serverFor('chat-ready', run, {})).toBeNull()
+
+    // 3. Rejected ready when gate returns gone returns null and evicts the stale entry from byRelay
+    //    so a subsequent call does not hit the stale rejected promise.
+    const freshServer = { exited: false, ready: Promise.resolve() }
+    let reattachCalls = 0
+    const evictOnGone = new PooledRelayServers<
+      { exited: boolean; ready: Promise<unknown> },
+      unknown
+    >({
+      reattach: () => {
+        reattachCalls += 1
+        return freshServer
+      }
+    })
+    evictOnGone.noteAttached(run.relayId, cachedBadServer)
+    verdict = 'gone'
+    expect(await evictOnGone.serverFor('chat-ready-gone', run, {})).toBeNull()
+    expect(evictOnGone.find(run.relayId)).toBeUndefined()
+    verdict = 'kept'
+    expect(await evictOnGone.serverFor('chat-ready-gone', run, {})).toBe(freshServer)
+    expect(reattachCalls).toBe(1)
   })
 })

@@ -84,6 +84,9 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     try {
       await server.ready
     } catch {
+      if (this.byRelay.get(run.relayId) === server) {
+        this.byRelay.delete(run.relayId)
+      }
       const current = await pooledRelayRunGate(sessionId)
       if (!current) {
         return null
