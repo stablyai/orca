@@ -20,18 +20,23 @@ export function notePtyGrid(
   if (!watch) {
     return { watch: { cols, rows, shrinkOrigin: null }, repaint: false }
   }
+  // An origin older than the window was seen by the program; a later shrink must start from the current grid.
+  const origin =
+    watch.shrinkOrigin !== null &&
+    now - watch.shrinkOrigin.at <= PTY_SHRINK_REVERT_REPAINT_WINDOW_MS
+      ? watch.shrinkOrigin
+      : null
   if (rows < watch.rows) {
-    const shrinkOrigin = watch.shrinkOrigin ?? { cols: watch.cols, rows: watch.rows, at: now }
+    const shrinkOrigin = origin ?? { cols: watch.cols, rows: watch.rows, at: now }
     return { watch: { cols, rows, shrinkOrigin }, repaint: false }
   }
-  const origin = watch.shrinkOrigin
   if (origin === null) {
     return { watch: { cols, rows, shrinkOrigin: null }, repaint: false }
   }
   const reverted = cols === origin.cols && rows === origin.rows
   return {
     watch: { cols, rows, shrinkOrigin: !reverted && rows < origin.rows ? origin : null },
-    repaint: reverted && now - origin.at <= PTY_SHRINK_REVERT_REPAINT_WINDOW_MS
+    repaint: reverted
   }
 }
 
