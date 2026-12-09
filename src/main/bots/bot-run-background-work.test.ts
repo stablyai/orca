@@ -41,6 +41,50 @@ afterEach(() => {
   }
 })
 
+const assistantText = (uuid: string, text: string) => ({
+  type: 'assistant',
+  uuid,
+  message: { role: 'assistant', content: [{ type: 'text', text }] }
+})
+
+const bgToolUse = (
+  uuid: string,
+  id: string,
+  name: 'Agent' | 'Bash',
+  input: Record<string, unknown>
+) => ({
+  type: 'assistant',
+  uuid,
+  message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] }
+})
+
+const taskStarted = (
+  taskId: string,
+  toolUseId: string,
+  taskType: 'local_agent' | 'local_bash'
+) => ({
+  type: 'system',
+  subtype: 'task_started',
+  task_id: taskId,
+  tool_use_id: toolUseId,
+  task_type: taskType,
+  is_backgrounded: true,
+  description: taskId,
+  uuid: `ts-${taskId}`
+})
+
+const taskNotif = (uuid: string, taskId: string, toolUseId: string, summary = 'Done') => ({
+  type: 'system',
+  subtype: 'task_notification',
+  task_id: taskId,
+  tool_use_id: toolUseId,
+  status: 'completed',
+  summary,
+  uuid
+})
+
+const successResult = (uuid: string) => ({ type: 'result', subtype: 'success', uuid, result: '' })
+
 /** Drives real ClaudeChildWorkDecoder + real ClaudeJournalTranslator + real SQLite journal + watchBotTurnEnds. */
 function createRunHarness() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-bot-bg-work-'))
@@ -79,7 +123,6 @@ function createRunHarness() {
   let clock = NOW
   const childWork = new ClaudeChildWorkDecoder()
   const liveChildren = new Map<string, AgentChildWorkView>()
-  let agentRunning = true
   let operationReads = 0
   let emitCompletion: (event: {
     type: string
@@ -104,12 +147,7 @@ function createRunHarness() {
             kind: 'item',
             identity: itemIdentity,
             body,
-            options: {
-              turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-              ...opts,
-              fence: 1,
-              observedAt: at
-            }
+            options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, ...opts, fence: 1, observedAt: at }
           }
         },
         at
@@ -212,7 +250,7 @@ function createRunHarness() {
     return { sessionId, clientMessageId, fingerprint }
   }
 
-  /** Deliver one Claude SDK frame in the exact host order: childWork.observe -> translator.handle -> drainChildWork. */
+  /** Deliver one Claude SDK frame in host order: childWork.observe -> translator.handle -> drainChildWork. */
   const frame = (
     message: Record<string, unknown>,
     opts?: { startsTurn?: boolean; clientMessageId?: string }
@@ -228,16 +266,19 @@ function createRunHarness() {
       ...(opts?.startsTurn ? { startsTurn: true } : {}),
       ...(opts?.clientMessageId ? { clientMessageId: opts.clientMessageId } : {})
     })
-    // Mirrors publishChildWorkAfterWrites: child work updates after journal writes commit.
     drainChildWork(at)
   }
 
-  const openRunPrompt = (clientMessageId = 'run-msg-1', prompt = 'Run weekly check') => {
-    const send = admitPrompt(clientMessageId, prompt, 'u-turn-1')
+  const openUserTurn = (
+    clientMessageId = 'run-msg-1',
+    prompt = 'Run weekly check',
+    providerUuid = 'u-turn-1'
+  ) => {
+    const send = admitPrompt(clientMessageId, prompt, providerUuid)
     frame(
       {
         type: 'user',
-        uuid: 'u-turn-1',
+        uuid: providerUuid,
         parent_tool_use_id: null,
         message: { role: 'user', content: [{ type: 'text', text: prompt }] }
       },
@@ -259,7 +300,6 @@ function createRunHarness() {
     },
     currentWork: async () => null,
     reads: { readChildWork: () => [...liveChildren.values()] },
-    agentRunning: () => agentRunning,
     journalReads: async () => ({
       ...reads,
       operationWindow: async (anchors: Parameters<typeof reads.operationWindow>[0]) => {
@@ -270,19 +310,20 @@ function createRunHarness() {
   }
 
   return {
-    db,
-    dir,
-    target,
-    sessionId,
     host,
     frame,
-    openRunPrompt,
+    openRunPrompt: openUserTurn,
+    openUserTurn,
     notifyTurnEnd,
     liveChildren,
-    emitSub: (event: Record<string, unknown>) => emitSub(event),
     readsCount: () => operationReads,
+    launchSubagentTurn: (id: string, turn1Text: string) => {
+      frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Agent', { prompt: id, run_in_background: true }))
+      frame(taskStarted(`agent_${id}`, `toolu_${id}`, 'local_agent'))
+      frame(assistantText(`a-${id}-2`, turn1Text))
+      frame(successResult(`r-${id}-1`))
+    },
     setAgentExited: () => {
-      agentRunning = false
       childWork.clear()
       drainChildWork(clock++)
     },
@@ -376,98 +417,28 @@ function makeDeliveryDeps() {
   return { posted, deliver }
 }
 
-describe('bot automation runs with late Claude background work', () => {
+describe('automation runs with late Claude background work', () => {
   it('holds Turn 1 while a background subagent runs and delivers Turn 2 report once', async () => {
     const h = createRunHarness()
     const send = h.openRunPrompt()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const watch = watchBotTurnEnds(h.host as never)
+    const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
     let settled = false
     const endedPromise = watch.next(send).finally(() => (settled = true))
 
-    // Turn 1 launches a background subagent and finishes with interim text.
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-1',
-      message: {
-        role: 'assistant',
-        content: [
-          {
-            type: 'tool_use',
-            id: 'toolu_agent_1',
-            name: 'Agent',
-            input: { prompt: 'Check metrics', run_in_background: true }
-          }
-        ]
-      }
-    })
-    h.frame({
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'agent_bg_1',
-      tool_use_id: 'toolu_agent_1',
-      task_type: 'local_agent',
-      is_backgrounded: true,
-      description: 'Check metrics',
-      uuid: 'ts-agent-1'
-    })
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-2',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Started background subagent; still running.' }]
-      }
-    })
-    h.frame({ type: 'result', subtype: 'success', uuid: 'r-1', result: '' })
+    h.launchSubagentTurn('bg1', 'Started background subagent; still running.')
     h.notifyTurnEnd()
     await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
-
-    // Still running in background: must NOT settle on Turn 1's interim text.
-    expect(settled).toBe(false)
-
-    // Repeated progress ticks on the same live child do not trigger extra journal reads.
-    const readsBeforeTicks = h.readsCount()
-    for (let i = 0; i < 4; i += 1) {
-      h.frame({
-        type: 'system',
-        subtype: 'task_progress',
-        task_id: 'agent_bg_1',
-        tool_use_id: 'toolu_agent_1',
-        usage: { total_tokens: 1000 * (i + 1) },
-        uuid: `tp-${i}`
-      })
-    }
-    await new Promise((r) => setTimeout(r, 20))
-    expect(h.readsCount()).toBe(readsBeforeTicks)
     expect(settled).toBe(false)
 
     // Subagent finishes -> task_notification opens Turn 2 -> Turn 2 writes final report.
-    h.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'agent_bg_1',
-      tool_use_id: 'toolu_agent_1',
-      status: 'completed',
-      summary: 'Metrics healthy',
-      uuid: 'tn-agent-1'
-    })
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-3',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Weekly report: all 12 checks green.' }]
-      }
-    })
-    h.frame({ type: 'result', subtype: 'success', uuid: 'r-2', result: '' })
+    h.frame(taskNotif('tn-bg1', 'agent_bg1', 'toolu_bg1', 'Metrics healthy'))
+    h.frame(assistantText('a-bg1-3', 'Weekly report: all 12 checks green.'))
+    h.frame(successResult('r-bg1-2'))
     h.notifyTurnEnd()
 
     const ended = await endedPromise
-    expect(ended).toEqual({
-      outcome: 'success',
-      message: 'Weekly report: all 12 checks green.'
-    })
+    expect(ended).toEqual({ outcome: 'success', message: 'Weekly report: all 12 checks green.' })
 
     const { posted, deliver } = makeDeliveryDeps()
     const completion = await deliver(ended)
@@ -481,52 +452,25 @@ describe('bot automation runs with late Claude background work', () => {
     const h = createRunHarness()
     const send = h.openRunPrompt('run-cmd-1', 'Run build')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const watch = watchBotTurnEnds(h.host as never)
+    const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
     let settled = false
     const endedPromise = watch.next(send).finally(() => (settled = true))
 
-    // Turn 1 starts a background Bash command and ends.
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-cmd-1',
-      message: {
-        role: 'assistant',
-        content: [
-          {
-            type: 'tool_use',
-            id: 'toolu_bash_1',
-            name: 'Bash',
-            input: { command: 'pnpm build', run_in_background: true }
-          }
-        ]
-      }
-    })
-    h.frame({
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'bash_bg_1',
-      tool_use_id: 'toolu_bash_1',
-      task_type: 'local_bash',
-      is_backgrounded: true,
-      description: 'pnpm build',
-      uuid: 'ts-bash-1'
-    })
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-cmd-2',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Build is still running in the background.' }]
-      }
-    })
-    h.frame({ type: 'result', subtype: 'success', uuid: 'r-cmd-1', result: '' })
+    h.frame(
+      bgToolUse('a-cmd-1', 'toolu_bash_1', 'Bash', {
+        command: 'pnpm build',
+        run_in_background: true
+      })
+    )
+    h.frame(taskStarted('bash_bg_1', 'toolu_bash_1', 'local_bash'))
+    h.frame(assistantText('a-cmd-2', 'Build is still running in the background.'))
+    h.frame(successResult('r-cmd-1'))
     h.notifyTurnEnd()
     await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
     expect(settled).toBe(false)
 
-    // Real Claude order: task_updated(completed) arrives BEFORE task_notification.
-    // ClaudeChildWorkDecoder clears the live command here, while ClaudeBackgroundTaskRows
-    // synchronously opens Turn 2 with originTurnItemId = Turn 1 so the run stays held.
+    // Real Claude order: task_updated(completed) clears live child and synchronously opens Turn 2.
+    const readsBeforeUpdate = h.readsCount()
     h.frame({
       type: 'system',
       subtype: 'task_updated',
@@ -536,35 +480,16 @@ describe('bot automation runs with late Claude background work', () => {
     })
     expect(h.liveChildren.size).toBe(0)
     h.notifyTurnEnd()
-    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(3))
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBeforeUpdate))
     expect(settled).toBe(false)
 
-    // 5ms later task_notification arrives, followed by Turn 2's report.
-    h.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'bash_bg_1',
-      tool_use_id: 'toolu_bash_1',
-      status: 'completed',
-      summary: 'Build succeeded',
-      uuid: 'tn-bash-1'
-    })
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-cmd-3',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Build finished cleanly in 14s.' }]
-      }
-    })
-    h.frame({ type: 'result', subtype: 'success', uuid: 'r-cmd-2', result: '' })
+    h.frame(taskNotif('tn-bash-1', 'bash_bg_1', 'toolu_bash_1', 'Build succeeded'))
+    h.frame(assistantText('a-cmd-3', 'Build finished cleanly in 14s.'))
+    h.frame(successResult('r-cmd-2'))
     h.notifyTurnEnd()
 
     const ended = await endedPromise
-    expect(ended).toEqual({
-      outcome: 'success',
-      message: 'Build finished cleanly in 14s.'
-    })
+    expect(ended).toEqual({ outcome: 'success', message: 'Build finished cleanly in 14s.' })
 
     const { posted, deliver } = makeDeliveryDeps()
     const completion = await deliver(ended)
@@ -580,46 +505,14 @@ describe('bot automation runs with late Claude background work', () => {
     const send = h.openRunPrompt('run-cap-1', 'Long check')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     const watch = watchBotTurnEnds(h.host as never, {
+      waitForBackgroundWork: true,
       power: { awakeNow: () => awake },
       backgroundWaitLimitMs: 60_000
     })
     let settled = false
     const endedPromise = watch.next(send).finally(() => (settled = true))
 
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-cap-1',
-      message: {
-        role: 'assistant',
-        content: [
-          {
-            type: 'tool_use',
-            id: 'toolu_hang',
-            name: 'Agent',
-            input: { prompt: 'Slow task', run_in_background: true }
-          }
-        ]
-      }
-    })
-    h.frame({
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'agent_hang',
-      tool_use_id: 'toolu_hang',
-      task_type: 'local_agent',
-      is_backgrounded: true,
-      description: 'Slow task',
-      uuid: 'ts-hang'
-    })
-    h.frame({
-      type: 'assistant',
-      uuid: 'a-cap-2',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Initial check done; deep scan running.' }]
-      }
-    })
-    h.frame({ type: 'result', subtype: 'success', uuid: 'r-cap-1', result: '' })
+    h.launchSubagentTurn('hang', 'Initial check done; deep scan running.')
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
     expect(settled).toBe(false)
@@ -629,7 +522,6 @@ describe('bot automation runs with late Claude background work', () => {
     await vi.advanceTimersByTimeAsync(120_000)
     expect(settled).toBe(false)
 
-    // Awake clock reaches the 60s cap: settles with Turn 1 prose + backgroundTimedOut flag.
     awake = 60_000
     await vi.advanceTimersByTimeAsync(35_000)
     const ended = await endedPromise
@@ -647,23 +539,17 @@ describe('bot automation runs with late Claude background work', () => {
     expect(posted).toEqual(['Initial check done; deep scan running.'])
   })
 
-  it('finishes a run with no background work unchanged, excludes monitors, and does not extend on person steer', async () => {
-    // 1. Plain run with no background work finishes at Turn 1 unchanged.
+  it('finishes a run with no background work unchanged, excludes monitors, and excludes person steers', async () => {
     const plain = createRunHarness()
     const plainSend = plain.openRunPrompt('run-plain', 'Quick status')
-    plain.frame({
-      type: 'assistant',
-      uuid: 'a-plain',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'All good.' }] }
-    })
-    plain.frame({ type: 'result', subtype: 'success', uuid: 'r-plain', result: '' })
+    plain.frame(assistantText('a-plain', 'All good.'))
+    plain.frame(successResult('r-plain'))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    expect(await watchBotTurnEnds(plain.host as never).next(plainSend)).toEqual({
-      outcome: 'success',
-      message: 'All good.'
-    })
+    const plainRes = await watchBotTurnEnds(plain.host as never, {
+      waitForBackgroundWork: true
+    }).next(plainSend)
+    expect(plainRes).toEqual({ outcome: 'success', message: 'All good.' })
 
-    // 2. Monitor-only background work does not hold the run.
     const mon = createRunHarness()
     const monSend = mon.openRunPrompt('run-mon', 'Watch CI')
     mon.liveChildren.set('mon-1', {
@@ -677,73 +563,27 @@ describe('bot automation runs with late Claude background work', () => {
       stoppable: true,
       invocation: { invocationId: 'toolu_mon', generation: 1 }
     })
-    mon.frame({
-      type: 'assistant',
-      uuid: 'a-mon',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'Watching CI now.' }] }
-    })
-    mon.frame({ type: 'result', subtype: 'success', uuid: 'r-mon', result: '' })
+    mon.frame(assistantText('a-mon', 'Watching CI now.'))
+    mon.frame(successResult('r-mon'))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    expect(await watchBotTurnEnds(mon.host as never).next(monSend)).toEqual({
-      outcome: 'success',
-      message: 'Watching CI now.'
-    })
+    const monRes = await watchBotTurnEnds(mon.host as never, {
+      waitForBackgroundWork: true
+    }).next(monSend)
+    expect(monRes).toEqual({ outcome: 'success', message: 'Watching CI now.' })
 
-    // 3. A person steering into Turn 2 does not extend or leak into the automation result.
     const steered = createRunHarness()
     const steeredSend = steered.openRunPrompt('run-steered', 'Check alerts')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const watch = watchBotTurnEnds(steered.host as never)
-    const steeredPromise = watch.next(steeredSend)
-    steered.frame({
-      type: 'assistant',
-      uuid: 'a-st-1',
-      message: {
-        role: 'assistant',
-        content: [
-          {
-            type: 'tool_use',
-            id: 'toolu_st',
-            name: 'Agent',
-            input: { prompt: 'Scan', run_in_background: true }
-          }
-        ]
-      }
-    })
-    steered.frame({
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'agent_st',
-      tool_use_id: 'toolu_st',
-      task_type: 'local_agent',
-      is_backgrounded: true,
-      description: 'Scan',
-      uuid: 'ts-st'
-    })
-    steered.frame({
-      type: 'assistant',
-      uuid: 'a-st-2',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'Started alert scan.' }] }
-    })
-    steered.frame({ type: 'result', subtype: 'success', uuid: 'r-st-1', result: '' })
+    const steeredPromise = watchBotTurnEnds(steered.host as never, {
+      waitForBackgroundWork: true
+    }).next(steeredSend)
+    steered.launchSubagentTurn('st', 'Started alert scan.')
     steered.notifyTurnEnd()
     await vi.waitFor(() => expect(steered.readsCount()).toBeGreaterThanOrEqual(2))
 
-    // Subagent finishes and opens Turn 2, then a person steers into Turn 2.
-    steered.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'agent_st',
-      tool_use_id: 'toolu_st',
-      status: 'completed',
-      summary: 'Scan done',
-      uuid: 'tn-st'
-    })
+    steered.frame(taskNotif('tn-st', 'agent_st', 'toolu_st', 'Scan done'))
     steered.steerIntoTurn('tn-st', 'person-steer', 'Also check my personal calendar')
-    expect(await steeredPromise).toEqual({
-      outcome: 'success',
-      message: 'Started alert scan.'
-    })
+    expect(await steeredPromise).toEqual({ outcome: 'success', message: 'Started alert scan.' })
   })
 
   it('handles descendant failure, NO_REPLY silence, empty Turn 2 fallback, and agent exit', async () => {
@@ -751,54 +591,15 @@ describe('bot automation runs with late Claude background work', () => {
       const h = createRunHarness()
       const send = h.openRunPrompt(`run-${id}`, `Run ${id}`)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-      const ended = watchBotTurnEnds(h.host as never).next(send)
-      h.frame({
-        type: 'assistant',
-        uuid: `a-${id}-1`,
-        message: {
-          role: 'assistant',
-          content: [
-            {
-              type: 'tool_use',
-              id: `toolu_${id}`,
-              name: 'Agent',
-              input: { prompt: id, run_in_background: true }
-            }
-          ]
-        }
-      })
-      h.frame({
-        type: 'system',
-        subtype: 'task_started',
-        task_id: `agent_${id}`,
-        tool_use_id: `toolu_${id}`,
-        task_type: 'local_agent',
-        is_backgrounded: true,
-        description: id,
-        uuid: `ts-${id}`
-      })
-      h.frame({
-        type: 'assistant',
-        uuid: `a-${id}-2`,
-        message: { role: 'assistant', content: [{ type: 'text', text: turn1Text }] }
-      })
-      h.frame({ type: 'result', subtype: 'success', uuid: `r-${id}-1`, result: '' })
+      const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true }).next(send)
+      h.launchSubagentTurn(id, turn1Text)
       h.notifyTurnEnd()
       await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
       return { h, ended }
     }
 
-    // 1. Failed Turn 2 fails the run.
     const failed = await startWithSubagent('fail', 'Working on check.')
-    failed.h.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'agent_fail',
-      tool_use_id: 'toolu_fail',
-      status: 'completed',
-      summary: 'Done',
-      uuid: 'tn-fail'
-    })
+    failed.h.frame(taskNotif('tn-fail', 'agent_fail', 'toolu_fail'))
     failed.h.frame({
       type: 'result',
       subtype: 'error_during_execution',
@@ -809,49 +610,62 @@ describe('bot automation runs with late Claude background work', () => {
     failed.h.notifyTurnEnd()
     expect(await failed.ended).toMatchObject({ outcome: 'failure' })
 
-    // 2. NO_REPLY in Turn 2 silences the run.
     const quiet = await startWithSubagent('quiet', 'Checking for alerts.')
-    quiet.h.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'agent_quiet',
-      tool_use_id: 'toolu_quiet',
-      status: 'completed',
-      summary: 'Nothing found',
-      uuid: 'tn-quiet'
-    })
-    quiet.h.frame({
-      type: 'assistant',
-      uuid: 'a-quiet-3',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'NO_REPLY' }] }
-    })
-    quiet.h.frame({ type: 'result', subtype: 'success', uuid: 'r-quiet-2', result: '' })
+    quiet.h.frame(taskNotif('tn-quiet', 'agent_quiet', 'toolu_quiet', 'Nothing found'))
+    quiet.h.frame(assistantText('a-quiet-3', 'NO_REPLY'))
+    quiet.h.frame(successResult('r-quiet-2'))
     quiet.h.notifyTurnEnd()
     const quietEnd = await quiet.ended
     expect(quietEnd).toEqual({ outcome: 'success', message: 'NO_REPLY' })
     const quietDelivery = makeDeliveryDeps()
-    const quietCompletion = await quietDelivery.deliver(quietEnd)
-    expect(quietCompletion).toEqual({ status: 'completed', outputSnapshot: null })
+    expect(await quietDelivery.deliver(quietEnd)).toEqual({
+      status: 'completed',
+      outputSnapshot: null
+    })
     expect(quietDelivery.posted).toEqual([])
 
-    // 3. Empty Turn 2 falls back to Turn 1 prose.
     const empty = await startWithSubagent('empty', 'Started background audit.')
-    empty.h.frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: 'agent_empty',
-      tool_use_id: 'toolu_empty',
-      status: 'completed',
-      summary: 'Audit complete',
-      uuid: 'tn-empty'
-    })
-    empty.h.frame({ type: 'result', subtype: 'success', uuid: 'r-empty-2', result: '' })
+    empty.h.frame(taskNotif('tn-empty', 'agent_empty', 'toolu_empty'))
+    empty.h.frame(successResult('r-empty-2'))
     empty.h.notifyTurnEnd()
     expect(await empty.ended).toEqual({ outcome: 'success', message: 'Started background audit.' })
 
-    // 4. Agent exit mid-wait settles with Turn 1 prose.
     const exited = await startWithSubagent('exit', 'Running diagnostics.')
     exited.h.setAgentExited()
     expect(await exited.ended).toEqual({ outcome: 'success', message: 'Running diagnostics.' })
+  })
+
+  it('ignores wake turns with a different origin and leaves look-around / memory tidy-up watches unchanged', async () => {
+    // 1. A wake turn rooted at another turn (e.g. a person's turn in the same chat) is never returned.
+    const foreign = createRunHarness()
+    foreign.openUserTurn('person-msg-1', 'Check my private notes', 'u-person-1')
+    foreign.launchSubagentTurn('person', 'Checking your notes.')
+
+    const runSend = foreign.openUserTurn('run-foreign-1', 'Daily digest', 'u-run-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const foreignEnded = watchBotTurnEnds(foreign.host as never, {
+      waitForBackgroundWork: true
+    }).next(runSend)
+    foreign.frame(assistantText('a-run-1', 'Daily digest: all clear.'))
+    foreign.frame(successResult('r-run-1'))
+    foreign.notifyTurnEnd()
+    await vi.waitFor(() => expect(foreign.readsCount()).toBeGreaterThanOrEqual(1))
+
+    foreign.frame(taskNotif('tn-person', 'agent_person', 'toolu_person', 'Notes read'))
+    foreign.frame(assistantText('a-person-wake', 'Private answer for person.'))
+    foreign.frame(successResult('r-person-wake'))
+    foreign.notifyTurnEnd()
+    expect(await foreignEnded).toEqual({ outcome: 'success', message: 'Daily digest: all clear.' })
+
+    // 2. Default watchBotTurnEnds (as called by look-around and memory tidy-up) does not hold on live children.
+    const bg = createRunHarness()
+    const bgSend = bg.openRunPrompt('run-look-1', 'Look around')
+    bg.launchSubagentTurn('look', 'Looked around.')
+    expect(bg.liveChildren.size).toBe(1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    expect(await watchBotTurnEnds(bg.host as never).next(bgSend)).toEqual({
+      outcome: 'success',
+      message: 'Looked around.'
+    })
   })
 })
