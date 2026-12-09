@@ -36,6 +36,7 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
+    asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -110,11 +111,13 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
+      orchestrationPeerRun: call.asPerson
+        ? undefined
+        : {
+            runId: link.run_id,
+            conversationId: link.conversation_id,
+            label: runtime.readMachineName()
+          }
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,

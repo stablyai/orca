@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { keybindingFromInput, keyTokenFromInput } from './input'
+import { keybindingFromInput, keybindingFromInputForAction, keyTokenFromInput } from './input'
+import { keybindingMatchesAction } from './matching'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
   const input = { key: 'k', code: 'KeyK', meta: true, control: true, alt: false, shift: false }
@@ -23,4 +24,18 @@ it('reads a non-Latin Ctrl+letter by its physical key only on Windows and Linux'
   expect(keyTokenFromInput({ key: 'k', code: 'KeyV', ctrlKey: true }, 'win32')).toBe('K')
   // AltGr arrives as Ctrl+Alt and types text.
   expect(keyTokenFromInput({ ...russianCtrlV, altKey: true }, 'win32')).toBeNull()
+})
+
+it('records and matches macOS Shift+digit chords whose key is the shifted symbol', () => {
+  const shiftedTwo = { key: '@', code: 'Digit2', control: true, shift: true }
+  const focusList = { key: ')', code: 'Digit0', meta: true, shift: true }
+  expect(keybindingFromInput(shiftedTwo, 'darwin')).toEqual({ ok: true, value: 'Ctrl+Shift+2' })
+  expect(keybindingMatchesAction('sidebar.focusWorktreeList', focusList, 'darwin')).toBe(true)
+  const germanEqual = { key: '=', code: 'Digit0', meta: true, shift: true }
+  expect(keybindingMatchesAction('sidebar.focusWorktreeList', germanEqual, 'darwin')).toBe(false)
+  // Shift alone types the symbol; it must not become a Shift-only binding (Shift+@ is text).
+  const typedAt = { key: '@', code: 'Digit2', shift: true }
+  expect(keybindingFromInputForAction('terminal.switchInputSource', typedAt, 'darwin').ok).toBe(
+    false
+  )
 })
