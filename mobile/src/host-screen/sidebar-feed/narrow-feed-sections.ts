@@ -1,10 +1,11 @@
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
-const matchesRow = (row: Worktree, query: string, extra?: (w: Worktree) => boolean): boolean =>
+const matchesRow = (row: Worktree, query: string): boolean =>
   row.displayName.toLowerCase().includes(query) ||
   row.branch.toLowerCase().includes(query) ||
-  row.repo.toLowerCase().includes(query) ||
-  extra?.(row) === true
+  row.repo.toLowerCase().includes(query)
+
+const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
 /** Narrow feed sections to `query` while preserving enclosing host and project-group headers. */
 export function narrowFeedSections(
@@ -14,30 +15,23 @@ export function narrowFeedSections(
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
   const result: Section[] = []
-  type HostFrame = {
+  let host: {
     section: Section
     emitted: boolean
     matchedByTitle: boolean
     matchedIds: Set<string>
-  }
-  type GroupFrame = {
+  } | null = null
+  const groups: {
     section: Section
     depth: number
     emitted: boolean
     matchedByTitle: boolean
     itemCount: number
-  }
-  let host: HostFrame | null = null
-  const groups: GroupFrame[] = []
-  const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
+  }[] = []
   const inMatchedAncestor = (): boolean =>
     (host?.matchedByTitle ?? false) || groups.some((frame) => frame.matchedByTitle)
   const emitAncestors = (): void => {
-    if (host && !host.emitted) {
-      host.emitted = true
-      result.push(host.section)
-    }
-    for (const frame of groups) {
+    for (const frame of host ? [host, ...groups] : groups) {
       if (!frame.emitted) {
         frame.emitted = true
         result.push(frame.section)
@@ -49,19 +43,29 @@ export function narrowFeedSections(
       items.forEach((item) => host!.matchedIds.add(rowIdentity(item.row)))
       host.section.count = host.matchedIds.size
     }
-    for (const frame of groups) {
-      if (!frame.matchedByTitle) {
-        frame.itemCount += groupDelta
-        frame.section.count = frame.itemCount
-      }
-    }
+    groups.forEach((f) => !f.matchedByTitle && (f.section.count = f.itemCount += groupDelta))
   }
-
-  const filterData = (section: Section, keepAll: boolean): Section['data'] =>
-    keepAll
-      ? section.data
-      : section.data.filter((item) => matchesRow(item.row, query, extraRowMatch))
-  const narrowedSection = (
+  const filterData = (section: Section, keepAll: boolean): Section['data'] => {
+    if (keepAll) {
+      return section.data
+    }
+    let matchedGroupDepth = Number.POSITIVE_INFINITY
+    return section.data.filter((item) => {
+      const depth = item.view.lineageDepth ?? 0
+      if (depth <= matchedGroupDepth) {
+        matchedGroupDepth = Number.POSITIVE_INFINITY
+      }
+      if (depth > matchedGroupDepth) {
+        return true
+      }
+      if (extraRowMatch?.(item.row)) {
+        matchedGroupDepth = depth
+        return true
+      }
+      return matchesRow(item.row, query)
+    })
+  }
+  const narrowed = (
     section: Section,
     keepAll: boolean,
     data: Section['data'],
@@ -76,7 +80,7 @@ export function narrowFeedSections(
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
-        section: narrowedSection(section, matchedByTitle, data, matchedIds.size),
+        section: narrowed(section, matchedByTitle, data, matchedIds.size),
         emitted: false,
         matchedByTitle,
         matchedIds
@@ -97,8 +101,8 @@ export function narrowFeedSections(
       const folderCount = data.filter(
         (item) => item.row.workspaceKind === 'folder-workspace'
       ).length
-      const frame: GroupFrame = {
-        section: narrowedSection(section, matchedByTitle, data, folderCount),
+      const frame = {
+        section: narrowed(section, matchedByTitle, data, folderCount),
         depth,
         emitted: false,
         matchedByTitle,
@@ -118,7 +122,7 @@ export function narrowFeedSections(
     if (matchedByTitle || data.length > 0) {
       emitAncestors()
       recordMatch(data, 1)
-      result.push(matchedByTitle ? section : narrowedSection(section, false, data, data.length))
+      result.push(matchedByTitle ? section : narrowed(section, false, data, data.length))
     }
   }
   return result

@@ -109,7 +109,11 @@ export function useHostViewSettings(args: {
             )
           : []
         let next = ui
-          ? withPendingViewChanges(applyDesktopViewSettings(viewRef.current, ui), waiting)
+          ? withPendingViewChanges(
+              applyDesktopViewSettings(viewRef.current, ui),
+              waiting,
+              ui.collapsedGroups
+            )
           : viewRef.current
         for (const key of clearedLegacy) {
           next = applyCollapse(next, key, false)

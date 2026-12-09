@@ -28,19 +28,23 @@ export function applyCollapse(
 
 export function withPendingViewChanges(
   view: MobileViewState,
-  pending: readonly PendingViewChange[]
+  pending: readonly PendingViewChange[],
+  rawCollapsedGroups?: readonly string[]
 ): MobileViewState {
-  return pending.reduce(
-    (current, change) =>
-      change.kind === 'view'
-        ? applyViewPatch(current, change.patch)
-        : applyCollapse(
-            current,
-            normalizeLegacyMobileLineageGroupKey(change.key),
-            change.collapsed
-          ),
-    view
-  )
+  return pending.reduce((current, change) => {
+    if (change.kind === 'view') {
+      return applyViewPatch(current, change.patch)
+    }
+    const normalized = normalizeLegacyMobileLineageGroupKey(change.key)
+    if (
+      normalized !== change.key &&
+      !change.collapsed &&
+      rawCollapsedGroups?.includes(normalized)
+    ) {
+      return current
+    }
+    return applyCollapse(current, normalized, change.collapsed)
+  }, view)
 }
 
 function writesOf(change: PendingViewChange): Map<string, (ui: WorkspaceViewSettings) => boolean> {

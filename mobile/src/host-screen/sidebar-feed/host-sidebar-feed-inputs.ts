@@ -11,6 +11,7 @@ import type { DesktopSidebarFacts } from '../../../../src/shared/sidebar-list/fe
 import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
+import { EMPTY_COLLAPSED_GROUPS } from '../../worktree/workspace-list/workspace-list-search'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 
 export function useHostFeedRepoMap(
@@ -35,8 +36,6 @@ export function useHostFeedRepoMap(
     )
   }, [repos, desktopRepos, iconIds, iconDataUrls])
 }
-
-const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
 
 // Mirror desktop UI/settings into the shared sidebar builder; resolved all-host scope matches desktop legacy scope.
 export function buildHostFeedView(args: {

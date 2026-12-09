@@ -13,12 +13,18 @@ import {
 } from './mobile-relay-host-descriptions'
 import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
 
-type CachedCatalog = { fence: string; catalog: PairedServerCatalog | null; attemptedAt: number }
+type CachedCatalog = {
+  fence: string
+  catalog: PairedServerCatalog | null
+  attemptedAt: number
+  seq: number
+}
 type FetchTarget = { host: DescribedRelayHost; fence: string; previous: PairedServerCatalog | null }
 type InFlightFetch = {
   environmentId: string
   fence: string
   previous: PairedServerCatalog | null
+  seq: number
   promise: Promise<void>
   fetched: PairedServerCatalog | null
   settled: boolean
@@ -38,9 +44,10 @@ export class MobileRelayServerProjectCatalogs {
   private readonly pendingLate = new Set<InFlightFetch>()
   private pendingLateCallback: (() => void) | null = null
   private lateFlushTimer: ReturnType<typeof setTimeout> | null = null
+  private nextSeq = 0
 
   constructor(
-    private readonly hosts: MobileDesktopRelayHosts,
+    private readonly hosts: Pick<MobileDesktopRelayHosts, 'list' | 'call'>,
     private readonly hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>,
     private readonly now: () => number = Date.now,
     private readonly ttlMs: number = CATALOG_CACHE_TTL_MS
@@ -68,7 +75,18 @@ export class MobileRelayServerProjectCatalogs {
     }
 
     const active: InFlightFetch[] = []
-    const batch = this.runBoundedFetches(toFetch, active)
+    let onLateStart: ((entry: InFlightFetch) => void) | null = null
+    let cursor = 0
+    const worker = async (): Promise<void> => {
+      while (cursor < toFetch.length) {
+        const entry = this.startOrJoinFetch(toFetch[cursor++]!)
+        active.push(entry)
+        onLateStart?.(entry)
+        await entry.promise
+      }
+    }
+    const pool = Math.min(MAX_CONCURRENT_SERVER_FETCHES, toFetch.length)
+    const batch = Promise.all(Array.from({ length: pool }, worker))
     const finished = await withinFetchBound(batch, COLD_CATALOG_WAIT_MS)
     const postListing = await this.listSafely()
     const committedHere = new Set<InFlightFetch>()
@@ -76,35 +94,18 @@ export class MobileRelayServerProjectCatalogs {
     if (postListing) {
       const postFences = fencesOf(postListing)
       this.pruneStaleFences(postFences)
-      for (const entry of active) {
-        if (entry.settled) {
+      active
+        .filter((entry) => entry.settled)
+        .forEach((entry) => {
           this.commitFetch(entry, postFences)
           committedHere.add(entry)
-        }
-      }
+        })
       result = this.collectCatalogs(described, postFences)
     }
     if (finished === undefined) {
-      this.watchLateFetches(batch, active, committedHere, onLateCatalogPopulated)
+      onLateStart = this.watchLateFetches(batch, active, committedHere, onLateCatalogPopulated)
     }
     return result
-  }
-
-  private async runBoundedFetches(
-    items: readonly FetchTarget[],
-    active: InFlightFetch[]
-  ): Promise<true> {
-    let cursor = 0
-    const worker = async (): Promise<void> => {
-      while (cursor < items.length) {
-        const entry = this.startOrJoinFetch(items[cursor++]!)
-        active.push(entry)
-        await entry.promise
-      }
-    }
-    const count = Math.min(MAX_CONCURRENT_SERVER_FETCHES, items.length)
-    await Promise.all(Array.from({ length: count }, worker))
-    return true
   }
 
   private startOrJoinFetch({ host, fence, previous }: FetchTarget): InFlightFetch {
@@ -117,23 +118,21 @@ export class MobileRelayServerProjectCatalogs {
       environmentId: host.environmentId,
       fence,
       previous,
+      seq: ++this.nextSeq,
       promise: Promise.resolve(),
       fetched: null,
       settled: false,
       committed: false,
       changed: false
     }
+    const opts = { timeoutMs: SERVER_FETCH_TIMEOUT_MS, expected: host.identity }
     entry.promise = fetchPairedServerCatalog(
       host.environmentId,
-      (method) =>
-        this.hosts.call(host, method, undefined, {
-          timeoutMs: SERVER_FETCH_TIMEOUT_MS,
-          expected: host.identity
-        }),
+      (m) => this.hosts.call(host, m, undefined, opts),
       previous
     )
       .then(
-        (catalog) => void (entry.fetched = catalog),
+        (c) => void (entry.fetched = c),
         () => void (entry.fetched = null)
       )
       .finally(() => {
@@ -147,11 +146,11 @@ export class MobileRelayServerProjectCatalogs {
   }
 
   private watchLateFetches(
-    batch: Promise<true>,
+    batch: Promise<unknown>,
     active: readonly InFlightFetch[],
     committedHere: ReadonlySet<InFlightFetch>,
     onLate?: () => void
-  ): void {
+  ): (entry: InFlightFetch) => void {
     const queued = new Set<InFlightFetch>(committedHere)
     const queue = (entry: InFlightFetch): void => {
       if (queued.has(entry) || (entry.committed && !entry.changed)) {
@@ -165,12 +164,14 @@ export class MobileRelayServerProjectCatalogs {
         this.lateFlushTimer.unref?.()
       }
     }
-    for (const entry of active) {
+    const watch = (entry: InFlightFetch): void => {
       if (!queued.has(entry)) {
         void (entry.settled ? queue(entry) : entry.promise.then(() => queue(entry)))
       }
     }
+    active.forEach(watch)
     void batch.then(() => active.forEach(queue))
+    return watch
   }
 
   private async flushLate(): Promise<void> {
@@ -200,16 +201,25 @@ export class MobileRelayServerProjectCatalogs {
       return
     }
     entry.committed = true
+    const existing = this.cache.get(entry.environmentId)
     if (postFences.get(entry.environmentId) !== entry.fence) {
-      if (this.cache.get(entry.environmentId)?.fence === entry.fence) {
+      if (existing?.fence === entry.fence) {
         this.cache.delete(entry.environmentId)
       }
+      return
+    }
+    if (existing?.fence === entry.fence && existing.seq > entry.seq) {
       return
     }
     entry.changed = entry.fetched !== null && !isDeepStrictEqual(entry.fetched, entry.previous)
     // Preserve previous reference when unchanged or failed so downstream catalog caches stay warm.
     const catalog = entry.changed ? entry.fetched : (entry.previous ?? entry.fetched)
-    this.cache.set(entry.environmentId, { fence: entry.fence, catalog, attemptedAt: this.now() })
+    this.cache.set(entry.environmentId, {
+      fence: entry.fence,
+      catalog,
+      attemptedAt: this.now(),
+      seq: entry.seq
+    })
   }
 
   private collectCatalogs(
@@ -233,11 +243,11 @@ export class MobileRelayServerProjectCatalogs {
   }
 
   private pruneStaleFences(fences: ReadonlyMap<string, string>): void {
-    for (const [id, cached] of this.cache) {
+    this.cache.forEach((cached, id) => {
       if (fences.get(id) !== cached.fence) {
         this.cache.delete(id)
       }
-    }
+    })
   }
 }
 

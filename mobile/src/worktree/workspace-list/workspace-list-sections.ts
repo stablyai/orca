@@ -128,11 +128,8 @@ export function buildMobileWorkspacePlan(
     closed: t('worktree.workspaceListSections.closed', 'Closed')
   }
   const query = search.trim().toLowerCase()
-  const groupSearch = buildProjectGroupSearchScope(
-    groupMode === 'repo' ? projectCatalog.projectGroups : [],
-    projectCatalog.repos,
-    query
-  )
+  const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
+  const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
@@ -262,13 +259,16 @@ export function buildMobileWorkspacePlan(
         const byGroup = new Map<string, Worktree[]>()
         for (const w of canonicalGroupWorktrees) {
           const key = prGroupOfPsLinkedPR(w.linkedPR)
-          const list = byGroup.get(key) ?? []
-          list.push(w)
-          byGroup.set(key, list)
+          const list = byGroup.get(key)
+          if (list) {
+            list.push(w)
+          } else {
+            byGroup.set(key, [w])
+          }
         }
         for (const groupKey of PR_GROUP_ORDER) {
           const items = byGroup.get(groupKey)
-          if (items?.length) {
+          if (items && items.length > 0) {
             sections.push(
               makeSection(
                 getPRLaneKey(groupKey),
