@@ -39,7 +39,7 @@ export function installPanePredictiveEcho(
   session: ConnectPanePtySession
 ): PanePredictiveEchoController {
   let disposed = false
-  let mode: PredictiveEchoMode = 'auto'
+  let mode: PredictiveEchoMode = 'off'
   let style: PredictiveEchoStyle = 'underline'
   let foregroundProgram: string | null | undefined
   let engine: PredictiveEchoEngine | null = null
