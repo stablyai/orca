@@ -765,14 +765,25 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     expect(upstreamOpens).toHaveLength(1)
     expect(refusedCodes).toEqual(['method_not_found', 'method_not_found'])
 
-    // Server restarts with a new runtimeId -> refusal clears and a fresh upstream opens.
+    // Server restarts with a new runtimeId (same pairingRevision): first reports connecting (must NOT wedge
+    // premature upstream before transport is ready), then ready clears refusal and opens a fresh upstream.
     currentStatus = statusSnapshot({
+      transport: 'connecting',
       status: { ...currentStatus.status!, runtimeId: 'rt-2' }
     })
     for (const listener of statusListeners) {
       listener(currentStatus)
     }
     expect(manager.isPureClientEnvironment(ENV)).toBe(true)
+    expect(upstreamOpens).toHaveLength(1)
+
+    currentStatus = statusSnapshot({
+      transport: 'ready',
+      status: { ...currentStatus.status!, runtimeId: 'rt-2' }
+    })
+    for (const listener of statusListeners) {
+      listener(currentStatus)
+    }
     expect(upstreamOpens).toHaveLength(2)
 
     // S6: onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
