@@ -12,7 +12,8 @@ it('resolves a padded relative workspace directory to the clean folder inside th
     { workspaceDir: ' .orca/worktrees' },
     defaults
   )
-  expect(computeWorkspaceRoot('E:\\StudyNote', { workspaceDir })).toBe(
+  expect(workspaceDir).toBe('.orca/worktrees')
+  expect(computeWorkspaceRoot('E:\\StudyNote', { workspaceDir: workspaceDir ?? '' })).toBe(
     'E:/StudyNote/.orca/worktrees'
   )
 })
