@@ -169,17 +169,27 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a ^ before a trailing space',
       'npm fail ^ \necho not-here',
-      ['call npm fail ^ ', CHECK, 'call echo not-here', CHECK]
+      ['call npm fail', CHECK, 'call echo not-here', CHECK]
     ],
     [
       'a ^ before a trailing tab',
       'npm fail ^\t\necho not-here',
-      ['call npm fail ^\t', CHECK, 'call echo not-here', CHECK]
+      ['call npm fail', CHECK, 'call echo not-here', CHECK]
+    ],
+    [
+      'a set with trailing blanks',
+      'set NODE_ENV=production  \nnpm run build',
+      ['call set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
+    ],
+    [
+      'a || fallback opened with a same-line rem',
+      'npm ci || (rem retry\n  npm install\n)\necho after',
+      ['call npm ci || (rem retry', 'call npm install', CHECK, ')', CHECK, 'call echo after', CHECK]
     ],
     [
       'a ^ on the last line',
       'echo one\necho two ^',
-      ['call echo one', CHECK, 'call echo two ', CHECK]
+      ['call echo one', CHECK, 'call echo two', CHECK]
     ],
     [
       'set, cd and goto :eof',

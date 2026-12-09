@@ -32,7 +32,7 @@ export function buildWindowsRunnerScript(script: string): string {
     }
     // cmd joins a line ending in ^ with the next one, and that ^ escapes the next line's first
     // character, so the joined line keeps it. A rem line does not continue; a :: line does.
-    // Trailing blanks stay: a ^ before one escapes it and ends the line.
+    // A ^ before a trailing blank escapes it and ends the line; the emitted line drops both, as cmd does.
     const segment = continuedCommand ? rawLine : rawLine.trimStart()
     const command = `${continuedCommand}${segment}`
     const continues = continuedCommand
@@ -42,14 +42,20 @@ export function buildWindowsRunnerScript(script: string): string {
     if (continues) {
       continue
     }
-    const line = buildRunnerLine(command, state)
+    const emitted = command.trimEnd()
+    const line = buildRunnerLine(
+      emitted !== command && continuesOnNextLine(emitted, 0)
+        ? emitted.slice(0, -1).trimEnd()
+        : emitted,
+      state
+    )
     runnerScript += line.text
     state = line.state
   }
 
   // A ^ on the last line continues into nothing, so cmd drops it.
   return continuedCommand
-    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1), state).text}`
+    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state).text}`
     : runnerScript
 }
 
@@ -144,12 +150,12 @@ function callEachCommand(
       index++
       continue
     }
-    opensBlock = false
     const { word, wordEnd } = firstCommandWord(line, index)
     if (char === ':' || word === 'rem') {
       isComment = !reachedStatement
       break
     }
+    opensBlock = false
     reachedStatement = true
     if (word === 'for') {
       const setStart = scanUntil(line, wordEnd, '(')
