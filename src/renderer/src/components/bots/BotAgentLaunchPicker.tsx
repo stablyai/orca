@@ -110,7 +110,7 @@ function useBotAgentPickerEntries(
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
   const badgeLabel = botDefaultPermissionBadgeLabel(t)
   const hostName =
-    computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputer', 'This computer')
+    computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputerDetail', 'This computer')
   const entries = observed
     .filter(
       (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)

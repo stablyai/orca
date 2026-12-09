@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
-import type * as AgentLaunchSettingsTransport from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { readHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -12,15 +12,11 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { BotAgentLaunchPicker, type BotAgentSetup } from './BotAgentLaunchPicker'
 
-const { hostOffline, hostLabel, readHostSettings, callRuntimeRpcMock } = vi.hoisted(() => {
+const { hostOffline, hostLabel, callRuntimeRpcMock } = vi.hoisted(() => {
   const label: { current: string | null } = { current: null }
   return {
     hostOffline: { current: false },
     hostLabel: label,
-    readHostSettings:
-      vi.fn<
-        (owner: unknown, signal: AbortSignal) => Promise<{ agentPermission?: unknown } | null>
-      >(),
     callRuntimeRpcMock: vi.fn()
   }
 })
@@ -38,12 +34,6 @@ vi.mock('@/lib/bot-host-views', () => ({
 vi.mock('@/components/bots/use-bot-host-label', () => ({
   useBotHostLabel: () => hostLabel.current,
   useBotComputerLabel: () => hostLabel.current
-}))
-vi.mock('@/runtime/agent-launch-settings/agent-launch-settings-transport', () => ({
-  readHostAgentLaunchDefaults: vi.fn(async () => null),
-  readHostAgentLaunchSettings: (owner: unknown, signal: AbortSignal) =>
-    readHostSettings(owner, signal),
-  subscribeHostAgentLaunchSettings: () => () => {}
 }))
 vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => ({
   subscribeRuntimeHostContactRegained: () => () => {}
@@ -122,7 +112,7 @@ async function openPermissionDropdown(agentName: string): Promise<HTMLElement> {
 beforeEach(() => {
   hostOffline.current = false
   hostLabel.current = null
-  readHostSettings.mockReset()
+  callRuntimeRpcMock.mockReset()
   setLocalPermission('auto')
   useAppStore.setState({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hook reads id and createdAt only.
@@ -166,9 +156,11 @@ describe('BotAgentLaunchPicker default permission wording', () => {
   it('reads paired host settings (never desktop) and puts fallback details in the Default tooltip', async () => {
     setLocalPermission('full-access')
     hostLabel.current = 'studio-mini'
-    readHostSettings.mockResolvedValue({
-      agentPermission: { default: 'accept-edits', overrides: {} }
-    })
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+      method === 'settings.getAgentLaunch'
+        ? { settings: { agentPermission: { default: 'accept-edits', overrides: {} } } }
+        : { origin: 'unknown' }
+    )
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -313,9 +305,11 @@ describe('BotAgentLaunchPicker default permission wording', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test measures catalog index reads only.
       runtimeEnvironments: environments as never
     })
-    readHostSettings.mockResolvedValue({
-      agentPermission: { default: 'auto', overrides: {} }
-    })
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+      method === 'settings.getAgentLaunch'
+        ? { settings: { agentPermission: { default: 'auto', overrides: {} } } }
+        : { origin: 'unknown' }
+    )
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -334,7 +328,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
 
     for (let i = 0; i < 50; i += 1) {
       act(() => {
-        useAppStore.setState({ activeWorktreeId: `wt-${i}` } as never)
+        useAppStore.setState({ activeWorktreeId: `wt-${i}` })
       })
     }
 
@@ -353,16 +347,12 @@ describe('BotAgentLaunchPicker default permission wording', () => {
         })
     )
 
-    const actualTransport = await vi.importActual<typeof AgentLaunchSettingsTransport>(
-      '@/runtime/agent-launch-settings/agent-launch-settings-transport'
-    )
-
     const owner = { environmentId: 'env-dedup', pairingRevision: 1 }
     const abortA = new AbortController()
     const abortB = new AbortController()
 
-    const readA = actualTransport.readHostAgentLaunchSettings(owner, abortA.signal)
-    const readB = actualTransport.readHostAgentLaunchSettings(owner, abortB.signal)
+    const readA = readHostAgentLaunchSettings(owner, abortA.signal)
+    const readB = readHostAgentLaunchSettings(owner, abortB.signal)
 
     await act(async () => {
       await Promise.resolve()
@@ -387,10 +377,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     try {
       callRuntimeRpcMock.mockRejectedValueOnce(new Error('rpc_failed'))
       await expect(
-        actualTransport.readHostAgentLaunchSettings({
-          environmentId: 'env-fail',
-          pairingRevision: 1
-        })
+        readHostAgentLaunchSettings({ environmentId: 'env-fail', pairingRevision: 1 })
       ).rejects.toThrow('rpc_failed')
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(unhandled).toEqual([])
