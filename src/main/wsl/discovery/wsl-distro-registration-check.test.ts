@@ -57,3 +57,22 @@ describe('readWslDistroRegistrationsShared', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('readWslDistroRegistrationsShared', () => {
+  it('reuses a failed read for the unregistered check, but retries it for retryFailed callers', async () => {
+    const { readWslDistroRegistrationsShared } = await load()
+    const now = (): number => 1_000
+    const read = vi
+      .fn<() => Promise<WslDistroRegistration[] | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(registered('Ubuntu'))
+    expect(await readWslDistroRegistrationsShared(now, read)).toBeNull()
+    // The unregistered check keeps sharing the unknown answer for its TTL.
+    expect(await readWslDistroRegistrationsShared(now, read)).toBeNull()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(
+      await readWslDistroRegistrationsShared(now, read, 60_000, { retryFailed: true })
+    ).toEqual(registered('Ubuntu'))
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+})

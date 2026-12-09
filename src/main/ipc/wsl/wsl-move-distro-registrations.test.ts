@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 const spawned = vi.hoisted((): string[] => [])
+const gate = vi.hoisted(() => ({ open: true, serving: true, regFails: 0 }))
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -13,10 +14,10 @@ vi.mock('electron', () => ({
   }
 }))
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
-  wslHostsAcceptNewWork: () => true,
-  wslHostsGateOpen: () => true,
+  wslHostsAcceptNewWork: () => gate.open,
+  wslHostsGateOpen: () => gate.open,
   wslHostsOptedIn: () => true,
-  wslHostsServing: () => true
+  wslHostsServing: () => gate.serving
 }))
 const LXSS = [
   'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{11111111-1111-1111-1111-111111111111}',
@@ -26,12 +27,18 @@ const LXSS = [
   'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{22222222-2222-2222-2222-222222222222}',
   '    DistributionName    REG_SZ    Legacy',
   '    Version    REG_DWORD    0x1',
+  '',
+  'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{33333333-3333-3333-3333-333333333333}',
+  '    DistributionName    REG_SZ    docker-desktop',
+  '    Version    REG_DWORD    0x2',
   ''
 ].join('\r\n')
 vi.mock('@orca/process-host', () => ({
   runProcess: async (spec: { program: string }) => {
     spawned.push(spec.program)
-    return { code: 0, stdout: LXSS, stdoutBytes: Buffer.from(LXSS) }
+    // A reg.exe that times out or fails exits non-zero.
+    const code = gate.regFails > 0 ? (gate.regFails--, 1) : 0
+    return { code, stdout: LXSS, stdoutBytes: Buffer.from(LXSS) }
   }
 }))
 vi.mock('../../windows/reg-exe-output-decoding', () => ({
@@ -66,6 +73,7 @@ async function setUp(): Promise<(sender: number, request?: unknown) => Promise<u
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   now = 1_000_000
+  Object.assign(gate, { open: true, serving: true, regFails: 0 })
 })
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
@@ -100,5 +108,26 @@ describe('wslMove:distroRegistrations', () => {
     expect(spawned).toHaveLength(2)
     await ask(2, { fresh: true })
     expect(spawned).toHaveLength(3)
+  })
+
+  it("leaves out Docker Desktop's distros, which can't be hosts", async () => {
+    const ask = await setUp()
+    const answer = await ask(1)
+    expect(answer).not.toContainEqual(expect.objectContaining({ name: 'docker-desktop' }))
+  })
+
+  it('answers in serve-only, where the cards still show', async () => {
+    Object.assign(gate, { open: false, serving: true })
+    const ask = await setUp()
+    expect(await ask(1)).toHaveLength(2)
+  })
+
+  it('re-reads on the next ask after a failed read, instead of serving unknown for a minute', async () => {
+    gate.regFails = 1
+    const ask = await setUp()
+    expect(await ask(1)).toBeNull()
+    now += 1_000
+    expect(await ask(2)).toHaveLength(2)
+    expect(spawned).toHaveLength(2)
   })
 })

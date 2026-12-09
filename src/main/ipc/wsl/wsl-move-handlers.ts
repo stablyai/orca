@@ -165,8 +165,9 @@ function registerWslMoveDriverHandlers(
     wslHostsServing() ? listUnfinishedWslMoves(getUserDataPath()) : []
   )
   // The bridge cards' "is this distro registered": reg.exe only, one read per minute for all windows.
+  // Serving, not new work: the cards still show in serve-only, as listUnfinished does.
   ipcMain.handle('wslMove:distroRegistrations', (_event, request: unknown) =>
-    wslHostsGateOpen()
+    wslHostsServing()
       ? readWslBridgeDistroRegistrations({
           fresh:
             typeof request === 'object' &&
