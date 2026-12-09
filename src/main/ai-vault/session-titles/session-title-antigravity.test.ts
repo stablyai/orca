@@ -32,6 +32,7 @@ vi.mock(
 
 const SESSION_ID = '9a4f8b21-3c6d-4e7a-8b10-1f2e3d4c5b6a'
 const SECOND_SESSION_ID = '1c7d5e42-8f3a-4b96-9d21-6a5b4c3d2e1f'
+const THIRD_SESSION_ID = '5d2a9c14-7b3e-42f8-a6c0-8e1f4b7d9a23'
 let root: string | undefined
 
 async function writeAgyTranscripts(
@@ -124,7 +125,8 @@ describe('Antigravity session title resolution and persistence', () => {
     const agyHome = join(root, '.gemini', 'antigravity-cli')
     const transcriptPaths = await writeAgyTranscripts(agyHome, [
       [SESSION_ID, 'Investigate login timeout on remote hosts'],
-      [SECOND_SESSION_ID, 'Tidy the agent instructions']
+      [SECOND_SESSION_ID, 'Tidy the agent instructions'],
+      [THIRD_SESSION_ID, 'Cut a release']
     ])
     const db = new Database(join(agyHome, 'conversation_summaries.db'))
     try {
@@ -136,13 +138,15 @@ describe('Antigravity session title resolution and persistence', () => {
       )
       insert.run(SESSION_ID, 'Remote Login Timeout Fix', '[]')
       insert.run(SECOND_SESSION_ID, '# AGENTS.md instructions cleanup', '[]')
+      insert.run(THIRD_SESSION_ID, '<system-reminder>release</system-reminder>', '[]')
     } finally {
       db.close()
     }
 
     const renamed = await readAiVaultSessionTitlesFromFiles([
       { agent: 'antigravity', sessionId: SESSION_ID, transcriptPath: transcriptPaths[0]! },
-      { agent: 'antigravity', sessionId: SECOND_SESSION_ID, transcriptPath: transcriptPaths[1]! }
+      { agent: 'antigravity', sessionId: SECOND_SESSION_ID, transcriptPath: transcriptPaths[1]! },
+      { agent: 'antigravity', sessionId: THIRD_SESSION_ID, transcriptPath: transcriptPaths[2]! }
     ])
     expect(renamed.titles).toEqual([
       {
@@ -155,6 +159,12 @@ describe('Antigravity session title resolution and persistence', () => {
         agent: 'antigravity',
         sessionId: SECOND_SESSION_ID,
         title: '# AGENTS.md instructions cleanup',
+        kind: 'named'
+      },
+      {
+        agent: 'antigravity',
+        sessionId: THIRD_SESSION_ID,
+        title: '<system-reminder>release</system-reminder>',
         kind: 'named'
       }
     ])
