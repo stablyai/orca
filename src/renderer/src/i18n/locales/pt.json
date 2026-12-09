@@ -11672,7 +11672,8 @@
           "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente.",
           "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
-          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek."
+          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek.",
+          "subtitle": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular."
         }
       },
       "right": {
