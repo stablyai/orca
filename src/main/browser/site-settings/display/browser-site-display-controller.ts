@@ -137,13 +137,13 @@ export class BrowserSiteDisplayController {
     if (!tracked || tracked.guest.isDestroyed()) {
       return
     }
-    const fitWidth = this.getPageDisplay(guestId)?.fitWidth === true
+    const display = this.getPageDisplay(guestId)
     if (tracked.guest.isLoadingMainFrame()) {
       // Normal navigations apply on dom-ready; only BFcache restores commit with a loaded frame.
       return
     }
-    if (fitWidth) {
-      this.applyFitWidth(guestId, true)
+    if (display?.fitWidth) {
+      this.applyFitWidth(guestId, true, display.site)
     } else if (tracked.fitWidthUsed) {
       this.applyFitWidth(guestId, false)
     }
@@ -229,24 +229,25 @@ export class BrowserSiteDisplayController {
     }
     updateBrowserSiteDisplay(profileId, display.site, { fitWidth: fitWidth || undefined })
     this.forEachSiteGuest(profileId, display.site, (siteGuestId) =>
-      this.applyFitWidth(siteGuestId, fitWidth)
+      this.applyFitWidth(siteGuestId, fitWidth, display.site)
     )
     return this.getPageDisplay(guestId)
   }
 
   private applySavedFitWidth(guestId: number): void {
-    if (this.getPageDisplay(guestId)?.fitWidth) {
-      this.applyFitWidth(guestId, true)
+    const display = this.getPageDisplay(guestId)
+    if (display?.fitWidth) {
+      this.applyFitWidth(guestId, true, display.site)
     }
   }
 
-  private applyFitWidth(guestId: number, fitWidth: boolean): void {
+  private applyFitWidth(guestId: number, fitWidth: boolean, site: string | null = null): void {
     const tracked = this.guests.get(guestId)
     if (tracked && !tracked.guest.isDestroyed()) {
       if (fitWidth) {
         tracked.fitWidthUsed = true
       }
-      fitGuestPageWidth(tracked.guest, fitWidth)
+      fitGuestPageWidth(tracked.guest, fitWidth, site)
     }
   }
 

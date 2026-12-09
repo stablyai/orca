@@ -124,7 +124,7 @@ export function useBrowserMenuSiteDisplay(
         apply(next)
       },
       (other) => {
-        if (site && other?.site === site) {
+        if (!site || other?.site === site) {
           read(false)
         }
       }
@@ -156,7 +156,29 @@ export function useBrowserMenuSiteDisplay(
                 setDisplay(next)
               }
             },
-            () => undefined
+            () => {
+              // A rejected latest action may have superseded an earlier success; re-sync this pane from the host.
+              if (!mountedRef.current || myAction !== actionSeqRef.current || !source) {
+                return
+              }
+              const myRead = ++readSeqRef.current
+              void source.read().then(
+                (next) => {
+                  if (
+                    !mountedRef.current ||
+                    myAction !== actionSeqRef.current ||
+                    myRead !== readSeqRef.current
+                  ) {
+                    return
+                  }
+                  publishBrowserPageSiteDisplay({ browserPageId, display: next, broadcast: false })
+                  if (menuOpenRef.current) {
+                    setDisplay(next)
+                  }
+                },
+                () => undefined
+              )
+            }
           )
         }
       : null

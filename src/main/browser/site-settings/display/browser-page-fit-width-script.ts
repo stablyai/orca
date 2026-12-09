@@ -1,3 +1,4 @@
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/browser/site-settings/browser-site-permission'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Clear of Electron's 999, extension worlds, and 1207-1209/1998/1999 already used in Orca.
@@ -7,10 +8,15 @@ const FIT_WIDTH_WORLD_ID = 1_210
  * Page-side script (run in an isolated world) that CSS-zooms the document down until it no longer
  * overflows the viewport width. Re-running replaces the previous install; false restores the page's own zoom.
  */
-function browserPageFitWidthScript(enabled: boolean): string {
+function browserPageFitWidthScript(enabled: boolean, expectedSite: string | null): string {
   return `(() => {
   const KEY = '__orcaFitWidth'
-  if (${enabled} && window[KEY]?.refit()) return
+  if (${enabled}) {
+    const p = location.protocol
+    const site = p === 'file:' ? ${JSON.stringify(BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN)} : (p === 'http:' || p === 'https:') ? (location.hostname || null) : null
+    if (!site || site !== ${JSON.stringify(expectedSite)}) return
+    if (window[KEY]?.refit()) return
+  }
   window[KEY]?.stop()
   delete window[KEY]
   if (!${enabled}) return
@@ -47,7 +53,7 @@ function browserPageFitWidthScript(enabled: boolean): string {
     const { clientWidth, scrollWidth } = box
     // Why: a hidden pane measures zero width; its next resize refits.
     const ratio = clientWidth > 0 && scrollWidth > 0 ? clientWidth / scrollWidth : 1
-    const zoom = ratio < 0.99 ? base * Math.max(0.25, ratio) : base
+    const zoom = ratio < 0.99 ? base * ratio : base
     if (zoom !== base) {
       root.style.setProperty('zoom', String(zoom), 'important')
     }
@@ -98,10 +104,14 @@ function browserPageFitWidthScript(enabled: boolean): string {
 }
 
 /** Fits the page to the guest's width in an isolated world; false undoes it. */
-export function fitGuestPageWidth(guest: Electron.WebContents, enabled: boolean): void {
+export function fitGuestPageWidth(
+  guest: Electron.WebContents,
+  enabled: boolean,
+  expectedSite: string | null = null
+): void {
   guest
     .executeJavaScriptInIsolatedWorld(FIT_WIDTH_WORLD_ID, [
-      { code: browserPageFitWidthScript(enabled) }
+      { code: browserPageFitWidthScript(enabled, expectedSite) }
     ])
     .catch((error: unknown) => {
       if (guest.isDestroyed()) {
