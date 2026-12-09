@@ -1176,7 +1176,26 @@
       "askNewHomeChat": "새 홈 채팅 전에 확인",
       "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다.",
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
-      "memoryNoFact": "먼저 내용을 입력하세요."
+      "memoryNoFact": "먼저 내용을 입력하세요.",
+      "permissionDefaultShort": "기본값",
+      "permissionDefaultTooltip": "설정 → 에이전트에서 가져옴",
+      "permissionDefaultTooltipOnHost": "{{host}}의 ‘설정 → 에이전트’에서 가져옴",
+      "permissionDefaultTooltipFallback": "설정 → 에이전트에서 가져옵니다. {{agent}}에서 {{configured}} 모드를 사용할 수 없어 {{mode}} 모드로 시작합니다.",
+      "permissionDefaultTooltipFallbackOnHost": "{{host}}의 ‘설정 → 에이전트’에서 가져옵니다. {{agent}}에서 {{configured}} 모드를 사용할 수 없어 {{mode}} 모드로 시작합니다.",
+      "permissionOwnDescription": "{{agent}}의 자체 권한 설정 사용",
+      "permissionPinned": "{{name}}의 시작 모드는 항상 {{mode}}입니다",
+      "permissionReset": "기본값으로 재설정",
+      "permissionHostOffline": "{{host}} 오프라인",
+      "permissionUnknown": "알 수 없음",
+      "permissionHostUnreadable": "기본값: 현재 {{host}}의 설정을 읽을 수 없음 · 출처: {{link}}",
+      "permissionHostUnreadableOnHost": "기본값: 현재 {{host}}의 설정을 읽을 수 없음 · 출처: {{host}}의 {{link}}",
+      "discordStatus": {
+        "checking": "확인 중",
+        "unknown": "확인할 수 없음",
+        "linkDiscord": "Discord 연결",
+        "notInstalled": "설치되지 않음"
+      },
+      "noDiscordBots": "Discord에 아직 bots가 없습니다"
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
@@ -22598,6 +22617,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
+      },
+      "botFold": {
+        "importDone": "가져오기 완료"
       }
     },
     "tab": {
@@ -28298,7 +28320,8 @@
       "tab": "커넥터",
       "emptyNote": "사람들이 Slack, GitHub, Linear에서 {{name}}에게 요청할 수 있게 하고, Google 및 다른 앱에서 작업하게 하세요.",
       "add": "추가",
-      "needYou_other": "확인 필요 {{count}}개"
+      "needYou_other": "확인 필요 {{count}}개",
+      "addAnotherServer": "다른 서버 추가"
     },
     "files": {
       "tab": "파일"
@@ -29464,7 +29487,8 @@
         "todoist": "작업 추가, 정리, 완료",
         "zapier": "Zapier에 설정한 앱에서 작업 실행",
         "granola": "회의 노트와 녹취록 검색",
-        "intercom": "대화, 연락처, 문서 검색"
+        "intercom": "대화, 연락처, 문서 검색",
+        "discord": "채널, 스레드, 다이렉트 메시지"
       },
       "composioLine": {
         "outlook": "메일, 캘린더, 연락처",
@@ -29921,7 +29945,8 @@
       "needYou_one": "확인 필요 {{count}}개",
       "working_one": "{{count}}개 작업 중",
       "runsOn": "{{host}}에서 실행 중",
-      "disconnected": "연결 끊김"
+      "disconnected": "연결 끊김",
+      "projectSection": "프로젝트"
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
@@ -30295,7 +30320,9 @@
       "thisServer": "이 서버",
       "there": "그곳",
       "executionComputer": "이 에이전트가 실행되는 컴퓨터",
-      "yourComputer": "내 컴퓨터"
+      "yourComputer": "내 컴퓨터",
+      "confirmRoleWarning": "{{server}}에서 {{roles}} 역할이 있는 사람은 나중에 추가되더라도 {{name}}에 요청하고 해당 도구를 사용할 수 있습니다. 승인에는 여전히 사용자의 허가가 필요합니다.",
+      "reachDiscord": "{{name}} 이름으로 Discord에 게시"
     },
     "accessRequest": {
       "toast": "{{person}}님이 {{name}}에 대한 접근 권한을 요청했습니다",
@@ -31051,7 +31078,8 @@
       "eventsChat": "{{source}} 이벤트를 사용하려면 Orca Cloud에 로그인해야 합니다. 로그인하면 이 규칙을 저장하겠습니다.",
       "webhooksHostChat": "웹훅을 사용하려면 {{host}}이(가) Orca Cloud에 로그인되어 있어야 합니다. 로그인되면 만들겠습니다.",
       "eventsHostChat": "{{source}} 이벤트를 사용하려면 {{host}}이(가) Orca Cloud에 로그인되어 있어야 합니다. 로그인되면 이 규칙을 저장하겠습니다.",
-      "webhooksNotReaching": "Orca Cloud가 {{name}}에 연결되지 않아 아직 웹훅을 만들 수 없습니다."
+      "webhooksNotReaching": "Orca Cloud가 {{name}}에 연결되지 않아 아직 웹훅을 만들 수 없습니다.",
+      "discord": "Discord는 Orca Cloud를 통해 연결됩니다. 계속하려면 Orca에 로그인하세요."
     },
     "tabs": {
       "homeDetail": "홈: 봇의 기본 채팅입니다. 메모리, 자동화, 다른 사람의 요청이 여기로 들어옵니다.",

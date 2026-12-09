@@ -1347,7 +1347,26 @@
       "askNewHomeChat": "新規ホームチャットの前に確認",
       "askNewHomeChatDescription": "ボットの現在の会話を新規ホームチャットに切り替える前に確認します。",
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
-      "memoryNoFact": "まず言葉を入力してください。"
+      "memoryNoFact": "まず言葉を入力してください。",
+      "permissionDefaultShort": "デフォルト",
+      "permissionDefaultTooltip": "設定 → Agentの設定を使用",
+      "permissionDefaultTooltipOnHost": "{{host}} の「設定 → Agent」の設定を使用",
+      "permissionDefaultTooltipFallback": "設定 → Agentの設定を使用します。{{agent}} では {{configured}} モードを利用できないため、{{mode}} モードで起動します。",
+      "permissionDefaultTooltipFallbackOnHost": "{{host}} の「設定 → Agent」の設定を使用します。{{agent}} では {{configured}} モードを利用できないため、{{mode}} モードで起動します。",
+      "permissionOwnDescription": "{{agent}} 独自の権限設定を使用",
+      "permissionPinned": "{{name}} は常に {{mode}} モードで起動します",
+      "permissionReset": "デフォルトに戻す",
+      "permissionHostOffline": "{{host}} はオフライン",
+      "permissionUnknown": "不明",
+      "permissionHostUnreadable": "デフォルト：現在 {{host}} の設定を読み取れません · 参照元：{{link}}",
+      "permissionHostUnreadableOnHost": "デフォルト：現在 {{host}} の設定を読み取れません · 参照元：{{host}} の {{link}}",
+      "discordStatus": {
+        "checking": "確認中",
+        "unknown": "確認できません",
+        "linkDiscord": "Discord を連携",
+        "notInstalled": "未インストール"
+      },
+      "noDiscordBots": "Discord に bots はまだありません"
     },
     "sharedLinks": {
       "bots": "Bots",
@@ -22326,6 +22345,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります"
+      },
+      "botFold": {
+        "importDone": "インポートが完了しました"
       }
     },
     "tab": {
@@ -28005,7 +28027,8 @@
       "tab": "コネクター",
       "emptyNote": "Slack、GitHub、Linear で {{name}} に連絡できるようにし、Google などのアプリでも作業させましょう。",
       "add": "追加",
-      "needYou_other": "要対応 {{count}} 件"
+      "needYou_other": "要対応 {{count}} 件",
+      "addAnotherServer": "別のサーバーを追加"
     },
     "files": {
       "tab": "ファイル"
@@ -28779,7 +28802,8 @@
         "todoist": "タスクを追加、整理、完了",
         "zapier": "Zapier で設定したアプリでアクションを実行",
         "granola": "会議メモと文字起こしを検索",
-        "intercom": "会話、連絡先、記事を検索"
+        "intercom": "会話、連絡先、記事を検索",
+        "discord": "チャンネル、スレッド、ダイレクトメッセージ"
       },
       "composioLine": {
         "outlook": "メール、カレンダー、連絡先",
@@ -29236,7 +29260,8 @@
       "needYou_one": "要対応 {{count}} 件",
       "working_one": "{{count}} 件が作業中",
       "runsOn": "{{host}} で実行中",
-      "disconnected": "切断済み"
+      "disconnected": "切断済み",
+      "projectSection": "プロジェクト"
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
@@ -29610,7 +29635,9 @@
       "thisServer": "このサーバー",
       "there": "そこ",
       "executionComputer": "この Agent が実行されるコンピュータ",
-      "yourComputer": "自分のコンピュータ"
+      "yourComputer": "自分のコンピュータ",
+      "confirmRoleWarning": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、{{name}} に依頼してそのツールを利用できます。承認には引き続きあなたの許可が必要です。",
+      "reachDiscord": "{{name}} として Discord に投稿"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -30366,7 +30393,8 @@
       "eventsChat": "{{source}} のイベントには Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
       "webhooksHostChat": "Webhook には {{host}} の Orca Cloud へのサインインが必要です。サインインしたら作成します。",
       "eventsHostChat": "{{source}} のイベントには {{host}} の Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
-      "webhooksNotReaching": "Orca Cloud から {{name}} に接続できないため、まだ Webhook を作成できません。"
+      "webhooksNotReaching": "Orca Cloud から {{name}} に接続できないため、まだ Webhook を作成できません。",
+      "discord": "Discord には Orca Cloud 経由で接続します。続けるには Orca にサインインしてください。"
     },
     "tabs": {
       "homeDetail": "ホーム：ボットのメインチャット。メモリー、オートメーション、他の人からのリクエストはここに届きます。",

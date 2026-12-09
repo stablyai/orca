@@ -1365,7 +1365,26 @@
       "muteNotificationsDescription": "不再发送系统通知。未读圆点仍会显示",
       "teamDisabled": "你的团队已关闭 Bots",
       "askRemoveAccess": "移除访问权限前询问",
-      "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认"
+      "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认",
+      "permissionDefaultShort": "默认",
+      "permissionDefaultTooltip": "来自「设置 → 智能体」",
+      "permissionDefaultTooltipOnHost": "来自 {{host}} 上的「设置 → 智能体」",
+      "permissionDefaultTooltipFallback": "来自「设置 → 智能体」。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
+      "permissionDefaultTooltipFallbackOnHost": "来自 {{host}} 上的「设置 → 智能体」。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
+      "permissionOwnDescription": "使用 {{agent}} 自身的权限设置",
+      "permissionPinned": "{{name}} 始终以 {{mode}} 模式启动",
+      "permissionReset": "重置为默认值",
+      "permissionHostOffline": "{{host}} 离线",
+      "permissionUnknown": "未知",
+      "permissionHostUnreadable": "默认：暂时无法读取 {{host}} 的设置 · 来源：{{link}}",
+      "permissionHostUnreadableOnHost": "默认：暂时无法读取 {{host}} 的设置 · 来源：{{host}} 上的 {{link}}",
+      "discordStatus": {
+        "checking": "正在检查",
+        "unknown": "无法检查",
+        "linkDiscord": "关联 Discord",
+        "notInstalled": "未安装"
+      },
+      "noDiscordBots": "Discord 上还没有 bots"
     },
     "automaticUpdates": {
       "title": "自动更新",
@@ -22229,6 +22248,9 @@
         "goneNotAdded": "{{name}} 的备注未添加。",
         "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息"
+      },
+      "botFold": {
+        "importDone": "导入完成"
       }
     },
     "tab": {
@@ -27921,7 +27943,8 @@
       "emptyNote": "让大家在 Slack、GitHub 和 Linear 中联系 {{name}}，并让它在你的 Google 及其他应用中工作",
       "add": "添加",
       "needYou_one": "{{count}} 个需要你",
-      "needYou_other": "{{count}} 个需要你"
+      "needYou_other": "{{count}} 个需要你",
+      "addAnotherServer": "添加另一个服务器"
     },
     "files": {
       "tab": "文件"
@@ -28713,7 +28736,8 @@
         "todoist": "添加、整理和完成任务",
         "zapier": "在你于 Zapier 中设置的应用里执行操作",
         "granola": "搜索会议笔记和转录",
-        "intercom": "搜索对话、联系人和文章"
+        "intercom": "搜索对话、联系人和文章",
+        "discord": "频道、讨论串和私信"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -28833,7 +28857,8 @@
       "runningNamed": "正在运行 {{name}}",
       "nextAt": "下次 {{when}}",
       "runsOn": "在 {{host}} 上运行",
-      "disconnected": "已断开连接"
+      "disconnected": "已断开连接",
+      "projectSection": "项目"
     },
     "needs": {
       "chat": "你与 {{name}} 的聊天",
@@ -30034,7 +30059,8 @@
       "eventsChat": "{{source}} 事件需要登录 Orca Cloud。你登录后，我就会保存这条规则",
       "webhooksHostChat": "Webhook 需要 {{host}} 登录 Orca Cloud。它登录后，我就会创建它",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登录 Orca Cloud。它登录后，我就会保存这条规则",
-      "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook"
+      "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
+      "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
     "newAgentChat": "新的 {{agent}} 聊天",
     "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
@@ -30459,7 +30485,9 @@
       "there": "那里",
       "executionComputer": "运行此智能体的电脑",
       "yourComputer": "你的电脑",
-      "actsAsYou": "他们会以你的身份在 {{computer}} 上操作"
+      "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
+      "confirmRoleWarning": "在 {{server}} 中拥有 {{roles}} 角色的任何人（包括以后添加的人）都可以向 {{name}} 提出请求并使用其工具。审批仍需由你完成。",
+      "reachDiscord": "以 {{name}} 的身份在 Discord 中发帖"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",

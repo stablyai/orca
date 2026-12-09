@@ -1787,7 +1787,26 @@
       "connectorOnlyYou": "僅你自己",
       "memorySource": "來自 {{source}}",
       "memoryAlreadySaved": "這條已經在記憶裡了",
-      "memoryNoFact": "請先輸入一些文字"
+      "memoryNoFact": "請先輸入一些文字",
+      "permissionDefaultShort": "預設",
+      "permissionDefaultTooltip": "來自「設定 → 代理程式」",
+      "permissionDefaultTooltipOnHost": "來自 {{host}} 上的「設定 → 代理程式」",
+      "permissionDefaultTooltipFallback": "來自「設定 → 代理程式」。{{agent}} 不支援 {{configured}}，因此會以 {{mode}} 模式啟動。",
+      "permissionDefaultTooltipFallbackOnHost": "來自 {{host}} 上的「設定 → 代理程式」。{{agent}} 不支援 {{configured}}，因此會以 {{mode}} 模式啟動。",
+      "permissionOwnDescription": "使用 {{agent}} 自身的權限設定",
+      "permissionPinned": "{{name}} 一律以 {{mode}} 模式啟動",
+      "permissionReset": "重設為預設值",
+      "permissionHostOffline": "{{host}} 離線",
+      "permissionUnknown": "未知",
+      "permissionHostUnreadable": "預設：目前無法讀取 {{host}} 的設定 · 來源：{{link}}",
+      "permissionHostUnreadableOnHost": "預設：目前無法讀取 {{host}} 的設定 · 來源：{{host}} 上的 {{link}}",
+      "discordStatus": {
+        "checking": "正在檢查",
+        "unknown": "無法檢查",
+        "linkDiscord": "連結 Discord",
+        "notInstalled": "未安裝"
+      },
+      "noDiscordBots": "Discord 上還沒有 bots"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
@@ -23013,6 +23032,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "下一則訊息將使用 {{agent}}"
+      },
+      "botFold": {
+        "importDone": "匯入完成"
       }
     },
     "tab": {
@@ -27828,7 +27850,8 @@
       "tab": "連接器",
       "emptyNote": "讓大家在 Slack、GitHub 和 Linear 中聯絡 {{name}}，並讓它使用你的 Google 服務和其他應用程式。",
       "add": "新增",
-      "needYou_other": "{{count}} 個需要你"
+      "needYou_other": "{{count}} 個需要你",
+      "addAnotherServer": "新增另一個伺服器"
     },
     "files": {
       "tab": "檔案"
@@ -28497,7 +28520,8 @@
         "todoist": "新增、排序和完成任務",
         "zapier": "在你於 Zapier 設定的應用程式中執行動作",
         "granola": "搜尋會議筆記和逐字稿",
-        "intercom": "搜尋對話、聯絡人和文章"
+        "intercom": "搜尋對話、聯絡人和文章",
+        "discord": "頻道、討論串和私人訊息"
       },
       "composioLine": {
         "outlook": "郵件、行事曆和聯絡人",
@@ -28954,7 +28978,8 @@
       "needYou_one": "{{count}} 項需要你",
       "working_one": "{{count}} 項工作進行中",
       "runsOn": "在 {{host}} 上執行",
-      "disconnected": "已中斷連線"
+      "disconnected": "已中斷連線",
+      "projectSection": "專案"
     },
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
@@ -29296,7 +29321,9 @@
       "summaryOnlyYou": "只有你可以向 {{name}} 提問。",
       "summaryOne": "你和 {{person}} 可以向 {{name}} 提問。",
       "summarySome": "你、{{people}} 和 {{last}} 可以向 {{name}} 提問。",
-      "summaryMany": "你和其他 {{count}} 人可以向 {{name}} 提問。"
+      "summaryMany": "你和其他 {{count}} 人可以向 {{name}} 提問。",
+      "confirmRoleWarning": "在 {{server}} 中擁有 {{roles}} 身分組的任何人（包括日後加入的人），都可以向 {{name}} 提出要求並使用其工具。核准仍須由你確認。",
+      "reachDiscord": "以 {{name}} 的身分在 Discord 發文"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -30158,7 +30185,8 @@
       "eventsChat": "{{source}} 事件需要登入 Orca Cloud。你登入後我就會儲存這條規則。",
       "webhooksHostChat": "Webhook 需要 {{host}} 登入 Orca Cloud。登入後我就會建立。",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登入 Orca Cloud。登入後我就會儲存這條規則。",
-      "webhooksNotReaching": "Orca Cloud 無法連線到 {{name}}，因此目前無法建立 Webhook。"
+      "webhooksNotReaching": "Orca Cloud 無法連線到 {{name}}，因此目前無法建立 Webhook。",
+      "discord": "Discord 透過 Orca Cloud 連線。請登入 Orca 以繼續。"
     },
     "tabs": {
       "homeDetail": "Home：機器人的主要聊天。它的記憶、自動化和他人的請求都會送到這裡。",

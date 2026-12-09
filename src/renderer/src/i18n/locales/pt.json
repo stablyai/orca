@@ -3040,7 +3040,26 @@
       "soulEdit": "Editar",
       "soulStats": "{{lines}} linhas · {{words}} palavras",
       "soulDoubleClickHint": "Clique duas vezes para editar",
-      "soulEmpty": "Nenhuma instrução ainda. Clique duas vezes ou selecione Editar para escrever."
+      "soulEmpty": "Nenhuma instrução ainda. Clique duas vezes ou selecione Editar para escrever.",
+      "permissionDefaultShort": "Padrão",
+      "permissionDefaultTooltip": "De Configurações → Agentes",
+      "permissionDefaultTooltipOnHost": "De Configurações → Agentes em {{host}}",
+      "permissionDefaultTooltipFallback": "De Configurações → Agentes. O modo {{configured}} não está disponível para {{agent}}, que inicia no modo {{mode}}.",
+      "permissionDefaultTooltipFallbackOnHost": "De Configurações → Agentes em {{host}}. O modo {{configured}} não está disponível para {{agent}}, que inicia no modo {{mode}}.",
+      "permissionOwnDescription": "Usa as configurações de permissão do próprio {{agent}}",
+      "permissionPinned": "{{name}} sempre inicia no modo {{mode}}",
+      "permissionReset": "Restaurar o padrão",
+      "permissionHostOffline": "{{host}} sem conexão",
+      "permissionUnknown": "Desconhecido",
+      "permissionHostUnreadable": "Padrão: não foi possível consultar {{host}} agora · De {{link}}",
+      "permissionHostUnreadableOnHost": "Padrão: não foi possível consultar {{host}} agora · De {{link}} em {{host}}",
+      "discordStatus": {
+        "checking": "Verificando",
+        "unknown": "Não foi possível verificar",
+        "linkDiscord": "Vincular Discord",
+        "notInstalled": "Não instalado"
+      },
+      "noDiscordBots": "Ainda não há bots no Discord"
     },
     "automaticUpdates": {
       "title": "Atualizações automáticas",
@@ -24517,6 +24536,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
+      },
+      "botFold": {
+        "importDone": "Importação concluída"
       }
     },
     "tab": {
@@ -28736,7 +28758,8 @@
       "addWorkspace": "Adicionar workspace",
       "finishInBrowser": "Finalizar no navegador",
       "emptyNote": "Permita que as pessoas falem com {{name}} no Slack, GitHub e Linear, e deixe-o trabalhar no seu Google e em outros apps.",
-      "add": "Adicionar"
+      "add": "Adicionar",
+      "addAnotherServer": "Adicionar outro servidor"
     },
     "files": {
       "tab": "Arquivos"
@@ -29684,7 +29707,8 @@
         "todoist": "Adicione, organize e conclua tarefas",
         "zapier": "Execute ações nos apps que você configurou no Zapier",
         "granola": "Pesquise notas e transcrições de reuniões",
-        "intercom": "Pesquise conversas, contatos e artigos"
+        "intercom": "Pesquise conversas, contatos e artigos",
+        "discord": "Canais, tópicos e mensagens diretas"
       },
       "composioLine": {
         "outlook": "E-mail, agenda e contatos",
@@ -30171,7 +30195,8 @@
       "tomorrowAt": "amanhã {{time}}",
       "idleNext": "Ocioso · próximo {{when}} · {{name}}",
       "runningNamed": "Executando {{name}}",
-      "nextAt": "Próximo {{when}}"
+      "nextAt": "Próximo {{when}}",
+      "projectSection": "Projeto"
     },
     "usageLimit": {
       "continuesAt": "Continua às {{time}}",
@@ -30258,7 +30283,9 @@
       "fixOnlyMeFailed": "Não foi possível remover {{names}}. Tente de novo.",
       "reachGoogleDrive": "Usar seus arquivos do Drive",
       "reachGoogleDocs": "Ler e editar seus Docs",
-      "reachGoogleSheets": "Ler e editar suas Planilhas"
+      "reachGoogleSheets": "Ler e editar suas Planilhas",
+      "confirmRoleWarning": "Qualquer pessoa com os cargos {{roles}} em {{server}}, incluindo quem for adicionado depois, pode fazer solicitações a {{name}} e usar suas ferramentas. As aprovações ainda dependem de você.",
+      "reachDiscord": "Publicar no Discord como {{name}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -30343,7 +30370,8 @@
       "signedIn": "Conectado ao Orca",
       "continue": "Continuar",
       "webhooksChat": "Webhooks exigem login no Orca Cloud. Vou criá-lo assim que você entrar.",
-      "eventsChat": "Os eventos do {{source}} exigem login no Orca Cloud. Vou salvar esta regra assim que você entrar."
+      "eventsChat": "Os eventos do {{source}} exigem login no Orca Cloud. Vou salvar esta regra assim que você entrar.",
+      "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar."
     },
     "tabs": {
       "homeTitle": "Início",

@@ -2090,7 +2090,26 @@
       "askNewHomeChat": "Vor neuem Home-Chat nachfragen",
       "askNewHomeChatDescription": "Nachfragen, bevor „Neuer Home-Chat“ die bisherige Unterhaltung des Bots ersetzt.",
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
-      "memoryNoFact": "Gib zuerst ein paar Wörter ein."
+      "memoryNoFact": "Gib zuerst ein paar Wörter ein.",
+      "permissionDefaultShort": "Standard",
+      "permissionDefaultTooltip": "Aus Einstellungen → Agenten",
+      "permissionDefaultTooltipOnHost": "Aus Einstellungen → Agenten auf {{host}}",
+      "permissionDefaultTooltipFallback": "Aus Einstellungen → Agenten. Da {{agent}} den Modus {{configured}} nicht unterstützt, startet der Agent im Modus {{mode}}.",
+      "permissionDefaultTooltipFallbackOnHost": "Aus Einstellungen → Agenten auf {{host}}. Da {{agent}} den Modus {{configured}} nicht unterstützt, startet der Agent im Modus {{mode}}.",
+      "permissionOwnDescription": "Verwendet die eigenen Berechtigungseinstellungen von {{agent}}",
+      "permissionPinned": "{{name}} startet immer im Modus {{mode}}",
+      "permissionReset": "Auf Standard zurücksetzen",
+      "permissionHostOffline": "{{host}} ist offline",
+      "permissionUnknown": "Unbekannt",
+      "permissionHostUnreadable": "Standard: {{host}} kann gerade nicht ausgelesen werden · Aus {{link}}",
+      "permissionHostUnreadableOnHost": "Standard: {{host}} kann gerade nicht ausgelesen werden · Aus {{link}} auf {{host}}",
+      "discordStatus": {
+        "checking": "Wird geprüft",
+        "unknown": "Prüfung nicht möglich",
+        "linkDiscord": "Discord verknüpfen",
+        "notInstalled": "Nicht installiert"
+      },
+      "noDiscordBots": "Noch keine bots auf Discord"
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
@@ -23376,6 +23395,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht"
+      },
+      "botFold": {
+        "importDone": "Import abgeschlossen"
       }
     },
     "tab": {
@@ -28208,7 +28230,8 @@
       "emptyNote": "Lass Leute {{name}} in Slack, GitHub und Linear erreichen und lass den Bot in deinen Google- und anderen Apps arbeiten.",
       "add": "Hinzufügen",
       "needYou_one": "{{count}} braucht dich",
-      "needYou_other": "{{count}} brauchen dich"
+      "needYou_other": "{{count}} brauchen dich",
+      "addAnotherServer": "Weiteren Server hinzufügen"
     },
     "files": {
       "tab": "Dateien"
@@ -28889,7 +28912,8 @@
         "todoist": "Aufgaben anlegen, sortieren und erledigen",
         "zapier": "Aktionen in den Apps ausführen, die du in Zapier eingerichtet hast",
         "granola": "Besprechungsnotizen und Transkripte durchsuchen",
-        "intercom": "Unterhaltungen, Kontakte und Artikel durchsuchen"
+        "intercom": "Unterhaltungen, Kontakte und Artikel durchsuchen",
+        "discord": "Kanäle, Threads und Direktnachrichten"
       },
       "composioLine": {
         "outlook": "E-Mail, Kalender und Kontakte",
@@ -29354,7 +29378,8 @@
       "working_one": "{{count}} aktiv",
       "working_other": "{{count}} aktiv",
       "runsOn": "Läuft auf {{host}}",
-      "disconnected": "Getrennt"
+      "disconnected": "Getrennt",
+      "projectSection": "Projekt"
     },
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
@@ -29737,7 +29762,9 @@
       "thisServer": "diesem Server",
       "there": "dort",
       "executionComputer": "dem Computer, auf dem dieser Agent läuft",
-      "yourComputer": "deinem Computer"
+      "yourComputer": "deinem Computer",
+      "confirmRoleWarning": "Alle mit den Rollen {{roles}} auf {{server}} können {{name}} Anfragen stellen und dessen Tools verwenden. Das gilt auch für Personen, die später hinzugefügt werden. Genehmigungen erfordern weiterhin deine Zustimmung.",
+      "reachDiscord": "Als {{name}} in Discord posten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -30601,7 +30628,8 @@
       "eventsChat": "{{source}}-Ereignisse erfordern eine Orca-Cloud-Anmeldung. Ich speichere diese Regel, sobald du angemeldet bist.",
       "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle ihn, sobald das der Fall ist.",
       "eventsHostChat": "Für {{source}}-Ereignisse muss {{host}} bei Orca Cloud angemeldet sein. Ich speichere diese Regel, sobald das der Fall ist.",
-      "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen."
+      "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen.",
+      "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
     },
     "tabs": {
       "homeDetail": "Home: der Hauptchat des Bots. Hier findest du sein Gedächtnis, seine Automatisierungen und die Anfragen anderer.",

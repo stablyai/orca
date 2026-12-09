@@ -2090,7 +2090,26 @@
       "memoryAlreadySaved": "Bu bilgi zaten bellekte.",
       "memoryNoFact": "Önce birkaç kelime yazın.",
       "askRemoveAccess": "Erişimi kaldırmadan önce sor",
-      "askRemoveAccessDescription": "Bir botu paylaştığınız biri erişimini kaybetmeden önce onay iste."
+      "askRemoveAccessDescription": "Bir botu paylaştığınız biri erişimini kaybetmeden önce onay iste.",
+      "permissionDefaultShort": "Varsayılan",
+      "permissionDefaultTooltip": "Ayarlar → Ajanlar’dan",
+      "permissionDefaultTooltipOnHost": "{{host}} üzerindeki Ayarlar → Ajanlar’dan",
+      "permissionDefaultTooltipFallback": "Ayarlar → Ajanlar’dan. {{agent}} için {{configured}} modu kullanılamadığından {{mode}} modunda başlatılır.",
+      "permissionDefaultTooltipFallbackOnHost": "{{host}} üzerindeki Ayarlar → Ajanlar’dan. {{agent}} için {{configured}} modu kullanılamadığından {{mode}} modunda başlatılır.",
+      "permissionOwnDescription": "{{agent}} kendi izin ayarlarını kullanır",
+      "permissionPinned": "{{name}} her zaman {{mode}} modunda başlatılır",
+      "permissionReset": "Varsayılana sıfırla",
+      "permissionHostOffline": "{{host}} çevrimdışı",
+      "permissionUnknown": "Bilinmiyor",
+      "permissionHostUnreadable": "Varsayılan: {{host}} şu anda okunamıyor · Kaynak: {{link}}",
+      "permissionHostUnreadableOnHost": "Varsayılan: {{host}} şu anda okunamıyor · Kaynak: {{host}} üzerindeki {{link}}",
+      "discordStatus": {
+        "checking": "Kontrol ediliyor",
+        "unknown": "Kontrol edilemiyor",
+        "linkDiscord": "Discord'u bağla",
+        "notInstalled": "Yüklü değil"
+      },
+      "noDiscordBots": "Discord'da henüz bots yok"
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",
@@ -23386,6 +23405,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}"
+      },
+      "botFold": {
+        "importDone": "İçe aktarma tamamlandı"
       }
     },
     "tab": {
@@ -28130,7 +28152,8 @@
       "addWorkspace": "Çalışma alanı ekle",
       "finishInBrowser": "İşlemi tarayıcınızda tamamlayın",
       "emptyNote": "Kullanıcıların Slack, GitHub ve Linear üzerinden {{name}} botuna ulaşmasına ve botun Google uygulamalarınızla diğer uygulamalarınızda çalışmasına izin verin.",
-      "add": "Ekle"
+      "add": "Ekle",
+      "addAnotherServer": "Başka bir sunucu ekle"
     },
     "files": {
       "tab": "Dosyalar"
@@ -28806,7 +28829,8 @@
         "todoist": "Görev ekle, sırala ve tamamla",
         "zapier": "Zapier'da kurduğun uygulamalarda eylem çalıştır",
         "granola": "Toplantı notlarında ve dökümlerinde ara",
-        "intercom": "Konuşmalarda, kişilerde ve makalelerde ara"
+        "intercom": "Konuşmalarda, kişilerde ve makalelerde ara",
+        "discord": "Kanallar, ileti dizileri ve doğrudan mesajlar"
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
@@ -29284,7 +29308,8 @@
       "tomorrowAt": "yarın {{time}}",
       "idleNext": "Boşta · sıradaki: {{when}} · {{name}}",
       "runningNamed": "{{name}} çalıştırılıyor",
-      "nextAt": "Sıradaki: {{when}}"
+      "nextAt": "Sıradaki: {{when}}",
+      "projectSection": "Proje"
     },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
@@ -29371,7 +29396,9 @@
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
       "reachGoogleDocs": "Google Dokümanlar belgelerinizi okuma ve düzenleme",
       "reachGoogleSheets": "Google E-Tablolar dosyalarınızı okuma ve düzenleme",
-      "yourComputer": "bilgisayarınız"
+      "yourComputer": "bilgisayarınız",
+      "confirmRoleWarning": "{{server}} sunucusunda {{roles}} rollerine sahip olan herkes (sonradan eklenenler dahil) {{name}} adlı bota istek gönderebilir ve botun araçlarını kullanabilir. Onaylar için yine sizin izniniz gerekir.",
+      "reachDiscord": "Discord'da {{name}} adına paylaşım yap"
     },
     "automations": {
       "failed": "Başarısız",
@@ -29456,7 +29483,8 @@
       "signedIn": "Orca oturumu açık",
       "continue": "Devam et",
       "webhooksChat": "Webhook oluşturmak için Orca Cloud oturumu gerekir. Oturum açtığınızda oluşturacağım.",
-      "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim."
+      "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim.",
+      "discord": "Discord bağlantısı Orca Cloud üzerinden kurulur. Devam etmek için Orca'da oturum açın."
     },
     "errors": {
       "unsavedDrafts": "Klasöründe kaydedilmemiş düzenleyici değişiklikleri var. Bunları kaydedin veya kapatın, ardından silmeyi tekrar deneyin.",

@@ -1649,7 +1649,26 @@
       "edit": "Modifier",
       "googleNotConnected": "Pas encore connecté",
       "composioKey": "Clé Composio",
-      "composioKeyDescription": "Une clé pour tous les bots de cet ordinateur, pour les applications que vous connectez via Composio. Vos connexions aux applications sont conservées par Composio."
+      "composioKeyDescription": "Une clé pour tous les bots de cet ordinateur, pour les applications que vous connectez via Composio. Vos connexions aux applications sont conservées par Composio.",
+      "permissionDefaultShort": "Par défaut",
+      "permissionDefaultTooltip": "Depuis Paramètres → Agents",
+      "permissionDefaultTooltipOnHost": "Depuis Paramètres → Agents sur {{host}}",
+      "permissionDefaultTooltipFallback": "Depuis Paramètres → Agents. Le mode {{configured}} est indisponible pour {{agent}}, qui démarre donc en mode {{mode}}.",
+      "permissionDefaultTooltipFallbackOnHost": "Depuis Paramètres → Agents sur {{host}}. Le mode {{configured}} est indisponible pour {{agent}}, qui démarre donc en mode {{mode}}.",
+      "permissionOwnDescription": "Utilise les paramètres d’autorisation propres à {{agent}}",
+      "permissionPinned": "{{name}} démarre toujours en mode {{mode}}",
+      "permissionReset": "Rétablir la valeur par défaut",
+      "permissionHostOffline": "{{host}} hors ligne",
+      "permissionUnknown": "Inconnu",
+      "permissionHostUnreadable": "Par défaut : lecture de {{host}} impossible pour le moment · Depuis {{link}}",
+      "permissionHostUnreadableOnHost": "Par défaut : lecture de {{host}} impossible pour le moment · Depuis {{link}} sur {{host}}",
+      "discordStatus": {
+        "checking": "Vérification en cours",
+        "unknown": "Vérification impossible",
+        "linkDiscord": "Associer Discord",
+        "notInstalled": "Non installé"
+      },
+      "noDiscordBots": "Il n’y a pas encore de bots sur Discord"
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",
@@ -23261,6 +23280,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
+      },
+      "botFold": {
+        "importDone": "Importation terminée"
       }
     },
     "tab": {
@@ -28815,7 +28837,8 @@
       "add": "Ajouter",
       "needYou_one": "{{count}} à traiter",
       "needYou_other": "{{count}} à traiter",
-      "needYou_many": "{{count}} à traiter"
+      "needYou_many": "{{count}} à traiter",
+      "addAnotherServer": "Ajouter un autre serveur"
     },
     "files": {
       "tab": "Fichiers"
@@ -29361,7 +29384,8 @@
         "todoist": "Ajouter, trier et terminer des tâches",
         "zapier": "Lancer des actions dans les apps configurées dans Zapier",
         "granola": "Rechercher dans les notes et transcriptions de réunion",
-        "intercom": "Rechercher conversations, contacts et articles"
+        "intercom": "Rechercher conversations, contacts et articles",
+        "discord": "Salons, fils de discussion et messages privés"
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",
@@ -29858,7 +29882,8 @@
       "working_other": "{{count}} en cours",
       "working_many": "{{count}} en cours",
       "runsOn": "S’exécute sur {{host}}",
-      "disconnected": "Déconnecté"
+      "disconnected": "Déconnecté",
+      "projectSection": "Projet"
     },
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
@@ -30034,7 +30059,9 @@
       "codexNoSandbox": "Aucune sandbox Codex.",
       "whoeverAskedApproves": "Si une approbation est demandée, la personne à l’origine de la requête peut l’accorder.",
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
-      "yourComputer": "votre ordinateur"
+      "yourComputer": "votre ordinateur",
+      "confirmRoleWarning": "Toute personne disposant des rôles {{roles}} sur {{server}}, y compris celles ajoutées ultérieurement, peut envoyer des demandes à {{name}} et utiliser ses outils. Votre accord reste nécessaire pour les approbations.",
+      "reachDiscord": "Publier sur Discord en tant que {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -30667,7 +30694,8 @@
       "eventsChat": "Les événements {{source}} nécessitent une connexion à Orca Cloud. J’enregistrerai cette règle dès que vous serez connecté.",
       "webhooksHostChat": "Les webhooks nécessitent que {{host}} soit connecté à Orca Cloud. Je le créerai une fois que ce sera le cas.",
       "eventsHostChat": "Les événements {{source}} nécessitent que {{host}} soit connecté à Orca Cloud. J’enregistrerai cette règle une fois que ce sera le cas.",
-      "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks."
+      "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks.",
+      "discord": "La connexion à Discord passe par Orca Cloud. Connectez-vous à Orca pour continuer."
     },
     "settingsView": {
       "pathCopied": "Chemin copié",
