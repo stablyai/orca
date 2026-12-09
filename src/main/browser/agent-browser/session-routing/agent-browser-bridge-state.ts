@@ -28,7 +28,7 @@ export abstract class AgentBrowserBridgeState {
   protected readonly watchedPopupWebContentsIds = new Set<number>()
   protected readonly sessions = new Map<string, SessionState>()
   protected readonly commandQueues = new Map<string, QueuedCommand[]>()
-  protected readonly processingQueues = new Set<string>()
+  protected readonly processingQueues = new Map<string, QueuedCommand[]>()
   protected readonly agentBrowserBin: string
   protected readonly agentBrowserEnv: NodeJS.ProcessEnv
   // Startup spawns await it; agent commands come long after it lands.
