@@ -346,11 +346,10 @@ export function NativeChatMarkdown({
           {...props}
           variant={variant}
           growing={contentGrowing}
-          // Only the document variant's links can peek; bare #123 links follow it.
-          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-          linkQualifiedGitHubReferences={
-            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
-          }
+          // Document-variant links can peek; bare #123 isn't resolved against the chat's repo
+          // (agent replies cite other repos), only explicit owner/repo#123 links.
+          githubRepo={undefined}
+          linkQualifiedGitHubReferences={variant === 'document'}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={
