@@ -1,0 +1,73 @@
+import { expect, it } from 'vitest'
+import { BotSchema } from '../bot-types'
+import { BotUpdate, applyBotUpdates } from '../rpc-contract/bots-params'
+import { makeTestBot } from './bot.test-fixture'
+import { BotHomeRotationSchema, HOME_ROTATION_OFF, homeRotationReason } from './bot-home-rotation'
+
+it('persists an opt-in policy without enabling malformed or future policies on old records', () => {
+  const bot = makeTestBot()
+  const setting = { ...HOME_ROTATION_OFF, on: true, afterTurns: 100 }
+  const update = BotUpdate.parse({ botId: bot.id, updates: { homeRotation: setting } })
+  const saved = BotSchema.parse(JSON.parse(JSON.stringify(applyBotUpdates(bot, update.updates))))
+  expect(saved.homeRotation?.setting).toEqual(setting)
+  expect(saved.homeRotation?.since).toBeGreaterThan(0)
+  expect(applyBotUpdates(saved, { homeRotation: null }).homeRotation).toBeUndefined()
+  expect(
+    BotSchema.parse({ ...bot, homeRotation: { setting: { on: true } } }).homeRotation
+  ).toBeUndefined()
+  expect(
+    BotUpdate.safeParse({
+      botId: bot.id,
+      updates: { homeRotation: { ...HOME_ROTATION_OFF, on: true } }
+    }).success
+  ).toBe(false)
+})
+
+it('coalesces missed daily slots against the durable Home and keeps absent context unknown', () => {
+  const before = new Date(2026, 11, 8, 12).getTime()
+  const due = new Date(2026, 11, 9, 3).getTime()
+  const policy = BotHomeRotationSchema.parse({
+    setting: {
+      ...HOME_ROTATION_OFF,
+      on: true,
+      dailyAt: '03:00',
+      afterTurns: 100,
+      contextTokens: 200_000
+    },
+    since: before
+  })
+  expect(homeRotationReason(policy, before, 99, null, due - 1)).toBeNull()
+  expect(homeRotationReason(policy, before, 99, null, due)).toBe('daily')
+  expect(homeRotationReason(policy, due, 0, null, due + 60_000)).toBeNull()
+  expect(homeRotationReason({ ...policy, since: due }, before, 0, null, due)).toBeNull()
+  expect(homeRotationReason(policy, due, 100, null, due + 60_000)).toBe('turns')
+  expect(
+    homeRotationReason(
+      policy,
+      due,
+      99,
+      { used: { kind: 'unknown', capturedAt: due } },
+      due + 60_000
+    )
+  ).toBeNull()
+  expect(
+    homeRotationReason(
+      policy,
+      due,
+      99,
+      {
+        used: {
+          kind: 'estimate',
+          capturedAt: due,
+          usage: {
+            inputTokens: 100_000,
+            cacheReadInputTokens: 100_000,
+            cacheCreationInputTokens: 0,
+            outputTokens: 10_000
+          }
+        }
+      },
+      due + 60_000
+    )
+  ).toBe('context')
+})

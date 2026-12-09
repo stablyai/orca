@@ -25,6 +25,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.permissionMode !== undefined ||
+    u.homeRotation !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
