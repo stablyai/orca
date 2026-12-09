@@ -32,6 +32,7 @@ const UPLOAD_MAX_CONCURRENT = 8
 const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
+type OwnedUpload = { callerKey: string; uploadId: string }
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
@@ -102,12 +103,19 @@ export class AgentSessionAttachmentStore {
     return { uploadId }
   }
 
-  async appendChunk(args: {
-    callerKey: string
-    uploadId: string
-    offset: number
-    contentBase64: string
-  }): Promise<{ receivedBytes: number }> {
+  appendChunk(args: OwnedUpload & { offset: number; contentBase64: string }) {
+    return this.appendBytes(args, args.offset, args.contentBase64)
+  }
+
+  uploadStreamLength(args: OwnedUpload): number {
+    const upload = this.requireOwned(args.uploadId, args.callerKey)
+    if (this.uploads.isWorking(args.uploadId) || upload.receivedLength !== 0) {
+      throw new Error('Attachment upload has already started')
+    }
+    return upload.expectedLength
+  }
+
+  async appendBytes(args: OwnedUpload, offset: number, content: Uint8Array | string) {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId) && upload.queuedChunks === 0) {
       throw new Error('Attachment chunk is already being written')
@@ -115,10 +123,10 @@ export class AgentSessionAttachmentStore {
     if (upload.queuedChunks >= MAX_QUEUED_APPEND_CHUNKS) {
       throw new Error('Too many attachment chunks are queued')
     }
-    const bytes = Buffer.from(args.contentBase64, 'base64')
+    const bytes = typeof content === 'string' ? Buffer.from(content, 'base64') : content
     const nextQueuedLength = nextChunkedUploadLength(
       { expectedLength: upload.expectedLength, receivedLength: upload.queuedLength },
-      args.offset,
+      offset,
       bytes.byteLength,
       {
         outOfOrder: 'Attachment chunk offset is out of order',
@@ -137,7 +145,7 @@ export class AgentSessionAttachmentStore {
       if (!this.uploads.peek(args.uploadId)) {
         return
       }
-      if (upload.receivedLength !== args.offset) {
+      if (upload.receivedLength !== offset) {
         writeFailure = { error: new Error('Attachment chunk offset is out of order') }
         return
       }
@@ -169,10 +177,7 @@ export class AgentSessionAttachmentStore {
     return { receivedBytes: settledBytes }
   }
 
-  async commitUpload(args: {
-    callerKey: string
-    uploadId: string
-  }): Promise<AgentSessionAttachmentUploadCommitResult> {
+  async commitUpload(args: OwnedUpload): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
@@ -266,7 +271,7 @@ export class AgentSessionAttachmentStore {
     await (uploadId ? this.contentWrites.get(uploadId) : undefined)
   }
 
-  async abortUpload(args: { callerKey: string; uploadId: string }): Promise<{ aborted: true }> {
+  async abortUpload(args: OwnedUpload): Promise<{ aborted: true }> {
     const upload = this.uploads.peek(args.uploadId)
     if (upload) {
       if (upload.callerKey !== args.callerKey) {

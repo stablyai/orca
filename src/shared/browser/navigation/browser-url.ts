@@ -16,6 +16,9 @@ const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
 
+// Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
+const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
+
 export { isAbsoluteFilesystemPathInput }
 
 export type SearchEngine = 'google' | 'duckduckgo' | 'bing' | 'kagi'
@@ -172,7 +175,13 @@ export function normalizeKagiSessionLink(rawLink: string): string | null {
 }
 
 export function redactKagiSessionToken(rawUrl: string): string {
-  if (!rawUrl.includes('?')) {
+  const queryIndex = rawUrl.indexOf('?')
+  if (queryIndex === -1) {
+    return rawUrl
+  }
+  // Fast-path only plain ASCII prefixes that cannot normalize to kagi.com via percent-decoding or IDNA.
+  const prefix = rawUrl.slice(0, queryIndex)
+  if (!/[%\t\r\n\u0080-\uffff]/.test(prefix) && !/kagi\.com/i.test(prefix)) {
     return rawUrl
   }
   try {
@@ -229,6 +238,7 @@ export function buildSearchUrl(
 export function looksLikeSearchQuery(input: string): boolean {
   return (
     input.includes(' ') ||
+    SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&

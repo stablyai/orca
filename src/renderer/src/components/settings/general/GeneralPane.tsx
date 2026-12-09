@@ -18,6 +18,7 @@ import {
   getGeneralNavigationSearchEntries,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
+import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
@@ -27,6 +28,10 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
+import {
+  DefaultWorktreeHostSetting,
+  selectHasDefaultWorktreeHostChoice
+} from './DefaultWorktreeHostSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
 import { GeneralSearchResults } from './GeneralSearchResults'
@@ -136,6 +141,10 @@ function GeneralRootSettings({
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
+  const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
+  const showDefaultWorktreeHost =
+    hasDefaultWorktreeHostChoice &&
+    matchesSettingsSearch(query, [getDefaultWorktreeHostSearchEntry()])
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
@@ -199,7 +208,7 @@ function GeneralRootSettings({
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
-      {showNavigation || showRuntime ? (
+      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
             <>
@@ -237,6 +246,9 @@ function GeneralRootSettings({
                 onClick={() => onSelectSubPage('open-in')}
               />
             </>
+          ) : null}
+          {showDefaultWorktreeHost ? (
+            <DefaultWorktreeHostSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
           {showRuntime ? (
             <DefaultWindowsProjectRuntimeSetting

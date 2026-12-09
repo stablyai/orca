@@ -10,7 +10,10 @@ import {
 } from './codex-rollout-jsonl-format'
 import { prefetchJsonlCursor, type PrefetchedRolloutReads } from './codex-rollout-prefetch-scope'
 import { childTranscriptDirectories, resolveChildTranscript } from './codex-rollout-paths'
-import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
+import {
+  isCodexParentStatusTranscriptLine,
+  isCodexStatusTranscriptLine
+} from './codex-status-transcript-line'
 import type { CodexSubagentRoster } from './codex-subagent-roster'
 import {
   applyCodexChildTranscripts,
@@ -124,7 +127,7 @@ export function applyCodexSubagentTranscriptReads(
   const parentRecords = applyJsonlCursorBytes(
     reads.parent,
     reads.parentBytes,
-    isCodexStatusTranscriptLine
+    isCodexParentStatusTranscriptLine
   )
   if (parentRecords === 'stale') {
     return false

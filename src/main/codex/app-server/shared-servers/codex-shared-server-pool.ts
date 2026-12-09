@@ -28,6 +28,7 @@ import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared
 import { codexPooledRunOf, type CodexPooledRun } from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
@@ -306,6 +307,7 @@ export class CodexSharedServerPool {
       }
       // No timer: its exit clears it, and the next chat to open retries the stop.
       console.warn(`[codex-shared-server] pid ${server.pid ?? '?'} has not proven its exit`)
+      reportCodexSharedServerProblem('stop_unproven')
       this.unproven.add(server)
     })
   }

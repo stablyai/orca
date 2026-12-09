@@ -122,7 +122,35 @@ export const settingsChangedSchema = lazyZodSchema(() =>
 )
 
 export const codexServerLaunchedSchema = lazyZodSchema(() =>
-  z.object({ mode: z.enum(['shared', 'dedicated', 'fallback']) }).strict()
+  z
+    .object({
+      mode: z.enum(['shared', 'dedicated', 'fallback']),
+      reason: z
+        .enum([
+          'custom_command',
+          'windows',
+          'tool_front',
+          'app_bound',
+          'own_run_kept',
+          'uncontained'
+        ])
+        .optional()
+    })
+    .strict()
+)
+
+export const codexSharedServerProblemSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum([
+        'join_failed',
+        'crashed',
+        'hang_retired',
+        'stop_unproven',
+        'system_home_refused'
+      ])
+    })
+    .strict()
 )
 
 // Verify profile authority/migration rollout with enums only; never send paths, profile IDs or serialized state.

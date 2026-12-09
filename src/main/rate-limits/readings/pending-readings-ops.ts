@@ -54,7 +54,7 @@ export class PendingReadingsOps {
       !this.deleteSeqByAccount.has(accountKey) &&
       this.deleteSeqByAccount.size >= this.maxAccounts
     ) {
-      // Too many accounts to track: drop the loaded history and every earlier record instead.
+      // Too many accounts to hold: drop the loaded history and every earlier record instead.
       this.dropLoadedHistory = true
       this.records = []
       this.recordCounts.clear()
