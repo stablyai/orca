@@ -129,7 +129,7 @@ type PickerModelInput = ({ id: string; value?: undefined } | { value: string; id
   hidden?: boolean
 }
 
-export type ModelPickerRow<T> = T & { legacy?: true }
+export type ModelPickerRow<T> = T & { legacy?: boolean }
 
 export type ModelPickerSections<T> = {
   rows: ModelPickerRow<T>[]
@@ -191,12 +191,10 @@ export function modelPickerSections<T extends PickerModelInput>({
     if (isLegacy) {
       legacyCount += 1
       if (keepLegacyRows) {
-        legacyRows.push(
-          model.legacy === true ? (model as ModelPickerRow<T>) : { ...model, legacy: true }
-        )
+        legacyRows.push(model.legacy === true ? model : { ...model, legacy: true as const })
       }
     } else {
-      currentRows.push(model as ModelPickerRow<T>)
+      currentRows.push(model)
     }
   }
   if (searching) {

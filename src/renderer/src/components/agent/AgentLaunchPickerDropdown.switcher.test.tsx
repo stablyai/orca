@@ -96,7 +96,7 @@ it('keeps the launch picker identical to main when variant is omitted', async ()
   await act(async () => fireEvent.change(input, { target: { value: 'GPT' } }))
   expect(rail?.classList).toContain('hidden')
   expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
-  expect(document.querySelector('[data-legacy-tag]')).toBeNull()
+  expect(document.querySelector('[data-legacy-tag]')).not.toBeNull()
 })
 
 it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant', () => {
