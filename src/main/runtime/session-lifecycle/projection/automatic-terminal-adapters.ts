@@ -60,6 +60,7 @@ export type AutomaticTerminalRuntime = {
   snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
   claudePaneOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
+  getAgentStatusRowsForSessionId?(sessionId: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
   forgetAgyInvocation(ptyId: string): void
@@ -69,6 +70,24 @@ const isLocalLivePty = (
   pty: RuntimePtyWorktreeRecord | undefined
 ): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
+
+const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'antigravity') => ({
+  ptyIds: function* (): Iterable<string> {
+    for (const [ptyId, pty] of rt.ptysById) {
+      if (isLocalLivePty(pty)) {
+        yield ptyId
+      }
+    }
+  },
+  ...(rt.getAgentStatusRowsForSessionId
+    ? {
+        sessionRowPaneKeys: (sessionId: string): string[] =>
+          rt.getAgentStatusRowsForSessionId!(sessionId)
+            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
+            .map((row) => row.paneKey)
+      }
+    : {})
+})
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
@@ -127,6 +146,7 @@ export function createClaudeAutomaticTerminalAdapter(
       const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
       return pane ? toClaudePane(pane, paneKey) : null
     },
+    ...liveSnapshotGuards(rt, 'claude'),
     panes: async () => {
       for (const ptyId of rt.restartedClaudePanes.keys()) {
         if (!rt.ptysById.get(ptyId)?.connected) {
@@ -211,6 +231,7 @@ export function createAntigravityAutomaticTerminalAdapter(
           }
         : null
     },
+    ...liveSnapshotGuards(rt, 'antigravity'),
     panes: async () => {
       await rt.agyPanePlans().catch(() => {})
       for (const ptyId of rt.agyTerminalNotes.keys()) {
