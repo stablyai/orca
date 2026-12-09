@@ -116,20 +116,21 @@ if ($env:ORCA_OMP_STATUS_EXTENSION) {
         $orcaUseExtension = -not (__OrcaOmpShouldSkipExtension -Name ([string]($args[0])))
         $orcaStatus = 0
         $orcaCommand = Get-Command omp -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+        $orcaArgs = @(__OrcaEscapeNativeArgs $orcaCommand.Source $args)
         if (-not $orcaCommand) {
             Write-Error "omp executable not found"
             $orcaStatus = 127
         } elseif ($orcaUseExtension -and $env:ORCA_OMP_STATUS_EXTENSION -and
             (Test-Path -LiteralPath $env:ORCA_OMP_STATUS_EXTENSION)) {
             if ($args.Count -gt 0 -and $args[0] -eq "launch") {
-                $orcaLaunchArgs = @($args | Select-Object -Skip 1)
+                $orcaLaunchArgs = @($orcaArgs | Select-Object -Skip 1)
                 & $orcaCommand.Source launch --extension $env:ORCA_OMP_STATUS_EXTENSION @orcaLaunchArgs
             } else {
-                & $orcaCommand.Source --extension $env:ORCA_OMP_STATUS_EXTENSION @args
+                & $orcaCommand.Source --extension $env:ORCA_OMP_STATUS_EXTENSION @orcaArgs
             }
             $orcaStatus = $LASTEXITCODE
         } else {
-            & $orcaCommand.Source @args
+            & $orcaCommand.Source @orcaArgs
             $orcaStatus = $LASTEXITCODE
         }
 
