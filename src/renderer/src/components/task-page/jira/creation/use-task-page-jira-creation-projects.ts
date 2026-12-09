@@ -17,6 +17,7 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   const {
     availableJiraIssueTypes,
     availableJiraProjects,
+    jiraSites,
     jiraCreateFields,
     newJiraIssueBody,
     newJiraIssueCustomFieldValues,
@@ -61,6 +62,9 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   const newJiraIssueTargetProjectSelectionKey = newJiraIssueTargetProject
     ? getJiraProjectSelectionKey(newJiraIssueTargetProject)
     : ''
+  const newJiraIssueDescriptionField =
+    jiraSites.find((site) => site.id === newJiraIssueTargetProject?.siteId)?.descriptionField ??
+    'description'
   const { newJiraIssueAssignee, setNewJiraIssueAssignee } = useJiraCreateAssignee(
     model.providerRuntimeContextKey,
     newJiraIssueTargetProjectSelectionKey
@@ -73,8 +77,11 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     [availableJiraIssueTypes, newJiraIssueTypeId]
   )
   const visibleJiraCreateFields = useMemo(
-    () => jiraCreateFields.filter(isVisibleJiraCreateField),
-    [jiraCreateFields]
+    () =>
+      jiraCreateFields.filter((field) =>
+        isVisibleJiraCreateField(field, newJiraIssueDescriptionField)
+      ),
+    [jiraCreateFields, newJiraIssueDescriptionField]
   )
   const hasMissingJiraCreateField = useMemo(
     () =>
@@ -186,7 +193,11 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     handleNewJiraIssueProjectComboboxOpenChange
   nextModel.handleNewJiraIssueProjectSelect = handleNewJiraIssueProjectSelect
   nextModel.handleNewJiraIssueProjectTriggerKeyDown = handleNewJiraIssueProjectTriggerKeyDown
-  return Object.assign(nextModel, { newJiraIssueAssignee, setNewJiraIssueAssignee })
+  return Object.assign(nextModel, {
+    newJiraIssueAssignee,
+    setNewJiraIssueAssignee,
+    newJiraIssueDescriptionField
+  })
 }
 
 export type TaskPageJiraCreationProjectsModel = ReturnType<typeof useTaskPageJiraCreationProjects>

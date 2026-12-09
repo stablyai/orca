@@ -61,7 +61,11 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
       if (!fieldKey || value === undefined || value === null || value === '') {
         continue
       }
-      fields[fieldKey] = userFieldKeys.has(fieldKey) ? toUserFieldValue(entry.site, value) : value
+      if (fieldKey === 'description' && typeof value === 'string') {
+        fields[fieldKey] = await toBodyText(entry.site, value)
+      } else {
+        fields[fieldKey] = userFieldKeys.has(fieldKey) ? toUserFieldValue(entry.site, value) : value
+      }
     }
     const created = await jiraRequest<{ id: string; key: string; self: string }>(
       entry,
