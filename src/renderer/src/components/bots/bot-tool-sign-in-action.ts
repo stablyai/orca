@@ -1,5 +1,6 @@
 // A tool's sign-in as every surface shows it (the Connectors row, Settings › Tools, the chat's
 // tool-added card): one status, one line and one action, whether Orca signs in or the agent's CLI.
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotRef } from '@/lib/bot-hosts'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
@@ -90,14 +91,19 @@ export function botToolSignInBrowserChoices(
   {
     owned,
     agent,
-    windowsDesktop = isWindowsDesktopClient()
-  }: { owned: boolean; agent?: BotAgent; windowsDesktop?: boolean }
+    windowsDesktop = isWindowsDesktopClient(),
+    pairedWebClient = isPairedWebClientWindow()
+  }: { owned: boolean; agent?: BotAgent; windowsDesktop?: boolean; pairedWebClient?: boolean }
 ): ConnectorBrowser[] | undefined {
   // On Windows, `claude mcp login` opens the system browser directly and returns no URL.
   if (!owned && hostId === LOCAL_EXECUTION_HOST_ID && windowsDesktop && agent !== 'codex') {
     return undefined
   }
-  return connectorBrowserChoices('loopback', { hostId, pairedFallback: owned })
+  return connectorBrowserChoices('loopback', {
+    hostId,
+    pairedFallback: owned,
+    pairedPrefersRegular: owned && !pairedWebClient
+  })
 }
 
 export function useBotToolSignInAction(
@@ -112,33 +118,40 @@ export function useBotToolSignInAction(
   const host = useBotToolHostSignIn(bot, tool.name)
   const hosted = started ? host : null
   const face = botToolSignInFace(tool, problem, started, failure, hosted?.state === 'finishing')
+  const owned = Boolean(tool.signIn)
   const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
-    void connectBotTool(bot, tool.name, Boolean(tool.signIn), destination)
+    void connectBotTool(bot, tool.name, owned, destination)
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
-  // The host's page can be opened again as it is; any other sign-in starts afresh.
   const hostedUrl = hosted?.paste ? hosted.url : null
   const regularUrl = hosted?.regularBrowser ? hosted.url : null
   const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
-  const openAgain = regularUrl
-    ? () => openBotToolSignInPage(regularUrl)
-    : routedUrl
-      ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
-      : () => run()
+  const openAgain = (destination?: ConnectorBrowser): void => {
+    if (regularUrl && (!destination || destination === 'regular')) {
+      openBotToolSignInPage(regularUrl)
+      return
+    }
+    if (routedUrl && !destination) {
+      openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
+      return
+    }
+    run(destination)
+  }
   const signIn = t('bots.toolApp.signIn', 'Sign in')
-  const picksBrowser = face === 'needs-sign-in' || face === 'sign-in-again'
-  const actionLabel = picksBrowser
-    ? signIn
-    : face === 'waiting'
-      ? t('bots.apps.openPageAgain', 'Open page again')
-      : face === 'unreachable'
-        ? t('bots.composio.tryAgain', 'Try again')
-        : null
+  const picksBrowser = face === 'needs-sign-in' || face === 'sign-in-again' || face === 'waiting'
+  const actionLabel =
+    face === 'needs-sign-in' || face === 'sign-in-again'
+      ? signIn
+      : face === 'waiting'
+        ? t('bots.apps.openPageAgain', 'Open page again')
+        : face === 'unreachable'
+          ? t('bots.composio.tryAgain', 'Try again')
+          : null
   const choices = picksBrowser
     ? botToolSignInBrowserChoices(bot.hostId, {
-        owned: Boolean(tool.signIn),
+        owned,
         agent: bot.agent
       })
     : undefined
