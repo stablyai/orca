@@ -17,5 +17,7 @@ export const sessionApi = {
   setPureClientFrozen: (environmentId, frozen) =>
     ipcRenderer.invoke('session:set-pure-client-frozen', environmentId, frozen),
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
+  savePureClientDesktopOverlay: (environmentId, overlay) =>
+    ipcRenderer.invoke('session:save-pure-client-desktop-overlay', environmentId, overlay),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)
 } satisfies PreloadApi['session']

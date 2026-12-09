@@ -15,7 +15,11 @@ import { pickStoredFields } from '../../../shared/workspace-layout/persistence/s
 import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import { workspaceLayoutModelFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
@@ -30,10 +34,52 @@ function fileBaseName(filePath: string): string {
   return index !== -1 ? normalized.slice(index + 1) : normalized
 }
 
+function mergeDirtyEditorFiles(
+  base: NonNullable<WorkspaceSessionState['openFilesByWorktree']>,
+  environmentId: string,
+  storedOpenFiles?: WorkspaceSessionState['openFilesByWorktree'],
+  overlayDrafts?: PureClientDesktopOverlay['openFilesWithDrafts']
+): NonNullable<WorkspaceSessionState['openFilesByWorktree']> {
+  const dirtySources: [string, readonly PersistedOpenFile[]][] = [
+    ...Object.entries(storedOpenFiles ?? {}),
+    ...Object.entries(overlayDrafts ?? {})
+  ]
+  if (dirtySources.length === 0) {
+    return base
+  }
+  const merged: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = Object.fromEntries(
+    Object.entries(base).map(([wsKey, files]) => [wsKey, files.map((file) => ({ ...file }))])
+  )
+  for (const [wsKey, files] of dirtySources) {
+    for (const file of files) {
+      if (file.dirtyDraftContent === undefined) {
+        continue
+      }
+      const bucket = (merged[wsKey] ??= [])
+      const idx = bucket.findIndex((candidate) => candidate.filePath === file.filePath)
+      if (idx !== -1) {
+        bucket[idx] = {
+          ...bucket[idx]!,
+          runtimeEnvironmentId: environmentId,
+          dirtyDraftContent: file.dirtyDraftContent,
+          ...(file.lastKnownDiskSignature
+            ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
+            : {})
+        }
+      } else {
+        bucket.push({ ...file, runtimeEnvironmentId: environmentId })
+      }
+    }
+  }
+  return merged
+}
+
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
 export function projectLastSeenWorkspaceSession(
   environmentId: string,
-  serverWorkspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
+  serverWorkspaces: Readonly<Record<string, PublishedWorkspaceLayout>>,
+  desktopOverlay?: PureClientDesktopOverlay | null,
+  storedSession?: WorkspaceSessionState | null
 ): WorkspaceSessionState {
   const hostId = toRuntimeExecutionHostId(environmentId)
   const desktopLayouts: Record<string, PublishedWorkspaceLayout> = {}
@@ -140,24 +186,66 @@ export function projectLastSeenWorkspaceSession(
     { keepEmptyGroups: true }
   )
 
-  // Mark every display-only editor and browser entry as server-mirrored so handover never writes them back.
-  const openFilesByWorktree: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
+  // Mark every display-only editor and server-owned browser entry as server-mirrored so handover never
+  // writes them back, while preserving desktop-local unsaved editor drafts and local webview pages.
+  const baseOpenFiles: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
   for (const [wsKey, files] of Object.entries(saved.openFilesByWorktree ?? {})) {
-    openFilesByWorktree[wsKey] = files.map((file) => ({
+    baseOpenFiles[wsKey] = files.map((file) => ({
       ...file,
       mirroredFromRuntimeSession: true
     }))
   }
+  const openFilesByWorktree = mergeDirtyEditorFiles(
+    baseOpenFiles,
+    environmentId,
+    storedSession?.openFilesByWorktree,
+    desktopOverlay?.openFilesWithDrafts
+  )
   const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
     ...saved.browserPagesByWorkspace
   }
+  const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
   for (const [wsKey, browserTabs] of Object.entries(saved.browserTabsByWorktree ?? {})) {
-    for (const tab of browserTabs) {
+    const storedTabs = storedSession?.browserTabsByWorktree?.[wsKey]
+    browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
+      const overlayPages = desktopOverlay?.browserPagesByWorkspace?.[tab.id]
+      const storedPages = storedSession?.browserPagesByWorkspace?.[tab.id]
+      const desktopPages =
+        overlayPages && overlayPages.length > 0
+          ? overlayPages
+          : storedPages &&
+              storedPages.length > 0 &&
+              storedPages.every((page) => page.browserRuntimeEnvironmentId === null)
+            ? storedPages
+            : null
+      if (desktopPages) {
+        browserPagesByWorkspace[tab.id] = desktopPages.map((page) => ({
+          ...page,
+          browserRuntimeEnvironmentId: null
+        }))
+        const active = desktopPages.find((p) => p.id === tab.activePageId) ?? desktopPages[0]!
+        const storedTab = storedTabs?.find((candidate) => candidate.id === tab.id)
+        return {
+          ...tab,
+          url: active.url || tab.url,
+          title: active.title || tab.title,
+          activePageId: active.id,
+          pageIds: desktopPages.map((page) => page.id),
+          ...(storedTab?.sessionProfileId !== undefined
+            ? { sessionProfileId: storedTab.sessionProfileId }
+            : {}),
+          ...(storedTab?.sessionPartition !== undefined
+            ? { sessionPartition: storedTab.sessionPartition }
+            : {})
+        }
+      }
+      const isDesktopOnly = tab.clientHost?.desktopOnly === true
+      const ownerEnv = isDesktopOnly ? null : environmentId
       const existing = browserPagesByWorkspace[tab.id]
       if (existing && existing.length > 0) {
         browserPagesByWorkspace[tab.id] = existing.map((page) => ({
           ...page,
-          browserRuntimeEnvironmentId: environmentId
+          browserRuntimeEnvironmentId: ownerEnv
         }))
       } else {
         const pageIds = tab.pageIds && tab.pageIds.length > 0 ? tab.pageIds : [`${tab.id}:page`]
@@ -173,14 +261,16 @@ export function projectLastSeenWorkspaceSession(
           canGoForward: false,
           loadError: null,
           createdAt: tab.createdAt,
-          browserRuntimeEnvironmentId: environmentId
+          browserRuntimeEnvironmentId: ownerEnv
         }))
       }
-    }
+      return tab
+    })
   }
   return {
     ...saved,
     openFilesByWorktree,
+    browserTabsByWorktree,
     browserPagesByWorkspace
   }
 }

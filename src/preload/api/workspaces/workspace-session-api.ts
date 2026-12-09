@@ -16,6 +16,7 @@ import type {
   WorkspaceSessionSetResult
 } from '../../../shared/workspace-session/desktop-relay-write'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
 export type WorkspaceSessionApi = {
   session: {
@@ -62,6 +63,11 @@ export type WorkspaceSessionApi = {
     setPureClientFrozen?: (environmentId: string, frozen: boolean) => Promise<void>
     /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
     listPureClientFrozen?: () => Promise<string[]>
+    /** Save desktop-only view content (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
+    savePureClientDesktopOverlay?: (
+      environmentId: string,
+      overlay: PureClientDesktopOverlay
+    ) => Promise<void>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

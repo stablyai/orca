@@ -33,6 +33,7 @@ import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import {
@@ -74,10 +75,12 @@ function openServerFrames(
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
   let frozenNotified = false
+  const desktopOverlaySync = pureClient ? createPureClientDesktopOverlaySync(environmentId) : null
   const settlePureClientFreeze = (): void => {
     if (pureClient && live && !handover.hasPending() && !frozenNotified) {
       frozenNotified = true
       syncPureClientPartitionFreeze(environmentId, true)
+      desktopOverlaySync?.sync(store.getState(), true)
     }
   }
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
@@ -236,6 +239,9 @@ function openServerFrames(
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
       viewReport.update(state, gated, applyingFrames)
+      if (frozenNotified) {
+        desktopOverlaySync?.sync(state)
+      }
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
     const next = [

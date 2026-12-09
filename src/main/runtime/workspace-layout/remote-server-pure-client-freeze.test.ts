@@ -586,4 +586,108 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     detach?.()
     manager.dispose()
   })
+
+  it('preserves desktop-only unsaved editor drafts and local webview browser pages across restart without writing runtime:*', async () => {
+    const dir = makeTempDir()
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    manager.partitions.initialize(dir)
+    await manager.partitions.ready()
+    const emitter: { send: ((frame: unknown) => void) | null } = { send: null }
+    const detach = manager.attachTransport({
+      onStatusChanged: () => () => {},
+      getInitialStatuses: () => [],
+      getStatus: () => null,
+      subscribeLayout: async (_envId, callbacks) => {
+        emitter.send = (frame) =>
+          callbacks.onResponse({
+            id: 'sub',
+            ok: true,
+            result: frame,
+            _meta: { runtimeId: 'rt-overlay' }
+          })
+        return {
+          close: () => {
+            emitter.send = null
+          }
+        }
+      },
+      applyLayout: async () => null
+    })
+    manager.handleStatus(
+      makeStatusSnapshot('rt-overlay', [
+        LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+        LAYOUT_REMOTE_CLIENT_CAPABILITY
+      ])
+    )
+    emitter.send?.({
+      type: 'snapshot',
+      epoch: 'ep-ov',
+      seq: 1,
+      workspaces: [{ key: WS_REMOTE, layout: makePublishedWorkspace(WS_REMOTE, 'Overlay Tab') }]
+    })
+    manager.setHandoverSettled(ENV_ID, true)
+
+    // Save navigated local webview page (browserRuntimeEnvironmentId: null) via overlay outside profile-state.db.
+    manager.partitions.updateDesktopOverlay(ENV_ID, {
+      browserPagesByWorkspace: {
+        'br-1': [
+          {
+            id: 'page-1',
+            workspaceId: 'br-1',
+            worktreeId: WS_REMOTE,
+            url: 'http://127.0.0.1:41234/echo/retained-reconnect',
+            title: 'Retained Cookie Page',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 100,
+            browserRuntimeEnvironmentId: null
+          }
+        ]
+      }
+    })
+    manager.dispose()
+    detach?.()
+
+    // Restart: stored runtime:* partition holds a migrated unsaved editor draft written by orcad-migration-source-retention.
+    const restarted = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    restarted.partitions.initialize(dir)
+    await restarted.partitions.ready()
+
+    const storedWithMigratedDraft: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [WS_REMOTE]: [
+          {
+            filePath: '/srv/ws-1/README.md',
+            relativePath: 'README.md',
+            worktreeId: WS_REMOTE,
+            language: 'markdown',
+            runtimeEnvironmentId: ENV_ID,
+            dirtyDraftContent: 'unsaved migrated draft text',
+            lastKnownDiskSignature: 'sig-1'
+          }
+        ]
+      }
+    }
+    const read = restarted.partitions.readLastSeenSession(HOST_ID, storedWithMigratedDraft)
+    expect(read).not.toBeNull()
+    expect(read?.openFilesByWorktree?.[WS_REMOTE]?.[0]).toMatchObject({
+      filePath: '/srv/ws-1/README.md',
+      dirtyDraftContent: 'unsaved migrated draft text',
+      lastKnownDiskSignature: 'sig-1',
+      runtimeEnvironmentId: ENV_ID
+    })
+    expect(read?.browserPagesByWorkspace?.['br-1']?.[0]).toMatchObject({
+      url: 'http://127.0.0.1:41234/echo/retained-reconnect',
+      title: 'Retained Cookie Page',
+      browserRuntimeEnvironmentId: null
+    })
+    expect(read?.browserTabsByWorktree?.[WS_REMOTE]?.[0]).toMatchObject({
+      url: 'http://127.0.0.1:41234/echo/retained-reconnect'
+    })
+    restarted.dispose()
+  })
 })

@@ -8,6 +8,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   projectLastSeenWorkspaceSession,
@@ -184,8 +185,20 @@ export class RemoteServerPureClientPartitions {
     return isPureClientEnv(envId) || this.isRuntimePartitionFrozen(hostId)
   }
 
+  updateDesktopOverlay(environmentId: string, overlay: PureClientDesktopOverlay): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.verifiedNonPureEnvs.has(environmentId)) {
+      return
+    }
+    if (this.handoverSettledEnvs.has(environmentId) || this.lastSeen.has(environmentId)) {
+      this.lastSeen.updateDesktopOverlay(environmentId, overlay)
+    }
+  }
+
   /** Display-only WorkspaceSessionState for offline relaunch of a previously pure-client paired server. */
-  readLastSeenSession(hostId: string | null | undefined): WorkspaceSessionState | null {
+  readLastSeenSession(
+    hostId: string | null | undefined,
+    storedSession?: WorkspaceSessionState | null
+  ): WorkspaceSessionState | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return null
     }
@@ -194,7 +207,14 @@ export class RemoteServerPureClientPartitions {
       return null
     }
     const workspaces = this.lastSeen.get(envId)
-    return workspaces ? projectLastSeenWorkspaceSession(envId, workspaces) : null
+    return workspaces
+      ? projectLastSeenWorkspaceSession(
+          envId,
+          workspaces,
+          this.lastSeen.getDesktopOverlay(envId),
+          storedSession
+        )
+      : null
   }
 
   hasLastSeen(environmentId: string): boolean {

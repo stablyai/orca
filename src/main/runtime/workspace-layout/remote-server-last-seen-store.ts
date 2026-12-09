@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 
 export { projectLastSeenWorkspaceSession } from './remote-server-last-seen-projection'
@@ -16,6 +17,7 @@ const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
 type PersistedLastSeenEntry = {
   readonly savedAt: number
   readonly workspaces: Record<string, PublishedWorkspaceLayout>
+  readonly desktopOverlay?: PureClientDesktopOverlay
 }
 
 type PersistedLastSeenFile = {
@@ -53,10 +55,29 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
         workspaces[wsKey] = layout
       }
     }
+    const desktopOverlay = isPlainRecord(entry.desktopOverlay)
+      ? {
+          ...(isPlainRecord(entry.desktopOverlay.browserPagesByWorkspace)
+            ? {
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated plain object from own persisted JSON file.
+                browserPagesByWorkspace: entry.desktopOverlay
+                  .browserPagesByWorkspace as PureClientDesktopOverlay['browserPagesByWorkspace']
+              }
+            : {}),
+          ...(isPlainRecord(entry.desktopOverlay.openFilesWithDrafts)
+            ? {
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated plain object from own persisted JSON file.
+                openFilesWithDrafts: entry.desktopOverlay
+                  .openFilesWithDrafts as PureClientDesktopOverlay['openFilesWithDrafts']
+              }
+            : {})
+        }
+      : undefined
     out.set(envId, {
       savedAt:
         typeof entry.savedAt === 'number' && Number.isFinite(entry.savedAt) ? entry.savedAt : 0,
-      workspaces
+      workspaces,
+      ...(desktopOverlay && Object.keys(desktopOverlay).length > 0 ? { desktopOverlay } : {})
     })
   }
   return out
@@ -65,6 +86,7 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
 export class RemoteServerLastSeenStore {
   private readonly entries = new Map<string, PersistedLastSeenEntry>()
   private readonly fingerprintByEnv = new Map<string, string>()
+  private readonly overlayFingerprintByEnv = new Map<string, string>()
   private readonly mutatedEnvs = new Set<string>()
   private writer: AtomicSnapshotWriter | null = null
   private saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -84,6 +106,7 @@ export class RemoteServerLastSeenStore {
     const generation = this.loadGeneration
     this.entries.clear()
     this.fingerprintByEnv.clear()
+    this.overlayFingerprintByEnv.clear()
     this.mutatedEnvs.clear()
     this.dirty = false
     this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded)
@@ -115,6 +138,9 @@ export class RemoteServerLastSeenStore {
         }
         this.entries.set(envId, entry)
         this.fingerprintByEnv.set(envId, JSON.stringify(entry.workspaces))
+        if (entry.desktopOverlay) {
+          this.overlayFingerprintByEnv.set(envId, JSON.stringify(entry.desktopOverlay))
+        }
         loadedEnvIds.push(envId)
       }
       if (removedBeforeLoad) {
@@ -140,6 +166,10 @@ export class RemoteServerLastSeenStore {
     return this.entries.get(environmentId)?.workspaces ?? null
   }
 
+  getDesktopOverlay(environmentId: string): PureClientDesktopOverlay | null {
+    return this.entries.get(environmentId)?.desktopOverlay ?? null
+  }
+
   update(
     environmentId: string,
     workspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
@@ -149,14 +179,52 @@ export class RemoteServerLastSeenStore {
     if (this.fingerprintByEnv.get(environmentId) === fingerprint) {
       return
     }
+    const existingOverlay = this.entries.get(environmentId)?.desktopOverlay
     this.fingerprintByEnv.set(environmentId, fingerprint)
-    this.entries.set(environmentId, { savedAt: Date.now(), workspaces: { ...workspaces } })
+    this.entries.set(environmentId, {
+      savedAt: Date.now(),
+      workspaces: { ...workspaces },
+      ...(existingOverlay ? { desktopOverlay: existingOverlay } : {})
+    })
+    this.scheduleSave()
+  }
+
+  updateDesktopOverlay(environmentId: string, overlay: PureClientDesktopOverlay): void {
+    this.mutatedEnvs.add(environmentId)
+    const hasPages = Boolean(
+      overlay.browserPagesByWorkspace && Object.keys(overlay.browserPagesByWorkspace).length > 0
+    )
+    const hasDrafts = Boolean(
+      overlay.openFilesWithDrafts && Object.keys(overlay.openFilesWithDrafts).length > 0
+    )
+    const normalized: PureClientDesktopOverlay | undefined =
+      hasPages || hasDrafts
+        ? {
+            ...(hasPages ? { browserPagesByWorkspace: overlay.browserPagesByWorkspace } : {}),
+            ...(hasDrafts ? { openFilesWithDrafts: overlay.openFilesWithDrafts } : {})
+          }
+        : undefined
+    const fingerprint = normalized ? JSON.stringify(normalized) : ''
+    if ((this.overlayFingerprintByEnv.get(environmentId) ?? '') === fingerprint) {
+      return
+    }
+    const existing = this.entries.get(environmentId)
+    if (!existing && !normalized) {
+      return
+    }
+    this.overlayFingerprintByEnv.set(environmentId, fingerprint)
+    this.entries.set(environmentId, {
+      savedAt: Date.now(),
+      workspaces: existing?.workspaces ?? {},
+      ...(normalized ? { desktopOverlay: normalized } : {})
+    })
     this.scheduleSave()
   }
 
   remove(environmentId: string): void {
     this.mutatedEnvs.add(environmentId)
     this.fingerprintByEnv.delete(environmentId)
+    this.overlayFingerprintByEnv.delete(environmentId)
     if (this.entries.delete(environmentId)) {
       this.scheduleSave()
     }

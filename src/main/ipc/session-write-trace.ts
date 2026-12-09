@@ -8,6 +8,7 @@ import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { PureClientDesktopOverlay } from '../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { startSpan } from '../observability/tracer'
@@ -155,10 +156,11 @@ export function registerSessionReadAndFlushHandlers(
     if (refusesWindowWrites(hostId)) {
       return getDefaultWorkspaceSession()
     }
+    const stored = store.getWorkspaceSession(hostId)
     const lastSeen = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId)
+      ? runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
       : null
-    const session = lastSeen ?? store.getWorkspaceSession(hostId)
+    const session = lastSeen ?? stored
     const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
     if (!senderWindowKey || !runtime.windowOwnership) {
       return session
@@ -204,6 +206,21 @@ export function registerSessionReadAndFlushHandlers(
     await runtime.remoteServerLayouts?.partitions.ready()
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
+  ipcMain.handle(
+    'session:save-pure-client-desktop-overlay',
+    async (_event, environmentId: string, overlay: PureClientDesktopOverlay) => {
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        typeof environmentId === 'string' &&
+        environmentId &&
+        overlay &&
+        typeof overlay === 'object'
+      ) {
+        await runtime.remoteServerLayouts?.partitions.ready()
+        runtime.remoteServerLayouts?.partitions.updateDesktopOverlay(environmentId, overlay)
+      }
+    }
+  )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
   ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {
