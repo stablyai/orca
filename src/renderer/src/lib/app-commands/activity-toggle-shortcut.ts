@@ -16,9 +16,10 @@ export function runActivityToggleShortcut(
     return false
   }
   if (
-    activeView === 'terminal' &&
     (store.sidebarBody ?? 'workspaces') === 'agents' &&
-    store.sidebarOpen
+    store.sidebarOpen &&
+    // A rail page hides the list, so its saved Activity body is not visible; leave that path to the rail navigation.
+    !selectRailPageHidesWorkspaceList(store)
   ) {
     return claim('sidebar.activity.toggle', () => store.setSidebarBody('workspaces'))
   }
