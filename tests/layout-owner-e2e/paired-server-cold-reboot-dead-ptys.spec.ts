@@ -125,48 +125,113 @@ async function startAndEchoPaneOnDesktop(args: {
     .toBe(true)
 
   // Click and type into the pane; retry input once if the first click/keystroke triggered a fresh spawn.
+  let focusedViaFallback = false
   const sendCommand = async (): Promise<void> => {
     await pane.locator('.xterm').click()
+    const didFallback = await args.page.evaluate((leafId) => {
+      const targetPane = document.querySelector<HTMLElement>(
+        `.pane[data-leaf-id="${CSS.escape(leafId)}"]`
+      )
+      const textarea = targetPane?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea')
+      if (!textarea || document.activeElement === textarea) {
+        return false
+      }
+      textarea.focus()
+      return true
+    }, args.leafId)
+    focusedViaFallback ||= didFallback
     await args.page.keyboard.type(`echo ${args.markerExpr}`)
     await args.page.keyboard.press('Enter')
   }
   await sendCommand()
 
   let attempts = 0
-  await expect
-    .poll(
-      async () => {
-        const terminals = await listServerTerminals(args.host, args.worktree, true)
-        const match = terminals.find(
-          (terminal) => terminal.leafId === args.leafId && Boolean(terminal.handle)
-        )
-        if (!match?.handle) {
-          attempts += 1
-          if (attempts % 4 === 0) {
-            await sendCommand().catch(() => undefined)
+  try {
+    await expect
+      .poll(
+        async () => {
+          const terminals = await listServerTerminals(args.host, args.worktree, true)
+          const match = terminals.find(
+            (terminal) => terminal.leafId === args.leafId && Boolean(terminal.handle)
+          )
+          if (!match?.handle) {
+            attempts += 1
+            if (attempts % 4 === 0) {
+              await sendCommand().catch(() => undefined)
+            }
+            return ''
           }
-          return ''
-        }
-        const read = await cliClient(args.host).call<{ terminal: RuntimeTerminalRead }>(
-          'terminal.read',
-          { terminal: match.handle, limit: 200 }
-        )
-        const output = read.result.terminal.tail.join('\n')
-        if (!output.includes(args.expectedMarker)) {
-          attempts += 1
-          if (attempts % 4 === 0) {
-            await sendCommand().catch(() => undefined)
+          const read = await cliClient(args.host).call<{ terminal: RuntimeTerminalRead }>(
+            'terminal.read',
+            { terminal: match.handle, limit: 200 }
+          )
+          const output = read.result.terminal.tail.join('\n')
+          if (!output.includes(args.expectedMarker)) {
+            attempts += 1
+            if (attempts % 4 === 0) {
+              await sendCommand().catch(() => undefined)
+            }
           }
+          return output
+        },
+        {
+          timeout: 60_000,
+          intervals: [1_000],
+          message: `Pane ${args.leafId} never started a fresh live PTY and echoed ${args.expectedMarker}`
         }
-        return output
-      },
-      {
-        timeout: 60_000,
-        intervals: [1_000],
-        message: `Pane ${args.leafId} never started a fresh live PTY and echoed ${args.expectedMarker}`
-      }
+      )
+      .toContain(args.expectedMarker)
+  } catch (error) {
+    const serverTerminals = await listServerTerminals(args.host, args.worktree, true).catch(
+      () => []
     )
-    .toContain(args.expectedMarker)
+    const serverSummary = await Promise.all(
+      serverTerminals.map(async (terminal) => {
+        const tail = terminal.handle
+          ? await cliClient(args.host)
+              .call<{ terminal: RuntimeTerminalRead }>('terminal.read', {
+                terminal: terminal.handle,
+                limit: 20
+              })
+              .then((read) => read.result.terminal.tail.slice(-4))
+              .catch(() => [])
+          : []
+        return { leafId: terminal.leafId, handle: terminal.handle, ptyId: terminal.ptyId, tail }
+      })
+    )
+    const domDiag = await args.page
+      .evaluate(() => {
+        const active = document.activeElement
+        return {
+          activeElement: active
+            ? {
+                tag: active.tagName,
+                className: active.className,
+                closestLeafId: active.closest<HTMLElement>('.pane[data-leaf-id]')?.dataset.leafId
+              }
+            : null,
+          panes: Array.from(document.querySelectorAll<HTMLElement>('.pane[data-leaf-id]')).map(
+            (el) => ({
+              leafId: el.dataset.leafId,
+              ptyId: el.dataset.ptyId ?? null,
+              visible: el.offsetParent !== null,
+              buttons: Array.from(el.querySelectorAll('button')).map((b) =>
+                (b.textContent ?? '').trim()
+              ),
+              statusText: Array.from(el.querySelectorAll('[role="status"]')).map((s) =>
+                (s.textContent ?? '').trim()
+              ),
+              rowsTail: (el.querySelector('.xterm-rows')?.textContent ?? '').slice(-200)
+            })
+          )
+        }
+      })
+      .catch(() => null)
+    const baseMessage = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `${baseMessage}\n[cold-reboot diag] focusedViaFallback=${focusedViaFallback} serverTerminals=${JSON.stringify(serverSummary)} dom=${JSON.stringify(domDiag)}`
+    )
+  }
 
   await expect
     .poll(args.readDrawn, {
