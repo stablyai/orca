@@ -2009,7 +2009,8 @@
       "failing": "{{count}} failing",
       "passed": "{{count}} passed",
       "title": "Checks",
-      "openOnWeb": "Open {{name}} on the web"
+      "openOnWeb": "Open {{name}} on the web",
+      "emptyJobLog": "No job log available yet."
     },
     "commentCard": {
       "justNow": "just now",
@@ -2174,7 +2175,8 @@
       "autoMerge": "Auto-merge",
       "markDraft": "Mark as draft",
       "unlink": "Unlink from workspace",
-      "close": "Close pull request"
+      "close": "Close pull request",
+      "openOnGitLab": "Open on GitLab"
     },
     "mergeSheet": {
       "squashDetail": "One commit on {{base}}",
@@ -2323,6 +2325,13 @@
       "mergeableChecksPendingHint": "GitLab says this MR can merge, but the pipeline is still pending",
       "mergeableHint": "GitLab says this MR can merge",
       "mergeConfirmMessage": "This will merge !{{number}} into its base branch."
+    },
+    "gitlabActions": {
+      "reviewerIdMissing": "Unable to resolve GitLab reviewer user ID.",
+      "autoMergeUnsupported": "Auto-merge is not available for GitLab merge requests.",
+      "markDraftUnsupported": "Marking as draft is not supported for GitLab merge requests.",
+      "noRetryableJobs": "No retryable failed GitLab jobs found.",
+      "commentActionUnsupported": "This comment action is not supported on GitLab merge requests."
     }
   },
   "workspace": {
