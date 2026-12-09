@@ -152,7 +152,7 @@ export function scopeBotActivityForStatus<A extends Pick<BotActivity, 'workers' 
 export function readersWorktreeStatus(
   entries: readonly Pick<
     AgentStatusEntry,
-    'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent'
+    'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent' | 'programStatus'
   >[],
   scope: BotOthersWorkScope,
   titleStatus: WorktreeStatus

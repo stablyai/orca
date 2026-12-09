@@ -147,6 +147,7 @@ export class WorkspaceActivityFactsProducer {
       const entry = {
         state: row.state,
         workingMode: row.workingMode,
+        programStatus: row.programStatus,
         updatedAt: row.receivedAt,
         evidenceObservedAt: row.evidenceObservedAt,
         restoredUnconfirmed: row.restoredUnconfirmed,

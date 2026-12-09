@@ -2,6 +2,7 @@ import {
   isFreshNonDoneAgentStatus,
   isAgentStatusFresh
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { hasProgramStatusAttention } from '../../../../shared/program-status/presentation'
 
 import { runtimeWorktreeAgentRowForked } from './runtime-worktree-agent-row-fork'
 import type {
@@ -162,7 +163,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
         continue
       }
       summary.hasHostSidebarActivity = true
-      if (row.state === 'working') {
+      if (row.state === 'working' && !hasProgramStatusAttention(row)) {
         if (row.workingMode === 'monitoring') {
           const source = rowSources.get(row.paneKey)
           if (source) {

@@ -124,8 +124,11 @@ function getOrCreateTerminalTabActivityFlags(
 }
 
 // Mirrors applyAgentPaneActivityFlags: monitoring and verdict-marked rows drive no ring status.
-function progressRingStatusForEntry(entry: AgentStatusEntry): ProgressRingStatus | null {
-  if (entry.state === 'blocked' || entry.state === 'waiting') {
+function progressRingStatusForEntry(
+  entry: AgentStatusEntry,
+  hasProgramAttention: boolean
+): ProgressRingStatus | null {
+  if (entry.state === 'blocked' || entry.state === 'waiting' || hasProgramAttention) {
     return 'permission'
   }
   return entry.state === 'working' &&
@@ -136,8 +139,12 @@ function progressRingStatusForEntry(entry: AgentStatusEntry): ProgressRingStatus
 }
 
 function recordPaneProgramProgress(flags: TerminalTabActivityFlags, entry: AgentStatusEntry): void {
-  const progress = resolveProgramStatusPresentation(entry).progress
-  const status = progress === undefined ? null : progressRingStatusForEntry(entry)
+  const presentation = resolveProgramStatusPresentation(entry)
+  const progress = presentation.progress
+  const status =
+    progress === undefined
+      ? null
+      : progressRingStatusForEntry(entry, presentation.attention !== undefined)
   if (progress === undefined || status === null) {
     return
   }

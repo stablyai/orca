@@ -27,6 +27,20 @@ const EMPTY: ProgramStatusPresentation = Object.freeze({})
 
 type PresentableEntry = Pick<AgentStatusEntry, 'state' | 'programStatus' | 'toolName'>
 
+/** True when the OSC 7501 facet exposes a block hidden by row state (matches `resolveProgramStatusPresentation().attention`). */
+export function hasProgramStatusAttention(
+  entry: Pick<AgentStatusEntry, 'state' | 'programStatus'> | null | undefined
+): boolean {
+  const facet = entry?.programStatus
+  if (!entry || facet?.state !== 'blocked') {
+    return false
+  }
+  return (
+    entry.state === 'working' ||
+    (entry.state === 'done' && !isTurnScopedProgramStatusKind(facet.kind))
+  )
+}
+
 function rowIsLive(state: AgentStatusEntry['state']): boolean {
   return state === 'working' || state === 'waiting' || state === 'blocked'
 }
@@ -52,11 +66,7 @@ export function resolveProgramStatusPresentation(
   if (bothLive && facet.message && !entry.toolName?.trim()) {
     presentation.message = facet.message
   }
-  if (
-    facet.state === 'blocked' &&
-    (entry.state === 'working' ||
-      (entry.state === 'done' && !isTurnScopedProgramStatusKind(facet.kind)))
-  ) {
+  if (hasProgramStatusAttention(entry)) {
     presentation.attention = {
       ...(facet.kind ? { kind: facet.kind } : {}),
       ...(facet.message ? { message: facet.message } : {})
