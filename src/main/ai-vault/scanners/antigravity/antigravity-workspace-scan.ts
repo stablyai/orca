@@ -14,7 +14,11 @@ import {
   antigravityHistoryPathForBrainDir
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
-import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
+import {
+  antigravityCachePath,
+  antigravitySummariesDbPath
+} from './session-scanner-antigravity-metadata'
+import { readAntigravityMetadataTitles } from './session-scanner-antigravity-title-index'
 import {
   createAntigravitySummaryWorkspaceLookup,
   createAntigravitySummaryWorkspaceSession
@@ -144,8 +148,23 @@ export async function withAntigravityWorkspaceScan<T>(
     summarySession.readTitles,
     getCandidateIds
   )
+  // The title reader ranks `conversation_metadata.json` above the summaries DB, so the scan does too.
+  const metadataTitles = new Map<string, Promise<Map<string, string>>>()
+  const metadataTitle = (sessionId: string, historyPath: string): Promise<string | null> => {
+    const metadataPath = antigravityCachePath(historyPath, 'conversation_metadata.json')
+    let titles = metadataTitles.get(metadataPath)
+    if (!titles) {
+      titles = readAntigravityMetadataTitles(metadataPath, args.signal)
+      metadataTitles.set(metadataPath, titles)
+    }
+    return titles.then((byId) => byId.get(sessionId) ?? null)
+  }
   const title = async (sessionId: string, historyPath: string): Promise<string | null> => {
     try {
+      const fromMetadata = await metadataTitle(sessionId, historyPath)
+      if (fromMetadata) {
+        return fromMetadata
+      }
       return await lookupSummaryTitle(
         antigravitySummariesDbPath(historyPath),
         sessionId,

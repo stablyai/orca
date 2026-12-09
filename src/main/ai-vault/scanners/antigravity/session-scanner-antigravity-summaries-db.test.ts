@@ -332,6 +332,22 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
         titleKind: 'named'
       })
     ])
+
+    // conversation_metadata.json outranks the DB for a title request, so the row agrees with it.
+    await mkdir(join(agHome, 'cache'), { recursive: true })
+    await writeFile(
+      join(agHome, 'cache', 'conversation_metadata.json'),
+      JSON.stringify({
+        conversations: { [sessionId]: { summary: { Title: 'Metadata Login Fix' } } }
+      })
+    )
+    expect((await scanAiVaultSessions(options)).sessions).toEqual([
+      expect.objectContaining({
+        sessionId,
+        title: 'Metadata Login Fix',
+        titleKind: 'named'
+      })
+    ])
   })
 
   it('resolves distant parents past 10k rows, bounds oversized URIs, and handles cycles/missing/corrupt DBs', async () => {
