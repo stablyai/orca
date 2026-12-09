@@ -35,12 +35,19 @@ function seedLegacySends(db: OrchestrationDb, placement: RemotePlacementRow): vo
 export function prepareRemotePlacementSend(
   db: OrchestrationDb,
   taskId: string,
-  prior?: RemotePlacementRow
+  prior?: RemotePlacementRow,
+  createdTask = false
 ): number {
   if (prior) {
     seedLegacySends(db, prior)
   }
   const placement = getRemotePlacement(db, taskId)!
+  if (createdTask) {
+    db.db
+      .prepare(`INSERT OR IGNORE INTO remote_start_created_tasks(task_id,conversation_id,request_key)
+      VALUES(?,?,?)`)
+      .run(taskId, placement.conversation_id, placement.request_key)
+  }
   let attempt = placement.send_attempt
   if (!prior) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the aggregate always returns one numeric row.
@@ -94,11 +101,11 @@ export function refuseRemotePlacementSend(
   requestKey: string,
   sendAttempt: number,
   conversationId?: string
-): boolean {
+): { createdByStart: boolean } | null {
   const placement = getRemotePlacement(db, taskId)
   const conversation = conversationId ?? placement?.conversation_id
   if (!conversation) {
-    return false
+    return null
   }
   if (placement?.request_key === requestKey && placement.conversation_id === conversation) {
     seedLegacySends(db, placement)
@@ -112,16 +119,21 @@ export function refuseRemotePlacementSend(
     placement.conversation_id !== conversation ||
     placement.request_key !== requestKey
   ) {
-    return false
+    return null
   }
-  return Boolean(
-    db.db
-      .prepare(`SELECT 1 FROM remote_placement_send_attempts latest
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EXISTS yields 0 or 1 in this single-column row.
+  const releasable = db.db
+    .prepare(`SELECT EXISTS(SELECT 1 FROM remote_start_created_tasks created
+      WHERE created.task_id=latest.task_id AND created.conversation_id=latest.conversation_id
+      AND created.request_key=latest.request_key) AS created_by_start
+    FROM remote_placement_send_attempts latest
     WHERE latest.task_id=? AND latest.conversation_id=? AND latest.request_key=?
     AND latest.send_attempt=? AND latest.state='refused'
     AND NOT EXISTS(SELECT 1 FROM remote_placement_send_attempts pending
       WHERE pending.task_id=latest.task_id AND pending.conversation_id=latest.conversation_id
       AND pending.request_key=latest.request_key AND pending.state='sent')`)
-      .get(taskId, conversation, requestKey, placement.send_attempt)
-  )
+    .get(taskId, conversation, requestKey, placement.send_attempt) as
+    | { created_by_start: number }
+    | undefined
+  return releasable ? { createdByStart: releasable.created_by_start === 1 } : null
 }

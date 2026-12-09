@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS remote_placement_send_attempts (
 CREATE INDEX IF NOT EXISTS idx_remote_placement_send_state
   ON remote_placement_send_attempts(task_id, conversation_id, request_key, state);
 
+CREATE TABLE IF NOT EXISTS remote_start_created_tasks (
+  task_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  request_key TEXT NOT NULL,
+  PRIMARY KEY(task_id, conversation_id, request_key)
+);
+
 -- What the server last said about one of its Dispatches here, and any stop this Orca owes it.
 CREATE TABLE IF NOT EXISTS remote_dispatches (
   dispatch_id        TEXT PRIMARY KEY,

@@ -78,8 +78,9 @@ export function reserveRemotePlacement(
         sendAttempt
       }
     }
+    const existingTask = db.getTask(params.taskId)
     const task =
-      db.getTask(params.taskId) ??
+      existingTask ??
       (params.create
         ? db.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
         : undefined)
@@ -109,7 +110,7 @@ export function reserveRemotePlacement(
            creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
       )
       .run(...remotePlacementReservationValues(params, task, link, creator))
-    const sendAttempt = prepareRemotePlacementSend(db, task.id)
+    const sendAttempt = prepareRemotePlacementSend(db, task.id, undefined, !existingTask)
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
@@ -157,7 +158,7 @@ export function releaseRemotePlacement(
       }
       const task = db.getTask(taskId)
       if (task?.status === 'dispatched') {
-        const failed = createdByStart
+        const failed = createdByStart || releasable.createdByStart
         transitionLifecycleWithDb(db.db, {
           entity: 'task',
           id: taskId,

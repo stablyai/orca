@@ -128,27 +128,52 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
     }
   })
 
-  it('releases the Task once both transmitted attempts are definitively refused', () => {
-    const f = fixture()
-    try {
-      const first = f.reserve()
-      assertRemotePlacementSend(f.db, f.identity(first.sendAttempt))
-      const second = f.reserve()
-      assertRemotePlacementSend(f.db, f.identity(second.sendAttempt))
-      f.release(second.sendAttempt)
-      expect(getRemotePlacement(f.db, 'task')).toBeDefined()
-      f.release(first.sendAttempt)
-      expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
-      expect(f.db.getTask('task')?.status).toBe('failed')
-      expect(
-        f.db.db
-          .prepare('SELECT state FROM remote_placement_send_attempts ORDER BY send_attempt')
-          .all()
-      ).toEqual([{ state: 'refused' }, { state: 'refused' }])
-    } finally {
-      f.db.close()
+  it.each([
+    { createdTask: true, creatorRefusesFirst: true },
+    { createdTask: true, creatorRefusesFirst: false },
+    { createdTask: false, creatorRefusesFirst: true },
+    { createdTask: false, creatorRefusesFirst: false }
+  ])(
+    'restores the Task from durable creation provenance regardless of final refuser: %j',
+    ({ createdTask, creatorRefusesFirst }) => {
+      const directory = mkdtempSync(join(tmpdir(), 'remote-task-origin-'))
+      const path = join(directory, 'orchestration.db')
+      const f = fixture(new OrchestrationDb(path))
+      let db = f.db
+      try {
+        if (!createdTask) {
+          db.createTask({ id: 'task', runId: f.link.run_id, spec: 'existing work' })
+        }
+        const first = f.reserve()
+        assertRemotePlacementSend(db, f.identity(first.sendAttempt))
+        const second = f.reserve()
+        assertRemotePlacementSend(db, f.identity(second.sendAttempt))
+        const early = creatorRefusesFirst ? first : second
+        const late = creatorRefusesFirst ? second : first
+        releaseRemotePlacement(db, 'task', 'request', {
+          createdByStart: createdTask && creatorRefusesFirst,
+          sendAttempt: early.sendAttempt
+        })
+        expect(getRemotePlacement(db, 'task')).toBeDefined()
+        db.close()
+        db = new OrchestrationDb(path)
+        releaseRemotePlacement(db, 'task', 'request', {
+          createdByStart: createdTask && !creatorRefusesFirst,
+          sendAttempt: late.sendAttempt
+        })
+        expect(getRemotePlacement(db, 'task')).toBeUndefined()
+        expect(db.getTask('task')?.status).toBe(createdTask ? 'failed' : 'ready')
+        expect(
+          db.db
+            .prepare('SELECT state FROM remote_placement_send_attempts ORDER BY send_attempt')
+            .all()
+        ).toEqual([{ state: 'refused' }, { state: 'refused' }])
+      } finally {
+        db.close()
+        rmSync(directory, { recursive: true, force: true })
+      }
     }
-  })
+  )
 
   it.each([false, true])(
     'reopens legacy reservations conservatively (proven unsent: %s)',
