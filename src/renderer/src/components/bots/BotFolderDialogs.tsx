@@ -15,6 +15,7 @@ import {
   renameBotSidebarFolder,
   withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
+import { moveBotSidebarGroup } from '../../../../shared/bots/bot-sidebar-group-parents'
 import { BotFolderNameDialog } from './BotFolderNameDialog'
 import { BotFolderBotsDialog } from './BotFolderBotsDialog'
 import { BotFolderMoveDialog, botFolderDestinations } from './BotFolderMoveDialog'
@@ -62,7 +63,9 @@ export function BotFolderDialogs({
         onConfirm={async (entryKeys) => {
           await setView((current) => {
             if (!current.folders.some(({ id }) => id === target.id)) {
-              throw new Error('Destination folder is unavailable')
+              throw new Error(
+                t('bots.folders.destinationUnavailable', 'Destination folder is unavailable')
+              )
             }
             let placements = current.placements
             for (const entryKey of entryKeys) {
@@ -104,18 +107,13 @@ export function BotFolderDialogs({
               parentId: null
             })
             if (!folders.some((folder) => folder.id === folderId)) {
-              throw new Error('Folder could not be created')
+              throw new Error(t('bots.folders.createFailed', 'Folder could not be created'))
             }
             let placements = current.placements
             let groupParents = current.groupParents
             for (const entryKey of state.entryKeys) {
               placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
-              if (Object.hasOwn(groupParents, entryKey)) {
-                if (groupParents === current.groupParents) {
-                  groupParents = { ...groupParents }
-                }
-                delete (groupParents as Record<string, string>)[entryKey]
-              }
+              groupParents = moveBotSidebarGroup(groupParents, entryKey, null)
             }
             return { ...current, folders, placements, groupParents }
           })
@@ -206,7 +204,7 @@ export function BotFolderDialogs({
               return current
             }
             if (!canMoveBotSidebarFolder(current.folders, target.id, parentId)) {
-              throw new Error('Invalid destination folder')
+              throw new Error(t('bots.folders.invalidDestination', 'Invalid destination folder'))
             }
             return {
               ...current,

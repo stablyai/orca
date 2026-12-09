@@ -302,6 +302,8 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const inset = treeDepth > 0 ? mobileBotTreeInset(treeDepth) : null
+  const dividerInset = inset === null ? null : { left: inset + 32 + spacing.md }
   return (
     <Pressable
       onPress={onPress}
@@ -338,18 +340,11 @@ export function MobileBotRowView({
         <MotionView
           style={[
             styles.row,
-            treeDepth > 0 ? { paddingLeft: mobileBotTreeInset(treeDepth) } : null,
+            inset === null ? null : { paddingLeft: inset },
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
         >
-          {divider ? (
-            <View
-              style={[
-                styles.divider,
-                treeDepth > 0 ? { left: mobileBotTreeInset(treeDepth) + 32 + spacing.md } : null
-              ]}
-            />
-          ) : null}
+          {divider ? <View style={[styles.divider, dividerInset]} /> : null}
           <View style={styles.avatar}>{avatar}</View>
           <View style={styles.main}>
             <View style={styles.titleRow}>

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotSidebarFolderState } from '../../../../../shared/bots/bot-sidebar-folders'
-import type { AppState } from '../../types'
-import type { UISliceGet, UISliceSet } from './ui-slice-contract'
+import { useAppStore } from '../..'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 
 const EMPTY_FOLDERS: BotSidebarFolderState = {
@@ -11,13 +10,9 @@ const EMPTY_FOLDERS: BotSidebarFolderState = {
 }
 
 function harness() {
-  let state = { botSidebarFolders: EMPTY_FOLDERS } as unknown as AppState
-  const set: UISliceSet = (patch) => {
-    const next = typeof patch === 'function' ? patch(state) : patch
-    state = { ...state, ...next }
-  }
-  const get: UISliceGet = () => state
-  return { actions: createUiBotPreferenceActions(set, get), get }
+  useAppStore.setState({ botSidebarFolders: EMPTY_FOLDERS })
+  const get = useAppStore.getState
+  return { actions: createUiBotPreferenceActions(useAppStore.setState, get), get }
 }
 
 afterEach(() => {

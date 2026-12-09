@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -45,7 +46,7 @@ export async function moveBotGroupInSidebar(
   await useAppStore.getState().setBotSidebarFolders((view) => {
     const groupParents = moveBotSidebarGroup(view.groupParents, entryKey, parentKey)
     if (parentKey !== (groupParents[entryKey] ?? null)) {
-      throw new Error('Invalid parent group')
+      throw new Error(translate('bots.folders.invalidGroupParent', 'Invalid parent group'))
     }
     const placements = withBotSidebarFolderPlacement(view.placements, entryKey, undefined)
     return groupParents === view.groupParents && placements === view.placements
@@ -65,18 +66,17 @@ export async function moveBotSidebarEntriesToFolder(
 ): Promise<void> {
   await useAppStore.getState().setBotSidebarFolders((view) => {
     if (typeof folderId === 'string' && !view.folders.some((folder) => folder.id === folderId)) {
-      throw new Error('Destination folder is unavailable')
+      throw new Error(
+        translate('bots.folders.destinationUnavailable', 'Destination folder is unavailable')
+      )
     }
     const keys = [...new Set(entryKeys)].filter((key) => key !== '__proto__')
     let placements = view.placements
     let groupParents = view.groupParents
     for (const entryKey of keys) {
       placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
-      if (folderId !== undefined && Object.hasOwn(groupParents, entryKey)) {
-        if (groupParents === view.groupParents) {
-          groupParents = { ...groupParents }
-        }
-        delete (groupParents as Record<string, string>)[entryKey]
+      if (folderId !== undefined) {
+        groupParents = moveBotSidebarGroup(groupParents, entryKey, null)
       }
     }
     return placements === view.placements && groupParents === view.groupParents

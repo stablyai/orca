@@ -14,16 +14,17 @@ export function useBotFolderSave(onOpenChange: (open: boolean) => void) {
     inFlight.current = true
     setSaving(true)
     setFailed(false)
-    try {
-      await write()
-      onOpenChange(false)
-    } catch (error) {
-      console.error(error)
-      setFailed(true)
-    } finally {
-      inFlight.current = false
-      setSaving(false)
-    }
+    await Promise.resolve()
+      .then(write)
+      .then(() => onOpenChange(false))
+      .catch((error: unknown) => {
+        console.error(error)
+        setFailed(true)
+      })
+      .finally(() => {
+        inFlight.current = false
+        setSaving(false)
+      })
   }
 
   return {
