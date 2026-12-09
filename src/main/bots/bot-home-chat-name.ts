@@ -3,6 +3,7 @@
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_HOME_NAME,
+  botHomeName,
   botHomes,
   legacyTeammateHomeNames,
   type BotHomeOf
@@ -44,22 +45,44 @@ export function botHomeRootOf(host: Pick<BotHomeHost, 'deps'>): (sessionId: stri
   return (id) => (isOrcaSessionId(id) ? resolve(id) : id)
 }
 
+/** Whether `conversation` only carries Orca's synthetic Home name (or none), never a user rename. */
+export function hasOnlyBotHomeName(
+  bot: Pick<Bot, 'shares'>,
+  of: BotHomeOf,
+  conversation: { conversationName?: string; conversationNameSource?: 'user' }
+): boolean {
+  if (!conversation.conversationName) {
+    return true
+  }
+  if (conversation.conversationNameSource !== 'user') {
+    return false
+  }
+  if (of === 'owner') {
+    return bearsBotHomeName(conversation)
+  }
+  return (
+    conversation.conversationName === botHomeName(bot, of) ||
+    legacyTeammateHomeNames(bot, of).includes(conversation.conversationName)
+  )
+}
+
 /** A new Home Chat: the owner's is named Home; a teammate's is stored unnamed, and every read titles
- *  it from their share row (agent-session-record-home-names.ts). The owner's Home it replaced keeps no tab,
- *  even when its stop won but its tab bookkeeping lost a race, so no restore reopens it; and it gives
- *  up any name Orca gave it (older builds saved "<name>’s Home"), so it is named from its content. */
+ *  it from their share row (agent-session-record-home-names.ts). A retired empty owner Home keeps no
+ *  tab, even when its stop won but its tab bookkeeping lost a race, while a demoted non-empty Home
+ *  keeps its tab as a Side Chat; either gives up any name Orca gave it so it is named from its content. */
 export async function nameNewHome(
   host: BotHomeHost,
   bot: Bot,
   of: BotHomeOf,
   sessionId: string,
-  replaced: string | null | undefined
+  replaced: string | null | undefined,
+  { keepReplacedTab = false }: { keepReplacedTab?: boolean } = {}
 ): Promise<void> {
   if (of === 'owner') {
     await host.setUserConversationName(sessionId, BOT_HOME_NAME, 'rename')
   }
   // A teammate's Home has no host tab of its own: one there is the owner's, opened by him.
-  if (of === 'owner' && replaced && host.isSessionTabVisible(replaced)) {
+  if (!keepReplacedTab && of === 'owner' && replaced && host.isSessionTabVisible(replaced)) {
     await host.setSessionTabVisibility(replaced, false)
   }
   if (replaced && of !== 'owner') {

@@ -71,9 +71,10 @@ export type BotChatDependencies = {
   activateTab?: (bot: Bot, sessionId: string) => Promise<void>
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
-  /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
+  /** Stops the Chat and removes its tab unless `keepTab`; its history stays. A close that cannot be proven keeps the tab. */
   closeChat: (
-    sessionId: string
+    sessionId: string,
+    options?: { keepTab?: boolean }
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
   /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
   handOverRuns?: (
@@ -143,8 +144,8 @@ export function botChatSessions(deps: BotChatDependencies) {
       work(await shown(host, bot, of, await open(host, bot, of)))
     )
 
-  /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close. */
+  /** Starts a new Home for that person; a non-empty old Home stops and stays open as a Side Chat,
+   *  while an empty one closes out of the tab bar. Holds the retired Home's session key too, so a send into it can't race the close. */
   const reset = (botId: string, of: BotHomeOf): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
@@ -344,7 +345,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     },
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    closeChat: (sessionId, options) => closeReplacedBotChat(runtime, sessionId, undefined, options),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)

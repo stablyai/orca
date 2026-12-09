@@ -209,7 +209,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
       return null
     }
-    if (!automatic) {
+    if (!automatic && record.conversationName !== undefined) {
       return { ...request, firstPrompt }
     }
     const seeded = await store.compareAndSetConversationName(
@@ -219,7 +219,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       contextId(record)
     )
     if (!seeded?.conversationName) {
-      return null
+      return !automatic ? { ...request, firstPrompt } : null
     }
     request.record = seeded
     request.firstPrompt = firstPrompt
@@ -228,7 +228,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (nextRequest && nextRequest !== request && !nextRequest.automatic) {
       return { ...nextRequest, record: seeded }
     }
-    return nextRequest === request && keepsAutomaticGeneration(deps.getSettings(), request.record)
+    return nextRequest === request &&
+      (!automatic || keepsAutomaticGeneration(deps.getSettings(), request.record))
       ? request
       : null
   }
