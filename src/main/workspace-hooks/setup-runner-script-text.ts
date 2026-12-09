@@ -18,6 +18,7 @@ export function buildWindowsRunnerScript(script: string): string {
   const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
   let runnerScript = header
   let isFirstLine = true
+  let blockDepth = 0
 
   for (const rawLine of iterateLfScriptLines(script)) {
     const command = rawLine.trim()
@@ -32,11 +33,51 @@ export function buildWindowsRunnerScript(script: string): string {
       continue
     }
 
+    const isStatement = CMD_STATEMENT.test(command)
+    if (blockDepth > 0 || isStatement) {
+      runnerScript += `${isStatement ? command : `call ${command}`}\r\n`
+      blockDepth = Math.max(0, blockDepth + parenDepthChange(command))
+      if (blockDepth === 0) {
+        runnerScript += EXIT_ON_ERROR
+      }
+      continue
+    }
+
     // call returns from npm/pnpm batch shims; stop immediately on failure.
-    runnerScript += `call ${command}\r\nif errorlevel 1 exit /b %errorlevel%\r\n`
+    runnerScript += `call ${command}\r\n${EXIT_ON_ERROR}`
   }
 
   return runnerScript
+}
+
+const EXIT_ON_ERROR = 'if errorlevel 1 exit /b %errorlevel%\r\n'
+
+// call cannot run these: `call if` is not a command and `call ::` looks for a label.
+const CMD_STATEMENT = /^@*\s*(?:(?:if|for|rem|goto|else)(?![\w.\\-])|[:()])/i
+const CMD_COMMENT = /^@*\s*(?:rem(?![\w.\\-])|:)/i
+
+// A multi-line ( ... ) block must stay whole: its lines get no error-level check of their own.
+function parenDepthChange(line: string): number {
+  if (CMD_COMMENT.test(line)) {
+    return 0
+  }
+  let change = 0
+  let quoted = false
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]
+    if (char === '"') {
+      quoted = !quoted
+    } else if (quoted) {
+      continue
+    } else if (char === '^') {
+      index++
+    } else if (char === '(') {
+      change++
+    } else if (char === ')') {
+      change--
+    }
+  }
+  return change
 }
 
 export function* iterateLfScriptLines(script: string): Generator<string> {
