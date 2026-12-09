@@ -70,6 +70,8 @@ function loadTabPopout(window: BrowserWindow, target: TabPopoutTarget): void {
     worktreeId: target.worktreeId,
     title: target.title,
     kind: target.kind,
+    ...(target.agent ? { agent: target.agent } : {}),
+    ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
     ...(target.sessionId ? { sessionId: target.sessionId } : {}),
     ...(target.ptyId ? { ptyId: target.ptyId } : {})
   })

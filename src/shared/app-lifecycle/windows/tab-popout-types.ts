@@ -5,6 +5,8 @@ export type TabPopoutTarget = {
   worktreeId: string
   title: string
   kind: TabPopoutKind
+  agent?: string
+  executionHostId?: string
   sessionId?: string
   ptyId?: string
 }
@@ -39,11 +41,23 @@ export function admitTabPopoutTarget(value: unknown): TabPopoutTarget | null {
     typeof raw.ptyId === 'string' && raw.ptyId.length > 0 && raw.ptyId.length <= MAX_ID_LEN
       ? raw.ptyId
       : undefined
+  const agent =
+    typeof raw.agent === 'string' && raw.agent.length > 0 && raw.agent.length <= 64
+      ? raw.agent
+      : undefined
+  const executionHostId =
+    typeof raw.executionHostId === 'string' &&
+    raw.executionHostId.length > 0 &&
+    raw.executionHostId.length <= MAX_ID_LEN
+      ? raw.executionHostId
+      : undefined
   return {
     tabId: raw.tabId,
     worktreeId: raw.worktreeId,
     title: raw.title.slice(0, MAX_TITLE_LEN) || (raw.kind === 'chat' ? 'Agent Chat' : 'Terminal'),
     kind: raw.kind,
+    ...(agent ? { agent } : {}),
+    ...(executionHostId ? { executionHostId } : {}),
     ...(sessionId ? { sessionId } : {}),
     ...(ptyId ? { ptyId } : {})
   }
