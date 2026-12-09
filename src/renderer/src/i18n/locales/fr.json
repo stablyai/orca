@@ -17968,13 +17968,11 @@
           "b2735221f5": "Chargement...",
           "8608ce4cb1": "L'aperçu Markdown est indisponible pour les fichiers binaires.",
           "37a0e81fa6": "Chargement de l'aperçu...",
-          "8b1a605bae": "Ce fichier est en état de conflit, mais aucun fichier de l'arbre de travail n'est disponible à l'édition.",
           "2a512bb46a": "Réessayer",
           "39f018b052": "Impossible de charger le fichier",
           "8a0898ae4c": "Le diff texte est indisponible pour ce fichier.",
           "3c6e71df22": "Le diff texte est indisponible pour ce fichier dans la comparaison de branches.",
-          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles.",
-          "resolveConflictGuidance": "Résolvez le conflit dans Git ou restaurez l'un des côtés avant de le rouvrir."
+          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Ouvrir l'aperçu Markdown",

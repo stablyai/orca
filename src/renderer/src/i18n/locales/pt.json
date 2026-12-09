@@ -15176,13 +15176,11 @@
           "b2735221f5": "Carregando...",
           "8608ce4cb1": "A pré-visualização de markdown não está disponível para arquivos binários.",
           "37a0e81fa6": "Carregando pré-visualização...",
-          "8b1a605bae": "Este arquivo está em estado de conflito, mas nenhum arquivo da working tree está disponível para edição.",
           "2a512bb46a": "Tentar novamente",
           "39f018b052": "Não foi possível carregar o arquivo",
           "8a0898ae4c": "O diff de texto não está disponível para este arquivo.",
           "3c6e71df22": "O diff de texto não está disponível para este arquivo na comparação de branches.",
-          "6c4f1a8d2e": "Os detalhes da verificação não estão disponíveis.",
-          "resolveConflictGuidance": "Resolva o conflito no Git ou restaure um dos lados antes de reabri-lo."
+          "6c4f1a8d2e": "Os detalhes da verificação não estão disponíveis."
         },
         "ConflictComponents": {
           "f338288514": "Carregando conteúdo do conflito...",
