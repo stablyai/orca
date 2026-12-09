@@ -24726,7 +24726,7 @@
       "title": "Historial",
       "today": "Hoy",
       "yesterday": "Ayer",
-      "showMore": "Mostrar más (quedan {{count}})"
+      "showMore": "Mostrar más (sin mostrar: {{count}})"
     },
     "extensions": {
       "menu": "Extensiones",
@@ -24940,7 +24940,7 @@
     "import": {
       "unavailableInWeb": "La importación de datos del navegador no está disponible en el cliente web.",
       "menuItem": "Importar datos del navegador…",
-      "fileImported": "Se importaron {{count}} cookies del archivo.",
+      "fileImported": "Cookies importadas del archivo: {{count}}.",
       "category": {
         "passwords": "Contraseñas guardadas",
         "cookies": "Cookies",
@@ -24961,16 +24961,16 @@
       "importing": "Importando…",
       "submit": "Importar",
       "result": {
-        "passwordsCount": "{{count}} contraseñas añadidas",
-        "cookiesCount": "{{count}} cookies importadas",
-        "historyCount": "{{count}} páginas importadas",
-        "extensionsCount": "{{count}} instaladas",
-        "extensionsAlready": "{{count}} ya instaladas"
+        "passwordsCount": "Contraseñas añadidas: {{count}}",
+        "cookiesCount": "Cookies importadas: {{count}}",
+        "historyCount": "Páginas importadas: {{count}}",
+        "extensionsCount": "Instaladas: {{count}}",
+        "extensionsAlready": "Ya instaladas: {{count}}"
       },
       "cookieWarning": {
-        "undecryptable": "No se pudieron descifrar {{count}} cookies. Prueba a cerrar el navegador o a importar un archivo de cookies.",
-        "partitionSkipped": "En {{count}} cookies no se pudo leer la partición del sitio.",
-        "writeRejected": "No se pudieron guardar {{count}} cookies en la sesión."
+        "undecryptable": "Cookies que no se pudieron descifrar: {{count}}. Prueba a cerrar el navegador o a importar un archivo de cookies.",
+        "partitionSkipped": "Cookies con particiones de sitio ilegibles: {{count}}.",
+        "writeRejected": "Cookies que no se pudieron guardar en la sesión: {{count}}."
       },
       "actionShort": "Importar",
       "completeSubtitle": "Resumen de {{browser}}",

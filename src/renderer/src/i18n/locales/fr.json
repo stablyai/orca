@@ -442,7 +442,7 @@
     "import": {
       "unavailableInWeb": "L’importation des données de navigation est indisponible dans le client web.",
       "menuItem": "Importer les données de navigation…",
-      "fileImported": "{{count}} cookies importés depuis le fichier.",
+      "fileImported": "Cookies importés depuis le fichier : {{count}}.",
       "category": {
         "passwords": "Mots de passe enregistrés",
         "cookies": "Cookies",
@@ -463,16 +463,16 @@
       "importing": "Importation en cours…",
       "submit": "Importer",
       "result": {
-        "passwordsCount": "{{count}} mots de passe ajoutés",
-        "cookiesCount": "{{count}} cookies importés",
-        "historyCount": "{{count}} pages importées",
-        "extensionsCount": "{{count}} installées",
+        "passwordsCount": "Mots de passe ajoutés : {{count}}",
+        "cookiesCount": "Cookies importés : {{count}}",
+        "historyCount": "Pages importées : {{count}}",
+        "extensionsCount": "Installées : {{count}}",
         "extensionsAlready": "Déjà installées : {{count}}"
       },
       "cookieWarning": {
-        "undecryptable": "Impossible de déchiffrer {{count}} cookies. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
-        "partitionSkipped": "La partition de site de {{count}} cookies était illisible.",
-        "writeRejected": "Impossible d’enregistrer {{count}} cookies dans la session."
+        "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
+        "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
+        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}."
       },
       "actionShort": "Importer",
       "completeSubtitle": "Récapitulatif pour {{browser}}",

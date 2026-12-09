@@ -713,7 +713,7 @@
     "import": {
       "unavailableInWeb": "Im Webclient können keine Browserdaten importiert werden.",
       "menuItem": "Browserdaten importieren…",
-      "fileImported": "{{count}} Cookies aus der Datei importiert.",
+      "fileImported": "Aus der Datei importierte Cookies: {{count}}.",
       "category": {
         "passwords": "Gespeicherte Passwörter",
         "cookies": "Cookies",
@@ -734,16 +734,16 @@
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount": "{{count}} Passwörter hinzugefügt",
-        "cookiesCount": "{{count}} Cookies importiert",
-        "historyCount": "{{count}} Seiten importiert",
+        "passwordsCount": "Hinzugefügte Passwörter: {{count}}",
+        "cookiesCount": "Importierte Cookies: {{count}}",
+        "historyCount": "Importierte Seiten: {{count}}",
         "extensionsCount": "{{count}} installiert",
         "extensionsAlready": "{{count}} bereits installiert"
       },
       "cookieWarning": {
-        "undecryptable": "{{count}} Cookies konnten nicht entschlüsselt werden. Den Browser schließen oder eine Cookie-Datei importieren.",
-        "partitionSkipped": "Bei {{count}} Cookies waren die Website-Partitionen nicht lesbar.",
-        "writeRejected": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
+        "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
+        "partitionSkipped": "Cookies mit unlesbaren Website-Partitionen: {{count}}.",
+        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}."
       },
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
