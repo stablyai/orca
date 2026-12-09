@@ -21,6 +21,7 @@ import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
 import {
   readSharedBotPendingOpen,
+  readSharedBotPendingOpenRevision,
   rememberSharedBotOpen,
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
@@ -82,9 +83,17 @@ export async function openBotWorkspace(
   // Our own openBotHome clears the remembered click via onWorkspaceActivation; preserve hand-off.
   const handedOff =
     opened && hadPending && readSharedBotPendingOpen() === null && options?.current?.() === false
+  const handoffRevision = readSharedBotPendingOpenRevision()
   return openBotHomeTab(
     bot,
-    handedOff ? { ...options, current: () => readSharedBotPendingOpen() === null } : options
+    handedOff
+      ? {
+          ...options,
+          current: () =>
+            readSharedBotPendingOpen() === null &&
+            readSharedBotPendingOpenRevision() === handoffRevision
+        }
+      : options
   )
 }
 
