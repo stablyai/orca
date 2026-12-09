@@ -24,7 +24,6 @@ import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
   item: BotItem
@@ -55,8 +54,8 @@ type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
- *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts and links (which the row never shows) skip; its question by its event; joined
+ *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -78,10 +77,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b) =>
-    a.status !== 'waiting' && b.status !== 'waiting'
-      ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a), botItemWaitingAutomation(b)),
+  links: skipped,
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -150,11 +146,6 @@ function BotItemRowView({
   // line like the others.
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
-  const waitingCard =
-    !snoozed && item.status === 'waiting'
-      ? botItemWaitingCard(item, now, t, formatBotItemSnoozeTime)
-      : null
-  const hasHoverCard = Boolean(question || waitingCard || wait)
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -191,13 +182,6 @@ function BotItemRowView({
         card={
           question ? (
             <BotItemQuestionCard title={item.title} question={question} />
-          ) : waitingCard ? (
-            <>
-              <p className="font-medium text-foreground">{waitingCard.heading}</p>
-              {waitingCard.note ? (
-                <p className="mt-1 text-muted-foreground">{waitingCard.note}</p>
-              ) : null}
-            </>
           ) : wait ? (
             <>
               <p className="font-medium text-foreground">{item.title}</p>
@@ -210,8 +194,8 @@ function BotItemRowView({
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
-          title={hasHoverCard ? undefined : item.title}
-          aria-describedby={hasHoverCard ? questionId : undefined}
+          title={question || wait ? undefined : item.title}
+          aria-describedby={question || wait ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => onAction(item, { kind: 'open' })}
         >
@@ -266,15 +250,9 @@ function BotItemRowView({
           </span>
         </button>
       </BotRowHoverCard>
-      {hasHoverCard ? (
+      {question || wait ? (
         <span id={questionId} hidden>
-          {question
-            ? question.text
-            : waitingCard
-              ? waitingCard.note
-                ? `${waitingCard.heading}. ${waitingCard.note}`
-                : waitingCard.heading
-              : wait?.text}
+          {question ? question.text : wait?.text}
         </span>
       ) : null}
       {closed ? null : (
