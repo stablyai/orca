@@ -200,7 +200,7 @@ export function BotRowLineView({
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
-        <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
+        <BotRowLineText line={line} fallback={fallback} now={now} down={down} quietPlace />
       </span>
       {trailing}
     </div>
@@ -213,7 +213,8 @@ export function BotRowLineText({
   limit = null,
   fallback = null,
   now,
-  down = null
+  down = null,
+  quietPlace = false
 }: {
   line: BotRowLine | null
   limit?: BotRowLimit | null
@@ -221,6 +222,8 @@ export function BotRowLineText({
   fallback?: string | null
   now: number
   down?: BotHostDown
+  /** The place label takes the line's colour, so a read sidebar row has no bright text. */
+  quietPlace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   if (down) {
@@ -242,14 +245,14 @@ export function BotRowLineText({
   if (line?.kind === 'activity' && line.place) {
     return (
       <>
-        <BotRowPlaceLabel place={line.place} />
+        <BotRowPlaceLabel place={line.place} quiet={quietPlace} />
         {' · '}
         {line.text}
       </>
     )
   }
   if (line?.kind === 'replying' && line.place) {
-    return <ReplyingAtLabel place={line.place} />
+    return <ReplyingAtLabel place={line.place} quiet={quietPlace} />
   }
   return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
 }
@@ -291,10 +294,16 @@ export function BotHoverLatestLine({
   )
 }
 
-function BotRowPlaceLabel({ place }: { place: BotRowPlace }): React.JSX.Element {
+function BotRowPlaceLabel({
+  place,
+  quiet
+}: {
+  place: BotRowPlace
+  quiet: boolean
+}): React.JSX.Element {
   const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
   return (
-    <span className="font-medium text-foreground">
+    <span className={cn('font-medium', !quiet && 'text-foreground')}>
       {SourceIcon ? <SourceIcon className="mr-1 inline-block size-3 align-[-2px]" /> : null}
       {place.label}
     </span>
@@ -303,13 +312,19 @@ function BotRowPlaceLabel({ place }: { place: BotRowPlace }): React.JSX.Element 
 
 const PLACE_SLOT = '\u0000'
 
-function ReplyingAtLabel({ place }: { place: BotRowPlace }): React.JSX.Element {
+function ReplyingAtLabel({
+  place,
+  quiet
+}: {
+  place: BotRowPlace
+  quiet: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [before = '', after = ''] = botRowReplyingAt(t, place, PLACE_SLOT).split(PLACE_SLOT)
   return (
     <>
       {before}
-      <BotRowPlaceLabel place={place} />
+      <BotRowPlaceLabel place={place} quiet={quiet} />
       {after}
     </>
   )
