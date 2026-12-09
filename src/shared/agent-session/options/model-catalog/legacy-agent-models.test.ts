@@ -117,9 +117,15 @@ describe('modelPickerSections', () => {
       { id: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', isDefault: false, efforts: [] }
     ]
     const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-5.6-sol']
+    const selectedLegacy = 'gpt-6.1-sol'
 
     // 1. Direct modelPickerSections (launch settings, mobile bot page, single-agent setup)
-    const direct = modelPickerSections({ agent: 'codex', models: interleaved, query: 'gpt' })
+    const direct = modelPickerSections({
+      agent: 'codex',
+      models: interleaved,
+      current: selectedLegacy,
+      query: 'gpt'
+    })
     expect(direct.rows.map((row) => row.id)).toEqual(expectedOrder)
     expect(direct.rows.filter((row) => row.legacy).map((row) => row.id)).toEqual([
       'gpt-6.1-sol',
@@ -143,20 +149,37 @@ describe('modelPickerSections', () => {
       mode: 'live',
       modelLabel: 'Model',
       liveTransport: 'agent-session',
-      model: { currentId: 'gpt-6.2-sol', valueSource: 'default', tracked: undefined },
+      model: { currentId: selectedLegacy, valueSource: 'default', tracked: undefined },
       controls: [],
       values: {},
-      modelIsCliDefault: true
+      modelIsCliDefault: false
     })
     const modelDescriptor = snapshot[0]
     expect(modelDescriptor.kind.type).toBe('select')
     const chatChoices = modelDescriptor.kind.type === 'select' ? modelDescriptor.kind.choices : []
-    const chatSections = modelPickerSections({ models: chatChoices, query: 'gpt' })
+    const chatSections = modelPickerSections({
+      models: chatChoices,
+      current: selectedLegacy,
+      query: 'gpt'
+    })
     expect(chatSections.rows.map((row) => row.value)).toEqual(expectedOrder)
     expect(chatSections.rows.filter((row) => row.legacy).map((row) => row.value)).toEqual([
       'gpt-6.1-sol',
       'gpt-5.6-sol'
     ])
+    // Browsing with a selected legacy model keeps it in legacy (never hidden, never promoted above current).
+    const chatBrowsing = modelPickerSections({
+      models: chatChoices,
+      current: selectedLegacy,
+      expanded: true
+    })
+    expect(chatBrowsing.rows.map((row) => row.value)).toEqual(['gpt-6.2-sol', 'gpt-6-luna'])
+    expect(chatBrowsing.legacy?.rows.map((row) => ({ id: row.value, legacy: row.legacy }))).toEqual(
+      [
+        { id: 'gpt-6.1-sol', legacy: true },
+        { id: 'gpt-5.6-sol', legacy: true }
+      ]
+    )
 
     // 3. Launch picker / in-chat switcher search & tab-bar omnibox search
     const entry: AgentPickerEntry = {
