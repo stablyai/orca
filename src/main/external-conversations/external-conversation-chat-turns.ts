@@ -162,6 +162,9 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
+      if (this.workers.hasTasks(paneKey)) {
+        void this.workers.check(paneKey, 'poll')
+      }
       return
     }
     if (

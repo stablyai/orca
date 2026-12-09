@@ -157,7 +157,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       }
       return
     }
-    const submitEnter = (submitOptions?: { deferred?: boolean }): void =>
+    const earliestEnterAt = performance.now() + enterDelayMs
+    const runSubmit = (submitOptions?: { deferred?: boolean }): void =>
       submitOrchestrationMailboxPointer(
         {
           mailboxOwner: args.deps.mailboxOwner,
@@ -188,26 +189,33 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           resumedFromDeferral: submitOptions?.deferred === true
         }
       )
+    const submitEnter = (submitOptions?: { deferred?: boolean }): void => {
+      const remainingMs = Math.ceil(earliestEnterAt - performance.now())
+      if (remainingMs <= 0) {
+        runSubmit(submitOptions)
+        return
+      }
+      flight.submitEnter = submitEnter
+      flight.enterTimer = setTimeout(() => {
+        flight.enterTimer = null
+        flight.submitEnter = null
+        runSubmit(submitOptions)
+      }, remainingMs)
+    }
     flight.submitEnter = submitEnter
     const canResumeDeferred = args.deps.canResumeDeferredEnter
       ? args.deps.canResumeDeferredEnter(ptyId)
       : !args.deps.isPtyAwaitingUserInput(ptyId)
-    const deferredEnter =
-      flight.idleObservedWhileDeferred && canResumeDeferred
-        ? args.state.takeDeferredEnter(ptyId)
-        : null
+    if (flight.idleObservedWhileDeferred && canResumeDeferred) {
+      args.state.takeDeferredEnter(ptyId)
+    }
     if (flight.idleObservedWhileDeferred && !canResumeDeferred) {
       args.deps.armDeliveryRecheck?.(ptyId)
     }
-    if (!deferredEnter && !flight.deferredUntilIdle) {
-      flight.enterTimer = setTimeout(() => {
-        flight.enterTimer = null
-        flight.submitEnter = null
-        submitEnter()
-      }, enterDelayMs)
-    }
     delayedSettle = true
-    deferredEnter?.()
+    if (!flight.deferredUntilIdle) {
+      submitEnter()
+    }
   } finally {
     if (!delayedSettle) {
       args.settle(ptyId, flight)

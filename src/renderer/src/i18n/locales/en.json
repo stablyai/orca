@@ -652,6 +652,7 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
+      "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",
       "annotateModeWithShortcut": "Annotate, grab or draw ({{value0}})",
@@ -1798,7 +1799,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -1860,7 +1861,6 @@
       "title": "Bots",
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
-      "permissionSameAsChats": "Same as chats",
       "permissionDefaultShort": "Default",
       "permissionDefaultTooltip": "From Settings → Agents",
       "permissionDefaultTooltipOnHost": "From Settings → Agents on {{host}}",
@@ -3678,6 +3678,7 @@
         "ports": {
           "serverPortForward": {
             "updateServer": "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
+            "unavailableInWeb": "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
             "failed": "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
             "forwarded": "Forwarded port {{port}} from {{host}}",
             "opened": "Opened {{address}} in your default browser.",
@@ -20206,6 +20207,7 @@
             "appearanceMatchOrca": "Match Orca",
             "appearanceLight": "Light",
             "appearanceDark": "Dark",
+            "fitWidth": "Fit to Width",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -22272,6 +22274,10 @@
         "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
         "antigravityNotSignedIn": "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
         "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+        "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
+        "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
+        "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
+        "antigravityApiKeyMissing": "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity.",
         "cliMissing": "{{agent}} wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents.",
         "cliMissingInWslDistro": "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
         "signInFirst": "Sign in first.",
@@ -28052,7 +28058,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
@@ -28256,7 +28265,7 @@
       "titleOne": "Move 1 project to the {{distro}} host",
       "titleMany": "Move {{n}} projects to the {{distro}} host",
       "why": "Git and terminals get faster and more reliable.",
-      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "waits": "Projects with running work can't move until it ends. Orca won't stop it for you.",
       "move": "Move…",
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
@@ -32626,7 +32635,31 @@
         "cancel": "Cancel",
         "done": "Done",
         "more": "More",
-        "select": "Select {{title}}"
+        "select": "Select {{title}}",
+        "waitingOn": {
+          "ciChecks": "CI checks",
+          "githubActionsBuild": "GitHub Actions build",
+          "deploy": "deploy",
+          "prMerge": "PR merge",
+          "prClose": "PR close",
+          "prReview": "PR review",
+          "githubReply": "GitHub reply",
+          "prUpdate": "PR update",
+          "githubIssue": "GitHub issue",
+          "securityAlert": "security alert",
+          "githubEvent": "GitHub event",
+          "slackReply": "Slack reply",
+          "linearIssue": "Linear issue",
+          "email": "email",
+          "calendarEvent": "calendar event",
+          "webhook": "webhook",
+          "event": "event",
+          "automation": "automation"
+        },
+        "waitingOnReminder": "Waiting on reminder",
+        "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
+        "waitingOnReminderAt": "Waiting on reminder · {{when}}",
+        "waitingOnEvent": "Waiting on {{what}}"
       },
       "selected": "{{count}} selected",
       "stale": {

@@ -214,7 +214,8 @@ export function settleStructuredMailAttempt(
   currentOwed: () => QueuedMessageOwed,
   /** Given by a settling pass or a send's own answer: mail in doubt gets a pointer, and a pointer in
    *  doubt may get one more. Without it (a check, which reads the mail itself) it is left for `check`. */
-  repoint?: (row: StructuredMailSendRow) => boolean
+  repoint?: (row: StructuredMailSendRow) => boolean,
+  retryRejected = false
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
   const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
@@ -293,7 +294,7 @@ export function settleStructuredMailAttempt(
         release()
       } else {
         decision.outstanding = true
-        decision.resend = state.recovered && owed === 'owed'
+        decision.resend = (state.recovered || retryRejected) && owed === 'owed'
         decision.renew = true
       }
       break
