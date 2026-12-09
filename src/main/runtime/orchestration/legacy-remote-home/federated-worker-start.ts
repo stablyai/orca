@@ -123,6 +123,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     taskParentId: params.parent,
     taskRunId: runId,
     retryOf: params.retryOf,
+    originRef: params.origin,
     startOptions: {
       on: server.environmentId,
       serverName: server.name,
@@ -148,9 +149,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   })
   // A remote retry can replace a failed local attempt whose terminal is still live here.
   releaseRetriedWorkerTerminal(runtime, db, { retryOf: params.retryOf })
-  const createdTask = started.task
-  const taskForRemote = task ?? createdTask
-  // An unknown outcome may yet be a running worker: a bot records it, with no card.
+  const taskForRemote = task ?? started.task
   const recordStarted = (ready: boolean) => {
     const agent = workerLaunchAgent(launch) ?? workerLaunchAgent(requestedLaunch)
     if (!params.terminal) {

@@ -6,6 +6,8 @@ import {
 } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { selectWorkerFollowUpPlan } from '../../db/dispatch-context/worker-follow-up-plan'
 import { hasLifecycleAuthority } from '../lifecycle/lifecycle-reconciliation'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { readMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
@@ -41,8 +43,16 @@ export function completionReportDispatchId(
     return undefined
   }
   const dispatch = db.getDispatchContextById(payload.dispatchId)
-  return dispatch && dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
-    ? dispatch.id
+  if (dispatch) {
+    return dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
+      ? dispatch.id
+      : undefined
+  }
+  const remote = getRemoteDispatch(db, payload.dispatchId)
+  return remote &&
+    remote.task_id === payload.taskId &&
+    readMessageSenderDispatch(db, message.id)?.dispatchId === remote.dispatch_id
+    ? remote.dispatch_id
     : undefined
 }
 

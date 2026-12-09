@@ -30,20 +30,44 @@ type ServerOwnedWorkerRow = Pick<
   | 'created_at'
   | 'updated_at'
 > & {
-  spec: string
+  root_id: string
+  spec: string | null
   task_title: string | null
   display_name: string | null
   link_state: string | null
   server_name: string | null
 }
 
-const SERVER_OWNED_WORKERS_SQL = `SELECT r.dispatch_id, r.environment_id, r.task_id, r.status,
-  r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
-  r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
-  l.state AS link_state, l.server_name
-  FROM remote_dispatches r JOIN tasks t ON t.id = r.task_id
-  LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
-  WHERE r.dispatch_id IN (SELECT value FROM json_each(?))`
+const SERVER_OWNED_WORKERS_SQL = `WITH RECURSIVE chain(root_id, dispatch_id, depth) AS (
+    SELECT value, value, 0 FROM json_each(?)
+    UNION ALL
+    SELECT c.root_id, f.dispatch_id, c.depth + 1
+    FROM chain c
+    JOIN remote_dispatches f ON f.follow_up_of_dispatch_id = c.dispatch_id
+    WHERE c.depth < 100
+  ),
+  latest AS (
+    SELECT root_id, dispatch_id
+    FROM (
+      SELECT root_id, dispatch_id,
+        ROW_NUMBER() OVER (PARTITION BY root_id ORDER BY depth DESC, dispatch_id DESC) AS rn
+      FROM chain
+    )
+    WHERE rn = 1
+  )
+  SELECT latest.root_id, r.dispatch_id, r.environment_id, r.task_id, r.status,
+    r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
+    r.created_at, r.updated_at,
+    COALESCE(t.spec, rt.spec) AS spec,
+    COALESCE(t.task_title, rt.task_title) AS task_title,
+    COALESCE(t.display_name, rt.display_name) AS display_name,
+    l.state AS link_state, l.server_name
+  FROM latest
+  JOIN remote_dispatches r ON r.dispatch_id = latest.dispatch_id
+  LEFT JOIN remote_dispatches root_rd ON root_rd.dispatch_id = latest.root_id
+  LEFT JOIN tasks t ON t.id = r.task_id
+  LEFT JOIN tasks rt ON rt.id = root_rd.task_id
+  LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id`
 
 function workerState(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state'>,
@@ -81,7 +105,7 @@ function projectServerOwnedWorker(
       ? { note: record.progress_note, updatedAt: record.progress_updated_at }
       : null
   const display = buildOrchestrationTaskDisplayMetadata({
-    spec: record.spec,
+    spec: record.spec ?? '',
     taskTitle: record.task_title,
     displayName: record.display_name
   })
@@ -124,7 +148,7 @@ export async function readServerOwnedWorkers(
   const rows = db.db
     .prepare(SERVER_OWNED_WORKERS_SQL)
     .all(JSON.stringify(unique)) as ServerOwnedWorkerRow[]
-  const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
+  const byId = new Map(rows.map((row) => [row.root_id, row]))
   const hostNames = new Map<string, Promise<string | null>>()
   for (const id of unique) {
     const row = byId.get(id)

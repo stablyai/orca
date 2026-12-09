@@ -33,6 +33,8 @@ export type RemoteDispatchRow = {
   updated_at: string
   asker_proven: number
   worktree_id: string | null
+  origin_ref: string | null
+  follow_up_of_dispatch_id: string | null
 } & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']

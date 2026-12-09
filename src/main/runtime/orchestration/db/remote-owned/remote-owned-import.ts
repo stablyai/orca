@@ -247,7 +247,8 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
-    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
+    followUpOfDispatchId: dispatch.followUpOf
   })
   // The server's Dispatch and worker never leave a terminal state, so an item behind one already
   // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.

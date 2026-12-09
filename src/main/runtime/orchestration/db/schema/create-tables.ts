@@ -63,7 +63,10 @@ export function createTables(this: OrchestrationDb): void {
     ['remote_dispatches', 'creator_turn_source'],
     ['remote_dispatches', 'worktree_id'],
     ['remote_dispatches', 'progress_note'],
-    ['remote_dispatches', 'progress_updated_at']
+    ['remote_dispatches', 'progress_updated_at'],
+    ['remote_placements', 'origin_ref'],
+    ['remote_dispatches', 'origin_ref'],
+    ['remote_dispatches', 'follow_up_of_dispatch_id']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
@@ -83,6 +86,8 @@ export function createTables(this: OrchestrationDb): void {
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_follow_up
+      ON remote_dispatches(follow_up_of_dispatch_id) WHERE follow_up_of_dispatch_id IS NOT NULL;
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

@@ -19,7 +19,11 @@ import {
 } from '../row-column-lists'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
-import { DISPATCH_WORKER_RESULT_SQL, ownsTurnFailure } from './dispatch-worker-result'
+import {
+  DISPATCH_WORKER_RESULT_SQL,
+  ownsTurnFailure,
+  REMOTE_DISPATCH_WORKER_RESULT_SQL
+} from './dispatch-worker-result'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import { workerResultSummary } from '../../../../../shared/orchestration-session-workers'
 
@@ -91,7 +95,11 @@ const LATEST_RESOURCES_BY_HANDLE_SQL = `SELECT ${selectColumns(
 
 const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} AS result
   FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
-  WHERE d.id IN (SELECT value FROM json_each(?))`
+  WHERE d.id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT rd.dispatch_id AS id, ${REMOTE_DISPATCH_WORKER_RESULT_SQL} AS result
+  FROM remote_dispatches rd LEFT JOIN tasks t ON t.id = rd.task_id
+  WHERE rd.dispatch_id IN (SELECT value FROM json_each(?1))`
 
 /**
  * Batch-resolves worker lineages for many Dispatches using a recursive CTE for follow-up chains

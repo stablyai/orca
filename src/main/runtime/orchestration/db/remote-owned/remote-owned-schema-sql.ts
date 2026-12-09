@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   -- 'connector' when a connector conversation woke the turn that placed it.
   creator_turn_source TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
-  asker_unproven     INTEGER NOT NULL DEFAULT 0
+  asker_unproven     INTEGER NOT NULL DEFAULT 0,
+  -- Local item origin (bot-item:<uid>), kept only on this Orca; never forwarded to the server.
+  origin_ref         TEXT
 );
 -- Closing a link visits only its own rows here and in remote_dispatches.
 CREATE INDEX IF NOT EXISTS idx_remote_placements_conversation ON remote_placements(conversation_id);
@@ -94,13 +96,19 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- by adoption alone is 0, so only the start's answer lets its outcome report where it was asked.
   asker_proven       INTEGER NOT NULL DEFAULT 0,
   -- The server's workspace the start created, when its answer named one.
-  worktree_id        TEXT
+  worktree_id        TEXT,
+  -- Local item origin (bot-item:<uid>), inherited from its placement or followed-up Dispatch.
+  origin_ref         TEXT,
+  -- The server's earlier Dispatch this one follows up, when known.
+  follow_up_of_dispatch_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_conversation ON remote_dispatches(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_stop_owed
   ON remote_dispatches(environment_id) WHERE stop_owed = 1;
+CREATE INDEX IF NOT EXISTS idx_remote_dispatches_follow_up
+  ON remote_dispatches(follow_up_of_dispatch_id) WHERE follow_up_of_dispatch_id IS NOT NULL;
 
 -- Each distinct stop intent from this Orca and the count it was given, so a retry of an older
 -- intent finds its own count instead of minting another.

@@ -11,6 +11,7 @@ import {
   type DispatchCreator
 } from '../dispatch-depth'
 import { getProvenRemoteDispatchCreator } from '../remote-owned/remote-placement-hold'
+import { getRemoteDispatch } from '../remote-owned/remote-dispatch-records'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { claimTaskForStart } from '../tasks/task-start-claim'
@@ -183,17 +184,17 @@ export function createStartingWorkerDispatch(
     const followUpEarlier = params.followUpOf
       ? this.getDispatchContextById(params.followUpOf)
       : undefined
-    const earlierDispatches = [retryEarlier, followUpEarlier].filter(
-      (row): row is DispatchContextRow => Boolean(row)
+    const earlier = [retryEarlier, followUpEarlier].filter((r): r is DispatchContextRow =>
+      Boolean(r)
     )
-    const retryRemoteEarlier =
-      params.retryOf && !retryEarlier
-        ? getProvenRemoteDispatchCreator(this, params.retryOf, task.run_id)
-        : undefined
+    const retryRemote =
+      params.retryOf && !retryEarlier ? getRemoteDispatch(this, params.retryOf) : undefined
     const creator = inheritConnectorTurnSource(recordedCreatorIdentity(params.creator), [
-      ...earlierDispatches.filter((row) => row.run_id === task.run_id),
-      retryRemoteEarlier
+      ...earlier.filter((r) => r.run_id === task.run_id),
+      retryRemote ? getProvenRemoteDispatchCreator(this, params.retryOf!, task.run_id) : undefined
     ])
+    const inheritedOrigin =
+      earlier.find((r) => r.origin_ref)?.origin_ref ?? retryRemote?.origin_ref ?? null
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -205,14 +206,10 @@ export function createStartingWorkerDispatch(
       priorFailures,
       creatorDispatchId,
       followUpOfDispatchId: params.followUpOf ?? null,
-      originRef:
-        params.originRef ?? earlierDispatches.find((row) => row.origin_ref)?.origin_ref ?? null,
+      originRef: params.originRef ?? inheritedOrigin,
       forMessageId:
-        params.forMessageId ??
-        earlierDispatches.find((row) => row.for_message_id)?.for_message_id ??
-        null,
-      chatLineage:
-        params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
+        params.forMessageId ?? earlier.find((r) => r.for_message_id)?.for_message_id ?? null,
+      chatLineage: params.chatLineage === true || earlier.some((r) => r.chat_lineage === 1),
       ...creator
     })
     if (params.takesMailOf) {

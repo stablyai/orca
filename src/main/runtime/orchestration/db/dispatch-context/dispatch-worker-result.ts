@@ -42,3 +42,14 @@ export function sharedTaskResultSql(column: string): string {
 export const DISPATCH_WORKER_RESULT_SQL = `COALESCE(
   ${sharedTaskResultSql('t.result')},
   CASE WHEN ${ownsTurnFailureSql('d.last_failure')} THEN d.last_failure END)`
+
+export const REMOTE_DISPATCH_WORKER_RESULT_SQL = `COALESCE(
+  NULLIF(${sharedTaskResultSql('t.result')}, ''),
+  CASE WHEN ${ownsTurnFailureSql('rd.last_failure')} THEN rd.last_failure END,
+  (SELECT json_object('subject', m.subject, 'body', m.body)
+     FROM message_dispatch_provenance p
+     JOIN messages m ON m.id = p.message_id
+    WHERE p.dispatch_id = rd.dispatch_id AND m.type = 'worker_done'
+    ORDER BY m.rowid DESC
+    LIMIT 1),
+  rd.last_report)`

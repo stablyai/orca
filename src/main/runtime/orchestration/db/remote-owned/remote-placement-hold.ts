@@ -2,6 +2,9 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
+import { ABANDONED_HERE, getRemoteDispatch } from './remote-dispatch-records'
 import {
   inheritConnectorTurnSource,
   recordedCreatorIdentity,
@@ -23,6 +26,7 @@ export type RemotePlacementRow = {
   never_sent_at: string | null
   send_attempt: number
   asker_unproven: number
+  origin_ref: string | null
 } & RemoteCreatorColumns
 
 /** Who started a server's attempt, as a local Dispatch records its creator. */
@@ -233,5 +237,35 @@ export function refuseTaskOfClosedPairing(
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
     )
+  }
+}
+
+/**
+ * A stop or abandon the server did not answer: the Task half runs here at once, as a local stop's
+ * does (blocked, so it can be retried), while the stop stays owed. The first result stands, so a
+ * later state from the server changes only this attempt's record.
+ */
+export function settleRemoteAttemptHere(
+  db: OrchestrationDb,
+  dispatchId: string,
+  how: 'stopped' | 'abandoned',
+  isCurrentAttempt: (taskId: string) => boolean
+): void {
+  const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
+    const record = getRemoteDispatch(db, dispatchId)
+    if (record) {
+      if (how === 'abandoned' || !record.task_settled_here) {
+        db.db
+          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
+          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+      }
+      if (!record.task_settled_here && isCurrentAttempt(record.task_id)) {
+        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      }
+    }
+    return record
+  })
+  if (settled) {
+    db.crewChanges.notify()
   }
 }

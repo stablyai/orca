@@ -17,6 +17,8 @@ export type RemoteDispatchIdentity = {
   agent?: string | null
   worktreeId?: string | null
   earlierDispatchId?: string | null
+  /** The server's earlier Dispatch this one follows up (not a helper's creator). */
+  followUpOfDispatchId?: string | null
 }
 
 /** Identity only: which server runs the Dispatch, for which Task, in which workspace, and who started
@@ -58,20 +60,38 @@ export function ensureRemoteDispatchRecord(
          SELECT session, pane FROM creator WHERE session IS NOT NULL OR pane IS NOT NULL
          ORDER BY rank LIMIT 1
        ),
+       origin AS (
+         SELECT origin_ref AS ref, 1 AS rank
+         FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
+         UNION ALL
+         SELECT origin_ref, 2
+         FROM remote_dispatches WHERE dispatch_id = ?9 AND conversation_id = ?2
+       ),
+       chosen_origin AS (
+         SELECT ref FROM origin WHERE ref IS NOT NULL
+         ORDER BY rank LIMIT 1
+       ),
        asker AS (
          SELECT creator_handle AS handle, creator_turn_source AS turn
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
        )
        INSERT INTO remote_dispatches (
          dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
-         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
+         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source,
+         worktree_id, origin_ref, follow_up_of_dispatch_id
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
-         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
+         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7,
+         (SELECT ref FROM chosen_origin), ?9
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
+         origin_ref = COALESCE(remote_dispatches.origin_ref, excluded.origin_ref),
+         follow_up_of_dispatch_id = COALESCE(
+           remote_dispatches.follow_up_of_dispatch_id,
+           excluded.follow_up_of_dispatch_id
+         ),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
              AND remote_dispatches.creator_pane_key IS NULL
@@ -93,7 +113,8 @@ export function ensureRemoteDispatchRecord(
       identity.taskId,
       identity.agent ?? null,
       identity.worktreeId ?? null,
-      identity.earlierDispatchId ?? null
+      identity.earlierDispatchId ?? null,
+      identity.followUpOfDispatchId ?? null
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
