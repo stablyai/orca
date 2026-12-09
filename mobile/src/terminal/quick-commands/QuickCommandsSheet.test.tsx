@@ -70,6 +70,7 @@ async function openNewCommandAfterFailedSave(client: RpcClient) {
         client,
         repoId: null,
         repoName: null,
+        executionHostId: null,
         agentPromptMaxLength: null,
         onLaunch: () => false
       })
@@ -92,4 +93,161 @@ it('retrying Save after a lost reply updates the saved command instead of adding
   await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
 
   expect(host.saved().map((command) => command.label)).toEqual(['Build'])
+})
+
+function createProjectScopeHost(options: {
+  commands: TerminalQuickCommand[]
+  setupsResponse: () => Promise<RpcResponse>
+}): RpcClient {
+  return {
+    ...createFakeRpcClient(),
+    sendRequest: async (method: string): Promise<RpcResponse> => {
+      if (method === 'projectHostSetup.list') {
+        return await options.setupsResponse()
+      }
+      return {
+        id: 'rpc-qc',
+        ok: true,
+        result: { terminalQuickCommands: options.commands },
+        _meta: { runtimeId: 'runtime-1' }
+      }
+    }
+  }
+}
+
+function repoQuickCommand(id: string, repoId: string): TerminalQuickCommand {
+  return {
+    id,
+    label: id,
+    action: 'terminal-command',
+    command: 'pnpm test',
+    appendEnter: true,
+    scope: { type: 'repo', repoId }
+  }
+}
+
+async function renderSheet(sheetProps: {
+  client: RpcClient
+  repoId: string | null
+  executionHostId?: string
+  visible?: boolean
+}) {
+  const element = createElement(QuickCommandsSheet, {
+    visible: sheetProps.visible ?? true,
+    onClose: () => {},
+    client: sheetProps.client,
+    repoId: sheetProps.repoId,
+    repoName: sheetProps.repoId,
+    executionHostId: sheetProps.executionHostId ?? null,
+    agentPromptMaxLength: null,
+    onLaunch: () => false
+  })
+  await act(async () => {
+    if (tree) {
+      tree.update(element)
+    } else {
+      tree = create(element)
+    }
+  })
+  return props(tree!, 'List')
+}
+
+function repoCommandIds(listProps: ReturnType<typeof props>): string[] {
+  return listProps.repoCommands.map((command: TerminalQuickCommand) => command.id)
+}
+
+it('shows a repo-scoped command from another checkout of the same project', async () => {
+  const client = createProjectScopeHost({
+    commands: [repoQuickCommand('qc-1', 'checkout-1')],
+    setupsResponse: async () => ({
+      id: 'rpc-setups',
+      ok: true,
+      result: {
+        setups: [
+          { hostId: 'local', projectId: 'proj-1', repoId: 'checkout-1' },
+          { hostId: 'local', projectId: 'proj-1', repoId: 'checkout-2' }
+        ]
+      },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  })
+
+  const list = await renderSheet({ client, repoId: 'checkout-2' })
+  expect(repoCommandIds(list)).toEqual(['qc-1'])
+  expect(list.error).toBeNull()
+})
+
+it('matches an SSH workspace against a project command using executionHostId', async () => {
+  const client = createProjectScopeHost({
+    commands: [repoQuickCommand('qc-local', 'local-checkout')],
+    setupsResponse: async () => ({
+      id: 'rpc-setups',
+      ok: true,
+      result: {
+        setups: [
+          { hostId: 'local', projectId: 'proj-1', repoId: 'local-checkout' },
+          { hostId: 'ssh:box', projectId: 'proj-1', repoId: 'ssh-checkout' }
+        ]
+      },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  })
+
+  const list = await renderSheet({ client, repoId: 'ssh-checkout', executionHostId: 'ssh:box' })
+  expect(repoCommandIds(list)).toEqual(['qc-local'])
+})
+
+it('falls back to exact repoId matching without an error banner when projectHostSetup.list fails', async () => {
+  const client = createProjectScopeHost({
+    commands: [
+      repoQuickCommand('qc-exact', 'checkout-2'),
+      repoQuickCommand('qc-other-checkout', 'checkout-1')
+    ],
+    setupsResponse: async () => ({
+      id: 'rpc-setups',
+      ok: false,
+      error: { code: 'method_not_found', message: 'Unknown method' },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  })
+
+  const list = await renderSheet({ client, repoId: 'checkout-2' })
+  expect(repoCommandIds(list)).toEqual(['qc-exact'])
+  expect(list.error).toBeNull()
+})
+
+it('reopening after a failed setups read stays loading until the retry settles', async () => {
+  let setupsReads = 0
+  let answerSetups: (response: RpcResponse) => void = () => {}
+  const client = createProjectScopeHost({
+    commands: [repoQuickCommand('qc-1', 'checkout-1')],
+    setupsResponse: () => {
+      setupsReads += 1
+      return setupsReads === 1
+        ? Promise.reject(new Error('offline'))
+        : new Promise((resolve) => (answerSetups = resolve))
+    }
+  })
+
+  expect(repoCommandIds(await renderSheet({ client, repoId: 'checkout-2' }))).toEqual([])
+  await renderSheet({ client, repoId: 'checkout-2', visible: false })
+  const reopened = await renderSheet({ client, repoId: 'checkout-2' })
+  expect(reopened.loading).toBe(true)
+
+  await act(async () =>
+    answerSetups({
+      id: 'rpc-setups',
+      ok: true,
+      result: {
+        setups: [
+          { hostId: 'local', projectId: 'proj-1', repoId: 'checkout-1' },
+          { hostId: 'local', projectId: 'proj-1', repoId: 'checkout-2' }
+        ]
+      },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  )
+  const settled = props(tree!, 'List')
+  expect(settled.loading).toBe(false)
+  expect(repoCommandIds(settled)).toEqual(['qc-1'])
 })

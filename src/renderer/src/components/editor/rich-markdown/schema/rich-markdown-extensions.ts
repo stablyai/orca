@@ -46,7 +46,6 @@ import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
-import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
 import {
@@ -100,7 +99,6 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
     RichMarkdownLink.configure({

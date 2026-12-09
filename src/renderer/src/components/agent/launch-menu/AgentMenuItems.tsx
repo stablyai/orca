@@ -1,5 +1,4 @@
 import { terminalPendingReason } from './new-tab-agent-menu-model'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
 import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
@@ -12,11 +11,13 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAgentMenuShortcutLabels } from './agent-menu-shortcut-labels'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentMenuRowReady,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerInventorySource } from '../agent-picker-inventory-source'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -51,6 +52,7 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
 
 export function ProjectedAgentMenuItems({
   disabled = false,
+  prompt,
   model,
   runLaunch,
   pickerInventory,
@@ -58,6 +60,7 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch
 }: {
   disabled?: boolean
+  prompt?: string
   model: NewTabAgentMenuModel
   runLaunch: React.ComponentProps<typeof SubscribedAgentLaunchPickerMenu>['runLaunch']
   pickerInventory?: AgentPickerInventorySource
@@ -65,9 +68,7 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const desktopDefaultAgent = useAppStateValue((s) => s.settings?.defaultTuiAgent)
-  const newAgentShortcut = useOptionalShortcutLabel('tab.newAgent')
-  const shortcutLabels = useAgentMenuShortcutLabels(pickerInventory ? model : undefined)
+  const shortcutLabels = useAgentMenuShortcutLabels(prompt === undefined ? model : undefined)
   if (model.state === 'loading') {
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
     return (
@@ -101,7 +102,6 @@ export function ProjectedAgentMenuItems({
       hostChecking
     }
   } = model
-  const defaultAgent = 'defaultTuiAgent' in model ? model.defaultTuiAgent : desktopDefaultAgent
   const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
   const zeroReady = isAgentMenuZeroReady(model)
   return (
@@ -165,8 +165,7 @@ export function ProjectedAgentMenuItems({
               </DropdownMenuItem>
             )
           }
-          const showsDefaultAgentShortcut =
-            newAgentShortcut !== null && defaultAgent !== 'blank' && agent === defaultAgent
+          const shortcutLabel = agentMenuRowReady(row) ? shortcutLabels?.get(agent) : undefined
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
@@ -179,9 +178,7 @@ export function ProjectedAgentMenuItems({
               ) : rowStatusLabel(row, t) ? (
                 <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>
               ) : null}
-              {showsDefaultAgentShortcut ? (
-                <DropdownMenuShortcut>{newAgentShortcut}</DropdownMenuShortcut>
-              ) : null}
+              {shortcutLabel ? <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut> : null}
             </>
           )
           const other = otherSurfaceRow(row, detectedIds)
