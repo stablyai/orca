@@ -497,6 +497,58 @@ describe('moving a main tab to the floating panel', () => {
     expect(store.getState().activeGroupIdByWorktree[WT]).toBe('g-a')
   })
 
+  it("keeps the active main group when the emptied group's sibling is a main group", () => {
+    const store = createTestStore()
+    seedStore(store, {
+      activeWorktreeId: WT,
+      unifiedTabsByWorktree: {
+        [WT]: [
+          makeUnifiedTab({ id: 't1', worktreeId: WT, groupId: 'g-a' }),
+          makeUnifiedTab({ id: 't3', worktreeId: WT, groupId: 'g-b' }),
+          makeUnifiedTab({ id: 't0', worktreeId: WT, groupId: 'g-c' }),
+          makeUnifiedTab({ id: 't9', worktreeId: WT, groupId: 'g-float' })
+        ]
+      },
+      groupsByWorktree: {
+        [WT]: [
+          makeTabGroup({ id: 'g-a', worktreeId: WT, activeTabId: 't1', tabOrder: ['t1'] }),
+          makeTabGroup({ id: 'g-b', worktreeId: WT, activeTabId: 't3', tabOrder: ['t3'] }),
+          makeTabGroup({ id: 'g-c', worktreeId: WT, activeTabId: 't0', tabOrder: ['t0'] }),
+          makeTabGroup({
+            id: 'g-float',
+            worktreeId: WT,
+            activeTabId: 't9',
+            tabOrder: ['t9'],
+            floating: true
+          })
+        ]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-a' },
+            second: { type: 'leaf', groupId: 'g-b' }
+          },
+          second: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-c' },
+            second: { type: 'leaf', groupId: 'g-float' }
+          }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: 'g-c' }
+    })
+
+    expect(store.getState().moveTabToWorktreeFloatingPanel(WT, 't3')).toBe(true)
+
+    expect(store.getState().activeGroupIdByWorktree[WT]).toBe('g-c')
+  })
+
   it('creates nothing for a tab whose group is missing', () => {
     const store = seedMainAndFloating()
     seedStore(store, {
