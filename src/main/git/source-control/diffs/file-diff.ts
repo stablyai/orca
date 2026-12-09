@@ -265,8 +265,10 @@ async function loadDiff(
           : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(
-              joinWslUncGitPath(hostWorktreePath, filePath) ??
-                path.join(hostWorktreePath, filePath),
+              joinWslUncGitPath(
+                hostWorktreePath,
+                gitReportedPath(filePath, worktreePath, options)
+              ) ?? path.join(hostWorktreePath, filePath),
               options
             )
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)

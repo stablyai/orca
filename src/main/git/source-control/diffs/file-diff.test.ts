@@ -83,7 +83,9 @@ it.skipIf(process.platform === 'win32')(
 
 it.each([
   ['docs/What is this?.md', 'docs\\What is this\uF03F.md'],
-  ['docs/plain.md', 'docs\\plain.md']
+  ['docs/plain.md', 'docs\\plain.md'],
+  ['docs\\sub\\What is this?.md', 'docs\\sub\\What is this\uF03F.md'],
+  ['docs\\sub\\plain.md', 'docs\\sub\\plain.md']
 ])('reads %s from a WSL UNC worktree at the name the share lists', async (gitPath, shareTail) => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   const worktree = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`

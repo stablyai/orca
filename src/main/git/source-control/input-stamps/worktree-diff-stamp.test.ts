@@ -1,6 +1,6 @@
 import type * as fs from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { readHostFilesStamp, readWorktreeDiffStamp } from './worktree-diff-stamp'
+import { readHostFilesStamp, readWorktreePathsDiffStamp } from './worktree-diff-stamp'
 
 const { stat, readFile } = vi.hoisted(() => ({ stat: vi.fn(), readFile: vi.fn() }))
 
@@ -31,7 +31,9 @@ it('invalidates a file stamp after a same-size rewrite with a preserved mtime', 
 
 it.each([
   ['docs/What is this?.md', 'docs\\What is this\uF03F.md'],
-  ['docs/plain.md', 'docs\\plain.md']
+  ['docs/plain.md', 'docs\\plain.md'],
+  ['docs\\sub\\What is this?.md', 'docs\\sub\\What is this\uF03F.md'],
+  ['docs\\sub\\plain.md', 'docs\\sub\\plain.md']
 ])('stamps %s at the name the WSL share lists', async (gitPath, shareTail) => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   const worktree = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
@@ -51,9 +53,9 @@ it.each([
     return { mtimeMs: 1_000, ctimeMs, size: 5, ino: 42 }
   })
 
-  const before = await readWorktreeDiffStamp(worktree, gitPath, true)
+  const before = await readWorktreePathsDiffStamp(worktree, [gitPath])
   ctimeMs = 3_000
-  const after = await readWorktreeDiffStamp(worktree, gitPath, true)
+  const after = await readWorktreePathsDiffStamp(worktree, [gitPath])
 
   expect(before).not.toBeNull()
   expect(after?.value).not.toBe(before?.value)
