@@ -23,8 +23,12 @@ import {
   startCodexStateDbBackfillRecoveryInBackground
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
-import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { getMainHttpClient } from '../../../network/http-client'
+import {
+  isManagedHostCodexHome,
+  resolveCodexHostProxyPlan,
+  runCodexRpcAttempts
+} from './codex-rpc-proxy-env'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
@@ -42,7 +46,7 @@ import {
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 import {
   getHiddenProbeWslCwdSetupCommands,
-  recoverHiddenProbeCwd,
+  recoverHiddenProbeCwdBounded,
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -84,12 +88,6 @@ function buildWslCodexCommand(
   }
 }
 
-function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
-  delete env.CODEX_HOME
-  return env
-}
-
 function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
   return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
@@ -99,8 +97,11 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  const codexArgs = [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const codexHomePath = options?.codexHomePath
+  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
+  const codexArgs = isManagedHostCodexHome(codexHomePath)
+    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+    : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
   // The home was gated before the process lock, which can wait tens of seconds; a stop since must hold.
   const refusal = wslCodex && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
@@ -111,21 +112,25 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
     return abortedCodexRateLimitResult()
   }
   const codexCommand = wslCodex ? 'codex' : resolveCodexCommand()
-  const env = withCliRuntimeOnPath(codexCommand, {
-    ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
-    // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
-    ...(wslCodex ? {} : buildConfiguredProxyEnv(options?.networkProxySettings)),
-    ...(options?.codexHomePath && !wslCodex ? { CODEX_HOME: options.codexHomePath } : {})
-  })
-  const runRpcProbe = async (cwd: string | undefined) => {
+  const baseEnv: NodeJS.ProcessEnv = { ...process.env }
+  if (wslCodex) {
+    delete baseEnv.CODEX_HOME
+  } else if (codexHomePath) {
+    baseEnv.CODEX_HOME = codexHomePath
+  }
+  const proxyPlan = wslCodex
+    ? { attempts: [{ env: baseEnv, routeKey: null, isDirect: true }] }
+    : await resolveCodexHostProxyPlan(baseEnv, options?.networkProxySettings, options?.signal)
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  const runRpcProbe = async (cwd: string | undefined, attemptEnv: NodeJS.ProcessEnv) => {
     let spawnError: Error | null = null
-    // Worker spawn avoids cold Windows process-creation stalls (#27362); bare npm shims stay visible to spawnProcess.
     const child = spawnProcessOnWorkerThread({
       program: wslCodex ? wslCodex.command : codexCommand,
       args: wslCodex ? wslCodex.args : codexArgs,
-      // wsl.exe holds cwd busy for ~60s; keep probes outside profile folders (#29845).
       cwd,
-      env
+      env: withCliRuntimeOnPath(codexCommand, attemptEnv)
     })
     const result = await readCodexRateLimitsViaRpc({
       child,
@@ -138,13 +143,15 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
     })
     return { result, spawnError }
   }
-  const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
-  const first = await runRpcProbe(cwd)
-  const recoveredCwd =
-    !wslCodex && !options?.signal?.aborted && first.spawnError
-      ? await recoverHiddenProbeCwd(cwd, first.spawnError)
-      : null
-  return recoveredCwd !== null ? (await runRpcProbe(recoveredCwd)).result : first.result
+  let cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
+  return runCodexRpcAttempts(proxyPlan, options?.signal, async (attemptEnv) => {
+    const first = await runRpcProbe(cwd, attemptEnv)
+    const nextCwd =
+      !wslCodex && !options?.signal?.aborted && first.spawnError
+        ? await recoverHiddenProbeCwdBounded(cwd, first.spawnError, options?.signal)
+        : null
+    return nextCwd !== null ? (await runRpcProbe((cwd = nextCwd), attemptEnv)).result : first.result
+  })
 }
 
 export function consumeCodexRateLimitResetCredit(options: {
@@ -278,9 +285,22 @@ async function readCodexRateLimits(
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
       }
-      return rejection.usageMetadata?.failureKind === 'usage-unavailable'
-        ? rejection
-        : (wslBackendResult ?? rejection)
+      if (rejection.usageMetadata?.failureKind === 'usage-unavailable') {
+        return rejection
+      }
+      if (isWslHome || !isManagedHostCodexHome(options?.codexHomePath)) {
+        return isWslHome ? (wslBackendResult ?? rejection) : rejection
+      }
+      // Fall back to direct auth.json HTTP usage on managed homes if app-server hit a keyring mismatch (#59150).
+      const backendResult = await fetchBackendUsage(options)
+      if (options?.signal?.aborted) {
+        return abortedCodexRateLimitResult()
+      }
+      return backendResult?.status === 'ok' ||
+        backendResult?.usageMetadata?.failureKind === 'rate-limited' ||
+        backendResult?.usageMetadata?.retryAtMs !== undefined
+        ? backendResult
+        : rejection
     }
     rpcFailure = rpcResult
   } catch (error) {
