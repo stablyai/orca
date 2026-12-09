@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import type { BotMemoryFact } from '../../shared/bot-memory-lines'
 import {
   BOT_ROSTER_COMMANDS,
   type BotRosterClient,
@@ -91,6 +92,24 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {})
     })
     printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
+  },
+  'bot memory list': async ({ flags, client, json }) => {
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<{ facts: BotMemoryFact[] }>(client, 'bots.memory.list', {
+      ...callerChat(),
+      ...(botId ? { botId } : {})
+    })
+    printResult(result, json, ({ facts }) =>
+      facts.length === 0
+        ? 'No parsed memory facts.'
+        : facts
+            .map(
+              (fact) =>
+                `Line ${fact.line + 1}: ${fact.date ? `${fact.date} — ` : ''}${fact.text}${fact.source ? ` · from: ${fact.source}` : ''}`
+            )
+            .join('\n')
+    )
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')

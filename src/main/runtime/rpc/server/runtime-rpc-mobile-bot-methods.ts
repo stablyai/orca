@@ -77,6 +77,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.memory.edit',
   'bots.memory.forget',
   'bots.memory.history',
+  'bots.memory.list',
   'bots.memory.undo',
   'bots.offer.answer',
   'bots.request.outcome',

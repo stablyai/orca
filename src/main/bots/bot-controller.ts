@@ -12,10 +12,10 @@ import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
+import { readBotMemoryFacts, readBotRoster } from './bot-controller-home-reads'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
-import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -135,17 +135,8 @@ export class BotController {
     }
   }
 
-  /** Each bot with what it is for, read from its SOUL.md now, so an edit shows at once. */
-  async roster(): Promise<BotRosterEntry[]> {
-    const soul = (bot: Bot) =>
-      this.deps.filesystem.readText(join(botHomeFolder(bot, this.deps.botsRoot()), 'SOUL.md'))
-    return Promise.all(
-      this.list().map(async (bot) => ({
-        ...botRosterFields(bot),
-        specialty: soulSpecialty(await soul(bot))
-      }))
-    )
-  }
+  readonly roster = () => readBotRoster(this.deps, this.list())
+  readonly memoryFacts = (botId: string) => readBotMemoryFacts(this.deps, botId)
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
    *  first-run rules like any new bot's. */
