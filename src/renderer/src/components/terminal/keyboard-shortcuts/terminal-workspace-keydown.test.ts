@@ -119,4 +119,27 @@ describe('tab.close workspace target', () => {
 
     expect(event.defaultPrevented).toBe(false)
   })
+
+  it('also yields to a custom dialog that carries no data-state', () => {
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+
+    const event = closeShortcut(document.body)
+    handleTerminalWorkspaceKeyDown(event, controller(), 'win32')
+
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('closes the tab while the mounted dialog is already closed', () => {
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('data-state', 'closed')
+    document.body.append(dialog)
+
+    const event = closeShortcut(document.body)
+    handleTerminalWorkspaceKeyDown(event, controller(), 'win32')
+
+    expect(event.defaultPrevented).toBe(true)
+  })
 })

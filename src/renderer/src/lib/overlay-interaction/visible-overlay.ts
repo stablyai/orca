@@ -22,8 +22,9 @@ export function hasVisibleOverlay(options?: VisibleOverlayOptions): boolean {
   )
 }
 
+// Custom dialogs (e.g. DiffCommentPopover) carry no data-state and unmount when closed.
 const OPEN_DIALOG_SELECTOR =
-  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+  '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])'
 
 /** An open dialog owns close chords even before focus moves into it, so the tab behind stays open. */
 export function hasOpenDialog(): boolean {
