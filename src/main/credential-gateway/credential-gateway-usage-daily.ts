@@ -14,10 +14,9 @@ export function gatewayUsageOrigin(grantId: string | null): GatewayUsageOrigin {
   return grantId.startsWith('job:') ? 'job' : 'worker'
 }
 
-/** The owner's calendar day (Europe/Bucharest), so a daily budget turns over at their midnight. */
+/** The coordinator's local calendar day, so a daily budget turns over at its owner's midnight. */
 export function gatewayUsageDay(now: number): string {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Bucharest',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
