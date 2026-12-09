@@ -1,14 +1,28 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setImmediate } from 'node:timers/promises'
+import { setImmediate, setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
+import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { getDeferredSessionTreeRemoval } from '../../history/storage/terminal-history-session-tombstone'
+import { TerminalHost } from '../../terminal-host/terminal-host'
+import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
+import { stopAndWaitPtyFromRuntimeController } from '../../../ipc/pty/runtime/kill'
+import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import {
+  claimRuntimePaneCreate,
+  pendingRuntimePaneCreatesByOwnerKey
+} from '../../../ipc/pty/pane/spawn-reservation'
+import { TerminalIntentionalStops } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import { adoptSeededSourceHistory } from './daemon-pty-history-seed-source'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import * as cwdProbe from './daemon-live-sleep-cwd'
@@ -160,7 +174,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     await mgr.dispose()
   })
 
-  it('saves the newly probed directory when a timed-out sleep is retried', async () => {
+  it('saves the newly probed directory when a timed-out checkpoint is retried', async () => {
     await adapter.spawn({ sessionId: 'retry-pty', isNewSession: true, cols: 80, rows: 24 })
     const saveStarted = Promise.withResolvers<void>()
     const unblockSave = Promise.withResolvers<void>()
@@ -193,7 +207,11 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       return checkpoint.call(this, id, snapshot, opts)
     })
 
-    const first = adapter.shutdown('retry-pty', { keepHistory: true, deadlineMs: Date.now() + 250 })
+    const first = adapter.shutdown('retry-pty', {
+      keepHistory: true,
+      deadlineMs: Date.now() + 10_000,
+      historySaveTimeoutMs: 250
+    })
     const expired = expect(first).rejects.toBeInstanceOf(FinalCheckpointWaitExpiredError)
     try {
       await saveStarted.promise
@@ -201,7 +219,8 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       cwd = '/second'
       const retry = adapter.shutdown('retry-pty', {
         keepHistory: true,
-        deadlineMs: Date.now() + 2_000
+        deadlineMs: Date.now() + 10_000,
+        historySaveTimeoutMs: 2_000
       })
       await retryProbed.promise
       await setImmediate()
@@ -210,6 +229,155 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       expect(savedCwds).toEqual(['/first', '/second'])
     } finally {
       unblockSave.resolve()
+    }
+  })
+
+  const paneOwner = 'test pane with a restarting terminal'
+
+  async function replaceAgentPane() {
+    const originalProvider = getLocalPtyProvider()
+    setLocalPtyProvider(adapter)
+    const deps = { ...makeRuntimePtySpawnTestDeps(), shutdownProviderAndDetectExit }
+    try {
+      const result = await stopAgentPaneWithOptionalCodexAccountPrep({
+        ptyController: {
+          write: () => true,
+          kill: () => true,
+          claimStablePaneCreate: () => claimRuntimePaneCreate(paneOwner),
+          stopAndWait: (id, opts) => stopAndWaitPtyFromRuntimeController(deps, id, opts)
+        },
+        useCodexAccountPrep: false,
+        intentionalPtyStops: new TerminalIntentionalStops(),
+        pty: { ptyId: 'old-pty', worktreeId: 'test-worktree' },
+        tabId: 'tab',
+        leafId: 'leaf',
+        paneKey: 'pane',
+        providerSession: null,
+        command: undefined,
+        checkBeforeStop: () => null
+      })
+      try {
+        if (result.ok) {
+          await adapter.spawn({
+            sessionId: 'new-pty',
+            isNewSession: true,
+            cols: 80,
+            rows: 24,
+            ...(result.historyKept ? { historySeedFromSessionId: 'old-pty' } : {})
+          })
+        }
+        return result.ok
+      } finally {
+        result.release()
+      }
+    } finally {
+      setLocalPtyProvider(originalProvider)
+    }
+  }
+
+  it('releases the pane and replaces the terminal while an old tracked history write is stalled', async () => {
+    await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
+    const writeStarted = Promise.withResolvers<void>()
+    const unblockWrite = Promise.withResolvers<void>()
+    const checkpoint = TerminalHistorySessionWriter.prototype.checkpoint
+    vi.spyOn(TerminalHistorySessionWriter.prototype, 'checkpoint').mockImplementation(
+      async function (this: TerminalHistorySessionWriter, snapshot, opts) {
+        writeStarted.resolve()
+        await unblockWrite.promise
+        return checkpoint.call(this, snapshot, opts)
+      }
+    )
+    const replacement = replaceAgentPane()
+    try {
+      await writeStarted.promise
+      expect(pendingRuntimePaneCreatesByOwnerKey.has(paneOwner)).toBe(true)
+      expect(adapter.hasPty('old-pty')).toBe(true)
+      await expect
+        .poll(
+          () => adapter.hasPty('new-pty') && !pendingRuntimePaneCreatesByOwnerKey.has(paneOwner),
+          { timeout: 6_500 }
+        )
+        .toBe(true)
+      await expect(replacement).resolves.toBe(true)
+      expect(adapter.hasPty('old-pty')).toBe(false)
+      expect(await new HistoryReader(historyPath).detectColdRestore('old-pty')).toBeNull()
+      const pendingRemoval = getDeferredSessionTreeRemoval(historyPath, 'old-pty')
+      expect(pendingRemoval).toBeDefined()
+      const oldHistory = join(historyPath, getHistorySessionDirName('old-pty'))
+      await expect.poll(() => existsSync(oldHistory)).toBe(false)
+      unblockWrite.resolve()
+      await pendingRemoval
+      expect(existsSync(oldHistory)).toBe(false)
+      expect(adapter.hasPty('new-pty')).toBe(true)
+    } finally {
+      unblockWrite.resolve()
+      await replacement
+    }
+  })
+
+  it('keeps a committed restart save when the kill replies after the save budget expires', async () => {
+    await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
+    spawned[0].emit('committed scrollback\r\n')
+    await expect
+      .poll(async () => (await adapter.getBufferSnapshot('old-pty'))?.data)
+      .toContain('committed scrollback')
+    const now = Date.now
+    let elapsedDuringSave = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + elapsedDuringSave)
+    const checkpoint = TerminalHistorySessionWriter.prototype.checkpoint
+    vi.spyOn(TerminalHistorySessionWriter.prototype, 'checkpoint').mockImplementation(
+      async function (this: TerminalHistorySessionWriter, snapshot, opts) {
+        const result = await checkpoint.call(this, snapshot, opts)
+        elapsedDuringSave = 4_999
+        return result
+      }
+    )
+    const kill = TerminalHost.prototype.kill
+    vi.spyOn(TerminalHost.prototype, 'kill').mockImplementation(async function (
+      this: TerminalHost,
+      id,
+      opts
+    ) {
+      await delay(50)
+      return kill.call(this, id, opts)
+    })
+    await expect(replaceAgentPane()).resolves.toBe(true)
+    expect((await adapter.getBufferSnapshot('new-pty'))?.data).toContain('committed scrollback')
+  })
+
+  it('keeps regular Sleep saves on the shared checkpoint schedule', async () => {
+    await adapter.spawn({ sessionId: 'sleep-a', isNewSession: true, cols: 80, rows: 24 })
+    await adapter.spawn({ sessionId: 'sleep-b', isNewSession: true, cols: 80, rows: 24 })
+    const writing = Promise.withResolvers<void>()
+    const unblocked = Promise.withResolvers<void>()
+    const checkpoint = HistoryManager.prototype.checkpoint
+    vi.spyOn(HistoryManager.prototype, 'checkpoint').mockImplementation(async function (
+      this: HistoryManager,
+      id,
+      snapshot,
+      opts
+    ) {
+      if (id === 'sleep-a') {
+        writing.resolve()
+        await unblocked.promise
+      }
+      return checkpoint.call(this, id, snapshot, opts)
+    })
+    const first = adapter.shutdown('sleep-a', { keepHistory: true })
+    try {
+      await writing.promise
+      const second = adapter.shutdown('sleep-b', {
+        keepHistory: true,
+        deadlineMs: Date.now() + 250
+      })
+      await expect(second).rejects.toBeInstanceOf(FinalCheckpointWaitExpiredError)
+      expect(adapter.hasPty('sleep-b')).toBe(true)
+    } finally {
+      unblocked.resolve()
+      await first
+      if (adapter.hasPty('sleep-b')) {
+        await adapter.shutdown('sleep-b', { keepHistory: true })
+      }
     }
   })
 })

@@ -17,7 +17,10 @@ import {
   hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
-import { isTerminalHistoryPendingDeleteEntry } from '../storage/terminal-history-session-tombstone'
+import {
+  getDeferredSessionTreeRemoval,
+  isTerminalHistoryPendingDeleteEntry
+} from '../storage/terminal-history-session-tombstone'
 import {
   readTerminalHistoryMeta,
   readTerminalHistoryMetaAsync,
@@ -59,6 +62,9 @@ export class HistoryReader {
 
   // Check small metadata before paying for checkpoint parsing and log replay.
   probeRestorableHistory(sessionId: string): RestorableHistoryProbe {
+    if (getDeferredSessionTreeRemoval(this.basePath, sessionId)) {
+      return { status: 'none' }
+    }
     if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
     }
@@ -91,6 +97,9 @@ export class HistoryReader {
     sessionId: string,
     opts?: ColdRestoreDetectionOptions
   ): Promise<ColdRestoreDetection> {
+    if (getDeferredSessionTreeRemoval(this.basePath, sessionId)) {
+      return { status: 'none' }
+    }
     if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
     }
@@ -288,6 +297,9 @@ export class HistoryReader {
   }
 
   private readMetaState(sessionId: string): SessionMetaRead {
+    if (getDeferredSessionTreeRemoval(this.basePath, sessionId)) {
+      return { status: 'missing' }
+    }
     return readTerminalHistoryMeta(this.basePath, sessionId)
   }
 }

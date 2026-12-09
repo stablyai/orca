@@ -1,4 +1,4 @@
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtyStopOptions } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { isCurrentPtyExit, ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
 import {
@@ -187,7 +187,7 @@ export function retireRejectedPtyFromRuntimeController(
 export async function stopAndWaitPtyFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
-  opts?: { keepHistory?: boolean; deadlineMs?: number }
+  opts?: PtyStopOptions
 ): Promise<boolean> {
   // A final relay stop is owed until the relay proves it, so an unproven one still reads as closing.
   const relayOwesStop =
@@ -207,7 +207,7 @@ export async function stopAndWaitPtyFromRuntimeController(
 async function stopAndWaitPty(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
-  opts?: { keepHistory?: boolean; deadlineMs?: number }
+  opts?: PtyStopOptions
 ): Promise<boolean> {
   const {
     runtime,
@@ -275,6 +275,7 @@ async function stopAndWaitPty(
   let providerExitObserved = false
   try {
     providerExitObserved = await shutdownProviderAndDetectExit(provider, ptyId, {
+      ...opts,
       immediate: true,
       keepHistory: opts?.keepHistory ?? false,
       deadlineMs

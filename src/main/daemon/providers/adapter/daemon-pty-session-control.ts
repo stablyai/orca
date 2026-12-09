@@ -7,10 +7,7 @@ import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-versio
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySessionInput } from './daemon-pty-session-input'
-import {
-  awaitDaemonWorkWithinCallerDeadline,
-  remainingDaemonRequestTimeoutMs
-} from '../../launch/daemon-request-deadline'
+import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
@@ -20,6 +17,11 @@ import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import type { PtyShutdownOptions } from '../../../providers/pty/provider-contract'
+import {
+  deferSessionTreeRemoval,
+  getDeferredSessionTreeRemoval
+} from '../../history/storage/terminal-history-session-tombstone'
 
 export const LIVENESS_PROBE_TIMEOUT_MS = 2_000
 
@@ -27,10 +29,11 @@ const MAX_TOMBSTONES = 1000
 // A busy daemon must not eat the final checkpoint's share of the Sleep deadline.
 
 export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
-  protected abstract checkpointSession(
+  protected abstract checkpointForShutdown(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean; probedCwd?: string | null }
-  ): Promise<'done' | 'deferred'>
+    probedCwd: string | null,
+    opts: PtyShutdownOptions
+  ): Promise<boolean>
 
   protected abstract adoptListedSessionForSleep(
     sessionId: string,
@@ -113,10 +116,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.listingDaemons = daemons
   }
 
-  async shutdown(
-    id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<void> {
+  async shutdown(id: string, opts: PtyShutdownOptions): Promise<void> {
     if (opts.keepHistory && this.disconnectOnlyPromise) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
@@ -138,10 +138,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     }
   }
 
-  protected async shutdownWithHistoryLock(
-    id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<void> {
+  protected async shutdownWithHistoryLock(id: string, opts: PtyShutdownOptions): Promise<void> {
     // Connect lazily, sharing one deadline with checkpoint waits and kill; durable writes themselves remain unbounded.
     await this.ensureConnected(opts.deadlineMs)
     // Sleep may precede the first periodic checkpoint; persist the screen before killing.
@@ -167,17 +164,8 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
         elapsedMs: Date.now() - startedAt
       }
       logSleepFolderRead(id, read, sleepFolder)
-      const checkpoint = this.historyManager
-        ? this.checkpointSession(id, { final: true, teardown: true, probedCwd: sleepCwd })
-        : Promise.resolve()
-      const work = checkpoint.then(
-        () => {},
-        (err: unknown) => console.warn('[history] checkpoint failed:', id, err)
-      )
       // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
-      if (opts.deadlineMs === undefined) {
-        await work
-      } else if (!(await awaitDaemonWorkWithinCallerDeadline(work, opts.deadlineMs))) {
+      if (!(await this.checkpointForShutdown(id, sleepCwd, opts))) {
         throw new FinalCheckpointWaitExpiredError(id)
       }
       const wslDistro = this.wslDistrosBySessionId.get(id)
@@ -240,7 +228,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   /** Complete an explicit close without issuing another kill; the caller holds the spawn/history lock. */
   protected async completeShutdownWithHistoryLock(
     id: string,
-    opts: { keepHistory?: boolean }
+    opts: Pick<PtyShutdownOptions, 'keepHistory' | 'deferHistoryCleanup'>
   ): Promise<void> {
     this.ptyInventory.retire(id, this.ptyInventory.currentIncarnation(id))
     this.activeSessionIds.delete(id)
@@ -265,9 +253,13 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.wslPaneKeysBySessionId.delete(id)
     // Explicit close removes history; sleep preserves it for wake-time recovery.
     if (this.historyManager && !opts.keepHistory) {
-      await this.historyManager
-        .removeSession(id)
-        .catch((err) => console.warn('[history] removeSession failed:', id, err))
+      if (opts.deferHistoryCleanup && this.historyPath) {
+        deferSessionTreeRemoval(this.historyPath, id, this.historyManager)
+      } else if (!this.historyPath || !getDeferredSessionTreeRemoval(this.historyPath, id)) {
+        await this.historyManager
+          .removeSession(id)
+          .catch((err) => console.warn('[history] removeSession failed:', id, err))
+      }
     }
 
     // Tombstone explicit kills, but allow sleep sessions to reattach on wake.

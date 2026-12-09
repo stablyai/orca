@@ -1,10 +1,10 @@
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtyShutdownOptions } from '../../../providers/pty/provider-contract'
 import { ptyIncarnationById } from './ownership-state'
 
 export async function shutdownProviderAndDetectExit(
   provider: IPtyProvider,
   id: string,
-  opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
+  opts: PtyShutdownOptions
 ): Promise<boolean> {
   let providerExitObserved = false
   const expectedIncarnationId = ptyIncarnationById.get(id)

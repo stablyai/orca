@@ -26,6 +26,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
+import { getDeferredSessionTreeRemoval } from '../../history/storage/terminal-history-session-tombstone'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -53,6 +54,14 @@ export type DaemonPtySpawnContext = {
 }
 
 export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
+  protected isKilledSession(sessionId: string): boolean {
+    return (
+      this.killedSessionTombstones.has(sessionId) ||
+      (this.historyPath !== undefined &&
+        getDeferredSessionTreeRemoval(this.historyPath, sessionId) !== undefined)
+    )
+  }
+
   protected abstract takeSnapshotAndCheckpoint(
     sessionId: string,
     opts: {

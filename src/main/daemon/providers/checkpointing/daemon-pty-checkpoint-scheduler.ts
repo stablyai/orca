@@ -1,7 +1,31 @@
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import { DaemonPtyConnectionLifecycle } from '../adapter/daemon-pty-connection-lifecycle'
+import type { PtyShutdownOptions } from '../../../providers/pty/provider-contract'
 
 export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLifecycle {
+  protected async checkpointForShutdown(
+    sessionId: string,
+    probedCwd: string | null,
+    opts: PtyShutdownOptions
+  ): Promise<boolean> {
+    const writeCheckpoint = async () => {
+      if (this.historyManager) {
+        await this.checkpointSession(sessionId, { final: true, teardown: true, probedCwd }).catch(
+          (err: unknown) => console.warn('[history] checkpoint failed:', sessionId, err)
+        )
+      }
+    }
+    if (opts.historySaveTimeoutMs === undefined) {
+      return await this.runExclusiveCheckpoint(writeCheckpoint, {
+        callerDeadlineMs: opts.deadlineMs
+      })
+    }
+    return await awaitDaemonWorkWithinCallerDeadline(
+      writeCheckpoint(),
+      Date.now() + opts.historySaveTimeoutMs
+    )
+  }
+
   protected stopCheckpointTimer(): void {
     if (!this.checkpointTimer) {
       return

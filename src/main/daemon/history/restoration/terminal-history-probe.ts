@@ -1,5 +1,6 @@
 import { hasTerminalHistoryRecoveryProtectionAsync } from '../storage/terminal-history-recovery-quarantine'
 import { readTerminalHistoryMetaAsync } from '../storage/terminal-history-metadata'
+import { getDeferredSessionTreeRemoval } from '../storage/terminal-history-session-tombstone'
 import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import type { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -36,6 +37,9 @@ export async function probeRestorableTerminalHistoryAsync(
   basePath: string,
   sessionId: string
 ): Promise<RestorableHistoryProbe> {
+  if (getDeferredSessionTreeRemoval(basePath, sessionId)) {
+    return { status: 'none' }
+  }
   if (await hasTerminalHistoryRecoveryProtectionAsync(basePath, sessionId)) {
     return { status: 'unreadable', sessionId }
   }

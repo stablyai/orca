@@ -28,6 +28,15 @@ export type PtyProviderBufferSnapshotOptions = {
   visibleProjection?: true
 }
 
+export type PtyStopOptions = {
+  keepHistory?: boolean
+  deadlineMs?: number
+  historySaveTimeoutMs?: number
+  deferHistoryCleanup?: boolean
+}
+
+export type PtyShutdownOptions = PtyStopOptions & { immediate?: boolean }
+
 export type PtyProviderBufferSnapshot = {
   data: string
   /** Screen rows returned in place of ANSI for a visible projection request. */
@@ -185,10 +194,7 @@ export type IPtyProvider = {
   // Absolute deadlines bound leaf RPCs within the destructive sweep budget; each leaf converts to a relative timeout.
   shutdown(
     id: string,
-    opts: {
-      immediate?: boolean
-      keepHistory?: boolean
-      deadlineMs?: number
+    opts: PtyShutdownOptions & {
       expectedIncarnationId?: PtyIncarnationId
       /** Require the host-attested creator and current authenticated client to match before destructive ownership-based stops.
        * Optional/ignored on older hosts; ordinary teardown and unattested revived PTYs may omit it. */

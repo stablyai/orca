@@ -27,7 +27,8 @@ import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   PtyProviderBufferSnapshot,
-  PtyProviderBufferSnapshotOptions
+  PtyProviderBufferSnapshotOptions,
+  PtyStopOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -175,10 +176,7 @@ export type RuntimePtyController = {
   kill(ptyId: string): boolean
   /** `incarnationId` is the rejected spawn's; a same-id respawn since then is left alone. */
   retireRejectedPty?(ptyId: string, stopConfirmed: boolean, incarnationId: string | undefined): void
-  stopAndWait?(
-    ptyId: string,
-    opts?: { keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<boolean>
+  stopAndWait?(ptyId: string, opts?: PtyStopOptions): Promise<boolean>
   /** Discard history kept by a keepHistory stop when a replacement never dispatched. */
   discardKeptHistory?(ptyId: string): Promise<void>
   getCwd?(ptyId: string): Promise<string | null>
