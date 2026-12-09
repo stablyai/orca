@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as GitHubCacheDatabase from './github-cache-database'
 import { readGitHubCacheDatabase } from './github-cache-database'
-import { writeGitHubCacheRowsInWorker } from './github-cache-writer-worker-entry'
+import { commitGitHubCacheRows } from './github-cache-writer-commit'
 
 const { openSpy } = vi.hoisted(() => ({ openSpy: vi.fn() }))
 
@@ -27,11 +27,11 @@ function dataFile(): string {
   return join(directory, 'orca-data.json')
 }
 
-describe('writeGitHubCacheRowsInWorker', () => {
+describe('commitGitHubCacheRows', () => {
   it('commits rows that the next startup read restores', () => {
     const file = dataFile()
 
-    const response = writeGitHubCacheRowsInWorker({
+    const response = commitGitHubCacheRows({
       id: 7,
       dataFile: file,
       rows: [{ key: 'pr\u0000o/r#1', json: '{"fetchedAt":1}' }],
@@ -49,7 +49,7 @@ describe('writeGitHubCacheRowsInWorker', () => {
   it('opens a per-save connection with no checkpoint thread to outlive the answer', () => {
     const file = dataFile()
 
-    writeGitHubCacheRowsInWorker({
+    commitGitHubCacheRows({
       id: 9,
       dataFile: file,
       rows: [],
@@ -68,7 +68,7 @@ describe('writeGitHubCacheRowsInWorker', () => {
     rmSync(join(file, '..'), { recursive: true })
     writeFileSync(join(file, '..'), 'not a directory')
 
-    const response = writeGitHubCacheRowsInWorker({
+    const response = commitGitHubCacheRows({
       id: 8,
       dataFile: file,
       rows: [],
