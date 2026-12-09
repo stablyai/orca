@@ -59,6 +59,7 @@ import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
 import { confirmIdleStructuredAgentSessionOption } from '../options/structured-agent-session-idle-option'
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
+import { notePickedSessionLaunchOption } from '../options/structured-agent-session-launch-options'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function sendStructuredAgentSessionTurn(
@@ -255,6 +256,9 @@ export async function setStructuredAgentSessionOption(
         })
         if (picked.ok && params.key === 'model' && params.value) {
           context.deps.adapter.noteModelPick?.({ sessionId: ctx.sessionId, fence: ctx.fence })
+        }
+        if (picked.ok && params.value) {
+          notePickedSessionLaunchOption(context.sessions.get(ctx.sessionId), params.key)
         }
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
