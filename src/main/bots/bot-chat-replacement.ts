@@ -18,10 +18,11 @@ export async function closeReplacedBotChat(
   sessionId: string,
   close: (
     id: string,
-    opts: { runtime: OrcaRuntimeService; skipBotHandover?: boolean }
-  ) => Promise<Closed> = closeStructuredAgentSessionChild
+    opts: { runtime: OrcaRuntimeService; skipBotHandover?: boolean; keepTab?: boolean }
+  ) => Promise<Closed> = closeStructuredAgentSessionChild,
+  { keepTab = false }: { keepTab?: boolean } = {}
 ): Promise<Closed> {
-  return close(sessionId, { runtime, skipBotHandover: true })
+  return close(sessionId, { runtime, skipBotHandover: true, ...(keepTab ? { keepTab: true } : {}) })
 }
 
 export async function handOverReplacedBotChatRuns(

@@ -282,4 +282,66 @@ describe('automatic naming of a hand-off chat', () => {
       })
     ).toMatchObject({ name: 'Generated', generatedFrom: ['Plan the release'] })
   })
+
+  it('seeds a released Home Chat from its first prompt while keeping a custom user rename', async () => {
+    const firstPrompt = firstStructuredAgentSessionPrompt([
+      {
+        itemId: 'u1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Investigate checkout webhook retries' }]
+        }
+      }
+    ])
+    let record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      conversationName: 'Home',
+      conversationNameSource: 'user'
+    })
+    const naming = createStructuredChatNamingHandler({
+      getStore: () => ({
+        getRecord: (id) => (id === SESSION ? record : null),
+        compareAndSetConversationName: async (id, name, expected) => {
+          if (id !== SESSION || (record.conversationName ?? null) !== expected) {
+            return null
+          }
+          record = { ...record, conversationName: name ?? undefined }
+          return record
+        },
+        setUserConversationName: async (id, name, write) => {
+          if (id === SESSION && write === 'release' && record.conversationName === name) {
+            const { conversationName: _n, conversationNameSource: _s, ...rest } = record
+            record = rest
+            return { record, applied: true, changed: true }
+          }
+          return { record, applied: false, changed: false }
+        }
+      }),
+      getSettings: () => ({}),
+      readFirstPrompt: async () => firstPrompt,
+      readJournalFirstPrompt: async () => firstPrompt,
+      workerTaskTitle: () => null,
+      generate: async () => null,
+      onNamed: () => {},
+      logger: createStructuredAgentSessionLogger(),
+      wait: async () => {}
+    })
+
+    await naming.setUserName(SESSION, 'Home', 'release')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(record.conversationName).toBe('Investigate checkout webhook retries')
+
+    record = {
+      ...record,
+      conversationName: 'Custom Checkout Notes',
+      conversationNameSource: 'user'
+    }
+    await naming.setUserName(SESSION, 'Home', 'release')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(record.conversationName).toBe('Custom Checkout Notes')
+  })
 })

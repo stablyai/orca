@@ -47,6 +47,8 @@ export type StructuredAgentSessionCloseOptions = {
   skipBotHandover?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
   chatGone?: true
+  /** Keep the chat's tab open while stopping its agent (e.g. demoting a Home Chat to a Side Chat). */
+  keepTab?: boolean
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -61,8 +63,9 @@ export async function closeStructuredAgentSessionChild(
       reason: 'The structured agent-session host is not installed; no session was closed.'
     }
   }
-  const surface =
-    options.surface === undefined
+  const surface = options.keepTab
+    ? null
+    : options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
       : options.surface
   const handOver = prepareClosingBotSideChatHandover(
@@ -108,14 +111,7 @@ export async function closeStructuredAgentSessionChild(
       stopped: false,
       closeAttempted: true,
       reason: STARTING_AGENT_STOPPING_REASON,
-      whenStartEnds: settleCancelledStart(
-        host,
-        sessionId,
-        surface,
-        options.runtime,
-        options.chatGone,
-        handOver
-      )
+      whenStartEnds: settleCancelledStart(host, sessionId, surface, options, handOver)
     }
   }
   if (!admitted || !structuredSessionCloseSettled(sessionId)) {
@@ -128,7 +124,9 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  if (!options.keepTab) {
+    await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  }
   await handOver?.()
   return {
     stopped: true,
@@ -147,8 +145,7 @@ async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined,
-  chatGone: true | undefined,
+  options: Pick<StructuredAgentSessionCloseOptions, 'runtime' | 'chatGone' | 'keepTab'>,
   handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
@@ -156,7 +153,9 @@ async function settleCancelledStart(
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
     }
-    await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    if (!options.keepTab) {
+      await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+    }
     await handOver?.()
     return true
   } catch (error) {
