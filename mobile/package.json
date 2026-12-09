@@ -92,7 +92,6 @@
     "@types/react": "~19.2.18",
     "@types/react-test-renderer": "19.1.0",
     "@types/ws": "^8.18.2",
-    "acorn": "8.18.0",
     "babel-preset-expo": "58.0.23",
     "esbuild": "0.28.2",
     "expo-module-scripts": "^56.0.3",
