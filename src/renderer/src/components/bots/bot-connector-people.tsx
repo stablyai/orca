@@ -8,6 +8,7 @@ import type { BotMember } from '../../../../shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../shared/bots/bot-member-avatar-url'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
 import { botPersonName } from './bot-person-suffixes'
+import { BotPersonNameText } from './bot-person-name-text'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
@@ -232,15 +233,15 @@ export function BotPeopleChips({
               muted={member.kind === 'role' && roleMeta?.(member.id)?.deleted === true}
             />
           </span>
-          <span
+          {/* A long name shortens; a guest's or external person's label never does. */}
+          <BotPersonNameText
+            person={member}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
-                ? 'truncate text-muted-foreground line-through'
-                : 'truncate'
+                ? 'text-muted-foreground line-through'
+                : undefined
             }
-          >
-            {botPersonName(t, member)}
-          </span>
+          />
           <button
             type="button"
             aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {

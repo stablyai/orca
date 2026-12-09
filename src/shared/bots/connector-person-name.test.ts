@@ -4,7 +4,11 @@ import { ConnectorAccessRequest } from '../connector-bot-access-contract'
 import { ConnectorBotSlackMembersResponse } from '../connector-bot-slack-contract'
 import { ConnectorLinearMembersResponse } from '../connector-bot-linear-contract'
 import { grantAccessRequest } from './bot-access-request'
-import { connectorPersonName, personStandingFields } from './connector-person-name'
+import {
+  connectorPersonName,
+  connectorPersonParts,
+  personStandingFields
+} from './connector-person-name'
 
 const english = { guest: ' (guest)', external: ' (external)' }
 const german = { guest: ' (Gast)', external: ' (extern)' }
@@ -152,5 +156,24 @@ describe('grantAccessRequest', () => {
       source: 'slack',
       workspaceId: 'T1'
     })
+  })
+})
+
+describe('connectorPersonParts', () => {
+  it('splits the name from its label so a one-line row can shorten only the name', () => {
+    expect(
+      connectorPersonParts(
+        { id: 'U1', name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' },
+        german
+      )
+    ).toEqual({ name: 'Kelvin', label: ' (Gast)' })
+  })
+
+  it('has no label for an older cloud’s name, a role or an app', () => {
+    expect(connectorPersonParts({ id: 'U1', name: 'Kelvin (guest)' }, german)).toEqual({
+      name: 'Kelvin (guest)',
+      label: ''
+    })
+    expect(connectorPersonParts({ id: 'R1', name: '' }, german)).toEqual({ name: 'R1', label: '' })
   })
 })

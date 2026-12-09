@@ -38,6 +38,17 @@ export function connectorPersonName(
     : person.name || person.handle || person.id
 }
 
+/** The same name in two parts, so a one-line row can shorten the name and keep the label whole.
+ *  `label` is empty for a person without both halves, a role or an app. */
+export function connectorPersonParts(
+  person: StructuredPersonName,
+  suffixes: PersonSuffixes
+): { name: string; label: string } {
+  return person.standing && person.plainName
+    ? { name: person.plainName, label: suffixes[person.standing] }
+    : { name: person.name || person.handle || person.id, label: '' }
+}
+
 /** The standing and plain name to keep with a person, both or neither. */
 export function personStandingFields(
   person: Pick<StructuredPersonName, 'standing' | 'plainName'>

@@ -20,7 +20,8 @@ import {
   accessRequestLine,
   phoneRequesterName
 } from './bot-access-request-copy'
-import { faceName, whoCanAskName } from './who-can-ask-name'
+import { faceName, whoCanAskName, whoCanAskNameParts } from './who-can-ask-name'
+import { phonePersonParts } from './phone-person-suffixes'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { mobileBotAccessCopy } from './mobile-bot-access-copy'
@@ -170,6 +171,8 @@ export function MobileWhoCanAskPersonRow(props: {
   const t = useMobileTranslation()
   const { member } = props
   const name = whoCanAskName(member, t)
+  // One line: a long name shortens, a guest's or external person's label never does.
+  const shown = whoCanAskNameParts(member, t)
   return (
     <RowWithActions
       busy={props.busy}
@@ -187,7 +190,8 @@ export function MobileWhoCanAskPersonRow(props: {
         <ListRow
           {...press}
           leading={<MobileWhoCanAskMemberFace member={member} />}
-          title={name}
+          title={shown.name}
+          titleSuffix={shown.label || undefined}
           busy={props.busy}
         />
       )}
@@ -205,6 +209,7 @@ export function MobileWhoCanAskRequestRow(props: {
   const t = useMobileTranslation()
   const { request } = props
   const person = phoneRequesterName(t, request)
+  const shown = phonePersonParts(t, request.requester)
   const review = {
     label: mobileBotAccessCopy(t, 'review'),
     accessibilityLabel: t('bots.settings.reviewName', 'Review {{name}}', { name: person }),
@@ -231,11 +236,12 @@ export function MobileWhoCanAskRequestRow(props: {
           leading={
             <MobilePersonFace
               id={request.requester.id}
-              name={person}
+              name={shown.name}
               picture={request.requester.avatarUrl ?? undefined}
             />
           }
-          title={person}
+          title={shown.name}
+          titleSuffix={shown.label || undefined}
           subtitle={accessRequestLine(request, t)}
           subtitleLines={1}
           busy={props.busy}

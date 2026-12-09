@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BotMember } from '../../../src/shared/bot-types'
 import type { Translate } from '../i18n/mobile-i18n'
-import { faceName, whoCanAskName } from './who-can-ask-name'
+import { faceName, whoCanAskName, whoCanAskNameParts } from './who-can-ask-name'
+import { phonePersonSentenceParts } from './phone-person-suffixes'
 
 const fill = (text: string, values?: object) =>
   text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
@@ -52,5 +53,25 @@ describe('whoCanAskName', () => {
       faceName(member({ name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' }))
     ).toBe('Kelvin')
     expect(faceName(member({ name: 'Kelvin (guest)' }))).toBe('Kelvin (guest)')
+  })
+})
+
+describe('one-line parts', () => {
+  it('keeps the label whole and lets only the name shorten', () => {
+    const kelvin = member({ name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' })
+    expect(whoCanAskNameParts(kelvin, russian)).toEqual({ name: 'Kelvin', label: ' (гость)' })
+    expect(whoCanAskNameParts(member({ name: 'Deploy Bot (app)', kind: 'app' }), russian)).toEqual({
+      name: 'Deploy Bot',
+      label: ''
+    })
+  })
+
+  it('splits a sentence that starts with the name, and leaves other word orders whole', () => {
+    const kelvin = member({ name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' })
+    expect(phonePersonSentenceParts((p) => `${p} просит доступ`, russian, kelvin)).toEqual({
+      name: 'Kelvin',
+      rest: ' (гость) просит доступ'
+    })
+    expect(phonePersonSentenceParts((p) => `Access for ${p}`, russian, kelvin)).toBeNull()
   })
 })

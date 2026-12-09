@@ -20,6 +20,7 @@ import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
 import { useBotConnectorPaged } from './bot-connector-page'
 import { botPersonName } from './bot-person-suffixes'
 import type { BotMember } from '../../../../shared/bot-types'
+import { BotPersonNameText } from './bot-person-name-text'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 
@@ -103,14 +104,14 @@ export function BotWhoCanAskInsetList({
                   muted={isDeletedRole}
                 />
               </span>
-              <span
+              {/* One line: a long name shortens; a guest's or external person's label never does. */}
+              <BotPersonNameText
+                person={member}
                 className={cn(
-                  'min-w-0 flex-1 truncate font-medium',
+                  'flex-1 font-medium',
                   isDeletedRole && 'text-muted-foreground line-through'
                 )}
-              >
-                {memberName(member)}
-              </span>
+              />
               {isDeletedRole ? (
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">{tag}</span>
