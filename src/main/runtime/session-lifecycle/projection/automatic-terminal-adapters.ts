@@ -5,7 +5,6 @@ import {
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { ANTIGRAVITY_QUOTA_WORDS } from '../../../../shared/agent-accounts/antigravity/antigravity-quota-words'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
@@ -185,9 +184,6 @@ export function createAntigravityAutomaticTerminalAdapter(
   return {
     agents: ['antigravity'],
     resumes: true,
-    endedOnUsageLimit: (row) =>
-      row.mainAgent?.outcome === 'failure' &&
-      ANTIGRAVITY_QUOTA_WORDS.test(row.lastAssistantMessage ?? ''),
     hostAccount: () => AGY_HOST_SELECTION.current(),
     isAccountSpent: (accountId, cooldowns, now) =>
       accountId !== null &&

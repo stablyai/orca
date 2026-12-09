@@ -357,9 +357,9 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('moves an Antigravity pane only when its own turn ended on quota, and skips fleet inventory for unmovable team panes', async () => {
+  it('leaves an Antigravity pane whose turn ended normally on a spent account, and skips fleet inventory for unmovable team panes', async () => {
     const pty = makePty('pty-agy')
-    let agyRow = makeRow({
+    const agyRow = makeRow({
       agentType: 'antigravity',
       mainAgent: { state: 'done', stateStartedAt: NOW - 1000 }
     })
@@ -374,10 +374,9 @@ describe('TerminalUsageLimit', () => {
       })
     )
     const restarted: { ptyId: string; followupPrompt?: string }[] = []
-    let continues = true
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => continues,
+      continuesAfterUsageLimit: () => true,
       phaseOf: () => 'done',
       restartRefusalBeforeStop: () => null,
       restartAgentPaneInPlace: async (ptyId, session) => {
@@ -416,37 +415,6 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
     expect(restarted).toEqual([])
-
-    agyRow = makeRow({
-      agentType: 'antigravity',
-      lastAssistantMessage: 'RESOURCE_EXHAUSTED (code 429): Individual quota reached.',
-      mainAgent: { state: 'done', stateStartedAt: NOW - 500, outcome: 'failure' }
-    })
-    const quotaRow = agyRow
-    trigger.observe(movedToDone())
-    // A newer turn before the queued move runs is not the one that hit the limit.
-    agyRow = makeRow({
-      agentType: 'antigravity',
-      stateStartedAt: NOW - 100,
-      mainAgent: { state: 'done', stateStartedAt: NOW - 100 }
-    })
-    await flush()
-    expect(restarted).toEqual([])
-
-    agyRow = { ...quotaRow, stateStartedAt: NOW - 50 }
-    trigger.observe(movedToDone())
-    await flush()
-    expect(restarted).toEqual([
-      { ptyId: 'pty-agy', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
-    expect(trigger.awaitLimitSwitch(PANE_KEY, NOW - 50)).not.toBeNull()
-
-    // Not continuing, the worker rested: its report must not wait on a restart that clears its row.
-    continues = false
-    agyRow = { ...quotaRow, stateStartedAt: NOW - 25 }
-    trigger.observe(movedToDone())
-    expect(trigger.awaitLimitSwitch(PANE_KEY, NOW - 25)).toBeNull()
-    await flush()
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(

@@ -83,7 +83,7 @@ export class TerminalUsageLimit {
     if (
       !row ||
       !adapter?.terminal ||
-      (!limit && adapter.terminal.endedOnUsageLimit?.(row) !== true) ||
+      !limit ||
       this.outcomeByPane.get(change.paneKey)?.stateStartedAt === row.stateStartedAt
     ) {
       return
@@ -107,12 +107,8 @@ export class TerminalUsageLimit {
           }
         }
       })
-    // A worker's rest report waits on this outcome. A quota stop that will not continue rested,
-    // and its restart would clear the row that report reads, so it reports without waiting.
-    if (limit !== null || this.deps.paneMover().continuesAfterLimit()) {
-      this.settledOutcomeKeys.delete(change.paneKey)
-      this.outcomeByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
-    }
+    this.settledOutcomeKeys.delete(change.paneKey)
+    this.outcomeByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
     void promise
   }
 
@@ -139,7 +135,7 @@ export class TerminalUsageLimit {
     paneKey: string,
     row: AgentStatusIpcPayload,
     adapter: AutomaticSwitchAdapter,
-    limit: AutomaticSwitchTerminalLimit | null,
+    limit: AutomaticSwitchTerminalLimit,
     now: number
   ): Promise<TerminalLimitSwitchOutcome> {
     const terminal = adapter.terminal!
@@ -169,10 +165,6 @@ export class TerminalUsageLimit {
       (onSpentAccount() && (await mover.movePane(adapter.provider, terminal, pane, sameTurn)))
         ? { outcome: 'moved', continued: mover.continuesAfterLimit() }
         : UNMOVED
-    // A limit with no reset (Antigravity) starts no switch: the pane moves once its account is spent.
-    if (limit === null) {
-      return moveIfSpent()
-    }
     const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
     const after = adapter.after()
     let result: AutomaticAccountSwitchResult | undefined

@@ -74,8 +74,6 @@ export type AutomaticSwitchTerminalAdapter = {
   panes(): Promise<readonly AutomaticSwitchTerminalPane[]>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
-  /** The turn ended on the provider's usage limit, for an agent whose limit carries no reset. */
-  endedOnUsageLimit?(row: AgentStatusIpcPayload): boolean
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
   isAccountSpent?(
