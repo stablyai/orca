@@ -31,16 +31,6 @@ export function isDiffStampClockSkewed(stamp: WorktreeDiffStamp): boolean {
   return Number.isFinite(stamp.newestTimestampMs) && stamp.newestTimestampMs > stamp.capturedAtMs
 }
 
-/** Staged diffs compare HEAD/index only; omit working-tree inputs for those reads. */
-export async function readWorktreeDiffStamp(
-  worktreePath: string,
-  filePath: string,
-  includeWorkingTree: boolean,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<WorktreeDiffStamp | null> {
-  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [], options)
-}
-
 /** Stamp one read spanning several working files, such as a whole-worktree numstat; host paths stamp settings files. */
 export async function readWorktreePathsDiffStamp(
   worktreePath: string,
