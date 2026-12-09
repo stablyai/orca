@@ -155,6 +155,8 @@ export class UtilityWorkerHost {
     }
     const child = utilityProcess.fork(this.entryPath(), [], {
       serviceName: this.serviceName,
+      // Thin IPC relay host (worker_threads inside already cap young-gen at 4 MB).
+      execArgv: ['--max-semi-space-size=4'],
       stdio: ['ignore', 'ignore', 'pipe']
     })
     const host: Host = {

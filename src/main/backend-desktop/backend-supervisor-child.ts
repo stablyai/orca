@@ -51,6 +51,8 @@ export function spawnBackendChild(args: {
   )
   const child = utilityProcess.fork(entry, [], {
     serviceName: BACKEND_UTILITY_PROCESS_NAME,
+    // Cap V8 young-gen semi-spaces (4 MB for idle-stopped usage role, 8 MB for bursty runtime role) to prevent 128 MB default nursery growth.
+    execArgv: [args.role === 'usage' ? '--max-semi-space-size=4' : '--max-semi-space-size=8'],
     stdio: ['ignore', 'ignore', 'pipe']
   })
   let isReady = false,

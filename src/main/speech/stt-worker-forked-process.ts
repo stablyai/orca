@@ -17,7 +17,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
     cwd: dirname(process.execPath),
     // Structured clone keeps feed audio a Float32Array.
     serialization: 'advanced',
-    execArgv: [],
+    execArgv: ['--max-semi-space-size=4'],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env: nodeModeEnv(sttWorkerEnv(options))
   })
