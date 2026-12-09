@@ -75,7 +75,11 @@ function isEmptyPlainRecord(value: unknown): boolean {
   return isPlainRecord(value) && Object.keys(value).length === 0
 }
 
-/** Independent oracle for secondary-window non-local skips; reads raw ownership snapshot without reusing production predicates. */
+/**
+ * Keyed-path skip parity check against the renderer's ownership snapshot (does not reuse production predicates).
+ * Guards against keyed-write coding slips; main's session fencer is the authoritative backstop for stale
+ * snapshots as well as whole-patch and quit-snapshot skips (see `satellite-partition-skip-oracle.test.ts`).
+ */
 function independentSecondaryMaySkipHost(hostId: ExecutionHostId): boolean {
   if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return false

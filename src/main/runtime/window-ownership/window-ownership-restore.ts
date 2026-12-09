@@ -1,15 +1,22 @@
 import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
+  resolveWindowClaimMembershipRoots
+} from '../../../shared/window-ownership/project-membership-roots'
+import {
   pruneRestoredWindowClaims,
   type PersistedOwnershipWindowRecord,
   type PrunedRestoreClaimsResult
 } from '../../../shared/window-ownership/window-claim-restore'
-import { hasMembershipClaim } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, hasMembershipClaim } from '../../../shared/window-ownership/window-claims'
 import {
-  applyRestoreReserveToState,
-  refreshRestoreMembershipToState
-} from './window-ownership-lifecycle'
+  desiredOwners,
+  diffWorkspaceOwners
+} from '../../../shared/window-ownership/window-owner-resolution'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+import { normalizeMembershipInput } from './window-ownership-validation'
 
 const INITIAL_ROWS_RESTORE_TIMEOUT_MS = 5_000
 
@@ -30,11 +37,51 @@ function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<void> 
   })
 }
 
+/** Recompute restored project/bot membership ownership once initial worktree rows arrive, serialized with moves (F2/N2/R1). */
+async function refreshRestoreMembershipToState(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): Promise<void> {
+  while (true) {
+    const windowClaims = state.currentWindowClaims()
+    if (windowClaims.length === 0) {
+      return
+    }
+    const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+    const roots = hasMembershipClaim(windowClaims)
+      ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
+      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
+    const desired = desiredOwners(windowClaims, rows, roots)
+    const diff = diffWorkspaceOwners(state.applied, desired)
+    const transferring = diff.changes
+      .filter((change) => state.isTransferring(change.workspace))
+      .map((change) => change.workspace)
+    if (transferring.length > 0) {
+      await Promise.all(transferring.map((ws) => state.whenUnlocked(ws)))
+      continue
+    }
+    state.syncParentWindowKeys(roots)
+    for (const change of diff.changes) {
+      if (change.toWindowKey === MAIN_WINDOW_KEY) {
+        state.applied.delete(change.workspace)
+      } else if (!state.closingWindows.has(change.toWindowKey)) {
+        state.applied.set(change.workspace, change.toWindowKey)
+      }
+    }
+    state.syncHasClaims()
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      ports.windows.broadcastChanged(state.claimsSnapshot())
+    }
+    return
+  }
+}
+
 export async function runBeginRestore(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
   loadRecordsPromise: Promise<readonly PersistedOwnershipWindowRecord[]>,
-  onClaimsLoaded?: () => void
+  onClaimsLoaded?: () => void,
+  enqueueMutation?: (task: () => Promise<void>) => Promise<void>
 ): Promise<PrunedRestoreClaimsResult> {
   const records = await loadRecordsPromise.catch(
     (): readonly PersistedOwnershipWindowRecord[] => []
@@ -52,7 +99,8 @@ export async function runBeginRestore(
   // let waitForInitialRows() check whether the initial worktree scan is still pending.
   if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
     await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
-    refreshRestoreMembershipToState(state, ports)
+    const refresh = (): Promise<void> => refreshRestoreMembershipToState(state, ports)
+    await (enqueueMutation ? enqueueMutation(refresh) : refresh())
   }
   return pruned
 }
