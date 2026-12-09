@@ -81,10 +81,41 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
     setups
   } = args
 
+  const resolveCandidateRepoTarget = (candidate: Repo): WorkspaceCreationTarget | null => {
+    const candidateHostId = getRepoExecutionHostId(candidate)
+    const matchingStoredSetups = allSetups.filter(
+      (setup) => setup.repoId === candidate.id && sameExecutionHostId(setup.hostId, candidateHostId)
+    )
+    if (matchingStoredSetups.length > 0) {
+      // Never fabricate a ready projected setup over an existing non-ready or unactionable stored setup.
+      const readyStored = matchingStoredSetups.find(
+        (setup) =>
+          setup.setupState === 'ready' &&
+          (!actionableHostIds || actionableHostIds.has(setup.hostId))
+      )
+      return readyStored ? createTarget(readyStored, reposById) : null
+    }
+    const projectedLegacySetup = projectHostSetupProjectionFromRepos([candidate]).setups[0]
+    return !actionableHostIds || actionableHostIds.has(projectedLegacySetup.hostId)
+      ? createTarget(projectedLegacySetup, reposById)
+      : null
+  }
+
+  const focusedHostId =
+    focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE ? focusedHostScope : null
+  const hostPriorityOrder = [preferredHostId, focusedHostId, activeHostId].filter(
+    (candidate): candidate is ExecutionHostId => Boolean(candidate)
+  )
+  // Pick the first host in priority order with a listed ready repo so an unusable default falls through to focusedHostScope.
   const effectiveFocusedHostScope: ExecutionHostScope =
-    focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE
-      ? focusedHostScope
-      : (preferredHostId ?? activeHostId ?? ALL_EXECUTION_HOSTS_SCOPE)
+    hostPriorityOrder.find((hostId) =>
+      eligibleRepos.some(
+        (repo) =>
+          !isRepoHiddenFromProjects(repo) &&
+          sameExecutionHostId(getRepoExecutionHostId(repo), hostId) &&
+          resolveCandidateRepoTarget(repo) !== null
+      )
+    ) ?? ALL_EXECUTION_HOSTS_SCOPE
   const repoId = resolveNewWorkspaceDialogRepoId({
     eligibleRepos,
     draftRepoId,
@@ -93,12 +124,11 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
     focusedHostScope: effectiveFocusedHostScope
   })
   const legacyCandidates = repoId ? (reposById.get(repoId) ?? []) : []
-  const focusedLegacyRepo =
-    focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE
-      ? legacyCandidates.find((candidate) =>
-          sameExecutionHostId(getRepoExecutionHostId(candidate), focusedHostScope)
-        )
-      : null
+  const focusedLegacyRepo = focusedHostId
+    ? legacyCandidates.find((candidate) =>
+        sameExecutionHostId(getRepoExecutionHostId(candidate), focusedHostId)
+      )
+    : null
   const activeLegacyRepo = activeHostId
     ? legacyCandidates.find((candidate) =>
         sameExecutionHostId(getRepoExecutionHostId(candidate), activeHostId)
@@ -137,30 +167,25 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
     }
   }
 
-  const resolveCandidateRepoTarget = (candidate: Repo): WorkspaceCreationTarget | null => {
-    const projectedLegacySetup = projectHostSetupProjectionFromRepos([candidate]).setups[0]
-    const candidateHostId = getRepoExecutionHostId(candidate)
-    const candidateSetup =
-      setups.find(
-        (setup) =>
-          setup.repoId === candidate.id &&
-          sameExecutionHostId(setup.hostId, candidateHostId) &&
-          setup.setupState === 'ready'
-      ) ??
-      (!actionableHostIds || actionableHostIds.has(projectedLegacySetup.hostId)
-        ? projectedLegacySetup
-        : null)
-    return candidateSetup ? createTarget(candidateSetup, reposById) : null
-  }
-
+  const allowHiddenCandidate = Boolean(
+    repoId && (repoId === draftRepoId || repoId === args.initialRepoId)
+  )
   // Try preferred, focused, and active copies in order so an unreachable default host never shadows a reachable sibling copy.
   const orderedLegacyCandidates: Repo[] = []
   for (const candidate of [preferredLegacyRepo, focusedLegacyRepo, activeLegacyRepo]) {
-    if (candidate && !orderedLegacyCandidates.includes(candidate)) {
+    if (
+      candidate &&
+      (allowHiddenCandidate || !isRepoHiddenFromProjects(candidate)) &&
+      !orderedLegacyCandidates.includes(candidate)
+    ) {
       orderedLegacyCandidates.push(candidate)
     }
   }
-  if (legacyCandidates.length === 1 && !orderedLegacyCandidates.includes(legacyCandidates[0])) {
+  if (
+    legacyCandidates.length === 1 &&
+    (allowHiddenCandidate || !isRepoHiddenFromProjects(legacyCandidates[0])) &&
+    !orderedLegacyCandidates.includes(legacyCandidates[0])
+  ) {
     orderedLegacyCandidates.push(legacyCandidates[0])
   }
   let legacyTarget: WorkspaceCreationTarget | null = null
@@ -171,18 +196,25 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
     }
   }
   if (!legacyTarget && repoId) {
-    const focusedHostId =
-      focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE ? focusedHostScope : null
     const disambiguatedHostId = preferredHostId ?? focusedHostId ?? activeHostId
+    const matchesVisibility = (setup: ProjectHostSetup): boolean =>
+      allowHiddenCandidate || isListedSetup(setup)
     legacyTarget =
       (disambiguatedHostId
         ? findReadySetupTarget(
             setups,
             reposById,
             (setup) =>
-              setup.repoId === repoId && sameExecutionHostId(setup.hostId, disambiguatedHostId)
+              setup.repoId === repoId &&
+              sameExecutionHostId(setup.hostId, disambiguatedHostId) &&
+              matchesVisibility(setup)
           )
-        : null) ?? findReadySetupTarget(setups, reposById, (setup) => setup.repoId === repoId)
+        : null) ??
+      findReadySetupTarget(
+        setups,
+        reposById,
+        (setup) => setup.repoId === repoId && matchesVisibility(setup)
+      )
   }
   if (legacyTarget) {
     return { status: 'ready', target: legacyTarget }
@@ -191,14 +223,19 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
     // An explicit repo must not fall back to a different ready project/host.
     return { status: 'unavailable', reason: 'setup-not-found' }
   }
-  const fallbackTarget =
-    (preferredHostId
-      ? findReadySetupTarget(
-          setups,
-          reposById,
-          (setup) => sameExecutionHostId(setup.hostId, preferredHostId) && isListedSetup(setup)
-        )
-      : null) ??
+  let fallbackTarget: WorkspaceCreationTarget | null = null
+  for (const host of hostPriorityOrder) {
+    fallbackTarget = findReadySetupTarget(
+      setups,
+      reposById,
+      (setup) => sameExecutionHostId(setup.hostId, host) && isListedSetup(setup)
+    )
+    if (fallbackTarget) {
+      break
+    }
+  }
+  fallbackTarget =
+    fallbackTarget ??
     findReadySetupTarget(setups, reposById, isListedSetup) ??
     findReadySetupTarget(setups, reposById, () => true)
   return fallbackTarget
