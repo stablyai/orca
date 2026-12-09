@@ -12,7 +12,7 @@ describe('getWorkingTreeAbsentPaths', () => {
       { path: 'new.md', status: 'renamed', area: 'staged', oldPath: 'old.md' },
       { path: 'kept.ts', status: 'modified', area: 'unstaged' }
     ]
-    expect([...getWorkingTreeAbsentPaths(entries)].sort()).toEqual([
+    expect([...getWorkingTreeAbsentPaths(entries, true)].sort()).toEqual([
       'old.md',
       'page.html',
       'removed.md'
@@ -24,6 +24,16 @@ describe('getWorkingTreeAbsentPaths', () => {
       { path: 'index.html', status: 'deleted', area: 'staged' },
       { path: 'index.html', status: 'untracked', area: 'untracked' }
     ]
-    expect(getWorkingTreeAbsentPaths(entries).size).toBe(0)
+    expect(getWorkingTreeAbsentPaths(entries, true).size).toBe(0)
+  })
+
+  it('trusts only working-tree deletes when the listing is capped', () => {
+    // A capped listing keeps staged rows past the limit but can drop the untracked row that recreated them.
+    const entries: GitStatusEntry[] = [
+      { path: 'gone.html', status: 'deleted', area: 'unstaged' },
+      { path: 'maybe-recreated.html', status: 'deleted', area: 'staged' },
+      { path: 'new.md', status: 'renamed', area: 'staged', oldPath: 'old.md' }
+    ]
+    expect([...getWorkingTreeAbsentPaths(entries, false)]).toEqual(['gone.html'])
   })
 })
