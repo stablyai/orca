@@ -2344,6 +2344,25 @@
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
       }
+    },
+    "gpuPreference": {
+      "title": "圖形處理器 (GPU)",
+      "description": "當這台電腦有多個 GPU 時，選擇 Orca 要使用的 GPU。",
+      "help": "只有一個 GPU 的電腦不受影響。變更會在 Orca 重新啟動後套用。",
+      "currentlyUsing": "目前使用：{{name}}",
+      "restartDescription": "Orca 會在啟動時選擇圖形處理器。",
+      "optionAuto": "自動（系統預設）",
+      "optionLowPower": "省電（內建 GPU）",
+      "optionHighPerformance": "高效能（獨立 GPU）",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "圖形",
+        "videoCard": "顯示卡",
+        "integrated": "內建",
+        "discrete": "獨立",
+        "battery": "電池",
+        "performance": "效能"
+      }
     }
   },
   "menu": {

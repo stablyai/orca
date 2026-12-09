@@ -11,6 +11,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
       isProfileStateSaveDelayed: () => Promise.resolve(false),
       onProfileStateSaveDelayChanged: () => () => undefined,
       getWindowsAdministratorStatus: () => Promise.resolve(null),
+      getGpuPreferenceStatus: () => Promise.resolve({ launchedWith: null, activeGpuName: null }),
       getMacosUpgradeSupport: () => Promise.resolve('unknown'),
       restartAsAdministrator: () =>
         Promise.reject(new Error('Administrator restart requires the Windows desktop app.')),

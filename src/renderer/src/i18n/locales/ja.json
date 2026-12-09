@@ -1630,6 +1630,25 @@
         "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
         "retryLoad": "再試行"
       }
+    },
+    "gpuPreference": {
+      "title": "グラフィックスプロセッサ (GPU)",
+      "description": "このコンピューターに複数の GPU がある場合に、Orca が使用する GPU を選択します。",
+      "help": "GPU が 1 つだけのコンピューターでは効果はありません。変更は Orca の再起動後に適用されます。",
+      "currentlyUsing": "現在使用中: {{name}}",
+      "restartDescription": "Orca は起動時にグラフィックスプロセッサを選択します。",
+      "optionAuto": "自動 (システムの既定)",
+      "optionLowPower": "省電力 (内蔵 GPU)",
+      "optionHighPerformance": "高パフォーマンス (専用 GPU)",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "グラフィックス",
+        "videoCard": "グラフィックボード",
+        "integrated": "内蔵",
+        "discrete": "専用",
+        "battery": "バッテリー",
+        "performance": "パフォーマンス"
+      }
     }
   },
   "menu": {

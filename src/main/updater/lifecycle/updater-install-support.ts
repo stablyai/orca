@@ -31,6 +31,7 @@ import {
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
@@ -269,6 +270,8 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   }
 
   protected async runBeforeUpdateQuitCleanup(): Promise<void> {
+    // The installer relaunches Orca; that launch must find the chosen GPU already in the registry.
+    await drainGpuPreferenceRegistrySync()
     if (!this.onBeforeQuitCleanup) {
       return
     }

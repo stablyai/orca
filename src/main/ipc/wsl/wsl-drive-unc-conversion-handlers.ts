@@ -18,6 +18,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import {
   lastWslDriveUncConversionOutcomes,
@@ -81,8 +82,11 @@ export function registerWslDriveUncConversionHandlers(
             }
             // Quit, not exit: the window and the store flush the slept panes on the way out.
             setTimeout(() => {
-              relaunchApp('wsl-drive-conversion')
-              quitProcess()
+              // The relaunch must not race the registry write that picks its GPU.
+              void drainGpuPreferenceRegistrySync().then(() => {
+                relaunchApp('wsl-drive-conversion')
+                quitProcess()
+              })
             }, 150)
           },
           newMigrationId: () => randomUUID(),

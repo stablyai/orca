@@ -2397,6 +2397,25 @@
         "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
         "retryLoad": "Erneut versuchen"
       }
+    },
+    "gpuPreference": {
+      "title": "Grafikprozessor (GPU)",
+      "description": "Legt fest, auf welcher GPU Orca läuft, wenn dieser Computer mehrere hat.",
+      "help": "Auf Computern mit nur einer GPU ohne Wirkung. Änderungen gelten nach einem Neustart von Orca.",
+      "currentlyUsing": "Aktuell verwendet: {{name}}",
+      "restartDescription": "Orca wählt seinen Grafikprozessor beim Start.",
+      "optionAuto": "Automatisch (Systemstandard)",
+      "optionLowPower": "Energiesparend (integrierte GPU)",
+      "optionHighPerformance": "Hohe Leistung (dedizierte GPU)",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "grafik",
+        "videoCard": "grafikkarte",
+        "integrated": "integriert",
+        "discrete": "dediziert",
+        "battery": "akku",
+        "performance": "leistung"
+      }
     }
   },
   "menu": {

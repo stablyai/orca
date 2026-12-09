@@ -1636,6 +1636,25 @@
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
       }
+    },
+    "gpuPreference": {
+      "title": "图形处理器 (GPU)",
+      "description": "当这台电脑有多个 GPU 时，选择 Orca 使用的 GPU。",
+      "help": "只有一个 GPU 的电脑不受影响。更改会在 Orca 重启后生效。",
+      "currentlyUsing": "当前使用：{{name}}",
+      "restartDescription": "Orca 会在启动时选择图形处理器。",
+      "optionAuto": "自动（系统默认）",
+      "optionLowPower": "节能（集成 GPU）",
+      "optionHighPerformance": "高性能（独立 GPU）",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "图形",
+        "videoCard": "显卡",
+        "integrated": "集成",
+        "discrete": "独立",
+        "battery": "电池",
+        "performance": "性能"
+      }
     }
   },
   "menu": {

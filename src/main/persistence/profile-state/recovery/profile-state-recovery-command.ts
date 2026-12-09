@@ -29,14 +29,13 @@ import {
   writeProfileStateRecoveryJsonExport
 } from '../legacy-json/profile-state-authority-exports'
 import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
-import { readProfileStateDomain } from '../documents/profile-state-domain-reader'
 import { repairProfileStateSections } from './profile-state-section-repair'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { profileHasPendingProjectMove } from '../../../orca-profiles/project-transfer/profile-project-move-record'
 import {
-  invalidateHttp1CompatibilityMarker,
-  writeHttp1CompatibilityMarker
-} from '../../../startup/network-compatibility/http1-compatibility-marker'
+  invalidateActiveProfileMarker,
+  syncHttp1CompatibilityMarkerAfterRollback,
+  syncHttp1CompatibilityMarkerFromDatabase
+} from './profile-state-recovery-startup-markers'
 
 export function getProfileStateExports(
   userDataPath: string,
@@ -241,50 +240,6 @@ function adoptCurrentDatabase(
     }
   } finally {
     authority.close()
-  }
-}
-
-function syncHttp1CompatibilityMarkerFromDatabase(
-  userDataPath: string,
-  result: ProfileStateExportsResult
-): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId !== result.profileId) {
-    return
-  }
-  const settings = readProfileStateDomain(result.databaseFile, result.profileId, 'settings')
-  if (settings.kind !== 'unreadable') {
-    const enabled =
-      settings.kind === 'value' &&
-      isRecord(settings.value) &&
-      settings.value.electronHttp1CompatibilityMode === true
-    writeHttp1CompatibilityMarker(userDataPath, enabled, result.profileId)
-  }
-}
-
-function syncHttp1CompatibilityMarkerAfterRollback(
-  userDataPath: string,
-  dataFile: string,
-  profileId: string
-): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId !== profileId) {
-    return
-  }
-  let enabled = false
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(dataFile, 'utf8'))
-    if (isRecord(parsed) && isRecord(parsed.settings)) {
-      enabled = parsed.settings.electronHttp1CompatibilityMode === true
-    }
-  } catch {
-    // Keep the marker absent so startup reads the restored JSON.
-    return
-  }
-  writeHttp1CompatibilityMarker(userDataPath, enabled, profileId)
-}
-
-function invalidateActiveProfileMarker(userDataPath: string, profileId: string): void {
-  if (getActiveProfileStateLocation(userDataPath)?.profileId === profileId) {
-    invalidateHttp1CompatibilityMarker(userDataPath)
   }
 }
 

@@ -2,6 +2,7 @@ import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -111,6 +112,8 @@ async function runBeforeProfileRelaunch(
   try {
     // The active profile or its writer already changed before this hook.
     options.onRelaunchCommitted?.()
+    // The relaunched profile must not race the registry write that picks its GPU.
+    await drainGpuPreferenceRegistrySync()
     await options.onBeforeRelaunch?.()
   } catch (error) {
     console.warn(
