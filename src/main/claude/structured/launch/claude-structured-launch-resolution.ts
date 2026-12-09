@@ -253,10 +253,17 @@ export function claudeStructuredLaunchPart(
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const { resumesTranscript, freshSpawnRefusal: historyElsewhere } =
       resumedWithoutRouter === undefined
-        ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home)
+        ? // A pin that failed already refuses a fresh spawn, so that spawn's history check must not
+          // block the reattach or replace the pin's refusal.
+          await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home).catch(
+            (error: unknown) =>
+              unprepared
+                ? { resumesTranscript: leafUuid !== null, freshSpawnRefusal: undefined }
+                : Promise.reject(error)
+          )
         : { resumesTranscript: resumedWithoutRouter }
     const freshSpawnRefusal = unprepared ?? historyElsewhere
-    if (fork?.throughEntryId && !resumesTranscript) {
+    if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
         ...resumeCheck,
