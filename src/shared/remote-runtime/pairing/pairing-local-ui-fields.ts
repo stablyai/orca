@@ -18,6 +18,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'activityBarOrder',
   'activityBarBotOrder',
   'activityBarHidden',
+  // The tab side panel's width fits each client's viewport; older hosts reject the new key.
+  'tabSidePanelWidth',
   // Sidebar model badges are a client display choice; older hosts reject the new key.
   'showAgentModels',
   // Agent View filters and presentation belong to each client's host catalog and viewport.

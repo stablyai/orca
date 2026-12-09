@@ -19,14 +19,28 @@ import { TabStripTooltipProvider } from './TabStripTooltipProvider'
 function VerticalTabList({
   activeSlotId,
   layoutKey,
+  isFocused,
   children
 }: {
   activeSlotId: string | null
   layoutKey: string
+  isFocused: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const listRef = useRef<HTMLDivElement>(null)
+  const previousRef = useRef<{
+    activeSlotId: string | null
+    layoutKey: string
+    isFocused: boolean
+  }>(null)
   useLayoutEffect(() => {
+    const previous = previousRef.current
+    previousRef.current = { activeSlotId, layoutKey, isFocused }
+    // Focus alone reveals only on entering the split, so a manual scroll survives leaving it.
+    const focusOnly = previous?.activeSlotId === activeSlotId && previous.layoutKey === layoutKey
+    if (focusOnly && !(isFocused && !previous.isFocused)) {
+      return
+    }
     const list = listRef.current
     const slot = list && activeSlotId ? findTabStripSlot(list, activeSlotId) : undefined
     // Hold the list through tab presses so it cannot slide under the pointer.
@@ -40,11 +54,13 @@ function VerticalTabList({
     } else if (slotRect.bottom > listRect.bottom) {
       list.scrollTop += slotRect.bottom - listRect.bottom
     }
-  }, [activeSlotId, layoutKey])
+  }, [activeSlotId, layoutKey, isFocused])
 
   return (
     <div
       ref={listRef}
+      // Tab drags clip drop targets to this box (tab-drag-collision.ts), so rows scrolled out of view take no drops.
+      data-tab-strip-scroller=""
       className="group/tab-strip scrollbar-sleek flex min-h-0 flex-col gap-tab-strip-gap overflow-y-auto overflow-x-hidden p-tab-strip-inset"
     >
       {children}
@@ -97,6 +113,7 @@ export function renderTabBarVerticalSurface(
         <VerticalTabList
           activeSlotId={activeClientHostedBrowserRowId ?? itemProjection.activeVisibleTabId}
           layoutKey={itemProjection.tabStripLayoutKey}
+          isFocused={props.isFocused ?? false}
         >
           <TabStripTooltipProvider>
             {/* A bot's Home keeps its own context so nothing reorders above it. */}

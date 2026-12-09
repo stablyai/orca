@@ -22,7 +22,10 @@ import {
 
 export type TabGroupPanelGeometryEntry = {
   groupId: string
+  /** The whole group, side tab panel included: decides which group the pointer is over. */
   panelRect: DOMRect
+  /** The group up to its body's right edge: where split edge zones are measured. */
+  splitRect: DOMRect
   bodyRect: DOMRect
 }
 
@@ -50,11 +53,7 @@ function getTabGroupBodyElement(groupId: string, worktreeId: string): HTMLElemen
   )
 }
 
-function measureTabGroupPanelRect(body: HTMLElement): DOMRect | null {
-  const panelRect = body.parentElement?.getBoundingClientRect()
-  if (!panelRect) {
-    return null
-  }
+function measureTabGroupSplitRect(body: HTMLElement, panelRect: DOMRect): DOMRect {
   // Why: the side tab panel reorders tabs, so split edges must end where the body ends.
   if (!body.nextElementSibling?.matches('[data-tab-side-panel]')) {
     return panelRect
@@ -64,8 +63,13 @@ function measureTabGroupPanelRect(body: HTMLElement): DOMRect | null {
 }
 
 export function getTabGroupPanelRect(groupId: string, worktreeId: string): DOMRect | null {
+  return getTabGroupBodyElement(groupId, worktreeId)?.parentElement?.getBoundingClientRect() ?? null
+}
+
+function getTabGroupSplitRect(groupId: string, worktreeId: string): DOMRect | null {
   const body = getTabGroupBodyElement(groupId, worktreeId)
-  return body ? measureTabGroupPanelRect(body) : null
+  const panelRect = body?.parentElement?.getBoundingClientRect()
+  return body && panelRect ? measureTabGroupSplitRect(body, panelRect) : null
 }
 
 export function getTabGroupBodyRect(groupId: string, worktreeId: string): DOMRect | null {
@@ -82,13 +86,14 @@ export function captureTabGroupPanelGeometrySnapshot(
   const entries: TabGroupPanelGeometryEntry[] = []
   for (const body of bodies) {
     const groupId = body.dataset.tabGroupBodyId
-    const panelRect = measureTabGroupPanelRect(body)
+    const panelRect = body.parentElement?.getBoundingClientRect()
     if (!groupId || !panelRect) {
       continue
     }
     entries.push({
       groupId,
       panelRect,
+      splitRect: measureTabGroupSplitRect(body, panelRect),
       bodyRect: body.getBoundingClientRect()
     })
   }
@@ -191,7 +196,7 @@ export function resolvePanelEdgePaneColumnSplit({
   if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
     return null
   }
-  const panelRect = providedPanelRect ?? getTabGroupPanelRect(targetGroupId, worktreeId)
+  const panelRect = providedPanelRect ?? getTabGroupSplitRect(targetGroupId, worktreeId)
   if (!panelRect) {
     return null
   }
@@ -291,8 +296,7 @@ export function resolveActivePaneColumnSplitTarget({
   }
 
   const targetGeometry = geometry?.byGroupId.get(targetGroupId)
-  const panelRect =
-    panelHit?.groupId === targetGroupId ? panelHit.panelRect : targetGeometry?.panelRect
+  const panelRect = targetGeometry?.splitRect ?? getTabGroupSplitRect(targetGroupId, worktreeId)
   const splitTarget = resolvePanelEdgePaneColumnSplit({
     activeDrag: activeData,
     targetGroupId,
@@ -303,5 +307,5 @@ export function resolveActivePaneColumnSplitTarget({
     panelRect,
     bodyRect: targetGeometry?.bodyRect
   })
-  return splitTarget ? { ...splitTarget, panelRect } : null
+  return splitTarget ? { ...splitTarget, panelRect: panelRect ?? undefined } : null
 }
