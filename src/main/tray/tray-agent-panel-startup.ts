@@ -16,6 +16,8 @@ import { TrayAgentPanelSource, type TrayAgentPanelRuntime } from './tray-agent-p
 import { TrayAgentPanelRemoteRows } from './tray-agent-panel-remote-rows'
 import { createRuntimeEnvironmentMobileRelayHosts } from '../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { configureTrayAgentPanel } from './tray-agent-panel-window'
+import { trayAgentPanelSettingOn } from './tray-agent-panel-setting'
+import { applyWindowsTrayAgentPanelSetting } from './system-tray'
 
 type HostLabelStore = {
   getSettings: () => Pick<GlobalSettings, 'hostSettingOverrides'>
@@ -68,10 +70,10 @@ export function startTrayAgentPanelSource(
   source.start()
   configureTrayAgentPanel({
     source,
-    // Windows keeps click-to-open until its tray panel ships.
-    isEnabled: () =>
-      process.platform === 'darwin' && nativeSettings.getSettings().showMenuBarAgentPanel !== false
+    isEnabled: () => trayAgentPanelSettingOn(process.platform, nativeSettings.getSettings())
   })
+  // A Windows icon created before this point was wired as click-to-open; no-op without one.
+  applyWindowsTrayAgentPanelSetting()
   return () => {
     configureTrayAgentPanel({ source: null })
     configureCollapsedTrayProjects(null)

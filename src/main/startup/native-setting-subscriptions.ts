@@ -2,7 +2,7 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
-import { destroySystemTray } from '../tray/system-tray'
+import { applyWindowsTrayAgentPanelSetting, destroySystemTray } from '../tray/system-tray'
 
 /** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
@@ -40,6 +40,10 @@ export function followNativeSettingChanges(
       void destroySystemTray().then(() =>
         syncMacMenuBarIcon(nativeSettings.getSettings().showMenuBarIcon !== false)
       )
+    }
+    if ('showTrayAgentPanel' in updates) {
+      // Windows applies the toggle to the live icon at once; other platforms ignore it.
+      applyWindowsTrayAgentPanelSetting()
     }
   })
 }

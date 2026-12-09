@@ -1,12 +1,17 @@
-import { Menu, type Tray } from 'electron'
+import { Menu, screen, type Tray } from 'electron'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import type { MenuBarIconBounds } from './mac-menu-bar-protocol'
 import type { TrayMenuItem } from './mac-menu-bar-tray'
 import {
   closeTrayAgentPanel,
   configureTrayAgentPanel,
-  toggleTrayAgentPanel
+  openTrayAgentPanel,
+  toggleTrayAgentPanel,
+  trayAgentPanelClickCloses,
+  trayAgentPanelEnabled
 } from './tray-agent-panel-window'
+import { resolveWindowsTrayAnchor } from './tray-agent-panel-position'
+import { createWindowsTrayClickRouter } from './windows-tray-click-router'
 import type { TrayAgentPanelMenuItem } from '../../shared/tray-agent-panel/tray-agent-panel-ipc'
 import { safeMenuAction } from './tray-menu-items'
 
@@ -70,6 +75,52 @@ export function attachTrayAgentPanelClicks(
           closeTrayAgentPanel()
           nativeTray.popUpContextMenu(Menu.buildFromTemplate(menu))
         })
+      }
+    })
+  )
+}
+
+/** Windows icon with the panel on: click opens the panel, double click opens Orca, right click the menu. */
+export function attachWindowsTrayAgentPanelClicks(
+  nativeTray: Tray,
+  buildMenu: () => TrayMenuItem[] | null,
+  openWindow: () => void
+): void {
+  const router = createWindowsTrayClickRouter({
+    clickCloses: trayAgentPanelClickCloses,
+    openPanel: (anchor) => {
+      // The setting may be turned off, or the icon removed, while the click waits.
+      if (!nativeTray.isDestroyed() && trayAgentPanelEnabled()) {
+        openTrayAgentPanel(anchor)
+      }
+    },
+    closePanel: closeTrayAgentPanel,
+    openWindow
+  })
+  nativeTray.on(
+    'click',
+    safeMenuAction(() =>
+      router.click(
+        resolveWindowsTrayAnchor(
+          nativeTray.getBounds(),
+          screen.getCursorScreenPoint(),
+          screen.getAllDisplays().map((display) => display.bounds)
+        )
+      )
+    )
+  )
+  nativeTray.on(
+    'double-click',
+    safeMenuAction(() => router.doubleClick())
+  )
+  nativeTray.on(
+    'right-click',
+    safeMenuAction(() => {
+      router.cancel()
+      closeTrayAgentPanel()
+      const menu = buildMenu()
+      if (menu) {
+        nativeTray.popUpContextMenu(Menu.buildFromTemplate(menu))
       }
     })
   )

@@ -29,6 +29,27 @@ export const macMenuBar = defineFixture({
   }
 })
 
+export const windowsTray = defineFixture({
+  width: 800,
+  store: { settings: englishSettings },
+  render: () => (
+    <SettingsGroup>
+      <AppearanceInterfaceSection
+        settings={englishSettings}
+        updateSettings={() => {}}
+        applyTheme={() => {}}
+        fontSuggestions={[]}
+        isDesktopMac={false}
+        isDesktopWindows
+      />
+    </SettingsGroup>
+  ),
+  // The tray rows live in the advanced disclosure.
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-settings-group-disclosure] > button')?.click()
+  }
+})
+
 export const languageMenu = defineFixture({
   width: 800,
   render: () => (

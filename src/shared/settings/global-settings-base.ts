@@ -59,6 +59,8 @@ type DesktopWindowSettings = {
   showMenuBarIcon?: boolean
   /** macOS: clicking the menu-bar icon opens the running-agents panel; right click keeps the classic menu. */
   showMenuBarAgentPanel?: boolean
+  /** Windows, opt-in: clicking the tray icon opens the running-agents panel; double click opens Orca. */
+  showTrayAgentPanel?: boolean
   /** Linux: disables titlebar dragging and keeps only the close button. */
   linuxTilingWindowMode?: boolean
 }

@@ -44,6 +44,26 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
         { englishOnly: true }
       )
     ]
+  },
+  {
+    title: translate('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon'),
+    description: translate(
+      'settings.appearance.trayAgentPanel.description',
+      'Click the tray icon to see running agents by project and worktree. Double-click to open Orca. Right-click for the menu.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.tray.system',
+        'system tray',
+        { englishOnly: true }
+      ),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.agents', 'agents'),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.panel', 'panel'),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.running', 'running')
+    ]
   }
 ])
 

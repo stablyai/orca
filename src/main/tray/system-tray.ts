@@ -8,6 +8,7 @@ import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray
 import { destroyTrayAgentPanel, trayAgentPanelEnabled } from './tray-agent-panel-window'
 import {
   attachTrayAgentPanelClicks,
+  attachWindowsTrayAgentPanelClicks,
   configureTrayAgentPanelMenu,
   helperTrayAgentPanelCallbacks
 } from './tray-agent-panel-clicks'
@@ -229,23 +230,52 @@ function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
     reportMenuBarHost(inProcessMenuBarHost())
   }
   const nativeTray = new Tray(image)
-  if (trayAgentPanelEnabled()) {
-    attachTrayAgentPanelClicks(nativeTray, () =>
-      trayOptions ? buildTrayMenu(trayOptions, trayDevLabel()) : null
-    )
-    if (process.platform === 'darwin') {
-      markMacIconShown(true)
-    }
-  } else if (process.platform === 'win32') {
-    // Windows left-click restores the app; macOS uses its attached menu.
-    nativeTray.on(
-      'click',
-      safeMenuAction(() => opts.onOpen())
-    )
-  } else {
-    markMacIconShown(true)
+  if (process.platform === 'win32') {
+    wireWindowsTrayClicks(nativeTray, opts)
+    return nativeTray
   }
+  if (trayAgentPanelEnabled()) {
+    attachTrayAgentPanelClicks(nativeTray, currentTrayMenu)
+  }
+  markMacIconShown(true)
   return nativeTray
+}
+
+function currentTrayMenu(): ReturnType<typeof buildTrayMenu> | null {
+  return trayOptions ? buildTrayMenu(trayOptions, trayDevLabel()) : null
+}
+
+// Windows: the panel setting decides what the left click does; a change rewires the live icon.
+function wireWindowsTrayClicks(nativeTray: Tray, opts: SystemTrayOptions): void {
+  for (const event of ['click', 'double-click', 'right-click'] as const) {
+    nativeTray.removeAllListeners(event)
+  }
+  if (trayAgentPanelEnabled()) {
+    attachWindowsTrayAgentPanelClicks(nativeTray, currentTrayMenu, opts.onOpen)
+    return
+  }
+  // Windows left-click restores the app; right click opens the attached menu.
+  nativeTray.on(
+    'click',
+    safeMenuAction(() => opts.onOpen())
+  )
+}
+
+/** Windows: applies the agents-panel setting to the live icon, rewired in place rather than recreated. */
+export function applyWindowsTrayAgentPanelSetting(): void {
+  if (
+    process.platform !== 'win32' ||
+    !(tray instanceof Tray) ||
+    tray.isDestroyed() ||
+    !trayOptions
+  ) {
+    return
+  }
+  if (!trayAgentPanelEnabled()) {
+    destroyTrayAgentPanel()
+  }
+  wireWindowsTrayClicks(tray, trayOptions)
+  setTrayMenu(trayOptions)
 }
 
 // A helper that can't start falls back to the in-process icon; one that starts and keeps hanging
@@ -272,6 +302,9 @@ function setTrayMenu(opts: SystemTrayOptions): void {
   } else if (!trayAgentPanelEnabled()) {
     // An attached context menu would swallow the left click the panel needs.
     tray?.setContextMenu(Menu.buildFromTemplate(menu))
+  } else if (process.platform === 'win32') {
+    // Turned on in place: drop the menu attached while off, so right click first closes the panel.
+    tray?.setContextMenu(null)
   }
 }
 

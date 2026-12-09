@@ -97,7 +97,7 @@ export function AppearanceInterfaceSection({
   const [menuBarIconEntry, menuBarAgentPanelEntry] = getMenuBarIconEntries({
     showMenuBarIcon: true
   })
-  const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
+  const [systemTrayEntry, trayAgentPanelEntry] = getSystemTrayEntries({ showSystemTray: true })
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
@@ -337,6 +337,27 @@ export function AppearanceInterfaceSection({
                 checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>
                   updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
+          {isDesktopWindows ? (
+            <SearchableSetting
+              title={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
+              description={trayAgentPanelEntry?.description}
+              keywords={trayAgentPanelEntry?.keywords ?? ['tray', 'agents', 'panel']}
+            >
+              <SettingsSwitchRow
+                label={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
+                description={t(
+                  'settings.appearance.trayAgentPanel.description',
+                  'Click the tray icon to see running agents by project and worktree. Double-click to open Orca. Right-click for the menu.'
+                )}
+                // Off by default: on Windows a click on the tray icon already brings Orca back.
+                checked={settings.showTrayAgentPanel === true}
+                onChange={() =>
+                  updateSettings({ showTrayAgentPanel: settings.showTrayAgentPanel !== true })
                 }
               />
             </SearchableSetting>

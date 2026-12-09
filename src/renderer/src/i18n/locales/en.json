@@ -1181,6 +1181,10 @@
           "running": "running"
         }
       },
+      "trayAgentPanel": {
+        "title": "Show agents from tray icon",
+        "description": "Click the tray icon to see running agents by project and worktree. Double-click to open Orca. Right-click for the menu."
+      },
       "worktreeCardStyle": {
         "prFocused": "PR focused",
         "minimal": "Minimal"

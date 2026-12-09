@@ -9,15 +9,10 @@ import type {
   TrayAgentPanelState
 } from '../../shared/tray-agent-panel/tray-agent-panel-ipc'
 import { EMPTY_TRAY_AGENT_PANEL_SNAPSHOT } from '../../shared/tray-agent-panel/tray-agent-panel-snapshot'
+import { PANEL_WIDTH, macPanelBounds, windowsPanelBounds } from './tray-agent-panel-position'
 
-const PANEL_WIDTH = 360
 // The first paint uses this until the renderer reports its content height.
 const INITIAL_HEIGHT = 320
-const MIN_HEIGHT = 120
-// The list scrolls inside the panel past this share of the screen.
-const MAX_SCREEN_SHARE = 0.8
-// macOS menus sit flush under the menu bar; Windows flyouts float above the taskbar.
-const ICON_GAP = process.platform === 'darwin' ? 1 : 8
 // A blur that hid the panel lands just before the icon click that would reopen it.
 const REOPEN_GUARD_MS = 250
 
@@ -71,19 +66,10 @@ export function readTrayAgentPanelState(): TrayAgentPanelState {
 
 function panelBounds(): Rectangle {
   const target = anchor ?? { x: 0, y: 0, width: 0, height: 0 }
-  const { workArea } = screen.getDisplayMatching(target)
-  const height = Math.round(
-    Math.min(Math.max(contentHeight, MIN_HEIGHT), workArea.height * MAX_SCREEN_SHARE)
-  )
-  // Native status-item menus open at the icon's left edge; near the screen edge they shift inward.
-  const x = Math.min(
-    Math.max(Math.round(target.x), workArea.x),
-    workArea.x + workArea.width - PANEL_WIDTH
-  )
-  // macOS: the icon sits in the top menu bar, so open below; Windows: taskbar at the bottom, open above.
-  const below = target.y + target.height + ICON_GAP
-  const y = below + height <= workArea.y + workArea.height ? below : target.y - ICON_GAP - height
-  return { x, y: Math.max(y, workArea.y), width: PANEL_WIDTH, height }
+  const display = screen.getDisplayMatching(target)
+  return process.platform === 'darwin'
+    ? macPanelBounds(target, display.workArea, contentHeight)
+    : windowsPanelBounds(target, display, contentHeight)
 }
 
 function publish(): void {
@@ -164,13 +150,23 @@ function createPanel(): BrowserWindow {
   return window
 }
 
+/** True when an icon click now means close: the panel is open, or that click's blur just hid it. */
+export function trayAgentPanelClickCloses(): boolean {
+  return Boolean(panel?.isVisible()) || Date.now() - lastHiddenAt < REOPEN_GUARD_MS
+}
+
 /** Toggle the panel next to the tray icon bounds. */
 export function toggleTrayAgentPanel(iconBounds: Rectangle): void {
-  if (panel?.isVisible()) {
+  if (trayAgentPanelClickCloses()) {
     hidePanel()
     return
   }
-  if (Date.now() - lastHiddenAt < REOPEN_GUARD_MS) {
+  openTrayAgentPanel(iconBounds)
+}
+
+/** Open the panel next to the tray icon bounds; callers decide whether the click meant open. */
+export function openTrayAgentPanel(iconBounds: Rectangle): void {
+  if (panel?.isVisible()) {
     return
   }
   anchor = iconBounds
