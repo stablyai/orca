@@ -2,6 +2,7 @@ import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientError } from '../runtime-client-error'
@@ -159,15 +160,14 @@ export class ComputerSidecarProcess {
       modulePath: this.entryPath,
       args: [],
       cwd: dirname(process.execPath),
-      execArgv: ['--max-semi-space-size=4'],
+      execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: nodeModeEnv({
         ...process.env,
         ORCA_COMPUTER_SIDECAR: '1',
         [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
           hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
-      }),
-      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
     })
 
     const onMessage = (message: unknown) => {
