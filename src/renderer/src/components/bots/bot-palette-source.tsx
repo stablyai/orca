@@ -319,11 +319,14 @@ function groupRow(
       // The room's open resolves with nothing: fulfilled means opened, a rejection means it didn't.
       openBotGroup(group).then(
         () => {
-          const tabId = roomTabOf(group)
+          const roomTabId = roomTabOf(group)
+          const tabId = roomTabId ?? activeTabOf(folderWorkspaceKey(group.folderWorkspaceId))
           if (generation !== currentBotPaletteGeneration() || !tabId) {
             return
           }
-          requestOpenedChatFocus(tabId)
+          if (roomTabId) {
+            requestOpenedChatFocus(roomTabId)
+          }
           revealBotSidebarRowAfterOpen({
             sidebarKey: botSidebarEntryKey(group),
             readEntry: () => readListedGroup(group),
