@@ -1,6 +1,7 @@
 import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import { readHomeSummarySource, saveHomeSummary, type HomeSummarySource } from './bot-home-summary'
+import { saveHomeSummary, type HomeSummarySource } from './bot-home-summary'
+import { HomeRotationReads } from './bot-home-rotation-reads'
 import {
   homeSummaryQueue,
   expireHomeSummary,
@@ -8,7 +9,6 @@ import {
   prepareHomeSummary
 } from './bot-home-summary-runtime'
 import { join } from 'node:path'
-import { homeRotationReason } from '../../shared/bots/bot-home-rotation'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
@@ -25,6 +25,7 @@ import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 const ticking = new WeakSet<OrcaRuntimeService>()
+const rotationReads = new WeakMap<Bot, HomeRotationReads>()
 
 async function checkpoint(
   runtime: OrcaRuntimeService,
@@ -100,6 +101,12 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
         let liveSessionId = expected
         let summaryCursor: AgentJournalCursor | null = null
         let requested: HomeSummarySource | null = null
+        let cachedReads = rotationReads.get(candidate)
+        if (!cachedReads) {
+          cachedReads = new HomeRotationReads()
+          rotationReads.set(candidate, cachedReads)
+        }
+        const cached = cachedReads
         const chats = runtimeBotChats(runtime, {
           admit: allowed,
           liveSessionId: () => liveSessionId,
@@ -123,19 +130,15 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
             return false
           }
           const reads = await host.journalReads(liveSessionId)
-          const turns = policy.setting.afterTurns === null ? 0 : await reads.endedTurnCount()
-          const alreadyDue = homeRotationReason(
-            policy,
-            resolved.record.createdAt,
-            turns,
-            null,
-            Date.now()
-          )
-          const context =
-            alreadyDue || policy.setting.contextTokens === null
-              ? null
-              : await reads.contextUsage(128)
-          if (!homeRotationReason(policy, resolved.record.createdAt, turns, context, Date.now())) {
+          if (
+            !(await cached.reason(
+              liveSessionId,
+              policy,
+              resolved.record.createdAt,
+              reads,
+              Date.now()
+            ))
+          ) {
             return false
           }
           const work = await host.currentWork(liveSessionId)
@@ -173,7 +176,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
                 queue.ready = null
               }
               if (homeSummaryMayPrepare(runtime, candidate)) {
-                requested = await readHomeSummarySource(liveSessionId, reads)
+                requested = await cached.summarySource(liveSessionId, cursor, reads, Date.now())
               }
               return false
             }
