@@ -6,7 +6,7 @@ import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
-import { runWithUploadSlot } from './native-chat-staged-upload-queue'
+import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type NativeChatStagedUploadState =
@@ -21,7 +21,7 @@ export type StagedUploadStore = {
 }
 
 const uploadStates = new Map<string, NativeChatStagedUploadState>()
-const listenersByPath = new Map<string, Set<() => void>>()
+const listenersByPath = new Map<string, Set<(path: string) => void>>()
 let progressSubscribed = false
 let retryHandler: ((s: string, o: Owner, p: string) => void) | null = null
 
@@ -36,7 +36,7 @@ export const retryNativeChatStagedUpload = (p: string): void => {
 }
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
   void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
-  listenersByPath.get(p)?.forEach((l) => l())
+  listenersByPath.get(p)?.forEach((l) => l(p))
 }
 
 const updateIfCurrent = (p: string, id: string, next?: NativeChatStagedUploadState): void => {
@@ -66,22 +66,29 @@ function ensureProgressSubscription(): void {
   })
 }
 
+function subscribeStagedUploadPaths(
+  paths: readonly string[],
+  listener: (path: string) => void
+): () => void {
+  for (const path of paths) {
+    const set = listenersByPath.get(path) ?? new Set<(path: string) => void>()
+    listenersByPath.set(path, set)
+    set.add(listener)
+  }
+  return () => {
+    for (const path of paths) {
+      const set = listenersByPath.get(path)
+      set?.delete(listener)
+      void (!set?.size && listenersByPath.delete(path))
+    }
+  }
+}
+
 export function useNativeChatStagedUploadState(
   path?: string
 ): NativeChatStagedUploadState | undefined {
   const subscribe = useCallback(
-    (listener: () => void) => {
-      if (!path) {
-        return () => {}
-      }
-      const set = listenersByPath.get(path) ?? new Set<() => void>()
-      listenersByPath.set(path, set)
-      set.add(listener)
-      return () => {
-        set.delete(listener)
-        void (!set.size && listenersByPath.delete(path))
-      }
-    },
+    (listener: () => void) => (path ? subscribeStagedUploadPaths([path], listener) : () => {}),
     [path]
   )
   const snap = useCallback(() => (path ? uploadStates.get(path) : undefined), [path])
@@ -164,7 +171,7 @@ async function startUploadsForOwner(
       )
     })
   }
-  return { ok: true as const, uploads }
+  return { ok: true as const, key, uploads }
 }
 
 export async function runStagedUploadsForOwner(
@@ -189,6 +196,11 @@ export async function runStagedUploadsForOwner(
   }
 }
 
+export type StagedUploadPrepareControls = { onProgress?: () => void; signal?: AbortSignal }
+
+const abortError = (reason: unknown): Error =>
+  new Error(reason === 'stalled' ? 'Upload stalled.' : 'Upload cancelled.')
+
 export async function prepareStagedInputUploads<
   T extends {
     text: string
@@ -198,31 +210,101 @@ export async function prepareStagedInputUploads<
   current: () => StagedUploadStore,
   input: T,
   paths: readonly string[],
-  session: { sessionId: string; runtimeEnvironmentId: string }
+  session: { sessionId: string; runtimeEnvironmentId: string },
+  controls?: StagedUploadPrepareControls,
+  canAbort?: (path: string) => boolean
 ): Promise<T> {
+  const signal = controls?.signal
+  if (signal?.aborted) {
+    throw abortError(signal.reason)
+  }
   const { resolveNativeChatRuntimeSessionAttachmentOwner } =
     await import('../attachments/uploads/native-chat-attachment-owner')
   const owner = resolveNativeChatRuntimeSessionAttachmentOwner(session)
-  const started =
-    owner.kind === 'runtime-session'
-      ? await startUploadsForOwner(current, owner, paths)
-      : { ok: false as const, notice: 'The chat attachment host is unavailable.' }
+  if (owner.kind !== 'runtime-session') {
+    throw new Error('The chat attachment host is unavailable.')
+  }
+  const started = await startUploadsForOwner(current, owner, paths)
   if (!started.ok) {
     throw new Error(started.notice)
   }
-  const uploaded = new Map(
-    await Promise.all(paths.map(async (p) => [p, await started.uploads.get(p)!] as const))
-  )
-  return {
-    ...input,
-    text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
-      .map((part) =>
-        part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
+  const settled = new Set<string>()
+  const abortNow = () => {
+    const isStalled = signal?.reason === 'stalled'
+    const targets = paths.filter((p) => !settled.has(p) && (isStalled || !canAbort || canAbort(p)))
+    const store = current()
+    abortStagedUploadRequests(store.activeRequests, targets)
+    targets.forEach((p) => {
+      store.uploads.get(started.key)?.delete(p)
+      setNativeChatStagedUploadState(
+        p,
+        isStalled && store.paths.has(p)
+          ? { status: 'failed', reason: 'Upload stalled', scope: store.scope, owner }
+          : undefined
       )
-      .join(''),
-    attachments: input.attachments?.map((img) => ({
-      ...img,
-      path: uploaded.get(img.path) ?? img.path
-    }))
+    })
+    return abortError(signal?.reason)
+  }
+  if (signal?.aborted) {
+    throw abortNow()
+  }
+  const lastBytes = new Map(
+    paths.map((p) => {
+      const st = uploadStates.get(p)
+      return [p, st?.status === 'uploading' ? st.sentBytes : 0] as const
+    })
+  )
+  let ended = false
+  const unsubscribe = controls?.onProgress
+    ? subscribeStagedUploadPaths(paths, (changedPath) => {
+        if (ended || signal?.aborted) {
+          return
+        }
+        const st = uploadStates.get(changedPath)
+        if (st?.status === 'uploading' && st.sentBytes > (lastBytes.get(changedPath) ?? 0)) {
+          lastBytes.set(changedPath, st.sentBytes)
+          controls.onProgress?.()
+        }
+      })
+    : () => {}
+  let onAbort: (() => void) | undefined
+  try {
+    const uploadsPromise = Promise.all(
+      paths.map(async (p) => {
+        const remote = await started.uploads.get(p)!
+        settled.add(p)
+        if (!ended && !signal?.aborted) {
+          controls?.onProgress?.()
+        }
+        return [p, remote] as const
+      })
+    )
+    const entries = await (signal
+      ? new Promise<readonly (readonly [string, string])[]>((resolve, reject) => {
+          onAbort = () => reject(abortNow())
+          if (signal.aborted) {
+            return onAbort()
+          }
+          signal.addEventListener('abort', onAbort, { once: true })
+          void uploadsPromise.then(resolve, reject)
+        })
+      : uploadsPromise)
+    const uploaded = new Map(entries)
+    return {
+      ...input,
+      text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
+        .map((part) =>
+          part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
+        )
+        .join(''),
+      attachments: input.attachments?.map((img) => ({
+        ...img,
+        path: uploaded.get(img.path) ?? img.path
+      }))
+    }
+  } finally {
+    ended = true
+    unsubscribe()
+    void (onAbort && signal?.removeEventListener('abort', onAbort))
   }
 }

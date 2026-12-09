@@ -1,23 +1,18 @@
-import type { Grammar } from 'shiki/core'
-import type { StateStack } from 'shiki/textmate'
+import type {
+  LiveTokenizer,
+  Theme,
+  isSupportedLanguage as IsSupportedLanguageFn
+} from '@pierre/highlights'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import {
-  COLD_GRAMMAR_LINE_ATTEMPTS,
-  createTextMateCore,
-  tokenizeLineWithinLimits,
-  type TextMateCore
-} from './textmate-core'
-import { withVueTemplateInjections } from './vue-template-injections'
+import type { SyntaxColorScheme } from './syntax-color-scheme'
 
 export type SyntaxToken = {
   content: string
   offset: number
   /** Undefined where the theme uses its default text color, so the surface's own color shows. */
-  light: string | undefined
-  dark: string | undefined
-  /** `SYNTAX_FONT_STYLE` bits; each theme formats on its own. */
-  lightFontStyle: number
-  darkFontStyle: number
+  color: string | undefined
+  /** `SYNTAX_FONT_STYLE` bits. */
+  fontStyle: number
 }
 
 export const SYNTAX_FONT_STYLE = { italic: 1, bold: 2, underline: 4, strikethrough: 8 } as const
@@ -38,70 +33,81 @@ export type SyntaxHighlightResult = {
   outcome: SyntaxHighlightOutcome
 }
 
-/** Continue code after state’s previous text, producing both VS Code Light+/Dark+ token styles. */
+/** Continue code after state’s previous text, producing token styles for the active scheme. */
 export type SyntaxHighlighter = (
   code: string,
+  theme: SyntaxColorScheme,
   state?: SyntaxHighlightState
 ) => SyntaxHighlightResult
 
 /** `unsupported`: no grammar for the language. `failed`: the grammar could not load. */
 export type SyntaxLanguageStatus = 'ready' | 'unsupported' | 'failed'
 
-const THEMES = { light: 'light-plus', dark: 'dark-plus' } as const
 const MAX_LOAD_ATTEMPTS = 3
 const LOAD_RETRY_DELAY_MS = 2000
 // Arbitrary fence labels must not grow the table without limit.
 const MAX_PENDING_LANGUAGES = 256
+const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 
-type ThemeStacks = { light: StateStack; dark: StateStack }
+type HighlightsRuntime = {
+  LiveTokenizer: typeof LiveTokenizer
+  isSupportedLanguage: typeof IsSupportedLanguageFn
+  themes: Record<SyntaxColorScheme, Theme>
+  defaultFg: Record<SyntaxColorScheme, string | undefined>
+}
 
 class ResumeState {
-  /** `stacks` is null once the document degraded; it never resumes coloring after that. */
+  /** `tokenizer` is null once the document degraded; it never resumes coloring after that. */
   constructor(
-    readonly grammar: Grammar | null,
-    readonly stacks: ThemeStacks | null
+    readonly lang: string | null,
+    readonly theme: SyntaxColorScheme | null,
+    readonly tokenizer: LiveTokenizer | null,
+    readonly committedLines: number
   ) {}
 }
 
-const DEGRADED = new ResumeState(null, null)
+const DEGRADED = new ResumeState(null, null, null, 0)
 
 type PendingLanguage =
   | { status: 'loading'; promise: Promise<SyntaxLanguageStatus>; attempts: number }
   | { status: 'unsupported' }
   | { status: 'failed'; attempts: number; retryAt: number }
 
-// Only catalogue names reach this map, so it is bounded by the catalogue.
 const readyLanguages = new Map<string, SyntaxHighlighter>()
 const pendingLanguages = new BoundedMap<string, PendingLanguage>({
   maxEntries: MAX_PENDING_LANGUAGES
 })
-let highlighterPromise: Promise<TextMateCore> | undefined
+let runtimePromise: Promise<HighlightsRuntime> | undefined
 let loadFailureLogged = false
 
-function loadHighlighter(): Promise<TextMateCore> {
-  highlighterPromise ??= createTextMateCore([
-    import('shiki/themes/light-plus.mjs'),
-    import('shiki/themes/dark-plus.mjs')
-  ]).catch((error: unknown) => {
-    highlighterPromise = undefined
-    throw error
-  })
-  return highlighterPromise
+function loadRuntime(): Promise<HighlightsRuntime> {
+  runtimePromise ??= Promise.all([
+    import('@pierre/highlights'),
+    import('@pierre/highlights/themes/light-plus'),
+    import('@pierre/highlights/themes/dark-plus')
+  ])
+    .then(([highlights, lightModule, darkModule]) => {
+      const light = lightModule.default
+      const dark = darkModule.default
+      return {
+        LiveTokenizer: highlights.LiveTokenizer,
+        isSupportedLanguage: highlights.isSupportedLanguage,
+        themes: { light, dark },
+        defaultFg: {
+          light: highlights.codeToTokens('', { lang: 'text', theme: light }).fg?.toUpperCase(),
+          dark: highlights.codeToTokens('', { lang: 'text', theme: dark }).fg?.toUpperCase()
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      runtimePromise = undefined
+      throw error
+    })
+  return runtimePromise
 }
 
 function plainLine(line: string, offset: number): SyntaxToken[] {
-  return line
-    ? [
-        {
-          content: line,
-          offset,
-          light: undefined,
-          dark: undefined,
-          lightFontStyle: 0,
-          darkFontStyle: 0
-        }
-      ]
-    : []
+  return line ? [{ content: line, offset, color: undefined, fontStyle: 0 }] : []
 }
 
 function splitLines(code: string): { line: string; offset: number }[] {
@@ -121,128 +127,55 @@ function plainResult(code: string, outcome: SyntaxHighlightOutcome): SyntaxHighl
   }
 }
 
-type ThemeTokens = { starts: number[]; colors: (string | undefined)[]; styles: number[] }
-
-const warmGrammars = new WeakSet<Grammar>()
-
-/** Tokenizes in one theme up to the first line that is too long or too slow. */
-function tokenizeWithTheme(
-  { core, textmate }: TextMateCore,
-  grammar: Grammar,
-  theme: string,
-  lines: string[],
-  initial: StateStack
-): { tokens: ThemeTokens[]; stack: StateStack } {
-  const { colorMap, theme: resolved } = core.setTheme(theme)
-  const defaultColor = resolved.fg.toUpperCase()
-  const { getForeground, getFontStyle } = textmate.EncodedTokenMetadata
-  const tokens: ThemeTokens[] = []
-  let stack = initial
-  for (const line of lines) {
-    const result = tokenizeLineWithinLimits(
-      line,
-      (text, timeLimitMs) => grammar.tokenizeLine2(text, stack, timeLimitMs),
-      warmGrammars.has(grammar) ? undefined : COLD_GRAMMAR_LINE_ATTEMPTS
-    )
-    if (!result) {
-      break
-    }
-    warmGrammars.add(grammar)
-    const lineTokens: ThemeTokens = { starts: [], colors: [], styles: [] }
-    for (let index = 0; index < result.tokens.length; index += 2) {
-      const metadata = result.tokens[index + 1]
-      const color = colorMap[getForeground(metadata)]
-      lineTokens.starts.push(result.tokens[index])
-      lineTokens.colors.push(color?.toUpperCase() === defaultColor ? undefined : color)
-      lineTokens.styles.push(Math.max(0, getFontStyle(metadata)))
-    }
-    tokens.push(lineTokens)
-    stack = result.ruleStack
-  }
-  return { tokens, stack }
-}
-
-/** Splits the line wherever either theme starts a token, so each piece carries both themes. */
-function mergeThemeTokens(
-  line: string,
-  offset: number,
-  light: ThemeTokens,
-  dark: ThemeTokens
-): SyntaxToken[] {
-  const tokens: SyntaxToken[] = []
-  let lightIndex = 0
-  let darkIndex = 0
-  let start = 0
-  while (start < line.length) {
-    while (lightIndex + 1 < light.starts.length && light.starts[lightIndex + 1] <= start) {
-      lightIndex += 1
-    }
-    while (darkIndex + 1 < dark.starts.length && dark.starts[darkIndex + 1] <= start) {
-      darkIndex += 1
-    }
-    const end = Math.min(
-      light.starts[lightIndex + 1] ?? line.length,
-      dark.starts[darkIndex + 1] ?? line.length,
-      line.length
-    )
-    tokens.push({
-      content: line.slice(start, end),
-      offset: offset + start,
-      light: light.colors[lightIndex],
-      dark: dark.colors[darkIndex],
-      lightFontStyle: light.styles[lightIndex] ?? 0,
-      darkFontStyle: dark.styles[darkIndex] ?? 0
-    })
-    start = end
-  }
-  return tokens
-}
-
-function createSyntaxHighlighter(
-  highlighter: TextMateCore,
-  grammarName: string
-): SyntaxHighlighter {
-  return (code, state) => {
-    if (state && !state.stacks) {
+function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): SyntaxHighlighter {
+  return (code, theme, state) => {
+    if (state && !state.tokenizer) {
       return plainResult(code, 'degraded')
     }
     try {
-      const grammar = highlighter.core.getLanguage(grammarName)
-      // Loading embedded languages rebuilds parent grammars, invalidating their old states.
-      if (state && state.grammar !== grammar) {
+      if (state && (state.lang !== lang || state.theme !== theme)) {
         return plainResult(code, 'degraded')
       }
+      const tokenizer =
+        state?.tokenizer ??
+        new runtime.LiveTokenizer({ lang, theme: runtime.themes[theme], code: '' })
+      const committedLines = state?.committedLines ?? 0
+      const lastLine = tokenizer.lineCount - 1
+      const lastCol = tokenizer.getLineLength(lastLine)
+      const start =
+        committedLines === 0
+          ? { line: 0, character: 0 }
+          : { line: committedLines - 1, character: tokenizer.getLineLength(committedLines - 1) }
+      // LiveTokenizer treats lone \r as a line break while splitLines splits on \r?\n; preserve 1:1 offsets.
+      const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
+      const newText = committedLines === 0 ? sanitizedCode : `\n${sanitizedCode}`
+      tokenizer.applyEdits([
+        { range: { start, end: { line: lastLine, character: lastCol } }, newText }
+      ])
+
+      const defaultFg = runtime.defaultFg[theme]
       const lines = splitLines(code)
-      const text = lines.map(({ line }) => line)
-      const { INITIAL } = highlighter.textmate
-      const light = tokenizeWithTheme(
-        highlighter,
-        grammar,
-        THEMES.light,
-        text,
-        state?.stacks?.light ?? INITIAL
-      )
-      // A line Light+ gave up on stays plain, so Dark+ need not try it.
-      const dark = tokenizeWithTheme(
-        highlighter,
-        grammar,
-        THEMES.dark,
-        text.slice(0, light.tokens.length),
-        state?.stacks?.dark ?? INITIAL
-      )
-      const complete = Math.min(light.tokens.length, dark.tokens.length)
-      const tokens = lines.map(({ line, offset }, index) =>
-        index < complete
-          ? mergeThemeTokens(line, offset, light.tokens[index], dark.tokens[index])
-          : plainLine(line, offset)
-      )
-      return complete < lines.length
-        ? { lines: tokens, state: DEGRADED, outcome: 'degraded' }
-        : {
-            lines: tokens,
-            state: new ResumeState(grammar, { light: light.stack, dark: dark.stack }),
-            outcome: 'ok'
-          }
+      const tokenLines: SyntaxToken[][] = lines.map(({ line, offset }, index) => {
+        if (!line) {
+          return []
+        }
+        const { tokens } = tokenizer.getLineTokens(committedLines + index)
+        if (tokens.length === 0) {
+          return plainLine(line, offset)
+        }
+        return tokens.map((token) => ({
+          content: line.slice(token.offset, token.offset + token.content.length),
+          offset: offset + token.offset,
+          color: token.color?.toUpperCase() === defaultFg ? undefined : token.color,
+          fontStyle: token.fontStyle ?? 0
+        }))
+      })
+
+      return {
+        lines: tokenLines,
+        state: new ResumeState(lang, theme, tokenizer, committedLines + lines.length),
+        outcome: 'ok'
+      }
     } catch {
       return plainResult(code, 'failed')
     }
@@ -250,21 +183,17 @@ function createSyntaxHighlighter(
 }
 
 async function loadLanguage(key: string, attempts: number): Promise<SyntaxLanguageStatus> {
+  if (PLAIN_LANGUAGES.has(key)) {
+    pendingLanguages.set(key, { status: 'unsupported' })
+    return 'unsupported'
+  }
   try {
-    const { bundledLanguagesInfo } = await import('shiki/langs')
-    const info = bundledLanguagesInfo.find(
-      (language) => language.id === key || language.aliases?.includes(key)
-    )
-    if (!info) {
+    const runtime = await loadRuntime()
+    if (!runtime.isSupportedLanguage(key)) {
       pendingLanguages.set(key, { status: 'unsupported' })
       return 'unsupported'
     }
-    const [highlighter, { default: grammars }] = await Promise.all([
-      loadHighlighter(),
-      info.import()
-    ])
-    await highlighter.core.loadLanguage(...withVueTemplateInjections(grammars))
-    readyLanguages.set(key, createSyntaxHighlighter(highlighter, info.id))
+    readyLanguages.set(key, createSyntaxHighlighter(runtime, key))
     pendingLanguages.delete(key)
     return 'ready'
   } catch (error) {

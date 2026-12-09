@@ -60,6 +60,14 @@ export function localizeWslDistroMissingText(
     .join('\n')
 }
 
+/** A read of a distro share the registry no longer lists: the same words a share project's terminal gets. */
+export function wslDistroNotInstalledReadMessage(distro: string, t: Translate = translate): string {
+  return missingDistroMessage({ distro, source: null }, { bridgeDistro: distro }, t).replace(
+    /\n/g,
+    ' '
+  )
+}
+
 /** Every line is this refusal: an uninstalled distro is a user state, not an Orca bug to report. */
 export function isWslDistroMissingOnlyText(text: string): boolean {
   const lines = stripClientEnvironmentFooter(text)
