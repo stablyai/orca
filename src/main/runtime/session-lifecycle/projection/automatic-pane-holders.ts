@@ -89,9 +89,13 @@ export function classifySnapshotShared(
   const keys = snapshot.holderPaneKeys.get(sessionId)
   if (keys && keys.size > 1 && terminal.paneForKey) {
     for (const key of keys) {
-      if (key !== pane.paneKey && terminal.paneForKey(key)?.session?.id === sessionId) {
+      if (key === pane.paneKey) {
+        continue
+      }
+      if (terminal.paneForKey(key)?.session?.id === sessionId) {
         return 'shared'
       }
+      keys.delete(key)
     }
   }
   if (
@@ -155,16 +159,25 @@ export function noteHolderSnapshotPtyExited(
 
 export class AutomaticPaneHolderStore {
   private readonly byProvider = new Map<AutomaticSwitchProvider, AutomaticPaneHolderSnapshot>()
+  private readonly generationByProvider = new Map<AutomaticSwitchProvider, number>()
+  private clearGeneration = 0
+  private activeScans = 0
+  private readonly exitedDuringScan = new Set<string>()
 
   clear(provider?: AutomaticSwitchProvider): void {
     if (provider !== undefined) {
+      this.generationByProvider.set(provider, (this.generationByProvider.get(provider) ?? 0) + 1)
       this.byProvider.delete(provider)
     } else {
+      this.clearGeneration += 1
       this.byProvider.clear()
     }
   }
 
   notePtyExited(ptyId: string): void {
+    if (this.activeScans > 0) {
+      this.exitedDuringScan.add(ptyId)
+    }
     for (const [provider, snapshot] of this.byProvider) {
       if (noteHolderSnapshotPtyExited(snapshot, ptyId)) {
         this.byProvider.delete(provider)
@@ -193,9 +206,31 @@ export class AutomaticPaneHolderStore {
     terminal: AutomaticSwitchTerminalAdapter,
     target: string | null
   ) {
-    const result = await scanAutomaticPaneHolders(terminal, target)
-    this.byProvider.set(provider, result.snapshot)
-    return result
+    const clearGen = this.clearGeneration
+    const providerGen = this.generationByProvider.get(provider) ?? 0
+    this.activeScans += 1
+    try {
+      const result = await scanAutomaticPaneHolders(terminal, target)
+      if (
+        this.clearGeneration === clearGen &&
+        (this.generationByProvider.get(provider) ?? 0) === providerGen
+      ) {
+        for (const ptyId of this.exitedDuringScan) {
+          noteHolderSnapshotPtyExited(result.snapshot, ptyId)
+        }
+        if (result.snapshot.ptyIds.size > 0) {
+          this.byProvider.set(provider, result.snapshot)
+        } else {
+          this.byProvider.delete(provider)
+        }
+      }
+      return result
+    } finally {
+      this.activeScans -= 1
+      if (this.activeScans === 0) {
+        this.exitedDuringScan.clear()
+      }
+    }
   }
 
   async isShared(

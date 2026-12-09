@@ -371,3 +371,116 @@ it('fails closed and rescans when optional live guards are absent on an adapter'
   expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
   expect(scans).toBe(2)
 })
+
+it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cleared or retired mid-flight', async () => {
+  const panes = Array.from({ length: 100 }, (_, i) => makePane(`p-${i}`, `t:${i}`, 's-shared'))
+  const byKey = new Map(panes.map((p) => [p.paneKey, p]))
+  const livePtyIds = new Set(panes.map((p) => p.pty.ptyId))
+  let lookups = 0
+  let scans = 0
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    ptyIds: () => livePtyIds,
+    sessionRowPaneKeys: () => [],
+    paneForKey: (key) => {
+      lookups += 1
+      return byKey.get(key) ?? null
+    },
+    panes: async () => {
+      scans += 1
+      return panes
+    },
+    paneAccount: () => 'acct-a'
+  }
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
+  })
+  await mover.moveAfterSwitch('claude', { ...adapter, paneAccount: () => 'acct-b' }, 'acct-a')
+  for (let i = 1; i < 99; i += 1) {
+    byKey.set(`t:${i}`, makePane(`p-${i}`, `t:${i}`, `other-${i}`))
+  }
+  lookups = 0
+  const scansBefore = scans
+  for (let i = 0; i < 100; i += 1) {
+    expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
+  }
+  expect(scans).toBe(scansBefore)
+  // Refusal 1 prunes t:1..t:98 once; refusals 2..100 visit only t:99 (298 lookups total, not 10,000).
+  expect(lookups).toBeLessThan(350)
+
+  // Pending scan cleared mid-flight does not resurrect a stale snapshot.
+  let resolveClearGate!: () => void
+  const clearGatedAdapter: AutomaticSwitchTerminalAdapter = {
+    ...adapter,
+    panes: async () => {
+      scans += 1
+      await new Promise<void>((resolve) => {
+        resolveClearGate = resolve
+      })
+      return panes
+    }
+  }
+  const pendingClear = mover.moveAfterSwitch('antigravity', clearGatedAdapter, 'acct-a')
+  await Promise.resolve()
+  mover.clearHolderSnapshots('antigravity')
+  resolveClearGate()
+  await pendingClear
+  const scansAfterClear = scans
+  const lone = makePane('p-lone', 't:lone', 's-lone')
+  expect(
+    await mover.movePane(
+      'antigravity',
+      {
+        ...adapter,
+        ptyIds: () => [lone.pty.ptyId],
+        panes: async () => {
+          scans += 1
+          return [lone]
+        }
+      },
+      lone
+    )
+  ).toBe(true)
+  expect(scans).toBe(scansAfterClear + 1)
+
+  // Pending scan whose PTYs all retire mid-flight does not install obsolete PTY IDs.
+  let resolveExitGate!: () => void
+  const exitGatedAdapter: AutomaticSwitchTerminalAdapter = {
+    ...adapter,
+    panes: async () => {
+      scans += 1
+      await new Promise<void>((resolve) => {
+        resolveExitGate = resolve
+      })
+      return []
+    }
+  }
+  const pendingExit = mover.moveAfterSwitch('antigravity', exitGatedAdapter, 'acct-a')
+  await Promise.resolve()
+  for (const id of livePtyIds) {
+    mover.notePtyExited(id)
+  }
+  resolveExitGate()
+  await pendingExit
+  const scansAfterExit = scans
+  expect(
+    await mover.movePane(
+      'antigravity',
+      {
+        ...adapter,
+        ptyIds: () => [lone.pty.ptyId],
+        panes: async () => {
+          scans += 1
+          return [lone]
+        }
+      },
+      lone
+    )
+  ).toBe(true)
+  expect(scans).toBe(scansAfterExit + 1)
+})
