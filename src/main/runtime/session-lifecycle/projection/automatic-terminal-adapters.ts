@@ -4,9 +4,15 @@ import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import {
+  claudePooledUsageLimit,
+  claudeStopFailureFact
+} from '../../../claude/structured/journal/claude-usage-limits'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -37,22 +43,51 @@ export type AutomaticTerminalRuntime = {
   }
   readonly store: () =>
     | {
-        getSettings(): {
-          activeClaudeAccountId?: string | null
-          claudeManagedAccounts?: readonly ClaudeManagedAccount[]
-        }
+        getSettings(): Partial<
+          Pick<
+            GlobalSettings,
+            | 'activeClaudeManagedAccountId'
+            | 'activeClaudeManagedAccountIdsByRuntime'
+            | 'claudeManagedAccounts'
+          >
+        >
       }
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
+  getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
   listClaudePanes(): readonly PaneRecord[]
   snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
   claudePaneOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
+  getAgentStatusRowsForSessionId?(sessionId: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
   forgetAgyInvocation(ptyId: string): void
 }
+
+const isLocalLivePty = (
+  pty: RuntimePtyWorktreeRecord | undefined
+): pty is RuntimePtyWorktreeRecord =>
+  Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
+
+const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'antigravity') => ({
+  ptyIds: function* (): Iterable<string> {
+    for (const [ptyId, pty] of rt.ptysById) {
+      if (isLocalLivePty(pty)) {
+        yield ptyId
+      }
+    }
+  },
+  ...(rt.getAgentStatusRowsForSessionId
+    ? {
+        sessionRowPaneKeys: (sessionId: string): string[] =>
+          rt.getAgentStatusRowsForSessionId!(sessionId)
+            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
+            .map((row) => row.paneKey)
+      }
+    : {})
+})
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
@@ -60,7 +95,10 @@ export function createClaudeAutomaticTerminalAdapter(
   let cachedKey: string | null = null
   let cachedSnapshot: (ClaudeHostFolders & { activeAccountId: string | null }) | null = null
   const getSnapshot = () => {
-    const key = `${rt.getClaudeSelectionEpoch()}:${rt.store()?.getSettings().activeClaudeAccountId ?? ''}`
+    // Why the saved selection too: a switch that keeps running sessions bumps no epoch.
+    const settings = rt.store()?.getSettings()
+    const host = settings ? normalizeClaudeRuntimeSelection(settings).host : null
+    const key = `${rt.getClaudeSelectionEpoch()}:${host ?? ''}`
     if (cachedSnapshot && cachedKey === key) {
       return cachedSnapshot
     }
@@ -72,13 +110,43 @@ export function createClaudeAutomaticTerminalAdapter(
     const handle = rt.handleByPtyId.get(ptyId)
     return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
   }
+  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => {
+    const team = isTeam(pane.pty.ptyId)
+    const cannotFollow = !pane.session || team
+    return {
+      agent: 'claude',
+      pty: pane.pty,
+      paneKey,
+      session: pane.session,
+      ...(cannotFollow ? { cannotFollow: true } : {})
+    }
+  }
   return {
     agents: ['claude'],
     resumes: true,
+    limit: (row, now) => {
+      const failure = row.mainAgent?.failure
+      const at = row.mainAgent?.stateStartedAt ?? now
+      if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
+        return null
+      }
+      const fact = claudeStopFailureFact(failure, at)
+      return fact?.kind === 'usageLimitReached'
+        ? fact.usageLimit?.resetsAt !== undefined
+          ? { resetsAt: fact.usageLimit.resetsAt }
+          : {}
+        : null
+    },
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
     },
+    paneForKey: (paneKey) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
+      return pane ? toClaudePane(pane, paneKey) : null
+    },
+    ...liveSnapshotGuards(rt, 'claude'),
     panes: async () => {
       for (const ptyId of rt.restartedClaudePanes.keys()) {
         if (!rt.ptysById.get(ptyId)?.connected) {
@@ -87,19 +155,7 @@ export function createClaudeAutomaticTerminalAdapter(
       }
       return rt.listClaudePanes().flatMap((pane) => {
         const paneKey = rt.paneOfPty(pane.pty).paneKey
-        if (!paneKey) {
-          return []
-        }
-        const cannotFollow = !pane.session || isTeam(pane.pty.ptyId)
-        return [
-          {
-            agent: 'claude',
-            pty: pane.pty,
-            paneKey,
-            session: pane.session,
-            ...(cannotFollow ? { cannotFollow: true } : {})
-          }
-        ]
+        return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
     paneAccount: (pane) => {
@@ -153,10 +209,28 @@ export function createAntigravityAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
 ): AutomaticSwitchTerminalAdapter {
   const explicitlyNotedPtyIds = new Set<string>()
+  const toAgyPane = (terminal: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
+    agent: 'antigravity',
+    pty: terminal.pty,
+    paneKey,
+    session: terminal.session,
+    ...(!terminal.session ? { cannotFollow: true } : {})
+  })
   return {
     agents: ['antigravity'],
     resumes: true,
     hostAccount: () => AGY_HOST_SELECTION.current(),
+    isAccountSpent: (accountId, cooldowns, now) =>
+      accountId !== null &&
+      ((cooldowns?.[agyCooldownKey(accountId, 'all')] ?? 0) > now ||
+        (cooldowns?.[agyCooldownKey(accountId, 'gemini')] ?? 0) > now ||
+        (cooldowns?.[agyCooldownKey(accountId, '3p')] ?? 0) > now),
+    paneForKey: (paneKey) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
+      return terminal ? toAgyPane(terminal, paneKey) : null
+    },
+    ...liveSnapshotGuards(rt, 'antigravity'),
     panes: async () => {
       await rt.agyPanePlans().catch(() => {})
       for (const ptyId of rt.agyTerminalNotes.keys()) {
@@ -181,13 +255,7 @@ export function createAntigravityAutomaticTerminalAdapter(
           continue
         }
         // Require a resumable session so automatic switches never launch fresh or break worker Dispatch.
-        panes.push({
-          agent: 'antigravity',
-          pty: terminal.pty,
-          paneKey,
-          session: terminal.session,
-          ...(!terminal.session ? { cannotFollow: true } : {})
-        })
+        panes.push(toAgyPane(terminal, paneKey))
       }
       return panes
     },

@@ -72,7 +72,7 @@ export function useHarnessSwitcherEntries(
       stubs.push({
         agent: row.agent,
         label: structuredAgentLabel(row.agent),
-        rows: [],
+        rows: [row],
         surfaces: ['chat'],
         defaultSurface: 'chat',
         terminal: {},

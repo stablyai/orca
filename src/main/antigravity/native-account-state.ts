@@ -10,7 +10,8 @@ import type { AntigravityLoginView } from './native-account-login-view'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
-  StoredAntigravityAccount
+  StoredAntigravityAccount,
+  VerifiedAntigravityLogin
 } from './native-account-store'
 
 /** A launch's restore failed. `holder`: the saved account agy's login holds, by evidence that is
@@ -22,6 +23,32 @@ export class AntigravityLaunchRestoreError extends Error {
     this.name = 'AntigravityLaunchRestoreError'
     this.holder = holder
   }
+}
+
+export function verifiedAntigravityLogin(
+  fingerprint: string,
+  createdAt: string | undefined,
+  view: AntigravityLoginView
+): VerifiedAntigravityLogin {
+  return { fingerprint, ...(createdAt ? { createdAt } : {}), ...view }
+}
+
+export function sameVerifiedLogin(
+  a: VerifiedAntigravityLogin | undefined,
+  b: VerifiedAntigravityLogin
+): boolean {
+  return (
+    a?.fingerprint === b.fingerprint &&
+    a.createdAt === b.createdAt &&
+    a.email === b.email &&
+    a.subject === b.subject &&
+    a.authMethod === b.authMethod &&
+    a.accountId === b.accountId &&
+    a.oauthGrant === b.oauthGrant &&
+    a.expiresAt === b.expiresAt &&
+    a.cannotRefresh === b.cannotRefresh &&
+    a.expiryRead === b.expiryRead
+  )
 }
 
 /** Whether `current` is `account`'s login, refreshed or not. */
@@ -87,6 +114,29 @@ export function refreshSavedAntigravityLogin(
   return true
 }
 
+/** agy refreshed its token in place: the keychain item kept its `cdat`, so it still holds the
+ *  login last read, though not that read's token expiry or grant. Orca's own writes and sign-ins
+ *  `forget` first; a terminal `agy` sign-in to another account also keeps `cdat`, and is named
+ *  as the previous login until agy's login is read again (#60744). */
+export function refreshedInPlaceLogin(
+  cached: VerifiedAntigravityLogin | undefined,
+  createdAt: string | undefined,
+  signInHoldsLogin: boolean
+): AntigravityLoginView | null {
+  // A login with no refresh token can't be refreshed, so its rewrite is another login.
+  if (!createdAt || cached?.createdAt !== createdAt || cached.cannotRefresh || signInHoldsLogin) {
+    return null
+  }
+  const {
+    fingerprint: _fingerprint,
+    createdAt: _createdAt,
+    expiresAt: _expiresAt,
+    oauthGrant: _oauthGrant,
+    ...login
+  } = cached
+  return login
+}
+
 /** Which account `current` is, as far as the saved ones tell. */
 export function antigravityLoginView(
   vault: AntigravityAccountVault,
@@ -121,6 +171,27 @@ export function resolveCachedLoginAccount(
   return cached && saved && !cached.accountId ? { ...cached, accountId: saved.id } : cached
 }
 
+export async function backfillVerifiedCreatedAt(
+  store: AntigravityAccountStore,
+  withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>,
+  exactCached: VerifiedAntigravityLogin,
+  fingerprint: string,
+  createdAt: string,
+  stillCurrent: () => boolean
+): Promise<void> {
+  await withVaultWrite(async () => {
+    if (!stillCurrent()) {
+      return
+    }
+    const latest = await store.read()
+    if (latest.verifiedLogin?.fingerprint === fingerprint && !latest.verifiedLogin.createdAt) {
+      latest.verifiedLogin = { ...latest.verifiedLogin, createdAt }
+      await store.write(latest)
+      exactCached.createdAt = createdAt
+    }
+  }).catch(() => undefined)
+}
+
 export async function readAntigravityVaultSelection(
   store: AntigravityAccountStore,
   accountSwitchingEnabled: () => boolean
@@ -130,6 +201,17 @@ export async function readAntigravityVaultSelection(
     accountSwitchingEnabled()
   )
   return { selectedAccountId, accountIds: accounts.map(({ id }) => id) }
+}
+
+export async function removeAntigravityVaultAccount(
+  store: AntigravityAccountStore,
+  id: string
+): Promise<AntigravityAccountVault> {
+  const latest = await store.read()
+  latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
+  latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId
+  await store.write(latest)
+  return latest
 }
 
 /** `unread`: agy is signed in, but which account isn't known without reading its login. */

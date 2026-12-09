@@ -1127,7 +1127,6 @@
       "title": "Bots",
       "description": "名前、メモリー、オートメーションを持つ、あなたの AI チームメイトです。",
       "slackConnected": "接続済み",
-      "permissionSameAsChats": "チャットと同じ",
       "enable": "ボットを有効にする",
       "enableDescription": "サーバー上のボットも含め、このコンピュータにボットを表示します。このコンピュータ上のボットはメッセージの受信とオートメーションの実行ができるようになります。オフにすると非表示になりますが、フォルダー、メモリー、チャットはそのまま残ります。",
       "slackStatus": {
@@ -5648,7 +5647,12 @@
             "updatedAgo": "{{time}}に更新",
             "notYetUpdated": "未更新",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
-            "unsupportedOwner": "{{server}} では使用量を利用できません"
+            "unsupportedOwner": "{{server}} では使用量を利用できません",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
@@ -9237,7 +9241,7 @@
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
           "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。",
-          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} で実行中のワーカーに適用されます。",
+          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} が起動するワーカーに適用されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"
@@ -13380,7 +13384,14 @@
           "usageLabel": "使用量",
           "usageTitle": "AI クレジット",
           "ghMismatch": "GitHub CLI では @{{ghLogin}} としてサインインしています。@{{copilotLogin}} の Copilot CLI キャッシュを使用しています。",
-          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）"
+          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）",
+          "signedIn": "サインイン済み",
+          "signedInFrom": "サインイン済みです。Orca は {{source}} から AI クレジットを読み取ります。",
+          "signedInGeneric": "このコンピューターで Copilot CLI を使ってサインインしています。",
+          "signedOut": "このコンピューターで GitHub Copilot CLI のサインインが見つかりませんでした",
+          "source": {
+            "cliCache": "Copilot CLI のキャッシュ"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
@@ -14389,7 +14400,9 @@
           "keyPlaceholder": "DeepSeek API キーを貼り付け (sk-...)",
           "usingEnv": "環境変数 DEEPSEEK_API_KEY を使用しています",
           "notConfiguredHelp": "下で DeepSeek API キーを保存するか、環境変数 DEEPSEEK_API_KEY を設定してください。",
-          "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
+          "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。",
+          "subtitle": "DeepSeek API のプリペイド残高をステータスバーとモバイルで確認できます。"
         }
       },
       "right": {
@@ -17145,13 +17158,11 @@
           "b2735221f5": "読み込み中…",
           "8608ce4cb1": "Markdown プレビューはバイナリファイルでは利用できません。",
           "37a0e81fa6": "プレビューを読み込んでいます…",
-          "8b1a605bae": "このファイルは競合状態にありますが、編集できる作業ツリーファイルがありません。",
           "2a512bb46a": "再試行",
           "39f018b052": "ファイルをロードできません",
           "8a0898ae4c": "このファイルではテキストの差分を使用できません。",
           "3c6e71df22": "ブランチ比較では、このファイルのテキスト差分は使用できません。",
-          "6c4f1a8d2e": "チェック詳細を利用できません。",
-          "resolveConflictGuidance": "Git で競合を解決するか、片方の内容を復元してから再度開いてください。"
+          "6c4f1a8d2e": "チェック詳細を利用できません。"
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown プレビューを開く",
@@ -24205,6 +24216,9 @@
         "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
         "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} にインポート"
     }
   },
   "runtimeRpc": {
@@ -25179,6 +25193,7 @@
       "full": "リポジトリのルート",
       "back": "{{path}} に戻る",
       "retry": "再試行",
+      "startingDistro": "{{distro}} を起動しています…",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
@@ -26216,6 +26231,7 @@
       "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。",
       "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
       "daemonProtocolDowngrade": "このバージョンは、この Orca より古いターミナルサービスを使用する可能性があるため、ここでインストールすると開いているターミナルとチャットが切断されるおそれがあります。それでも使用する場合は、ターミナルとチャットを閉じて Orca を終了してから、リリースページから手動でインストールしてください。",
+      "profileStateRollbackRequired": "このバージョンは SQLite によるプロファイル保存より前のものです。手動でインストールする前に、Orca を終了し、現在の CLI でプロファイルごとに「{{command}}」を実行してください。",
       "channelUnsupportedPlatform": "「{{channel}}」チャンネルのバージョンは macOS と Windows 向けにのみ提供されます。",
       "unsignedDevChannel": "「{{channel}}」チャンネルのバージョンは署名されていません。現在の署名済みバージョンでは、Orca の発行元が署名した更新だけをインストールできます。リリースページからインストーラーをダウンロードし、一度実行してください。その後は、安定版チャンネルへの切り替えも含めて、通常どおり更新できます。",
       "linuxPackageMissing": "ダウンロードしたパッケージが更新キャッシュにありません。更新を再ダウンロードするか、公式リリースページから入手してください。",
@@ -27249,7 +27265,22 @@
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
       "choiceFailed": "選択を保存できませんでした。もう一度お試しください。",
-      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。"
+      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。",
+      "moveFailed": "{{distro}} ホストを設定できませんでした。"
+    },
+    "removalNotice": {
+      "label": "{{distro}} で Windows から開いている WSL プロジェクト",
+      "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
+      "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
+      "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
+      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
+      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "copyCommand": "コマンドをコピー",
+      "copied": "コマンドをコピーしました",
+      "turnOn": "WSL ホストをオンにする",
+      "dismiss": "閉じる",
+      "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからプロジェクトをホストに移動するか、Orca から削除してください。",
+      "checkAgain": "再確認"
     }
   },
   "automations": {
@@ -28041,7 +28072,6 @@
         "failedFor": "{{name}} の画像を生成できませんでした。",
         "cancel": "キャンセル",
         "cancelRunning": "生成をキャンセル",
-        "edit": "説明の編集",
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
         "signIn": "サインイン",
         "signInAgent": "{{agent}} にサインイン",
@@ -28423,10 +28453,8 @@
       "hostUpdate": "{{host}} の Orca を更新",
       "hostNoBots": "{{host}} の Orca はまだボットを実行できません",
       "fromTemplate": "テンプレート",
-      "uploadOrPaste": "<upload>アップロード</upload>または貼り付け",
       "purposeLabel": "人物像",
       "purposePlaceholder": "何者で、何をするか",
-      "uploadPasteOrDrop": "または画像をアップロード・貼り付け・ドロップ",
       "pasteHint": "{{shortcut}} で画像を貼り付け",
       "changePicture": "画像を変更",
       "hostNeedsServer": "Orca サーバーが必要",

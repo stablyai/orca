@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { resolveAcpLaunchUserOverrides } from '../launch/acp-launch-invocation'
+import { AcpAuthRequiredError } from '../transport/acp-errors'
 import { completeAcpHandshakeLink } from './acp-resume-cursor-sync'
 import { AcpStructuredOptions } from './acp-structured-options'
 
@@ -47,6 +49,8 @@ async function startNewAgyChat(input: {
   host?: { spec: AcpLaunchSpec; home: string }
   intendedOptions?: { model?: string; effort?: string }
   replacing?: string
+  allowUserOverrides?: boolean
+  failConfigWrite?: Error
 }) {
   const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
   const response = {
@@ -63,6 +67,9 @@ async function startNewAgyChat(input: {
     setModel: async () => ({}),
     setConfigOption: async (configId: string, value: string) => {
       writes.push(`${configId}=${value}`)
+      if (input.failConfigWrite) {
+        throw input.failConfigWrite
+      }
       if (configId === 'model') {
         state.model = value
         state.level = LEVELS[value].includes(state.level) ? state.level : LEVELS[value][0]
@@ -83,6 +90,7 @@ async function startNewAgyChat(input: {
         env: input.host ? { HOME: input.host.home, USERPROFILE: input.host.home } : {},
         cwd: '/tmp',
         ...(input.intendedOptions ? { intendedOptions: input.intendedOptions } : {}),
+        ...(input.allowUserOverrides === false ? { allowUserOverrides: false } : {}),
         ...(input.replacing
           ? { resume: { key: 'old', sessionId: 'native-0', cursor: '{"v":1,"auth":"agy"}' } }
           : {})
@@ -175,6 +183,40 @@ describe('a new Antigravity chat and the model in agy settings.json', () => {
   it('writes nothing for a model the session does not list', async () => {
     const { writes, resumeCursor } = await startNewAgyChat({ configured: 'Gemini 9 Unknown' })
 
+    expect(writes).toEqual([])
+    expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-3.1-pro-low')
+  })
+
+  it('rethrows auth failures from the configured-model write instead of swallowing them', async () => {
+    await expect(
+      startNewAgyChat({
+        configured: 'Gemini 4 Carbon (High)',
+        failConfigWrite: new AcpAuthRequiredError('Authentication required')
+      })
+    ).rejects.toBeInstanceOf(AcpAuthRequiredError)
+  })
+
+  it('does not inherit the host settings.json model on read-only or tool-free launches', async () => {
+    const readOnly = await resolveAcpLaunchUserOverrides(
+      { spec: ANTIGRAVITY_LAUNCH_SPEC, env: {} },
+      {
+        permissionMode: 'own',
+        readOnly: 'look-around',
+        toolFree: false,
+        record: { launchArgs: [] }
+      }
+    )
+    const toolFree = await resolveAcpLaunchUserOverrides(
+      { spec: ANTIGRAVITY_LAUNCH_SPEC, env: {} },
+      { permissionMode: 'own', readOnly: null, toolFree: true, record: { launchArgs: [] } }
+    )
+    expect(readOnly.allowUserOverrides).toBe(false)
+    expect(toolFree.allowUserOverrides).toBe(false)
+
+    const { writes, resumeCursor } = await startNewAgyChat({
+      configured: 'Gemini 4 Carbon (High)',
+      allowUserOverrides: readOnly.allowUserOverrides
+    })
     expect(writes).toEqual([])
     expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-3.1-pro-low')
   })

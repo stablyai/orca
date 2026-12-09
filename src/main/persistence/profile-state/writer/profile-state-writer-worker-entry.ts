@@ -1,7 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
 import {
   encodeProfileStateWriterError,
   ProfileStateWriterError
@@ -140,7 +139,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   if (!authority) {
     throw new Error('Profile state writer is not initialized')
   }
-  let exportedRevision: number | null | undefined
   switch (request.command) {
     case 'write-state':
       forgetCommittedProfileStateDomains()
@@ -176,18 +174,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'assert-revision':
       authority.assertCurrentRevision()
       break
-    case 'export-json':
-      authority.assertCurrentRevision()
-      exportedRevision = authority.writeJsonExport(request.targetPath)
-      break
-    case 'export-latest':
-      authority.assertCurrentRevision()
-      exportedRevision =
-        writeVersionedProfileStateExport(
-          request.targetPath,
-          authority.writeJsonExport.bind(authority)
-        ) ?? null
-      break
     case 'close':
       if (request.compactOnClose) {
         compactLegacyProfileStateOnClose(authority.openDatabase)
@@ -199,8 +185,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   return {
     id: request.id,
     ok: true,
-    revision: authority.revision,
-    ...(exportedRevision === undefined ? {} : { exportedRevision })
+    revision: authority.revision
   }
 }
 
