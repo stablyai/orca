@@ -56,7 +56,9 @@ export async function runUsageLimitContinueSweep(args: {
       continue
     }
     if (read) {
-      automatic?.collect(id, read)
+      if (!deps.accountSwitch?.wasSwitched(id, read)) {
+        automatic?.collect(id, read)
+      }
       await holds.attribute(id, deps.host, read, deps.now())
     }
     noteLimitedCut(id, read?.signedOut ? null : read)

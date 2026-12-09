@@ -25,6 +25,8 @@ type SwitchVerdictEntry = {
   turnItemId: string
   /** Set once the account switch commits; verdict stays pending until continuation is accepted or abandoned. */
   switched?: boolean
+  /** Set when a committed switch was released without continuation so it is not re-switched in a loop. */
+  switchedAbandoned?: boolean
   verdict?: AccountSwitchVerdict
   waiters: Set<(verdict: AccountSwitchVerdict) => void>
 }
@@ -130,7 +132,7 @@ export function createAccountSwitchVerdicts(
 
   const markSwitched = (key: string, sessionId: string, turnItemId: string) => {
     const existing = entries.get(key)
-    if (existing?.verdict === 'moved') {
+    if (existing?.verdict === 'moved' || existing?.switchedAbandoned) {
       return
     }
     if (!existing) {
@@ -163,6 +165,7 @@ export function createAccountSwitchVerdicts(
     if (!existing || existing.verdict !== undefined || !existing.switched) {
       return
     }
+    existing.switchedAbandoned = true
     const released = new Set<string>()
     record(key, existing.sessionId, existing.turnItemId, 'stays', released)
     await notifyReleased(released)
@@ -292,6 +295,10 @@ export function createAccountSwitchVerdicts(
     ;[entries, bySession, settledBySession, byTurn, pending].forEach((c) => c.clear())
   }
 
+  type CutRef = { turnItemId: string; resetsAt?: number } | null | undefined
+  const entryFor = (id: string, cut: CutRef) =>
+    cut == null ? undefined : entries.get(automaticSwitchCutIdentity(id, cut))
+
   return {
     bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
@@ -299,23 +306,16 @@ export function createAccountSwitchVerdicts(
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
-    isMoved: (id: string, cut: { turnItemId: string; resetsAt?: number } | null | undefined) => {
-      if (cut == null) {
-        return false
-      }
-      const entry = entries.get(automaticSwitchCutIdentity(id, cut))
-      return entry?.verdict === 'moved' || entry?.switched === true
-    },
-    isSwitchedPending: (
-      id: string,
-      cut: { turnItemId: string; resetsAt?: number } | null | undefined
-    ) => {
-      if (cut == null) {
-        return false
-      }
-      const entry = entries.get(automaticSwitchCutIdentity(id, cut))
-      return entry?.verdict === undefined && entry?.switched === true
-    },
+    isMoved: (id: string, cut: CutRef) =>
+      Boolean(entryFor(id, cut)?.verdict === 'moved' || entryFor(id, cut)?.switched),
+    isSwitchedPending: (id: string, cut: CutRef) =>
+      entryFor(id, cut)?.verdict === undefined && entryFor(id, cut)?.switched === true,
+    wasSwitched: (id: string, cut: CutRef) =>
+      Boolean(
+        entryFor(id, cut)?.verdict === 'moved' ||
+        entryFor(id, cut)?.switched ||
+        entryFor(id, cut)?.switchedAbandoned
+      ),
     confirmContinued,
     releaseSwitched,
     awaitSwitch,

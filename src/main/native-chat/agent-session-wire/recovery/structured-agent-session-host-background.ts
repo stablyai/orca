@@ -213,7 +213,7 @@ function createAccountSwitchController(
               : true
           if (moved) {
             const movedList = moved.handled?.length ? moved.handled : [moved]
-            movedAny ||= movedList.some((c) => !verdicts.isMoved(c.id, c.cut))
+            movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
             skipped.delete(provider)
             record(moved)
             if (active()) {
