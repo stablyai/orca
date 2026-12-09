@@ -92,6 +92,18 @@ function readGpuPreferenceMarkerEntries(userDataPath: string): Map<string, GpuPr
   }
 }
 
+/** Empty only when the marker is missing; an existing but unreadable marker throws, so no caller overwrites other profiles' entries. */
+function readGpuPreferenceMarkerEntriesForUpdate(userDataPath: string): Map<string, GpuPreference> {
+  try {
+    return parseGpuPreferenceMarkerEntries(readFileSync(markerPath(userDataPath), 'utf-8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return new Map()
+    }
+    throw error
+  }
+}
+
 function writeGpuPreferenceMarkerEntries(
   userDataPath: string,
   entries: GpuPreferenceMarkerEntries
@@ -110,12 +122,12 @@ export function writeGpuPreferenceMarker(
   preference: GpuPreference,
   profileId: string
 ): void {
-  const entries = readGpuPreferenceMarkerEntries(userDataPath)
-  if (entries.get(profileId) === preference) {
-    return
-  }
-  entries.set(profileId, preference)
   try {
+    const entries = readGpuPreferenceMarkerEntriesForUpdate(userDataPath)
+    if (entries.get(profileId) === preference) {
+      return
+    }
+    entries.set(profileId, preference)
     writeGpuPreferenceMarkerEntries(userDataPath, entries)
   } catch (error) {
     // Best effort: a missing entry only means the next launch uses the OS default GPU.
@@ -125,17 +137,8 @@ export function writeGpuPreferenceMarker(
 
 /** Recovery discards this profile's cached choice; without an entry it launches with the OS default. */
 export function invalidateGpuPreferenceMarker(userDataPath: string, profileId: string): void {
-  let text: string
-  try {
-    text = readFileSync(markerPath(userDataPath), 'utf-8')
-  } catch (error) {
-    // Only a missing marker means nothing to drop; an unreadable one must fail recovery, not keep a stale entry.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return
-    }
-    throw error
-  }
-  const entries = parseGpuPreferenceMarkerEntries(text)
+  // An unreadable marker must fail recovery, not keep a stale entry.
+  const entries = readGpuPreferenceMarkerEntriesForUpdate(userDataPath)
   if (!entries.delete(profileId)) {
     return
   }

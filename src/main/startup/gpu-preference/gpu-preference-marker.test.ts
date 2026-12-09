@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -98,6 +98,12 @@ describe('gpu preference marker file', () => {
   it('invalidation fails on an unreadable marker instead of keeping a stale entry', () => {
     mkdirSync(marker())
     expect(() => invalidateGpuPreferenceMarker(userDataPath, 'work')).toThrow()
+  })
+
+  it('a write never replaces a marker it could not read, so other profiles keep their entries', () => {
+    mkdirSync(marker())
+    expect(() => writeGpuPreferenceMarker(userDataPath, 'low-power', 'home')).not.toThrow()
+    expect(statSync(marker()).isDirectory()).toBe(true)
   })
 
   it('invalidation of a missing marker is a no-op', () => {
