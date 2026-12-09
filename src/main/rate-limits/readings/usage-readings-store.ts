@@ -40,7 +40,7 @@ export class UsageReadingsStore {
   private readonly now: () => number
   private loaded = false
   private loadPromise: Promise<void> | null = null
-  private readonly pendingOps = new PendingReadingsOps(MAX_SERIES_COUNT * 2, MAX_SERIES_COUNT)
+  private readonly pendingOps = new PendingReadingsOps(4, MAX_SERIES_COUNT)
   private lastPruneSec = Number.NEGATIVE_INFINITY
   private lastSeenSec = Number.NEGATIVE_INFINITY
   private mutationVersion = 0
@@ -123,6 +123,12 @@ export class UsageReadingsStore {
   stop(): void {
     this.stopped = true
     this.clearDebounceTimer()
+    // Quit before the first load: a pending delete can't be matched, so drop the whole cache.
+    if (!this.loaded && this.pendingOps.hasDeletes()) {
+      this.snapshot = createEmptyUsageReadingsSnapshot()
+      this.loaded = true
+      this.mutationVersion += 1
+    }
     this.pendingOps.clear()
     if (this.loaded && this.mutationVersion > this.committedVersion) {
       this.pruneExpired(Math.floor(this.now() / 1000))

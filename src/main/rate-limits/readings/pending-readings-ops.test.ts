@@ -22,6 +22,16 @@ describe('PendingReadingsOps', () => {
     expect(drained(ops, log)).toEqual({ deletedAccounts: ['a', 'b'], log: ['a-after-delete'] })
   })
 
+  it('keeps the newest records per account so a noisy account cannot evict another', () => {
+    const ops = new PendingReadingsOps(2, 8)
+    const log: string[] = []
+    ops.addRecord('a', () => log.push('a-1'))
+    for (let i = 1; i <= 5; i++) {
+      ops.addRecord('b', () => log.push(`b-${i}`))
+    }
+    expect(drained(ops, log)).toEqual({ deletedAccounts: [], log: ['a-1', 'b-4', 'b-5'] })
+  })
+
   it('drops the loaded history and earlier records once too many accounts are deleted', () => {
     const ops = new PendingReadingsOps(4, 1)
     const log: string[] = []
