@@ -125,21 +125,8 @@ async function startAndEchoPaneOnDesktop(args: {
     .toBe(true)
 
   // Click and type into the pane; retry input once if the first click/keystroke triggered a fresh spawn.
-  let focusedViaFallback = false
   const sendCommand = async (): Promise<void> => {
     await pane.locator('.xterm').click()
-    const didFallback = await args.page.evaluate((leafId) => {
-      const targetPane = document.querySelector<HTMLElement>(
-        `.pane[data-leaf-id="${CSS.escape(leafId)}"]`
-      )
-      const textarea = targetPane?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea')
-      if (!textarea || document.activeElement === textarea) {
-        return false
-      }
-      textarea.focus()
-      return true
-    }, args.leafId)
-    focusedViaFallback ||= didFallback
     await args.page.keyboard.type(`echo ${args.markerExpr}`)
     await args.page.keyboard.press('Enter')
   }
@@ -229,7 +216,7 @@ async function startAndEchoPaneOnDesktop(args: {
       .catch(() => null)
     const baseMessage = error instanceof Error ? error.message : String(error)
     throw new Error(
-      `${baseMessage}\n[cold-reboot diag] focusedViaFallback=${focusedViaFallback} serverTerminals=${JSON.stringify(serverSummary)} dom=${JSON.stringify(domDiag)}`
+      `${baseMessage}\n[cold-reboot diag] serverTerminals=${JSON.stringify(serverSummary)} dom=${JSON.stringify(domDiag)}`
     )
   }
 
@@ -287,6 +274,19 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
             message: 'Server never had 2 live PTYs before cold reboot'
           })
           .toBe(2)
+
+        // Ensure the newly split pane finishes its initial attach before cold reboot (avoids v1.4.280 #52597 pre-bind race).
+        const secondLeaf = leaves.find((leaf) => leaf !== firstLeaf)!
+        await startAndEchoPaneOnDesktop({
+          page: client.page,
+          host,
+          worktree,
+          leafId: secondLeaf,
+          markerExpr: 'PRE_COLD_P2_$((40+0))',
+          expectedMarker: 'PRE_COLD_P2_40',
+          readDrawn: () =>
+            client.page.locator(`${PANE}[data-leaf-id="${secondLeaf}"] .xterm-rows`).textContent()
+        })
 
         // Reboot server and kill its PTY daemon so no PTYs survive.
         await host.restart({ cold: true })
