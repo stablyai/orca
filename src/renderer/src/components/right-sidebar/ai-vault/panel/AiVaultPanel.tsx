@@ -44,6 +44,7 @@ import { AiVaultPanelSearch } from '../search/AiVaultPanelSearch'
 import { useAiVaultResumeCatalogs } from '../session-actions/use-ai-vault-resume-catalogs'
 import { useAiVaultPanelSessionResume } from '../session-actions/use-ai-vault-panel-session-resume'
 import { AiVaultScanProgressStrip } from '../scanning/AiVaultScanProgressStrip'
+import { useAiVaultListGeneration } from '../scanning/ai-vault-list-generation'
 import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store'
 import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
@@ -158,6 +159,8 @@ export default function AiVaultPanel({
   const {
     error,
     loading,
+    refreshing: historyRefreshing,
+    listRevision,
     scopePending,
     refresh,
     scanResult,
@@ -192,6 +195,11 @@ export default function AiVaultPanel({
   })
   const scanProgress = useAiVaultScanProgress(executionHostScope, requestedScanKey)
   const stripProgress = searching ? null : scanProgress
+  // The panel's own load has not shown its list yet; the note and the strip's done state wait for it.
+  const historyLoading = loading || historyRefreshing
+  const generation = useAiVaultListGeneration(listRevision, executionHostScope, requestedScanKey)
+  // Why: a wait over shown rows needs its loading state even before (or without) any scan progress.
+  const stripShown = stripProgress !== null || (!searching && historyLoading && sessions.length > 0)
   // Keep session maps independent of active workspace switches to avoid rebuilding them during navigation (#10841).
   const sessionProjectById = useMemo(
     () =>
@@ -308,7 +316,15 @@ export default function AiVaultPanel({
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 
-      {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
+      {stripShown ? (
+        <AiVaultScanProgressStrip
+          progress={stripProgress?.progress ?? null}
+          agents={stripProgress?.agents}
+          active={stripProgress?.active}
+          listPending={historyLoading}
+          listGeneration={generation}
+        />
+      ) : null}
 
       {!searching && error ? (
         <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive">
@@ -321,6 +337,7 @@ export default function AiVaultPanel({
         search={search}
         noAgents={agents.length === 0}
         listed={filteredSessions.length > 0}
+        historyLoading={historyRefreshing}
       >
         {searching
           ? filteredSessions.length > 0 && (
@@ -349,9 +366,9 @@ export default function AiVaultPanel({
             searchHitHostLabels={searchHitHostLabels}
             groups={groups}
             collapsedGroups={collapsedGroups}
-            loading={searching ? search.loading : loading}
+            loading={searching ? search.loading : historyLoading}
             scopePending={!searching && scopePending}
-            scanProgressShown={stripProgress !== null}
+            scanProgressShown={stripShown}
             sessionsCount={searching ? filteredSessions.length : sessions.length}
             filteredSessionsCount={filteredSessions.length}
             noAgentsSelected={agents.length === 0}

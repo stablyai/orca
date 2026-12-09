@@ -45,16 +45,12 @@ function databaseCountLabel(count: number, t: Translate = translate, intlLocale?
 function stripSentence(progress: AiVaultScanProgress, t: Translate = translate): string {
   const value0 = EMPHASIS_TOKEN
   switch (progress.stage) {
+    // Why: this is the history-list scan, not full-text search or indexing.
     case 'finding':
-      return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.scanning',
-        'Scanning {{value0}}',
-        { value0 }
-      )
     case 'reading':
       return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.checking',
-        'Checking {{value0}}',
+        'auto.components.right.sidebar.AiVaultScanProgressStrip.loadingSessionList',
+        'Loading sessions: {{value0}}',
         { value0 }
       )
     case 'finished':
@@ -72,24 +68,47 @@ function foundCount(agent: AiVaultScanAgentProgress): number {
 function StripText({ progress, active }: StripActivity): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const found = progress.agents.reduce((sum, agent) => sum + foundCount(agent), 0)
+  // Why: until a file is found the count would read a bare "0 files"; show the label alone, or an ellipsis where it is hidden.
+  if (progress.stage === 'finding' && found === 0) {
+    const pending = active
+      ? t(
+          'auto.components.right.sidebar.AiVaultScanProgressStrip.loadingSessions',
+          'Loading sessions…'
+        )
+      : '…'
+    return (
+      <span className="flex min-w-0" title={pending}>
+        <span className="min-w-0 truncate @max-[240px]/ai-vault:sr-only">{pending}</span>
+        {/* Why: hidden from 240px up rather than shown below it, so no base display utility can override it. */}
+        <span aria-hidden className="@min-[240px]/ai-vault:sr-only">
+          …
+        </span>
+      </span>
+    )
+  }
   const emphasis =
     active && progress.stage === 'reading'
       ? `${formatCount(progress.read.done + (progress.read.skipped ?? 0), intlLocale)} / ${formatCount(progress.read.total, intlLocale)}`
-      : fileCountLabel(
-          progress.agents.reduce((sum, agent) => sum + foundCount(agent), 0),
-          t,
-          intlLocale
-        )
+      : fileCountLabel(found, t, intlLocale)
   const sentence =
     active || progress.stage === 'finished' ? stripSentence(progress, t) : EMPHASIS_TOKEN
   const [before, after] = sentence.split(EMPHASIS_TOKEN)
+  const showCount = progress.stage !== 'finished'
+  // Why: below 240px a counted label is visually hidden (still named) so the count fits; the count shrinks only then, so it never overlaps the time.
+  const label = cn(
+    'min-w-0 overflow-hidden text-ellipsis whitespace-pre',
+    showCount && '@max-[240px]/ai-vault:sr-only'
+  )
   return (
-    <span className="min-w-0 truncate">
-      {before}
-      {progress.stage !== 'finished' && (
-        <span className="font-medium text-foreground">{emphasis}</span>
+    <span className="flex min-w-0" title={`${before}${showCount ? emphasis : ''}${after ?? ''}`}>
+      {before ? <span className={label}>{before}</span> : null}
+      {showCount && (
+        <span className="min-w-0 shrink-0 truncate font-medium text-foreground @max-[240px]/ai-vault:shrink">
+          {emphasis}
+        </span>
       )}
-      {after}
+      {after ? <span className={label}>{after}</span> : null}
     </span>
   )
 }
@@ -182,21 +201,87 @@ function AgentRow({
   )
 }
 
+// Stands in only while a list is awaited with no scan progress at all; none of its fields is ever displayed.
+const NO_PROGRESS: AiVaultScanProgress = {
+  scanId: '',
+  stage: 'finding',
+  startedAt: 0,
+  settledAt: null,
+  agents: [],
+  read: { done: 0, total: 0 },
+  contentBytesRead: 0
+}
+const STRIP_ROW_CLASS =
+  'flex h-8 w-full items-center gap-1.5 pl-3 pr-2 text-left text-2xs text-muted-foreground tabular-nums'
+
 /** One line under the search box naming what this computer's scan is doing; opens to one row per agent. */
 export function AiVaultScanProgressStrip({
-  progress,
-  agents = progress.agents,
-  active = progress.settledAt === null
+  progress: reportedProgress,
+  agents: reportedAgents,
+  active: reportedActiveProp,
+  listPending,
+  listGeneration
 }: {
-  progress: AiVaultScanProgress
+  /** Null when no scan has reported for this list; the strip then only shows a pending wait. */
+  progress: AiVaultScanProgress | null
   agents?: AiVaultScanAgentProgress[]
   active?: boolean
+  /** The panel's own load is still waiting to show its list. */
+  listPending: boolean
+  /** Changes with the applied list or requested key; terminal waits also retire their hold. */
+  listGeneration: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const reported = reportedProgress ?? NO_PROGRESS
+  const agents = reportedAgents ?? reported.agents
+  const reportedActive =
+    reportedProgress !== null && (reportedActiveProp ?? reported.settledAt === null)
+  const [watched, setWatched] = useState<{ scanId: string; generation: string } | null>(null)
+  // A terminal wait can end without publishing another list or changing its generation.
+  if (!listPending && watched !== null) {
+    setWatched(null)
+  }
+  // Why: remember only a scan seen running while this list was awaited, so a later wait never revives a finished scan.
+  if (
+    reportedActive &&
+    listPending &&
+    (watched?.scanId !== reported.scanId || watched.generation !== listGeneration)
+  ) {
+    setWatched({ scanId: reported.scanId, generation: listGeneration })
+  }
+  // Why: that scan can finish before its list is shown; stay loading so the strip, note and list change together.
+  const held =
+    listPending &&
+    !reportedActive &&
+    reported.stage === 'finished' &&
+    watched?.scanId === reported.scanId &&
+    watched.generation === listGeneration
+  // Why: a wait with no scan of its own shows plain loading; an earlier scan's count, time or rows never stand in for it.
+  const neutral = listPending && !reportedActive && !held
+  const progress: AiVaultScanProgress = held
+    ? { ...reported, stage: 'finding' }
+    : neutral
+      ? NO_PROGRESS
+      : reported
+  const active = reportedActive || held || neutral
   const finished = progress.stage === 'finished'
-  const now = useNow(active ? 1_000 : 30_000, active || finished)
-  const elapsedAt = active ? now : progress.settledAt
+  const timed = active && !neutral
+  const now = useNow(timed ? 1_000 : 30_000, timed || finished)
+  const status = (
+    <>
+      <StripMark progress={progress} active={active} />
+      <StripText progress={progress} active={active} />
+    </>
+  )
+  if (neutral) {
+    return (
+      <div className="shrink-0 border-b border-sidebar-border">
+        <div className={STRIP_ROW_CLASS}>{status}</div>
+      </div>
+    )
+  }
+  const elapsedAt = timed ? now : progress.settledAt
   const time =
     finished && progress.settledAt !== null
       ? formatTimeAgo(progress.settledAt, t)
@@ -209,10 +294,12 @@ export function AiVaultScanProgressStrip({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex h-8 w-full cursor-pointer items-center gap-1.5 pl-3 pr-2 text-left text-2xs text-muted-foreground tabular-nums outline-none hover:bg-sidebar-accent/50 focus-visible:ring-[2px] focus-visible:ring-sidebar-ring/30"
+            className={cn(
+              STRIP_ROW_CLASS,
+              'cursor-pointer outline-none hover:bg-sidebar-accent/50 focus-visible:ring-[2px] focus-visible:ring-sidebar-ring/30'
+            )}
           >
-            <StripMark progress={progress} active={active} />
-            <StripText progress={progress} active={active} />
+            {status}
             <span className="ml-auto shrink-0">{time}</span>
             <ChevronDown
               className={cn('size-3 shrink-0 transition-transform', open && 'rotate-180')}

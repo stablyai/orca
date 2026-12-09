@@ -43,6 +43,10 @@ export function useAiVaultSessionRefresh(
 ): {
   error: string | null
   loading: boolean
+  /** A foreground refresh is in flight, including while a cached list is shown without a spinner. */
+  refreshing: boolean
+  /** Changes when a different list is shown or a wait ends without one, so a wait can identify its own list. */
+  listRevision: number
   scopePending: boolean
   refresh: (args?: AiVaultRefreshArgs) => Promise<void>
   scanResult: AiVaultListResult | null
@@ -64,6 +68,8 @@ export function useAiVaultSessionRefresh(
   const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [listRevision, setListRevision] = useState(0)
   const [failure, setFailure] = useState<{ scopeKey: string; cause: string } | null>(null)
   const [terminalScopeKey, setTerminalScopeKey] = useState<string | null>(null)
   const requestTokenRef = useRef<string>(undefined!)
@@ -73,6 +79,7 @@ export function useAiVaultSessionRefresh(
   const pendingRefreshRef = useRef(false)
   const pendingForceRef = useRef(false)
   const pendingBackgroundRef = useRef(true)
+  const pendingForegroundRef = useRef(false)
   const conditionalSnapshotRef = useRef<(AiVaultConditionalSnapshot & { scopeKey: string }) | null>(
     null
   )
@@ -120,6 +127,10 @@ export function useAiVaultSessionRefresh(
   )
   const refresh = useCallback(
     async (args: AiVaultRefreshArgs = {}): Promise<void> => {
+      // Why: set at the request, not the launch, so a request queued behind another refresh counts while it waits.
+      if (args.background !== true) {
+        setRefreshing(true)
+      }
       const observation = associationsRef.current
       const associationRevision = observation.getSnapshot()
       const associationCurrent = () =>
@@ -176,6 +187,9 @@ export function useAiVaultSessionRefresh(
         pendingForceRef.current = pendingForceRef.current || args.force === true
         pendingBackgroundRef.current =
           pendingBackgroundRef.current && (args.background === true || cachedResult !== null)
+        if (args.background !== true) {
+          pendingForegroundRef.current = true
+        }
         if (args.force === true && args.background !== true) {
           void window.api.aiVault
             .cancelListSessions({ requestToken: requestTokenRef.current })
@@ -201,6 +215,8 @@ export function useAiVaultSessionRefresh(
         refreshIdRef.current === refreshId &&
         scanKey === currentScanScopeKey() &&
         associationCurrent()
+      // Why: the gate may hold a finished list until typing pauses, so only a launch that never reaches it settles in finally.
+      let published = false
       try {
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
@@ -219,9 +235,19 @@ export function useAiVaultSessionRefresh(
         setFailure(null)
         partialStateRef.current = null
         cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
-        publicationGateRef.current.publish(result, (published) => {
-          if (requestCurrent()) {
-            applyListed(published, true)
+        published = true
+        publicationGateRef.current.publish(result, (list) => {
+          // A superseded list is dropped; the refresh that replaced it settles the flag instead.
+          if (!requestCurrent()) {
+            return
+          }
+          if (applyListed(list, true)) {
+            setListRevision((revision) => revision + 1)
+          }
+          setLoading(false)
+          // A queued foreground request keeps the flag until its own list lands.
+          if (!(pendingRefreshRef.current && pendingForegroundRef.current)) {
+            setRefreshing(false)
           }
         })
       } catch (err) {
@@ -237,8 +263,13 @@ export function useAiVaultSessionRefresh(
         }
       } finally {
         refreshInFlightRef.current = false
-        if (mountedRef.current && refreshIdRef.current === refreshId) {
+        // A published list settles both in its own commit; a queued foreground request already holds the flag.
+        if (mountedRef.current && refreshIdRef.current === refreshId && !published) {
           setLoading(false)
+          // Why: this wait is over; a retry that is still pending in the next render must not reclaim its scan.
+          setListRevision((revision) => revision + 1)
+          // A queued foreground request is still outstanding until its own refresh settles.
+          setRefreshing(pendingRefreshRef.current && pendingForegroundRef.current)
         }
         if (pendingRefreshRef.current && mountedRef.current) {
           pendingRefreshRef.current = false
@@ -247,6 +278,7 @@ export function useAiVaultSessionRefresh(
           const background = pendingBackgroundRef.current
           pendingForceRef.current = false
           pendingBackgroundRef.current = true
+          pendingForegroundRef.current = false
           void refresh({ force, background })
         }
       }
@@ -265,6 +297,7 @@ export function useAiVaultSessionRefresh(
       pendingRefreshRef.current = false
       pendingForceRef.current = false
       pendingBackgroundRef.current = true
+      pendingForegroundRef.current = false
       refreshIdRef.current += 1
       refreshInFlightRef.current = false
       // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
@@ -278,6 +311,7 @@ export function useAiVaultSessionRefresh(
     pendingRefreshRef.current = false
     pendingForceRef.current = false
     pendingBackgroundRef.current = true
+    pendingForegroundRef.current = false
     if (refreshInFlightRef.current) {
       void window.api.aiVault.cancelListSessions({
         requestToken: requestTokenRef.current
@@ -321,6 +355,8 @@ export function useAiVaultSessionRefresh(
   return {
     error,
     loading: loading || scopePending,
+    refreshing,
+    listRevision,
     scopePending,
     refresh,
     scanResult: shown?.result ?? null,
