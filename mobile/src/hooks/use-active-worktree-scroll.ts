@@ -25,6 +25,10 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     if (!enabled && retryTimerRef.current !== null) {
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
+      // Resume an unfinished retry once the list becomes visible again.
+      if (seenActiveIdRef.current === lastScrolledActiveIdRef.current) {
+        seenActiveIdRef.current = null
+      }
     }
   }, [enabled])
 
