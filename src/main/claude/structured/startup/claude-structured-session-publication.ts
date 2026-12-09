@@ -26,8 +26,12 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
+import {
+  claudeCustomHeadersCarryCredential,
+  isClaudeNoLoginStartFailure
+} from './claude-structured-init-proof'
 
-function claudeSessionInitialization(input: {
+export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
   proof: ClaudeSession['initialization']['proof']
   contextActivity: number
@@ -39,6 +43,9 @@ function claudeSessionInitialization(input: {
   requestTimeoutMs: number | undefined
 }): ClaudeSession['initialization'] {
   const { launch, proof, contextActivity, onLateRefusal, startup, naming, connection } = input
+  const launchSendsCustomAuthHeader = claudeCustomHeadersCarryCredential(
+    launch.env?.ANTHROPIC_CUSTOM_HEADERS
+  )
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -47,6 +54,7 @@ function claudeSessionInitialization(input: {
         providerSessionId: launch.providerSessionId,
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
+        launchSendsCustomAuthHeader,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -57,6 +65,12 @@ function claudeSessionInitialization(input: {
       async (error: unknown) => {
         // Independent startup cleanup remains live after delivery stops.
         proof.reject(error instanceof Error ? error : new Error(String(error)))
+        // A no-login answer the send may replay ends through the open, whose host stops this
+        // agent: closing it here would make its end the agent's own exit, and the replay waits
+        // for that stop's proof. Naming follows the connection's close.
+        if (isClaudeNoLoginStartFailure(error)) {
+          return
+        }
         try {
           await connection.close()
         } finally {
@@ -69,10 +83,12 @@ function claudeSessionInitialization(input: {
     proof,
     ...(facts ? { facts } : {}),
     account: launch.account,
+    launchSendsCustomAuthHeader,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,
     cwd: launch.cwd,
+    ...(launch.options?.mcpServers ? { mcpServers: launch.options.mcpServers } : {}),
     history: {
       leafUuid: launch.resumeLeafUuid,
       covered: !launch.resumesTranscript || launch.resumeLeafUuid === null,

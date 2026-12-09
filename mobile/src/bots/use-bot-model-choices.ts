@@ -14,8 +14,11 @@ import type { BotLaunch } from '../../../src/shared/bots/bot-launch'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { parseStructuredLaunchSeedOptions } from '../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
 type EffortOption = CatalogOption & { kind: { type: 'select' } }
 
@@ -41,14 +44,20 @@ type HostChoices = {
 async function readHostChoices(
   client: RpcClient,
   agent: string,
-  folderWorkspaceId: string
+  folderWorkspaceId: string,
+  selectedModel?: string
 ): Promise<HostChoices> {
   const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
   const read = (waitForListing: boolean) =>
     callAgentSession<AgentSessionModelCatalogResult>(
       client,
       'agentSession.modelCatalog',
-      { agent, worktree, ...(waitForListing ? { waitForListing } : {}) },
+      {
+        agent,
+        worktree,
+        ...(selectedModel ? { selectedModel } : {}),
+        ...(waitForListing ? { waitForListing } : {})
+      },
       CATALOG_WAIT_MS
     )
   const [first, support] = await Promise.all([
@@ -74,6 +83,11 @@ export function useBotModelChoices(
   bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
 ): BotModelChoices | null {
   const { agent, folderWorkspaceId } = bot
+  const canDiscoverEfforts = useOptionalRouteCapability(
+    AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+  )
+  const selectedModel =
+    canDiscoverEfforts && usesModelSpecificAcpEfforts(agent) ? bot.launch?.model : undefined
   const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
   const key = `${agent}\n${folderWorkspaceId}`
   useEffect(() => {
@@ -81,7 +95,7 @@ export function useBotModelChoices(
       return
     }
     let live = true
-    void readHostChoices(client, agent, folderWorkspaceId).then(
+    void readHostChoices(client, agent, folderWorkspaceId, selectedModel).then(
       (host) => live && setAnswer({ key, host }),
       () =>
         live && setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
@@ -89,7 +103,7 @@ export function useBotModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, folderWorkspaceId, key])
+  }, [client, online, agent, folderWorkspaceId, key, selectedModel])
   const host = answer?.key === key ? answer.host : null
   if (!host || !isTuiAgent(agent)) {
     return null

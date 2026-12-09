@@ -19,6 +19,7 @@ import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import { notifyWorktreesChanged, cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -183,7 +184,7 @@ export function registerWorktreeForgetHandlers(
       }
       assertWslMoveRepoWritable(store, repo)
       if (isFolderRepo(repo)) {
-        throw new Error('Folder workspaces do not have local Git branches.')
+        throw new Error(FOLDER_WORKSPACE_MESSAGE)
       }
 
       if (repo.connectionId) {

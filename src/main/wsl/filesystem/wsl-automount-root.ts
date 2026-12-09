@@ -20,8 +20,22 @@ import {
   onRunningWslDistrosStopped
 } from '../discovery/wsl-running-distro-cache'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import {
+  DEFAULT_WSL_AUTOMOUNT_ROOT,
+  distroKey,
+  notifyWslAutomountRootsChanged,
+  parseWslAutomountRoot,
+  wslAutomountRoots as roots
+} from './wsl-automount-roots'
 
-export const DEFAULT_WSL_AUTOMOUNT_ROOT = '/mnt/'
+export {
+  DEFAULT_WSL_AUTOMOUNT_ROOT,
+  knownWslAutomountRoots,
+  onWslAutomountRootsChanged,
+  parseWslAutomountRoot,
+  wslAutomountRootFor,
+  wslDrivePathUnderRoots
+} from './wsl-automount-roots'
 
 const READ_TIMEOUT_MS = 5_000
 // Git's first call may be the one that boots the distro, so its read allows for a cold start.
@@ -31,39 +45,12 @@ export const WSL_AUTOMOUNT_WAKE_REREAD_INTERVAL_MS = 5 * 60_000
 
 export type WslAutomountRootReader = (distro: string) => Promise<string | null>
 
-const roots = new Map<string, string>()
 // Read since its last start, the default `/mnt/` too: one guest launch per start, not per probe.
 const readSinceStart = new Set<string>()
 const readAt = new Map<string, number>()
 const pending = new Map<string, Promise<boolean>>()
 // Bumped on a stop, so a read still in flight then neither marks the restarted distro read.
 const stopCounts = new Map<string, number>()
-const changeListeners = new Set<() => void>()
-
-function distroKey(distro: string): string {
-  return distro.trim().toLowerCase()
-}
-
-/** Every root a known WSL project's distro uses, the default always among them. */
-export function knownWslAutomountRoots(): string[] {
-  return [...new Set([DEFAULT_WSL_AUTOMOUNT_ROOT, ...roots.values()])]
-}
-
-/** The root `distro` last reported since it started, `/mnt/` until read. */
-export function wslAutomountRootFor(distro: string): string {
-  return roots.get(distroKey(distro)) ?? DEFAULT_WSL_AUTOMOUNT_ROOT
-}
-
-export function onWslAutomountRootsChanged(listener: () => void): () => void {
-  changeListeners.add(listener)
-  return () => changeListeners.delete(listener)
-}
-
-function changed(): void {
-  for (const listener of changeListeners) {
-    listener()
-  }
-}
 
 // A failed read is not retried for this long, by probes or Git, so a broken distro fails fast.
 const FAILED_READ_RETRY_MS = 10_000
@@ -98,7 +85,7 @@ function startRead(distro: string, read: WslAutomountRootReader): Promise<boolea
         } else {
           roots.set(key, root)
         }
-        changed()
+        notifyWslAutomountRootsChanged()
       }
       return false
     })
@@ -187,7 +174,7 @@ export function followWslAutomountRoots(
       removed = roots.delete(key) || removed
     }
     if (removed) {
-      changed()
+      notifyWslAutomountRootsChanged()
     }
   })
   // A wake may have restarted it unseen: the next settled probe reads again, its old root kept until then.
@@ -228,24 +215,4 @@ export async function readWslAutomountRoot(
     return null
   }
   return parseWslAutomountRoot(fence.readStdout(result.stdout))
-}
-
-/** A WSL path under one of `roots` as its Windows drive path (`/mnt/c/x` → `C:\\x`); null otherwise. */
-export function wslDrivePathUnderRoots(path: string, roots: readonly string[]): string | null {
-  for (const root of roots) {
-    const prefix = root.endsWith('/') ? root : `${root}/`
-    const drive = path.startsWith(prefix)
-      ? /^([a-z])(\/.*)?$/i.exec(path.slice(prefix.length))
-      : null
-    if (drive) {
-      return `${drive[1].toUpperCase()}:${(drive[2] ?? '/').replace(/\//g, '\\')}`
-    }
-  }
-  return null
-}
-
-/** `/mnt/c/` → `/mnt/`; `/c/` → `/`; null for anything else. */
-export function parseWslAutomountRoot(drivePath: string | null): string | null {
-  const match = drivePath?.trim().match(/^(\/(?:[^\n]*\/)?)[a-zA-Z]\/?$/)
-  return match ? match[1] : null
 }

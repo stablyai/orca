@@ -23,12 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
-import {
-  agentChatPermissionModes,
-  chatAsksNoApprovals,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
@@ -60,6 +55,7 @@ import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -81,20 +77,6 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
     connectors: countValue(state.catalog.filter(state.added).length),
     whoCanAsk: whoCanAskValue(people, requests)
   }
-}
-
-function permissionLine(bot: Bot, t: ReturnType<typeof useTranslate>): string {
-  if (chatAsksNoApprovals(bot.agent)) {
-    return nativeChatPermissionModeLabel('full-access', t)
-  }
-  const support = agentChatPermissionModes(bot.agent)
-  const mode =
-    support && bot.permissionMode
-      ? savedChatPermissionMode(support, bot.permissionMode)
-      : bot.permissionMode
-  return mode
-    ? nativeChatPermissionModeLabel(mode, t)
-    : t('settings.bots.permissionSameAsChats', 'Same as chats')
 }
 
 function ScheduleGroup({
@@ -297,6 +279,7 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
+  const permissionValue = useBotPermissionRowValue(bot, computer)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
@@ -359,7 +342,7 @@ export function BotSettingsRoot({
         <SettingsInsetRow
           icon={<Shield />}
           title={t('settings.bots.permissions', 'Permissions')}
-          value={permissionLine(bot, t)}
+          value={permissionValue}
           page="permissions"
           onOpen={() => open('permissions')}
         />
@@ -382,6 +365,7 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
+      <BotProjectBindingGroup bot={bot} update={update} />
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       <BotItemsSettingsGroup bot={bot} update={update} />
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}

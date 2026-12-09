@@ -38,13 +38,32 @@ export function claudeCliModelLabel(displayName: string): string {
   return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
 }
 
-/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), as the seed catalog names it. */
+/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), disambiguating further if that label is also taken. */
 export function claudeAliasLabel(
   alias: string,
   label: string,
   listed: readonly { label: string }[]
 ): string {
-  return listed.some((row) => row.label === label) ? claudeListedModelLabel(alias) : label
+  const taken = (candidate: string) => listed.some((row) => row.label === candidate)
+  if (!taken(label)) {
+    return label
+  }
+  const aliasLabel = claudeListedModelLabel(alias)
+  if (!taken(aliasLabel)) {
+    return aliasLabel
+  }
+  const qualified = `${aliasLabel} (${alias})`
+  if (!taken(qualified)) {
+    return qualified
+  }
+  if (!taken(alias)) {
+    return alias
+  }
+  let suffix = 2
+  while (taken(`${qualified} ${suffix}`)) {
+    suffix += 1
+  }
+  return `${qualified} ${suffix}`
 }
 
 export type ClaudeListedModel = {

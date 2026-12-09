@@ -46,6 +46,14 @@ export function readCodexSharedSqliteHome(config: string): string | null {
   return null
 }
 
+function isTopLevelSqliteHomeLine(line: string): boolean {
+  if (/^\s*sqlite_home\s*=/.test(line)) {
+    return true
+  }
+  const key = parseTomlSingleLineStringValue(line, 0)
+  return key?.value === 'sqlite_home' && /^\s*=/.test(line.slice(key.end))
+}
+
 /** The top-level sqlite_home line (the user's or Orca's), or null when the config has none. */
 function findTopLevelSqliteHomeLine(
   config: string
@@ -61,7 +69,7 @@ function findTopLevelSqliteHomeLine(
     if (getTomlTableHeader(line)) {
       return null
     }
-    if (/^\s*(?:sqlite_home|"sqlite_home"|'sqlite_home')\s*=/.test(line)) {
+    if (isTopLevelSqliteHomeLine(line)) {
       let end = index + 1
       while (end < lines.length && !isTomlStructuralLine(scan)) {
         scan = updateTomlLineScanState(scan, lines[end])
@@ -73,10 +81,20 @@ function findTopLevelSqliteHomeLine(
   return null
 }
 
+/** True when top-level config sets `sqlite_home` (even if multiline or unparsable). */
+export function hasCodexSqliteHomeConfig(config: string): boolean {
+  return findTopLevelSqliteHomeLine(config) !== null
+}
+
 /** Where a home's config puts Codex's databases, from a single-line string value. */
 export function readCodexConfiguredSqliteHome(config: string): string | null {
   const line = findTopLevelSqliteHomeLine(config)?.line
-  return (line && parseTomlSingleLineStringValue(line, line.indexOf('=') + 1)?.value) || null
+  if (!line) {
+    return null
+  }
+  const key = parseTomlSingleLineStringValue(line, 0)
+  const eq = line.indexOf('=', key ? key.end : 0)
+  return (eq !== -1 && parseTomlSingleLineStringValue(line, eq + 1)?.value) || null
 }
 
 /** Applies the shared location and saves any SQLite setting shadowed by isolation. */

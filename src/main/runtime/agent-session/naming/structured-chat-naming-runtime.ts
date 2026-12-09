@@ -28,6 +28,7 @@ type StructuredChatNamingRuntime = {
   resolveNamingEnvironment: (agent: string) => Promise<Record<string, string>>
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
+  isWorkerChat?: StructuredChatNamingDeps['isWorkerChat']
   retitleOpenTab: StructuredChatNamingDeps['onNamed']
 }
 
@@ -53,6 +54,9 @@ export function structuredChatNamingDeps(
       return host ? host.namingPrompt(sessionId) : ''
     },
     workerTaskTitle: runtime.workerTaskTitle,
+    isWorkerChat: runtime.isWorkerChat,
+    isBotHome: (workspaceId) =>
+      getStructuredAgentSessionHost()?.deps.isBotHome?.(workspaceId) === true,
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
@@ -92,7 +96,8 @@ export function structuredChatNamingDeps(
           'cline',
           'devin',
           'codebuddy',
-          'dsh'
+          'dsh',
+          'qoder-cn'
         ].includes(record.provider)
       ) {
         return null

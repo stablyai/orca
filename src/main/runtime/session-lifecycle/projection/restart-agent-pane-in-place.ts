@@ -42,7 +42,12 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    session: {
+      agent: TuiAgent
+      providerSession: AgentProviderSessionMetadata | null
+      followupPrompt?: string
+      alreadyAtRest?: boolean
+    },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -171,11 +176,19 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
       }
+      // Hold concurrent window spawns from the moment the replaced stop is marked until main's
+      // replacement (or slept-pane fallback) settles, so the window adopts main's terminal.
+      const releasePaneCreate = this.ptyController?.claimStablePaneCreate?.({
+        worktreeId: pty.worktreeId,
+        connectionId: null,
+        tabId,
+        leafId: pane.leafId
+      })
       try {
-        // 'replaced' keeps the pane's surface through the exit for the new terminal to take.
+        // 'replaced-resume' also holds an active worker Dispatch while its resumed agent starts.
         const settleStop = this.intentionalPtyStops.mark(
           ptyId,
-          'replaced',
+          resumed ? 'replaced-resume' : 'replaced',
           pty.incarnationId ?? null
         )
         try {
@@ -185,6 +198,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         }
         if (!stopped) {
           return refuse('stop_failed')
+        }
+        if (session.alreadyAtRest) {
+          this.terminalWorkerRestartResume.skipContinueForHeldPane(ownPaneKey)
         }
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
@@ -209,6 +225,17 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
+            ...(session.followupPrompt
+              ? {
+                  startupFollowup: {
+                    agent: session.agent,
+                    prompt: session.followupPrompt,
+                    onFailed: () => {
+                      this.terminalWorkerRestartResume.reportRestingPane(ownPaneKey)
+                    }
+                  }
+                }
+              : {}),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,
@@ -238,6 +265,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
+      } finally {
+        releasePaneCreate?.()
       }
     } catch (error) {
       // A throw outside the stop and create must not leave the conversation held with no terminal.

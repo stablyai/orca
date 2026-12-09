@@ -105,7 +105,7 @@ export function createOrcadAccountServices(args: {
           runtimeHome: codexRuntimeHome,
           systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
           preparePinnedLaunchHome: (home, source) =>
-            resumeLaunch.prepareCodexPinnedLaunchHome(home, undefined, source)
+            resumeLaunch.prepareCodexPinnedLaunchHome(home, { source })
         })
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
