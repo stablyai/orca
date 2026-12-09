@@ -131,7 +131,8 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
       return
     }
 
-    if (lineEquals(content, lineStart, lineEnd, '=======')) {
+    // Git writes one separator; a later `=======` is incoming text, such as a Markdown heading underline.
+    if (current.separatorLine === undefined && lineEquals(content, lineStart, lineEnd, '=======')) {
       current.separatorLine = lineNumber
       current.separatorText = '======='
       return
