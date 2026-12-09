@@ -1,91 +1,106 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { classifyWslBridgeExit, type ReadRunningWslDistros } from './daemon-wsl-bridge-exit'
 import { WslBridgeBootIdentity } from './daemon-wsl-bridge-boot-identity'
-import type { WslRunningDistrosRead } from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroMayHaveStopped,
+  noteWslDistroWoken,
+  WSL_STOP_CONFIRM_MS,
+  type WslRunningDistrosRead
+} from '../../../wsl/discovery/wsl-background-distro-gate'
 
-const DISTRO = 'Ubuntu'
-const RUNNING: WslRunningDistrosRead = { status: 'confirmed', distros: [DISTRO] }
+// The gate's stop and wake notes are module-wide: each test exits its own distro.
+let distroId = 0
+let distro = ''
+const running = (): WslRunningDistrosRead => ({ status: 'confirmed', distros: [distro] })
 const STOPPED: WslRunningDistrosRead = { status: 'confirmed', distros: [] }
 const UNAVAILABLE: WslRunningDistrosRead = { status: 'unavailable' }
 
-function listSequence(...reads: WslRunningDistrosRead[]) {
-  let index = 0
-  return vi.fn<ReadRunningWslDistros>(async () => reads[Math.min(index++, reads.length - 1)])
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
+  distro = `Bridge${++distroId}`
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** A bridge pane spawned on boot `boot-a` exits; the distro now reports `boot-b`. */
+async function exitedPane() {
+  let bootId = 'boot-a'
+  const readBootId = vi.fn(async () => bootId)
+  const identity = new WslBridgeBootIdentity({
+    isRunning: async () => true,
+    readBootId,
+    noteMayHaveStopped: noteWslDistroMayHaveStopped
+  })
+  identity.noteSpawn('session-1', distro, 'incarnation-1')
+  await vi.waitFor(() => expect(readBootId).toHaveBeenCalledTimes(1))
+  bootId = 'boot-b'
+  readBootId.mockClear()
+  identity.noteExit(distro)
+  return { identity, readBootId, exitAt: performance.now() }
 }
 
-/** A bridge pane spawned on boot `spawnBootId`; the distro now reports `currentBootId`. */
-async function spawnedPane(spawnBootId: string, currentBootId: string) {
-  let bootId = spawnBootId
-  const readBootId = vi.fn(async () => bootId)
-  const identity = new WslBridgeBootIdentity({ isRunning: async () => true, readBootId })
-  identity.noteSpawn('session-1', DISTRO, 'incarnation-1')
-  await vi.waitFor(() => expect(readBootId).toHaveBeenCalledTimes(1))
-  bootId = currentBootId
-  readBootId.mockClear()
-  identity.noteExit(DISTRO)
-  return { identity, readBootId }
+async function settle<T>(promise: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(WSL_STOP_CONFIRM_MS + 1_000)
+  return promise
 }
 
 describe('classifyWslBridgeExit', () => {
   it('never execs for a boot id while a terminating distro is still listed', async () => {
-    const { identity, readBootId } = await spawnedPane('boot-a', 'boot-b')
-    const readRunning = listSequence(RUNNING, RUNNING)
+    const { identity, readBootId, exitAt } = await exitedPane()
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
 
-    const verdict = await classifyWslBridgeExit(
-      DISTRO,
-      performance.now(),
-      readRunning,
-      () => identity.rebootedSinceSpawn('session-1', DISTRO),
-      { relistMs: 5, wokenSince: () => false }
+    const verdict = await settle(
+      classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+        identity.rebootedSinceSpawn('session-1', distro)
+      )
     )
 
-    expect(readBootId).not.toHaveBeenCalled()
-    expect(readRunning).toHaveBeenCalledTimes(2)
     expect(verdict).toBe('running')
+    expect(readBootId).not.toHaveBeenCalled()
+    // Only lists: the one inside the stop's confirm window, and one past it.
+    expect(readRunning).toHaveBeenCalledTimes(2)
+    expect(readRunning.mock.calls[1][0].startedAfter).toBeGreaterThanOrEqual(
+      exitAt + WSL_STOP_CONFIRM_MS
+    )
   })
 
-  it('reads the boot id once a user-initiated respawn woke the distro', async () => {
-    const { identity, readBootId } = await spawnedPane('boot-a', 'boot-b')
+  it('reads the boot id only after a user-initiated respawn woke the distro', async () => {
+    const { identity, readBootId, exitAt } = await exitedPane()
     let woken = false
     const bootIdReadsWhileWoken: boolean[] = []
     readBootId.mockImplementation(async () => {
       bootIdReadsWhileWoken.push(woken)
       return 'boot-b'
     })
-    // The user opens a WSL terminal in the distro after the first list still named it.
-    const readRunning = vi.fn<ReadRunningWslDistros>(async () => {
-      if (readRunning.mock.calls.length > 1) {
-        woken = true
-      }
-      return RUNNING
-    })
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
 
-    const verdict = await classifyWslBridgeExit(
-      DISTRO,
-      performance.now(),
-      readRunning,
-      () => identity.rebootedSinceSpawn('session-1', DISTRO),
-      { relistMs: 5, wokenSince: () => woken }
+    const classified = classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+      identity.rebootedSinceSpawn('session-1', distro)
     )
+    // The user opens a WSL terminal in the distro while the first list still names it.
+    await vi.advanceTimersByTimeAsync(2_000)
+    woken = true
+    noteWslDistroWoken(distro)
 
-    expect(verdict).toBe('rebooted')
+    expect(await settle(classified)).toBe('rebooted')
     expect(bootIdReadsWhileWoken).toEqual([true])
   })
 
   it.each([
     ['lost', STOPPED],
-    ['running', RUNNING],
+    ['running', null],
     ['unavailable', UNAVAILABLE]
-  ] as const)('maps a still-unresolved exit to %s from the second list', async (expected, read) => {
+  ] as const)('maps the list past the confirm window to %s', async (expected, later) => {
+    const { exitAt } = await exitedPane()
     const rebootedSinceSpawn = vi.fn(async () => true)
-    const readRunning = listSequence(RUNNING, read)
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () =>
+      readRunning.mock.calls.length === 1 ? running() : (later ?? running())
+    )
 
-    const verdict = await classifyWslBridgeExit(
-      DISTRO,
-      performance.now(),
-      readRunning,
-      rebootedSinceSpawn,
-      { relistMs: 5, wokenSince: () => false }
+    const verdict = await settle(
+      classifyWslBridgeExit(distro, exitAt, readRunning, rebootedSinceSpawn)
     )
 
     expect(verdict).toBe(expected)
