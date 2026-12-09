@@ -77,9 +77,9 @@ export class AcpTimelineTranslator {
       options.agentName,
       activeTurn
     )
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(this.ownership.tools)
-    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
     const tools = this.ownership.tools
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools)
+    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
     this.children = new AcpChildSessions(options.sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
@@ -100,6 +100,7 @@ export class AcpTimelineTranslator {
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.children.dispose()
+    this.backgroundTasks.clear()
     this.subagents.dispose()
     this.idleWork.clear()
   }
@@ -240,12 +241,10 @@ export class AcpTimelineTranslator {
       this.options.onTextDropped?.(drop)
       return []
     }
-    const events: ProviderTimelineEvent[] = []
-    if (turn && opens) {
-      events.push(...this.start(turn, extension?.at ?? at, operation))
-    }
-    this.ownership.messages.observe(owner.turn, update)
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
+    const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
+    this.agentTurns.commitWake(turn, events.length > 0)
+    this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
