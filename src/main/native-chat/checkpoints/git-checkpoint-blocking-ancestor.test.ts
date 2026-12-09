@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findBlockingAncestor } from './git-checkpoint-blocking-ancestor'
+import {
+  type AncestorKind,
+  findBlockingAncestor,
+  linkedBlockingAncestorRefusal
+} from './git-checkpoint-blocking-ancestor'
 
 let root = ''
 
@@ -39,6 +43,16 @@ describe('findBlockingAncestor', () => {
   it('reports the file behind a directory link for Git for Windows', async () => {
     await expect(find('link/file/leaf.txt', true)).resolves.toBe('link/file')
     await expect(find('link/dir/missing.txt', true)).resolves.toBeNull()
+  })
+
+  it('names the directory link when a blocking file behind it cannot be checked', async () => {
+    const kinds = new Map<string, AncestorKind>()
+    const linked = await findBlockingAncestor(root, 'link/file/leaf.txt', undefined, true, kinds)
+    const plain = await findBlockingAncestor(root, 'real/file/leaf.txt', undefined, true, kinds)
+    expect(linkedBlockingAncestorRefusal([plain!, linked!], kinds)).toBe(
+      'Cannot restore checkpoint: "link/file" sits under a directory symlink "link" and Git cannot check whether restoring would permanently delete it.'
+    )
+    expect(linkedBlockingAncestorRefusal([plain!], kinds)).toBeNull()
   })
 
   // File symlinks need Developer Mode or admin on Windows; junctions above do not.

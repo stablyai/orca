@@ -62,3 +62,35 @@ export async function findBlockingAncestor(
   }
   return null
 }
+
+function dirLinkAbove(
+  relPath: string,
+  kindCache: ReadonlyMap<string, AncestorKind>
+): string | null {
+  const segments = relPath.split('/')
+  let prefix = ''
+  for (let i = 0; i + 1 < segments.length; i++) {
+    prefix = prefix ? `${prefix}/${segments[i]}` : segments[i]!
+    if (kindCache.get(prefix) === 'dirLink') {
+      return prefix
+    }
+  }
+  return null
+}
+
+/**
+ * Git rejects a path below a directory symlink as "beyond a symbolic link" (a junction passes), so
+ * a blocking file reported behind a link cannot be checked and the restore must be refused.
+ */
+export function linkedBlockingAncestorRefusal(
+  blockingPaths: readonly string[],
+  kindCache: ReadonlyMap<string, AncestorKind>
+): string | null {
+  for (const relPath of blockingPaths) {
+    const link = dirLinkAbove(relPath, kindCache)
+    if (link) {
+      return `Cannot restore checkpoint: "${relPath}" sits under a directory symlink "${link}" and Git cannot check whether restoring would permanently delete it.`
+    }
+  }
+  return null
+}

@@ -1,7 +1,11 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
-import { type AncestorKind, findBlockingAncestor } from './git-checkpoint-blocking-ancestor'
+import {
+  type AncestorKind,
+  findBlockingAncestor,
+  linkedBlockingAncestorRefusal
+} from './git-checkpoint-blocking-ancestor'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -157,7 +161,8 @@ export async function preflightRestoreTargets(input: {
     )
     if (ignoredAnc.exitCode > 1) {
       throw new Error(
-        ignoredAnc.stderr.trim() || 'Could not inspect blocking ancestor files before restore.'
+        linkedBlockingAncestorRefusal(ancestors, ancestorKinds) ??
+          (ignoredAnc.stderr.trim() || 'Could not inspect blocking ancestor files before restore.')
       )
     }
     const firstIgnoredAnc = ignoredAnc.stdout.split('\0').find((entry) => entry.length > 0)
