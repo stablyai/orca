@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -476,3 +477,39 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
   const oversizedFolder = mkdtempSync(join(host.root, 'probe-oversized-'))
   await expect(agyDiscoveryHomeArgs(oversizedFolder, host.home)).rejects.toThrow('File too large')
 })
+
+it("gives each probe the home's installation_id, seeding a missing one once", async () => {
+  const host = fakeHost()
+  const homeId = join(host.home, 'antigravity-cli', 'installation_id')
+  const probeId = async () => {
+    const [, home, , appData] = await agyDiscoveryHomeArgs(
+      mkdtempSync(join(host.root, 'probe-')),
+      host.home
+    )
+    return readFileSync(join(home!, appData!, 'installation_id'), 'utf8')
+  }
+  const first = await probeId()
+  expect(readFileSync(homeId, 'utf8')).toBe(first)
+  expect(await probeId()).toBe(first)
+})
+
+// Permission bits don't stop Windows or root from writing.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'gives probes an existing installation_id from a home Orca cannot write to',
+  async () => {
+    const host = fakeHost()
+    const data = join(host.home, 'antigravity-cli')
+    const id = '11111111-2222-4333-8444-555555555555'
+    writeFileSync(join(data, 'installation_id'), id)
+    chmodSync(data, 0o500)
+    try {
+      const [, home, , appData] = await agyDiscoveryHomeArgs(
+        mkdtempSync(join(host.root, 'probe-')),
+        host.home
+      )
+      expect(readFileSync(join(home!, appData!, 'installation_id'), 'utf8')).toBe(id)
+    } finally {
+      chmodSync(data, 0o700)
+    }
+  }
+)

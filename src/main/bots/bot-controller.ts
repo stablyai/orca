@@ -3,9 +3,11 @@ import {
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
+  type BotHomeChange,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  requireStoredBot,
+  saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -37,7 +39,6 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -285,23 +286,15 @@ export class BotController {
 
   /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string, expected?: Bot): Promise<Bot> {
+  setHome(...change: BotHomeChange): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId, false, expected)
-      const previous = botHome(bot, of)
-      const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
-      store.saveBot(next)
-      // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-      if ((bot.remoteOfferKickoff && bot.firstRun) || previous !== sessionId) {
-        await persistBotStore(store).catch(async (error: unknown) => {
-          store.saveBot(bot)
-          await persistBotStore(store).catch(() => undefined)
-          throw error
-        })
-      }
-      this.shareNames.saved(bot, next)
+      const { previous, next } = await saveBotHomeChange(this.deps, store, ...change)
+      this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
+      if (next.agent !== previous.agent) {
+        this.deps.botAgentChanged?.(next)
+      }
       return next
     })
   }

@@ -1,3 +1,4 @@
+import { botHomeOfChat } from './bot-conversation-acts-for'
 import { requireStructuredHost } from './bot-structured-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatSessions, startBotSession } from './bot-chat-session'
@@ -8,7 +9,8 @@ import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal
 import {
   closeReplacedBotChat,
   dropReplacedChatMail,
-  handOverReplacedBotChatRuns
+  handOverReplacedBotChatRuns,
+  isBotSessionThreadLinked
 } from './bot-chat-replacement'
 
 export function runtimeBotChats(
@@ -20,12 +22,12 @@ export function runtimeBotChats(
     bots: automatic
       ? {
           list: () => runtime.bots.list(),
-          setHome: (id, of, sessionId) => {
+          setHome: (id, of, sessionId, agent) => {
             const bot = runtime.bots.list().find((entry) => entry.id === id)
             if (!bot || !automatic.admit()) {
               throw new Error('home_rotation_changed')
             }
-            return runtime.bots.setHome(id, of, sessionId, bot)
+            return runtime.bots.setHome(id, of, sessionId, agent, bot)
           }
         }
       : runtime.bots,
@@ -78,6 +80,8 @@ export function runtimeBotChats(
     },
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, automatic?.liveSessionId() ?? replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
+    isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
+    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
   })
 }

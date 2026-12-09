@@ -3,7 +3,11 @@ import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
-import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import {
+  applyGitEnvRecipe,
+  untranslatedGitOutputEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
 import { gitSpawn, type GitSpawnOptions } from './git-spawn'
 import {
   endAbandonedWorkerChild,
@@ -24,11 +28,24 @@ export type SpawnedGitStreamChild = {
   ownedWorkerGroupChild: WorkerThreadChildProcess | null
 }
 
+export type GitStreamSpawnOptions = GitSpawnOptions & {
+  gitEnvRecipe?: GitEnvRecipe
+}
+
+function resolveMainStreamEnv(spawnOptions: GitStreamSpawnOptions): NodeJS.ProcessEnv {
+  if (spawnOptions.env !== undefined) {
+    return spawnOptions.env
+  }
+  return spawnOptions.gitEnvRecipe
+    ? applyGitEnvRecipe(spawnOptions.gitEnvRecipe)
+    : untranslatedGitOutputEnv()
+}
+
 /** Starts a streamed Git child; ownedGroupChild / ownedWorkerGroupChild is set when it leads its own POSIX group. */
 export function spawnGitStreamChild(
   command: ResolvedCommand,
   args: string[],
-  spawnOptions: GitSpawnOptions
+  spawnOptions: GitStreamSpawnOptions
 ): SpawnedGitStreamChild {
   if (process.platform !== 'win32' && !command.wsl) {
     if (spawnWorkerReadyNow()) {
@@ -37,7 +54,11 @@ export function spawnGitStreamChild(
         program: command.binary,
         args: command.args,
         cwd: command.cwd,
-        env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env),
+        ...(spawnOptions.env !== undefined
+          ? { env: spawnOptions.env }
+          : spawnOptions.gitEnvRecipe
+            ? { gitEnvRecipe: spawnOptions.gitEnvRecipe }
+            : { gitEnvRecipe: { untranslatedOutput: true } }),
         terminationBarrier: true
       })
       child.stdin.end()
@@ -49,7 +70,7 @@ export function spawnGitStreamChild(
       command.args,
       {
         cwd: command.cwd,
-        env: untranslatedGitOutputEnv(spawnOptions.env),
+        env: resolveMainStreamEnv(spawnOptions),
         stdio: spawnOptions.stdio,
         windowsHide: true,
         detached: true
@@ -67,7 +88,11 @@ export function spawnGitStreamChild(
       program: command.binary,
       args: command.args,
       cwd: command.cwd,
-      env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env)
+      ...(spawnOptions.env !== undefined
+        ? { env: spawnOptions.env }
+        : spawnOptions.gitEnvRecipe
+          ? { gitEnvRecipe: spawnOptions.gitEnvRecipe }
+          : { gitEnvRecipe: { untranslatedOutput: true } })
     })
     child.stdin.end()
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
@@ -76,14 +101,19 @@ export function spawnGitStreamChild(
   if (command.wslMode === 'direct-git') {
     const child = spawn(command.binary, command.args, {
       cwd: command.cwd,
-      env: untranslatedGitOutputEnv(spawnOptions.env),
+      env: resolveMainStreamEnv(spawnOptions),
       stdio: spawnOptions.stdio,
       windowsHide: true
     })
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
     return { child, ownedGroupChild: null, ownedWorkerGroupChild: null }
   }
-  return { child: gitSpawn(args, spawnOptions), ownedGroupChild: null, ownedWorkerGroupChild: null }
+  const { gitEnvRecipe: _gitEnvRecipe, ...nativeOptions } = spawnOptions
+  return {
+    child: gitSpawn(args, { ...nativeOptions, env: resolveMainStreamEnv(spawnOptions) }),
+    ownedGroupChild: null,
+    ownedWorkerGroupChild: null
+  }
 }
 
 /** Tracks POSIX group / worker termination for a streamed Git child so admission always releases. */

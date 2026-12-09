@@ -13,6 +13,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { Project } from '../../../../../shared/project/project-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -173,7 +174,17 @@ function View({ host, bot }: { host: BotSettingsHost; bot: Bot }): React.JSX.Ele
   )
 }
 
+const payments: Project = {
+  id: 'payments',
+  displayName: 'payments-reconciliation-service',
+  badgeColor: '#737373',
+  sourceRepoIds: [],
+  createdAt: 1,
+  updatedAt: 1
+}
+
 const store = {
+  projects: [payments],
   repos: [repo('orca'), repo('website')],
   folderWorkspaces: [
     makeFolderWorkspace({
@@ -243,23 +254,6 @@ export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')
 export const lookAround = at('panel', 'look-around')
 export const tidyUp = at('panel', 'tidy-up')
-export const homeRotationOff = at('panel', 'home-rotation')
-const rotationBot: Bot = {
-  ...builder,
-  homeRotation: {
-    setting: {
-      on: true,
-      dailyAt: '03:00',
-      afterTurns: 100,
-      contextTokens: 200000,
-      saveOpenItems: true
-    },
-    since: now
-  }
-}
-export const homeRotation = at('panel', 'home-rotation', 380, rotationBot)
-export const homeRotationNarrow = at('panel', 'home-rotation', 280, rotationBot)
-export const homeRotationPage = at('page', 'home-rotation', 900, rotationBot)
 export const soul = at('panel', 'soul')
 export const memory = at('panel', 'memory')
 export const connectors = at('panel', 'connectors')
@@ -347,6 +341,8 @@ export const density280 = at('panel', null, 280 + 32)
 export const density353 = at('panel', null, 353 + 32)
 export const density480 = at('panel', null, 480 + 32)
 export const density240 = at('panel', null, 240 + 32)
+// A long bound project name: stacked under the text, the picker can use the row's width.
+export const boundProject353 = at('panel', null, 353 + 32, { ...builder, projectId: payments.id })
 
 const studio: PublicKnownRuntimeEnvironment = {
   id: 'studio',
