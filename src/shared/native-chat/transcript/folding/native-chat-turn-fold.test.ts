@@ -11,6 +11,10 @@ import {
 } from '../notices/claude-unchecked-actions-result.test-fixture'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import {
+  nativeChatTurnMembership,
+  type NativeChatTurnJournal
+} from '../turns/native-chat-turn-membership'
+import {
   nativeChatTurnAnswerRows,
   nativeChatTurnFold,
   nativeChatTurnFoldRow
@@ -44,6 +48,13 @@ it('keeps narration visible without treating it as the turn answer', () => {
   }
   const messages: NativeChatMessage[] = [
     {
+      id: 'prompt',
+      role: 'user',
+      blocks: [text('Check the setup.')],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
       id: 'progress',
       role: 'assistant',
       blocks: [narration, { ...call, callId: 'setup' }],
@@ -75,16 +86,42 @@ it('keeps narration visible without treating it as the turn answer', () => {
       source: 'transcript'
     }
   ]
+  const journal: NativeChatTurnJournal = {
+    submissions: [],
+    items: [
+      {
+        itemId: 'turn',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: { kind: 'turn', turnId: 'provider-turn', state: 'completed', userItemId: 'prompt' }
+      },
+      ...messages.map(({ id, role, blocks }, index) => ({
+        itemId: id,
+        revision: 1,
+        sequence: index + 2,
+        observedAt: index + 2,
+        turnScope: { kind: 'turn' as const, turnItemId: 'turn' },
+        body: { kind: 'message' as const, role, blocks }
+      }))
+    ]
+  }
+  messages.forEach((message, index) => {
+    message.journalPosition = { sequence: index + 2, index: 0 }
+  })
   const projected = foldToolMessages(messages)
-  const rows = projected.map((message) => nativeChatTurnFoldRow(message, 't', undefined, true))
+  const { turnKeys } = nativeChatTurnMembership(projected, journal)
+  const rows = projected.map((message, index) =>
+    nativeChatTurnFoldRow(message, turnKeys[index], undefined, true)
+  )
   const fold = nativeChatTurnFold({
     rows,
-    settledTurnKeys: new Set(['t']),
+    settledTurnKeys: new Set(['prompt']),
     expandedTurnKeys: new Set()
   })
   expect(
     projected.filter((_, index) => !fold.foldedRows.has(index)).map((row) => row.blocks)
-  ).toEqual([[narration], [text('Setup is complete.')]])
+  ).toEqual([[text('Check the setup.')], [narration], [text('Setup is complete.')]])
   expect(
     projected.filter((_, index) => fold.foldedRows.has(index)).map((row) => row.blocks)
   ).toEqual([

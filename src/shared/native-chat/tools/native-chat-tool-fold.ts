@@ -11,7 +11,10 @@ import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
-import { nativeChatNarrationKind } from '../transcript/row-content/native-chat-narration'
+import {
+  NATIVE_CHAT_NARRATION_TOOLS_SUFFIX,
+  nativeChatNarrationKind
+} from '../transcript/row-content/native-chat-narration'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -183,7 +186,7 @@ export function foldToolMessages(
     return [
       { ...narration, blocks: prose },
       {
-        id: `${message.id}:narration-tools`,
+        id: `${message.id}${NATIVE_CHAT_NARRATION_TOOLS_SUFFIX}`,
         role: 'assistant',
         timestamp: message.timestamp,
         source: message.source,
