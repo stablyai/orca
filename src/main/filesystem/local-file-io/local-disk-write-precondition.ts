@@ -1,8 +1,5 @@
 import { isUtf8 } from 'node:buffer'
-import { StringDecoder } from 'node:string_decoder'
 import {
-  DiskBaselineSignatureBuilder,
-  getDiskBaselineSignature,
   diskBaselineSignatureLength,
   utf8ByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
@@ -14,7 +11,7 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
-import { readlink, realpath, stat, writeFile } from 'node:fs/promises'
+import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
@@ -25,22 +22,8 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from './local-regular-file-read'
-
-const HASH_SLICE_BYTES = 1024 * 1024
-
-/** Yield between hash slices so large editor saves cannot monopolize the main loop. */
-export async function diskSignatureOfUtf8(buffer: Buffer): Promise<string> {
-  if (buffer.length <= HASH_SLICE_BYTES) {
-    return getDiskBaselineSignature(buffer.toString('utf8'))
-  }
-  const decoder = new StringDecoder('utf8')
-  const signature = new DiskBaselineSignatureBuilder()
-  for (let offset = 0; offset < buffer.length; offset += HASH_SLICE_BYTES) {
-    signature.update(decoder.write(buffer.subarray(offset, offset + HASH_SLICE_BYTES)))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-  return signature.update(decoder.end()).digest()
-}
+import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
@@ -88,8 +71,10 @@ export async function checkLocalDiskWritePrecondition(
     if (!baselineFits || (await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
       return 'changed'
     }
-    // U+FFFD alone cannot distinguish literal text from replaced invalid bytes.
-    return precondition.requireLosslessUtf8 && !isUtf8(buffer) ? 'not-utf8' : null
+    // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
+    return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || isBinaryBuffer(buffer))
+      ? 'not-utf8'
+      : null
   } finally {
     await handle.close()
   }
@@ -157,6 +142,32 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
+/** Creates the file with `mode` past the umask; false when the path exists. */
+async function createTextFileWithMode(
+  filePath: string,
+  content: string,
+  mode: number
+): Promise<boolean> {
+  let handle: FileHandle
+  try {
+    // From its first byte the file is no wider than `mode`.
+    handle = await open(filePath, 'wx', mode)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+      return false
+    }
+    throw error
+  }
+  try {
+    await handle.writeFile(content, 'utf-8')
+    // A filesystem without modes still keeps the restored text.
+    await handle.chmod(mode).catch(() => {})
+  } finally {
+    await handle.close()
+  }
+  return true
+}
+
 /** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read. */
 export async function writeLocalTextFileWithDiskPrecondition(
   requestedPath: string,
@@ -180,7 +191,17 @@ export async function writeLocalTextFileWithDiskPrecondition(
       return { ok: false, diskConflict }
     }
     await assertLocalWriteTargetIsRegularFile(filePath)
-    await writeFile(filePath, content, 'utf-8')
+    const { createMode } = precondition
+    // The IPC path has no schema, so anything but plain permission bits takes the default mode.
+    const created =
+      typeof createMode === 'number' &&
+      Number.isInteger(createMode) &&
+      createMode >= 0 &&
+      createMode <= 0o777 &&
+      (await createTextFileWithMode(filePath, content, createMode))
+    if (!created) {
+      await writeFile(filePath, content, 'utf-8')
+    }
     return FILE_WRITE_OK
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.

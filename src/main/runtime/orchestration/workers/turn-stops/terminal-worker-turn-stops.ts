@@ -22,6 +22,7 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
+import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import {
@@ -34,11 +35,17 @@ import {
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError } from './terminal-request-error'
+import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
+import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+  awaitLimitSwitch?: (
+    paneKey: string,
+    stateStartedAt: number
+  ) => Promise<TerminalLimitSwitchOutcome> | null
+  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
@@ -110,7 +117,7 @@ export class TerminalWorkerTurnStops {
 
   /** A pane restored at rest: its stop came while Orca was down, so no live edge announced it. A turn
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
-  async reportRestingPane(paneKey: string): Promise<void> {
+  async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
     if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
       return
@@ -129,12 +136,20 @@ export class TerminalWorkerTurnStops {
         dispatchId,
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
-      row
+      row,
+      skipLimitSwitch
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload): Promise<void> {
+  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
+    const pendingSwitch = fromRest
+      ? null
+      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+    const switchOutcome = pendingSwitch ? await pendingSwitch : null
+    if (switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
+      return
+    }
     const stopped = this.stillStopped(stop)
     if (!stopped) {
       return
@@ -148,14 +163,21 @@ export class TerminalWorkerTurnStops {
           ? 'errored'
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
-    const requestError = reason === 'errored' ? terminalRequestError(stop.row) : null
+    const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
+    const requestError =
+      reason === 'errored'
+        ? terminalRequestError(stop.row, {
+            adapterLimit: this.deps.classifyLimit?.(stop.row, at),
+            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
+          })
+        : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
         (await this.readStopScreen(
           stopped.handle,
-          reason === 'needs-input' && stop.row.agentType === 'claude'
+          reason === 'needs-input' ? stop.row.agentType : undefined
         ))
     const before = this.stillStopped(stop)
     // One report per approval; the screen shows Claude's own reason for asking.
@@ -202,13 +224,22 @@ export class TerminalWorkerTurnStops {
     }
   }
 
-  /** A prompt's dialog can paint after its hook posts, as a background subagent's did. */
-  private async readStopScreen(handle: string, awaitDialog: boolean): Promise<string | undefined> {
+  /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
+  private async readStopScreen(
+    handle: string,
+    awaitDialogFor?: string
+  ): Promise<string | undefined> {
     const read = () =>
       this.deps.readScreen(handle).then((view) => redactWorkerTerminalView(view).tail)
-    const dialog = awaitDialog
+    const showsDialog =
+      awaitDialogFor === 'claude'
+        ? showsClaudeDialog
+        : awaitDialogFor === 'antigravity'
+          ? showsAntigravityPermissionPrompt
+          : null
+    const dialog = showsDialog
       ? await firstWithin(this.deps.setTimer, () =>
-          read().then((tail) => (showsClaudeDialog(tail) ? tail : null))
+          read().then((tail) => (showsDialog(tail) ? tail : null))
         )
       : null
     return (dialog ?? (await read().catch(() => undefined)))?.join('\n')

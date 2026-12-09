@@ -38,7 +38,7 @@ export function scanChromiumCookieRows(
     // node:sqlite returns BLOBs as Uint8Array, rather than Buffer.
     const encBuf = encRaw instanceof Uint8Array ? Buffer.from(encRaw) : null
     const plainRaw = sourceRow.value
-    let decryptedValue: Buffer
+    let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
@@ -61,13 +61,13 @@ export function scanChromiumCookieRows(
         context.skipped++
         continue
       }
-      decryptedValue = raw
+      value = decodeCookieValueBytes(raw)
     } else if (plainRaw instanceof Uint8Array) {
-      decryptedValue = Buffer.from(plainRaw)
+      value = decodeCookieValueBytes(Buffer.from(plainRaw))
     } else if (typeof plainRaw === 'string') {
-      decryptedValue = Buffer.from(plainRaw, 'latin1')
+      value = plainRaw
     } else {
-      decryptedValue = Buffer.alloc(0)
+      value = ''
     }
 
     let validDomain = context.sourceDomainValidity.get(domain)
@@ -96,8 +96,6 @@ export function scanChromiumCookieRows(
       continue
     }
     const partition = partitionBySourceRow.get(sourceRow)!
-    // latin1 preserves raw cookie bytes without UTF-8 replacement.
-    const value = decryptedValue.toString('latin1')
     context.decryptedCookies.push({
       value,
       domain,
@@ -114,7 +112,7 @@ export function scanChromiumCookieRows(
   diag(
     `  skipped ${context.integritySkipped} Google integrity cookies (SIDCC/STRP/AEC) and ${context.nonTransplantableSkipped} non-transplantable-domain cookies`
   )
-  context.googleCookiesSkipped = context.integritySkipped + context.nonTransplantableSkipped
+  context.googleCookiesSkipped = context.nonTransplantableSkipped
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
     appBoundFailed: context.appBoundFailed,
@@ -134,4 +132,15 @@ export function scanChromiumCookieRows(
     }
   }
   return null
+}
+
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+/** Decode valid UTF-8 cookie bytes without double-encoding; fall back to latin1 for raw octets. */
+export function decodeCookieValueBytes(bytes: Buffer): string {
+  try {
+    return strictUtf8Decoder.decode(bytes)
+  } catch {
+    return bytes.toString('latin1')
+  }
 }

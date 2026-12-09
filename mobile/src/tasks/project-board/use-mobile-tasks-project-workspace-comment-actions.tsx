@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
@@ -19,10 +20,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
+    isProjectRowOpen,
     openWorkspaceCreate,
     projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
+    reportProjectRowError,
     setError,
     setGithubProjectTable,
     setProjectCommentDraft,
@@ -36,12 +39,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     tasksSupported
   } = model
   const createWorkspaceFromProjectRow = useCallback(
-    async (row: GitHubProjectRow): Promise<void> => {
+    async (row: GitHubProjectRow, githubHost?: string): Promise<void> => {
       if (!tasksSupported) {
         return
       }
       const kind = projectRowType(row)
-      const repo = findProjectRowRepo(row)
+      const repo = findProjectRowRepo(row, githubHost)
       if (!kind || !row.content.number || !row.content.url) {
         setError('Add the project item repository to Orca before creating a workspace.')
         return
@@ -51,7 +54,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectRepoNotInOrca({
           owner: slug?.owner ?? 'Unknown',
           repo: slug?.repo ?? row.content.repository ?? 'repository',
-          url: row.content.url ?? null
+          url: row.content.url ?? null,
+          ...(slug ? { row, githubHost: githubHost ?? activeGitHubProjectHost } : {})
         })
         return
       }
@@ -176,13 +180,14 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               }
             : table
         )
-        if (updates.body !== undefined) {
+        if (updates.body !== undefined && isProjectRowOpen(row)) {
           setProjectRowDetail((current) =>
             current?.provider === 'github' ? { ...current, body: updates.body ?? '' } : current
           )
         }
       } catch (err) {
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
+        triggerError()
+        reportProjectRowError(row, err instanceof Error ? err.message : 'Failed to update item')
       } finally {
         setProjectMutating(false)
       }
@@ -201,6 +206,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         return
       }
       setProjectMutating(true)
+      setProjectRowDetailError('')
       try {
         const reply = await githubProjectCommentWrite.request(
           client,
@@ -218,7 +224,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           throw new Error(result.error?.message ?? 'Failed to add comment')
         }
         setProjectCommentDraft('')
-        if (result.comment) {
+        if (result.comment && isProjectRowOpen(row)) {
           setProjectRowDetail((current) =>
             current?.provider === 'github'
               ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
@@ -227,7 +233,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           )
         }
       } catch (err) {
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to add comment')
+        triggerError()
+        reportProjectRowError(row, err instanceof Error ? err.message : 'Failed to add comment')
       } finally {
         setProjectMutating(false)
       }
@@ -282,6 +289,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectEditingCommentId(null)
         setProjectEditingCommentDraft('')
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to edit comment')
       } finally {
         setProjectMutating(false)

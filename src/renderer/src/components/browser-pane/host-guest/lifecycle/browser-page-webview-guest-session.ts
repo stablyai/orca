@@ -18,7 +18,11 @@ import {
   createBrowserPageGuestRecovery,
   type BrowserPageGuestRecovery
 } from '../recovery/browser-page-guest-recovery'
-import { registeredWebContentsIds, webviewRegistry } from '../webview-registry'
+import {
+  isBrowserGuestDiscardPending,
+  registeredWebContentsIds,
+  webviewRegistry
+} from '../webview-registry'
 import { replacePersistentWebview } from '../browser-webview-disposal'
 import { browserPageExists } from '../../describe-page/browser-page-load-error'
 import {
@@ -283,7 +287,7 @@ export function createBrowserPageWebviewGuestSession({
 
   const handleGuestDestroyed = (): void => {
     // Guest close or detach races can destroy without render-process-gone; recover only while still connected, excluding intentional teardown.
-    if (webview.isConnected) {
+    if (webview.isConnected && !isBrowserGuestDiscardPending(webview)) {
       guestRecovery.recoverRenderer()
     }
   }

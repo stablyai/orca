@@ -1,0 +1,83 @@
+import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
+import {
+  BotDiscordDefaultBot,
+  BotDiscordGuild,
+  BotDiscordPeople,
+  BotDiscordUnlink
+} from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { defineMethod } from '../core'
+import { withHostCloudClient } from './bots-slack'
+
+export const BOT_DISCORD_METHODS = [
+  defineMethod({
+    name: 'bots.discord.state',
+    permission: 'accounts-admin',
+    share: SHARE_SCOPED,
+    params: null,
+    handler: async (_params, context) =>
+      viewedAnswer(
+        await withHostCloudClient(context, (client) => client.discordState()),
+        botShareScopedView(context)?.['bots.discord.state']
+      )
+  }),
+  defineMethod({
+    name: 'bots.discord.install',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, context) =>
+      withHostCloudClient(context, (client) => client.startDiscordInstall())
+  }),
+  defineMethod({
+    name: 'bots.discord.guilds',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, context) =>
+      withHostCloudClient(context, (client) => client.discordGuilds())
+  }),
+  defineMethod({
+    name: 'bots.discord.join',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordGuild,
+    handler: async ({ guildId }, context) =>
+      withHostCloudClient(context, (client) => client.joinDiscordGuild(guildId))
+  }),
+  defineMethod({
+    name: 'bots.discord.people',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordPeople,
+    handler: async ({ guildId, query }, context) =>
+      withHostCloudClient(context, (client) => client.discordPeople(guildId, query))
+  }),
+  defineMethod({
+    name: 'bots.discord.setDefaultBot',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordDefaultBot,
+    handler: async ({ botId, guildId, userId }, context) =>
+      withHostCloudClient(context, (client) =>
+        client.setDiscordDefaultBot(botId, { guildId, userId })
+      )
+  }),
+  defineMethod({
+    name: 'bots.discord.disconnect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordGuild,
+    handler: async ({ guildId }, context) =>
+      withHostCloudClient(context, (client) => client.disconnectDiscordGuild(guildId))
+  }),
+  defineMethod({
+    name: 'bots.discord.unlink',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordUnlink,
+    handler: async ({ userId }, context) =>
+      withHostCloudClient(context, (client) => client.unlinkDiscord(userId))
+  })
+]

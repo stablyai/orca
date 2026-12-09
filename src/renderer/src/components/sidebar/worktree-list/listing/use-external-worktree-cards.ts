@@ -8,7 +8,10 @@ import {
   showImportedWorktreesCard,
   type ImportedWorktreeCardActionState
 } from './imported-worktrees-card-actions'
-import { buildImportedWorktreesCardCandidates } from './imported-worktrees-card-candidates'
+import {
+  buildImportedWorktreesCardCandidates,
+  getExternalWorktreeNoticeFilterRepoIds
+} from './imported-worktrees-card-candidates'
 import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import {
   suppressNewExternalWorktreeInbox,
@@ -16,11 +19,6 @@ import {
 } from './new-external-worktrees-inbox-actions'
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  indexHiddenProjects,
-  withoutHiddenFilterRepoIds
-} from '../../../../../../shared/project/catalog/hidden-projects'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_IMPORTED_ACTION_STATE = new Map<string, ImportedWorktreeCardActionState>()
@@ -34,15 +32,8 @@ export function useSidebarExternalWorktreeCards(args: {
   filterRepoIds: readonly string[]
 }) {
   const { repos, visibleReposForRows, detectedWorktreesByRepo } = args
-  // A filter naming only hidden projects selects nothing listed, so notices ignore it as rows do.
   const filterRepoIds = useMemo(
-    () =>
-      args.filterRepoIds.length === 0
-        ? args.filterRepoIds
-        : withoutHiddenFilterRepoIds(
-            args.filterRepoIds,
-            indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID)
-          ),
+    () => getExternalWorktreeNoticeFilterRepoIds(args.filterRepoIds, repos),
     [args.filterRepoIds, repos]
   )
   const { updateRepo, fetchWorktrees } = getAppStoreState()

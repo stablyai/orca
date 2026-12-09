@@ -31,22 +31,20 @@ export function formatAutomationScheduleDescriptor(
     minute: '2-digit'
   }).format(new Date(2024, 0, 1, descriptor.hour, descriptor.minute))
   if (descriptor.kind === 'daily') {
-    return t(
-      'auto.components.automations.automation.schedule.label.280ccd2701',
-      'Daily at {{time}}',
-      { time }
-    )
+    return t('auto.components.automations.automation.schedule.label.280ccd2701', 'Daily {{time}}', {
+      time
+    })
   }
   if (descriptor.kind === 'weekdays') {
     return t(
       'auto.components.automations.automation.schedule.label.3f1422adc1',
-      'Weekdays at {{time}}',
+      'Weekdays {{time}}',
       { time }
     )
   }
   return t(
     'auto.components.automations.automation.schedule.label.cc71e252ba',
-    '{{day}}s at {{time}}',
+    '{{day}}s {{time}}',
     {
       day: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
         new Date(Date.UTC(2024, 0, 7 + descriptor.dayOfWeek))

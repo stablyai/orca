@@ -3,7 +3,10 @@ import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
 import { logFeedAndEvict } from '../selection/selection-state-and-eviction'
-import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
+import {
+  emitKeyboardAvoidanceMetrics,
+  scheduleKeyboardAvoidanceMetrics
+} from '../viewport/keyboard-avoidance-metrics'
 import { emitModesIfChanged } from './mode-mirroring'
 import { reportLaidOutCellBox } from '../viewport/laid-out-cell-box'
 
@@ -35,7 +38,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           emitModesIfChanged(scope)
           // Mouse modes decide whether scrollback is the reader's, and output can switch them without a scroll.
           reportScrolledUp(scope)
-          emitKeyboardAvoidanceMetrics(scope)
+          scheduleKeyboardAvoidanceMetrics(scope)
           paintBottomRowBackdrop(scope)
         })
       )
@@ -45,9 +48,12 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
   try {
     if (scope.term.onRender) {
       scope.termObserverDisposables.push(
-        scope.term.onRender(function () {
+        scope.term.onRender(function (event?: { start?: number; end?: number }) {
           reportLaidOutCellBox(scope)
-          paintBottomRowBackdrop(scope)
+          const lastRow = (scope.term?.rows || 1) - 1
+          if (!event || typeof event.end !== 'number' || event.end >= lastRow) {
+            paintBottomRowBackdrop(scope)
+          }
         })
       )
     }

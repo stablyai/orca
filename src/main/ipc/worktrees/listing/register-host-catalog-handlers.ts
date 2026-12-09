@@ -3,6 +3,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ListKnownWorktreesForExecutionHostArgs,
   HostQualifiedKnownWorktreeResult,
@@ -33,10 +34,13 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 
-export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
+export function registerHostCatalogHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:listKnownForExecutionHost',
     (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult => {
       // Malformed requests return rejected; the inert ssh: fallback resolves no owner.
@@ -104,7 +108,7 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:forgetRemovedForExecutionHost',
     (
       _event,

@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, Check, Copy } from 'lucide-react-native'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -101,11 +102,16 @@ export function MobileBotToolSignInPage(props: {
         ))}
       </SettingsSection>
       {signIn.failure === 'needs-update' ? (
-        <SettingsNote>
-          {t('bots.tools.updateHost', 'Update Orca on {{host}} to sign in to apps', {
-            host: props.hostName
-          })}
-        </SettingsNote>
+        <ListGroup>
+          <HostUpdateNotice
+            variant="row"
+            hostName={props.hostName}
+            feature={t(
+              'bots.tools.signInNeedsNewerOrca',
+              'Signing in to apps needs a newer version.'
+            )}
+          />
+        </ListGroup>
       ) : copying ? (
         <SettingsSection
           footer={t('bots.tools.signIn.pasteInBrowser', 'Paste it into your browser to sign in.')}

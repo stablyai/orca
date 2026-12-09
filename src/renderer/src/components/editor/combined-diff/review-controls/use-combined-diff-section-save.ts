@@ -11,7 +11,6 @@ import {
   getStoredTextDiffResult,
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
-import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
@@ -22,12 +21,10 @@ import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-sav
 export function useCombinedDiffSectionSave({
   file,
   sectionsRef,
-  setSectionHeights,
   setSections
 }: {
   file: OpenFile
   sectionsRef: React.RefObject<DiffSection[]>
-  setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
@@ -57,11 +54,15 @@ export function useCombinedDiffSectionSave({
       // written to) disk, unless a large diff pruned it, in which case no version is known.
       // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.
       const previousWrite = writtenBySectionRef.current.get(section.key)
-      const loaded =
-        (previousWrite?.operation === operation ? previousWrite.content : undefined) ??
-        (section.diffResult?.kind === 'text' && !isPrunedTextDiffResult(section.diffResult)
-          ? section.diffResult.modifiedContent
-          : undefined)
+      const writtenContent =
+        previousWrite?.operation === operation ? previousWrite.content : undefined
+      const loadedResult =
+        section.diffResult?.kind === 'text' && !isPrunedTextDiffResult(section.diffResult)
+          ? section.diffResult
+          : undefined
+      const loaded = writtenContent ?? loadedResult?.modifiedContent
+      const utf8DiskSignature =
+        writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
       const markConflict = (): void =>
         setSections((prev) =>
           prev.map((s) =>
@@ -87,10 +88,12 @@ export function useCombinedDiffSectionSave({
                 ? { kind: 'explicit-overwrite' }
                 : {
                     kind: 'guarded',
-                    signature: getDiskBaselineSignature(loaded),
+                    signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
                     allowMissing: false,
                     // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
-                    requireLosslessUtf8: mode !== 'convert' && loaded.includes('\uFFFD')
+                    requireLosslessUtf8:
+                      mode !== 'convert' &&
+                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
                   }
             )
           }
@@ -116,14 +119,19 @@ export function useCombinedDiffSectionSave({
           return undefined
         }
         writtenBySectionRef.current.set(sectionKey, { operation, content })
-        setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, savedIndex))
         setSections((prev) =>
           prev.map((s) => {
             if (s.key !== sectionKey || s.operation !== operation) {
               return s
             }
             const written =
-              s.diffResult?.kind === 'text' ? { ...s.diffResult, modifiedContent: content } : null
+              s.diffResult?.kind === 'text'
+                ? {
+                    ...s.diffResult,
+                    modifiedContent: content,
+                    modifiedUtf8DiskSignature: undefined
+                  }
+                : null
             // Typing during the write is newer intent; advance only the baseline.
             if (s.modifiedContent !== content) {
               return written ? { ...s, diffResult: written, saveConflict: undefined } : s
@@ -152,7 +160,7 @@ export function useCombinedDiffSectionSave({
       }
       return undefined
     },
-    [file.filePath, sectionsRef, setSectionHeights, setSections]
+    [file.filePath, sectionsRef, setSections]
   )
 
   const confirm = useContext(ConfirmationDialogContext)

@@ -1,4 +1,5 @@
 import type { BotGroup } from '../../../shared/bots/bot-group'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
@@ -11,6 +12,8 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
+import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
@@ -75,8 +78,23 @@ function navigationSnapshotMatches(a: BotGroupNavigationSnapshot, b: AppState): 
 }
 
 /** Opens the group's home and focuses its room tab there, adding the tab the first time. */
-export function openBotGroup(group: BotGroup, options?: OpenBotGroupOptions): Promise<void> {
-  return openBotGroupRoom(group, group.id, group.name, options)
+export async function openBotGroup(group: BotGroup, options?: OpenBotGroupOptions): Promise<void> {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  const epoch = ++openBotGroupRoomEpoch
+  const navSnapshot = readNavigationSnapshot(useAppStore.getState())
+  const activated = await openBotGroupRoom(group, group.id, group.name, () => {
+    if (epoch !== openBotGroupRoomEpoch) {
+      return false
+    }
+    if (options?.shouldActivate?.() === false) {
+      return false
+    }
+    return navigationSnapshotMatches(navSnapshot, useAppStore.getState())
+  })
+  if (activated) {
+    options?.onActivated?.()
+  }
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -105,19 +123,23 @@ export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
   label: string,
-  options?: OpenBotGroupOptions
-): Promise<void> {
-  const epoch = ++openBotGroupRoomEpoch
-  const navSnapshot = readNavigationSnapshot(useAppStore.getState())
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
-  if (
-    epoch !== openBotGroupRoomEpoch ||
-    options?.shouldActivate?.() === false ||
-    !navigationSnapshotMatches(navSnapshot, useAppStore.getState())
-  ) {
-    return
+  current?: () => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    await waitForPromiseWithSignal(
+      useAppStore.getState().fetchFolderWorkspaces({
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group))
+      }),
+      signal
+    )
+  } catch (error) {
+    if (current?.() !== false && !signal?.aborted) {
+      throw error
+    }
+  }
+  if (current?.() === false || signal?.aborted) {
+    return false
   }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
@@ -142,8 +164,7 @@ export async function openBotGroupRoom(
   const existing = roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id)
-    options?.onActivated?.()
-    return
+    return true
   }
   const drawHere = (tabId?: string): string =>
     state.createUnifiedTab(workspace, 'room', {
@@ -166,12 +187,11 @@ export async function openBotGroupRoom(
       drawHere: () => drawHere(tabId)
     })
     if (sent) {
-      options?.onActivated?.()
-      return
+      return true
     }
   }
   showRoomTab(workspace, drawHere())
-  options?.onActivated?.()
+  return true
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */

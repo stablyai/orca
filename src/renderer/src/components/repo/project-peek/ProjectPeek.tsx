@@ -50,26 +50,33 @@ function ExternalLinkLine({
       </div>
     )
   }
+  // Reads as a plain link; it opens in the system browser rather than navigating Orca.
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Reads as a plain link; it opens in the system browser rather than navigating Orca. */}
-        <a
-          href={url}
-          onClick={(event) => {
-            event.preventDefault()
-            openAppHttpLink(url, { event, destination: 'system' })
-          }}
-          aria-label={label}
-          className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </a>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {url}
-      </TooltipContent>
-    </Tooltip>
+    <a
+      href={url}
+      onClick={(event) => {
+        event.preventDefault()
+        openAppHttpLink(url, { event, destination: 'system' })
+      }}
+      aria-label={label}
+      className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {content}
+    </a>
+  )
+}
+
+/** Ellipsizes the owner before the repo name, so `/repo` stays readable next to a long owner. */
+function RemoteSlug({ slug }: { slug: string }): React.JSX.Element {
+  const slash = slug.lastIndexOf('/')
+  if (slash <= 0) {
+    return <>{slug}</>
+  }
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate">{slug.slice(0, slash)}</span>
+      <span className="max-w-[calc(100%-4ch)] shrink-0 truncate">{slug.slice(slash)}</span>
+    </span>
   )
 }
 
@@ -94,7 +101,7 @@ function RemoteLines({
             value0: remote.slug
           })}
         >
-          {remote.slug}
+          <RemoteSlug slug={remote.slug} />
         </ExternalLinkLine>
       ) : (
         <span className="text-muted-foreground">

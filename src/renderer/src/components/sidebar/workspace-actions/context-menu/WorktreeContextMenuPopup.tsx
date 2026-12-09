@@ -18,7 +18,6 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
-import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
@@ -28,6 +27,10 @@ import {
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import {
+  shouldShowWorktreeContextMenuDeleteShortcut,
+  useWorktreeContextMenuDeleteShortcut
+} from './use-worktree-context-menu-delete-shortcut'
 
 export function WorktreeContextMenuPopup({
   model,
@@ -37,7 +40,9 @@ export function WorktreeContextMenuPopup({
   openedFromAgentRow: boolean
 }): React.JSX.Element {
   const {
+    batchDeleteWorktrees,
     contentClassName,
+    contextDeletePending,
     contextMenuOpenedAtRef,
     contextWorkspaceStatus,
     deletingContext,
@@ -47,6 +52,7 @@ export function WorktreeContextMenuPopup({
     handleAssignWorkspaceStatus,
     handleCloseAutoFocus,
     handleCloseTerminals,
+    handleDelete,
     handleRemoveParentLink,
     handleRename,
     handleSleepSubtree,
@@ -70,6 +76,18 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  useWorktreeContextMenuDeleteShortcut({
+    enabled:
+      menuOpen &&
+      !openedFromAgentRow &&
+      !contextDeletePending &&
+      shouldShowWorktreeContextMenuDeleteShortcut({
+        isMultiContext,
+        worktree,
+        batchDeleteCount: batchDeleteWorktrees.length
+      }),
+    onDelete: handleDelete
+  })
   const sleepItems = (
     <WorkspaceSleepMenuItems
       isMultiContext={isMultiContext}
@@ -189,7 +207,6 @@ export function WorktreeContextMenuPopup({
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
               ) : null}
-              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
             </>
           )}
           {isMultiContext && hasAnyContextLineage ? (

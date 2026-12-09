@@ -258,21 +258,23 @@ export function clearRewoundJournalConnectorReplies(
   }
 }
 
-/** A queue-withdraw transaction: requests whose cards it withdrew were never run. */
+/** A queue-withdraw transaction: requests whose cards it withdrew were never run. A person's Stop
+ *  may tell them as covered by the turn it stopped (stop_covered), each under its own key. */
 export function withdrawJournalConnectorReplies(
   db: Database.Database,
   target: Target,
   messageIds: readonly string[],
-  now: number
+  now: number,
+  outcome: 'withdrawn' | 'stop_covered' = 'withdrawn'
 ): void {
   const withdraw = db.prepare(`UPDATE journal_connector_replies
-    SET outcome='withdrawn',answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?
+    SET outcome=?,answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?
     WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL`)
   // A withdrawn queued continuation never runs: the rows it claimed are their cut's again.
   const release = db.prepare(`UPDATE journal_connector_replies SET claim_message_id=NULL
     WHERE session_id=? AND epoch=? AND claim_message_id=? AND outcome IS NULL`)
   for (const messageId of messageIds) {
-    withdraw.run(now, target.sessionId, target.epoch, messageId)
+    withdraw.run(outcome, now, target.sessionId, target.epoch, messageId)
     release.run(target.sessionId, target.epoch, messageId)
   }
 }

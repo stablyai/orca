@@ -6,9 +6,11 @@ import {
 } from '@/components/ui/context-menu'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
@@ -46,6 +48,13 @@ export function BrowserTabContextMenu({
   onOpenExternally: (url: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const browserPageId = useAppStore((s) =>
+    resolveBrowserTabReferencePageId(
+      tab,
+      s.browserPagesByWorkspace,
+      s.remoteBrowserPageHandlesByPageId
+    )
+  )
   return (
     <ContextMenuContent
       animation="none"
@@ -80,7 +89,10 @@ export function BrowserTabContextMenu({
           {toggleAudioMutedLabel}
         </ContextMenuItem>
       ) : null}
-      <CopyTabIdMenuItem menuKind="context" unifiedTabId={unifiedTabId} />
+      <CopyTabIdMenuItem
+        menuKind="context"
+        reference={{ unifiedTabId, kind: 'browser', browserPageId }}
+      />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
         <X className="size-3.5" />

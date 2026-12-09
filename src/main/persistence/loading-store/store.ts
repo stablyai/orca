@@ -1,3 +1,4 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
 import { dirname } from 'node:path'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -14,23 +15,20 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
-import {
-  bindPersistedTabTerminalPanes,
-  sweepPersistedUnattachedTerminalRows
-} from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
+import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
-import {
-  enqueuePrimaryStateOperation,
-  writeToDiskAsync
-} from './profile-writing/primary-state-writes'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
@@ -40,7 +38,6 @@ import {
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
 import type {
-  AsyncProfileStateAuthority,
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
   ProfileStatePersistenceAuthority,
@@ -49,10 +46,13 @@ import type {
 
 export type StoreOptions = StoreRuntimeOptions & {
   initializeHomeWorkspace?: boolean
+  assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
   initialAuthorityState?: ProfileStateAuthorityInitialState<ProfileStatePersistenceAuthority>
+  /** Set when the pre-repair profile copy failed; one-way repairs wait for a boot that has one. */
+  skipLayoutOwnerLoadRepairs?: boolean
 }
 
 export type PreparedProfileStateExport = {
@@ -100,14 +100,15 @@ export class Store {
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
       if (initial !== undefined) {
+        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
         profileDocumentExisted =
           initial.takeParsedState !== undefined
             ? parsedState !== undefined
             : initial.serializedState !== undefined
         loaded =
           initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState)
-            : this.domains.loader.loadFromAuthority(initial.serializedState)
+            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
+            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
       } else {
         const serializedState = options.profileStateAuthority.readSerializedState()
         profileDocumentExisted = serializedState !== undefined
@@ -138,13 +139,14 @@ export class Store {
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
+      this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
     }
     // Imported snapshots cannot own the live hook server or write their source file.
@@ -160,17 +162,24 @@ export class Store {
         this.state.legacyPaneKeyAliasEntries = entries
         scheduleSave(this.domains.scheduling, ['legacyPaneKeyAliasEntries'])
       })
-      if (
+      const needsFullSave =
         normalized.changed ||
         this.runtime.loadNeedsSave ||
         adaptedProjectGroups ||
         sweptRepoIds.length > 0
-      ) {
+      if (needsFullSave) {
         scheduleFullProfileSave(this.domains.scheduling)
       } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
+      initializeLoadedDurableSessionDomains(
+        this.runtime,
+        loaded,
+        this.state,
+        profileDocumentExisted
+      )
     }
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
@@ -200,65 +209,11 @@ export class Store {
     }
   }
 
-  writeProfileStateJsonExport(targetPath: string): number {
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (authority?.writeJsonExport) {
-      return authority.writeJsonExport(targetPath)
-    }
-
-    throw new Error('Profile state exports require a SQLite profile-state authority')
-  }
-
-  writeLatestProfileStateJsonExport(): number | undefined {
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (!authority?.writeJsonExport) {
-      return undefined
-    }
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-
-    const writeExport = authority.writeJsonExport.bind(authority)
-    return writeVersionedProfileStateExport(this.runtime.dataFile, writeExport)
-  }
-
-  writeLatestProfileStateJsonExportAsync(): Promise<number | undefined> {
-    if (!this.runtime.profileStateAuthority?.asynchronous) {
-      return Promise.resolve(this.writeLatestProfileStateJsonExport())
-    }
-    return this.enqueueProfileExport((authority) =>
-      authority.writeLatestJsonExport(this.runtime.dataFile)
-    )
-  }
-
-  private enqueueProfileExport(
-    exportState: (authority: AsyncProfileStateAuthority) => Promise<number | undefined>
-  ): Promise<number | undefined> {
-    if (
-      this.runtime.writesFrozen ||
-      this.runtime.quitFlushStarted ||
-      this.runtime.profileMaintenancePending
-    ) {
-      return Promise.reject(new Error('Cannot export finalized profile persistence'))
-    }
-    const authority = this.runtime.profileStateAuthority
-    if (!authority?.asynchronous) {
-      return Promise.resolve(undefined)
-    }
-    return enqueuePrimaryStateOperation(this.domains.writes, async () => {
-      this.runtime.dirtyProfileStateDomains = null
-      if (!(await writeToDiskAsync(this.domains.writes, { wholeSessions: true }))) {
-        throw new Error('Profile state changed while preparing its export')
-      }
-      return exportState(authority)
-    })
+  peekWorktreeMetaForHost(
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ): WorktreeMeta | undefined {
+    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
   }
 
   quarantineProfileStateDatabase(
@@ -274,6 +229,10 @@ export class Store {
       throw new Error('SQLite profile-state quarantine is unavailable')
     }
     return authority.quarantineDatabase(quarantineRoot, reason)
+  }
+
+  isAutomationStorageUnverified(): boolean {
+    return this.runtime.automationRunsChanges.isLoadUnverified()
   }
 
   freezeWrites(): void {

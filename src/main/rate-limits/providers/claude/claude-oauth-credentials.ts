@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -17,6 +18,12 @@ export type ClaudeOAuthCredentialSource =
 export type ClaudeOAuthCredentialReadResult = {
   token: string | null
   hasRefreshableCredentials: boolean
+  /** True when claudeAiOauth retains subscription metadata even after tokens were cleared. */
+  hasSubscriptionRecord?: boolean
+  /** SHA-256 hex digest of refreshToken for copied-login detection without retaining raw secrets. */
+  refreshTokenHash?: string
+  /** Epoch ms Claude Code stored for the access token; never decides validity alone. */
+  accessTokenExpiresAt?: number
   /** Epoch ms; Claude Code 2.1.x records it beside the refresh token. */
   refreshTokenExpiresAt?: number
   /** Last plan Claude Code wrote beside this token, e.g. "pro" or "max_20x"; not live billing. */
@@ -36,6 +43,7 @@ const schema = lazyZodSchema(() =>
     claudeAiOauth: z
       .object({
         accessToken: z.string().optional(),
+        expiresAt: z.unknown().optional(),
         refreshToken: z.string().optional(),
         refreshTokenExpiresAt: z.unknown().optional(),
         // Plan metadata never decides whether the token is usable.
@@ -52,10 +60,19 @@ export function parseClaudeOAuthCredentialsJson(
   try {
     const oauth = schema.parse(JSON.parse(raw)).claudeAiOauth
     const planType = readClaudePlanType(oauth?.subscriptionType, oauth?.rateLimitTier)
-    // The usage server, not stored expiresAt, decides token validity.
+    const hasSubscriptionRecord = Boolean(
+      planType || (typeof oauth?.rateLimitTier === 'string' && oauth.rateLimitTier.trim())
+    )
+    const refreshTokenHash = oauth?.refreshToken
+      ? createHash('sha256').update(oauth.refreshToken).digest('hex')
+      : undefined
+    // Stored expiresAt never decides validity alone; it only gates the rejected-token hold.
     return {
       token: oauth?.accessToken || null,
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
+      ...(hasSubscriptionRecord ? { hasSubscriptionRecord: true } : {}),
+      ...(refreshTokenHash ? { refreshTokenHash } : {}),
+      ...(typeof oauth?.expiresAt === 'number' ? { accessTokenExpiresAt: oauth.expiresAt } : {}),
       ...(typeof oauth?.refreshTokenExpiresAt === 'number'
         ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
         : {}),
@@ -115,6 +132,9 @@ async function readClaudeKeychainCredentials(
   return (
     candidates.find((candidate) => candidate.token) ??
     candidates.find((candidate) => candidate.unavailable) ??
+    candidates.find(
+      (candidate) => candidate.hasRefreshableCredentials || candidate.hasSubscriptionRecord
+    ) ??
     legacy
   )
 }
@@ -125,7 +145,9 @@ export async function readClaudeOAuthCredentials(
     process.platform === 'darwin'
       ? await readClaudeKeychainCredentials(options)
       : emptyClaudeOAuthCredentialReadResult()
-  if (keychain.token) {
+  const keychainExpired =
+    keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
+  if (keychain.token && !keychainExpired) {
     return keychain
   }
   try {
@@ -139,11 +161,26 @@ export async function readClaudeOAuthCredentials(
       ),
       'credentials-file'
     )
-    // A file with no token must not hide a refreshable or unreadable Keychain login.
-    return file.token || !(keychain.hasRefreshableCredentials || keychain.unavailable)
+    if (keychain.token) {
+      const fileFresher =
+        Boolean(file.token) &&
+        file.accessTokenExpiresAt !== undefined &&
+        file.accessTokenExpiresAt > (keychain.accessTokenExpiresAt ?? 0)
+      return fileFresher ? file : keychain
+    }
+    // A file with no token must not hide a refreshable, subscription, or unreadable Keychain login.
+    return file.token ||
+      !(
+        keychain.hasRefreshableCredentials ||
+        keychain.hasSubscriptionRecord ||
+        keychain.unavailable
+      )
       ? file
       : keychain
   } catch (error) {
+    if (keychain.token) {
+      return keychain
+    }
     return isDefinitiveAbsence(error) ? keychain : { ...keychain, unavailable: true }
   }
 }

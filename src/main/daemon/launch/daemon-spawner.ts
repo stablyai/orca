@@ -31,6 +31,8 @@ export type DaemonPidFile = {
   spawnerExecPath?: string
   /** Detected systemd scope; null means none, absent means legacy or adoption metadata. */
   cgroupUnit?: string | null
+  launchSocketPath?: string
+  launchTokenPath?: string
   processCeiling?: PtyProcessCeilingState
 }
 
@@ -62,6 +64,9 @@ export class DaemonSpawner {
   private runtimeDir: string
   private launcher: DaemonLauncher
   private handle: DaemonProcessHandle | null = null
+  private startingPromise: Promise<DaemonConnectionInfo> | null = null
+  private pendingLateShutdown: Promise<void> | null = null
+  private shutdownGeneration = 0
   private socketPath: string
   private tokenPath: string
   private pidPath: string
@@ -82,6 +87,9 @@ export class DaemonSpawner {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
     }
+    if (this.startingPromise) {
+      return this.startingPromise
+    }
 
     // Gate every launch path so initial starts and explicit restarts cannot bypass crash-loop throttling.
     const admission = this.respawnThrottle.admit()
@@ -90,9 +98,35 @@ export class DaemonSpawner {
     }
 
     // A launch nonce prevents detached cleanup from deleting a replacement's PID record.
-    this.handle = await this.launcher(this.socketPath, this.tokenPath, this.pidPath, randomUUID())
-
-    return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    const startGeneration = this.shutdownGeneration
+    const start = (async (): Promise<DaemonConnectionInfo> => {
+      const launched = await this.launcher(
+        this.socketPath,
+        this.tokenPath,
+        this.pidPath,
+        randomUUID()
+      )
+      if (this.shutdownGeneration !== startGeneration) {
+        const lateShutdown = launched.shutdown()
+        this.pendingLateShutdown = lateShutdown
+        try {
+          await lateShutdown
+        } finally {
+          if (this.pendingLateShutdown === lateShutdown) {
+            this.pendingLateShutdown = null
+          }
+        }
+        throw new Error('Daemon spawner shut down during startup')
+      }
+      this.handle = launched
+      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    })().finally(() => {
+      if (this.startingPromise === start) {
+        this.startingPromise = null
+      }
+    })
+    this.startingPromise = start
+    return start
   }
 
   getHandle(): DaemonProcessHandle | null {
@@ -110,12 +144,28 @@ export class DaemonSpawner {
   }
 
   async shutdown(): Promise<void> {
-    if (!this.handle) {
-      return
+    this.shutdownGeneration++
+    const pendingStart = this.startingPromise
+    let lateShutdownError: unknown = null
+    if (pendingStart) {
+      await pendingStart.catch(() => {})
     }
-    const handle = this.handle
-    this.handle = null
-    await handle.shutdown()
+    const lateShutdown = this.pendingLateShutdown
+    if (lateShutdown) {
+      try {
+        await lateShutdown
+      } catch (error) {
+        lateShutdownError = error
+      }
+    }
+    if (this.handle) {
+      const handle = this.handle
+      this.handle = null
+      await handle.shutdown()
+    }
+    if (lateShutdownError !== null) {
+      throw lateShutdownError
+    }
   }
 }
 
@@ -123,7 +173,7 @@ export function getDaemonSocketPath(
   runtimeDir: string,
   protocolVersion = PROTOCOL_VERSION
 ): string {
-  // Version the Windows pipe to exclude daemons with incompatible protocols.
+  // Version the Windows pipe to exclude daemons with incompatible protocols; preserve released hashing for upgrades.
   if (process.platform === 'win32') {
     const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
     return `\\\\?\\pipe\\orca-terminal-host-v${protocolVersion}-${suffix}`

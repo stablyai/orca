@@ -49,10 +49,11 @@ export function notifyTerminalSurfaceTap(
   }
   const clickInput = buildMouseClickInput(scope, originX, originY)
   if (clickInput) {
-    // Flush pending live text before a click can move the TUI cursor.
+    // Flush pending live text before a click can move the TUI cursor; keep IME closed when the TUI consumes the tap.
     notify(scope, { type: 'terminal-input', bytes: clickInput, click: true })
+    return
   }
-  // Touch still needs native focus after TUI clicks; unproven mouse encoding falls back to a plain tap.
+  // Fall back to native input focus when mouse tracking is inactive or unproven.
   if (
     focusKeyboard ||
     !isClickMouseTrackingMode(getMouseTrackingMode(scope)) ||

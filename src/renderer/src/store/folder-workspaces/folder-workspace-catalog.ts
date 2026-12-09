@@ -109,25 +109,37 @@ function mergeFetchedFolderWorkspacesForHost({
   fetched: FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   hostId: string
-}): readonly FolderWorkspace[] {
+}): {
+  folderWorkspaces: readonly FolderWorkspace[]
+  removedFolderWorkspaces: readonly FolderWorkspace[]
+} {
   const resolveHostId = createFolderWorkspaceHostResolver(projectGroups)
   const fetchedIdentities = new Set(
     fetched.map((workspace) => getFolderWorkspaceHostIdentity(workspace, resolveHostId))
   )
-  const preserved = previous.filter((workspace) => {
+  const preserved: FolderWorkspace[] = []
+  const removedFolderWorkspaces: FolderWorkspace[] = []
+  for (const workspace of previous) {
     const existingHostId = resolveHostId(workspace)
-    return (
+    if (
       !catalogOwnsHost(hostId, existingHostId) ||
       fetchedIdentities.has(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
-    )
-  })
-  return unchangedMergeSource(
-    previous,
-    preserved,
-    mergeByIdentity(preserved, fetched, (workspace) =>
-      getFolderWorkspaceHostIdentity(workspace, resolveHostId)
-    )
-  )
+    ) {
+      preserved.push(workspace)
+    } else {
+      removedFolderWorkspaces.push(workspace)
+    }
+  }
+  return {
+    folderWorkspaces: unchangedMergeSource(
+      previous,
+      preserved,
+      mergeByIdentity(preserved, fetched, (workspace) =>
+        getFolderWorkspaceHostIdentity(workspace, resolveHostId)
+      )
+    ),
+    removedFolderWorkspaces
+  }
 }
 
 export function mergeCreatedFolderWorkspace(
@@ -233,9 +245,13 @@ export function mergeFetchedFolderWorkspaceCatalog(
   catalog: FetchedFolderWorkspaceCatalog,
   currentFolderWorkspaces: readonly FolderWorkspace[],
   projectGroups: readonly ProjectGroup[]
-): { folderWorkspaces: readonly FolderWorkspace[]; hostId: ExecutionHostId } {
+): {
+  folderWorkspaces: readonly FolderWorkspace[]
+  removedFolderWorkspaces: readonly FolderWorkspace[]
+  hostId: ExecutionHostId
+} {
   return {
-    folderWorkspaces: mergeFetchedFolderWorkspacesForHost({
+    ...mergeFetchedFolderWorkspacesForHost({
       previous: currentFolderWorkspaces,
       fetched: catalog.folderWorkspaces,
       projectGroups,

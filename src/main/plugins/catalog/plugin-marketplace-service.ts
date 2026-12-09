@@ -6,10 +6,7 @@ import {
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import {
-  fetchPluginMarketplace,
-  type PluginMarketplaceFetchResult
-} from './plugin-marketplace-fetch'
+import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
   PluginMarketplaceStore,
@@ -45,7 +42,8 @@ export type {
 } from './plugin-marketplace-projection'
 
 type MarketplaceFetcher = (
-  source: PluginMarketplaceRegisteredSource
+  source: PluginMarketplaceRegisteredSource,
+  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
 ) => Promise<PluginMarketplaceFetchResult>
 
 export class PluginMarketplaceService {
@@ -56,7 +54,7 @@ export class PluginMarketplaceService {
   ) => (PluginKillListEntry & PluginBlockNotice) | null
   private readonly hostVersion: string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly refreshChains = new Map<string, Promise<PluginMarketplaceSourceState>>()
+  private readonly inFlightRefreshes = new Map<string, Promise<PluginMarketplaceSourceState>>()
   private readonly sourceErrors = new Map<string, string>()
   private officialSeedPromise: Promise<PluginMarketplaceSourceState> | null = null
   private officialSeedRequested = false
@@ -76,7 +74,13 @@ export class PluginMarketplaceService {
     this.hostVersion = options.hostVersion ?? null
     this.imageCache = options.imageCache ?? null
     this.store = options.store ?? new PluginMarketplaceStore(options.pluginsDataDir)
-    this.fetcher = options.fetcher ?? fetchPluginMarketplace
+    this.fetcher =
+      options.fetcher ??
+      (async (source, cachedSnapshot) =>
+        (await import('./plugin-marketplace-fetch')).fetchPluginMarketplace(source, {
+          cachedSnapshot: cachedSnapshot ?? null,
+          imageCache: this.imageCache
+        }))
     this.getKillListEntry = options.getKillListEntry ?? (() => null)
     this.teamPolicy = new PluginMarketplaceTeamPolicy(options.getTeamCapabilities)
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
@@ -184,16 +188,17 @@ export class PluginMarketplaceService {
   }
 
   async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const previous = this.refreshChains.get(sourceId) ?? Promise.resolve(null)
-    const refresh = previous.catch(() => null).then(() => this.performRefresh(sourceId))
-    this.refreshChains.set(sourceId, refresh)
-    try {
-      return await refresh
-    } finally {
-      if (this.refreshChains.get(sourceId) === refresh) {
-        this.refreshChains.delete(sourceId)
-      }
+    const inFlight = this.inFlightRefreshes.get(sourceId)
+    if (inFlight) {
+      return inFlight
     }
+    const refresh = this.performRefresh(sourceId).finally(() => {
+      if (this.inFlightRefreshes.get(sourceId) === refresh) {
+        this.inFlightRefreshes.delete(sourceId)
+      }
+    })
+    this.inFlightRefreshes.set(sourceId, refresh)
+    return refresh
   }
 
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
@@ -258,13 +263,13 @@ export class PluginMarketplaceService {
     if (!source) {
       throw new Error(`unknown marketplace source: ${sourceId}`)
     }
+    const cached = await this.store.readSnapshot(source.id).catch(() => null)
     try {
-      const fetched = await this.fetchAndValidate(source)
+      const fetched = await this.fetchAndValidate(source, cached)
       const snapshot = await saveMarketplaceSnapshot(this.store, source, fetched, this.imageCache)
       this.sourceErrors.delete(source.id)
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     } catch (error) {
-      const cached = await this.store.readSnapshot(source.id).catch(() => null)
       const message = pluginMarketplaceErrorMessage(error)
       this.sourceErrors.set(source.id, message)
       if (!cached) {
@@ -299,9 +304,11 @@ export class PluginMarketplaceService {
   }
 
   private async fetchAndValidate(
-    source: PluginMarketplaceRegisteredSource
+    source: PluginMarketplaceRegisteredSource,
+    cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
   ): Promise<PluginMarketplaceFetchResult> {
-    return cacheValidatedMarketplace(source, await this.fetcher(source), this.imageCache)
+    const fetched = await this.fetcher(source, cachedSnapshot)
+    return cacheValidatedMarketplace(source, fetched, this.imageCache)
   }
 
   private listingFromEntry(

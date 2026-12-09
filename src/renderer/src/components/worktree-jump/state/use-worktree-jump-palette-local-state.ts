@@ -26,7 +26,12 @@ export function useWorktreeJumpPaletteLocalState({
       workspaceHostScope: state.workspaceHostScope
     }))
   )
-  const [query, setQuery] = useState('')
+  // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
+  const seededQuery = useAppStore((state) => {
+    const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
+    return typeof seed === 'string' ? seed : ''
+  })
+  const [query, setQuery] = useState(seededQuery)
   // 'bots' while the @ scope is on; the @ itself is never part of the query.
   const [scope, setScope] = useState<'all' | 'bots'>('all')
   // What the other sections last searched, held while scoped so their work stays memoized.
@@ -84,6 +89,9 @@ export function useWorktreeJumpPaletteLocalState({
     setPreviousVisible(visible)
     setExpandedSectionCaps({})
     if (visibilityChanged && visible) {
+      // A reopen during the close linger starts from the top, like a fresh open.
+      setQuery(seededQuery)
+      setSelectedItemId('')
       setFilter(buildPaletteFilterFromSidebarScope(sidebarScope))
       setScope('all')
       setScopeHeldQuery('')
