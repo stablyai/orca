@@ -154,7 +154,10 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
-      projectGroupId: (worktree) => repoMap.get(worktree.repoId)?.projectGroupId,
+      projectGroupId: (worktree) => {
+        const repo = index.repoOf(worktree)
+        return repo ? (repo.projectGroupId ?? null) : undefined
+      },
       isSleeping: (worktree) => {
         const identity = getWorktreeHostIdentity(worktree)
         const activity = domains.activity.get(identity)

@@ -37,6 +37,8 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { UNGROUPED_PROJECT_GROUP_FILTER_ID } from '../../../../../../shared/workspace-view/project-group-filter'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
@@ -125,10 +127,10 @@ function projectGroupIdForReveal(
       (candidate) => candidate.id === workspaceScope.folderWorkspaceId
     )?.projectGroupId
   }
-  if (!repo || repo.projectGroupId === undefined) {
+  if (!repo) {
     return undefined
   }
-  return repo.projectGroupId
+  return repo.projectGroupId ?? null
 }
 
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
@@ -156,7 +158,7 @@ export function useSidebarWorktreeFilters() {
 
   const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
     const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+    const repo = createHostScopedRepoOf(state.repos, getIndexedRepoMap(state.repos))(worktree)
     const context = {
       state,
       statuses: readRuntimeStatuses(),

@@ -35,6 +35,8 @@ export type DesktopWorkspaceRowFactInputs = {
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
   /** Folder workspace id to its project group. Missing ids stay visible. */
   folderGroupIdByWorkspaceId?: ReadonlyMap<string, string>
+  /** Prefer the row host's registration when the same repo id exists on several hosts. */
+  repoOf?: (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => Repo | undefined
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -66,8 +68,9 @@ export function buildDesktopWorkspaceRowFactReader(
         }
         return inputs.folderGroupIdByWorkspaceId.get(folderId) ?? null
       }
-      const repo = inputs.repoMap.get(worktree.repoId)
-      return repo?.projectGroupId
+      const repo = inputs.repoOf?.(worktree) ?? inputs.repoMap.get(worktree.repoId)
+      // A known registration that omits the field is ungrouped; only a missing repo stays unknown.
+      return repo ? (repo.projectGroupId ?? null) : undefined
     },
     isSleeping: (worktree) =>
       inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&

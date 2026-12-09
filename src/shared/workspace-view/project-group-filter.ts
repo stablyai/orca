@@ -1,5 +1,6 @@
 import { getDistinctProjectGroups } from '../project/groups/project-groups'
 import type { ProjectGroup } from '../project/groups/project-group-types'
+import { compareCodePoints, compareSidebarText } from '../sidebar-list/sorting/text-order'
 
 /** Stored in `filterProjectGroupIds` for projects that belong to no group. Group ids are UUIDs. */
 export const UNGROUPED_PROJECT_GROUP_FILTER_ID = 'ungrouped'
@@ -106,7 +107,10 @@ export function countProjectGroupFilterChoices(
 
 /** Sidebar order: parents before children, then tab order and name. */
 export function orderedProjectGroupFilterRows(
-  groups: readonly Pick<ProjectGroup, 'id' | 'name' | 'parentGroupId' | 'tabOrder'>[]
+  groups: readonly Pick<
+    ProjectGroup,
+    'id' | 'name' | 'parentGroupId' | 'tabOrder' | 'executionHostId'
+  >[]
 ): ProjectGroupFilterRow[] {
   const distinct = getDistinctProjectGroups(groups)
   const ids = new Set(distinct.map((group) => group.id))
@@ -121,8 +125,9 @@ export function orderedProjectGroupFilterRows(
     list.sort(
       (left, right) =>
         left.tabOrder - right.tabOrder ||
-        left.name.localeCompare(right.name) ||
-        left.id.localeCompare(right.id)
+        compareSidebarText(left.name, right.name) ||
+        compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
+        compareCodePoints(left.id, right.id)
     )
   }
   const rows: ProjectGroupFilterRow[] = []
