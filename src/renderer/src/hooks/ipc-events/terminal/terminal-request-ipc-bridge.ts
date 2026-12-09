@@ -120,7 +120,7 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
           store.setActiveTabType('terminal', worktreeId)
           store.setActiveTab(tab.id)
         } else if (shouldSurfaceOwner) {
-          store.revealWorktreeInSidebar(worktreeId)
+          store.revealWorktreeInSidebar(worktreeId, { keepCollapsedGroups: true })
         }
         if (shouldSurfaceOwner) {
           focusTerminalInitiatedTab(tab.id, undefined, worktreeId)

@@ -34,6 +34,7 @@ import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hi
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 
 export const MAX_REVEAL_RETRIES = 8
 
@@ -180,6 +181,7 @@ export function resolvePendingWorktreeRevealTarget(
     | 'pinnedDisplayPolicy'
     | 'defaultHostId'
     | 'agentSendTargetWorktreeId'
+    | 'collapsedGroups'
   >,
   request: PendingSidebarWorktreeReveal
 ): { targetIndex: number; outcome: 'scroll-and-clear' | 'clear' | 'keep-pending' } {
@@ -219,6 +221,13 @@ export function resolvePendingWorktreeRevealTarget(
             request.executionHostId
           ) && !isRevealTargetInHiddenProject(args.worktrees, args.defaultHostId, request)
       })
+  // Without unfolding, a row that isn't rendered won't appear, so this reveal doesn't wait for it.
+  if (
+    request.keepCollapsedGroups &&
+    (outcome === 'keep-pending' || args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+  ) {
+    return { targetIndex, outcome: 'clear' }
+  }
   return { targetIndex, outcome }
 }
 

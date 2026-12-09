@@ -80,6 +80,7 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
     supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
     const isCurrent = () => useAppStore.getState().pendingRevealWorktree === pendingRevealWorktree
     if (
+      !pendingRevealWorktree.keepCollapsedGroups &&
       !pendingRevealWorktree.rowKey &&
       current.agentSendTargetWorktreeId !== pendingRevealWorktree.worktreeId &&
       !isPendingRevealOwnedOutsideProjects(pendingRevealWorktree)
