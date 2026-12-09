@@ -8,6 +8,7 @@ import { conversationPane, type ConversationPane } from './external-conversation
 import {
   CLEAR_WORKERS,
   NONE_WORKERS,
+  conversationWorkersRefused,
   type ConversationWorkerAnswer,
   type WorkerRead,
   type WorkersSnapshot
@@ -15,6 +16,7 @@ import {
 
 export {
   conversationWorkerActivities,
+  conversationWorkersRefused,
   type ConversationWorkerActivity,
   type ConversationWorkerAnswer,
   type ConversationWorkersHost,
@@ -42,15 +44,21 @@ type Tracked = {
   unverifiableSince: number | null
 }
 
-export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 'now'> & {
+export type ConversationWorkersPolicy = {
   /** What the workers each of these chat conversations started are doing, by session id, in one
    *  read; null where none can be read. */
   workerActivities: (
     links: readonly ExternalConversationLink[]
   ) => Promise<ReadonlyMap<string, ConversationWorkerAnswer> | null>
-  linkedFor: (paneKey: string) => LinkedConversation | null
-  emit: (event: ConversationEvent) => void
+  /** Whether a link's workers and background tasks are refused (Home chat, or paused/removed bot). */
+  workersRefused?: (link: ExternalConversationLink) => boolean
 }
+
+export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 'now'> &
+  ConversationWorkersPolicy & {
+    linkedFor: (paneKey: string) => LinkedConversation | null
+    emit: (event: ConversationEvent) => void
+  }
 
 /**
  * Why a chat's workers are read: its turn ended (which restarts the running bound), a watch began
@@ -307,7 +315,7 @@ export class ConversationWorkers {
 
   observeTasks(paneKey: string, rawTasks: number): void {
     const linked = this.deps.linkedFor(paneKey)
-    if (!linked || linked.link.bot?.kind === 'bot-chat') {
+    if (!linked || (this.deps.workersRefused ?? conversationWorkersRefused)(linked.link)) {
       return this.forget(paneKey)
     }
     if (this.tracked.has(paneKey)) {

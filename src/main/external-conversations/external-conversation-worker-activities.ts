@@ -32,21 +32,25 @@ export type ConversationWorkerAnswer = WorkerRead | { unread: true; tasks: numbe
 export const NONE_WORKERS: WorkerRead = { activity: 'none', open: 0, active: 0, tasks: 0 }
 export const CLEAR_WORKERS = { running: false, open: 0, active: 0, tasks: 0 } as const
 
+/** Whether a conversation's workers and background tasks are hidden (Home chat, or paused/removed bot). */
+export function conversationWorkersRefused(
+  link: Pick<ExternalConversationLink, 'bot'>,
+  bots?: Pick<ConversationBots, 'refusal'>
+): boolean {
+  return Boolean(link.bot?.kind === 'bot-chat' || (link.bot && bots?.refusal(link.bot.botId)))
+}
+
 /** Each conversation's activity, by session id, in one read; a paused or removed bot's workers no
  *  longer hold its conversation, whether or not the others' read succeeds. Null where none can be read. */
 export async function conversationWorkerActivities(
-  host: { workers?: ConversationWorkersHost; bots?: ConversationBots },
+  host: { workers?: ConversationWorkersHost; bots?: Pick<ConversationBots, 'refusal'> },
   links: readonly ExternalConversationLink[]
 ): Promise<ReadonlyMap<string, ConversationWorkerAnswer> | null> {
   if (!host.workers) {
     return null
   }
   const refused = new Set(
-    links.flatMap((link) =>
-      link.bot?.kind === 'bot-chat' || (link.bot && host.bots?.refusal(link.bot.botId))
-        ? [link.sessionId]
-        : []
-    )
+    links.flatMap((link) => (conversationWorkersRefused(link, host.bots) ? [link.sessionId] : []))
   )
   const unique = [...new Set(links.flatMap((l) => (refused.has(l.sessionId) ? [] : [l.sessionId])))]
   let workers: Awaited<ReturnType<ConversationWorkersHost['read']>> | null = new Map()

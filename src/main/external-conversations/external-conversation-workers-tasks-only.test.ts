@@ -10,7 +10,11 @@ import { createClaudeJournalTranslator } from '../claude/structured/journal/clau
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { chatPaneKey, watchChatNews, type ConversationChat } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
-import type { ConversationEvent } from './external-conversation-events'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
+import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
+import type { ExternalConversationHost } from './external-conversation-host'
+import type { ExternalConversationLinkStore } from './external-conversation-links'
+import { ExternalConversationSeam } from './external-conversation-seam'
 import { conversationWorkerActivities } from './external-conversation-workers'
 
 const START = 1_800_000_000_000
@@ -340,5 +344,71 @@ describe('shared live background-work signal across Slack task counts, blocking 
     expect(h.emitted.at(-1)).toMatchObject({ kind: 'workers', tasks: 1 })
     h.frame(ended('t_agent', 'toolu_agent'))
     expect(h.emitted.at(-1)).toMatchObject({ kind: 'workers', tasks: 0 })
+  })
+
+  it('shows no task count for a paused bot thread with a live background task', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: START })
+    cleanups.push(() => vi.useRealTimers())
+    const h = createHarness()
+    const folder = { id: 'folder-paused-1', externalConversations: [h.link] }
+    const store: ExternalConversationLinkStore = {
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [folder],
+      getFolderWorkspace: (id) => (id === folder.id ? folder : undefined),
+      updateFolderWorkspace: () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat stub exposes only the seam watch methods
+    const chat = {
+      publishedWork: () => undefined,
+      subscribeTurnCompletions: () => () => {},
+      reads: { subscribeBackgroundWork: h.statusFeed.backgroundWork.subscribe }
+    } as unknown as ConversationChat
+    const host: ExternalConversationHost = {
+      chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+      bots: {
+        refusal: () => 'bot_paused',
+        open: async () => ({ worktreeId: folder.id, sessionId: h.sessionId, agent: 'claude' }),
+        workLinks: async () => []
+      },
+      workers: {
+        read: async () => new Map(),
+        readTasks: (ids) =>
+          new Map(ids.map((id) => [id, h.statusFeed.backgroundWork.read(id).count]))
+      }
+    }
+    const seam = new ExternalConversationSeam({
+      store,
+      receipts: new DeliveryReceipts(() => {
+        throw new Error('unused in watch-only test')
+      }),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {}
+    })
+    const seen: (ConversationSnapshot | ConversationEvent)[] = []
+    const release = seam.watch(host, (ev) => seen.push(ev))
+    cleanups.push(() => {
+      release()
+      seam.dispose('connectors_disabled')
+    })
+
+    h.frame(started('paused_t1', 'local_agent', true))
+    await vi.waitFor(() => expect(seen.some((e) => e.kind === 'workers')).toBe(true))
+    h.frame(started('paused_t2', 'local_agent', true))
+
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 2, blocking: true })
+    const workerEvents = seen.filter((e) => e.kind === 'workers')
+    expect(workerEvents.every((e) => e.tasks === 0)).toBe(true)
+    const snapshots: ConversationSnapshot[] = []
+    const releaseSecond = seam.watch(host, (ev) => {
+      if (ev.kind === 'snapshot') {
+        snapshots.push(ev)
+      }
+    })
+    releaseSecond()
+    expect(snapshots[0]?.conversations[0]?.workers?.tasks ?? 0).toBe(0)
   })
 })

@@ -858,23 +858,27 @@ describe('automation runs with late Claude background work', () => {
     await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
     expect(settled).toBe(false)
 
-    // Ending kept Bash leaves check --wait + workflow blocking (count=0, blocking=true).
+    // Ending kept Bash leaves workflow + check --wait blocking (count=0, blocking=true).
     h.frame(taskNotif('tn-kept', 'bash_kept', 'toolu_kept'))
     h.frame(successResult('r-ht-kept'))
     h.notifyTurnEnd()
     expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
     expect(settled).toBe(false)
 
-    // Ending check --wait leaves workflow blocking (count=0, blocking=true).
+    // Ending workflow leaves only check --wait (+ non-blocking wrapped worker-start) holding.
+    const readsBeforeWfEnd = h.readsCount()
+    h.frame(taskNotif('tn-wf', 'wf_1', 'toolu_wf'))
+    h.frame(successResult('r-ht-wf'))
+    h.notifyTurnEnd()
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBeforeWfEnd))
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
+    expect(settled).toBe(false)
+
+    // Ending check --wait settles after its wake turn even while wrapped worker-start is still live.
     h.frame(taskNotif('tn-cw', 'bash_cw_ps', 'toolu_cw_ps'))
     h.frame(assistantText('a-ht-3', 'Workers done.'))
     h.frame(successResult('r-ht-2'))
     h.notifyTurnEnd()
-    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
-    expect(settled).toBe(false)
-
-    // Ending workflow settles even while wrapped worker-start is still live.
-    h.frame(taskNotif('tn-wf', 'wf_1', 'toolu_wf'))
     expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: false })
     expect(await done).toEqual({ outcome: 'success', message: 'Workers done.' })
   })
