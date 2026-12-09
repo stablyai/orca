@@ -98,13 +98,13 @@ export class CodexAccountSelection {
       null
     )
 
+    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     this.saveSettings({
       codexManagedAccounts: nextAccounts,
       activeCodexManagedAccountId: nextActiveId,
       activeCodexManagedAccountIdsByRuntime: nextSelection,
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
     const selectionChanged = !isDeepStrictEqual(
