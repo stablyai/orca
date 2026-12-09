@@ -88,3 +88,61 @@ describe('manual updates clients read from host plans', () => {
     })
   })
 })
+
+describe('cursor and grok unified CLI release sources', () => {
+  it.each([
+    [
+      'cursor',
+      '2.0.15',
+      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
+      { kind: 'grok-unified' }
+    ],
+    ['cursor', '2.0.15', 'C:\\Users\\a\\.local\\bin\\cursor-agent.exe', { kind: 'grok-unified' }],
+    [
+      'cursor',
+      '0.1.7567',
+      '/Users/a/.grok/downloads/agent-host-0.1.7567-linux-x86_64',
+      { kind: 'grok-unified' }
+    ],
+    [
+      'cursor',
+      '2026.12.04',
+      '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
+      { kind: 'acp-registry', id: 'cursor' }
+    ],
+    [
+      'grok',
+      '2.0.15',
+      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
+      { kind: 'grok-unified' }
+    ],
+    [
+      'grok',
+      '2.0.15',
+      'C:\\Users\\a\\.grok\\bin\\grok.exe',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ],
+    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
+    [
+      'grok',
+      '2.0.0',
+      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
+      { kind: 'npm', package: '@xai-official/grok' }
+    ],
+    [
+      'grok',
+      '2.0.0',
+      '/opt/homebrew/bin/grok',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
+    expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  it('strips calendar commit hashes while preserving unified semver prereleases', () => {
+    const parse = agentCliUpdateDefinition('cursor').parseVersion!
+    expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
+    expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
+    expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})

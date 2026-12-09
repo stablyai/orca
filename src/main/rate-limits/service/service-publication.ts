@@ -152,13 +152,16 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
           }
           throw error
         }
+        if (this.publicationStopped) {
+          break
+        }
         // Usage-only updates can progress, but account switches invalidate snapshot attribution.
         if (
-          this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
           codexGeneration !== this.codexFetchGeneration ||
           antigravityGeneration !== this.antigravityFetchGeneration
         ) {
+          this.publicationPending = true
           continue
         }
         this.usagePublication.discardCoveredBySnapshot(state.usageRevision)
