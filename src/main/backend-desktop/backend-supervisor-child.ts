@@ -21,6 +21,7 @@ import {
   type BackendChildMessage
 } from './backend-desktop-capabilities'
 import { sendBackendBootstrap } from './backend-bootstrap'
+import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   backendRoleMessages,
   createChildExitWatcher,
@@ -57,6 +58,7 @@ export function spawnBackendChild(args: {
         ? '--js-flags=--max-semi-space-size=4'
         : '--js-flags=--max-semi-space-size=8'
     ],
+    ...withInheritedWorkerCompileCacheEnv(),
     stdio: ['ignore', 'ignore', 'pipe']
   })
   let isReady = false,
