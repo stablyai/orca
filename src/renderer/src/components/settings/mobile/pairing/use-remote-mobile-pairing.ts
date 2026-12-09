@@ -265,7 +265,7 @@ export function useRemoteMobilePairing(args: {
 
   usePairingOfferExpiry(
     connected && capable ? (offer?.qrExpiresAt ?? null) : null,
-    () => void generateOffer()
+    () => void generateOffer({ rotate: true })
   )
 
   useMobilePairingDevicePolling({
