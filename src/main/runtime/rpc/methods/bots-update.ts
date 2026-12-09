@@ -15,7 +15,10 @@ import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
+import type { Bot } from '../../../../shared/bot-types'
 
 const PIN_OWNER_ONLY = 'Only the owner pins this agent, in their own Orca.'
 
@@ -41,12 +44,26 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   let projectChanged = false
+  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
+  const launchChanged =
+    params.updates.launch !== undefined &&
+    prior.setup !== null &&
+    (prior.setup.agent === bot.agent
+      ? !sameBotAgentSetup(prior.setup, {
+          agent: bot.agent,
+          ...(bot.launch ? { launch: bot.launch } : {})
+        })
+      : bot.launch !== undefined)
+  if (launchChanged && prior.setup) {
+    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.listRepos()

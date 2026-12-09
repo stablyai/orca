@@ -220,6 +220,8 @@ export type AcpDialect = {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** The reported model can differ from execution until a native setter confirms it. */
+  requiresModelWrite?: true
   /** Model listing switches models on demand to learn model-specific effort menus. */
   probesModelEfforts?: true
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
@@ -258,6 +260,8 @@ export type AcpDialect = {
   /** An `in_progress` execute call still open when later planner output arrives in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
+  /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
+  canOutliveFailedTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
@@ -277,6 +281,9 @@ export type AcpDialect = {
     update: ToolCallUpdate,
     tool?: AgentJournalToolCallItem
   ): AcpIdleWorkChange | undefined
+  /** Whether a tool update belongs to a running or settled async background job rather than
+   *  blocking foreground work. */
+  toolBackgroundState?(update: ToolCallUpdate): 'running' | 'settled' | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
   /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */

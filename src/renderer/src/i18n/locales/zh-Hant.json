@@ -1507,7 +1507,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "用於機器人對話與自動化。新模型適用於新的對話；Home Chat 會維持目前的模型。",
+      "agentModelDescription": "用於機器人對話與自動化。模型與選項變更會在現有 Home Chat 的下一則訊息時生效。",
       "permissions": "權限",
       "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
       "active": "使用中",

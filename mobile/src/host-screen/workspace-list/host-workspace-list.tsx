@@ -139,6 +139,7 @@ export function HostWorkspaceList({
     [rawSections]
   )
   const { collapsedGroups } = controller
+  const isSearching = state.search.trim().length > 0
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
@@ -178,18 +179,19 @@ export function HostWorkspaceList({
             projectGroupDepth={section.projectGroupDepth}
             pendingCreations={section.pendingCreations}
             collapseKey={collapseKey}
-            collapsed={collapsedGroups.has(collapseKey)}
+            collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
             count={section.count ?? sectionCounts.get(section.key) ?? 0}
             pending={pendingCollapseKeys.has(collapseKey)}
             groupByRepo={groupBy === 'repo'}
             repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
-            onToggle={toggleCollapsed}
+            onToggle={isSearching ? ignoreSearchToggle : toggleCollapsed}
           />
         )
       )
     },
     [
       collapsedGroups,
+      isSearching,
       sectionCounts,
       pendingCollapseKeys,
       groupBy,
@@ -238,7 +240,9 @@ export function HostWorkspaceList({
                     ? undefined
                     : setActionTarget
               }
-              onToggleLineage={toggleWorktreeLineage}
+              onToggleLineage={
+                isSearching && !view.botFacts ? ignoreSearchToggle : toggleWorktreeLineage
+              }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pairedHostId={hostId ?? null}
               // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
@@ -271,6 +275,7 @@ export function HostWorkspaceList({
       openWorktreeSession,
       statusLive,
       setActionTarget,
+      isSearching,
       toggleWorktreeLineage,
       offline
     ]
@@ -386,6 +391,7 @@ function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
+const ignoreSearchToggle = (): void => {}
 
 // The row keeps its real name; a rename the desktop never took is shown under it.
 function unsavedRename(
