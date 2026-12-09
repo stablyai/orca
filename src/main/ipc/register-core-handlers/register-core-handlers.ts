@@ -5,7 +5,7 @@ import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
+import { resolveLocalRequestPath } from '../filesystem/access/local-file-access-resolution'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
 import { registerFilesystemHandlers } from '../filesystem/filesystem'
@@ -200,7 +200,12 @@ export async function registerCoreHandlers(
     })
     registerLazyNativeChatHandlers()
     registerLazyNativeChatFrameCaptureHandler()
-    registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+    // Undeclared access reads inside the project roots only; a user-named file (dropped or pasted)
+    // is authorized as the window's own read of it is.
+    const readable = (path: string, userNamed = false): Promise<string> =>
+      resolveLocalRequestPath(path, userNamed ? { kind: 'user-file' } : undefined, store, 'read')
+    registerLazyClipboardHandlers((path) => readable(path), {
+      authorizeUserNamedFile: (path) => readable(path, true),
       localChatAttachmentStore: async () => {
         const [
           { ensureStructuredAgentSessionHostUnlessRefused },

@@ -174,6 +174,8 @@ export function createWebUiApi(): WebUiApi {
     clipboardHasImage,
     // Why empty: a browser has no local paste folder, so restored pastes stay to attach again.
     restoreNativeChatPastes: async () => [],
+    // Browser files have no local path; they attach as they are.
+    copyImageToChatStore: async () => null,
     onAgentSessionUploadRemoved: () => noopUnsubscribe,
     readClipboardImageThumbnail: () => readClipboardImageThumbnail().catch(() => null),
     writeClipboardText: writeWebClipboardText,

@@ -45,6 +45,8 @@ export type UiWindowApi = {
   restoreNativeChatPastes: (
     paths: string[]
   ) => Promise<{ path: string; kept: boolean; exists: boolean }[]>
+  /** Copies an image file into this machine's chat attachment store; null when the store can't start. */
+  copyImageToChatStore: (filePath: string) => Promise<string | null>
   /** A sweep tried to remove this chat-attachment upload folder; drafts naming it check again. */
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void) => () => void
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>

@@ -135,6 +135,8 @@ export const uiClipboardAndWindowControlsApi = {
     paths: string[]
   ): Promise<{ path: string; kept: boolean; exists: boolean }[]> =>
     ipcRenderer.invoke('clipboard:restoreNativeChatPastes', paths),
+  copyImageToChatStore: (filePath: string): Promise<string | null> =>
+    ipcRenderer.invoke('clipboard:copyImageToChatStore', filePath),
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, uploadDir: string): void =>
       callback(uploadDir)

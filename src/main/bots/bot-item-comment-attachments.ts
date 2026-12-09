@@ -81,7 +81,9 @@ export async function admitBotItemCommentAttachments(
     deps.local
       ? Promise.all(local.map((path) => copyLocalAttachmentToStore(store, path, refused)))
       : local,
-    Promise.all(others.map((path) => copyLocalAttachmentToStore(store, path, refused, true)))
+    Promise.all(
+      others.map((path) => copyLocalAttachmentToStore(store, path, refused, { anyKind: true }))
+    )
   ])
   const images = await admitStoredAttachmentImages(store, stored, COMMENT_IMAGE_LABELS, refused)
   const references = storedFiles.map(formatNativeChatFileReference).join('\n')

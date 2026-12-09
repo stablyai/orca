@@ -16,7 +16,8 @@ const CLIPBOARD_IPC_CHANNELS = [
   'clipboard:savePastedTextAsFile',
   'clipboard:readImageThumbnail',
   'clipboard:hasImage',
-  'clipboard:restoreNativeChatPastes'
+  'clipboard:restoreNativeChatPastes',
+  'clipboard:copyImageToChatStore'
 ] as const
 
 const REMOTE_CLIPBOARD_CLEANUP_DELAY_MS = 30_000

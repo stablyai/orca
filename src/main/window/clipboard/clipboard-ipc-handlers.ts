@@ -72,6 +72,9 @@ type ClipboardWriteFileRequest = {
 export type ClipboardHandlerOptions = {
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
   localChatAttachmentStore?: () => Promise<AgentSessionAttachmentStore | null>
+  /** Resolves a regular file the user named by a gesture (a drop, a pasted file), as the window's
+   *  `user-file` reads are; throws when refused. Absent: such paths are refused. */
+  authorizeUserNamedFile?: (path: string) => Promise<string>
 }
 
 async function saveClipboardImageBufferForTarget(
@@ -137,6 +140,7 @@ export function registerClipboardHandlers(
     ipcMain.removeHandler('clipboard:readImageThumbnail')
     ipcMain.removeHandler('clipboard:hasImage')
     ipcMain.removeHandler('clipboard:restoreNativeChatPastes')
+    ipcMain.removeHandler('clipboard:copyImageToChatStore')
 
     void cleanupExpiredRemoteClipboardFiles()
     scheduleLegacyRemoteClipboardFileCleanup()
@@ -203,6 +207,11 @@ export function registerClipboardHandlers(
   ipc.handle('clipboard:savePastedTextAsFile', (event, args: SavePastedTextAsFileArgs) => {
     assertTrustedClipboardSender(event)
     return savePastedTextAsFile(args, handlerOptions.localChatAttachmentStore)
+  })
+  ipc.handle('clipboard:copyImageToChatStore', async (event, filePath: unknown) => {
+    assertTrustedClipboardSender(event)
+    const { copyImageToChatStore } = await import('./chat-store-image-copy')
+    return copyImageToChatStore(filePath, handlerOptions)
   })
   // Publish OS file references for Finder/Explorer paste.
   ipc.handle(

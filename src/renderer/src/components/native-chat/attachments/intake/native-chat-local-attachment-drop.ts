@@ -58,6 +58,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
+    const copiesImages = owner.kind === 'local' && Boolean(owner.structuredSessionId)
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -67,10 +68,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         return
       }
       try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
-        }
-        readable.push(entry)
+        const path = readBrowserAttachmentFile(entry.path)
+          ? entry.path
+          : await readableLocalPath(entry.path, copiesImages)
+        readable.push(path === entry.path ? entry : { ...entry, path })
       } catch {
         // Skip unreadable paths, matching workspace composer drops.
         chips.drop(entry.chipId)
@@ -146,4 +147,18 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       chips.drop(chipId)
     }
   }
+}
+
+/** A local structured chat's image is copied into its store now, as a pasted picture is: its source
+ *  (a tool's temporary cache) can be gone by Send. Any other file, or a failed copy, is only checked.
+ *  The path the chip gets is checked either way: one already in the store comes back as it is, and
+ *  the store may have swept it. */
+async function readableLocalPath(path: string, copyImage: boolean): Promise<string> {
+  const stored =
+    copyImage && isAgentInlineImagePath(path)
+      ? await window.api.ui.copyImageToChatStore(path).catch(() => null)
+      : null
+  const readable = stored ?? path
+  await window.api.fs.stat({ filePath: readable, access: userNamedFileAccess() })
+  return readable
 }

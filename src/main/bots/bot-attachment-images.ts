@@ -51,28 +51,32 @@ export function hasAttachmentStoreReference(text: string): boolean {
   return STORE_REFERENCE.test(text)
 }
 
-/** A local image (or with `anyKind`, any file) outside the store, copied in; a store path as it is. */
+/** A local image (or with `anyKind`, any file) outside the store, copied in; a store path as it is.
+ *  `name` stores the bytes under another name (and judges the kind by it): a selected image whose
+ *  authorized path is a link's target with no image extension. Such a target inside the store whose
+ *  stored name is not an image name is copied too, so the image is not handed back as an entry that
+ *  admission would refuse as not a stored image. */
 export async function copyLocalAttachmentToStore(
   store: BotAttachmentStore,
   path: string,
   refused: BotAttachmentErrorFactory,
-  anyKind = false
+  { anyKind = false, name = basename(path) }: { anyKind?: boolean; name?: string } = {}
 ): Promise<string> {
-  if (
-    !isAbsolute(path) ||
-    (!anyKind && !isAgentInlineImagePath(path)) ||
-    parseAgentSessionAttachmentStorePath(store.rootDir, path)
-  ) {
+  if (!isAbsolute(path) || (!anyKind && !isAgentInlineImagePath(name))) {
+    return path
+  }
+  const entry = parseAgentSessionAttachmentStorePath(store.rootDir, path)
+  if (entry && (anyKind || isAgentInlineImagePath(entry.name))) {
     return path
   }
   const info = await stat(path).catch(() => null)
   if (!info?.isFile()) {
-    throw refused(botFailure('attachmentUnreadable', { name: basename(path) }))
+    throw refused(botFailure('attachmentUnreadable', { name }))
   }
   if (info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    throw refused(botFailure('attachmentTooLarge', { name: basename(path), maxMb: MAX_MB }))
+    throw refused(botFailure('attachmentTooLarge', { name, maxMb: MAX_MB }))
   }
-  return store.storeWith(basename(path), (part) => copyFile(path, part))
+  return store.storeWith(name, (part) => copyFile(path, part))
 }
 
 /** Refuses, before any image is copied in, a count or total over the chat limits: each outside image
