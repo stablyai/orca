@@ -54,7 +54,7 @@ export async function reclaimTemporaryCheckouts(
       cursor
     )) {
       checkouts.push(path)
-      if (checkouts.length >= 16) {
+      if (checkouts.length >= 128) {
         break
       }
     }

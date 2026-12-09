@@ -79,7 +79,7 @@ export async function reclaimChatTemporaryBudget(
   const reserve = options.minimumFreeBytes ?? CHAT_TEMPORARY_FREE_RESERVE_BYTES
   const idleMs = options.generatedIdleMs ?? GENERATED_IDLE_MS
   const maxRunMs = options.maxRunMs ?? 60_000
-  const started = performance.now()
+  let started = performance.now()
   const externallyStopped = (): boolean =>
     options.signal?.aborted === true || options.isStopped?.() === true
   const isStopped = (): boolean => externallyStopped() || performance.now() - started >= maxRunMs
@@ -117,6 +117,7 @@ export async function reclaimChatTemporaryBudget(
       options,
       isStopped
     )
+    started = performance.now()
   }
   if (options.archivesOnly) {
     result.freeBytesAfter = await freeBytes()
