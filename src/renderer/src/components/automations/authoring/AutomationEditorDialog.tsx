@@ -1,7 +1,14 @@
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import React from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  buildAgentLaunchRouteInput,
+  selectAgentLaunchRouteView
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  useDetectedAgents,
+  type AgentDetectionTarget
+} from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import {
   automationChatSupport,
@@ -12,7 +19,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   AutomationLaunchPreferences,
   AutomationLaunchSetupPatch
@@ -194,17 +202,37 @@ export function AutomationEditorDialog({
   const routeState = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
+  const route = buildAgentLaunchRouteInput(routeState, {
+    agent: draft.agentId,
+    workspace: launchWorkspace
+  })
+  const host = parseExecutionHostId(route.executionHostId)
+  const detectionTarget: AgentDetectionTarget | undefined = !open
+    ? undefined
+    : host?.kind === 'runtime'
+      ? {
+          kind: 'runtime',
+          environmentId: host.environmentId,
+          worktreeId: launchWorkspace.worktreeId
+        }
+      : host?.kind === 'ssh'
+        ? { kind: 'ssh', connectionId: host.targetId }
+        : host?.kind === 'local'
+          ? { kind: 'local', worktreeId: launchWorkspace.worktreeId }
+          : undefined
+  const { detectedIds } = useDetectedAgents(detectionTarget, 'enabled')
   const visibleAgents = React.useMemo(() => {
-    const enabledIds = new Set(
-      filterEnabledTuiAgents(
-        getAgentCatalog().map((agent) => agent.id),
-        settings?.disabledTuiAgents
-      )
+    const catalog = getAgentCatalog()
+    const listed = new Set(
+      listedAgentIds({
+        detected: detectedIds,
+        disabled: settings?.disabledTuiAgents,
+        order: catalog.map((agent) => agent.id),
+        kept: draft.agentId
+      })
     )
-    return getAgentCatalog().filter(
-      (agent) => enabledIds.has(agent.id) || agent.id === draft.agentId
-    )
-  }, [draft.agentId, settings?.disabledTuiAgents])
+    return catalog.filter((agent) => listed.has(agent.id))
+  }, [detectedIds, draft.agentId, settings?.disabledTuiAgents])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

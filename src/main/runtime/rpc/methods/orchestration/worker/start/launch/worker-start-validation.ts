@@ -3,10 +3,16 @@ import {
   isTuiAgentEnabled,
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  detectAgentsOnHost,
+  HOST_DEFAULT_AGENT_DETECTION
+} from '../../../../../../../preflight/workspace-agent-detection'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { hostDetectionOptions } from '../../../../preflight/preflight'
 import type { FederationAttachStartInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
@@ -53,12 +59,12 @@ export function validateFederatedWorkerStartPlacement(
   }
 }
 
-export function prepareLocalWorkerStart(args: {
+export async function prepareLocalWorkerStart(args: {
   params: WorkerStartInput
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -89,12 +95,12 @@ export function prepareLocalWorkerStart(args: {
   })
 }
 
-export function prepareFederationAttachmentWorkerStart(args: {
+export async function prepareFederationAttachmentWorkerStart(args: {
   params: FederationAttachStartInput
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (createsWorktree && !params.repo) {
@@ -135,7 +141,7 @@ export function prepareFederationAttachmentWorkerStart(args: {
   })
 }
 
-function resolveWorkerStartAgent(args: {
+async function resolveWorkerStartAgent(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   createsWorktree: boolean
@@ -146,7 +152,7 @@ function resolveWorkerStartAgent(args: {
   effort?: string
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
@@ -154,13 +160,26 @@ function resolveWorkerStartAgent(args: {
     : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
-    const agents = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
+    const detected = await detectAgentsOnHost(
+      HOST_DEFAULT_AGENT_DETECTION,
+      hostDetectionOptions(args.runtime)
+    ).catch(() => null)
+    if (detected !== null) {
+      const agents = listedAgentIds({ detected, disabled: disabledTuiAgents })
+      throw new OrchestrationError(
+        'agent_unconfigured',
+        agents.length
+          ? `${args.missingAgentMessage} Pass --agent with one of: ${agents.join(', ')}.`
+          : args.missingAgentMessage
+      )
+    }
+    const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
     throw new OrchestrationError(
       'agent_unconfigured',
-      agents.length
-        ? `${args.missingAgentMessage} Pass --agent with one of: ${agents.join(', ')}.`
+      enabled.length
+        ? `${args.missingAgentMessage} Pass --agent with one of the enabled agents: ${enabled.join(', ')}.`
         : args.missingAgentMessage
     )
   }
