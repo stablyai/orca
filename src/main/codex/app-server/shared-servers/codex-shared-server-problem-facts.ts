@@ -33,7 +33,7 @@ const joinProblemFacts = Symbol('codexSharedJoinProblemFacts')
 type JoinError = Error & { stage?: JoinStage; [joinProblemFacts]?: CodexSharedServerProblemFacts }
 
 export function tagCodexSharedServerJoinError(error: unknown, stage: JoinStage): JoinError {
-  const tagged =
+  const tagged: JoinError =
     error instanceof Error ? (error as JoinError) : new Error(String(error), { cause: error })
   return joinStages.some((candidate) => tagged.stage === candidate)
     ? tagged
