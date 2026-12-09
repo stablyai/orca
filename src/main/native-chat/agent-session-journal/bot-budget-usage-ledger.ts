@@ -15,7 +15,7 @@ function cumulativeDelta(
   db: Database.Database,
   admission: BotBudgetAdmission,
   observation: Cumulative
-): BotBudgetTokenCounts | null {
+): { delta: BotBudgetTokenCounts | null; advanced: boolean } {
   const previous = db
     .prepare(
       'SELECT totals_json,observed_at,bot_id FROM bot_budget_sources WHERE provider=? AND source_id=?'
@@ -25,7 +25,7 @@ function cumulativeDelta(
     previous &&
     (previous.bot_id !== admission.botId || Number(previous.observed_at) > observation.occurredAt)
   ) {
-    return null
+    return { delta: null, advanced: false }
   }
   let delta: BotBudgetTokenCounts | null = observation.sourceStartsAtZero
     ? observation.tokens
@@ -41,7 +41,7 @@ function cumulativeDelta(
       output: observation.tokens.output - totals.output
     }
     if (Object.values(delta).some((value) => value < 0)) {
-      return null
+      return { delta: null, advanced: false }
     }
   }
   db.prepare(`INSERT INTO bot_budget_sources(provider,source_id,totals_json,observed_at,bot_id,admission_id) VALUES(?,?,?,?,?,?)
@@ -53,7 +53,7 @@ function cumulativeDelta(
     admission.botId,
     admission.id
   )
-  return delta
+  return { delta, advanced: true }
 }
 
 export function recordBotBudgetCumulative(
@@ -88,7 +88,7 @@ export function recordBotBudgetCumulative(
     }
     return
   }
-  const delta = cumulativeDelta(db, admission, observation)
+  const { delta, advanced } = cumulativeDelta(db, admission, observation)
   const exactRequest =
     delta &&
     observation.lastTokens &&
@@ -103,8 +103,8 @@ export function recordBotBudgetCumulative(
   if (cost === null) {
     unavailable()
   }
-  db.prepare(`INSERT INTO bot_budget_events(provider,source_id,event_id,admission_id,bot_id,occurred_at,model,tokens_json,cost_microusd,observation_json)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(
+  db.prepare(`INSERT INTO bot_budget_events(provider,source_id,event_id,admission_id,bot_id,occurred_at,model,tokens_json,cost_microusd,observation_json,baseline_advanced)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
     observation.provider,
     observation.sourceId,
     eventId,
@@ -114,10 +114,11 @@ export function recordBotBudgetCumulative(
     observation.model,
     JSON.stringify(delta ?? observation.tokens),
     cost,
-    fingerprint
+    fingerprint,
+    Number(advanced)
   )
   db.prepare('UPDATE bot_budget_admissions SET had_usage=1,metering_complete=? WHERE id=?').run(
-    Number(observation.complete && cost !== null),
+    Number(observation.complete && advanced),
     admission.id
   )
 }
@@ -157,8 +158,7 @@ export function recordBotBudgetMeterState(
           AND usage.rowid=(SELECT MAX(latest.rowid) FROM bot_budget_events latest
             WHERE latest.provider=usage.provider AND latest.source_id=usage.source_id AND latest.admission_id=usage.admission_id
               AND latest.observation_json LIKE '["cumulative",%')
-          AND (usage.cost_microusd IS NOT NULL OR usage.tokens_json=(SELECT totals_json FROM bot_budget_sources
-            WHERE provider=usage.provider AND source_id=usage.source_id AND bot_id=usage.bot_id AND admission_id=usage.admission_id))
+          AND usage.baseline_advanced=1
           AND usage.rowid>COALESCE((SELECT MAX(marker.rowid) FROM bot_budget_events marker
             WHERE marker.provider=usage.provider AND marker.source_id=usage.source_id AND marker.admission_id=usage.admission_id
                 AND marker.observation_json LIKE '["incomplete",%'),0))`).run(

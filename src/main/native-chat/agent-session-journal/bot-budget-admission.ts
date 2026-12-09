@@ -74,6 +74,11 @@ export function botBudgetSubmissionStatus(
   }
   const status = readBotBudgetStatus(db, botId, now, charged ? String(charged.id) : undefined)
   if (status.reason === 'disabled') {
+    if (source === null && charged) {
+      db.prepare('UPDATE bot_budget_admissions SET unavailable=1 WHERE id=?').run(
+        String(charged.id)
+      )
+    }
     return status
   }
   const provider = charged?.provider

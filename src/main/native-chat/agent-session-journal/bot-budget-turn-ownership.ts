@@ -97,6 +97,25 @@ export function settleBotBudgetTurn(
     db.prepare(
       'UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?) WHERE id=? AND metering_complete=1'
     ).run(turn.completedAt, admission.id)
+    db.prepare(`UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?),metering_complete=1,
+      unavailable=MAX(unavailable,(SELECT unavailable FROM bot_budget_admissions WHERE id=?))
+      WHERE session_id=? AND epoch=? AND bot_id=? AND EXISTS(
+        SELECT 1 FROM journal_submission_attempts steer WHERE steer.session_id=bot_budget_admissions.session_id
+          AND steer.epoch=bot_budget_admissions.epoch AND steer.item_id=bot_budget_admissions.input_item_id
+          AND steer.current=1 AND steer.dispatch_state='accepted' AND steer.steer_turn_item_id=?
+          AND steer.accepted_sequence>=bot_budget_admissions.sequence
+          AND NOT EXISTS(SELECT 1 FROM bot_budget_admissions newer WHERE newer.session_id=bot_budget_admissions.session_id
+            AND newer.epoch=bot_budget_admissions.epoch AND newer.input_item_id=bot_budget_admissions.input_item_id
+            AND newer.sequence>bot_budget_admissions.sequence AND newer.sequence<=steer.accepted_sequence)
+      ) AND EXISTS(SELECT 1 FROM bot_budget_admissions opener WHERE opener.id=? AND opener.metering_complete=1)`).run(
+      turn.completedAt,
+      admission.id,
+      target.sessionId,
+      target.epoch,
+      admission.botId,
+      item.itemId,
+      admission.id
+    )
   }
 }
 
@@ -108,13 +127,15 @@ export function settleBotBudgetUnstartedAdmission(
   neverReachedAgent: boolean
 ): void {
   db.prepare(`UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?),
-    metering_complete=MAX(metering_complete,?),unavailable=MAX(unavailable,?)
-    WHERE session_id=? AND epoch=? AND input_item_id=? AND NOT EXISTS(
+    metering_complete=MAX(metering_complete,?),unavailable=CASE WHEN ? THEN 0 ELSE 1 END
+    WHERE session_id=? AND epoch=? AND input_item_id=? AND sequence=(SELECT MAX(latest.sequence) FROM bot_budget_admissions latest
+      WHERE latest.session_id=bot_budget_admissions.session_id AND latest.epoch=bot_budget_admissions.epoch
+        AND latest.input_item_id=bot_budget_admissions.input_item_id) AND NOT EXISTS(
       SELECT 1 FROM journal_items WHERE session_id=? AND epoch=? AND root=1 AND opener_item_id=bot_budget_admissions.input_item_id
     )`).run(
     now,
     Number(neverReachedAgent),
-    Number(!neverReachedAgent),
+    Number(neverReachedAgent),
     target.sessionId,
     target.epoch,
     agentJournalSubmissionKey(messageId),

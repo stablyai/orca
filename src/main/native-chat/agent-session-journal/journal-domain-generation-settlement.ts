@@ -1,4 +1,5 @@
 import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
+import { settleBotBudgetSourceGeneration } from './bot-budget-coverage-observation'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -180,9 +181,7 @@ export function applyJournalDomainGenerationSettlement(
   const result = applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle)
   if (operation.kind === 'dead-generation-settle' && operation.input.exit) {
     settleBotBudgetGoneAdmissions(db, target, operation.input.fence, savedAt)
-    db.prepare(
-      'UPDATE bot_budget_unavailable SET completed_at=MAX(started_at,?) WHERE source_id=? AND completed_at IS NULL'
-    ).run(savedAt, `structured-session:${target.sessionId}`)
+    settleBotBudgetSourceGeneration(db, target.sessionId, operation.input.fence, savedAt)
   }
   return { ...result, value }
 }

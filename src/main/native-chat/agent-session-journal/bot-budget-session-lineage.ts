@@ -1,23 +1,40 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
+import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
+import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { unmeteredBotBudgetOwners } from './bot-budget-unmetered-admission'
-import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+
+function decode(sessionId: string, json: string) {
+  try {
+    const stored: unknown = JSON.parse(json)
+    return isReadableAgentSessionStoreRecord(sessionId, stored)
+      ? decodePersistedAgentSessionRecord(stored).record
+      : null
+  } catch {
+    return null
+  }
+}
 
 export function recordBotBudgetSessionLineage(
   db: Database.Database,
   rows: AgentSessionStoreRowWrites['records']['upsert']
 ): void {
   const read = db.prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
-  const inherit = db.prepare(`INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id)
-    SELECT bot_id,? FROM bot_budget_session_owners WHERE session_id=?`)
+  const cached = db.prepare('SELECT signature FROM bot_budget_lineage_records WHERE session_id=?')
+  const save = db.prepare(
+    'INSERT OR REPLACE INTO bot_budget_lineage_records(session_id,signature) VALUES(?,?)'
+  )
+  const edge = db.prepare(
+    'INSERT OR IGNORE INTO bot_budget_lineage_edges(parent_id,child_id) VALUES(?,?)'
+  )
+  const source = db.prepare(
+    'INSERT OR IGNORE INTO bot_budget_lineage_sources(source_id,session_id) VALUES(?,?)'
+  )
   const seed = db.prepare(
     'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) VALUES(?,?)'
   )
   const seen = new Set<string>()
-  const edges: [string, string][] = []
-  const snapshots: [string, AgentJournalBotUsageOwner][] = []
   const pending: [string, string | undefined][] = [...rows]
   for (const [sessionId, json] of pending) {
     if (seen.has(sessionId)) {
@@ -25,37 +42,48 @@ export function recordBotBudgetSessionLineage(
     }
     seen.add(sessionId)
     const saved = json ?? read.get(sessionId)?.record_json
-    if (typeof saved !== 'string') {
+    const record = typeof saved === 'string' ? decode(sessionId, saved) : null
+    if (!record) {
       continue
     }
-    const record: Pick<AgentSessionRecord, 'forkedFrom' | 'conversationCommand'> = JSON.parse(saved)
     const fork = record.forkedFrom
+    const owner = fork?.botUsageOwner
+    const successor = clearSuccessor(record)
+    const signature = JSON.stringify([
+      fork?.sessionId,
+      successor,
+      owner?.kind === 'bot' ? owner.botId : null
+    ])
+    if (cached.get(sessionId)?.signature === signature) {
+      continue
+    }
+    save.run(sessionId, signature)
     if (fork) {
+      edge.run(fork.sessionId, sessionId)
       pending.push([fork.sessionId, undefined])
-      edges.push([sessionId, fork.sessionId])
-      const owner = fork.botUsageOwner
       if (owner?.kind === 'bot') {
         seed.run(owner.botId, sessionId)
       }
       if (owner && owner.kind !== 'none') {
-        snapshots.push([sessionId, owner])
+        const sources = [
+          ...(owner.unmeteredSources ?? []),
+          ...(owner.dispatchId ? [`dispatch:${owner.dispatchId}`] : [])
+        ]
+        for (const id of sources) {
+          source.run(id, sessionId)
+          if (id.startsWith('structured-session:')) {
+            edge.run(id.slice('structured-session:'.length), sessionId)
+          } else if (id.startsWith('bot-owner:')) {
+            seed.run(id.slice('bot-owner:'.length), sessionId)
+          }
+        }
+        for (const botId of unmeteredBotBudgetOwners(db, undefined, owner)) {
+          seed.run(botId, sessionId)
+        }
       }
     }
-    const successor = clearSuccessor(record)
     if (successor) {
-      edges.push([successor, sessionId])
+      edge.run(sessionId, successor)
     }
   }
-  let changed: boolean
-  do {
-    changed = false
-    for (const [child, parent] of edges) {
-      changed = inherit.run(child, parent).changes > 0 || changed
-    }
-    for (const [child, owner] of snapshots) {
-      for (const botId of unmeteredBotBudgetOwners(db, undefined, owner)) {
-        changed = seed.run(botId, child).changes > 0 || changed
-      }
-    }
-  } while (changed)
 }

@@ -84,5 +84,6 @@ export type BotBudgetUnavailable = {
   sourceId: string
   now: number
   active: boolean
+  incarnation?: string
   neverStarted?: true
 }

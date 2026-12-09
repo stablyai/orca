@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { recordBotBudgetCoverageObservation } from './bot-budget-coverage-observation'
 import type {
   BotBudgetUnavailable,
   BotDailyBudgetPolicy,
@@ -112,10 +113,13 @@ export function readBotBudgetStatus(
   const unpricedEvents = Number(costs?.unpriced ?? 0)
   const gaps = window
     ? db
-        .prepare(`SELECT COUNT(*) AS count FROM bot_budget_unavailable
-    WHERE bot_id=? AND started_at<? AND (completed_at IS NULL OR completed_at>?)
+        .prepare(`SELECT COUNT(*) AS count FROM (
+          SELECT started_at,completed_at FROM bot_budget_unavailable WHERE bot_id=?
+          UNION ALL SELECT started_at,completed_at FROM bot_budget_unavailable_history WHERE bot_id=?
+        )
+    WHERE started_at<? AND (completed_at IS NULL OR completed_at>?)
           AND (completed_at IS NULL OR completed_at>started_at)`)
-        .get(botId, window.end, window.start)
+        .get(botId, botId, window.end, window.start)
     : null
   const incompleteTurns = Number(turns?.count ?? 0) + Number(gaps?.count ?? 0)
   const unavailable =
@@ -163,26 +167,5 @@ export function recordBotBudgetUnavailable(
       'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) VALUES(?,?)'
     ).run(input.botId, input.sourceId.slice(prefix.length))
   }
-  const inserted =
-    db
-      .prepare(
-        'INSERT OR IGNORE INTO bot_budget_unavailable(bot_id,source_id,started_at,completed_at) VALUES(?,?,?,?)'
-      )
-      .run(input.botId, input.sourceId, input.now, input.active ? null : input.now).changes > 0
-  if (!inserted) {
-    if (input.active) {
-      db.prepare(
-        'UPDATE bot_budget_unavailable SET completed_at=NULL WHERE bot_id=? AND source_id=?'
-      ).run(input.botId, input.sourceId)
-    } else {
-      db.prepare(`UPDATE bot_budget_unavailable SET completed_at=CASE WHEN ? THEN started_at ELSE MAX(started_at,?) END
-        WHERE bot_id=? AND source_id=? AND completed_at IS NULL`).run(
-        Number(input.neverStarted === true),
-        input.now,
-        input.botId,
-        input.sourceId
-      )
-    }
-  }
-  return inserted
+  return recordBotBudgetCoverageObservation(db, input)
 }

@@ -19,7 +19,12 @@ export class JournalSqlBotBudgets {
     }
     return result.status
   }
-  async endUnavailable(input: { sourceId: string; now: number }): Promise<void> {
+  async endUnavailable(input: {
+    sourceId: string
+    now: number
+    incarnation?: string
+    throughIncarnation?: number
+  }): Promise<void> {
     await this.writer.maintain({ kind: 'bot-budget-unavailable-end', ...input })
   }
   async markUnavailable(input: BotBudgetUnavailable): Promise<boolean> {

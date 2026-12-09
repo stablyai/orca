@@ -232,7 +232,8 @@ it('keeps cumulative usage bound to its original bot and refuses stale baseline 
       ...observation,
       eventId: 'stale',
       occurredAt: 50,
-      tokens: { ...tokens, input: 90 }
+      tokens: { ...tokens, input: 110 },
+      lastTokens: { input: 10, cachedInput: 0, output: 0, cacheWrite: 0, cacheWrite1h: 0 }
     })
     expect(source()).toEqual({
       bot_id: 'bot-a',

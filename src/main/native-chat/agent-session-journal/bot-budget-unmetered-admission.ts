@@ -29,13 +29,14 @@ export function unmeteredBotBudgetOwners(
       .map((source) => source.slice(prefix.length))
   const knownBot = owner?.kind === 'bot' ? owner.botId : ''
   const owners = db
-    .prepare(`SELECT bot_id FROM bot_budget_unavailable WHERE source_id IN (SELECT value FROM json_each(?))
+    .prepare(`SELECT bot_id FROM bot_budget_unavailable WHERE source_id IN (SELECT value FROM json_each(?)) AND bot_id<>?
     UNION SELECT bot_id FROM bot_budget_session_owners WHERE session_id IN (SELECT value FROM json_each(?)) AND bot_id<>?
     UNION SELECT bot_id FROM bot_budget_checkpoints WHERE provider='claude' AND source_id IN (SELECT value FROM json_each(?)) AND bot_id<>?
     UNION SELECT bot_id FROM bot_budget_sources WHERE provider='codex' AND source_id IN (SELECT value FROM json_each(?)) AND bot_id<>?
     UNION SELECT value AS bot_id FROM json_each(?) WHERE value<>?`)
     .all(
       JSON.stringify([...sources]),
+      knownBot,
       JSON.stringify(sessions),
       knownBot,
       JSON.stringify([...sources]),
@@ -67,14 +68,16 @@ export function recordUnmeteredBotBudgetSubmission(
   db: Database.Database,
   sessionId: string,
   owner: AgentJournalBotUsageOwner | null | undefined,
-  now: number
+  now: number,
+  fence?: number
 ): void {
   for (const botId of unmeteredBotBudgetOwners(db, sessionId, owner)) {
     recordBotBudgetUnavailable(db, {
       botId,
       sourceId: `structured-session:${sessionId}`,
       now,
-      active: true
+      active: true,
+      incarnation: fence === undefined ? undefined : String(fence)
     })
   }
 }

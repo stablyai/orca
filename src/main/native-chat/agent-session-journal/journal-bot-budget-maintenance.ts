@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { rememberBotBudgetSourceEnd } from './bot-budget-coverage-observation'
 import type {
   BotBudgetOperation,
   BotBudgetUnavailable,
@@ -16,7 +17,13 @@ export type JournalBotBudgetMaintenance =
   | { kind: 'bot-budget-active-sources'; botId: string }
   | { kind: 'bot-budget-owner-sessions'; botId: string }
   | { kind: 'bot-budget-unavailable'; input: BotBudgetUnavailable }
-  | { kind: 'bot-budget-unavailable-end'; sourceId: string; now: number }
+  | {
+      kind: 'bot-budget-unavailable-end'
+      sourceId: string
+      now: number
+      incarnation?: string
+      throughIncarnation?: number
+    }
 
 export type JournalBotBudgetMaintenanceResult =
   | { kind: 'bot-budget-owners'; botIds: string[] }
@@ -42,9 +49,43 @@ export function applyJournalBotBudgetMaintenance(
           .map((row) => String(row.source_id))
       }
     case 'bot-budget-unavailable-end':
-      db.prepare(
-        'UPDATE bot_budget_unavailable SET completed_at=MAX(started_at,?) WHERE source_id=? AND completed_at IS NULL'
-      ).run(operation.now, operation.sourceId)
+      if (operation.throughIncarnation !== undefined) {
+        if (
+          !operation.sourceId.startsWith('remote-task:') ||
+          !Number.isSafeInteger(operation.throughIncarnation) ||
+          operation.throughIncarnation < 0
+        ) {
+          throw new Error('Invalid remote coverage end')
+        }
+        rememberBotBudgetSourceEnd(db, {
+          ...operation,
+          incarnation: `through:${operation.throughIncarnation}`
+        })
+      }
+      rememberBotBudgetSourceEnd(db, operation)
+      for (const row of db
+        .prepare(`SELECT bot_id,incarnation FROM bot_budget_unavailable WHERE source_id=?
+        UNION SELECT bot_id,incarnation FROM bot_budget_unavailable_history WHERE source_id=?`)
+        .all(operation.sourceId, operation.sourceId)) {
+        const incarnation = String(row.incarnation)
+        if (
+          incarnation !== (operation.incarnation ?? '') &&
+          !(
+            operation.throughIncarnation !== undefined &&
+            /^\d+$/.test(incarnation) &&
+            Number(incarnation) <= operation.throughIncarnation
+          )
+        ) {
+          continue
+        }
+        recordBotBudgetUnavailable(db, {
+          botId: String(row.bot_id),
+          sourceId: operation.sourceId,
+          now: operation.now,
+          incarnation,
+          active: false
+        })
+      }
       return null
     case 'bot-budget-unavailable':
       return {

@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { ensureBotBudgetLineageSchema } from './journal-bot-budget-lineage-schema'
 
 export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.now()): void {
   const hadSessionOwners = Boolean(
@@ -39,12 +40,23 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
       PRIMARY KEY(provider,event_id)
     );
     CREATE INDEX IF NOT EXISTS bot_budget_events_day ON bot_budget_events(bot_id,occurred_at);
+    CREATE INDEX IF NOT EXISTS bot_budget_events_source_admission ON bot_budget_events(provider,source_id,admission_id);
     CREATE TABLE IF NOT EXISTS bot_budget_unavailable (
       bot_id TEXT NOT NULL, source_id TEXT NOT NULL, started_at INTEGER NOT NULL,
       completed_at INTEGER, PRIMARY KEY(bot_id,source_id)
     );
     CREATE INDEX IF NOT EXISTS bot_budget_unavailable_source ON bot_budget_unavailable(source_id,bot_id);
     CREATE INDEX IF NOT EXISTS bot_budget_unavailable_active ON bot_budget_unavailable(bot_id,source_id) WHERE completed_at IS NULL;
+    CREATE TABLE IF NOT EXISTS bot_budget_source_ends (
+      source_id TEXT NOT NULL,incarnation TEXT NOT NULL,observed_at INTEGER NOT NULL,never_started INTEGER NOT NULL,
+      PRIMARY KEY(source_id,incarnation)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS bot_budget_unavailable_history (
+      bot_id TEXT NOT NULL, source_id TEXT NOT NULL, incarnation TEXT NOT NULL,
+      started_at INTEGER NOT NULL, completed_at INTEGER,
+      PRIMARY KEY(bot_id,source_id,incarnation)
+    );
+    CREATE INDEX IF NOT EXISTS bot_budget_unavailable_history_bot ON bot_budget_unavailable_history(bot_id,started_at,completed_at);
     CREATE TABLE IF NOT EXISTS bot_budget_checkpoints (
       provider TEXT NOT NULL, source_id TEXT NOT NULL, bot_id TEXT NOT NULL, admission_id TEXT NOT NULL,
       cost_microusd INTEGER NOT NULL, result_index INTEGER, observed_at INTEGER NOT NULL,
@@ -58,6 +70,15 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
   const eventColumns = db.prepare('PRAGMA table_info(bot_budget_events)').all()
   if (!eventColumns.some((column) => column.name === 'observation_json')) {
     db.exec("ALTER TABLE bot_budget_events ADD COLUMN observation_json TEXT NOT NULL DEFAULT ''")
+  }
+  if (!eventColumns.some((column) => column.name === 'baseline_advanced')) {
+    db.exec('ALTER TABLE bot_budget_events ADD COLUMN baseline_advanced INTEGER NOT NULL DEFAULT 0')
+  }
+  const gapColumns = db.prepare('PRAGMA table_info(bot_budget_unavailable)').all()
+  if (!gapColumns.some((column) => column.name === 'incarnation')) {
+    db.exec("ALTER TABLE bot_budget_unavailable ADD COLUMN incarnation TEXT NOT NULL DEFAULT ''")
+    db.exec('ALTER TABLE bot_budget_unavailable ADD COLUMN observed_at INTEGER NOT NULL DEFAULT 0')
+    db.exec('UPDATE bot_budget_unavailable SET observed_at=COALESCE(completed_at,started_at)')
   }
   const sourceColumns = db.prepare('PRAGMA table_info(bot_budget_sources)').all()
   if (!sourceColumns.some((column) => column.name === 'bot_id')) {
@@ -76,4 +97,5 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
     )
   }
   db.prepare('INSERT OR IGNORE INTO bot_budget_coverage(id,started_at) VALUES(1,?)').run(now)
+  ensureBotBudgetLineageSchema(db)
 }
