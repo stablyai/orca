@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { formatSessionCost, formatSessionWallClock, useSessionNow } from './session-metrics'
 import {
   contextUsageRingReadout,
   contextUsageRowGroup,
@@ -336,6 +337,12 @@ export function NativeChatContextUsageRing({
       })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const cardScroller = useRef<HTMLDivElement>(null)
+  const hasCost = usage.sessionCostUsd !== undefined
+  const hasStartedAt = usage.sessionStartedAt !== undefined
+  const nowMs = useSessionNow(hasStartedAt)
+  const costText = hasCost ? formatSessionCost(usage.sessionCostUsd!) : null
+  const wallClockText = hasStartedAt ? formatSessionWallClock(usage.sessionStartedAt!, nowMs) : null
+  const inlineMetrics = [costText, wallClockText].filter(Boolean).join(' · ')
   return (
     <div
       className="flex"
@@ -362,7 +369,8 @@ export function NativeChatContextUsageRing({
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
             className={cn(
-              'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
+              'flex h-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11',
+              inlineMetrics ? 'gap-1.5 px-1.5 pointer-coarse:px-2.5' : 'w-7 pointer-coarse:w-11',
               critical && 'text-destructive'
             )}
             // A read-only readout: clicking it must not pull focus out of the composer.
@@ -402,6 +410,9 @@ export function NativeChatContextUsageRing({
                 strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
               />
             </svg>
+            {inlineMetrics ? (
+              <span className="text-2xs tabular-nums whitespace-nowrap">{inlineMetrics}</span>
+            ) : null}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -423,6 +434,26 @@ export function NativeChatContextUsageRing({
             percent={percent}
             scrollerRef={cardScroller}
           />
+          {costText || wallClockText ? (
+            <div className="border-t border-border px-4 py-2 text-xs space-y-1 shrink-0">
+              {costText ? (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    {t('components.native-chat.contextUsage.sessionCost', 'Session cost')}
+                  </span>
+                  <span className="tabular-nums text-foreground">{costText}</span>
+                </div>
+              ) : null}
+              {wallClockText ? (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    {t('components.native-chat.contextUsage.sessionTime', 'Session time')}
+                  </span>
+                  <span className="tabular-nums text-foreground">{wallClockText}</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
     </div>
