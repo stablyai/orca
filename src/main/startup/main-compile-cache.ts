@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises'
+import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -62,8 +62,11 @@ export async function pruneStaleMacMainCompileCaches(
   const currentTarget = resolve(realCacheRoot, currentVersion)
   if (dirname(currentTarget) === realCacheRoot && isPathInside(realCacheRoot, currentTarget)) {
     try {
-      const now = new Date(nowMs)
-      await utimes(currentTarget, now, now)
+      const currentStat = await lstat(currentTarget)
+      if (currentStat.isDirectory()) {
+        const now = new Date(nowMs)
+        await lutimes(currentTarget, now, now)
+      }
     } catch {
       // Current version cache directory may not exist until quit flush.
     }

@@ -286,6 +286,14 @@ describe('pruneStaleMacMainCompileCaches', () => {
     expect(existsSync(join(outsideDir, 'precious.txt'))).toBe(true)
     expect(existsSync(join(siblingAppDir, 'update.zip'))).toBe(true)
 
+    // The active-version lutimes refresh keeps 1.4.288 alive when another version runs a day later.
+    await pruneStaleMacMainCompileCaches({
+      homeDir,
+      currentVersion: '1.4.290',
+      nowMs: eightDaysLaterMs + 24 * 60 * 60 * 1000
+    })
+    expect(existsSync(join(cacheRoot, '1.4.288', 'cafebabe'))).toBe(true)
+
     // Refuses to follow a symlinked cache root pointing outside Orca's cache folder.
     if (process.platform !== 'win32') {
       const symlinkHome = join(root, 'symlink-home')
