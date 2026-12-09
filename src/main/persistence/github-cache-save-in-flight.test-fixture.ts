@@ -68,7 +68,8 @@ export type SaveInFlight = Awaited<ReturnType<typeof openStoreWithSaveInFlight>>
 export const SETTLE_TIMEOUT_MS = 2_000
 
 /**
- * Whether `operation` settled (or opened the cache on main) while the save was still in flight.
+ * Whether `operation` settled while a held save was still in flight, or another save started
+ * beside it.
  * A path that drains stays pending, so it is given a bounded moment before the save finishes.
  */
 export async function ranBesideSave(

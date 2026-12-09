@@ -8,6 +8,7 @@ import {
   SETTLE_TIMEOUT_MS,
   internalsOf,
   openStoreWithSaveInFlight,
+  probe,
   ranBesideSave,
   resetSaveInFlightFixture
 } from './github-cache-save-in-flight.test-fixture'
@@ -33,35 +34,51 @@ describe('profile exits freeze before draining GitHub cache saves', () => {
   afterEach(async () => {
     resetSaveInFlightFixture()
     vi.useRealTimers()
-    await closeTestStores()
-    rmSync(testState.dir, { recursive: true, force: true })
+    try {
+      await closeTestStores()
+    } finally {
+      rmSync(testState.dir, { recursive: true, force: true })
+    }
   })
 
   it('failed maintenance waits for a save an aborted flush started before it closes', async () => {
     const saving = await openStoreWithSaveInFlight(2)
-    const flushAbort = new AbortController()
-    const flush = saving.store.flushPendingOrThrowAsync({ signal: flushAbort.signal })
-    flush.catch(() => {})
-    const maintenanceAbort = new AbortController()
-    const maintenance = saving.store.beginProfileMaintenance({
-      flush: false,
-      signal: maintenanceAbort.signal
+    const runtime = internalsOf(saving.store).runtime
+    // Records whether the profile closed while a save could still hold the cache file.
+    const closedBesideSave: boolean[] = []
+    const authority = runtime.profileStateAuthority!
+    const close = authority.close!.bind(authority)
+    vi.spyOn(authority, 'close').mockImplementation(() => {
+      closedBesideSave.push(probe.saveInFlight)
+      return close()
     })
-    maintenance.catch(() => {})
+    try {
+      const flushAbort = new AbortController()
+      const flush = saving.store.flushPendingOrThrowAsync({ signal: flushAbort.signal })
+      flush.catch(() => {})
+      const maintenanceAbort = new AbortController()
+      const maintenance = saving.store.beginProfileMaintenance({
+        flush: false,
+        signal: maintenanceAbort.signal
+      })
+      maintenance.catch(() => {})
 
-    // The first save ends; the waiting flush starts its own, then both are aborted, so
-    // maintenance fails before pausing and exits through its failure path.
-    saving.finishSave()
-    await vi.waitFor(() => expect(saving.writer).toHaveBeenCalledTimes(2), {
-      timeout: SETTLE_TIMEOUT_MS
-    })
-    flushAbort.abort()
-    maintenanceAbort.abort()
+      // The first save ends; the waiting flush starts its own, then both are aborted, so
+      // maintenance fails before pausing and exits through its failure path.
+      saving.finishSave()
+      await vi.waitFor(() => expect(saving.writer).toHaveBeenCalledTimes(2), {
+        timeout: SETTLE_TIMEOUT_MS
+      })
+      flushAbort.abort()
+      maintenanceAbort.abort()
 
-    expect(await ranBesideSave(saving, maintenance)).toBe(false)
-    await expect(maintenance).rejects.toMatchObject({ name: 'AbortError' })
-    // Teardown freezes the store, which would re-raise the maintenance failure asserted above.
-    internalsOf(saving.store).runtime.pendingProfileMaintenance = null
+      expect(await ranBesideSave(saving, maintenance)).toBe(false)
+      await expect(maintenance).rejects.toMatchObject({ name: 'AbortError' })
+      expect(closedBesideSave).toEqual([false])
+    } finally {
+      // Teardown freezes the store, which would re-raise this test's maintenance failure.
+      runtime.pendingProfileMaintenance = null
+    }
   })
 
   it('an exit freezes before draining, so a flush aborted earlier starts no save after it', async () => {
