@@ -54,3 +54,44 @@ it('admits a released idle chat after reopening its real store and journal', asy
     await rig.dispose()
   }
 })
+
+it('refuses a stale summary cursor in the final idle-close lane even after new work has settled', async () => {
+  const rig = await createQueuedMessageTestRig()
+  try {
+    await rig.host.close(HOST_TEST_SESSION, 'user-close')
+    const { journal } = await rig.host.conversation(HOST_TEST_SESSION)
+    const before = journal.cursor()
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'new-prose' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'A newer decision.' }] },
+      {
+        fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+        turnScope: { kind: 'thread' }
+      }
+    )
+    let state: string | null = null
+    await expect(
+      rig.host.close(HOST_TEST_SESSION, 'evict', (work) => {
+        state = work.state
+        return (
+          work.state === 'idle' &&
+          work.cursor?.epoch === before.epoch &&
+          work.cursor.sequence === before.sequence
+        )
+      })
+    ).rejects.toThrow()
+    expect(state).toBe('idle')
+    const after = journal.cursor()
+    expect(after.sequence).toBeGreaterThan(before.sequence)
+    await rig.host.close(
+      HOST_TEST_SESSION,
+      'evict',
+      (work) =>
+        work.state === 'idle' &&
+        work.cursor?.epoch === after.epoch &&
+        work.cursor.sequence === after.sequence
+    )
+  } finally {
+    await rig.dispose()
+  }
+})

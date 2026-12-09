@@ -1,3 +1,5 @@
+import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { requireStructuredHost } from './bot-structured-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,7 +17,11 @@ import {
 
 export function runtimeBotChats(
   runtime: OrcaRuntimeService,
-  automatic?: { admit: () => boolean; liveSessionId: () => string }
+  automatic?: {
+    admit: () => boolean
+    liveSessionId: () => string
+    summaryCursor?: () => AgentJournalCursor | null
+  }
 ) {
   let awaitedHost: Awaited<ReturnType<typeof requireStructuredHost>> | null = null
   return botChatSessions({
@@ -71,7 +77,12 @@ export function runtimeBotChats(
           const current = automatic.admit()
           const reading = (awaitedHost?.reads.subscriberCount(live) ?? 1) > 0
           reason = `${work.state}; same=${work.sessionId === live}; current=${current}; reading=${reading}`
-          return work.sessionId === live && work.state === 'idle' && current && !reading
+          const expected = automatic.summaryCursor?.()
+          const summarized =
+            !expected || (!!work.cursor && sameJournalCursor(expected, work.cursor))
+          return (
+            work.sessionId === live && work.state === 'idle' && current && !reading && summarized
+          )
         })
       } catch {
         throw new Error(`home_rotation_deferred: ${reason}`)
