@@ -30,7 +30,10 @@ export function createStructuredAgentSessionHostRequestFailures(
         .catch(() => null)
         .then((cut) => {
           const held = cut?.turnItemId === failure.id && usageLimit.holdsEnd(id, cut)
-          if (!held || !usageLimit.park(id, failure.id, deliver)) {
+          // A chat closed since can no longer read this failure: the hold reads it again.
+          const journal = sessions.get(id)?.journal
+          const readable = () => sessions.get(id)?.journal === journal && !journal?.isClosed
+          if (!held || !usageLimit.park(id, failure.id, () => readable() && (deliver(), true))) {
             deliver()
           }
         })

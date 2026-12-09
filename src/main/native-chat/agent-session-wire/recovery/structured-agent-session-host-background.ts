@@ -31,7 +31,6 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   isAccountSwitchCandidateCut,
-  sendSettlingHold,
   switchTakesCut,
   type SwitchPassResult
 } from './structured-agent-session-usage-limit-switch-hold'
@@ -275,10 +274,7 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) =>
-      sendSettlingHold(limit.switchHolds, params, () =>
-        host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params)
-      ),
+    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, readLoadedSweepCut),
     switchCandidate: (id, cut) => switchTakesCut(context.deps, id, cut),

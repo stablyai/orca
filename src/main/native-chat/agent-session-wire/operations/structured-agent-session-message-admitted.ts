@@ -13,7 +13,7 @@ import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-se
 
 /** Runs a send, then tells the host's listener of the message it handed over. */
 export async function sendTellingAdmitted(
-  deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>,
+  deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted' | 'onSendAdmitted'>,
   record: AgentSessionRecord | null,
   params: Parameters<typeof tellSentMessageAdmitted>[2],
   ctx: AgentSessionTurnContext,
@@ -22,6 +22,9 @@ export async function sendTellingAdmitted(
   const joining = (await readContextStructuredAgentSessionTurn(ctx)).activeTurnId !== null
   const sent = await send()
   if (sent.ok) {
+    if (!('queued' in sent.value)) {
+      deps.onSendAdmitted?.(ctx.sessionId, params.usageLimitContinuationOfTurnItemId)
+    }
     tellSentMessageAdmitted(deps, record, params, sent.value, joining)
   }
   return sent

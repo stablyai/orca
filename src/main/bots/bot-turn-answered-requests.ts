@@ -15,18 +15,22 @@ export async function botRequestsTurnAnswered(
   isBotRequest: (messageId: string) => boolean,
   { reportFallback }: { reportFallback: boolean }
 ): Promise<string[]> {
-  const { messages, opener } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
+  const attribution = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
+  const { messages, opener, turnItemId } = attribution
   if (!messages?.length) {
     return []
   }
   const requests = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
-  // Orca's own continue after a usage limit works on the requests of the turn it continues.
+  // Orca's own continue after a usage limit also works on the requests of the turn it continues.
   const continued =
-    requests.length === 0 && opener && isUsageLimitContinueMessage(opener.body)
-      ? await reads.usageLimitContinuedTurn(turnId)
+    turnItemId && opener && isUsageLimitContinueMessage(opener.body)
+      ? await reads.usageLimitContinuedTurn(turnItemId)
       : null
   if (continued) {
-    return botRequestsTurnAnswered(reads, continued, isBotRequest, { reportFallback: false })
+    const carried = await botRequestsTurnAnswered(reads, continued, isBotRequest, {
+      reportFallback: false
+    })
+    return [...new Set([...requests, ...carried])]
   }
   if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
     return requests

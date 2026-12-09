@@ -72,7 +72,9 @@ export function isUsageLimitCutStillBlocked(
 export function usageLimitCutContinuable(
   host: Pick<UsageLimitContinueDeps['host'], 'store' | 'usageLimitAutoContinue'>,
   id: string,
-  cut: HostUsageLimitCut
+  cut: HostUsageLimitCut,
+  /** False skips the sleep lookup, for a caller whose next pass re-checks it. */
+  checkSleep = true
 ): boolean {
   const record = host.store.getRecord(id)
   return (
@@ -81,7 +83,7 @@ export function usageLimitCutContinuable(
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
-    !host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) &&
+    (!checkSleep || !host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId)) &&
     isUsageLimitChatOpen(host.store, id) &&
     !cancelsCut(record.usageLimitContinueCancel, cut)
   )

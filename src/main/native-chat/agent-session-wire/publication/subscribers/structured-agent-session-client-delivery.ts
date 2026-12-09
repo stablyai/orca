@@ -100,7 +100,7 @@ export class StructuredAgentSessionClientDelivery {
       readChildWork: (sessionId) => this.statusFeed.readChildWork(sessionId),
       readAsyncQuestionsSkippedThrough: (sessionId) =>
         this.deps().store.getRecord(sessionId)?.asyncQuestionsSkippedThrough,
-      switchHeld: usageLimit?.held
+      switchHolds: usageLimit
     })
     this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
       this.settlementReading(sessionId, this.requireJournal(sessionId))
