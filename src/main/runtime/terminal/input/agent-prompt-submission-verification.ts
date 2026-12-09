@@ -75,17 +75,13 @@ export function buildAcceptedAgentPromptDelivery(args: {
   generation: number
   baseline: AgentPromptActivity
   submit: RuntimeTerminalPromptSubmit
-  /** False when Orca's dsh hook bridge is not loaded, so no dsh turn start can arrive (#61718). */
-  observesDshTurnStart: boolean
 }): {
   settlementAgent: TerminalSendSettlementAgent | null
   inputAccepted: RuntimeTerminalPromptDelivery
 } {
-  const settles = (agent: TerminalAgent | null | undefined): agent is TerminalSendSettlementAgent =>
-    isTerminalSendSettlementAgent(agent) && (agent !== 'dsh' || args.observesDshTurnStart)
-  const settlementAgent = settles(args.foregroundAgent)
+  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent)
     ? args.foregroundAgent
-    : settles(args.launchAgent)
+    : isTerminalSendSettlementAgent(args.launchAgent)
       ? args.launchAgent
       : null
   return {

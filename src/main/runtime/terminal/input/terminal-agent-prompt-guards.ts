@@ -9,8 +9,6 @@ import type {
 } from './agent-prompt-write-options'
 import { assertAgentPromptRequestActive, waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
-import { dshTurnStartReachesOrca } from './dsh-turn-start-observation'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
@@ -38,27 +36,6 @@ function readSubmitHoldOnScreen(
 
 /** Checks a prompt write runs before it types or submits. */
 export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeWithResubmitHeldAgentPrompt {
-  /** The agents a brief receipt can settle on; dsh only when its hook bridge can report the turn start. */
-  protected async readPromptReceiptAgents(ptyId: string): Promise<{
-    foregroundAgent: TerminalAgent | null | undefined
-    launchAgent: TerminalAgent | null | undefined
-    observesDshTurnStart: boolean
-  }> {
-    const pty = this.ptysById.get(ptyId)
-    const dshPane = pty?.foregroundAgent === 'dsh' || pty?.launchAgent === 'dsh'
-    return {
-      foregroundAgent: pty?.foregroundAgent,
-      launchAgent: pty?.launchAgent,
-      observesDshTurnStart:
-        dshPane &&
-        (await dshTurnStartReachesOrca(
-          pty,
-          this.wslDistroByPtyId.has(ptyId),
-          this.store?.getSettings?.()
-        ))
-    }
-  }
-
   protected createAgentPromptWritabilityGuard(
     handle: string,
     ptyId: string,

@@ -243,9 +243,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       return { submits, bytesWritten }
     }
     const binding = this.getTerminalPromptRequestBinding(handle)
+    const currentPty = this.ptysById.get(ptyId)
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
       requestId: options.requestId,
-      ...(await this.readPromptReceiptAgents(ptyId)),
+      foregroundAgent: currentPty?.foregroundAgent,
+      launchAgent: currentPty?.launchAgent,
       processIncarnation: binding.processIncarnation,
       generation,
       baseline,
