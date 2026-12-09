@@ -17,6 +17,9 @@ import { notifyToolReaders, subscribe, toolsRevision } from './bot-tools-revisio
 
 type Problems = Record<string, BotToolProblem>
 
+const checkUnfinished = (): string =>
+  translate('bots.tools.checkUnfinished', 'The native check did not finish. Check again to retry.')
+
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
 type CheckScope = 'all' | 'remote'
 const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
@@ -174,7 +177,18 @@ function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
       problems: callBotRpc<{ problems: Problems }>(read.bot, 'bots.tools.problems', {
         botId: read.bot.id,
         scope
-      }).then((answer) => answer.problems),
+      }).then((answer) =>
+        // The host leaves a tool unconfirmed with no reason when its check stopped early; the
+        // reasonless state is what a row shows while checking, so a finished one says why.
+        Object.fromEntries(
+          Object.entries(answer.problems).map(([name, problem]) => [
+            name,
+            problem.kind === 'unconfirmed' && !problem.detail
+              ? { ...problem, detail: checkUnfinished() }
+              : problem
+          ])
+        )
+      ),
       settled: null,
       users: 0,
       done: false
@@ -301,15 +315,7 @@ export function useBotTools(
           }
         }
         void held.problems.then(showProblems, () =>
-          showProblems(
-            unconfirmed(
-              own,
-              translate(
-                'bots.tools.checkUnfinished',
-                'The native check did not finish. Check again to retry.'
-              )
-            )
-          )
+          showProblems(unconfirmed(own, checkUnfinished()))
         )
       },
       (error: unknown) =>
