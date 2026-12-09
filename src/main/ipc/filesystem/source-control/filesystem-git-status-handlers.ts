@@ -249,6 +249,7 @@ export async function registerFilesystemGitStatusHandlers(
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
+        taskFolderWorktreeId?: string
       }
     ): Promise<GitDiffResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -273,7 +274,8 @@ export async function registerFilesystemGitStatusHandlers(
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})
             }
-          )
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )
