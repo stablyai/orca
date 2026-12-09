@@ -4,7 +4,11 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { extendTranscriptBoundary } from './transcript-file-version'
-import { inTranscriptFileOrder } from '../transcript-streaming/transcript-file-order'
+import {
+  decodeTranscriptRecord,
+  inTranscriptFileOrder,
+  transcriptRecordRows
+} from '../transcript-streaming/transcript-file-order'
 import {
   MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES,
   type NativeChatLineDecoder
@@ -133,7 +137,7 @@ export async function readIncrementalTranscriptMessages(
     if (lifecycle) {
       onLifecycle?.(lifecycle)
     }
-    const message = decode(line, fallbackId)
+    const { message, reasoning } = decodeTranscriptRecord(decode, line, fallbackId)
     if (!message) {
       return
     }
@@ -143,7 +147,7 @@ export async function readIncrementalTranscriptMessages(
       sourceOrder ? state.pendingStart : undefined
     )
     state.latestTimestamp = ordered.latest
-    messages.push(ordered.message)
+    messages.push(...transcriptRecordRows(ordered.message, reasoning))
     if (onBatch && messages.length >= APPEND_BATCH_MESSAGE_LIMIT) {
       onBatch(messages.splice(0))
     }

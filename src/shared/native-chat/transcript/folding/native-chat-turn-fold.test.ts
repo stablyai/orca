@@ -42,13 +42,59 @@ it('keeps narration visible without treating it as the turn answer', () => {
     text: 'Run the setup script.',
     presentation: 'narration'
   }
+  const messages: NativeChatMessage[] = [
+    {
+      id: 'progress',
+      role: 'assistant',
+      blocks: [narration, { ...call, callId: 'setup' }],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'command',
+      role: 'assistant',
+      blocks: [{ ...call, callId: 'verify' }],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'results',
+      role: 'tool',
+      blocks: [
+        { ...result, callId: 'setup' },
+        { ...result, callId: 'verify' }
+      ],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'answer',
+      role: 'assistant',
+      blocks: [text('Setup is complete.')],
+      timestamp: null,
+      source: 'transcript'
+    }
+  ]
+  const projected = foldToolMessages(messages)
+  const rows = projected.map((message) => nativeChatTurnFoldRow(message, 't', undefined, true))
+  const fold = nativeChatTurnFold({
+    rows,
+    settledTurnKeys: new Set(['t']),
+    expandedTurnKeys: new Set()
+  })
   expect(
-    foldedRows([
-      ['assistant', [narration]],
-      ['assistant', [call]],
-      ['assistant', [text('Setup is complete.')]]
-    ])
-  ).toEqual([1])
+    projected.filter((_, index) => !fold.foldedRows.has(index)).map((row) => row.blocks)
+  ).toEqual([[narration], [text('Setup is complete.')]])
+  expect(
+    projected.filter((_, index) => fold.foldedRows.has(index)).map((row) => row.blocks)
+  ).toEqual([
+    [
+      { ...call, callId: 'setup' },
+      { ...call, callId: 'verify' },
+      { ...result, callId: 'setup' },
+      { ...result, callId: 'verify' }
+    ]
+  ])
   const row = nativeChatTurnFoldRow(
     {
       id: 'progress',

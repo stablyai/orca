@@ -78,18 +78,20 @@ function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): N
 
 export function decodeClaudeTranscriptLine(
   line: string,
-  fallbackId: string
+  fallbackId: string,
+  onReasoning?: (message: NativeChatMessage) => void
 ): NativeChatMessage | null {
   const parsed = parseJsonObject(line)
   if (!parsed) {
     return null
   }
-  return decodeClaudeTranscriptRecord(parsed, fallbackId)
+  return decodeClaudeTranscriptRecord(parsed, fallbackId, onReasoning)
 }
 
 function decodeClaudeTranscriptRecord(
   parsed: Record<string, unknown>,
-  fallbackId: string
+  fallbackId: string,
+  onReasoning?: (message: NativeChatMessage) => void
 ): NativeChatMessage | null {
   const record = claudeMessageWithoutSyntheticText(claudeQueuedPromptAsUserRecord(parsed) ?? parsed)
   if (!record) {
@@ -139,7 +141,7 @@ function decodeClaudeTranscriptRecord(
   const editPatch = claudeEditPatch(record)
   const content = message?.content
   const narrated = role === 'assistant' ? claudeNarratedContent(content) : null
-  const contentBlocks = narrated ?? claudeContentBlocks(content)
+  const contentBlocks = narrated?.blocks ?? claudeContentBlocks(content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
     return null
@@ -159,35 +161,43 @@ function decodeClaudeTranscriptRecord(
   if (blocks.length === 0) {
     return null
   }
-  const messageId = extractString(record.uuid) ?? extractString(message?.id)
+  const messageId = extractString(record.uuid) ?? extractString(message?.id) ?? fallbackId
+  const placement = { timestamp, source: 'transcript' as const, ...parent }
+  if (narrated?.reasoning.length) {
+    onReasoning?.({
+      id: `${messageId}:reasoning`,
+      role: 'reasoning',
+      blocks: narrated.reasoning,
+      ...placement
+    })
+  }
   return {
-    id: messageId ?? fallbackId,
+    id: messageId,
     role: narrated ? 'assistant' : claudeMessageRole(role, blocks, content),
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
         ? blocks.map((block) => unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block)))
         : blocks,
-    timestamp,
-    source: 'transcript',
-    ...parent
+    ...placement
   }
 }
 
 /** Chat reads keep where Claude resumed on its own, so journal-less turns split there as structured turns do. */
 export function decodeClaudeChatTranscriptLine(
   line: string,
-  fallbackId: string
+  fallbackId: string,
+  onReasoning?: (message: NativeChatMessage) => void
 ): NativeChatMessage | null {
   const record = line.includes('task-notification') ? parseJsonObject(line) : null
   const content = asRecord(record?.message)?.content
-  // One row per record: a notification that also settles a waiting call keeps its results instead.
+  // A notification that also settles a waiting call keeps its results instead.
   if (
     !record ||
     !isClaudeTaskNotificationTurnStart(record) ||
     (Array.isArray(content) && content.some(isClaudeToolResultContent))
   ) {
-    return decodeClaudeTranscriptLine(line, fallbackId)
+    return decodeClaudeTranscriptLine(line, fallbackId, onReasoning)
   }
   return {
     id: extractString(record.uuid) ?? fallbackId,

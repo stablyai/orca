@@ -7,7 +7,13 @@ import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
 import { decodeOmpTranscriptLine } from './transcript-line-decoders-omp'
 
-export type NativeChatLineDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
+export type NativeChatLineDecoder = (
+  line: string,
+  fallbackId: string,
+  onReasoning?: (message: NativeChatMessage) => void
+) => NativeChatMessage | null
+
+const decodeCodexLine: NativeChatLineDecoder = (line, id) => decodeCodexTranscriptLine(line, id)
 
 export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineDecoder | null {
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
@@ -15,7 +21,7 @@ export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineD
     return decodeClaudeChatTranscriptLine
   }
   if (transcriptAgent === 'codex') {
-    return decodeCodexTranscriptLine
+    return decodeCodexLine
   }
   if (transcriptAgent === 'copilot') {
     return decodeCopilotTranscriptLine

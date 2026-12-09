@@ -88,7 +88,9 @@ export function claudeContentBlocks(content: unknown): NativeChatBlock[] {
   return blocks
 }
 
-export function claudeNarratedContent(content: unknown): NativeChatBlock[] | null {
+export function claudeNarratedContent(
+  content: unknown
+): { blocks: NativeChatBlock[]; reasoning: NativeChatBlock[] } | null {
   if (!Array.isArray(content)) {
     return null
   }
@@ -99,16 +101,19 @@ export function claudeNarratedContent(content: unknown): NativeChatBlock[] | nul
   if (!narration.some((text) => text?.trim())) {
     return null
   }
-  // This decoder returns one row per record. Don't promote real thoughts from a mixed record.
-  return content.flatMap((value, index) => {
+  const blocks: NativeChatBlock[] = []
+  const reasoning: NativeChatBlock[] = []
+  for (const [index, value] of content.entries()) {
     const text = narration[index]
     const type = asRecord(value)?.type
-    return text?.trim()
-      ? [claudeNarrationBlock(text)]
-      : type === 'thinking' || type === 'redacted_thinking'
-        ? []
-        : claudeContentBlocks([value])
-  })
+    if (text) {
+      blocks.push(claudeNarrationBlock(text))
+    } else {
+      const target = type === 'thinking' || type === 'redacted_thinking' ? reasoning : blocks
+      target.push(...claudeContentBlocks([value]))
+    }
+  }
+  return { blocks, reasoning }
 }
 
 function claudeContentBlock(record: Record<string, unknown>): NativeChatBlock | null {
