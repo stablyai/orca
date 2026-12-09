@@ -24537,7 +24537,8 @@
       "empty": "No hay cookies de Google que borrar en {{profile}}.",
       "remaining": "No se pudieron quitar algunas cookies de Google de {{profile}}. Inténtalo de nuevo.",
       "unverified": "No se pudieron comprobar las cookies de Google de {{profile}}. Inténtalo de nuevo.",
-      "fe3f6e1721": "Cookies de Google"
+      "fe3f6e1721": "Cookies de Google",
+      "explanationUpdated": "Orca importa las cookies de sesión de Google y omite las cookies de integridad vinculadas al dispositivo. Si Google sigue mostrando la cuenta equivocada o cierra tu sesión repetidamente, borra las cookies de Google del perfil activo y vuelve a iniciar sesión. La sesión en los demás sitios sigue abierta."
     },
     "newTab": {
       "emptyHint": "Busca o introduce una dirección arriba. Aquí aparecerán los sitios que visites, los servidores de desarrollo que se ejecuten en este espacio de trabajo, y su PR e incidencia.",
@@ -24556,7 +24557,8 @@
       "checks": {
         "failing": "Comprobaciones fallidas",
         "passing": "Comprobaciones correctas",
-        "pending": "Comprobaciones pendientes"
+        "pending": "Comprobaciones pendientes",
+        "canceled": "Comprobaciones canceladas"
       },
       "runningElsewhere": "{{count}} ejecutándose en otros espacios de trabajo"
     },
@@ -24723,7 +24725,8 @@
       "search": "Buscar en el historial",
       "title": "Historial",
       "today": "Hoy",
-      "yesterday": "Ayer"
+      "yesterday": "Ayer",
+      "showMore": "Mostrar más (quedan {{count}})"
     },
     "extensions": {
       "menu": "Extensiones",
@@ -24935,6 +24938,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "La importación de datos del navegador no está disponible en el cliente web.",
+      "menuItem": "Importar datos del navegador…",
+      "fileImported": "Se importaron {{count}} cookies del archivo.",
+      "category": {
+        "passwords": "Contraseñas guardadas",
+        "cookies": "Cookies",
+        "history": "Historial de navegación",
+        "extensions": "Extensiones"
+      },
+      "completeTitle": "Importación completada",
+      "retry": "Reintentar",
+      "done": "Listo",
+      "title": "Importar desde tu navegador",
+      "subtitle": "Elige qué datos quieres importar al navegador integrado",
+      "fromLabel": "Origen",
+      "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
+      "detectingBrowsers": "Buscando navegadores instalados…",
+      "chromiumOnly": "Solo navegadores basados en Chromium",
+      "fromFile": "Archivo de cookies…",
+      "cancel": "Cancelar",
+      "importing": "Importando…",
+      "submit": "Importar",
+      "result": {
+        "passwordsCount": "{{count}} contraseñas añadidas",
+        "cookiesCount": "{{count}} cookies importadas",
+        "historyCount": "{{count}} páginas importadas",
+        "extensionsCount": "{{count}} instaladas",
+        "extensionsAlready": "{{count}} ya instaladas"
+      },
+      "cookieWarning": {
+        "undecryptable": "No se pudieron descifrar {{count}} cookies. Prueba a cerrar el navegador o a importar un archivo de cookies.",
+        "partitionSkipped": "En {{count}} cookies no se pudo leer la partición del sitio.",
+        "writeRejected": "No se pudieron guardar {{count}} cookies en la sesión."
+      },
+      "actionShort": "Importar",
+      "completeSubtitle": "Resumen de {{browser}}",
+      "completeSubtitleGeneric": "Consulta los resultados de la importación a continuación",
+      "localProfilesOnly": "Solo perfiles locales",
+      "status": {
+        "success": "Importado",
+        "warning": "Importado con advertencias",
+        "error": "Error"
+      },
       "cookiesHost": "Se importan en {{host}}"
     }
   },
