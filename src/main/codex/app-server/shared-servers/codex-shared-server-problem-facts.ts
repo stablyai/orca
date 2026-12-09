@@ -34,7 +34,7 @@ type JoinError = Error & { stage?: JoinStage; [joinProblemFacts]?: CodexSharedSe
 
 export function tagCodexSharedServerJoinError(error: unknown, stage: JoinStage): JoinError {
   const tagged: JoinError =
-    error instanceof Error ? (error as JoinError) : new Error(String(error), { cause: error })
+    error instanceof Error ? error : new Error(String(error), { cause: error })
   return joinStages.some((candidate) => tagged.stage === candidate)
     ? tagged
     : Object.assign(tagged, { stage })
@@ -65,7 +65,7 @@ export function codexSharedJoinProblemFacts(
   launch: CodexAppServerLaunch,
   codexVersion: string | undefined
 ): CodexSharedServerProblemFacts {
-  const tagged = error instanceof Error ? (error as JoinError) : undefined
+  const tagged: JoinError | undefined = error instanceof Error ? error : undefined
   const stage = joinStages.find((candidate) => candidate === tagged?.stage) ?? 'other_join'
   return (
     tagged?.[joinProblemFacts] ??
