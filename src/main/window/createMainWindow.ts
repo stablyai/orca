@@ -120,6 +120,8 @@ export function createMainWindow(
   })()
 
   const settings = nativeSettings?.getSettings()
+  // Frame style is fixed at creation; toggling tiling mode takes effect on the next window.
+  const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
   browserManager.setDictationShortcutForwardingPredicate(() => {
     const voice = nativeSettings?.getSettings().voice
     // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
@@ -149,7 +151,11 @@ export function createMainWindow(
       process.platform,
       nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
     ),
-    ...nativeTitleBarOptions(process.platform, nativeTheme.shouldUseDarkColors),
+    ...nativeTitleBarOptions(
+      process.platform,
+      nativeTheme.shouldUseDarkColors,
+      linuxTilingWindowMode
+    ),
     // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
     ...(process.platform === 'linux' ? { hasShadow: false } : {}),
     // Start at 1x traffic-light position; syncWindowChrome follows zoom.
@@ -177,7 +183,7 @@ export function createMainWindow(
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
-  if (usesNativeTitleBarOverlay(process.platform)) {
+  if (usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)) {
     installTitleBarOverlaySync(mainWindow)
   }
   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
