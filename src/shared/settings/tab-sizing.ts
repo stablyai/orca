@@ -1,13 +1,15 @@
-/** auto keeps Orca's split: terminals hold a fixed width, file/browser tabs fit their titles. */
+/** auto keeps Orca's own layout; fit, shrink and fixed mirror VS Code's workbench.editor.tabSizing. */
 export type TabSizingMode = 'auto' | 'fit' | 'shrink' | 'fixed'
 
 export const TAB_SIZING_MODES: readonly TabSizingMode[] = ['auto', 'fit', 'shrink', 'fixed']
-export const DEFAULT_TAB_MIN_WIDTH = 144
-export const DEFAULT_TAB_MAX_WIDTH = 300
+// Orca's pill floor and cap. TAB_PILL_MIN_WIDTH_PX mirrors the floor, so a profile that never changed Tab Sizing
+// keeps the layout main renders.
+export const DEFAULT_TAB_MIN_WIDTH = 88
+export const DEFAULT_TAB_MAX_WIDTH = 220
 export const TAB_WIDTH_LOWER_BOUND = 60
 export const TAB_WIDTH_UPPER_BOUND = 800
 
-/** Mirrors VS Code's workbench.editor.tabSizing; optional so older profiles read as auto 144–300px. */
+/** Mirrors VS Code's workbench.editor.tabSizing; optional so older profiles read as auto 88–220px. */
 export type TabSizingSettings = {
   tabSizing?: TabSizingMode
   tabSizingMinWidth?: number

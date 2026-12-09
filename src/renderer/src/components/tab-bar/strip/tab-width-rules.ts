@@ -1,8 +1,13 @@
 import type { CSSProperties } from 'react'
-import type { TabSizing, TabSizingMode } from '../../../../../shared/settings/tab-sizing'
+import {
+  DEFAULT_TAB_MIN_WIDTH,
+  type TabSizing,
+  type TabSizingMode
+} from '../../../../../shared/settings/tab-sizing'
 
-// Shared overflow floor; keep min-w-[88px] below and tab-strip-window.ts stride in sync.
-export const TAB_PILL_MIN_WIDTH_PX = 88
+// Shared overflow floor; tab-strip-window.ts sizes unmounted tabs at it. It is the default min width, so the layout
+// classes below and the window agree until the user changes Tab Sizing (see overflowingTabsSitAtWindowSlot).
+export const TAB_PILL_MIN_WIDTH_PX = DEFAULT_TAB_MIN_WIDTH
 
 // Widths come from settings through these vars, so each class string stays static for Tailwind.
 const MIN = 'min-w-[var(--tab-min-width)]'
@@ -39,5 +44,15 @@ export function getTabContainerWidthStyle(tabSizing: TabSizing): TabWidthVars {
 // Reserve a stable editing width during inline rename without measuring or storing layout in React.
 export const TAB_RENAME_WIDTH_CLASSES =
   'has-[[data-tab-rename-input]]:w-[var(--tab-max-width)] has-[[data-tab-rename-input]]:max-w-[var(--tab-max-width)] has-[[data-tab-rename-input]]:flex-none'
+
+// Why: tab-strip-window.ts sizes unmounted tabs at TAB_PILL_MIN_WIDTH_PX, which is exact only where overflow leaves every
+// tab at that minimum. auto and fixed do; fit and shrink keep title widths, and another min width breaks the stride, so
+// such strips render every tab instead.
+export function overflowingTabsSitAtWindowSlot(tabSizing: TabSizing): boolean {
+  return (
+    (tabSizing.mode === 'auto' || tabSizing.mode === 'fixed') &&
+    tabSizing.minWidth === TAB_PILL_MIN_WIDTH_PX
+  )
+}
 
 export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'

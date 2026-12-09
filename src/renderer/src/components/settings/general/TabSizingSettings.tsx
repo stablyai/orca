@@ -39,7 +39,7 @@ export function TabSizingSettings({
   const modeDescriptions: Record<TabSizingMode, string> = {
     auto: t(
       'auto.components.settings.TabSizingSettings.mode_auto_description',
-      'Terminal and chat tabs keep the max width; file and browser tabs fit their titles up to it.'
+      'Tabs size to their titles. As space runs out, the widest tabs shrink first, down to the min width.'
     ),
     fit: t(
       'auto.components.settings.TabSizingSettings.mode_fit_description',

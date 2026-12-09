@@ -2,6 +2,7 @@ import React, { useMemo, useState, type RefObject } from 'react'
 import { SortableContext } from '@dnd-kit/sortable'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
 import { useActiveDragVisibleTabId } from '../../tab-group/drag/tab-drag-context'
+import { useStripWindowable } from './use-tab-strip-slot-props'
 import {
   buildTabStripSegments,
   useTabStripWindowState,
@@ -24,7 +25,13 @@ export function WindowedTabStrip({
   renderStrip: (segments: readonly TabStripSegment[]) => React.ReactNode
 }): React.JSX.Element {
   const count = sortableIds.length
-  const { range, focusedSlotId } = useTabStripWindowState(stripRef, count, subscribeToStripResize)
+  const windowable = useStripWindowable()
+  const { range, focusedSlotId } = useTabStripWindowState(
+    stripRef,
+    count,
+    subscribeToStripResize,
+    windowable
+  )
   const activeDragVisibleTabId = useActiveDragVisibleTabId()
   const windowed = range !== null
   // Why keyed on sortableIds: they change only when tabs open, close or move, not on every tab write.

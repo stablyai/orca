@@ -3,7 +3,7 @@ import { normalizeTabSizing } from './tab-sizing'
 
 describe('normalizeTabSizing', () => {
   it('reads missing settings from older profiles as the current auto layout', () => {
-    expect(normalizeTabSizing(undefined)).toEqual({ mode: 'auto', minWidth: 144, maxWidth: 300 })
+    expect(normalizeTabSizing(undefined)).toEqual({ mode: 'auto', minWidth: 88, maxWidth: 220 })
   })
 
   it('falls back to auto for a mode written by a newer peer', () => {

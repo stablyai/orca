@@ -16146,7 +16146,7 @@
           "mode_fit": "Fit",
           "mode_shrink": "Shrink",
           "mode_fixed": "Fixed",
-          "mode_auto_description": "Terminal and chat tabs keep the max width; file and browser tabs fit their titles up to it.",
+          "mode_auto_description": "Tabs size to their titles. As space runs out, the widest tabs shrink first, down to the min width.",
           "mode_fit_description": "Always keep tabs large enough to show the full title. The tab bar scrolls when they do not fit.",
           "mode_shrink_description": "Tabs fit their titles and get smaller, down to the min width, when space runs out.",
           "mode_fixed_description": "Make all tabs the same size, between the min and max width.",

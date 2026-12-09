@@ -104,18 +104,21 @@ export type TabStripWindowState = {
 const UNWINDOWED: TabStripWindowState = { range: null, focusedSlotId: null }
 
 /** Follow the strip's scroll, size and focus; re-renders only when the range moves a block or focus changes slot. */
+/** `windowable` false renders every tab: the range and gap math assume each unmounted tab is TAB_STRIP_WINDOW_SLOT_PX
+ * wide, which only some tab sizings guarantee (overflowingTabsSitAtWindowSlot in tab-width-rules.ts). */
 export function useTabStripWindowState(
   stripRef: RefObject<HTMLElement | null>,
   count: number,
-  subscribeToStripResize: (listener: () => void) => () => void
+  subscribeToStripResize: (listener: () => void) => () => void,
+  windowable = true
 ): TabStripWindowState {
   const [state, setState] = useState<TabStripWindowState>(() => {
-    const range = computeTabStripRange(count, 0, 0)
+    const range = windowable ? computeTabStripRange(count, 0, 0) : null
     return range ? { range, focusedSlotId: null } : UNWINDOWED
   })
   useLayoutEffect(() => {
     const el = stripRef.current
-    if (!el || count < TAB_STRIP_WINDOW_MIN_TABS) {
+    if (!el || !windowable || count < TAB_STRIP_WINDOW_MIN_TABS) {
       setState(UNWINDOWED)
       return
     }
@@ -153,7 +156,7 @@ export function useTabStripWindowState(
       unsubscribe()
       cancelAnimationFrame(frame)
     }
-  }, [count, stripRef, subscribeToStripResize])
+  }, [count, stripRef, subscribeToStripResize, windowable])
   return state
 }
 
