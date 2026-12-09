@@ -209,10 +209,16 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   checkBeforeStop: () => Refusal | null
 }): Promise<
-  | { ok: true; release: () => void }
-  | { ok: false; refusal: Refusal | 'busy' | 'stop_failed'; release: () => void }
+  | { ok: true; stopped: true; release: () => void }
+  | {
+      ok: false
+      refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed'
+      stopped: boolean
+      release: () => void
+    }
 > {
   let preStopRefusal: Refusal | null = null
+  let stopAttempted = false
   let stopped = false
   let releasePaneCreate: (() => void) | undefined
   let releaseCodexRestart: (() => void) | undefined
@@ -237,6 +243,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       args.providerSession ? 'replaced-resume' : 'replaced',
       args.pty.incarnationId ?? null
     )
+    stopAttempted = true
     try {
       stopped = (await args.ptyController.stopAndWait?.(args.pty.ptyId)) === true
     } finally {
@@ -249,8 +256,8 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     : undefined
   if (!prepare || !args.providerSession) {
     return (await runStop())
-      ? { ok: true, release }
-      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', release }
+      ? { ok: true, stopped: true, release }
+      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
   }
   try {
     releaseCodexRestart = await prepare({
@@ -274,13 +281,17 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       hasStopResult: () => stopped
     })
     return stopped
-      ? { ok: true, release }
-      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', release }
-  } catch (error) {
-    if (!stopped) {
-      return { ok: false, refusal: preStopRefusal ?? 'busy', release }
+      ? { ok: true, stopped: true, release }
+      : { ok: false, refusal: preStopRefusal ?? 'stop_failed', stopped: false, release }
+  } catch {
+    if (stopped) {
+      return { ok: false, refusal: 'create_failed', stopped: true, release }
     }
-    release()
-    throw error
+    return {
+      ok: false,
+      refusal: preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'),
+      stopped: false,
+      release
+    }
   }
 }

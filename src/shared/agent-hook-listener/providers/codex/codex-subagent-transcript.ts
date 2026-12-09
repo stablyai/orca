@@ -19,7 +19,10 @@ import {
 } from './codex-turn-transcript'
 import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
 
-import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
+import {
+  isCodexParentStatusTranscriptLine,
+  isCodexStatusTranscriptLine
+} from './codex-status-transcript-line'
 
 import { readApprovalsReviewer } from './codex-subagent-reviewer'
 import type { CodexApprovalsReviewer } from './codex-subagent-reviewer'
@@ -137,9 +140,7 @@ export function applyCodexParentTranscript(
   roster: CodexSubagentRoster,
   parentRecords: JsonRecord[] | undefined
 ): boolean {
-  const changed =
-    Boolean(parentRecords?.length) ||
-    (parentRecords === undefined && state.approvalsReviewer !== undefined)
+  let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.
   state.approvalsReviewer =
@@ -158,6 +159,13 @@ export function applyCodexParentTranscript(
       state.rateLimits = nextRateLimits
       continue
     }
+    if (
+      recordValue.type === 'event_msg' &&
+      (recordValue.payload as { type?: unknown } | undefined)?.type === 'token_count'
+    ) {
+      continue
+    }
+    changed = true
     const turnEnd = readTurnEnd(recordValue, state.rateLimits)
     if (turnEnd) {
       state.turnEnds.delete(turnEnd.turnId)
@@ -273,7 +281,7 @@ export function reconcileCodexSubagentTranscript(
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()
   } else {
-    const parentRecords = readJsonlCursor(state.parent, isCodexStatusTranscriptLine)
+    const parentRecords = readJsonlCursor(state.parent, isCodexParentStatusTranscriptLine)
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
   const entriesByDirectory = new Map<string, string[]>()

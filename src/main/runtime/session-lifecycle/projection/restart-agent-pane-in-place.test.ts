@@ -189,3 +189,48 @@ it('refuses before stopping when Windows Codex account-restart preparation refus
     platformSpy.mockRestore()
   }
 })
+
+it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
+  const codexSession: AgentProviderSessionMetadata = {
+    key: 'session_id',
+    id: '019b-codex-thread',
+    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+  }
+  const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt1.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => false,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      return () => {}
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(
+    await rt1.restartAgentPaneInPlace(RUNNING, {
+      agent: 'codex',
+      providerSession: codexSession,
+      useSelectedAccount: true
+    })
+  ).toEqual({ ok: false, reason: 'stop_failed' })
+
+  const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt2.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => true,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      throw new Error('post_stop_prep_failed')
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(
+    await rt2.restartAgentPaneInPlace(RUNNING, {
+      agent: 'codex',
+      providerSession: codexSession,
+      useSelectedAccount: true
+    })
+  ).toEqual({ ok: false, reason: 'create_failed' })
+})

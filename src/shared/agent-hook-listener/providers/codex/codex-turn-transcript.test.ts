@@ -4,8 +4,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHookListenerState } from '../../listener-state'
 import { normalizeCodexEvent } from './codex-events'
-import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
 import {
+  isCodexParentStatusTranscriptLine,
+  isCodexStatusTranscriptLine
+} from './codex-status-transcript-line'
+import {
+  applyCodexParentTranscript,
   codexTranscriptTurnEnd,
   createCodexSubagentTranscriptState,
   reconcileCodexSubagentTranscript
@@ -134,16 +138,17 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     })
   })
 
-  it('only decodes token_count lines that carry a rate_limits object', () => {
-    expect(
-      isCodexStatusTranscriptLine(
-        '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex"}}}'
-      )
-    ).toBe(true)
-    expect(
-      isCodexStatusTranscriptLine(
-        '{"type":"event_msg","payload":{"type":"token_count","rate_limits":null}}'
-      )
-    ).toBe(false)
+  it('only decodes token_count rate_limits on parent rollouts without triggering poll churn', () => {
+    const withLimits =
+      '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":100,"resets_at":1800000000}}}}'
+    const nullLimits = '{"type":"event_msg","payload":{"type":"token_count","rate_limits":null}}'
+    expect(isCodexParentStatusTranscriptLine(withLimits)).toBe(true)
+    expect(isCodexParentStatusTranscriptLine(nullLimits)).toBe(false)
+    expect(isCodexStatusTranscriptLine(withLimits)).toBe(false)
+
+    const transcript = createCodexSubagentTranscriptState()
+    const changed = applyCodexParentTranscript(transcript, new Map(), [JSON.parse(withLimits)])
+    expect(changed).toBe(false)
+    expect(transcript.rateLimits?.primary).toEqual({ usedPercent: 100, resetsAt: 1800000000 })
   })
 })

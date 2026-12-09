@@ -190,10 +190,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           checkBeforeStop
         })
         releaseRestart = stopResult.release
+        stopped = stopResult.stopped
         if (!stopResult.ok) {
-          return refuse(stopResult.refusal)
+          claim.settleFailure(false)
+          return stopped ? await failedStart() : { ok: false, reason: stopResult.refusal }
         }
-        stopped = true
         if (session.alreadyAtRest) {
           this.terminalWorkerRestartResume.skipContinueForHeldPane(ownPaneKey)
         }
