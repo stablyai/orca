@@ -16326,6 +16326,7 @@
             "skippedDirty": "Se omitieron {{files}} con cambios sin guardar. Guárdalos y vuelve a reemplazar.",
             "skippedStale": "Se omitieron {{files}} que ya no coinciden con los resultados de la búsqueda. Revisa los resultados actualizados y vuelve a reemplazar.",
             "skippedNotUtf8": "Se omitieron {{files}} que no son texto UTF-8.",
+            "skippedUnverifiable": "Se omitieron {{files}} con coincidencias que no se pudieron verificar. Reduce la búsqueda y vuelve a intentarlo.",
             "andMore": "…y {{count}} más",
             "unsupportedRegex": "Reemplazar no admite esta expresión regular.",
             "failed": "No se pudo reemplazar en {{files}}.",

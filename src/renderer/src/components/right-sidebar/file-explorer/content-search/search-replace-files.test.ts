@@ -99,6 +99,7 @@ describe('replaceInSearchFiles', () => {
       dirtyFiles: ['dirty.ts'],
       staleFiles: [],
       notUtf8Files: [],
+      unverifiableFiles: [],
       failures: []
     })
     expect(mocks.write).toHaveBeenCalledWith(
@@ -224,6 +225,45 @@ describe('replaceInSearchFiles', () => {
     const summary = await replaceInSearchFiles(changed, [{ fileResult: file('a.ts', [1], '5-') }])
 
     expect(summary.staleFiles).toEqual(['a.ts'])
+    expect(mocks.write).not.toHaveBeenCalled()
+  })
+
+  it('skips the file when capture selection changes the replacement', async () => {
+    const changed = context()
+    changed.compiled = compileSearchReplace(
+      { query: '(foo$)|(foo)', caseSensitive: true, wholeWord: false, useRegex: true },
+      '$1',
+      false
+    )
+    mocks.read.mockResolvedValue({ content: 'foo!', isBinary: false })
+
+    const summary = await replaceInSearchFiles(changed, [{ fileResult: file('a.ts', [1], 'foo') }])
+
+    expect(summary.staleFiles).toEqual(['a.ts'])
+    expect(mocks.write).not.toHaveBeenCalled()
+  })
+
+  it('reports clipped matches as unverifiable rather than stale', async () => {
+    const clipped: SearchFileResult = {
+      filePath: '/repo/a.ts',
+      relativePath: 'a.ts',
+      matches: [
+        {
+          line: 1,
+          column: 1,
+          matchLength: 501,
+          lineContent: 'a'.repeat(500),
+          displayColumn: 1,
+          displayMatchLength: 500
+        }
+      ]
+    }
+    mocks.read.mockResolvedValue({ content: 'a'.repeat(501), isBinary: false })
+
+    const summary = await replaceInSearchFiles(context(), [{ fileResult: clipped }])
+
+    expect(summary.unverifiableFiles).toEqual(['a.ts'])
+    expect(summary.staleFiles).toEqual([])
     expect(mocks.write).not.toHaveBeenCalled()
   })
 

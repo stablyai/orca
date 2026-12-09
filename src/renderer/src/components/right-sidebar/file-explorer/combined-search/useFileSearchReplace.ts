@@ -167,12 +167,12 @@ export function useFileSearchReplace({
         [
           {
             fileResult,
-            targets: [searchMatchTarget(match)]
+            targets: compiled ? [searchMatchTarget(match, compiled)] : []
           }
         ],
         false
       ),
-    [runReplace]
+    [compiled, runReplace]
   )
 
   const onToggleReplace = useCallback(() => {

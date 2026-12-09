@@ -16070,6 +16070,7 @@
             "skippedDirty": "저장하지 않은 변경 사항이 있는 {{files}}을(를) 건너뛰었습니다. 저장한 후 다시 바꾸세요.",
             "skippedStale": "검색 결과와 더 이상 일치하지 않는 {{files}}을(를) 건너뛰었습니다. 새로 고친 결과를 확인한 후 다시 바꾸세요.",
             "skippedNotUtf8": "UTF-8 텍스트가 아닌 {{files}}을(를) 건너뛰었습니다.",
+            "skippedUnverifiable": "일치 내용을 확인할 수 없는 {{files}}을(를) 건너뛰었습니다. 검색 범위를 좁힌 후 다시 시도하세요.",
             "andMore": "…외 {{count}}개",
             "unsupportedRegex": "바꾸기는 이 정규식을 지원하지 않습니다.",
             "failed": "{{files}}에서 바꾸지 못했습니다.",

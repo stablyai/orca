@@ -27,20 +27,27 @@ export type SearchReplaceTarget = {
   matchLength: number
   /** Search-time text for this match; null when the result line clipped it beyond validation. */
   text?: string | null
+  /** Replacement the preview showed; null when the match text was clipped or not previewable. */
+  replacement?: string | null
 }
 
-/** The target along with the text the search actually saw, when the result line kept all of it. */
-export function searchMatchTarget(match: SearchMatch): SearchReplaceTarget {
+/** The target along with the text and replacement the search-time preview showed. */
+export function searchMatchTarget(
+  match: SearchMatch,
+  compiled: CompiledSearchReplace
+): SearchReplaceTarget {
   const displayLength = match.displayMatchLength
-  const clipped = displayLength !== undefined && displayLength < match.matchLength
   const column = match.displayColumn ?? match.column
+  const length = displayLength ?? match.matchLength
+  const clipped = displayLength !== undefined && displayLength < match.matchLength
   return {
     line: match.line,
     column: match.column,
     matchLength: match.matchLength,
-    text: clipped
+    text: clipped ? null : match.lineContent.slice(column - 1, column - 1 + length),
+    replacement: clipped
       ? null
-      : match.lineContent.slice(column - 1, column - 1 + (displayLength ?? match.matchLength))
+      : previewLineReplacement(compiled, match.lineContent, column, length)
   }
 }
 
@@ -217,15 +224,14 @@ export function replaceInText(
   compiled: CompiledSearchReplace,
   targets: readonly SearchReplaceTarget[]
 ): { content: string; count: number } {
-  const targetsByLine = new Map<number, Map<string, string | null | undefined>>()
+  const targetsByLine = new Map<number, Map<string, SearchReplaceTarget>>()
   let expected = 0
   for (const target of targets) {
     const key = `${target.column}:${target.matchLength}`
-    const lineTargets =
-      targetsByLine.get(target.line) ?? new Map<string, string | null | undefined>()
+    const lineTargets = targetsByLine.get(target.line) ?? new Map<string, SearchReplaceTarget>()
     targetsByLine.set(target.line, lineTargets)
     if (!lineTargets.has(key)) {
-      lineTargets.set(key, target.text)
+      lineTargets.set(key, target)
       expected++
     }
   }
@@ -246,16 +252,23 @@ export function replaceInText(
     let replaced = false
     for (const match of lineMatches(compiled.regex, line)) {
       const key = `${match.index + 1}:${match[0].length}`
-      if (!targetsOnLine.has(key)) {
+      const target = targetsOnLine.get(key)
+      if (!target) {
         continue
       }
-      const expectedText = targetsOnLine.get(key)
-      // Why: a null target was clipped at search time; the search text cannot be verified.
-      if (expectedText === null || (expectedText !== undefined && match[0] !== expectedText)) {
+      // Why: a null target was clipped or not previewable at search time, so it cannot be verified.
+      if (target.text === null || target.replacement === null) {
+        continue
+      }
+      if (target.text !== undefined && match[0] !== target.text) {
+        continue
+      }
+      const replacement = buildMatchReplacement(compiled, match)
+      // Why: a different capture selection can keep position/text but change the replacement.
+      if (target.replacement !== undefined && replacement !== target.replacement) {
         continue
       }
       targetsOnLine.delete(key)
-      const replacement = buildMatchReplacement(compiled, match)
       next += line.slice(cursor, match.index)
       next += replacement.replace(/\r?\n/g, fileEol)
       cursor = match.index + match[0].length

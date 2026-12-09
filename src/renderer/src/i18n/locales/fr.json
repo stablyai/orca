@@ -16738,6 +16738,7 @@
             "skippedDirty": "{{files}} avec des modifications non enregistrées ignorés. Enregistrez-les, puis relancez le remplacement.",
             "skippedStale": "{{files}} ne correspondant plus aux résultats de recherche ignorés. Vérifiez les résultats actualisés, puis relancez le remplacement.",
             "skippedNotUtf8": "{{files}} qui ne sont pas du texte UTF-8 ignorés.",
+            "skippedUnverifiable": "Fichiers ignorés ({{files}}) : correspondances impossibles à vérifier. Affinez la recherche, puis réessayez.",
             "andMore": "…et {{count}} de plus",
             "unsupportedRegex": "Le remplacement ne prend pas en charge cette expression régulière.",
             "failed": "Impossible de remplacer dans {{files}}.",

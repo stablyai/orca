@@ -23,6 +23,7 @@ export type SearchReplaceFileOutcome =
   | { kind: 'stale' }
   | { kind: 'dirty' }
   | { kind: 'notUtf8' }
+  | { kind: 'unverifiable' }
   | { kind: 'failed'; message: string }
 
 export type SearchReplaceFileJob = {
@@ -92,11 +93,12 @@ async function replaceInSearchFile(
     if (file.content.includes('\uFFFD')) {
       return { kind: 'notUtf8' }
     }
-    const next = replaceInText(
-      file.content,
-      context.compiled,
-      job.targets ?? fileResult.matches.map(searchMatchTarget)
-    )
+    const targets =
+      job.targets ?? fileResult.matches.map((match) => searchMatchTarget(match, context.compiled))
+    if (targets.some((target) => target.text === null || target.replacement === null)) {
+      return { kind: 'unverifiable' }
+    }
+    const next = replaceInText(file.content, context.compiled, targets)
     if (next.count === 0) {
       return { kind: 'stale' }
     }
@@ -134,6 +136,7 @@ export type SearchReplaceSummary = {
   dirtyFiles: string[]
   staleFiles: string[]
   notUtf8Files: string[]
+  unverifiableFiles: string[]
   failures: { relativePath: string; message: string }[]
 }
 
@@ -147,6 +150,7 @@ export async function replaceInSearchFiles(
     dirtyFiles: [],
     staleFiles: [],
     notUtf8Files: [],
+    unverifiableFiles: [],
     failures: []
   }
   let nextJob = 0
@@ -163,6 +167,8 @@ export async function replaceInSearchFiles(
         summary.staleFiles.push(job.fileResult.relativePath)
       } else if (outcome.kind === 'notUtf8') {
         summary.notUtf8Files.push(job.fileResult.relativePath)
+      } else if (outcome.kind === 'unverifiable') {
+        summary.unverifiableFiles.push(job.fileResult.relativePath)
       } else if (outcome.kind === 'failed') {
         summary.failures.push({
           relativePath: job.fileResult.relativePath,

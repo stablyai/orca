@@ -15946,6 +15946,7 @@
             "skippedDirty": "已跳过 {{files}}（有未保存的更改）。请先保存，然后再次替换。",
             "skippedStale": "已跳过 {{files}}（与搜索结果不再匹配）。请检查刷新后的结果，然后再次替换。",
             "skippedNotUtf8": "已跳过 {{files}}（不是 UTF-8 文本）。",
+            "skippedUnverifiable": "已跳过 {{files}}，其匹配内容无法验证。请缩小搜索范围后重试。",
             "andMore": "…以及另外 {{count}} 个",
             "unsupportedRegex": "替换不支持此正则表达式。",
             "failed": "无法在 {{files}}中替换。",

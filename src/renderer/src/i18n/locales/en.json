@@ -17679,6 +17679,7 @@
             "skippedDirty": "Skipped {{files}} with unsaved changes. Save them, then replace again.",
             "skippedStale": "Skipped {{files}} that no longer match the search results. Check the refreshed results, then replace again.",
             "skippedNotUtf8": "Skipped {{files}} that are not UTF-8 text.",
+            "skippedUnverifiable": "Skipped {{files}} with matches that could not be verified. Narrow the search, then replace again.",
             "andMore": "…and {{count}} more",
             "unsupportedRegex": "Replace does not support this regular expression.",
             "failed": "Could not replace in {{files}}.",

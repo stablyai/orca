@@ -93,6 +93,16 @@ export function reportSearchReplaceSummary(
       { description: listPaths(summary.notUtf8Files) }
     )
   }
+  if (summary.unverifiableFiles.length > 0) {
+    toast.warning(
+      translate(
+        'auto.components.right.sidebar.SearchReplace.skippedUnverifiable',
+        'Skipped {{files}} with matches that could not be verified. Narrow the search, then replace again.',
+        { files: filesLabel(summary.unverifiableFiles.length) }
+      ),
+      { description: listPaths(summary.unverifiableFiles) }
+    )
+  }
   if (summary.failures.length > 0) {
     toast.error(
       translate(
