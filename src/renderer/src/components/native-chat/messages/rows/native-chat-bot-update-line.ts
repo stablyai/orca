@@ -5,26 +5,71 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { botItemNoteLines } from '../../../../../../shared/bots/bot-item-note-lines'
-import { botRequestCardText } from '../../../../../../shared/bots/bot-request-card'
+import { isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  BOT_REQUEST_CARD_COPY,
+  sentRequestHeading
+} from '../../../../../../shared/bots/bot-request-card-view'
 import {
   nativeChatBotCardOf,
-  nativeChatBotMessageCardOf
+  nativeChatBotMessageCardOf,
+  type NativeChatBotCardKind
 } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+
+export type NativeChatBotUpdateMark =
+  | 'agent'
+  | 'item'
+  | 'automation'
+  | 'tool'
+  | 'memory'
+  | 'request'
 
 export type NativeChatBotUpdateLine = {
   /** Who it is from: an agent's name or an automation's; null when nothing names one. */
   sender: string | null
   line: string
-  /** What draws its mark: the sending agent's avatar, or an automation's or Orca's own. */
-  mark: 'agent' | 'automation' | 'orca'
+  /** Which bare icon draws for this update in the collapsed fold stack. */
+  mark: NativeChatBotUpdateMark
 }
 
 function firstLine(text: string): string {
   return agentMessagePreviewLine(text).line
+}
+
+function sentRequestLine(
+  purpose: 'question' | 'handoff',
+  recipient: string,
+  subject: string,
+  t: Translate,
+  computer?: string
+): string {
+  const heading =
+    sentRequestHeading(purpose) === 'asked'
+      ? t('components.native-chat.botRequest.asked', BOT_REQUEST_CARD_COPY.asked)
+      : t('components.native-chat.botRequest.handedTo', BOT_REQUEST_CARD_COPY.handedTo)
+  return firstLine([`${heading} ${recipient}`, computer, subject].filter(Boolean).join(' · '))
+}
+
+function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
+  switch (kind) {
+    case 'toolAdded':
+      return 'tool'
+    case 'memoryUpdated':
+      return 'memory'
+    case 'botRequest':
+    case 'sentSessionRequest':
+      return 'request'
+    case 'composioSetup':
+    case 'connectorOffer':
+    case 'createOffer':
+    case 'googleSetup':
+    case 'importDone':
+    case 'importPlan':
+    case 'webhook':
+      return 'item'
+  }
 }
 
 function cardLine(kind: string, t: Translate): string {
@@ -43,50 +88,12 @@ function cardLine(kind: string, t: Translate): string {
 const lines = new WeakMap<NativeChatMessage, Map<Translate, NativeChatBotUpdateLine>>()
 
 function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpdateLine {
-  if (message.botItemNote) {
-    const note = message.botItemNote
-    const asked = nativeChatBotNoteAskedItems(note)
-    if (asked.length > 0) {
-      const last = asked.at(-1)!
-      const title = note.entries.findLast((entry) => entry.uid === last.uid)?.title
-      const question = firstLine(last.question)
-      return {
-        sender: null,
-        line:
-          title && question && question !== title
-            ? `${title}: ${question}`
-            : question || title || '',
-        mark: 'orca'
-      }
-    }
-    const noteLine = botItemNoteLines(note, t)[0]
-    if (noteLine?.kind === 'comment') {
-      return {
-        sender: null,
-        line: `${noteLine.item.title}: ${firstLine(noteLine.text)}`,
-        mark: 'orca'
-      }
-    }
-    if (noteLine?.kind === 'line') {
-      const base = [
-        noteLine.lead,
-        noteLine.chat && [noteLine.chat.name, noteLine.chat.after].filter(Boolean).join(' '),
-        noteLine.link && [noteLine.link.name, noteLine.link.after].filter(Boolean).join(' '),
-        noteLine.items.map((item) => item.title).join(', '),
-        noteLine.tail
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .concat(noteLine.detail ? `: ${noteLine.detail}` : '')
-      return { sender: null, line: firstLine(base), mark: 'orca' }
-    }
-  }
   if (message.from) {
     const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
     return {
       sender: agentMessagePrimarySender(message.from)?.name ?? null,
       line: firstLine(text),
-      mark: 'agent'
+      mark: isBotItemMailSource(message.from) ? 'item' : 'agent'
     }
   }
   const run = message.automationRun
@@ -116,7 +123,7 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {
-    return { sender: null, line: cardLine(card.kind, t), mark: 'orca' }
+    return { sender: null, line: cardLine(card.kind, t), mark: cardMark(card.kind) }
   }
   const notice = nativeChatNoticeBlock(message.blocks)
   if (notice?.automationResult) {
@@ -126,24 +133,34 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
       mark: 'automation'
     }
   }
-  const cardBlock =
-    notice ??
-    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
-  const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
+  const noticeCard = notice ? nativeChatBotCardOf(notice) : null
   if (noticeCard) {
     if (noticeCard.kind === 'botRequest') {
-      return { sender: null, line: firstLine(botRequestCardText(noticeCard.value)), mark: 'orca' }
+      const card = noticeCard.value
+      const computer = card.client
+        ? card.client.computer.trim() ||
+          t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
+        : undefined
+      return {
+        sender: null,
+        line: sentRequestLine(card.purpose, card.toBotName, card.subject, t, computer),
+        mark: 'request'
+      }
     }
     if (noticeCard.kind === 'sentSessionRequest') {
-      const text = cardBlock && cardBlock.type === 'text' ? cardBlock.text : ''
-      return { sender: null, line: firstLine(text), mark: 'orca' }
+      const card = noticeCard.value
+      return {
+        sender: null,
+        line: sentRequestLine(card.purpose, card.recipient, card.subject, t),
+        mark: 'request'
+      }
     }
-    return { sender: null, line: cardLine(noticeCard.kind, t), mark: 'orca' }
+    return { sender: null, line: cardLine(noticeCard.kind, t), mark: cardMark(noticeCard.kind) }
   }
   return {
     sender: null,
     line: firstLine(deriveNativeChatRowContent(message.blocks).markdown),
-    mark: 'orca'
+    mark: 'item'
   }
 }
 

@@ -22,6 +22,7 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
+  mergeSessionEnvironment,
   sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
@@ -37,8 +38,8 @@ export type StructuredAgentLaunchSources = {
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
-  /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -279,11 +280,15 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+    // Enforce scrubbed keys and Windows case precedence when project env merges after part().
+    const merged = mergeSessionEnvironment(sessionEnv, env, inheritedEnvToDelete)
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
-      env,
-      inheritedEnvToDelete,
+      env: merged.env,
+      inheritedEnvToDelete: merged.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     admittedRecord(definition, sources.store, identity.sessionId)

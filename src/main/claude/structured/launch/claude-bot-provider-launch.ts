@@ -1,4 +1,10 @@
+import {
+  agentSessionAccountHome,
+  requireLegacyAgentSessionAccountHome,
+  type LegacyAgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
 import {
   claudeChatEntrypointEnv,
@@ -13,11 +19,54 @@ import {
   ensureBotProviderIsolatedConfigDir,
   type BotProviderLaunchPlan
 } from '../../../bots/bot-provider-launch-env'
+import {
+  isBotProviderIsolatedConfigPath,
+  isBotProviderIsolatedRecord,
+  type BotProviderSessionResolver
+} from '../../../bots/bot-provider-session-binding'
 import type { ClaudeRelayBotProviderBinding } from '../../relay/claude-relay-kept-mode'
+import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import type { ClaudeStreamJsonLaunch } from '../../claude-stream-json-connection'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-types'
+
+export type ResolvedClaudeLaunchProviderAccount = {
+  providerPlan: BotProviderLaunchPlan | null
+  safeKeptHome: LegacyAgentSessionAccountHome | null
+  accountHome: LegacyAgentSessionAccountHome
+  router: ClaudeProfileRouter | undefined
+}
+
+export async function resolveClaudeLaunchProviderAccount(
+  record: AgentSessionRecord,
+  basisPlan: BotProviderLaunchPlan | null | undefined,
+  resolver: BotProviderSessionResolver | undefined
+): Promise<ResolvedClaudeLaunchProviderAccount> {
+  // Resolve independent Bot provider first: incomplete provider config or unresolved lineage fails closed before host auth runs.
+  const providerPlan = basisPlan !== undefined ? basisPlan : ((await resolver?.(record)) ?? null)
+  if (
+    !providerPlan &&
+    basisPlan === undefined &&
+    !resolver &&
+    isBotProviderIsolatedRecord(record)
+  ) {
+    throw new BotProviderError(
+      'missing_provider_config',
+      `Session "${record.sessionId}" is bound to an isolated Bot provider profile, but no provider resolver is installed; refusing to fall back to host default authentication.`,
+      { executionHostId: record.location.executionHostId }
+    )
+  }
+  const keptHome = providerPlan ? null : keptClaudeAgentAccountHome(record)
+  const safeKeptHome = keptHome && !isBotProviderIsolatedConfigPath(keptHome.path) ? keptHome : null
+  const accountHome = providerPlan
+    ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, providerPlan.isolatedConfigDir)
+    : (safeKeptHome ?? requireLegacyAgentSessionAccountHome(record.accountHome))
+  const router = providerPlan ? undefined : getClaudeProfileRouter()
+  return { providerPlan, safeKeptHome, accountHome, router }
+}
 
 export type PreparedClaudeLaunchAccount = {
   accountRecipe: ClaudeAccountRecipe
@@ -32,7 +81,8 @@ export function resolveClaudeProbeEnvWithProvider(
   providerPlan: BotProviderLaunchPlan | null,
   router: ClaudeProfileRouter | undefined,
   probeEnv: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  followDesktopSelection = false
 ): Promise<Record<string, string>> {
   if (providerPlan) {
     const cleanProbeEnv = withoutClaudeChatEntrypoint(probeEnv, process.platform)
@@ -41,7 +91,7 @@ export function resolveClaudeProbeEnvWithProvider(
       ...claudeConfigDirEnvPatch(providerPlan.isolatedConfigDir, { env: cleanProbeEnv })
     })
   }
-  return withClaudeLaunchAccountPin(router, probeEnv, recordHome)
+  return withClaudeLaunchAccountPin(router, probeEnv, recordHome, followDesktopSelection)
 }
 
 export async function prepareClaudeAccountWithProvider(
@@ -49,7 +99,8 @@ export async function prepareClaudeAccountWithProvider(
   router: ClaudeProfileRouter | undefined,
   baseEnv: Record<string, string>,
   recordHome: string,
-  refusedEnvToDelete: readonly string[]
+  refusedEnvToDelete: readonly string[],
+  followDesktopSelection = false
 ): Promise<PreparedClaudeLaunchAccount> {
   const accountRecipe: ClaudeAccountRecipe = providerPlan
     ? {
@@ -57,7 +108,7 @@ export async function prepareClaudeAccountWithProvider(
         home: providerPlan.isolatedConfigDir,
         configDir: providerPlan.isolatedConfigDir
       }
-    : await prepareClaudeLaunchAccount(router, baseEnv, recordHome)
+    : await prepareClaudeLaunchAccount(router, baseEnv, recordHome, followDesktopSelection)
   if (providerPlan) {
     await ensureBotProviderIsolatedConfigDir(providerPlan.isolatedConfigDir)
   }

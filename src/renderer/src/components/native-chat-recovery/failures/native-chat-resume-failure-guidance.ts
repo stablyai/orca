@@ -45,6 +45,15 @@ export function resumeFailureGuidance(
     : guidance
 }
 
+/** Whether Retry is offered for this failure: the rule the resume toast and the status bar use. */
+export function resumeFailureRetryable(failure: GuidedFailure): boolean {
+  const guidance = resumeFailureGuidance(failure)
+  return (
+    resumeFailureSelectable(failure) &&
+    (guidance.primary === 'retry' || guidance.secondary === 'retry')
+  )
+}
+
 function manualContinuationText(t: Translate = translate): string {
   return t('auto.components.NativeChatResumeFailureGuidance.fallbackShort', 'Couldn’t resume.')
 }

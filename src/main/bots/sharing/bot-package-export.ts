@@ -35,6 +35,7 @@ import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-
 import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */
 export type BotShareSelection = {
@@ -55,12 +56,9 @@ export function botPackageFor(
   selection: BotShareSelection
 ): BotPackageV1 {
   const strip = <T extends { automationId: string }>({ automationId: _id, ...part }: T) => part
-  const schedules = picked(shareable.schedules, selection.schedules, (entry) => entry.automationId)
-  const eventSuggestions = picked(
-    shareable.eventSuggestions,
-    selection.eventSuggestions,
-    (entry) => entry.automationId
-  )
+  const byId = (entry: { automationId: string }) => entry.automationId
+  const schedules = picked(shareable.schedules, selection.schedules, byId)
+  const eventSuggestions = picked(shareable.eventSuggestions, selection.eventSuggestions, byId)
   return BotPackageV1Schema.parse({
     schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
     name: bot.name,
@@ -85,7 +83,7 @@ export function botPackageFor(
 
 /** The note as a link carries it. */
 function cleanNote(note: string): string {
-  return withoutHiddenCharacters(note.trim()).slice(0, BOT_PACKAGE_SETUP_NOTE_MAX)
+  return sliceAtCodeUnitLimit(withoutHiddenCharacters(note.trim()), BOT_PACKAGE_SETUP_NOTE_MAX)
 }
 
 const CANDIDATE_TTL_MS = 30 * 60 * 1000
@@ -161,8 +159,9 @@ export class BotShareCandidates {
     const packed = withoutRefusedParts(input.shareable, refused)
     const declared = withNote(botPackageFor(input.bot, packed, input.selection))
     const content = buildBotPackageContent({ bot: declared, files: raw })
-    if (this.candidates.size >= MAX_CANDIDATES) {
-      throw new Error('bot-share-candidate-limit')
+    const overflowCount = Math.max(0, this.candidates.size - MAX_CANDIDATES + 1)
+    for (const oldest of [...this.candidates.keys()].slice(0, overflowCount)) {
+      await this.remove(oldest)
     }
     const candidateId = randomUUID()
     const candidate = await this.pack(

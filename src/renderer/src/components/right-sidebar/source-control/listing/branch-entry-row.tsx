@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import { DiffLineCounts } from './diff-line-counts'
@@ -71,7 +71,7 @@ export function BranchEntryRow({
         draggable
         onDragStart={(e) => {
           const absolutePath = joinPath(worktreePath, entry.path)
-          e.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, absolutePath)
+          writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
           writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
           e.dataTransfer.effectAllowed = 'copy'
         }}

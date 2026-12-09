@@ -248,7 +248,7 @@ export function journalClaudeResult(
     providerFallback.append(
       kind,
       sanitizedMessage,
-      classifiedProviderFailure?.text ?? usageLimit ?? failure?.text,
+      classifiedProviderFailure?.text ?? usageLimit ?? failure?.display,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn

@@ -155,7 +155,8 @@ export function createClaudeCodeProcessSpawn(
                 launch?.botProviderBinding
               ),
               inheritedEnv,
-              only: 'spawn'
+              only: 'spawn',
+              exclusive: true
             })
           : null
         relayed = kept !== null

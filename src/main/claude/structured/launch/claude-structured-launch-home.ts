@@ -36,6 +36,9 @@ export async function claudeLaunchResumesTranscript(input: {
   recordHome: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
+  /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
+  ephemeral?: boolean
+  followDesktopSelection?: boolean
   hasTranscript?: typeof claudeTranscriptExists
   /** Provider-isolated config dirs never resume without a transcript inside that target dir. */
   requireTranscriptInTargetHome?: boolean
@@ -45,18 +48,20 @@ export async function claudeLaunchResumesTranscript(input: {
   if (requireTranscriptInTargetHome) {
     return hasTranscript({ providerSessionId, claudeConfigDir, cwd })
   }
-  if (!router && input.leafUuid !== null) {
+  if (!input.ephemeral && !router && !input.followDesktopSelection && input.leafUuid !== null) {
     return true
   }
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }
-  if (input.leafUuid === null) {
+  if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
   const otherHomes = router
     ? [input.recordHome, ...router.accountHomes(), router.systemDefaultHome()]
-    : []
+    : input.followDesktopSelection
+      ? [input.recordHome]
+      : []
   for (const home of otherHomes.filter((home) => home !== claudeConfigDir)) {
     if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })) {
       throw new AgentSessionPreSpawnError(
@@ -65,8 +70,8 @@ export async function claudeLaunchResumesTranscript(input: {
       )
     }
   }
-  // A stored leaf still requires resume when its transcript folder is no longer known.
-  return true
+  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
+  return input.leafUuid !== null && !input.ephemeral
 }
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation when present. */
@@ -77,6 +82,7 @@ export async function claudeRewindForkLaunchOptions(input: {
   claudeConfigDir: string
   recordHome: string
   cwd?: string
+  followDesktopSelection?: boolean
   hasTranscript?: typeof claudeTranscriptExists
   requireTranscriptInTargetHome?: boolean
 }): Promise<Pick<ClaudeStructuredSdkOptions, 'resume' | 'resumeSessionAt' | 'forkSession'>> {
@@ -91,6 +97,7 @@ export async function claudeRewindForkLaunchOptions(input: {
     claudeConfigDir: input.claudeConfigDir,
     recordHome: input.recordHome,
     cwd: input.cwd,
+    followDesktopSelection: input.followDesktopSelection,
     hasTranscript: input.hasTranscript,
     ...(input.requireTranscriptInTargetHome ? { requireTranscriptInTargetHome: true } : {})
   })

@@ -14,10 +14,7 @@ import {
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
-import {
-  assertWorkerStartTargetWorkspaceAllowed,
-  resolveWorkerStartWithBotProviderGate
-} from './start/admission/worker-start-bot-provider-gate'
+import * as providerGate from './start/admission/worker-start-bot-provider-gate'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
@@ -191,12 +188,19 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
+  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {
     assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
-  const { db, coordinator } = await resolveWorkerStartWithBotProviderGate({
+  const { db, coordinator } = await providerGate.resolveWorkerStartWithBotProviderGate({
     runtime,
     from: params.from,
     terminal: params.terminal,
@@ -285,7 +289,7 @@ export async function prepareWorkerStart(
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
     if (!params.on) {
-      assertWorkerStartTargetWorkspaceAllowed(runtime, worktreeId)
+      providerGate.assertWorkerStartTargetWorkspaceAllowed(runtime, worktreeId)
     }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {

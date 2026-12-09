@@ -3,6 +3,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeLifecycle } from './bot-home-lifecycle'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { requireStructuredHost } from './bot-structured-host'
@@ -14,7 +15,11 @@ import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-deli
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from './bot-controller'
-import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
+import {
+  closeReplacedBotChat,
+  dropReplacedChatMail,
+  handOverReplacedBotChatRuns
+} from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import {
   showBotSessionTab,
@@ -44,12 +49,23 @@ export type BotChatDependencies = {
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
   /** Shows the owner's Home tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
+  /** Whether the chat's tab is the one the agent's home has active. */
+  isTabActive?: (bot: Bot, sessionId: string) => boolean
+  /** Makes the chat's tab its workspace's active one without showing that workspace. */
+  activateTab?: (bot: Bot, sessionId: string) => Promise<void>
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
   closeChat: (
     sessionId: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
+  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
+  handOverRuns?: (
+    bot: Bot,
+    of: BotHomeOf,
+    replacedSessionId: string | null,
+    nextSessionId: string
+  ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
 }
@@ -224,9 +240,22 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    isTabActive: (bot, sessionId) =>
+      runtime.isActiveStructuredAgentSessionTab(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId
+      ),
+    activateTab: async (bot, sessionId) => {
+      await showBotSessionTab(runtime, bot, sessionId, { activate: true })
+      runtime.focusLaunchedChatInHostWindow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, {
+        inPlace: true
+      })
+    },
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    handOverRuns: (bot, of, replaced, next) =>
+      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })
 }

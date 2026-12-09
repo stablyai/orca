@@ -22,11 +22,7 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import {
-  claudeKeptLaunchOutgrown,
-  feedClaudeKeptModeLines,
-  retireMismatchedBotProviderRelay
-} from './claude-relay-kept-mode'
+import * as keptMode from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
 
@@ -44,7 +40,7 @@ export type ClaudeKeptAgentRelay = {
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
-  launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
+  launchOutgrown: Awaited<ReturnType<typeof keptMode.claudeKeptLaunchOutgrown>>
 }
 
 export type ClaudeKeptAgentConnection = ClaudeStreamJsonConnection & {
@@ -109,19 +105,26 @@ function keptInitialization(line: string | null): unknown {
 export function claudeChatConnectionOpener(
   chatKey: string,
   open: typeof openClaudeStreamJsonConnection = openClaudeStreamJsonConnection,
-  /** App-bound grants end with this run: a new agent keeps today's launch, outside the daemon. */
-  { appBoundGrants }: { appBoundGrants?: true } = {}
+  /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
+  {
+    appBoundGrants,
+    options
+  }: { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
 ) => Promise<ClaudeStreamJsonConnection> {
+  const ephemeral = options?.persistSession === false
   if (appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
+  } else if (ephemeral) {
+    traceRelayFallback('its session is ephemeral')
   }
+  const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBoundGrants)) ??
-    open(appBoundGrants ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
+    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
 }
 
 /** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
@@ -165,10 +168,10 @@ export async function openKeptClaudeAgentConnection(
     return null
   }
   const { managed, child } = relayed
-  if (await retireMismatchedBotProviderRelay(managed, child, launch.botProviderBinding)) {
+  if (await keptMode.retireMismatchedBotProviderRelay(managed, child, launch.botProviderBinding)) {
     return null
   }
-  const launchOutgrown = await claudeKeptLaunchOutgrown(
+  const launchOutgrown = await keptMode.claudeKeptLaunchOutgrown(
     child,
     launch.options,
     appBound,
@@ -176,7 +179,7 @@ export async function openKeptClaudeAgentConnection(
   )
   const reattachedStdout = handlers.onReattach?.()
   // Ahead of every replayed or pending line, so a waiting request reads the mode Claude confirmed.
-  const mode = feedClaudeKeptModeLines(child, handlers.onStdout)
+  const mode = keptMode.feedClaudeKeptModeLines(child, handlers.onStdout)
   const records = child.stdout.relayRecords
   records.claim()
   const exited = Promise.withResolvers<Error>()
@@ -246,13 +249,9 @@ export async function openKeptClaudeAgentConnection(
     readingBarrier?.resolve()
     readingBarrier = null
     responder.dispose()
+    const secrets = claudeLaunchProviderSecrets(launch)
     terminalError = withLostProviderOutcome(
-      claudeStreamJsonExitError(
-        managed.stderrTail(),
-        managed.exitStatus,
-        undefined,
-        claudeLaunchProviderSecrets(launch)
-      ),
+      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, undefined, secrets),
       child
     )
     keptQuery.close()

@@ -42,6 +42,79 @@ function chatSnapshot(
   )
 }
 
+function hostChat(sessionId: string, appendToGroup?: true) {
+  return {
+    type: 'agent-session' as const,
+    id: `agent-session:${sessionId}`,
+    sessionId,
+    agent: 'claude' as const,
+    title: sessionId,
+    isActive: false,
+    ...(appendToGroup ? { appendToGroup } : {})
+  }
+}
+
+type LocalState = ReturnType<typeof makeState>
+
+function applyHostChats(state: LocalState, tabs: ReturnType<typeof hostChat>[]): LocalState {
+  const snapshot = makeSnapshot(tabs, {
+    worktree: WORKTREE_ID,
+    publicationEpoch: 'structured:1',
+    snapshotVersion: 2,
+    activeGroupId: 'host-group',
+    activeTabId: null,
+    activeTabType: null,
+    tabGroups: [{ id: 'host-group', activeTabId: null, tabOrder: tabs.map((tab) => tab.id) }]
+  })
+  return applyLocalStructuredSessionTabSnapshots(state, [snapshot], undefined, 2)
+}
+
+/** Chats A and C placed by the window, then its terminal TERM, which the chat-scoped order hides. */
+function stateWithTrailingTerminal(): LocalState {
+  const state = applyLocalStructuredSessionTabSnapshots(
+    makeState({ activeWorktreeId: WORKTREE_ID }),
+    [
+      makeSnapshot([hostChat('A'), hostChat('C')], {
+        worktree: WORKTREE_ID,
+        publicationEpoch: 'structured:1',
+        snapshotVersion: 1,
+        activeGroupId: 'host-group',
+        activeTabId: null,
+        activeTabType: null,
+        tabGroups: [
+          { id: 'host-group', activeTabId: null, tabOrder: ['agent-session:A', 'agent-session:C'] }
+        ]
+      })
+    ],
+    undefined,
+    1
+  )
+  const tabs = state.unifiedTabsByWorktree[WORKTREE_ID] ?? []
+  const [chatA] = tabs
+  if (!chatA) {
+    throw new Error('chat A was not mirrored')
+  }
+  const terminal = { ...chatA, id: 'TERM', entityId: 'TERM', contentType: 'terminal' as const }
+  return {
+    ...state,
+    unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, [WORKTREE_ID]: [...tabs, terminal] },
+    groupsByWorktree: {
+      [WORKTREE_ID]: (state.groupsByWorktree[WORKTREE_ID] ?? []).map((group) => ({
+        ...group,
+        tabOrder: [...group.tabOrder, 'TERM']
+      }))
+    }
+  }
+}
+
+function groupOrder(state: LocalState): string[] | undefined {
+  return state.groupsByWorktree[WORKTREE_ID]?.flatMap((group) => group.tabOrder)
+}
+
+const [LOCAL_A, LOCAL_B, LOCAL_C, LOCAL_D] = ['A', 'B', 'C', 'D'].map(
+  (id) => `structured-agent-session-${id}`
+)
+
 function reset(): void {
   resetWebSessionTabsSyncTestState()
   localStructuredSessionVersionByWorktree.clear()
@@ -182,5 +255,29 @@ describe('local structured session tab sync invariants', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(subscribe).not.toHaveBeenCalled()
     expect(getStatus).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('host-appended chat placement', () => {
+  beforeEach(reset)
+  afterEach(reset)
+
+  it('puts an unplaced chat after the trailing terminal', () => {
+    const state = applyHostChats(stateWithTrailingTerminal(), [
+      hostChat('A'),
+      hostChat('C'),
+      hostChat('B', true),
+      hostChat('D', true)
+    ])
+    expect(groupOrder(state)).toEqual([LOCAL_A, LOCAL_C, 'TERM', LOCAL_B, LOCAL_D])
+  })
+
+  it('puts an unmarked chat after its host predecessor', () => {
+    const state = applyHostChats(stateWithTrailingTerminal(), [
+      hostChat('A'),
+      hostChat('C'),
+      hostChat('B')
+    ])
+    expect(groupOrder(state)).toEqual([LOCAL_A, LOCAL_C, LOCAL_B, 'TERM'])
   })
 })

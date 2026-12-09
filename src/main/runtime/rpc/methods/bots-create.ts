@@ -56,6 +56,9 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    if (bot.projectId) {
+      runtime.notifyMcpServersChanged?.()
+    }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     // Shared/imported provider bots stay paused on kickoff until the owner binds credentials on this host.
     if (takingOver || bot.execution?.authMode === 'provider_binding_required') {

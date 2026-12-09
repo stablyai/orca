@@ -3,22 +3,12 @@ import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   prepareClaudeAccountWithProvider,
   resolveClaudeBotProviderBinding,
+  resolveClaudeLaunchProviderAccount,
   resolveClaudeProbeEnvWithProvider
 } from './claude-bot-provider-launch'
-import {
-  isBotProviderIsolatedConfigPath,
-  isBotProviderIsolatedRecord
-} from '../../../bots/bot-provider-session-binding'
-import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
+import { followsDesktopClaudeSelection } from './claude-launch-account'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import {
-  agentSessionAccountHome,
-  requireLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
-import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,
@@ -41,6 +31,7 @@ import {
 } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
   deliverHostMcpServers,
   noteSessionIgnoresHostMcp
@@ -107,30 +98,12 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
-    // Resolve independent Bot provider first: incomplete provider config or unresolved lineage fails closed before host auth runs.
-    const providerPlan =
-      basis.botProviderPlan !== undefined
-        ? basis.botProviderPlan
-        : ((await deps.resolveBotProviderLaunch?.(record)) ?? null)
-    if (
-      !providerPlan &&
-      basis.botProviderPlan === undefined &&
-      !deps.resolveBotProviderLaunch &&
-      isBotProviderIsolatedRecord(record)
-    ) {
-      throw new BotProviderError(
-        'missing_provider_config',
-        `Session "${record.sessionId}" is bound to an isolated Bot provider profile, but no provider resolver is installed; refusing to fall back to host default authentication.`,
-        { executionHostId: record.location.executionHostId }
+    const { providerPlan, safeKeptHome, accountHome, router } =
+      await resolveClaudeLaunchProviderAccount(
+        record,
+        basis.botProviderPlan,
+        deps.resolveBotProviderLaunch
       )
-    }
-    const keptHome = providerPlan ? null : keptClaudeAgentAccountHome(record)
-    const safeKeptHome =
-      keptHome && !isBotProviderIsolatedConfigPath(keptHome.path) ? keptHome : null
-    const accountHome = providerPlan
-      ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, providerPlan.isolatedConfigDir)
-      : (safeKeptHome ?? requireLegacyAgentSessionAccountHome(record.accountHome))
-    const router = providerPlan ? undefined : getClaudeProfileRouter()
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (
@@ -161,6 +134,8 @@ export function claudeStructuredLaunchPart(
       resolveAuthPolicy: deps.resolveAuthPolicy
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
+    const followDesktopSelection =
+      !providerPlan && !safeKeptHome && (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
@@ -169,7 +144,13 @@ export function claudeStructuredLaunchPart(
         ? filterProviderIsolatedClaudeArgs(sources.prefixArgs)
         : sources.prefixArgs,
       cwd,
-      env: await resolveClaudeProbeEnvWithProvider(providerPlan, router, probeEnv, accountHome.path)
+      env: await resolveClaudeProbeEnvWithProvider(
+        providerPlan,
+        router,
+        probeEnv,
+        accountHome.path,
+        followDesktopSelection
+      )
     }
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -177,7 +158,8 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const launchArgs = await deps.resolveLaunchArgs()
-    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = await launchFlags
+    const flags = await launchFlags
+    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
@@ -201,22 +183,29 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    const { hasTranscript } = deps
+    const resumeCheck = {
+      router,
+      recordHome: accountHome.path,
+      cwd,
+      hasTranscript,
+      followDesktopSelection
+    }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
       (head !== null || active.pendingClear) &&
       (await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript,
+        ephemeral: basis.toolFree,
         ...(providerPlan ? { requireTranscriptInTargetHome: true } : {})
       }))
     // Fixed homes can be checked before the final account-routing recheck.
-    const resumedWithoutRouter = router
-      ? undefined
-      : await resumes(providerPlan ? providerPlan.isolatedConfigDir : accountHome.path)
+    const resumedWithoutRouter =
+      router || followDesktopSelection
+        ? undefined
+        : await resumes(providerPlan ? providerPlan.isolatedConfigDir : accountHome.path)
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)
@@ -246,7 +235,8 @@ export function claudeStructuredLaunchPart(
       router,
       baseEnv,
       accountHome.path,
-      refused.envToDelete
+      refused.envToDelete,
+      followDesktopSelection
     )
     const { accountRecipe, effectiveBaseEnv, effectiveRecordHome, launchHome, launchEnv } =
       preparedAccount
@@ -259,13 +249,16 @@ export function claudeStructuredLaunchPart(
       claudeConfigDir: launchHome,
       recordHome: effectiveRecordHome,
       cwd,
+      followDesktopSelection,
       hasTranscript: deps.hasTranscript,
       ...(providerPlan ? { requireTranscriptInTargetHome: true } : {})
     })
+    // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     const botProviderBinding = resolveClaudeBotProviderBinding(providerPlan)
     const env = withSessionMcpToolsEnv(effectiveBaseEnv, delivered)
     return {
@@ -278,7 +271,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, refused)),
+          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
           ...(providerPlan ? { strictMcpConfig: true } : {}),
           ...(providerPlan?.effectiveModel ? { model: providerPlan.effectiveModel } : {}),
           ...(promptSuggestions ? { promptSuggestions } : {}),
