@@ -11,7 +11,7 @@ export function NativeChatBotOfferHost(props: { host: string; problem: string | 
       <TooltipTrigger asChild>
         <span
           tabIndex={problem ? 0 : undefined}
-          className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+          className={`inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${tone}`}
         >
           <Icon className="size-3 shrink-0" aria-hidden />
           <span className="[overflow-wrap:anywhere]">{host}</span>

@@ -34,21 +34,29 @@ export function MobileBotOfferRunMetadata({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const text = [styles.runText, scaledType(typography.metaSize, fontScale, 4)]
+  const separator = (
+    <Text aria-hidden style={[text, styles.separator]}>
+      ·
+    </Text>
+  )
   return host || runs ? (
-    <View style={styles.runMetadata}>
-      {host ? (
-        <View style={styles.runPart}>
-          <Server size={12} color={colors.textMuted} />
-          <Text style={text}>{host}</Text>
-        </View>
-      ) : null}
-      {runs ? (
-        <View accessible accessibilityLabel={runs.label} style={styles.runPart}>
-          {host ? <MobileBotCardMeta fontScale={fontScale}>·</MobileBotCardMeta> : null}
-          <MobileAgentIcon agentId={runs.agent} size={12} />
-          <Text style={text}>{runs.text}</Text>
-        </View>
-      ) : null}
+    <View style={styles.clip}>
+      <View style={styles.runMetadata}>
+        {host ? (
+          <View style={styles.runPart}>
+            {separator}
+            <Server size={12} color={colors.textMuted} />
+            <Text style={text}>{host}</Text>
+          </View>
+        ) : null}
+        {runs ? (
+          <View accessible accessibilityLabel={runs.label} style={styles.runPart}>
+            {separator}
+            <MobileAgentIcon agentId={runs.agent} size={12} />
+            <Text style={text}>{runs.text}</Text>
+          </View>
+        ) : null}
+      </View>
     </View>
   ) : null
 }
@@ -100,7 +108,14 @@ export function MobileRemoteBotOfferCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  runMetadata: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  clip: { overflow: 'hidden' },
+  runMetadata: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -spacing.md },
   runPart: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  runText: { flexShrink: 1, color: colors.textMuted }
+  runText: { flexShrink: 1, color: colors.textMuted },
+  separator: {
+    width: spacing.md,
+    flexShrink: 0,
+    marginRight: -spacing.xs,
+    textAlign: 'center'
+  }
 }))

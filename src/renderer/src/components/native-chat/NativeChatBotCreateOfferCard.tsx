@@ -268,23 +268,37 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
         }
       >
         {host || agent ? (
-          <div className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
-            {host ? <NativeChatBotOfferHost host={host} problem={card.blockedHint} /> : null}
-            {agent ? (
-              <StateIndicatorTooltip label={agent.label}>
-                <span
-                  role="img"
-                  aria-label={agent.label}
-                  className="inline-flex min-w-0 items-center gap-1"
-                >
-                  {host ? <span aria-hidden>·</span> : null}
-                  <span className="flex shrink-0" aria-hidden>
-                    <AgentIcon agent={agent.agent} size={12} />
+          <div className="mb-1 overflow-hidden text-xs text-muted-foreground">
+            {/* Clip the separator of whichever group starts a line. */}
+            <div className="-ml-3.5 flex flex-wrap items-baseline *:flex *:min-w-0 *:max-w-full">
+              {host ? (
+                <span>
+                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
+                    ·
                   </span>
-                  <span className="[overflow-wrap:anywhere]">{agent.text}</span>
+                  <NativeChatBotOfferHost host={host} problem={card.blockedHint} />
                 </span>
-              </StateIndicatorTooltip>
-            ) : null}
+              ) : null}
+              {agent ? (
+                <span>
+                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
+                    ·
+                  </span>
+                  <StateIndicatorTooltip label={agent.label}>
+                    <span
+                      role="img"
+                      aria-label={agent.label}
+                      className="inline-flex min-w-0 items-center gap-1"
+                    >
+                      <span className="flex shrink-0" aria-hidden>
+                        <AgentIcon agent={agent.agent} size={12} />
+                      </span>
+                      <span className="[overflow-wrap:anywhere]">{agent.text}</span>
+                    </span>
+                  </StateIndicatorTooltip>
+                </span>
+              ) : null}
+            </div>
           </div>
         ) : null}
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">

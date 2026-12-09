@@ -192,6 +192,7 @@ function remoteFixture(
           'status.get': {
             hostDescriptor: { installationId: remoteReceipt.reservation.sourceInstallationId }
           },
+          'pairedServerAsks.servers': { servers: [] },
           'bots.offer.reservation': state === 'created' ? remoteReceipt : null
         }
       })
@@ -207,6 +208,14 @@ function remoteFixture(
             id: 'agents',
             ok: true,
             result: { agents: ['claude'], unavailable: {} },
+            _meta: { runtimeId: serverId }
+          }
+        }
+        if (request.method === 'pairedServerAsks.servers') {
+          return {
+            id: 'pairings',
+            ok: true,
+            result: { servers: [] },
             _meta: { runtimeId: serverId }
           }
         }
@@ -250,8 +259,8 @@ export const remoteOffline = remoteFixture('offline')
 export const remoteCreated = remoteFixture('created', detailedRemoteOffer)
 export const remoteDetailed = remoteFixture('ready', detailedRemoteOffer)
 export const remoteDetailedExpanded = remoteFixture('ready', detailedRemoteOffer, true)
-export const remoteLaunchCreated = remoteFixture('created', remoteLaunchOffer)
-export const remoteLaunchPending = remoteFixture('ready', remoteLaunchOffer)
+export const remoteLaunchCreated = remoteFixture('created', remoteLaunchOffer, false, 420)
+export const remoteLaunchPending = remoteFixture('ready', remoteLaunchOffer, false, 420)
 export const remoteLaunchNarrow = remoteFixture('created', remoteLaunchOffer, false, 300)
 
 export const localMinimal = defineFixture({
