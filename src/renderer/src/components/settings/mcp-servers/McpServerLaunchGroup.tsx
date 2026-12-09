@@ -217,15 +217,13 @@ export function McpServerLaunchGroup({
   }
 
   const seededRow = !command && draft.headers.length === 1 ? draft.headers[0] : undefined
-  const untouchedSeededHeader = Boolean(
-    seededRow &&
-    seededRow.id === seededHeaderId &&
+  const untouchedSeededHeader =
+    seededRow?.id === seededHeaderId &&
     !seededRow.key &&
     !seededRow.value &&
     draft.name === details.server.name &&
     'url' in details.server &&
     draft.url === details.server.url
-  )
   const validationError =
     dirty && !argsInvalid && !untouchedSeededHeader
       ? botToolDraftError(nextDraft, platform, t, details)
@@ -246,8 +244,9 @@ export function McpServerLaunchGroup({
     )
   }
 
+  const canSave = !saving && !argsInvalid && !untouchedSeededHeader && !validationError
   const save = (): void => {
-    if (readOnly || saving || !dirty || argsInvalid) {
+    if (readOnly || !dirty || !canSave) {
       return
     }
     const invalid = botToolDraftError(nextDraft, platform, t, details)
@@ -398,11 +397,7 @@ export function McpServerLaunchGroup({
               <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={discard}>
                 {t('settings.bots.tools.details.cancel', 'Cancel')}
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={saving || argsInvalid || Boolean(validationError)}
-              >
+              <Button type="submit" size="sm" disabled={!canSave}>
                 {saving
                   ? t('settings.bots.tools.details.saving', 'Saving…')
                   : t('settings.bots.tools.details.save', 'Save changes')}

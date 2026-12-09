@@ -58,6 +58,7 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
     response = await send(url, {
       method: 'POST',
       redirect: 'manual',
+      credentials: 'omit',
       signal,
       headers: {
         'content-type': 'application/json',

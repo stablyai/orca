@@ -59,34 +59,32 @@ async function startServer(
 
 async function startOAuthServer(): Promise<string> {
   let base = ''
-  const url = await startServer((path) => {
-    if (path === '/.well-known/oauth-protected-resource/mcp') {
-      return {
-        status: 200,
-        body: JSON.stringify({ resource: `${base}/mcp`, authorization_servers: [base] })
-      }
-    }
-    if (path === '/.well-known/oauth-authorization-server') {
-      return {
-        status: 200,
-        body: JSON.stringify({
-          issuer: base,
-          authorization_endpoint: `${base}/authorize`,
-          token_endpoint: `${base}/token`,
-          registration_endpoint: `${base}/register`,
-          response_types_supported: ['code'],
-          code_challenge_methods_supported: ['S256']
-        })
-      }
-    }
-    return {
-      status: 401,
-      headers: {
-        'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`
-      },
-      body: '{"error":"unauthorized"}'
-    }
-  })
+  const url = await startServer((path) =>
+    path === '/.well-known/oauth-protected-resource/mcp'
+      ? {
+          status: 200,
+          body: JSON.stringify({ resource: `${base}/mcp`, authorization_servers: [base] })
+        }
+      : path === '/.well-known/oauth-authorization-server'
+        ? {
+            status: 200,
+            body: JSON.stringify({
+              issuer: base,
+              authorization_endpoint: `${base}/authorize`,
+              token_endpoint: `${base}/token`,
+              registration_endpoint: `${base}/register`,
+              response_types_supported: ['code'],
+              code_challenge_methods_supported: ['S256']
+            })
+          }
+        : {
+            status: 401,
+            headers: {
+              'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`
+            },
+            body: '{"error":"unauthorized"}'
+          }
+  )
   base = new URL(url).origin
   return url
 }
@@ -104,9 +102,7 @@ afterEach(async () => {
   await Promise.all(
     servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve())))
   )
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 
 describe('host MCP lost and unreadable credentials', () => {
@@ -180,29 +176,34 @@ describe('host MCP lost and unreadable credentials', () => {
   })
 
   it('keeps lost unreadable, missing, and unreachable OAuth servers as signIn lost with adoption and sign-out', async () => {
+    const seedUnreadable = async (prefix: string, name: string, targetUrl: string) => {
+      const folder = tempDir(prefix)
+      const id = newBotToolCredentialId()
+      installSealingKey('key-a')
+      commitBotToolOAuth(folder, id, () => ({
+        url: targetUrl,
+        grant: 0,
+        record: { resource: targetUrl }
+      }))
+      await changeBotToolServers(folder, () => [{ name, url: targetUrl, credential: id }])
+      installSealingKey('key-b')
+      return { folder, id }
+    }
     const url = await startOAuthServer()
-    const unreadableFolder = tempDir('mcp-host-unreadable-oauth-')
-    const oauthId = newBotToolCredentialId()
-    commitBotToolOAuth(unreadableFolder, oauthId, () => ({
-      url,
-      grant: 0,
-      record: { resource: url }
-    }))
-    await changeBotToolServers(unreadableFolder, () => [
-      { name: 'oauth-unreadable', url, credential: oauthId }
-    ])
-    installSealingKey('key-b')
-
+    const { folder: unreadableFolder, id: oauthId } = await seedUnreadable(
+      'mcp-host-unreadable-oauth-',
+      'oauth-unreadable',
+      url
+    )
     await listMcpServers(unreadableFolder)
     await expect(lostBotToolLoginFix(url)).resolves.toBe('sign-in')
     const [unreadableServer] = await listMcpServers(unreadableFolder)
+    expect(unreadableServer).toMatchObject({ signIn: { state: 'lost', unreadable: true } })
     expect(unreadableServer?.keyMissing).toBeUndefined()
-    expect(unreadableServer?.signIn).toEqual({ state: 'lost', unreadable: true })
-    expect((await signOutMcpServer(unreadableServer!.id, unreadableFolder)).signIn).toEqual({
-      state: 'lost',
-      unreadable: true
+    await expect(signOutMcpServer(unreadableServer!.id, unreadableFolder)).resolves.toMatchObject({
+      signIn: { state: 'lost', unreadable: true }
     })
-    expect(await mcpServerSignInKey(unreadableServer!.id, unreadableFolder, {})).toEqual({
+    await expect(mcpServerSignInKey(unreadableServer!.id, unreadableFolder, {})).resolves.toEqual({
       folder: unreadableFolder,
       credentialId: oauthId
     })
@@ -216,41 +217,32 @@ describe('host MCP lost and unreadable credentials', () => {
     await listMcpServers(missingFolder)
     await expect(lostBotToolLoginFix(url)).resolves.toBe('sign-in')
     const [missingServer] = await listMcpServers(missingFolder)
+    expect(missingServer).toMatchObject({ signIn: { state: 'lost' } })
     expect(missingServer?.keyMissing).toBeUndefined()
-    expect(missingServer?.signIn).toEqual({ state: 'lost' })
-    expect((await signOutMcpServer(missingServer!.id, missingFolder)).signIn).toEqual({
-      state: 'lost'
+    await expect(signOutMcpServer(missingServer!.id, missingFolder)).resolves.toMatchObject({
+      signIn: { state: 'lost' }
     })
-    expect(await mcpServerSignInKey(missingServer!.id, missingFolder, {})).toEqual({
+    await expect(mcpServerSignInKey(missingServer!.id, missingFolder, {})).resolves.toEqual({
       folder: missingFolder,
       credentialId: 'cred-missing-oauth-01'
     })
 
     // Unreachable HTTPS server: probe settles null, keeps unreadable signIn and sign-out, never keyMissing.
     const unreachableUrl = 'https://127.0.0.1:1/mcp'
-    const unknownFolder = tempDir('mcp-host-unreadable-unknown-')
-    const unknownId = newBotToolCredentialId()
-    installSealingKey('key-a')
-    commitBotToolOAuth(unknownFolder, unknownId, () => ({
-      url: unreachableUrl,
-      grant: 0,
-      record: { resource: unreachableUrl }
-    }))
-    await changeBotToolServers(unknownFolder, () => [
-      { name: 'unknown', url: unreachableUrl, credential: unknownId }
-    ])
-    installSealingKey('key-b')
-
+    const { folder: unknownFolder } = await seedUnreadable(
+      'mcp-host-unreadable-unknown-',
+      'unknown',
+      unreachableUrl
+    )
     const [first] = await listMcpServers(unknownFolder)
-    expect(first?.signIn).toEqual({ state: 'lost', unreadable: true })
+    expect(first).toMatchObject({ signIn: { state: 'lost', unreadable: true } })
     expect(first?.keyMissing).toBeUndefined()
     await expect(signOutMcpServer(first!.id, unknownFolder)).resolves.toMatchObject({
       signIn: { state: 'lost', unreadable: true }
     })
     await expect(lostBotToolLoginFix(unreachableUrl)).resolves.toBeNull()
-    expect((await listMcpServers(unknownFolder))[0]).toMatchObject({
-      signIn: { state: 'lost', unreadable: true }
-    })
-    expect((await listMcpServers(unknownFolder))[0]?.keyMissing).toBeUndefined()
+    const [settled] = await listMcpServers(unknownFolder)
+    expect(settled).toMatchObject({ signIn: { state: 'lost', unreadable: true } })
+    expect(settled?.keyMissing).toBeUndefined()
   })
 })

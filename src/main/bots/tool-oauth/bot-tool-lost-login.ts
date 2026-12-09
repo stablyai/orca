@@ -11,6 +11,7 @@ import {
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
+import { botToolUrlOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
@@ -208,14 +209,18 @@ export async function adoptLostBotToolSignIn(
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
   }
-  const adopted = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuthAsync(
+  const adopted = await botToolCredentialsTransaction(folder, async () => {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
+    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+      return undefined
+    }
+    return commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
       { replaceUnreadable: lost === 'unreadable' }
     )
-  )
+  })
   return Boolean(adopted)
 }
 
