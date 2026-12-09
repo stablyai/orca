@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -215,6 +217,14 @@ export type AcpListedChatModel = {
   fastMode: 'true' | 'false'
   thinking: 'true' | 'false'
 }
+
+const steeringSupportSchema = lazyZodSchema(() =>
+  z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
+)
+
+/** The server advertises `_meta.steering.supported`, the opt-in for `_session/steering`. */
+export const advertisesSessionSteering = ({ _meta }: InitializeResponse): boolean =>
+  steeringSupportSchema.safeParse(_meta).success
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
