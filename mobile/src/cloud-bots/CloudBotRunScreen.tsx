@@ -11,8 +11,7 @@ import {
   SettingsScreen,
   SettingsSection
 } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { CloudBotBoardSummary } from './CloudBotBoardSummary'
 import { CloudBotComposer } from './CloudBotComposer'
@@ -46,7 +45,7 @@ import {
  * including takeover and review of the diff, is in the Orca app.
  */
 export function CloudBotRunScreen(props: { runId: string }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const queryClient = useQueryClient()
