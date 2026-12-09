@@ -144,11 +144,17 @@ export function useHostStatusGates(args: {
   })
   // Keep proven capabilities across drops while marking them unverified until the reconnect read settles.
   const [unverified, setUnverified] = useState(false)
+  // Ignore initial null client during useHostClient acquisition so mount still uses a fresh complete seed.
+  const [everConnected, setEverConnected] = useState(false)
   // Latch once disconnected so a transient reconnect failure clearing `unverified` never cancels its own retry.
   const [dropped, setDropped] = useState(false)
 
+  if (connState === 'connected' && client !== null && !everConnected) {
+    setEverConnected(true)
+  }
+  const disconnected = connState !== 'connected' || (everConnected && !client)
   // Mark during render; only a settled read clears it, and no read runs while disconnected.
-  if ((connState !== 'connected' || !client) && (!unverified || !dropped)) {
+  if (disconnected && (!unverified || !dropped)) {
     if (!unverified) {
       setUnverified(true)
     }

@@ -67,16 +67,39 @@ it('skips mount status.get for a complete fresh shell seed, records descriptors 
   }
   let latest: HostStatusGates | null = null
 
-  function Probe(props: { connState: ConnectionState; initEpoch: number }) {
+  function Probe(props: {
+    connState: ConnectionState
+    initEpoch: number
+    boundClient?: typeof client | null
+  }) {
     void props.initEpoch
-    latest = useHostStatusGates({ hostId: 'host-1', client, connState: props.connState })
+    latest = useHostStatusGates({
+      hostId: 'host-1',
+      client: props.boundClient === undefined ? client : props.boundClient,
+      connState: props.connState
+    })
     return null
   }
 
   let renderer!: ReactTestRenderer
-  await act(async () => {
-    renderer = create(createElement(Probe, { connState: 'connected', initEpoch: 0 }))
+  const flush = (fn: () => void) =>
+    act(async () => {
+      fn()
+      await Promise.resolve()
+    })
+  const render = (
+    connState: ConnectionState,
+    initEpoch: number,
+    boundClient?: typeof client | null
+  ) => flush(() => renderer.update(createElement(Probe, { connState, initEpoch, boundClient })))
+
+  // Mirror useHostClient: first render has client: null before acquisition in effect.
+  await flush(() => {
+    renderer = create(
+      createElement(Probe, { connState: 'connected', initEpoch: 0, boundClient: null })
+    )
   })
+  await render('connected', 0)
 
   expect(client.requests).toHaveLength(0)
   expect(recordHostDescriptorFromStatus).toHaveBeenCalledTimes(1)
@@ -101,9 +124,7 @@ it('skips mount status.get for a complete fresh shell seed, records descriptors 
 
   // Disconnect then reconnect: proven seeded capabilities survive the drop while reconnect status.get runs.
   state = 'reconnecting'
-  await act(async () => {
-    renderer.update(createElement(Probe, { connState: 'reconnecting', initEpoch: 1 }))
-  })
+  await render('reconnecting', 1)
   expect(client.requests).toHaveLength(0)
   expect(latest).toMatchObject({
     statusPending: false,
@@ -114,9 +135,7 @@ it('skips mount status.get for a complete fresh shell seed, records descriptors 
 
   state = 'connected'
   connectedAt = 2_000
-  await act(async () => {
-    renderer.update(createElement(Probe, { connState: 'connected', initEpoch: 2 }))
-  })
+  await render('connected', 2)
   expect(client.requests).toHaveLength(1)
   expect(client.requests[0]!.method).toBe('status.get')
   expect(latest).toMatchObject({
@@ -126,23 +145,14 @@ it('skips mount status.get for a complete fresh shell seed, records descriptors 
   })
 
   // First reconnect attempt fails transiently (`settleClosed` clears `unverified`): retry must survive and statusRefreshed stays unset.
-  await act(async () => {
-    client.requests[0]!.reject(new Error('timeout'))
-    await Promise.resolve()
-  })
+  await flush(() => client.requests[0]!.reject(new Error('timeout')))
   expect(latest).toMatchObject({ statusPending: false, statusReadable: false })
   expect(latest).not.toHaveProperty('statusRefreshed')
 
-  await act(async () => {
-    vi.advanceTimersByTime(1_000)
-    await Promise.resolve()
-  })
+  await flush(() => vi.advanceTimersByTime(1_000))
   expect(client.requests).toHaveLength(2)
 
-  await act(async () => {
-    client.requests[1]!.resolve(rpcSuccess('r-2', FRESH_STATUS))
-    await Promise.resolve()
-  })
+  await flush(() => client.requests[1]!.resolve(rpcSuccess('r-2', FRESH_STATUS)))
   expect(latest).toMatchObject({
     statusPending: false,
     statusReadable: true,
@@ -153,18 +163,12 @@ it('skips mount status.get for a complete fresh shell seed, records descriptors 
 
   // Subsequent init frames carry fresh hostStatus objects and must NOT re-trigger status.get.
   shellStatus = { ...SEEDED_STATUS }
-  await act(async () => {
-    renderer.update(createElement(Probe, { connState: 'connected', initEpoch: 3 }))
-  })
+  await render('connected', 3)
   shellStatus = { ...SEEDED_STATUS }
-  await act(async () => {
-    renderer.update(createElement(Probe, { connState: 'connected', initEpoch: 4 }))
-  })
+  await render('connected', 4)
   expect(client.requests).toHaveLength(2)
 
-  await act(async () => {
-    renderer.unmount()
-  })
+  await flush(() => renderer.unmount())
 })
 
 it('still runs mount status.get when seeded by an N-1 shell or unrefreshed status without hostStatusComplete', async () => {

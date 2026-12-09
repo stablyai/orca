@@ -67,6 +67,7 @@ export function subscribeBridgeSharedClientEvents(args: {
   let finished = false
   let held = false
   let sawLiveWhileHeld = false
+  let heldReadyPayload: unknown = null
   let heldTerminalEvent: SharedClientEvent | null = null
   let stopShared: (() => void) | null = null
 
@@ -77,10 +78,28 @@ export function subscribeBridgeSharedClientEvents(args: {
     finished = true
     held = false
     sawLiveWhileHeld = false
+    heldReadyPayload = null
     heldTerminalEvent = null
     const stop = stopShared
     stopShared = null
     stop?.()
+  }
+
+  const recordHeldEvent = (event: SharedClientEvent, terminal: boolean): void => {
+    if (terminal) {
+      sawLiveWhileHeld = false
+      heldReadyPayload = null
+      heldTerminalEvent = event
+    } else if (event.type === 'ready') {
+      sawLiveWhileHeld = true
+      heldReadyPayload = toPageClientEvent(event)
+      heldTerminalEvent = null
+    } else {
+      // Later live events may invalidate a held ready snapshot, so collapse back to bare ready.
+      sawLiveWhileHeld = true
+      heldReadyPayload = { type: 'ready' }
+      heldTerminalEvent = null
+    }
   }
 
   const release = (): void => {
@@ -89,9 +108,11 @@ export function subscribeBridgeSharedClientEvents(args: {
     }
     held = false
     if (sawLiveWhileHeld) {
+      const readyPayload = heldReadyPayload ?? { type: 'ready' }
       sawLiveWhileHeld = false
+      heldReadyPayload = null
       heldTerminalEvent = null
-      deliver({ type: 'ready' })
+      deliver(readyPayload)
     } else if (heldTerminalEvent !== null) {
       const terminalEvent = heldTerminalEvent
       finish()
@@ -105,19 +126,12 @@ export function subscribeBridgeSharedClientEvents(args: {
     }
     const terminal = event.type === 'end' || event.type === 'error'
     if (held) {
-      if (terminal) {
-        sawLiveWhileHeld = false
-        heldTerminalEvent = event
-      } else {
-        sawLiveWhileHeld = true
-        heldTerminalEvent = null
-      }
+      recordHeldEvent(event, terminal)
       return
     }
     if (holdReplay?.(id, release)) {
       held = true
-      sawLiveWhileHeld = !terminal
-      heldTerminalEvent = terminal ? event : null
+      recordHeldEvent(event, terminal)
       return
     }
     if (terminal) {

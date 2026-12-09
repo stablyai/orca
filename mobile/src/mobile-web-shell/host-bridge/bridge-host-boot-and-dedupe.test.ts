@@ -179,20 +179,41 @@ describe('bridge host boot gating and host-open RPC dedupe', () => {
       payload: { type: 'worktreeRowsChanged' }
     })
 
-    // Verdict closes across a reconnect: hold events until verdict opens, then deliver ready.
-    status = null
-    host.publishHostStatus()
-    await flushBridge()
-    posted.length = 0
-    connectedAt = 200
-    nativeClient.streams[0]!.emit({ type: 'ready', subscriptionId: 'sub-2' })
-    nativeClient.streams[0]!.emit({ type: 'reposChanged' })
-    await flushBridge()
-    expect(posted).toEqual([])
+    const holdAndRelease = async (at: number, emitHeld: () => void) => {
+      status = null
+      host.publishHostStatus()
+      await flushBridge()
+      posted.length = 0
+      connectedAt = at
+      emitHeld()
+      await flushBridge()
+      expect(posted).toEqual([])
+      status = VALID_STATUS
+      host.publishHostStatus()
+      await flushBridge()
+    }
 
-    status = VALID_STATUS
-    host.publishHostStatus()
-    await flushBridge()
+    // Preserve held ready snapshot when no later event invalidates it.
+    const snapReady = {
+      type: 'ready',
+      subscriptionId: 'sub-2',
+      snapshot: { nativeChatCiResultLines: true }
+    }
+    await holdAndRelease(200, () => nativeClient.streams[0]!.emit(snapReady))
+    expect(posted).toEqual([
+      expect.objectContaining({ type: 'init' }),
+      expect.objectContaining({ type: 'event', id: subId, payload: snapReady })
+    ])
+
+    // Collapse back to bare ready if a live event arrives after ready while held.
+    await holdAndRelease(300, () => {
+      nativeClient.streams[0]!.emit({
+        type: 'ready',
+        subscriptionId: 'sub-3',
+        snapshot: { nativeChatCiResultLines: false }
+      })
+      nativeClient.streams[0]!.emit({ type: 'reposChanged' })
+    })
     expect(posted).toEqual([
       expect.objectContaining({ type: 'init' }),
       expect.objectContaining({ type: 'event', id: subId, payload: { type: 'ready' } })
