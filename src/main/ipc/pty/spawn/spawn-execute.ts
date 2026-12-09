@@ -6,6 +6,7 @@ import {
   noteWslDistroWoken,
   noteWslDistrosRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { noteWslDefaultDistroWoken } from '../../../wsl/discovery/wsl-default-distro-woken'
 import {
   agentSessionOwners,
   assertSpawnReplyWasLive,
@@ -242,7 +243,8 @@ export async function executePtySpawn(
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
       const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
         ctx.result.id,
-        ctx.result.providerSequence
+        ctx.result.providerSequence,
+        sequenceBeforeProviderSpawn
       )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
@@ -272,6 +274,7 @@ export async function executePtySpawn(
     ) {
       // A WSL shell whose distro the spawn didn't report runs in the default distro.
       wslBridgePtyPresence.noteLive(ctx.result.id, null)
+      void noteWslDefaultDistroWoken().catch(() => {})
     }
     ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')

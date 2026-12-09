@@ -207,7 +207,7 @@ export function DiffCommentDraftCard({
       return
     }
 
-    const isEnter = e.key === 'Enter' && !e.nativeEvent.isComposing
+    const isEnter = e.key === 'Enter' && !e.nativeEvent.isComposing && !e.altKey
     const isCmdOrCtrl = e.metaKey || e.ctrlKey
     // Plain Shift+Enter inserts a newline; Cmd/Ctrl+Enter submits even with Shift.
     if (isEnter && (isCmdOrCtrl || !e.shiftKey)) {

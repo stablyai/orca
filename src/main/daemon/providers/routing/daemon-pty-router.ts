@@ -215,6 +215,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   acknowledgeDataEvent = (id: string, charCount: number): void =>
     this.adapterFor(id).acknowledgeDataEvent(id, charCount)
   hasChildProcesses = (id: string): Promise<boolean> => this.adapterFor(id).hasChildProcesses(id)
+  discardKeptHistory = (id: string): Promise<void> => this.adapterFor(id).discardKeptHistory(id)
 
   async getForegroundProcess(id: string): Promise<string | null> {
     return this.adapterFor(id).getForegroundProcess(id)
@@ -255,6 +256,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     const processes = await this.ownerResolver.listProcesses(opts)
     this.legacyExitProof.record(this.legacy)
     return processes
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerResolver.hasProvenWslPty(id, expectedIncarnationId)
   }
 
   private retireExitedLegacy(adapter: DaemonPtyAdapter, error: unknown): ExitedLegacyVerdict {

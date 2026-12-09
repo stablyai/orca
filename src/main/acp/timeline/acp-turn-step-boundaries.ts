@@ -11,7 +11,7 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import type { AcpTurnMessages } from './acp-turn-messages'
+import { ACP_ANONYMOUS_TEXT_STREAM, type AcpTurnMessages } from './acp-turn-messages'
 
 type StepState = {
   phase: 'idle' | 'replying' | 'reply-ended' | 'wakeup-after-reply'
@@ -47,7 +47,7 @@ export class AcpTurnStepBoundaries {
       ? [{ type: 'text.close', item: { id: closed }, join }]
       : numbered
         ? []
-        : [{ type: 'text.close', item: { stream: 'agent_message_chunk' }, join }]
+        : [{ type: 'text.close', item: { stream: ACP_ANONYMOUS_TEXT_STREAM }, join }]
     return [
       ...close,
       {

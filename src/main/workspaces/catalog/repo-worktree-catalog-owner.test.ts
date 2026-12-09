@@ -91,6 +91,76 @@ describe('worktree catalog freshness', () => {
     })
   })
 
+  it('times failure reuse from scan completion so a timeout does not immediately retry', async () => {
+    const target = repoFor('timeout-failure')
+    let scans = 0
+    const pending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
+    const plan = {
+      scan: () => {
+        scans += 1
+        // Resolve any unexpected retry immediately so a regression fails the assertion instead of hanging.
+        if (scans > 1) {
+          return Promise.resolve<WorktreeCatalogOutcome>({
+            kind: 'failed',
+            error: new Error('retry')
+          })
+        }
+        return new Promise<WorktreeCatalogOutcome>((resolve) => pending.push(resolve))
+      }
+    }
+    const requirement: WorktreeCatalogRequirement = {
+      kind: 'runtime',
+      maxAgeMs: 30_000,
+      reusesFailure: true
+    }
+
+    const first = readWorktreeCatalog(target, 'local:default', requirement, plan)
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    // A 30 s timeout ends past maxAgeMs from startedAt, but is still fresh right after completion.
+    vi.setSystemTime(30_005)
+    pending.shift()!({ kind: 'failed', error: new Error('timed out') })
+    const failed = (await first).observation
+    expect(failed?.outcome.kind).toBe('failed')
+
+    vi.setSystemTime(30_050)
+    const reused = await readWorktreeCatalog(target, 'local:default', requirement, plan)
+    expect(reused.observation).toBe(failed)
+    expect(scans).toBe(1)
+  })
+
+  it('retries a failed scan after its own failure window, sooner than good rows expire', async () => {
+    const target = repoFor('failure-window')
+    const outcomes: WorktreeCatalogOutcome[] = [
+      { kind: 'failed', error: new Error('timed out') },
+      { kind: 'rows', worktrees: [] }
+    ]
+    let scans = 0
+    const plan = { scan: () => Promise.resolve(outcomes[scans++] ?? outcomes[1]!) }
+    // A giant repo's adaptive TTL reached the 5-minute ceiling; failures retry after 2 minutes.
+    const requirement: WorktreeCatalogRequirement = {
+      kind: 'runtime',
+      maxAgeMs: 300_000,
+      failureMaxAgeMs: 120_000,
+      reusesFailure: true
+    }
+
+    vi.setSystemTime(1_000)
+    const failed = (await readWorktreeCatalog(target, 'local:default', requirement, plan))
+      .observation
+    expect(failed?.outcome.kind).toBe('failed')
+
+    vi.setSystemTime(1_000 + 119_000)
+    expect(
+      (await readWorktreeCatalog(target, 'local:default', requirement, plan)).observation
+    ).toBe(failed)
+    expect(scans).toBe(1)
+
+    vi.setSystemTime(1_000 + 121_000)
+    const retried = await readWorktreeCatalog(target, 'local:default', requirement, plan)
+    expect(scans).toBe(2)
+    expect(retried.observation?.outcome.kind).toBe('rows')
+  })
+
   it('never lets completion-timed reuse outlive the verifier ceiling measured from scan start', async () => {
     const scans = controlledScans()
     const target = repoFor('ceiling')

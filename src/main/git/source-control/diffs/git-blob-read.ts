@@ -16,6 +16,8 @@ import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
@@ -54,20 +56,6 @@ export function blobConversion(
   return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
 }
 
-export async function readUnstagedLeftBlob(
-  worktreePath: string,
-  filePath: string,
-  options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
-): Promise<GitBlobReadResult> {
-  const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
-    return indexBlob
-  }
-
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-}
-
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
 export function readGitBlobAtIndexPath(
   worktreePath: string,
@@ -97,20 +85,28 @@ export async function readComparedBlobAtOidPath(
   conversion: BlobConversion
 ): Promise<GitBlobReadResult> {
   const blob = await readGitBlob(worktreePath, oid, filePath, options, conversion)
-  if (blob.failed && !(await isGitlinkOrTreeEntry(worktreePath, oid, filePath, options))) {
-    options.signal?.throwIfAborted()
-    throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  if (!blob.failed) {
+    return blob
   }
-  return blob
+  // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
+  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  if (entry?.type === 'commit') {
+    return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
+  }
+  if (entry?.type === 'tree') {
+    return blob
+  }
+  options.signal?.throwIfAborted()
+  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
 }
 
-/** Gitlinks and directories have no blob, so their empty side is right. Runs only after a failed read. */
-async function isGitlinkOrTreeEntry(
+/** Runs only after a failed read. */
+async function readTreeEntry(
   worktreePath: string,
   oid: string,
   filePath: string,
   options: GitRuntimeOptions
-): Promise<boolean> {
+): Promise<{ type: string; oid: string } | undefined> {
   const stdout = await listPathEntry(
     worktreePath,
     oid,
@@ -120,8 +116,8 @@ async function isGitlinkOrTreeEntry(
     offlineGitEnv()
   )
   // `<mode> SP <type> SP <oid> TAB <path>`
-  const type = stdout?.toString('utf8').split(' ', 2)[1]
-  return type === 'commit' || type === 'tree'
+  const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
+  return match ? { type: match[1], oid: match[2] } : undefined
 }
 
 async function readGitBlob(
@@ -141,19 +137,34 @@ async function readGitBlob(
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
-  let raw: Buffer
-  try {
-    // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
-    raw = (await gitExecFileAsyncBuffer(['cat-file', 'blob', '--', spec], readOptions)).stdout
-  } catch (error) {
-    if (isMaxBufferOverflowError(error)) {
-      return TOO_LARGE_BLOB
-    }
-    return {
-      content: '',
-      isBinary: false,
-      exists: false,
-      failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
+  let raw: Buffer | null = null
+  const batched = await tryReadGitBlobFromBatchPool({
+    worktreePath,
+    oid,
+    spec,
+    maxBytes: MAX_GIT_SHOW_BYTES,
+    options
+  })
+  if (batched.kind === 'too-large') {
+    return TOO_LARGE_BLOB
+  }
+  if (batched.kind === 'blob') {
+    raw = batched.buffer
+  }
+  if (raw === null) {
+    try {
+      // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
+      raw = (await gitExecFileAsyncBuffer(['cat-file', 'blob', '--', spec], readOptions)).stdout
+    } catch (error) {
+      if (isMaxBufferOverflowError(error)) {
+        return TOO_LARGE_BLOB
+      }
+      return {
+        content: '',
+        isBinary: false,
+        exists: false,
+        failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
+      }
     }
   }
   if (selectedConversion.mode === 'raw') {

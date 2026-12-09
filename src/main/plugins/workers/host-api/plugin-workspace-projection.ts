@@ -4,6 +4,7 @@ import {
   workspaceChangedPayloadSchema
 } from '../../../../shared/plugins/events/plugin-events'
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
@@ -85,7 +86,7 @@ export function pluginTerminalTitle(terminal: {
   paneTitle?: string
 }): string | undefined {
   const title = (terminal.paneTitle ?? terminal.title ?? '').trim()
-  return title ? title.slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH) : undefined
+  return title ? sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH) : undefined
 }
 
 /** The id `workspace.list` gives, or undefined when it exceeds the public bound. */
@@ -134,8 +135,11 @@ export function projectPluginWorkspaceContext(
   })
   return {
     ...(workspaceId ? { workspaceId } : {}),
-    branch: shortPluginBranchName(context.branch).slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
-    displayName: context.displayName.slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
+    branch: sliceAtCodeUnitLimit(
+      shortPluginBranchName(context.branch),
+      PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
+    ),
+    displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
@@ -188,7 +192,9 @@ export function projectPluginWorkspaceAgents(
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:
-        taskTitle === undefined ? null : { title: taskTitle.slice(0, PLUGIN_AGENT_TASK_TITLE_MAX) }
+        taskTitle === undefined
+          ? null
+          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) }
     }
   })
 }
