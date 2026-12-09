@@ -4,7 +4,7 @@ import { botChatSessions, startBotSession } from './bot-chat-session'
 import { botHomeActsFor } from '../../shared/bots/bot-home-of'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { showBotSessionTab, syncBotSessionTabSnapshot } from './bot-session-tab-show'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
   closeReplacedBotChat,
   dropReplacedChatMail,
@@ -58,18 +58,22 @@ export function runtimeBotChats(
     },
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: async (sessionId) =>
-      automatic
-        ? closeStructuredAgentSessionChild(automatic.liveSessionId(), {
-            runtime,
-            skipBotHandover: true,
-            admitClose: (work) =>
-              work.sessionId === automatic.liveSessionId() &&
-              work.state === 'idle' &&
-              automatic.admit() &&
-              (awaitedHost?.reads.subscriberCount(automatic.liveSessionId()) ?? 1) === 0
-          })
-        : closeReplacedBotChat(runtime, sessionId),
+    closeChat: async (sessionId) => {
+      if (!automatic || !awaitedHost) {
+        return closeReplacedBotChat(runtime, sessionId)
+      }
+      const live = automatic.liveSessionId()
+      await awaitedHost.close(
+        live,
+        'evict',
+        (work) =>
+          work.sessionId === live &&
+          work.state === 'idle' &&
+          automatic.admit() &&
+          (awaitedHost?.reads.subscriberCount(live) ?? 1) === 0
+      )
+      return { stopped: structuredSessionCloseSettled(live) }
+    },
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, automatic?.liveSessionId() ?? replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)

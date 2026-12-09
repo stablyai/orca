@@ -68,7 +68,14 @@ export function botHomeLifecycle(
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId)
     await deps.dropUnreadMail(bot, replaced)
-    await nameNewHome(host, saved, of, sessionId, replaced)
+    await nameNewHome(
+      host,
+      saved,
+      of,
+      sessionId,
+      replaced,
+      deps.replacementVisibility === 'preserve'
+    )
     if (deps.replacementVisibility === 'preserve' && wasVisible) {
       await deps
         .showTab(saved, sessionId)
