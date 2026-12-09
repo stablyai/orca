@@ -5,7 +5,7 @@ import {
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import { useCallback, useMemo, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
 import { translate } from '@/i18n/i18n'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -65,6 +65,8 @@ export function useNativeChatComposerSubmit(args: {
   held?: boolean
   /** The chat's agent is gone: a send is kept for it, not typed into the shell. */
   agentGone?: boolean
+  /** Reason shown on Enter when a picked bot chat holds Send. */
+  heldReason?: string
   /** An optional-prompt action still passes the shared paste and attachment admission. */
   submitEmpty?: () => void
   sendPty: (retry?: { text: string; imagePaths?: string[] }) => boolean
@@ -78,13 +80,19 @@ export function useNativeChatComposerSubmit(args: {
   goalMode: NativeChatComposerGoalMode
   messageDelivery: boolean
 } {
-  const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
+  const { caret, disabled, draft, draftScopeKey, imageAttachments, heldReason } = args
+  const { agentGone = false, sendPty, sendStructured, agent, orcaCommands, setCaret } = args
+  const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
   const held = args.held === true
-  const agentGone = args.agentGone === true
   // Messages kept while the agent was gone go once it is back.
   useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
-  const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
-    args
+  const reportedMentionHold = useRef(false)
+  useEffect(() => {
+    if (!held && reportedMentionHold.current) {
+      reportedMentionHold.current = false
+      structuredTransport?.onError(null, { refusedWhile: 'mentionHold' })
+    }
+  }, [held, structuredTransport])
   const threadGoal = structuredTransport?.threadGoal
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
@@ -224,6 +232,10 @@ export function useNativeChatComposerSubmit(args: {
         return
       }
       if (held) {
+        if (heldReason) {
+          reportedMentionHold.current = true
+          structuredTransport?.onError(heldReason, { refusedWhile: 'mentionHold' })
+        }
         return
       }
       if (
@@ -271,6 +283,7 @@ export function useNativeChatComposerSubmit(args: {
       draft,
       draftScopeKey,
       held,
+      heldReason,
       imageAttachments,
       sendPty,
       sendStructured,
