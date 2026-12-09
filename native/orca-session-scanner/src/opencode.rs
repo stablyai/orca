@@ -40,6 +40,26 @@ pub fn without_database_copies(files: &mut Vec<Transcript>, databases: &[PathBuf
     });
 }
 
+/// The `time_updated` of a completed v1-to-v2 import, as Node reads it from `kv`.
+fn v1_migration_completed_at(db: &rusqlite::Connection) -> Option<i64> {
+    let fields = columns(db, "kv").ok()?;
+    if !["key", "value", "time_updated"]
+        .iter()
+        .all(|key| fields.contains(*key))
+    {
+        return None;
+    }
+    let (value, updated): (String, i64) = db
+        .query_row(
+            "SELECT value, time_updated FROM kv WHERE key = 'migration.v1-v2' LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .ok()?;
+    let parsed: Value = serde_json::from_str(&value).ok()?;
+    (parsed["phase"] == "completed").then_some(updated)
+}
+
 /// Node lists v1 `session` rows; this scanner does not, so their presence needs Node.
 pub fn has_v1_sessions(databases: &[PathBuf]) -> bool {
     databases.iter().any(|path| {
@@ -59,6 +79,11 @@ pub fn has_v1_sessions(databases: &[PathBuf]) -> bool {
         }
         if has("session_v2", &times) {
             filter.push_str(" AND NOT EXISTS (SELECT 1 FROM session_v2 v WHERE v.id = session.id)");
+        }
+        if let Some(migrated_at) = v1_migration_completed_at(&db) {
+            filter.push_str(&format!(
+                " AND (time_created > {migrated_at} OR time_updated > {migrated_at})"
+            ));
         }
         db.query_row(
             &format!("SELECT EXISTS(SELECT 1 FROM session WHERE 1=1{filter})"),
@@ -227,6 +252,24 @@ mod tests {
         assert!(!has_v1_sessions(std::slice::from_ref(&path)));
         fs::remove_file(path)?;
         assert_eq!(files.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn v1_rows_older_than_a_completed_migration_do_not_need_node(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = std::env::temp_dir().join(format!("opencode-{}.db", uuid::Uuid::new_v4()));
+        rusqlite::Connection::open(&path)?.execute_batch(
+            "CREATE TABLE session(id TEXT,time_created INTEGER,time_updated INTEGER);
+             INSERT INTO session VALUES('old',10,20);
+             CREATE TABLE kv(key TEXT,value TEXT,time_updated INTEGER);
+             INSERT INTO kv VALUES('migration.v1-v2','{\"phase\":\"completed\"}',100);",
+        )?;
+        assert!(!has_v1_sessions(std::slice::from_ref(&path)));
+        rusqlite::Connection::open(&path)?
+            .execute_batch("INSERT INTO session VALUES('new',10,200);")?;
+        assert!(has_v1_sessions(std::slice::from_ref(&path)));
+        fs::remove_file(path)?;
         Ok(())
     }
 }
