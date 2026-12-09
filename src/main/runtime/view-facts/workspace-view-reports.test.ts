@@ -115,4 +115,39 @@ describe('workspace view report precedence', () => {
     expect(reports.viewOf('wsA', false)).toBeNull()
     expect(reports.viewOf('wsC', false)).toBeNull()
   })
+
+  it('prunes crashed views via liveViewIds, blocks late non-refresh reports after close, and bounds per-connection view count', () => {
+    const reports = new WorkspaceViewReports()
+    reports.reportFromClient('conn-1', { wsA: 'g-main' }, undefined, false, 'main')
+    reports.reportFromClient(
+      'conn-1',
+      { wsA: 'g-crashed', wsB: 'g-crashed-b' },
+      undefined,
+      false,
+      'win-crashed'
+    )
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-crashed')
+
+    // A refresh report carrying liveViewIds prunes crashed windows without closing the shared socket.
+    reports.reportFromClient('conn-1', { wsA: 'g-main' }, undefined, true, 'main', ['main'])
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-main')
+    expect(reports.viewOf('wsB', false)).toBeNull()
+
+    // Explicit close tombstones the viewId so an in-flight non-refresh report cannot resurrect it.
+    reports.reportFromClient('conn-1', { wsA: 'g-win2' }, undefined, false, 'win-2')
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-win2')
+    reports.dropClientView('conn-1', 'win-2')
+    reports.reportFromClient('conn-1', { wsA: 'g-win2-late' }, undefined, false, 'win-2')
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-main')
+
+    // A genuine refresh (e.g. reopened window with same viewId) clears the tombstone.
+    reports.reportFromClient('conn-1', { wsB: 'g-reopened' }, undefined, true, 'win-2')
+    expect(reports.viewOf('wsB', false)?.view.activeGroupId).toBe('g-reopened')
+
+    // Per-connection view cap evicts oldest views under churn.
+    for (let i = 0; i < 80; i += 1) {
+      reports.reportFromClient('conn-churn', { wsA: `g-${i}` }, undefined, false, `win-${i}`)
+    }
+    expect(reports.clientViewCount('conn-churn')).toBe(64)
+  })
 })

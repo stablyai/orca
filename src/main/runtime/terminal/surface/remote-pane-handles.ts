@@ -20,7 +20,6 @@ import {
 
 export type RemotePaneHandleResolution =
   | { readonly kind: 'ready'; readonly handle: string }
-  | { readonly kind: 'starting' }
   | { readonly kind: 'none' }
 
 export type RemotePaneHandleResolver = (
@@ -34,6 +33,8 @@ function projectRemotePane(
   resolve: RemotePaneHandleResolver
 ): PublishedPane {
   // Unbound panes and panes with an explicit start status must never expose a remote terminalHandle.
+  // Never fabricate status: 'starting' here; start facts come from pane-start-statuses.ts so dead
+  // persisted PTYs (e.g. after server reboot) stay startable instead of hanging on starting forever.
   if (!pane.ptyId || pane.status !== undefined) {
     return pane
   }
@@ -42,10 +43,6 @@ function projectRemotePane(
     return pane.terminalHandle === resolution.handle
       ? pane
       : { ...pane, terminalHandle: resolution.handle }
-  }
-  if (resolution.kind === 'starting') {
-    const { terminalHandle: _drop, ...rest } = pane
-    return { ...rest, status: 'starting' }
   }
   if (pane.terminalHandle === undefined) {
     return pane

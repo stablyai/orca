@@ -108,7 +108,8 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     viewByWorkspace?: Readonly<Record<string, ReportedWorkspaceView>>,
     refresh = false,
     viewId?: string,
-    closed = false
+    closed = false,
+    liveViewIds?: readonly string[]
   ): void {
     if (closed) {
       const affected = this.windowPublishers.views.dropClientView(connectionId, viewId)
@@ -117,13 +118,15 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       }
       return
     }
+    const beforeCursor = this.windowPublishers.views.changeCursor
     if (
       this.windowPublishers.views.reportFromClient(
         connectionId,
         activeGroupByWorkspace,
         viewByWorkspace,
         refresh,
-        viewId
+        viewId,
+        liveViewIds
       )
     ) {
       this.registerSubscriptionCleanup(
@@ -132,8 +135,10 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
         connectionId
       )
     }
+    const changed = this.windowPublishers.views.changedWorkspacesSince(beforeCursor)
     this.mainOwnedViewReported(
-      new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
+      changed ??
+        new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
     )
   }
 

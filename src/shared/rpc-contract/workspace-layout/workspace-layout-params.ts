@@ -64,7 +64,9 @@ export const LayoutReportViewParams = lazyZodSchema(() =>
     /** Window identity within a shared control connection; omitted by older callers. */
     viewId: z.string().min(1).optional(),
     /** Explicit cleanup when a paired desktop window closes while its control connection stays open. */
-    closed: z.literal(true).optional()
+    closed: z.literal(true).optional(),
+    /** Full set of currently live window viewIds on this connection; prunes crashed windows without closing the socket. */
+    liveViewIds: z.array(z.string().min(1)).optional()
   })
 )
 

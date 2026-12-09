@@ -22,26 +22,21 @@ export type RemoteTerminalHandleLookup<
   resolveLiveLeafPtyId: (handle: string) => string | null | undefined
 }
 
-/** Resolve an attachable remote terminalHandle for a bound pane PTY, or mark it starting until registered. */
+/** Resolve an attachable remote terminalHandle for a live bound PTY, or none so dead/unstarted PTYs stay startable. */
 export function resolveRemotePaneTerminalHandle<
   TPty extends { connected: boolean; lastExitCode: number | null }
 >(lookup: RemoteTerminalHandleLookup<TPty>, ptyId: string): RemotePaneHandleResolution {
-  if (lookup.verdictStatus === 'exited') {
+  if (lookup.verdictStatus === 'exited' || !lookup.pty || !lookup.pty.connected) {
     return { kind: 'none' }
   }
-  if (!lookup.pty) {
-    return { kind: 'starting' }
-  }
-  if (!lookup.pty.connected) {
-    return lookup.pty.lastExitCode !== null ? { kind: 'none' } : { kind: 'starting' }
-  }
+  // issueHandle may lazily mint a stable handle on first issue (mutating identity); the pool's projecting guard stops re-entry.
   const handle = lookup.issueHandle(lookup.pty)
   try {
     return lookup.resolveLiveLeafPtyId(handle) === ptyId
       ? { kind: 'ready', handle }
-      : { kind: 'starting' }
+      : { kind: 'none' }
   } catch {
-    return { kind: 'starting' }
+    return { kind: 'none' }
   }
 }
 

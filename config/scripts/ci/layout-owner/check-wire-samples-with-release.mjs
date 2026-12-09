@@ -16,7 +16,7 @@ const SAMPLES = resolve(ROOT, 'src/shared/workspace-layout/wire-samples')
 const READER = `
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LayoutApplyParams } from './src/shared/rpc-contract/workspace-layout/workspace-layout-params'
+import { LayoutApplyParams, LayoutReportViewParams } from './src/shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { readWorkspaceLayoutStreamFrame } from './src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { applyWorkspaceLayoutRecordChange } from './src/shared/workspace-layout/published-layout/workspace-layout-records'
 import { workspaceLayoutFromPublished } from './src/shared/workspace-layout/published-layout/workspace-layout-from-published'
@@ -44,6 +44,26 @@ try {
 failures.push(...recordings.flatMap(([name, recording]) =>
   checkWireRecording(readers, recording, WIRE_SAMPLE_WORKSPACE).map((failure) => name + ': ' + failure)
 ))
+const remoteDir = join(process.argv[2], 'remote-client-samples')
+for (const file of readdirSync(remoteDir).filter((name) => name.endsWith('.json'))) {
+  const sample = JSON.parse(readFileSync(join(remoteDir, file), 'utf8'))
+  failures.push(
+    ...checkWireRecording(
+      readers,
+      {
+        'layout-apply': [],
+        'layout-frames': sample['layout-frames'],
+        'layout-reads': sample['layout-reads']
+      },
+      sample.workspace
+    ).map((failure) => 'remote/' + file + ': ' + failure)
+  )
+  for (const [index, report] of (sample['layout-report-view'] ?? []).entries()) {
+    if (!LayoutReportViewParams.safeParse(report).success) {
+      failures.push('remote/' + file + ': layout.reportView[' + index + '] did not parse')
+    }
+  }
+}
 if (failures.length > 0) {
   console.error(failures.join('\\n'))
   process.exit(1)

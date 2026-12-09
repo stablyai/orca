@@ -209,12 +209,12 @@ describe('WorkspaceLayoutStream.subscribeRemote + full-recompute oracle', () => 
       }
       const resolutions = new Map<string, RemotePaneHandleResolution>([
         ['pty-1', { kind: 'ready', handle: 'term_1' }],
-        ['pty-2', { kind: 'starting' }],
+        ['pty-2', { kind: 'none' }],
         ['pty-3', { kind: 'ready', handle: 'term_3' }]
       ])
       const paneStatuses = new PaneStartStatuses((paneKey) => stream.markLiveTitlesDirty(paneKey))
       const resolveHandle = (ptyId: string): RemotePaneHandleResolution =>
-        resolutions.get(ptyId) ?? { kind: 'starting' }
+        resolutions.get(ptyId) ?? { kind: 'none' }
 
       const stream = new WorkspaceLayoutStream({
         store: () => ({
@@ -254,11 +254,11 @@ describe('WorkspaceLayoutStream.subscribeRemote + full-recompute oracle', () => 
         { leafId: LEAF_2, ptyId: 'pty-2' }
       ])
 
-      // Remote snapshot attaches live handle and marks pending bound pty as starting.
+      // Remote snapshot attaches live handle and leaves missing/unregistered PTYs without a synthesized status.
       const remoteWsA = remoteSub.snapshot.find((e) => e.key === WS_A)!.layout
       expect(remoteWsA.tabs[0]!.terminal!.panes).toEqual([
         { leafId: LEAF_1, ptyId: 'pty-1', terminalHandle: 'term_1' },
-        { leafId: LEAF_2, ptyId: 'pty-2', status: 'starting' }
+        { leafId: LEAF_2, ptyId: 'pty-2' }
       ])
 
       // 1. pty-2 handle registers -> follow-up records frame delivers terminalHandle with gapless seq; window receives nothing.

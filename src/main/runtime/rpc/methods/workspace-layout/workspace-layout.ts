@@ -205,7 +205,8 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
         params.viewByWorkspace,
         params.refresh === true,
         params.viewId,
-        params.closed === true
+        params.closed === true,
+        params.liveViewIds
       )
       return { ok: true }
     }
