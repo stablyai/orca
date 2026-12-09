@@ -14,6 +14,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { applyDetectedWorktreeUpdates } from '../listing/detected-worktree-meta'
+import { getGitCodeReviewUrls } from './workspace-attachment-review-selection'
 
 import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
@@ -60,7 +61,15 @@ export function hasChangedHostedReviewLinkUpdates(
   updates: Partial<WorktreeMeta>,
   worktree: Worktree
 ): boolean {
-  return HOSTED_REVIEW_LINK_KEYS.some((key) => key in updates && updates[key] !== worktree[key])
+  if (HOSTED_REVIEW_LINK_KEYS.some((key) => key in updates && updates[key] !== worktree[key])) {
+    return true
+  }
+  if (updates.linkedItems === undefined) {
+    return false
+  }
+  const before = getGitCodeReviewUrls(worktree.linkedItems)
+  const after = getGitCodeReviewUrls(updates.linkedItems)
+  return before.length !== after.length || before.some((url, index) => url !== after[index])
 }
 
 export function getHostedReviewLinkMutationGeneration(worktreeId: string): number {
