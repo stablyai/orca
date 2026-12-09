@@ -42,10 +42,10 @@ export async function writeEncryptedCredential(
   value: string
 ): Promise<void> {
   const store = getSecretStore()
-  if (store.isEncryptionAvailable()) {
+  if (store.isEncryptionAvailable('electron-sync')) {
     const encryptAsync = store.encryptStringAsync
     const sealed = encryptAsync
-      ? await withAsyncSecretSlot(() => encryptAsync.call(store, value))
+      ? await withAsyncSecretSlot(() => encryptAsync.call(store, value, 'electron-sync'))
       : store.encryptString(value)
     await writeCredentialFileAtomic(path, sealed)
     return
@@ -96,11 +96,11 @@ export async function readStoredCredentialToken(
   }
 
   const store = getSecretStore()
-  if (store.isEncryptionAvailable()) {
+  if (store.isEncryptionAvailable('electron-sync')) {
     try {
       const decryptAsync = store.decryptStringAsync
       const decrypted = decryptAsync
-        ? await withAsyncSecretSlot(() => decryptAsync.call(store, raw))
+        ? await withAsyncSecretSlot(() => decryptAsync.call(store, raw, 'electron-sync'))
         : store.decryptString(raw)
       return usableToken(decrypted)
     } catch (error) {

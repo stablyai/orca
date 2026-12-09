@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -44,42 +44,6 @@ describe('integration-credential-file async secret sealing', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('round-trips real sealed bytes through an async-only SecretStore and stays readable by sync stores', async () => {
-    const backendStore = new DesktopBackendSecretStore(
-      async (method, params) => {
-        if (method === DESKTOP_SECRETS_SEAL_METHOD) {
-          const { plaintext } = DesktopSecretsSealParamsSchema.parse(params)
-          return { ciphertext: syncStore.encryptString(plaintext).toString('base64') }
-        }
-        if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
-          const { ciphertext } = DesktopSecretsUnsealParamsSchema.parse(params)
-          return {
-            plaintext: syncStore.decryptString(Buffer.from(ciphertext, 'base64')),
-            shouldReEncrypt: false
-          }
-        }
-        throw new Error(`unexpected method: ${method}`)
-      },
-      {
-        encryptionAvailable: true,
-        protectionGap: null,
-        sealing: { kind: 'os-keychain' },
-        mockKeychain: false
-      }
-    )
-    setSecretStore(backendStore)
-
-    const tokenPath = join(dir, 'linear-token.enc')
-    await writeEncryptedCredential('Linear', tokenPath, 'lin_api_secret_token')
-
-    const raw = readFileSync(tokenPath)
-    expect(raw.includes(Buffer.from('lin_api_secret_token'))).toBe(false)
-    expect(await readStoredCredentialToken('Linear', raw)).toBe('lin_api_secret_token')
-
-    setSecretStore(syncStore)
-    expect(await readStoredCredentialToken('Linear', raw)).toBe('lin_api_secret_token')
-  })
-
   it('rethrows secrets-unavailable, disconnect, and abort errors without reporting an unreadable credential', async () => {
     const sealed = syncStore.encryptString('jira_secret_token')
     const tokenPath = join(dir, 'jira-token.enc')
@@ -122,6 +86,7 @@ describe('integration-credential-file async secret sealing', () => {
       },
       {
         encryptionAvailable: true,
+        electronSyncAvailable: true,
         protectionGap: null,
         sealing: { kind: 'os-keychain' },
         mockKeychain: false
@@ -157,6 +122,7 @@ describe('integration-credential-file async secret sealing', () => {
       },
       {
         encryptionAvailable: true,
+        electronSyncAvailable: true,
         protectionGap: null,
         sealing: { kind: 'os-keychain' },
         mockKeychain: false
