@@ -307,7 +307,8 @@ export class StructuredAgentSessionUsageLimitContinue {
         if (!this.eligible(id, cut)) {
           continue
         }
-        const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0
+        const retryAt =
+          attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
         if (this.holds.ready(id, cut, this.deps.now(), retryAt)) {
           due.push({ id, cut, at: attempt?.at ?? 0 })
         }

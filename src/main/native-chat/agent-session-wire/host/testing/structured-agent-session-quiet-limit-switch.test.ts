@@ -269,13 +269,9 @@ it('resolves an in-flight committed switch to moved even if switching turns off 
   const ctx = await setupQuietSwitchRig('claude')
   try {
     let switchEntered!: () => void
-    const entered = new Promise<void>((resolve) => {
-      switchEntered = resolve
-    })
+    const entered = new Promise<void>((r) => (switchEntered = r))
     let releaseSwitch!: () => void
-    const gate = new Promise<void>((resolve) => {
-      releaseSwitch = resolve
-    })
+    const gate = new Promise<void>((r) => (releaseSwitch = r))
     ctx.setSwitch(async ({ cuts }) => {
       switchEntered()
       await gate
