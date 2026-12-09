@@ -15,6 +15,7 @@ const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
+  submitOnEnter,
   value,
   chosen,
   disabled,
@@ -30,6 +31,8 @@ export function NativeChatQuestionAnswerField({
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
   multiline: boolean
+  /** Enter submits; Shift+Enter stays a newline. */
+  submitOnEnter: boolean
   value: string
   /** The typed text is the chosen answer: the marker turns into the picked check. */
   chosen: boolean
@@ -95,6 +98,23 @@ export function NativeChatQuestionAnswerField({
             onChange={(e) => take(e.target, false)}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
+            onKeyDown={(e) => {
+              if (
+                !submitOnEnter ||
+                e.key !== 'Enter' ||
+                e.shiftKey ||
+                e.altKey ||
+                e.metaKey ||
+                e.ctrlKey ||
+                e.nativeEvent.isComposing
+              ) {
+                return
+              }
+              e.preventDefault()
+              if (!e.repeat) {
+                onEnter()
+              }
+            }}
             placeholder={placeholder}
             className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
           />

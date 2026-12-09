@@ -43,6 +43,20 @@ function askUserQuestion() {
 }
 
 describe('Claude question replies', () => {
+  it('gives every Other answer a multiline field', () => {
+    const { questions } = askUserQuestion()
+    expect(
+      questions.map((question) => [
+        question.freeTextInput?.multiline,
+        question.freeTextInput?.submitOnEnter
+      ])
+    ).toEqual([
+      [true, true],
+      [true, true],
+      [true, true]
+    ])
+  })
+
   it('submits a partly answered set, leaving skipped questions out as Claude does', () => {
     const { prompt, questions } = askUserQuestion()
     // The card's selections: database answered, features skipped, region typed.

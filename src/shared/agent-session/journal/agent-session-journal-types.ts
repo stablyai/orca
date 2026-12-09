@@ -168,6 +168,8 @@ export type AgentJournalPromptOption = {
 export type AgentJournalFreeTextInput = {
   allowEmpty?: boolean
   multiline?: boolean
+  /** Enter submits and Shift+Enter inserts a newline; without it, Enter inserts a newline. */
+  submitOnEnter?: true
   initialValue?: string
   placeholder?: string
   /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
