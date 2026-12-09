@@ -1,6 +1,7 @@
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
@@ -60,25 +61,34 @@ async function refreshExplicitProviderUsage(
   if (!rateLimits) {
     return
   }
-  switch (provider) {
-    case 'grok':
-      await rateLimits.refreshGrok()
-      return
-    case 'cursor':
-      await rateLimits.refreshCursor()
-      return
-    case 'copilot':
-      await rateLimits.refreshCopilot()
-      return
-    case 'opencode-go':
-      await rateLimits.refreshOpenCodeGo()
-      return
-    case 'zcode':
-      await rateLimits.refreshZcode()
-      return
-    case 'deepseek':
-      await rateLimits.refreshDeepSeek()
+  if (provider === 'claude' || provider === 'codex') {
+    const state = await rateLimits.getState()
+    await Promise.all(
+      provider === 'claude'
+        ? [
+            rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
+            rateLimits.fetchInactiveClaudeAccountsOnOpen(false)
+          ]
+        : [
+            rateLimits.refreshCodexForTarget(state.codexTarget, true),
+            rateLimits.fetchInactiveCodexAccountsOnOpen()
+          ]
+    )
+    return
   }
+  const byProvider: Record<
+    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
+    () => Promise<unknown>
+  > = {
+    antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+    grok: () => rateLimits.refreshGrok(),
+    cursor: () => rateLimits.refreshCursor(),
+    copilot: () => rateLimits.refreshCopilot(),
+    'opencode-go': () => rateLimits.refreshOpenCodeGo(),
+    zcode: () => rateLimits.refreshZcode(),
+    deepseek: () => rateLimits.refreshDeepSeek()
+  }
+  await byProvider[provider]()
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
@@ -210,6 +220,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
+  CLAUDE_RESET_GRANT_METHOD,
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),

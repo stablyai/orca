@@ -20,8 +20,10 @@ import {
 } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { getMonacoAutoHeightForContent, isMonacoAutoHeightCapped } from './monaco-auto-height'
 import { monacoFindOptions } from './monaco-find-options'
+import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { buildEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
+import { modelRevealPosition } from './monaco-reveal-range'
 import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-monaco-content-sync-bridge'
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
@@ -267,10 +269,15 @@ export default function MonacoEditor({
     if (reveal?.viewStateId && (reveal.fileId !== fileId || reveal.viewStateId !== viewStateId)) {
       return
     }
+    const target = modelRevealPosition(contentRef.current, {
+      line: revealLine,
+      column: revealColumn ?? 1,
+      lfPosition: reveal?.lfPosition
+    })
     queueReveal(
       editorRef.current,
-      revealLine,
-      revealColumn ?? 1,
+      target.line,
+      target.column,
       revealMatchLength ?? 0,
       () => {
         reveal?.onApplied?.()
@@ -297,7 +304,7 @@ export default function MonacoEditor({
   return (
     <div
       ref={editorContainerRef}
-      className={autoHeight ? 'relative' : 'relative h-full'}
+      className={autoHeight ? 'relative' : `relative h-full ${MONACO_CARD_INSET_CLASS}`}
       style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
@@ -340,7 +347,7 @@ export default function MonacoEditor({
             : undefined,
           smoothScrolling: true,
           cursorSmoothCaretAnimation: 'off',
-          padding: { top: 0 },
+          padding: autoHeight ? { top: 0 } : MONACO_TOP_PADDING,
           find: monacoFindOptions,
           // Monaco owns rendered lines, so its selection clipboard must enforce the app opt-out independently of the global DOM hook.
           selectionClipboard: settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()

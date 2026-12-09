@@ -14,15 +14,18 @@ import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-threa
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
-import { AgentJournalHarnessSwitchSchema } from './agent-session-harness-switch-schema'
-import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
-import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem,
-  AgentJournalResolution,
-  AgentJournalRenderItem
+import * as StatusRowSchemas from './agent-session-status-row-schemas'
+import {
+  AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
+  AgentJournalApprovalSubjectSchema
+} from './agent-session-journal-approval-subject-schema'
+import {
+  AGENT_JOURNAL_PROMPT_INTENTS,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem,
+  type AgentJournalResolution,
+  type AgentJournalRenderItem
 } from './agent-session-journal-types'
-import { AGENT_JOURNAL_PROMPT_INTENTS } from './agent-session-journal-types'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 
 const ToolMetadata = {
@@ -131,6 +134,7 @@ const Resolution = z.object({
       })
     )
     .optional(),
+  feedback: z.string().optional(),
   resolvedBy: z.string().nullable(),
   resolvedByDevice: z
     .discriminatedUnion('kind', [
@@ -139,12 +143,6 @@ const Resolution = z.object({
     ])
     .optional(),
   resolvedAt: z.number().nullable()
-})
-
-const ApprovalMatchedAskRule = z.object({
-  source: z.string(),
-  toolName: z.string(),
-  ruleContent: z.string().optional()
 })
 
 const MessageBody = z.object({
@@ -216,6 +214,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     matchedAskRule: ApprovalMatchedAskRule.optional(),
     subject: AgentJournalApprovalSubjectSchema.optional(),
     personOnly: z.literal(true).optional(),
+    declineFeedback: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution
@@ -253,8 +252,10 @@ const KnownItemBody = z.discriminatedUnion('kind', [
         sourceMissing: z.literal(true).optional()
       })
       .optional(),
-    harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
-    compaction: compactionSchemas.AgentSessionCompactionFactsSchema.optional()
+    harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
+    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
+    liveRetryShown: z.literal(true).optional(),
+    ciResultAt: z.number().int().nonnegative().optional()
   }),
   z.object({
     kind: z.literal('turn'),

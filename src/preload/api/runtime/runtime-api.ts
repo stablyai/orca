@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,
   RendererStatusAck
@@ -109,6 +110,8 @@ export type RuntimeApi = {
     // Absent in the web client, whose catalog lives in the browser rather than a CLI-editable file.
     onCatalogChanged?: (callback: () => void) => () => void
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
+    /** Paired machines' own WSL hosts this client reaches through them; absent where none are. */
+    listRelayedWslHosts?: () => Promise<RelayedWslHostMachine[]>
     addFromPairingCode: (args: {
       name: string
       pairingCode: string
@@ -206,6 +209,8 @@ export type RuntimeApi = {
   wsl: {
     isAvailable: () => Promise<boolean>
     listDistros: () => Promise<string[]>
+    /** wsl.exe refused this distro; true when the registry confirms it gone and main forgot it. */
+    confirmUnregisteredDistro: (distro: string) => Promise<boolean>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
   }

@@ -12,6 +12,8 @@ import type { useFloatingTerminalPanelController } from './use-floating-terminal
 import type { Translate } from '@/i18n/use-translate'
 
 const NO_ACTIVITY_TERMINAL_PORTALS: [] = []
+// The w-16 grab area plus up to three icon-xs window controls.
+const WINDOW_CONTROLS_WIDTH = 160
 
 export function renderFloatingTerminalPanelSurface(
   {
@@ -29,13 +31,12 @@ export function renderFloatingTerminalPanelSurface(
     handleDragEnd,
     handleTitlebarDoubleClick,
     surface,
-    activeTabIsTerminal,
-    newTerminalTab,
-    newBrowserTab,
-    newFileTab,
-    openFileTab,
+    activeTabType,
+    createFloatingTerminalTab,
+    createFloatingBrowserTab,
+    createFloatingMarkdownTab,
+    openFloatingMarkdownTab,
     toggleMaximized,
-    hasVisibleFloatingTabs,
     managedBrowserCreationEnabled,
     cwd,
     panelViewportSettled,
@@ -55,25 +56,6 @@ export function renderFloatingTerminalPanelSurface(
   t?: Translate,
   needsGuestPaint = false
 ): React.JSX.Element {
-  const panelControls = (
-    <div
-      className={`flex shrink-0 items-stretch ${hasVisibleFloatingTabs ? '' : 'flex-1'}`}
-      data-floating-terminal-window-chrome
-    >
-      {/* Keep a grab area even when the tab strip overflows. */}
-      <div
-        className={`w-16 shrink-0 cursor-grab select-none active:cursor-grabbing ${hasVisibleFloatingTabs ? '' : 'flex-1'}`}
-        data-floating-terminal-drag-handle
-        aria-hidden
-      />
-      <FloatingTerminalWindowControls
-        maximized={maximized}
-        onToggleMaximized={toggleMaximized}
-        onMinimize={() => onOpenChange(false)}
-      />
-    </div>
-  )
-
   return (
     // Stay above notifications but below modals; separate shadow and border shells to keep rounded corners clean.
     <div
@@ -82,7 +64,7 @@ export function renderFloatingTerminalPanelSurface(
       aria-hidden={!open}
       inert={!open}
       tabIndex={-1}
-      className={`fixed z-[45] flex min-h-[280px] min-w-[420px] rounded-lg bg-transparent text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)] ${open ? 'opacity-100 [-webkit-app-region:no-drag]' : needsGuestPaint ? 'pointer-events-none opacity-0' : 'invisible pointer-events-none opacity-0'}`}
+      className={`fixed z-[45] flex min-h-[280px] min-w-[420px] rounded-lg bg-transparent text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)] ${open ? 'opacity-100' : needsGuestPaint ? 'pointer-events-none opacity-0' : 'invisible pointer-events-none opacity-0'}`}
       style={{
         visibility: open || needsGuestPaint ? 'visible' : 'hidden',
         left: bounds.left,
@@ -115,30 +97,43 @@ export function renderFloatingTerminalPanelSurface(
         {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
           <div
             ref={setDragRootNode}
-            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card"
+            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card [--app-canvas:var(--bg-titlebar,var(--tab-bar,var(--card)))] [--tab-dock-base:var(--card)]"
             onPointerDown={handleDragStart}
             onPointerMove={handleDragMove}
             onPointerUp={handleDragEnd}
             onPointerCancel={handleDragEnd}
             onDoubleClick={handleTitlebarDoubleClick}
           >
-            {!hasVisibleFloatingTabs && (
+            {surface.kind === 'empty' && (
               <div
-                className="flex h-(--workspace-tab-row-height) shrink-0 justify-end border-b border-border bg-tab-bar"
-                data-floating-terminal-shortcut-surface
-              >
-                {panelControls}
-              </div>
+                className="h-(--app-header-height) shrink-0 cursor-grab bg-app-canvas active:cursor-grabbing"
+                data-floating-terminal-drag-handle
+              />
             )}
+            <div
+              className={`absolute top-0 z-10 flex h-(--app-header-height) items-center ${maximized ? 'right-0' : 'right-1'}`}
+              data-floating-terminal-shortcut-surface
+            >
+              <div
+                className="h-full w-16 shrink-0 cursor-grab select-none active:cursor-grabbing"
+                data-floating-terminal-drag-handle
+                aria-hidden
+              />
+              <FloatingTerminalWindowControls
+                maximized={maximized}
+                onToggleMaximized={toggleMaximized}
+                onMinimize={() => onOpenChange(false)}
+              />
+            </div>
 
             <div
-              className="relative min-h-0 flex-1 overflow-hidden bg-background"
+              className="relative min-h-0 flex-1 overflow-hidden bg-app-canvas"
               data-contextual-tour-target={
-                hasVisibleFloatingTabs ? 'floating-workspace-surface' : undefined
+                surface.kind === 'workspace' ? 'floating-workspace-surface' : undefined
               }
             >
               {/* Unresolvable stale tabs need the empty-state actions instead of a blank body. */}
-              {surface.kind === 'workspace' && hasVisibleFloatingTabs ? (
+              {surface.kind === 'workspace' ? (
                 // The tree needs a flex host owning its rect; reserve a 4px east resize lane when unmaximized so xterm's scrollbar stays uncovered.
                 <div
                   className={`absolute inset-y-0 left-0 flex ${maximized ? 'right-0' : 'right-1'}`}
@@ -151,7 +146,7 @@ export function renderFloatingTerminalPanelSurface(
                     isWorktreeActive={open}
                     isTabDragActive={isTabDragActive}
                     hoveredTabInsertion={hoveredTabInsertion}
-                    hostChrome={{ kind: 'floating-panel', topRightTrailing: panelControls }}
+                    reservedTopRightWidth={WINDOW_CONTROLS_WIDTH}
                     // Floating scratch Markdown is local context rather than a repository review surface.
                     markdownAnnotationsEnabled={false}
                   />
@@ -174,10 +169,10 @@ export function renderFloatingTerminalPanelSurface(
                 </div>
               ) : (
                 <FloatingTerminalEmptyState
-                  onNewTerminal={newTerminalTab}
-                  onNewMarkdown={newFileTab}
-                  onOpenMarkdown={openFileTab}
-                  onNewBrowser={newBrowserTab}
+                  onNewTerminal={() => createFloatingTerminalTab()}
+                  onNewMarkdown={createFloatingMarkdownTab}
+                  onOpenMarkdown={() => openFloatingMarkdownTab()}
+                  onNewBrowser={createFloatingBrowserTab}
                   showNewBrowser={managedBrowserCreationEnabled}
                   onClose={() => onOpenChange(false)}
                   onFocusPanel={focusPanelForShortcuts}
@@ -194,7 +189,7 @@ export function renderFloatingTerminalPanelSurface(
       </WorkspaceTabDragLayer>
       {renderFloatingTerminalOrchestrationCard(
         {
-          visible: showOrchestrationSetup && activeTabIsTerminal,
+          visible: showOrchestrationSetup && activeTabType === 'terminal',
           onDismiss: dismissOrchestrationSetup,
           onEnable: () => setOrchestrationDialogOpen(true)
         },

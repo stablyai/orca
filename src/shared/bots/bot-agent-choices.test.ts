@@ -3,6 +3,7 @@ import {
   buildNewTabAgentMenuRows,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import {
   botAgentChoices,
   botHomeOffers,
@@ -23,16 +24,16 @@ describe('botNewChatAgents', () => {
     const model = settled(
       [
         { kind: 'chat', agent: 'claude' },
-        { kind: 'cli', agent: 'droid', chat: true },
+        { kind: 'cli', agent: 'gemini', chat: true },
         { kind: 'chat-unavailable', agent: 'cursor', reason: 'not-on-host' },
         // Offers to install the agent first: not one the user has.
         { kind: 'chat', agent: 'grok', setup: true },
         { kind: 'chat', agent: 'kimi', setup: true }
       ],
-      ['claude', 'droid', 'cursor']
+      ['claude', 'gemini', 'cursor']
     )
-    expect(botNewChatAgents({ agent: 'droid' }, model)).toEqual([
-      { agent: 'droid' },
+    expect(botNewChatAgents({ agent: 'gemini' }, model)).toEqual([
+      { agent: 'gemini' },
       { agent: 'claude' },
       { agent: 'cursor', unavailable: 'not-on-host' }
     ])
@@ -121,6 +122,31 @@ describe('readyBotDefaultAgent', () => {
     expect(newBotAgent(botAgentChoices(ready), readyBotDefaultAgent(ready, 'codex'))).toBe('codex')
     // Antigravity is listed before Grok, but a new bot without a ready default still gets Grok.
     expect(newBotAgent(['antigravity', 'grok'], undefined)).toBe('grok')
+  })
+
+  it('picks an installed agent over higher-priority ones New bot only offers to install', () => {
+    const menu = (detectedOnHost: TuiAgent[]): BotAgentMenuModel =>
+      settled(
+        buildNewTabAgentMenuRows({
+          settings: { agentDefaultSurface: 'chat' },
+          detectedOnHost,
+          chatAgents: ['claude', 'codex', 'antigravity'],
+          hostChatAnswer: () => 'yes',
+          chatProgram: (agent) => (detectedOnHost.includes(agent) ? 'available' : 'missing'),
+          offerAgentSetup: true,
+          hostPlatform: 'darwin'
+        }),
+        detectedOnHost
+      )
+    const agyOnly = menu(['antigravity'])
+    const choices = botAgentChoices(agyOnly)
+    expect(choices).toEqual(['claude', 'codex', 'antigravity'])
+    for (const hostDefault of [undefined, 'claude', 'antigravity']) {
+      expect(newBotAgent(choices, readyBotDefaultAgent(agyOnly, hostDefault))).toBe('antigravity')
+    }
+    // With nothing installed, the install-first offers are all there is.
+    const none = menu([])
+    expect(newBotAgent(botAgentChoices(none), readyBotDefaultAgent(none, undefined))).toBe('claude')
   })
 })
 

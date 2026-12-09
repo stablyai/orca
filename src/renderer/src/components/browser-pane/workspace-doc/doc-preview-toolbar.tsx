@@ -54,6 +54,7 @@ export function DocPreviewToolbar({
 
   return (
     <BrowserChromeToolbar
+      closeTabOwner={{ worktreeId, browserPageId: previewId }}
       controls={{
         canGoBack: history.canGoBack,
         canGoForward: history.canGoForward,
@@ -66,6 +67,8 @@ export function DocPreviewToolbar({
       addressSlot={
         <DocPreviewAddressEdit identity={identity} previewId={previewId} worktreeId={worktreeId} />
       }
+      reloadLabel={reloadLabel}
+      includeReloadInOverflow={false}
       reloadControl={
         <BrowserReloadControl
           menuOpen={reloadMenuOpen}

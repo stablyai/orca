@@ -19,6 +19,7 @@ import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroup
 export function MobileBotGroupPost({
   message,
   client,
+  visible = true,
   botFolderById,
   sessions,
   fontScale,
@@ -27,6 +28,7 @@ export function MobileBotGroupPost({
 }: {
   message: BotGroupRoomRow
   client: RpcClient
+  visible?: boolean
   botFolderById: ReadonlyMap<string, string | undefined>
   sessions: ReadonlyMap<string, MobileBotGroupSession>
   fontScale: number
@@ -63,14 +65,19 @@ export function MobileBotGroupPost({
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
         </>
-      ) : (
+      ) : message.fromItems && message.turns.length === 1 ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
         <MobileBotGroupTurn
           key={turn.operationId}
+          groupId={message.groupId}
+          threadId={message.threadId}
           turn={turn}
+          line={message.fromItems && message.turns.length === 1 ? message : undefined}
+          detached={message.detached}
           client={client}
+          visible={visible}
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
           fontScale={fontScale}

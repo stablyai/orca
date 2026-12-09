@@ -26,6 +26,7 @@ export type AiVaultScanOptions = {
   defaultCodexHomeDir?: string
   wslHomeDirs?: readonly string[]
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
+  geminiSessionsDir?: string
   antigravityBrainDir?: string
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
@@ -92,11 +93,20 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
+  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
+  revision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
+export function fileVersionStamp(
+  file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
+): number | undefined {
+  return file.sizeBytes ?? file.revision
 }
 
 export type SessionFileCandidate = {
@@ -157,6 +167,8 @@ export type ResumableSessionParseState = {
   identity?(): TranscriptSessionIdentity | null
   clone(): ResumableSessionParseState
   touchFile(file: FileWithMtime): void
+  // JSON fold state a restarted scanner can resume from; absent where state is not plain data.
+  snapshot?(): unknown
   finalize(
     platform: NodeJS.Platform,
     options?: ResumableParseFinalizeOptions

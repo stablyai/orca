@@ -1,10 +1,10 @@
 import type {
-  AntigravityQuotaReading,
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
@@ -23,19 +23,17 @@ export type AntigravityUsageReading = {
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
   description: string | null
-  quota?: AntigravityQuotaReading
 }
 
 export function projectAntigravityUsageLimits(
   reading: AntigravityUsageReading,
-  updatedAt: number,
-  ownsQuotaCredential: boolean
+  updatedAt: number
 ): ProviderRateLimits {
   return {
     provider: 'antigravity',
     session: reading.session,
     weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
+    buckets: reading.buckets,
     updatedAt,
     error: null,
     status: 'ok',
@@ -43,8 +41,7 @@ export function projectAntigravityUsageLimits(
       source: 'cli',
       attemptedSources: ['cli'],
       lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli',
-      ...(reading.quota && ownsQuotaCredential ? { antigravityQuota: reading.quota } : {})
+      credentialSource: 'antigravity-cli'
     }
   }
 }
@@ -83,7 +80,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy sends a zero-value timestamp (1970-01-01) for windows with no reset scheduled.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /** Group names distinguish identical quota labels; append bucket names only for multiple windows. */
@@ -149,44 +147,8 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
   return parsed
 }
 
-function readIncludedGeminiQuota(groups: unknown[]): AntigravityQuotaReading | undefined {
-  let quota: AntigravityQuotaReading | undefined
-  for (const group of groups) {
-    if (!isRecord(group) || !Array.isArray(group.buckets) || group.buckets.length === 0) {
-      return undefined
-    }
-    for (const bucket of group.buckets) {
-      if (!isRecord(bucket)) {
-        return undefined
-      }
-      if (group.name !== 'Gemini models' && (bucket.id === '3p-5h' || bucket.id === '3p-weekly')) {
-        continue
-      }
-      const fraction = bucket.remaining_fraction
-      const resetsAt = parseResetsAt(bucket.reset_time)
-      if (
-        quota ||
-        group.name !== 'Gemini models' ||
-        bucket.id !== 'gemini-weekly' ||
-        bucket.window !== 'weekly' ||
-        bucket.disabled !== false ||
-        typeof fraction !== 'number' ||
-        !(fraction >= 0 && fraction <= 1) ||
-        resetsAt === null
-      ) {
-        return undefined
-      }
-      quota = { pool: 'gemini-weekly', remainingFraction: fraction, resetsAt }
-    }
-  }
-  return quota
-}
-
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
-export function parseAntigravityUsageEnvelope(
-  value: unknown,
-  includeEvidence = false
-): AntigravityUsageReading | null {
+export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
     return null
   }
@@ -209,14 +171,14 @@ export function parseAntigravityUsageEnvelope(
   if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
+  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
-    buckets.filter((bucket) => bucket.windowMinutes === minutes)
+    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
   return {
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
-    description: readString(data.description),
-    ...(includeEvidence ? { quota: readIncludedGeminiQuota(data.groups) } : {})
+    description: readString(data.description)
   }
 }
 
@@ -239,13 +201,8 @@ function findInStdoutEnvelopes<T>(stdout: string, read: (value: unknown) => T | 
   return null
 }
 
-export function parseAntigravityUsageStdout(
-  stdout: string,
-  includeEvidence = false
-): AntigravityUsageReading | null {
-  return findInStdoutEnvelopes(stdout, (value) =>
-    parseAntigravityUsageEnvelope(value, includeEvidence)
-  )
+export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
+  return findInStdoutEnvelopes(stdout, (value) => parseAntigravityUsageEnvelope(value))
 }
 
 /** agy's own error text from a `{"status":"ERROR","error":…}` print envelope. */

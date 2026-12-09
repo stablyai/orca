@@ -108,33 +108,29 @@ async function assertSameItem(
 ): Promise<void> {
   const store = ctx.runtime.botItems.store()
   const item = await resolveItem(store, forItem)
-  // The worker's steps: the addressed one's, its newest one's, then those of every earlier owner of
-  // its terminal, which a handed-over terminal parts, each read once. Past 200 it can't tell, so
-  // refuses. Their starts settle it without a lookup; else two items linking them are enough to tell.
+  // Walk every step in this worker's lineage (addressed, latest, and earlier terminal owners);
+  // cycle-safe via `steps` so long-lived single-item workers never hit an arbitrary step ceiling.
   const steps = new Set<string>()
   let elsewhere = false
   let unchecked = false
   const walk = (start: string): void => {
     let id: string | null = start
-    for (; id && !steps.has(id) && steps.size < 200 && !elsewhere;) {
+    for (; id && !steps.has(id) && !elsewhere;) {
       steps.add(id)
       elsewhere = (dispatchItemUid(db, id) ?? item.uid) !== item.uid
       id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
     }
-    unchecked ||= !elsewhere && id !== null && !steps.has(id)
   }
   walk(plan.addressed)
   walk(plan.latest.id)
   const savedOwners = plan.resource?.prior_owner_dispatch_ids ?? '[]'
-  // A saved list this long names more owners than the 200 steps checked, so it is never parsed.
-  unchecked ||= !elsewhere && savedOwners.length > 16_384
-  const owners = elsewhere || unchecked ? [] : parseWorkerTerminalPriorOwnerIds(savedOwners)
+  const owners = elsewhere ? [] : parseWorkerTerminalPriorOwnerIds(savedOwners)
   // An unreadable list, as the terminal's release treats it, can't be checked.
   unchecked ||= owners === null
   if (owners) {
     for (const owner of owners) {
       walk(owner)
-      if (elsewhere || unchecked) {
+      if (elsewhere) {
         break
       }
     }
@@ -146,9 +142,11 @@ async function assertSameItem(
       { effectsApplied: false }
     )
   }
-  elsewhere ||= (await store.itemsLinking('dispatch', [...steps], 2)).some(
-    (uid) => uid !== item.uid
-  )
+  const allSteps = [...steps]
+  for (let offset = 0; offset < allSteps.length && !elsewhere; offset += 500) {
+    const chunk = allSteps.slice(offset, offset + 500)
+    elsewhere = (await store.itemsLinking('dispatch', chunk, 2)).some((uid) => uid !== item.uid)
+  }
   if (elsewhere) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -168,6 +166,8 @@ export async function startWorkerFollowUp(args: {
   takesMailOf?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
+  /** `send --for <message id>`: the question this follow-up is started to answer. */
+  forQuestion?: string
 }): Promise<WorkerFollowUpOutcome> {
   const { ctx, db } = args
   const { latest, resource } = args.plan
@@ -189,7 +189,8 @@ export async function startWorkerFollowUp(args: {
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
-          : {})
+          : {}),
+        ...(args.forQuestion !== undefined ? { forQuestion: args.forQuestion } : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.
       { ...ctx, orchestrationMutation: undefined },

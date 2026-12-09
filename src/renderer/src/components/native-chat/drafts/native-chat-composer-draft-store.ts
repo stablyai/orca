@@ -266,6 +266,22 @@ export function setNativeChatComposerTargetSelection(
   if (!load.hydrated || load.gaveUp) {
     return false
   }
-  updateNativeChatComposerDraft(scopeKey, { targetSelection }, 'immediate')
+  // A pick replacing one from under a second ago is coalesced like typing (flushed before quit),
+  // so a run of rail picks saves the draft about once; a lone pick still saves now.
+  const now = Date.now()
+  const replacesRecentPick =
+    Boolean(records.get(currentDraftScope(scopeKey))?.targetSelection) &&
+    lastPick?.scopeKey === scopeKey &&
+    now - lastPick.at < PICK_COALESCE_MS
+  // One slot: only the latest pick can be coalesced, and after a clear there is none to replace.
+  lastPick = targetSelection ? { scopeKey, at: now } : null
+  updateNativeChatComposerDraft(
+    scopeKey,
+    { targetSelection },
+    replacesRecentPick ? 'deferred' : 'immediate'
+  )
   return true
 }
+
+const PICK_COALESCE_MS = 1000
+let lastPick: { scopeKey: string; at: number } | null = null

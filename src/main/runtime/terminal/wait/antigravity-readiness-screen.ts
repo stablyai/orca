@@ -24,6 +24,8 @@ const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
   'i'
 )
+const ESC_TO_CANCEL_FOOTER_RE = /^esc to cancel(?:$|\s)/i
+const IDLE_SHORTCUTS_FOOTER_RE = /^\? for shortcuts/i
 const SIGN_IN_SUPERSEDED_RE = new RegExp(
   String.raw`\u2500{8,}|\? for shortcuts|select login method|no authentication methods available|do you trust`,
   'i'
@@ -32,6 +34,10 @@ const MAX_FOOTER_ROWS = 8
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 const MAX_COMPOSER_DRAFT_ROWS = 20
 const SIGNING_IN_TAIL_LINES = 3
+// agy swaps its composer for this survey after a turn, and the next keys typed answer it (#46285).
+const FEEDBACK_SURVEY_TEXT = "how'sthecliexperiencesofar?helpusimprove:[1]good[2]fine[3]bad[0]skip"
+// The survey wrapped at 20 columns plus agy's footer and stacked statusLine rows.
+const FEEDBACK_SURVEY_SCAN_ROWS = 16
 
 function nonBlankTrimmed(lines: readonly string[]): string[] {
   const result: string[] = []
@@ -183,11 +189,11 @@ export function detectPaneAntigravityAnnouncement(
   return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
 }
 
-/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
-export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
-  const rows = nonBlankTrimmed(lines)
+function findAntigravityComposerBoxBounds(
+  rows: readonly string[]
+): { top: number; bottom: number } | null {
   if (rows.length < 3 || isAntigravitySigningInScreen(rows)) {
-    return false
+    return null
   }
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
   const rules: number[] = []
@@ -210,18 +216,62 @@ export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
       continue
     }
     if (rows.slice(bottom + 1).some((line) => PICKER_FOOTER_RE.test(line))) {
-      return false
+      return null
     }
-    return true
+    return { top, bottom }
   }
-  return false
+  return null
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, or permission prompts. */
+/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
+export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
+  return findAntigravityComposerBoxBounds(nonBlankTrimmed(lines)) !== null
+}
+
+/** True when Antigravity's composer box shows an active turn (`esc to cancel` or a spinner row above it,
+ *  matching custom statusLines where the hint row is replaced) and no picker or idle shortcuts footer. */
+export function hasAntigravityWorkingComposerBox(lines: readonly string[]): boolean {
+  const rows = nonBlankTrimmed(lines)
+  const box = findAntigravityComposerBoxBounds(rows)
+  if (!box) {
+    return false
+  }
+  const footer = rows.slice(box.bottom + 1)
+  if (footer.some((line) => IDLE_SHORTCUTS_FOOTER_RE.test(line))) {
+    return false
+  }
+  return (
+    footer.some((line) => ESC_TO_CANCEL_FOOTER_RE.test(line)) ||
+    (box.top > 0 && BRAILLE_SPINNER_RE.test(rows[box.top - 1]))
+  )
+}
+
+/** True while agy's feedback survey owns the bottom rows; a composer below it means quoted text.
+ *  Whitespace is dropped so any wrap width matches. */
+export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean {
+  const rows: string[] = []
+  for (let i = lines.length - 1; i >= 0 && rows.length < FEEDBACK_SURVEY_SCAN_ROWS; i -= 1) {
+    const row = lines[i].trim()
+    if (COMPOSER_RULE_RE.test(row)) {
+      break
+    }
+    if (row.length > 0) {
+      rows.push(row)
+    }
+  }
+  // Why: word wrap never splits `[0]`, so screens without it skip the join over wide rows.
+  if (!rows.some((row) => row.includes('[0]'))) {
+    return false
+  }
+  return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
+}
+
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or permission prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
     isAntigravitySigningInScreen(screen.lines) ||
     hasAntigravityAnnouncementBanner(screen.lines) ||
+    hasAntigravityFeedbackSurvey(screen.lines) ||
     hasAntigravityPermissionDialog(screen.lines)
   )
 }

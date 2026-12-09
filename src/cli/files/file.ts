@@ -86,18 +86,25 @@ async function openFileEdit(
   }
 }
 
+// The runtime reads a staged diff's left side from HEAD:<oldPath ?? path>, so a staged rename needs its source.
+function getStagedRenameSource(entry: GitStatusEntry): string | undefined {
+  return entry.area === 'staged' && entry.status === 'renamed' ? entry.oldPath : undefined
+}
+
 async function openFileDiff(
   ctx: HandlerContext,
   worktree: string,
   path: string,
   staged: boolean,
-  navigation: RuntimeNavigationTarget
+  navigation: RuntimeNavigationTarget,
+  oldPath: string | undefined
 ): Promise<FileOpenRecord> {
   const result = await callFileOpen(ctx, 'files.openDiff', {
     worktree,
     relativePath: path,
     staged,
-    navigation
+    navigation,
+    oldPath
   })
   return {
     path,
@@ -210,7 +217,14 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
           })
         } else {
           const record = await openWithFocusOnce(() =>
-            openFileDiff(ctx, worktree, entry.path, staged, navigation)
+            openFileDiff(
+              ctx,
+              worktree,
+              entry.path,
+              staged,
+              navigation,
+              getStagedRenameSource(entry)
+            )
           )
           const records = record.opened ? opened : skipped
           records.push(record)
