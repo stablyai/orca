@@ -13669,6 +13669,7 @@
           "openFilename": "Ouvrez {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Quand un espace de travail se met en veille ou se réveille, ou que l’état de pause ou la conversation principale d’un bot change",
           "worktreeCreated": "Quand un espace de travail est créé",
           "worktreeRemoved": "Quand un espace de travail est supprimé",
           "agentStatusChanged": "Quand l’état d’un Agent change",

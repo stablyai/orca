@@ -11551,6 +11551,7 @@
           "next": "Próxima captura"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Quando um espaço de trabalho entra em suspensão ou é reativado, ou quando o estado de pausa ou a conversa principal de um bot muda",
           "worktreeCreated": "Quando um espaço de trabalho é criado",
           "worktreeRemoved": "Quando um espaço de trabalho é removido",
           "agentStatusChanged": "Quando o status de um agente muda",

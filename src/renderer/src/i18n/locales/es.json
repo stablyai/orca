@@ -13266,6 +13266,7 @@
           "openFilename": "Abre {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Cuando un espacio de trabajo entra en reposo o se reactiva, o cuando cambia el estado de pausa o el chat principal de un bot",
           "worktreeCreated": "Cuando se crea un espacio de trabajo",
           "worktreeRemoved": "Cuando se elimina un espacio de trabajo",
           "agentStatusChanged": "Cuando cambia el estado de un Agent",

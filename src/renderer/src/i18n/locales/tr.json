@@ -15165,6 +15165,7 @@
           "needsWorkspace": "Açık bir çalışma alanı gerekir"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Bir çalışma alanı uykuya geçtiğinde veya uyandığında ya da bir botun duraklatma durumu veya ana sohbeti değiştiğinde",
           "worktreeCreated": "Bir çalışma alanı oluşturulduğunda",
           "worktreeRemoved": "Bir çalışma alanı kaldırıldığında",
           "agentStatusChanged": "Bir ajanın durumu değiştiğinde",

@@ -15198,6 +15198,7 @@
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Wenn ein Arbeitsbereich in den Ruhezustand wechselt oder aufwacht oder sich der Pausenstatus oder der Home-Chat eines Bots ändert",
           "worktreeCreated": "Wenn ein Arbeitsbereich erstellt wird",
           "worktreeRemoved": "Wenn ein Arbeitsbereich entfernt wird",
           "agentStatusChanged": "Wenn sich der Status eines Agenten ändert",
