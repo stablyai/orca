@@ -59,6 +59,7 @@ async function readPullRequestCommitIds(
 async function isStaleMergedGiteaPullRequest(args: {
   raw: RawGiteaPullRequest
   repo: GiteaRepoRef
+  branchName: string
   linkedPRNumber: number | null | undefined
   repoPath: string
   connectionId?: string | null
@@ -76,6 +77,8 @@ async function isStaleMergedGiteaPullRequest(args: {
     reviewHead: raw.head?.sha?.trim() || null,
     baseBranchName: raw.base?.ref?.trim() || undefined,
     commitsKey: JSON.stringify([repo.apiBaseUrl, commitsPath]),
+    // A deleted head branch lists refs/pull/N/head, whose sha is frozen at the PR head.
+    reviewHeadMayBeLive: raw.head?.ref?.trim() === args.branchName,
     readCommitIds: () => readPullRequestCommitIds(args.request, commitsPath),
     repoPath: args.repoPath,
     connectionId: args.connectionId,

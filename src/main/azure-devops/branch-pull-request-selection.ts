@@ -106,11 +106,12 @@ export async function isStaleCompletedPullRequest(args: {
     return true
   }
   const commitsPath = `${args.pullRequestsPath}/${raw.pullRequestId}/commits`
+  const reviewHead = raw.lastMergeSourceCommit?.commitId?.trim() || null
   return isStaleMergedReview({
     memos: staleMergedReviewMemos,
-    reviewHead: raw.lastMergeSourceCommit?.commitId?.trim() || null,
+    reviewHead,
     baseBranchName: raw.targetRefName?.replace(/^refs\/heads\//, ''),
-    commitsKey: JSON.stringify([args.repo.apiBaseUrl, commitsPath]),
+    commitsKey: JSON.stringify([args.repo.apiBaseUrl, commitsPath, reviewHead]),
     readCommitIds: () => readPullRequestCommitIds(args.repo, commitsPath),
     repoPath: args.repoPath,
     connectionId: args.connectionId,

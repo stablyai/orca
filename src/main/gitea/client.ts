@@ -281,21 +281,23 @@ export async function getGiteaPullRequestForBranch(
       PULL_REQUEST_PAGE_LIMIT,
       MAX_PULL_REQUEST_PAGES
     )
-    const raw = pullRequests.find((item) => matchesBranch(item, branchName))
-    if (
-      raw &&
-      !(await isHiddenGiteaBranchPullRequest({
-        raw,
-        repo,
-        branchName,
-        linkedPRNumber,
-        repoPath,
-        connectionId,
-        options,
-        request: (path, searchParams) => requestJson(repo, path, { searchParams }, true)
-      }))
-    ) {
-      return normalizePullRequest(repo, raw)
+    // A comment can sort a hidden merged PR ahead of the branch's open PR.
+    for (const raw of pullRequests) {
+      if (
+        matchesBranch(raw, branchName) &&
+        !(await isHiddenGiteaBranchPullRequest({
+          raw,
+          repo,
+          branchName,
+          linkedPRNumber,
+          repoPath,
+          connectionId,
+          options,
+          request: (path, searchParams) => requestJson(repo, path, { searchParams }, true)
+        }))
+      ) {
+        return normalizePullRequest(repo, raw)
+      }
     }
   }
 

@@ -29,7 +29,13 @@ const OLD_HEAD = 'a'.repeat(40)
 const OLD_EARLIER_COMMIT = 'b'.repeat(40)
 const NEW_HEAD = 'c'.repeat(40)
 
-function serveMergedPullRequest(number: number): void {
+type ListedPullRequest = {
+  number: number
+  merged?: boolean
+  head: { ref: string; label?: string; sha?: string }
+}
+
+function serve(listed: ListedPullRequest[], commits: string[]): string[] {
   invalidateGiteaPullRequestScanForRepo({
     host: 'gitea.example',
     owner: 'team',
@@ -37,26 +43,36 @@ function serveMergedPullRequest(number: number): void {
     apiBaseUrl: 'https://gitea.example/api/v1',
     webBaseUrl: 'https://gitea.example/team/repo'
   })
+  const commitsRequests: string[] = []
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith('/pulls')) {
-      return Response.json([
-        {
+      return Response.json(
+        listed.map(({ number, merged = true, head }) => ({
           number,
-          title: 'Earlier work on this branch name',
-          state: 'closed',
-          merged: true,
+          title: 'Work on this branch name',
+          state: merged ? 'closed' : 'open',
+          merged,
           html_url: `https://gitea.example/team/repo/pulls/${number}`,
-          head: { ref: 'feature', sha: OLD_HEAD },
+          head,
           base: { ref: 'main' }
-        }
-      ])
+        }))
+      )
     }
-    if (url.pathname.endsWith(`/pulls/${number}/commits`)) {
-      return Response.json([{ sha: OLD_EARLIER_COMMIT }, { sha: OLD_HEAD }])
+    if (url.pathname.endsWith('/commits')) {
+      commitsRequests.push(url.pathname)
+      return Response.json(commits.map((sha) => ({ sha })))
     }
     return Response.json({ state: 'success', statuses: [] })
   })
+  return commitsRequests
+}
+
+function serveMergedPullRequest(number: number): string[] {
+  return serve(
+    [{ number, head: { ref: 'feature', sha: OLD_HEAD } }],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
 }
 
 beforeEach(() => {
@@ -89,4 +105,86 @@ it('keeps a merged PR while the checkout HEAD is one of its commits', async () =
     number: 9,
     state: 'merged'
   })
+})
+
+it('ignores a reused-branch merged PR whose listed head is the live branch tip', async () => {
+  // Forgejo and older Gitea list the branch's live tip while the head branch exists.
+  serve([{ number: 10, head: { ref: 'feature', sha: NEW_HEAD } }], [OLD_EARLIER_COMMIT, OLD_HEAD])
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+  expect(headIsEquivalent).not.toHaveBeenCalled()
+})
+
+it('trusts the listed head of a merged PR whose head branch was deleted', async () => {
+  const commitsRequests = serve(
+    [{ number: 11, head: { ref: 'refs/pull/11/head', label: 'feature', sha: OLD_HEAD } }],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  readHead.mockResolvedValue(OLD_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 11,
+    state: 'merged'
+  })
+  expect(commitsRequests).toEqual([])
+})
+
+it('reads a merged PR commit list once while the live branch tip moves', async () => {
+  readHead.mockResolvedValue(NEW_HEAD)
+  const firstRequests = serve(
+    [{ number: 12, head: { ref: 'feature', sha: NEW_HEAD } }],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+  const secondRequests = serve(
+    [{ number: 12, head: { ref: 'feature', sha: 'd'.repeat(40) } }],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+
+  expect([...firstRequests, ...secondRequests]).toHaveLength(1)
+})
+
+it('returns the open PR when a hidden merged PR on the reused branch sorts first', async () => {
+  serve(
+    [
+      { number: 13, head: { ref: 'feature', sha: OLD_HEAD } },
+      { number: 14, merged: false, head: { ref: 'feature', sha: NEW_HEAD } }
+    ],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 14,
+    state: 'open'
+  })
+})
+
+it('reads the commits of a merged PR listed without a head sha', async () => {
+  serve([{ number: 15, head: { ref: 'feature' } }], [OLD_EARLIER_COMMIT, OLD_HEAD])
+  readHead.mockResolvedValue(OLD_EARLIER_COMMIT)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 15,
+    state: 'merged'
+  })
+})
+
+it('retries an unproven rebase once its short retention ends', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  serve(
+    [{ number: 16, head: { ref: 'refs/pull/16/head', label: 'feature', sha: OLD_HEAD } }],
+    [OLD_HEAD]
+  )
+  readHead.mockResolvedValue(NEW_HEAD)
+  const lookup = () => getGiteaPullRequestForBranchOrThrow('/repo', 'feature')
+
+  expect(await lookup()).toBeNull()
+  headIsEquivalent.mockResolvedValue(true)
+  expect(await lookup()).toBeNull()
+  vi.setSystemTime(Date.now() + 5 * 60_000)
+  expect(await lookup()).toMatchObject({ number: 16, state: 'merged' })
+  vi.useRealTimers()
 })

@@ -18,7 +18,8 @@ export function createStaleMergedReviewMemos(): StaleMergedReviewMemos {
     rebaseProof: new MergedReviewMembershipMemo<boolean>({
       weight: () => 1,
       maxWeight: 200,
-      ttl: () => 6 * 60 * 60_000
+      // A fetch can make an unproven rebase provable without changing this key.
+      ttl: (proven) => (proven ? 6 * 60 * 60_000 : 5 * 60_000)
     })
   }
 }
@@ -28,8 +29,10 @@ export async function isStaleMergedReview(args: {
   memos: StaleMergedReviewMemos
   reviewHead: string | null
   baseBranchName: string | undefined
-  // Identifies the review's commit list across polls; the review head is appended.
+  // Identifies the review's commit list across polls.
   commitsKey: string
+  // Forgejo and older Gitea list the live branch tip, which a reused branch moves past the review.
+  reviewHeadMayBeLive?: boolean
   readCommitIds: () => Promise<ReadonlySet<string>>
   repoPath: string
   connectionId?: string | null
@@ -45,21 +48,19 @@ export async function isStaleMergedReview(args: {
   if (!currentHead) {
     return false
   }
-  if (!reviewHead) {
-    return true
-  }
-  if (reviewHead === currentHead) {
+  if (reviewHead === currentHead && !args.reviewHeadMayBeLive) {
     return false
   }
   // A checkout behind the merged review (web-applied suggestion, push from another clone) is still this review.
   const commitIds = await args.memos.commitIds
-    .read(JSON.stringify([args.commitsKey, reviewHead]), args.readCommitIds, {
-      refreshFailed: args.userRefresh
-    })
+    .read(args.commitsKey, args.readCommitIds, { refreshFailed: args.userRefresh })
     // A transient commits failure keeps the review, so it cannot refuse Create PR for the failure TTL.
     .catch(() => null)
   if (!commitIds || commitIds.has(currentHead.toLowerCase())) {
     return false
+  }
+  if (!reviewHead || (args.reviewHeadMayBeLive && !commitIds.has(reviewHead.toLowerCase()))) {
+    return true
   }
   // A local rebase mints a SHA the forge never saw; prove it adds nothing beyond the merged review.
   const isEquivalentRebase = await args.memos.rebaseProof.read(
