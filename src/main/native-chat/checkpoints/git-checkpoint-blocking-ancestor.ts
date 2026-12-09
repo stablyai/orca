@@ -1,39 +1,63 @@
 import { lstat, stat } from 'node:fs/promises'
+import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 
-/** The nearest ancestor of `relPath` that exists as something other than a directory, if any. */
+export type AncestorKind = 'dir' | 'dirLink' | 'nonDir' | 'missing'
+
+// Other errors count as directories so an unreadable ancestor never blocks.
+async function ancestorKind(hostPath: string): Promise<AncestorKind> {
+  let info: Awaited<ReturnType<typeof lstat>>
+  try {
+    info = await lstat(hostPath)
+  } catch (error) {
+    return fsErrorCode(error) === 'ENOENT' ? 'missing' : 'dir'
+  }
+  if (info.isDirectory()) {
+    return 'dir'
+  }
+  if (!info.isSymbolicLink()) {
+    return 'nonDir'
+  }
+  const followsToDir = await stat(hostPath).then(
+    (s) => s.isDirectory(),
+    () => true
+  )
+  return followsToDir ? 'dirLink' : 'nonDir'
+}
+
+/**
+ * The shallowest ancestor of `relPath` that Git would delete to create the checkpoint directory,
+ * or null when nothing blocks. A missing file under a directory link is not blocked. For a file
+ * below a directory link, POSIX Git replaces the link itself, while Git for Windows walks through
+ * a junction and deletes the file, so `windowsGit` reports the file. (Node cannot tell a junction
+ * from a directory symlink; for the latter check-ignore refuses the path as beyond a symlink.)
+ * `kindCache` is keyed by ancestor relPath and shared across one preflight.
+ */
 export async function findBlockingAncestor(
   topLevel: string,
   relPath: string,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  windowsGit: boolean,
+  kindCache: Map<string, AncestorKind>
 ): Promise<string | null> {
   const segments = relPath.split('/')
-  // Windows reports a path under a file as ENOENT, like any other missing path, so the walk below
-  // runs for every missing file there: a parent that is already a directory rules a blocker out.
-  if (process.platform === 'win32' && segments.length > 1) {
-    const parent = resolveContainedHostTarget(topLevel, segments.slice(0, -1).join('/'), wslDistro)
-    if (
-      parent &&
-      (await stat(parent.hostPath).then(
-        (info) => info.isDirectory(),
-        () => false
-      ))
-    ) {
-      return null
-    }
-  }
   let prefix = ''
+  let firstDirLink: string | null = null
   for (let i = 0; i + 1 < segments.length; i++) {
     prefix = prefix ? `${prefix}/${segments[i]}` : segments[i]!
-    const anc = resolveContainedHostTarget(topLevel, prefix, wslDistro)
-    if (!anc) {
-      continue
+    let kind = kindCache.get(prefix)
+    if (kind === undefined) {
+      const anc = resolveContainedHostTarget(topLevel, prefix, wslDistro)
+      kind = anc ? await ancestorKind(anc.hostPath) : 'dir'
+      kindCache.set(prefix, kind)
     }
-    const ancIsDir = await lstat(anc.hostPath)
-      .then((s) => s.isDirectory())
-      .catch(() => true)
-    if (!ancIsDir) {
-      return prefix
+    if (kind === 'missing') {
+      return null
+    }
+    if (kind === 'dirLink') {
+      firstDirLink ??= prefix
+    } else if (kind === 'nonDir') {
+      return windowsGit ? prefix : (firstDirLink ?? prefix)
     }
   }
   return null

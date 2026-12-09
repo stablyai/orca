@@ -220,7 +220,9 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
-  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts'
+  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
