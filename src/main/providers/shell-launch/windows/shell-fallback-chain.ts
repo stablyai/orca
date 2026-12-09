@@ -3,7 +3,11 @@ import {
   quoteStartupArg,
   tokenizeStartupCommand
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
+import {
+  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
+  quotePowerShellLiteral
+} from '../../../../shared/shell/launch/powershell-native-argument'
+import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
 import {
@@ -21,7 +25,9 @@ export type WindowsShellSpawnAttempt = {
   startupCommand?: string
 }
 
-const POWERSHELL_PLAIN_WORD = /^[^'"`$@,‘’‚‛“”„]+$/
+const POWERSHELL_PLAIN_WORD = new RegExp(
+  `^[^'"\`$@,${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}\u201C\u201D\u201E]+$`
+)
 const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
@@ -31,7 +37,7 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
   // Multi-line input is typed line by line into cmd.exe; joining it into one line changes what runs.
   if (
     command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS ||
-    /[\r\n]/.test(command.replace(/(\r\n|\r|\n)$/, ''))
+    /[\r\n]/.test(stripSubmitTerminator(command))
   ) {
     return null
   }

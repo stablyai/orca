@@ -1,10 +1,7 @@
+import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TerminalHost } from '../terminal-host'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
-
-vi.mock('../../../pty/process-retirement/pty-descendant-termination', () => ({
-  killWithDescendantSweep: vi.fn(async () => {})
-}))
 
 let host: TerminalHost | undefined
 

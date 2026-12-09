@@ -92,10 +92,14 @@ describe('Windows PowerShell spawn chain startup command', () => {
     "claude 'unterminated",
     // Typed line by line on main; one cmd line would run something else.
     "claude 'a'\nclaude 'b'",
-    "claude 'a'\r\nclaude 'b'",
-    // Longer than cmd.exe can run, so the large inlined prompt is not tokenized.
-    `claude '${'x'.repeat(8192)}'`
+    "claude 'a'\r\nclaude 'b'"
   ])('keeps %j unchanged', (command) => {
+    expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
+    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+  })
+
+  it('keeps a line longer than cmd.exe can run unchanged', () => {
+    const command = `claude '${'x'.repeat(8192)}'`
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })
