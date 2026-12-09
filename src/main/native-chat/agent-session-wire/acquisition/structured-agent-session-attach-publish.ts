@@ -1,3 +1,4 @@
+import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { AgentModelCatalogSource } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 // The attach's last commit: the child it spawned or kept becomes the session's, its sink the one
 // the session's events go through, and its open begins.
@@ -45,6 +46,23 @@ export type AttachAttempt = {
   startup: StructuredAgentSessionStartupAttempt | null
   bound: BoundAttach | null
   rewind: StructuredRewindRecoveryEvidence
+}
+
+export function freshStructuredAgentSessionAttachAttempt(
+  context: StructuredAgentSessionAttachContext,
+  params: AgentSessionAttachParams
+): AttachAttempt {
+  return {
+    candidate: null,
+    committed: false,
+    startup: null,
+    bound: null,
+    rewind: null,
+    catalogSource: context.deps.modelCatalog?.captureSource?.({
+      provider: params.agent,
+      location: params.location
+    })
+  }
 }
 
 /** The provider's word on a rewind in doubt for the child this attach bound, read outside the

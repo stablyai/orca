@@ -1,3 +1,4 @@
+import { isBotBudgetAdmissionRefusal } from '../../../../shared/bots/bot-budget-refusal'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
@@ -50,6 +51,8 @@ export type AgentSessionPreSpawnReason = Extract<
   | 'runtimeNotInstalled'
   | 'conversationOpenInTerminal'
   | 'launchPreparationFailed'
+  | 'botBudgetExhausted'
+  | 'botBudgetAccountingUnavailable'
 >
 
 /** First-hand proof that acquisition spawned no process. */
@@ -63,7 +66,15 @@ export class AgentSessionPreSpawnError extends Error {
   ) {
     super(options.message ?? (cause instanceof Error ? cause.message : String(cause)), { cause })
     this.name = 'AgentSessionPreSpawnError'
-    this.reason = options.reason ?? (isAgentSessionPreSpawnError(cause) ? cause.reason : undefined)
+    const budgetReason = isBotBudgetAdmissionRefusal(cause)
+      ? cause.refusal.details?.reason === 'botBudgetExhausted'
+        ? 'botBudgetExhausted'
+        : 'botBudgetAccountingUnavailable'
+      : undefined
+    this.reason =
+      options.reason ??
+      budgetReason ??
+      (isAgentSessionPreSpawnError(cause) ? cause.reason : undefined)
   }
 }
 

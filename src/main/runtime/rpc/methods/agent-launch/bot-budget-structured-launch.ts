@@ -60,7 +60,7 @@ export async function createBudgetedStructuredSession(
         botId,
         sourceId,
         now: observedAt,
-        active: true
+        active: false
       })
       if (inserted) {
         newRows.add(botId)
@@ -110,15 +110,7 @@ export async function createBudgetedStructuredSession(
     } else if (args.atRest) {
       result = await createStructuredAgentSessionForWorktree(args)
       if (result.ok && !result.replayed) {
-        const neverStarted =
-          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.neverStarted ===
-          true
-        await recordBotBudgetUnsupportedWork(
-          context.runtime,
-          initialBotIds,
-          sourceId,
-          !neverStarted
-        )
+        await recordBotBudgetUnsupportedWork(context.runtime, initialBotIds, sourceId, false)
       }
     } else {
       const prepared = await resolveUncommittedStructuredCreate(

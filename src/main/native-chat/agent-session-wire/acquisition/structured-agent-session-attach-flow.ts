@@ -101,7 +101,7 @@ export type AttachFlowInput = {
   onPublish?: (attached: AttachedJournal, recordOutcome: () => Promise<void>) => Promise<void>
   eventSink?: StructuredAgentSessionEventSink
   /** Prevent acquisition-window events from reaching superseded journals. */
-  onAcquiring?: () => Promise<void> | void
+  onAcquiring?: (record: AgentSessionRecord) => Promise<void> | void
   /** Refuses the spawn while a terminal may still be writing the record's conversation. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
   /** Settles writes already captured by the superseded journal before opening another. */
@@ -111,7 +111,7 @@ export type AttachFlowInput = {
   /** Report release failure cause and whether provider-root exit was observed. */
   onAcquisitionReleased?: (cause: unknown, verdict: { rootGone: boolean }) => void
   /** Provider words stay host-side, outside refusals. */
-  onAcquisitionFailed?: (error: unknown) => void
+  onAcquisitionFailed?: (error: unknown) => Promise<void> | void
 }
 
 export async function performAttach(
@@ -225,6 +225,7 @@ export async function performAttach(
         owner = 'acquired'
       }
     } catch (error) {
+      await input.onAcquisitionFailed?.(error)
       const wording = {
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
@@ -248,7 +249,6 @@ export async function performAttach(
           )
         }
       }
-      input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
       if (failed || thrown !== error || keptProviderRelayUnreachableWithin(error)) {
