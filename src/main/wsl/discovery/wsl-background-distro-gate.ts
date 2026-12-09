@@ -108,8 +108,9 @@ function settledRunningFloor(distro: string): number {
 }
 
 /**
- * The earliest start a running read may have: after `startedAfter` and any stop's settle window.
- * Waits until that moment has passed, so a probe started on return qualifies.
+ * The earliest start a running read may have: after `startedAfter` (a performance.now() time, at
+ * most one settle window ahead) and any stop's settle window. Waits until that moment has passed,
+ * so a probe started on return qualifies.
  */
 export async function settledWslRunningReadAnchor(
   distro: string,
@@ -117,9 +118,11 @@ export async function settledWslRunningReadAnchor(
 ): Promise<number | undefined> {
   ensureStopSubscription()
   const floor = settledRunningFloor(distro)
-  // A future anchor (say, a Date.now() stamp on this performance.now() clock) would never be reached.
+  // Further ahead than a settle window is the wrong clock (say, Date.now()) and would never be reached.
   const requested =
-    startedAfter === undefined ? undefined : Math.min(startedAfter, performance.now())
+    startedAfter === undefined
+      ? undefined
+      : Math.min(startedAfter, performance.now() + WSL_STOP_SETTLE_MS)
   const anchor = floor === -Infinity ? requested : Math.max(requested ?? -Infinity, floor)
   // Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until the anchor has passed.
   const settled = anchor ?? -Infinity
