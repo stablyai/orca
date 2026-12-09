@@ -5,8 +5,18 @@ import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 export function requireBotBudgetOwner(
   context: Pick<RpcContext, 'caller' | 'callerScope' | 'plugin'>
 ): void {
+  const scope = context.callerScope
+  const owner =
+    context.caller?.kind === 'desktop'
+      ? scope === undefined || scope.kind === 'owner'
+      : context.caller?.kind === 'paired-device' &&
+        (scope?.kind === 'mobile'
+          ? !scope.delegated || scope.budgetOwner === true
+          : scope?.kind === 'runtime-paired' &&
+            !scope.browser &&
+            scope.grants.includes('desktop-control'))
   if (
-    (context.caller?.kind !== 'desktop' && context.caller?.kind !== 'paired-device') ||
+    !owner ||
     isAgentRpcCaller(context.caller) ||
     context.plugin ||
     context.callerScope?.kind === 'bot-share'

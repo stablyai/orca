@@ -244,7 +244,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     const transport = authenticatedSocket?.transport
     const callerScope = callerScopeOf(
       device,
-      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true,
+      device.parentDeviceId ? this.deviceRegistry?.getDevice(device.parentDeviceId) : undefined
     )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
