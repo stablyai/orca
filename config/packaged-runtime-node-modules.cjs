@@ -44,8 +44,6 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@orca/process-host',
   '@parcel/watcher',
   'i18next',
-  'iconv-lite',
-  'jschardet',
   'jsonc-parser',
   'node-pty',
   'proper-lockfile',
