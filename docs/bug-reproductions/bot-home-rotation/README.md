@@ -7,7 +7,7 @@ This implements item 1 of [#60580](https://github.com/stablyai/orca/issues/60580
 The host persists `homeRotation: { setting, since }` on the bot through the existing bot store. Missing or malformed settings are off. The owner’s host connection, including its CLI, can update them through a non-shared RPC; teammate share connections cannot. Generic bot edits keep the existing owner-surface gate; clearing the policy removes it. Enabling requires at least one trigger:
 
 - `dailyAt`: `HH:mm` in the execution host's local timezone, using the existing automation calendar and DST rules.
-- `afterTurns`: completed turns in the current Home session, using the journal's maintained turn count.
+- `afterTurns`: ended turns (including failed/interrupted turns) in the current Home session, using the journal's maintained turn count.
 - `contextTokens`: the provider's latest known main-thread context input, including input cache. Unknown or percentage-only context does not satisfy a token threshold. Output tokens are not added to context input.
 
 Triggers are alternatives. A daily occurrence must be newer than both the Home's durable creation time and the saved policy's activation time. Sleeping through several days owes one replacement, not a replay of every missed day. A manual replacement satisfies old daily slots too. No independent rotation ledger or timer is needed for those decisions.
@@ -18,7 +18,7 @@ The optional `saveOpenItems` setting requests a bounded checkpoint of outstandin
 
 The existing automation minute tick checks only enabled bots. A single pass per runtime prevents overlaps. Full wake and shutdown checks gate admission. Home and session locks serialize replacement against bot sends/manual resets; the existing native host close lane requires provable idle state, no queued input and no active chat reader. Busy/unknown work is retried on a later tick, never stopped to meet a schedule. Configuration changes invalidate the attempt, including a compare-and-set inside the bot store queue.
 
-A clear successor is read and closed as the live session while the original Home pointer remains the compare target. Completed-turn thresholds apply to the current journal epoch (a clear starts the count again). Context reads decode at most 128 newest turn markers and return unknown when older facts are outside that window. Daily/turn triggers avoid the context read when already due. No transcript parser, provider query, inference or additional timer is introduced.
+A clear successor is read and closed as the live session while the original Home pointer remains the compare target. Ended-turn thresholds apply to the current journal epoch (a clear starts the count again). Context reads decode at most 128 newest turn markers and return unknown when older facts are outside that window. Daily/turn triggers avoid the context read when already due. No transcript parser, provider query, inference or additional timer is introduced.
 
 Only the owner’s Home rotates. Teammate Homes, side chats and group rooms are unchanged. A selected remote/headless host runs its own scheduler and native Home; no paired client performs a second rotation. Folder workspaces need no Git. The existing replacement preserves history and memory, hands over active runs/waits and handles queued messages using its established rules. Automatic rotation retains the old tab identity as history to protect offline phone drafts; the new Home is shown without focus when the old one was visible. Closing historical tabs remains a user action; a failed tab publication does not stop handover.
 
@@ -27,3 +27,7 @@ A failed checkpoint defers replacement. Its single memory file is replaced atomi
 ## Restart admission regression
 
 An isolated scheduler run exposed a cold-chat bug in existing automatic-close admission: a persisted released lease without a child was still classified as an unproven replaced runtime. The close lane now recognizes a reconciled released lease with no child as separate evidence, while retaining pending-ingress, queued-input, reader-snapshot, conflict and recovery guards. The real host/store regression reopens from disk and refuses a recovering lease. Reverting only that distinction makes the positive regression fail with the original refusal; the production source was restored before validation.
+
+## End-to-end proof
+
+The built CLI configured a disposable native bot through the real headless server, and the real automation minute tick replaced its persisted Home after the one-turn threshold. The first successful run observed a new Home ID after 60.6 seconds. This is a measured scheduler observation, not an exact-minute guarantee. The same CLI read and disabled the policy afterward. Real bots, credentials and provider transcripts were not touched.

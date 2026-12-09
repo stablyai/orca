@@ -630,7 +630,7 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "## Automatic bot Home rotation",
   "",
-  "The owner can inspect with `ORCA bot home-rotation get --bot <name> --json` and configure with `ORCA bot home-rotation set --bot <name> --on --daily-at 03:00 --after-turns 100 --context-tokens 200000 --save-open-items yes`. Use `--off` to disable, `none` to clear a trigger, and `--environment` for the bot’s host. Off by default; host-local daily time, completed current-epoch turns, or known main-thread context input trigger an idle-only replacement on the existing scheduler. Active readers, queued work and unknown ownership defer it. Only the owner’s Home rotates. The optional memory checkpoint is a bounded index of existing open items, not inference or a full transcript summary.",
+  "The owner can inspect with `ORCA bot home-rotation get --bot <name> --json` and configure with `ORCA bot home-rotation set --bot <name> --on --daily-at 03:00 --after-turns 100 --context-tokens 200000 --save-open-items yes`. Use `--off` to disable, `none` to clear a trigger, and `--environment` for the bot’s host. Off by default; host-local daily time, ended current-epoch turns, or known main-thread context input trigger an idle-only replacement on the existing scheduler. Active readers, queued work and unknown ownership defer it. Only the owner’s Home rotates. The optional memory checkpoint is a bounded index of existing open items, not inference or a full transcript summary.",
   "",
   "## Conditional references",
   "",
