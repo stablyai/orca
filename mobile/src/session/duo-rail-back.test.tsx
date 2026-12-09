@@ -90,15 +90,20 @@ function flatStyle(style: unknown): Record<string, unknown> {
   return Object.assign({}, ...entries)
 }
 
-// The nav button draws the circle from the pressable's child. The mock pressable does not call it.
+function restingStyle(style: unknown): Record<string, unknown> {
+  const resolved = typeof style === 'function' ? style({ pressed: false }) : style
+  return flatStyle(resolved)
+}
+
+// Press opacity lives on the pressable. The circle is its child view.
 function drawnCircle(button: { props: { children?: unknown } }): {
   props: { style?: unknown; children?: unknown }
 } {
-  const renderChild = button.props.children
-  if (typeof renderChild !== 'function') {
-    throw new Error('rail back circle is drawn by the pressable child')
+  const child = button.props.children
+  if (child == null || typeof child !== 'object') {
+    throw new Error('rail back circle is the pressable child')
   }
-  return renderChild({ pressed: false })
+  return child as { props: { style?: unknown; children?: unknown } }
 }
 
 function chevronsIn(circle: { props: { children?: unknown } }): { props: { size?: number } }[] {
@@ -156,7 +161,7 @@ describe('the Duo rail back button', () => {
       width: DUO_RAIL_CONTROL_SIZE,
       height: DUO_RAIL_CONTROL_SIZE
     })
-    expect(flatStyle(button[0]?.props.style)).toMatchObject({ padding: 0, margin: 0 })
+    expect(restingStyle(button[0]?.props.style)).toMatchObject({ padding: 0, margin: 0 })
     const circle = drawnCircle(button[0]!)
     expect(flatStyle(circle.props.style)).toMatchObject({
       width: DUO_RAIL_CONTROL_SIZE,
