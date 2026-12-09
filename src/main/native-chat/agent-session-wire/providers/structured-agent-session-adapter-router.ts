@@ -46,9 +46,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return acquireSessionRoute(input, registration, this.routes, () => this.allAdaptersClosed)
   }
 
-  async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return releaseSessionRoute(input, this.routes, () => this.adapters())
-  }
+  releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
+    releaseSessionRoute(input, this.routes, () => this.adapters())
 
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
 
@@ -240,6 +239,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
   noteModelPick: Adapter['noteModelPick'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
+  budgetCoverage = (id: string) => this.liveOwnerOrNull(id)?.budgetCoverage?.(id) ?? null
+
   captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'

@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { checkBotBudgetSubmission, recordBotBudgetSubmission } from './bot-budget-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -67,6 +68,8 @@ export function applyJournalDomainSubmission(
     throw new Error('journal submission targets a retired chat epoch')
   }
   const { input } = operation
+  const options = readAgentSessionExecutionOptions(input.options)
+  checkBotBudgetSubmission(db, input, facts, savedAt)
   assertJournalFence(input.fence, Number(head.highest_fence))
   if (
     db
@@ -127,7 +130,6 @@ export function applyJournalDomainSubmission(
   const sequence = initial.sequence + result.coordinates.length + 1
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
-  const options = readAgentSessionExecutionOptions(input.options)
   const submission: AgentJournalSubmission = {
     ...(facts.botUsageOwner ? { botUsageOwner: { ...facts.botUsageOwner } } : {}),
     clientMessageId: input.clientMessageId,
@@ -149,6 +151,7 @@ export function applyJournalDomainSubmission(
     ...(options ? { options } : {}),
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
+  recordBotBudgetSubmission(db, target, input, facts, sequence, savedAt)
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
     ? { kind: 'thread' as const }

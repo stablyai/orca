@@ -1,4 +1,5 @@
 import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
+import { JournalSqlBotBudgets } from '../journal-sql-bot-budgets'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -28,6 +29,7 @@ type JournalSqlDatabaseOptions = {
 }
 
 export class JournalSqlDatabase {
+  readonly botBudgets: JournalSqlBotBudgets
   readonly readers: JournalSqlReaderPool
   readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
@@ -43,6 +45,7 @@ export class JournalSqlDatabase {
     readonly readOnly: boolean,
     options: JournalSqlDatabaseOptions
   ) {
+    this.botBudgets = new JournalSqlBotBudgets(writer)
     this.readers = new JournalSqlReaderPool(
       journalDomainDatabasePath(stateDirectory),
       journalDatabasePath(stateDirectory),
@@ -106,9 +109,7 @@ export class JournalSqlDatabase {
     this.maintenance.stop()
   }
 
-  holdActivity(): () => void {
-    return this.activity.hold()
-  }
+  holdActivity = () => this.activity.hold()
 
   setSessionActive(sessionId: string, active: boolean): void {
     this.activity.setSessionActive(sessionId, active)

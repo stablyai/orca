@@ -1,4 +1,8 @@
 import type { JournalForkInstall } from './journal-fork-stages'
+import type {
+  BotBudgetUsageObservation,
+  BotBudgetSourceEvidence
+} from '../../../shared/bots/bot-daily-budget'
 import type { JournalSendAdmission } from './journal-send-admission'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -66,6 +70,8 @@ export type JournalWriterCoreOperation =
   | { kind: 'queue-reopen'; fence: number; since?: number }
 
 export type JournalWriterOperation =
+  | { kind: 'budget-usage'; observation: BotBudgetUsageObservation }
+  | { kind: 'budget-check'; clientMessageId: string; source?: BotBudgetSourceEvidence | null }
   | JournalWriterCoreOperation
   | JournalWriterInputOperation
   | {

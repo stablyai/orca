@@ -45,12 +45,17 @@ export type QueuedMessageDrainDeps = {
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
   private disposed = false
+  private readonly budgetRetries = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
 
   /** Quit checks disposal before the step and append so cards remain recoverable without new handoffs. */
   dispose(): void {
     this.disposed = true
+    for (const timer of this.budgetRetries.values()) {
+      clearTimeout(timer)
+    }
+    this.budgetRetries.clear()
   }
 
   schedule(sessionId: string): void {
@@ -144,6 +149,24 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return owes
       }
     )
+    const retry = this.budgetRetries.get(sessionId)
+    if (retry) {
+      clearTimeout(retry)
+    }
+    this.budgetRetries.delete(sessionId)
+    if (result.kind === 'budget-blocked') {
+      const delay =
+        result.reason === 'budget_exhausted'
+          ? Math.max(1_000, result.resetsAt - Date.now())
+          : Math.min(60_000, Math.max(1_000, result.resetsAt - Date.now()))
+      const timer = setTimeout(() => {
+        this.budgetRetries.delete(sessionId)
+        this.schedule(sessionId)
+      }, delay)
+      timer.unref()
+      this.budgetRetries.set(sessionId, timer)
+      return
+    }
     if (result.kind === 'needs-admission') {
       // A card the guard refuses is held as a failed send.
       await journal.queuedMessages.hold({

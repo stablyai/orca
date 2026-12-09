@@ -1,4 +1,9 @@
 import type { ConnectorFailure } from '../../../shared/connectors/connector-cloud-contract'
+import {
+  applyJournalBotBudgetMaintenance,
+  type JournalBotBudgetMaintenance,
+  type JournalBotBudgetMaintenanceResult
+} from './journal-bot-budget-maintenance'
 import { prepareJournalLegacyClaimsInsert } from './database/journal-legacy-claims'
 import { createHash } from 'node:crypto'
 import type { LegacyDestinationIdentity } from './journal-legacy-retirement-files'
@@ -73,6 +78,7 @@ export type JournalPagedMaintenanceKind =
   | 'derived-json-cleanup'
 
 export type JournalSqlMaintenance =
+  | JournalBotBudgetMaintenance
   | { kind: 'legacy-retirement-state' }
   | { kind: 'prompt-eligibility-page'; sessionId: string }
   | { kind: 'legacy-retirement-reported'; value: string }
@@ -120,6 +126,7 @@ export type JournalSqlMaintenance =
 export type JournalSqlProjectionState = JournalDomainImportState
 
 export type JournalSqlMaintenanceResult =
+  | JournalBotBudgetMaintenanceResult
   | ({ kind: 'legacy-retirement-state' } & JournalLegacyRetirementState)
   | ReturnType<typeof backfillJournalPromptEligibility>
   | { kind: 'records'; records: JournalSqlStoredRecords }
@@ -138,6 +145,13 @@ export function applyJournalSqlMaintenance(
   operation: JournalSqlMaintenance
 ): JournalSqlMaintenanceResult {
   switch (operation.kind) {
+    case 'bot-budget':
+    case 'bot-budget-active-sources':
+    case 'bot-budget-owners':
+    case 'bot-budget-owner-sessions':
+    case 'bot-budget-unavailable':
+    case 'bot-budget-unavailable-end':
+      return applyJournalBotBudgetMaintenance(db, operation)
     case 'prompt-eligibility-page':
       return backfillJournalPromptEligibility(db, operation.sessionId)
     case 'legacy-retirement-state': {

@@ -1,7 +1,12 @@
+import { botBudgetSessionSources } from './bot-budget-session-sources'
+import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentJournalBotUsageOwner } from '../../shared/agent-session/journal/agent-journal-bot-usage-owner'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionRecord,
+  AgentSessionExecutionLocation
+} from '../../shared/agent-session/lifecycle/agent-session-record'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -25,6 +30,8 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+  abstract getExistingOrchestrationDbForReceipts(): OrchestrationDb | null
+
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
@@ -76,29 +83,60 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       captureBotUsageOwner: (
         sessionId: string,
-        foundingLocation?: AgentSessionExecutionLocation
+        foundingLocation?: AgentSessionExecutionLocation,
+        foundingRecord?: AgentSessionRecord
       ): AgentJournalBotUsageOwner | null => {
-        if (!this.bots.enabled() || this.wiredBots().length === 0) {
+        if (this.wiredBots().length === 0) {
           return null
         }
-        if (
-          resolveStructuredWorkerIdentityForSession(sessionId, this.getExistingOrchestrationDb())
-        ) {
-          return { kind: 'unknown', reason: 'worker' }
+        const db = this.getExistingOrchestrationDbForReceipts()
+        const store = getStructuredAgentSessionHost()?.deps.store
+        const record = store?.getRecord(sessionId) ?? foundingRecord
+        const unmeteredSources = botBudgetSessionSources(
+          sessionId,
+          (id) => (id === sessionId ? record : store?.getRecord(id)),
+          db,
+          (nativeId) => store?.providerAliasOwner(nativeId) ?? null,
+          (id, source) =>
+            this.lookAround.botOfLook(id) ??
+            this.lookAround.botOfTidyUp(id) ??
+            this.wiredBotLookup.byHome(source?.location.workspaceId)?.id ??
+            null
+        )
+        const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+        if (worker) {
+          const dispatchId =
+            db?.getWorkerTerminalResourceByHandle(worker.handle)?.owner_dispatch_id ??
+            db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey)?.id
+          return {
+            kind: 'unknown',
+            reason: 'worker',
+            unmeteredSources,
+            ...(dispatchId ? { dispatchId } : {})
+          }
         }
-        const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
         const location = record?.location ?? foundingLocation
         if (!location) {
-          return { kind: 'unknown', reason: 'unavailable' }
+          return { kind: 'unknown', reason: 'unavailable', unmeteredSources }
         }
         const maintenanceBot =
           this.lookAround.botOfLook(sessionId) ?? this.lookAround.botOfTidyUp(sessionId)
+        const inheritedOwner = record?.forkedFrom?.botUsageOwner
+        const inheritedBot = inheritedOwner?.kind === 'bot' ? inheritedOwner : null
         const bot = maintenanceBot
           ? this.wiredBotLookup.byId(maintenanceBot)
           : this.wiredBotLookup.byHome(location.workspaceId)
+        if (inheritedBot && (!bot || inheritedBot.botId === bot.id)) {
+          return {
+            kind: 'bot',
+            botId: inheritedBot.botId,
+            chatSessionId: sessionId,
+            unmeteredSources
+          }
+        }
         return bot
-          ? { kind: 'bot', botId: bot.id, chatSessionId: sessionId }
-          : { kind: 'unknown', reason: 'lineage' }
+          ? { kind: 'bot', botId: bot.id, chatSessionId: sessionId, unmeteredSources }
+          : { kind: 'unknown', reason: 'lineage', unmeteredSources }
       },
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       teammateListsChat: (sessionId: string, workspaceId: string) =>

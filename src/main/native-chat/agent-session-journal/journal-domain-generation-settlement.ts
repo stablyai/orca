@@ -1,3 +1,4 @@
+import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -176,5 +177,12 @@ export function applyJournalDomainGenerationSettlement(
       }
     }
   }
-  return { ...applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle), value }
+  const result = applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle)
+  if (operation.kind === 'dead-generation-settle' && operation.input.exit) {
+    settleBotBudgetGoneAdmissions(db, target, operation.input.fence, savedAt)
+    db.prepare(
+      'UPDATE bot_budget_unavailable SET completed_at=MAX(started_at,?) WHERE source_id=? AND completed_at IS NULL'
+    ).run(savedAt, `structured-session:${target.sessionId}`)
+  }
+  return { ...result, value }
 }

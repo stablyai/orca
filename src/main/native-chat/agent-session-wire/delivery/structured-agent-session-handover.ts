@@ -25,21 +25,23 @@ import {
   structuredAgentSessionHandoverOrigin
 } from '../operations/structured-agent-session-command-turn'
 import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import {
-  isPromptCommand,
-  withStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import {
-  buildStructuredAgentSessionProviderHandoffText,
-  hasProviderHandoffBeenConsumed,
-  withProviderHandoffContext
-} from '../operations/structured-agent-session-provider-handoff'
+import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { withProviderHandoffContext } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
 } from './structured-agent-session-handing-over'
+import {
+  assertHandoverBudget,
+  normalizeBudgetHandoverFailure,
+  continueBudgetCheckedHandover,
+  prepareBudgetCheckedHandover,
+  StructuredAgentSessionBudgetBlocked,
+  waitForBudgetBlockedHandover
+} from './structured-agent-session-budget-wait'
+import { readHandoverProviderContext } from './structured-agent-session-handover-provider-context'
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
 export type StructuredAgentSessionPendingHandover = {
@@ -89,29 +91,9 @@ export async function beginSubmissionHandover(
       : withRide
   }
   const loadProviderHandoff = async (): Promise<void> => {
-    const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
-    }
-    providerHandoffPending = needsHandoff
-    providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence
-        )
-      : null
+    const handoff = await readHandoverProviderContext(ctx, clientMessageId, body)
+    providerHandoffPending = handoff.pending
+    providerHandoffText = handoff.text
   }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
@@ -131,7 +113,7 @@ export async function beginSubmissionHandover(
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
   try {
-    carried = await ctx.journal.prepareHandover({
+    carried = await prepareBudgetCheckedHandover(ctx.journal, {
       clientMessageId,
       fence: ctx.fence,
       turnScope,
@@ -158,7 +140,7 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
+    carried = await prepareBudgetCheckedHandover(ctx.journal, {
       clientMessageId,
       fence,
       turnScope: AGENT_JOURNAL_THREAD_SCOPE,
@@ -197,6 +179,7 @@ export async function beginSubmissionHandover(
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
                 await ensurePreDispatchBaseline(turnScope.kind === 'thread')
+                await assertHandoverBudget(ctx, clientMessageId)
                 if (
                   !isSignalAborted(attempt?.signal) &&
                   ownsChild() &&
@@ -224,7 +207,19 @@ export async function beginSubmissionHandover(
                     )
                   : null
               break
-            } catch (error) {
+            } catch (caught) {
+              const error = normalizeBudgetHandoverFailure(body, caught)
+              if (error instanceof StructuredAgentSessionBudgetBlocked) {
+                await waitForBudgetBlockedHandover(
+                  ctx,
+                  clientMessageId,
+                  released,
+                  error,
+                  ownsChild,
+                  attempt?.signal
+                )
+                continue
+              }
               if (!(error instanceof StructuredAgentSessionInputNotAdmitted)) {
                 throw error
               }
@@ -244,12 +239,14 @@ export async function beginSubmissionHandover(
                 attempt?.signal,
                 error.reason === 'auto' ? 'auto' : undefined
               )
-              const next = await ctx.continueInput(
-                attempt?.signal,
-                async (fence) => {
-                  await prepareFresh(fence)
-                },
-                error.reason
+              const next = await continueBudgetCheckedHandover(
+                ctx,
+                clientMessageId,
+                released,
+                ownsChild,
+                prepareFresh,
+                error.reason,
+                attempt?.signal
               )
               if (next.kind === 'failed') {
                 unwritten = true

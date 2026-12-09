@@ -1,3 +1,4 @@
+import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -312,6 +313,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** A saved model pick, even of the unchanged value; a child on a provider fallback applies it next turn. */
   noteModelPick?(input: { sessionId: string; fence: number }): void
   /** Finite live compiler facts for this exact child, without a proposed card. */
+  budgetCoverage?(sessionId: string): BotBudgetSourceEvidence | null
   captureMessageSteeringInputs?(input: {
     sessionId: string
     fence: number

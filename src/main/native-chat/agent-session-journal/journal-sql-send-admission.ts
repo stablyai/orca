@@ -1,3 +1,4 @@
+import { checkBotBudgetAutomatedSend } from './bot-budget-submission'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -28,9 +29,11 @@ import {
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalSendAdmissionResult } from './journal-send-admission'
+import {
+  journalSendSubmissionInput,
+  type JournalSendAdmissionResult
+} from './journal-send-admission'
 
-/** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
   db: Database.Database,
   stateDirectory: string,
@@ -121,6 +124,7 @@ export function applyJournalSqlSendAdmission(
       )
     )
   }
+  checkBotBudgetAutomatedSend(db, input, facts, savedAt)
   const eligibility = journalDomainInputEligibility(scope, facts.send)
   const superseded = () =>
     refused(
@@ -131,7 +135,6 @@ export function applyJournalSqlSendAdmission(
       )
     )
   const launch = operation.expectedContinuationLaunch
-  // Provider startup may prove a launch while this send waits for the writer.
   if (
     launch &&
     (eligibility.record?.lease.runtimeFence !== launch.runtimeFence ||
@@ -276,17 +279,7 @@ export function applyJournalSqlSendAdmission(
     return empty({ kind: 'immediate' })
   }
   const settled = settleCarried()
-  const targetSel = input.targetSelection
-  const switches =
-    targetSel !== undefined &&
-    eligibility.record !== null &&
-    targetSel.agent !== eligibility.record.provider
-  const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
-  const submissionInput = targetOpts
-    ? { ...input, options: targetOpts }
-    : switches
-      ? { ...input, options: undefined }
-      : input
+  const submissionInput = journalSendSubmissionInput(input, eligibility.record?.provider ?? null)
   const subOp = { kind: 'submission' as const, input: submissionInput }
   const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
   const submission = journalDomainSubmission(scope, id)

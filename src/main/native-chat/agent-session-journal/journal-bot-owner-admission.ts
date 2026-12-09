@@ -28,7 +28,10 @@ export function writeJournalAdmissionCommand(
   if (kind === 'automatic-submission' || kind === 'send-admission') {
     return writeJournalAutomaticSubmission(writer, command, answers, captureOwnership)
   }
-  if ((kind === 'submission' || kind === 'queue-batch') && command.facts) {
+  if (
+    (kind === 'submission' || kind === 'queue-batch' || kind === 'budget-check') &&
+    command.facts
+  ) {
     command = { ...command, facts: { ...command.facts, botUsageOwner: captureOwnership() } }
   }
   return writer.write(command)

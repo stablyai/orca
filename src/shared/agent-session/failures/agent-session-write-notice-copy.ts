@@ -18,6 +18,9 @@ import type {
 
 /** Translate whole sentences on desktop with English fallbacks; mobile displays them directly. */
 export const AGENT_SESSION_WRITE_NOTICE_COPY = {
+  botBudgetExhausted: 'This bot has reached its daily budget.',
+  botBudgetAccountingUnavailable: 'Usage data is not sufficient to verify this bot’s budget.',
+  checkBotBudget: 'Check the bot’s budget settings for coverage and the next reset.',
   notDoneReadHistory: "This chat's history couldn't be loaded.",
   notDoneSend: 'Your message was not sent.',
   tryAgainComposerSend: 'Send it again.',

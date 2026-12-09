@@ -201,6 +201,8 @@ function commandMayChangeWaitingCards(
     case 'hold-unsent':
     case 'stop-accept':
       return true
+    case 'budget-check':
+    case 'budget-usage':
     case 'command-open':
     case 'command-settle':
     case 'context-rewind':

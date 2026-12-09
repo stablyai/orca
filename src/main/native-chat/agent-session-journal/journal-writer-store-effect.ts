@@ -1,4 +1,5 @@
 import { writeDeletedChat } from './journal-deleted-chats'
+import { recordBotBudgetSessionLineage } from './bot-budget-session-lineage'
 import type Database from '../../sqlite/sync-database'
 import { writeAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type {
@@ -34,6 +35,7 @@ export function applyJournalWriterStoreEffect(
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
   writeAgentSessionStoreRows(db, resolved.writes)
+  recordBotBudgetSessionLineage(db, resolved.writes.records.upsert)
   const forgotten =
     input.kind === 'command' && resolved.value === true
       ? input.command.kind === 'forget-idle'

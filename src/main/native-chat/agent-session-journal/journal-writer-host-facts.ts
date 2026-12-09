@@ -20,6 +20,7 @@ export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'sto
 export type JournalWriterHostFacts = {
   identity: AgentSessionJournalIdentity
   botUsageOwner?: AgentJournalBotUsageOwner | null
+  budgetDecisionAt?: number
   automatic?: JournalAutomaticSubmissionFacts
   send?: JournalCurrentWorkAuthority
   /** Physical admission boundary captured after ready and before this opening's recovery. */

@@ -20,6 +20,7 @@ import {
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
+import { hasValidForkBotUsageOwner } from './records/agent-session-forked-from'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -334,6 +335,7 @@ export function isPersistedAgentSessionObservationRecord(
       (record.conversationCommand === undefined ||
         isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
       hasValidOptionalConversationNamingFields(record) &&
+      hasValidForkBotUsageOwner(record.forkedFrom) &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
       hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&

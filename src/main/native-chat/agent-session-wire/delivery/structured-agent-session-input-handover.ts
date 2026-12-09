@@ -27,6 +27,7 @@ import {
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
+import { StructuredAgentSessionBudgetBlocked } from './structured-agent-session-budget-wait'
 
 const neverReachedAgent = () => ({
   failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
@@ -34,7 +35,6 @@ const neverReachedAgent = () => ({
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
-/** The scheduler's selected input keeps one handover while its exact child binding changes. */
 export async function beginStructuredAgentSessionInputHandover(
   deps: StructuredAgentSessionDeliveryLoopDeps,
   sessionId: string,
@@ -50,7 +50,6 @@ export async function beginStructuredAgentSessionInputHandover(
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = async () =>
     (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
@@ -181,7 +180,7 @@ export async function beginStructuredAgentSessionInputHandover(
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools'
-                  ? await toolsDue()
+                  ? (await toolsRefresh()) === 'due'
                   : reason === 'account'
                     ? await accountDue(signal)
                     : reason === 'replaced' || permissionAcquire
@@ -256,6 +255,9 @@ export async function beginStructuredAgentSessionInputHandover(
           }
           return { kind: 'ready', isCurrent }
         } catch (error) {
+          if (error instanceof StructuredAgentSessionBudgetBlocked) {
+            throw error
+          }
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
           }
@@ -303,7 +305,6 @@ export async function beginStructuredAgentSessionInputHandover(
       }
     },
     next,
-    // Re-read right before the provider call, which runs outside the serialize.
     isCurrent,
     isBound
   )

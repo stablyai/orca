@@ -26,6 +26,7 @@ export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 export type JournalDomainSubmissionFacts = {
   identity: AgentSessionJournalIdentity
   botUsageOwner?: AgentJournalBotUsageOwner | null
+  budgetDecisionAt?: number
   reopenFloor?: AgentJournalCursor | null
   owed?: QueuedMessageOwed
   mail?: JournalMailCustody

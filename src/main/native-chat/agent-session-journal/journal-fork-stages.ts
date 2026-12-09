@@ -173,7 +173,18 @@ export class JournalForkStages {
             ...effect.mutation,
             input: {
               ...mutation,
-              command: { ...mutation.command, request: { ...request, forkedFrom } }
+              command: {
+                ...mutation.command,
+                request: {
+                  ...request,
+                  forkedFrom: {
+                    ...forkedFrom,
+                    ...(request.forkedFrom?.botUsageOwner
+                      ? { botUsageOwner: request.forkedFrom.botUsageOwner }
+                      : {})
+                  }
+                }
+              }
             }
           }
         }

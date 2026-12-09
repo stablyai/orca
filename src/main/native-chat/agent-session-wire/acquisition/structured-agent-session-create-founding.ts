@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
+import * as budgetOwner from './agent-session-fork-budget-owner'
 import { settleOpeningThenRegister } from './structured-agent-session-opening-withdrawal'
 import {
   openingMessageReceipt,
@@ -123,6 +124,9 @@ export async function foundConversation(
       ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
     }
   })
+  if (!prior) {
+    budgetOwner.captureForkBudgetOwner(request, params.fork, deps)
+  }
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
@@ -209,8 +213,7 @@ export async function foundConversation(
           performSend(
             {
               sessionId,
-              captureBotUsageOwner: () =>
-                deps.captureBotUsageOwner?.(sessionId, candidate.record.location) ?? null,
+              captureBotUsageOwner: budgetOwner.captureFoundingBudgetOwner(deps, candidate.record),
               forkInstall: installation,
               journal: session.journal,
               fence,

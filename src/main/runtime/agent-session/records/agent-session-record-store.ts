@@ -1,3 +1,4 @@
+import { AgentSessionRecordBudgets } from './agent-session-record-budgets'
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -38,7 +39,6 @@ import {
 } from '../ownership/agent-session-restart-reconciliation'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
-import { AgentSessionRecordForgets } from './agent-session-record-forgets'
 import type {
   AgentSessionReserveRequest,
   AgentSessionReserveResult
@@ -70,7 +70,7 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
   AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
 
-export class AgentSessionRecordStore extends AgentSessionRecordForgets {
+export class AgentSessionRecordStore extends AgentSessionRecordBudgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
 
   private constructor(

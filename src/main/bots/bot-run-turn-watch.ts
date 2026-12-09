@@ -19,6 +19,7 @@ import { observeStructuredSend } from '../native-chat/agent-session-wire/deliver
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 import { resolveRunBackgroundWork } from './bot-run-background-work'
+import { botBudgetScheduledQueueFailure } from '../native-chat/agent-session-journal/bot-budget-scheduled-refusal'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -83,6 +84,11 @@ async function readRunTurn(
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
+  const refused =
+    observed.card?.fingerprint === send.fingerprint && botBudgetScheduledQueueFailure(observed.card)
+  if (refused) {
+    return { outcome: 'failure', message: '', refusal: refused }
+  }
   const queued = observed.card?.state === 'waiting'
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)

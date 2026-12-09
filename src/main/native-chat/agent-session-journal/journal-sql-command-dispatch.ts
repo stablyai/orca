@@ -1,4 +1,5 @@
 import { applyJournalSqlSendAdmission } from './journal-sql-send-admission'
+import { applyJournalBudgetUsageCommand } from './journal-budget-usage-command'
 
 import { applyJournalSqlOpenCommand } from './journal-sql-open-command'
 
@@ -50,9 +51,16 @@ export async function runJournalSqlCommand(
   now: number
 ): Promise<JournalWriterCommit> {
   const savedAt = command.savedAt ?? now
-  command = { ...command, savedAt }
+  command = {
+    ...command,
+    savedAt,
+    ...(command.facts ? { facts: { ...command.facts, budgetDecisionAt: now } } : {})
+  }
   const { operation, target } = command
   switch (operation.kind) {
+    case 'budget-check':
+    case 'budget-usage':
+      return applyJournalBudgetUsageCommand(db, stateDirectory, { ...command, operation })
     case 'fork-install': {
       const head = db
         .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
@@ -122,7 +130,7 @@ export async function runJournalSqlCommand(
     case 'dispatch':
     case 'accept-late':
     case 'late-dispatch': {
-      const result = applyJournalDomainDispatchCommand(db, target, operation, savedAt)
+      const result = applyJournalDomainDispatchCommand(db, target, operation, savedAt, now)
       return finishJournalSqlCommand(
         db,
         stateDirectory,
@@ -141,7 +149,14 @@ export async function runJournalSqlCommand(
     case 'command-settle': {
       const result =
         operation.kind === 'command-open' || operation.kind === 'command-settle'
-          ? applyJournalDomainCommandTurn(db, target, operation, savedAt, command.facts?.stopSettle)
+          ? applyJournalDomainCommandTurn(
+              db,
+              target,
+              operation,
+              savedAt,
+              command.facts?.stopSettle,
+              now
+            )
           : applyJournalDomainInputRecovery(db, target, operation, command.facts ?? {}, savedAt)
       return finishJournalSqlCommand(
         db,
