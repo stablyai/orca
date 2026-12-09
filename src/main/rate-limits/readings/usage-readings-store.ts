@@ -13,17 +13,15 @@ import {
   MAX_FUTURE_CLOCK_SKEW_SEC,
   MAX_POINTS_PER_SERIES,
   MAX_SERIES_COUNT,
-  normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   parseUsageReadingsSnapshot,
   pruneUsageReadingsSnapshot,
   resolveUsageReadingAccountKey,
-  sanitizeUsageReadingKeySegment,
   USAGE_READINGS_RETENTION_SEC,
   type UsageReadingsSnapshot
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
-import { PendingReadingsOps } from './pending-readings-ops'
+import { PendingReadingsOps, readingsAccountKey } from './pending-readings-ops'
 
 // Chart cache: batch rewrites (stop() flushes), prune hourly or after a clock rollback.
 const WRITE_DEBOUNCE_MS = 5 * 60_000
@@ -42,8 +40,9 @@ export class UsageReadingsStore {
   private readonly now: () => number
   private loaded = false
   private loadPromise: Promise<void> | null = null
-  private readonly pendingOps = new PendingReadingsOps(MAX_SERIES_COUNT * 2)
+  private readonly pendingOps = new PendingReadingsOps(MAX_SERIES_COUNT * 2, MAX_SERIES_COUNT)
   private lastPruneSec = Number.NEGATIVE_INFINITY
+  private lastSeenSec = Number.NEGATIVE_INFINITY
   private mutationVersion = 0
   private committedVersion = 0
   private stopped = false
@@ -73,7 +72,8 @@ export class UsageReadingsStore {
     }
     if (!this.loaded) {
       const capturedNow = nowMs ?? this.now()
-      this.pendingOps.addRecord(() =>
+      const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
+      this.pendingOps.addRecord(readingsAccountKey(hostId, limits.provider, accountKey), () =>
         this.applyRecordProviderLimits(hostId, limits, explicitAccountKey, capturedNow)
       )
       void this.ensureLoaded()
@@ -95,13 +95,11 @@ export class UsageReadingsStore {
       return false
     }
     if (!this.loaded) {
-      this.pendingOps.addDelete(`${hostId}|${provider}|${accountKey}`, () =>
-        this.applyDeleteAccount(hostId, provider, accountKey)
-      )
+      this.pendingOps.addDelete(readingsAccountKey(hostId, provider, accountKey))
       void this.ensureLoaded()
       return true
     }
-    return this.applyDeleteAccount(hostId, provider, accountKey)
+    return this.applyDeleteAccount(readingsAccountKey(hostId, provider, accountKey))
   }
 
   async getSnapshot(hostId?: string): Promise<UsageReadingsSnapshot> {
@@ -174,7 +172,15 @@ export class UsageReadingsStore {
     }
     this.loaded = true
     if (!this.stopped) {
-      for (const run of this.pendingOps.drain()) {
+      const { deletedAccounts, records } = this.pendingOps.drain()
+      if (deletedAccounts === null) {
+        this.snapshot = createEmptyUsageReadingsSnapshot()
+        this.markDirtyAndSchedule()
+      }
+      for (const key of deletedAccounts ?? []) {
+        this.applyDeleteAccount(key)
+      }
+      for (const run of records) {
         run()
       }
     }
@@ -203,7 +209,8 @@ export class UsageReadingsStore {
       return false
     }
     const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
-    const pruneDue = nowSec - this.lastPruneSec >= PRUNE_INTERVAL_SEC || nowSec < this.lastPruneSec
+    const pruneDue = nowSec - this.lastPruneSec >= PRUNE_INTERVAL_SEC || nowSec < this.lastSeenSec
+    this.lastSeenSec = nowSec
     let changed = pruneDue && this.pruneExpired(nowSec)
 
     for (const { windowKey, window } of windows) {
@@ -254,21 +261,11 @@ export class UsageReadingsStore {
     return changed
   }
 
-  private applyDeleteAccount(hostId: string, provider: string, accountKey: string): boolean {
-    const targetHost = sanitizeUsageReadingKeySegment(hostId)
-    const targetProvider = sanitizeUsageReadingKeySegment(provider)
-    const targetAccount = sanitizeUsageReadingKeySegment(
-      normalizeUsageReadingAccountKey(accountKey)
-    )
+  private applyDeleteAccount(accountKey: string): boolean {
     let deleted = false
     for (const key of Object.keys(this.snapshot.series)) {
       const parsed = parseUsageReadingSeriesKey(key)
-      if (
-        parsed &&
-        parsed.hostId === targetHost &&
-        parsed.provider === targetProvider &&
-        parsed.accountKey === targetAccount
-      ) {
+      if (parsed && `${parsed.hostId}|${parsed.provider}|${parsed.accountKey}` === accountKey) {
         delete this.snapshot.series[key]
         deleted = true
       }

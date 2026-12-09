@@ -1,20 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { PendingReadingsOps } from './pending-readings-ops'
 
+function drained(ops: PendingReadingsOps, log: string[]) {
+  const { deletedAccounts, records } = ops.drain()
+  for (const run of records) {
+    run()
+  }
+  return { deletedAccounts, log }
+}
+
 describe('PendingReadingsOps', () => {
-  it('keeps the newest records and the latest delete per account, replayed in arrival order', () => {
-    const ops = new PendingReadingsOps(2)
+  it('applies deletes first and drops only records an account delete came after', () => {
+    const ops = new PendingReadingsOps(2, 8)
     const log: string[] = []
-    ops.addRecord(() => log.push('record-1'))
-    ops.addDelete('local|codex|a', () => log.push('delete-a-1'))
-    ops.addRecord(() => log.push('record-2'))
-    ops.addDelete('local|codex|b', () => log.push('delete-b'))
-    ops.addRecord(() => log.push('record-3'))
-    ops.addDelete('local|codex|a', () => log.push('delete-a-2'))
-    for (const run of ops.drain()) {
-      run()
-    }
-    expect(log).toEqual(['record-2', 'delete-b', 'record-3', 'delete-a-2'])
-    expect(ops.drain()).toEqual([])
+    ops.addRecord('a', () => log.push('a-before-delete'))
+    ops.addDelete('a')
+    ops.addRecord('b', () => log.push('b-1'))
+    ops.addRecord('a', () => log.push('a-after-delete'))
+    ops.addRecord('b', () => log.push('b-2'))
+    ops.addDelete('b')
+    expect(drained(ops, log)).toEqual({ deletedAccounts: ['a', 'b'], log: ['a-after-delete'] })
+  })
+
+  it('drops the loaded history and earlier records once too many accounts are deleted', () => {
+    const ops = new PendingReadingsOps(4, 1)
+    const log: string[] = []
+    ops.addDelete('a')
+    ops.addRecord('c', () => log.push('c-before-overflow'))
+    ops.addDelete('b')
+    ops.addRecord('c', () => log.push('c-after-overflow'))
+    expect(drained(ops, log)).toEqual({ deletedAccounts: null, log: ['c-after-overflow'] })
   })
 })

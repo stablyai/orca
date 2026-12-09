@@ -1,35 +1,69 @@
-type PendingOp = { seq: number; run: () => void }
+import {
+  normalizeUsageReadingAccountKey,
+  sanitizeUsageReadingKeySegment
+} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 
-/** Work that arrives before the readings store's first load: the newest records plus the latest delete per account. */
+/** One account's readings across all windows, spelled like the host|provider|account prefix of a series key. */
+export function readingsAccountKey(
+  hostId: string,
+  provider: string,
+  accountKey: string | null
+): string {
+  return [hostId, provider, normalizeUsageReadingAccountKey(accountKey)]
+    .map(sanitizeUsageReadingKeySegment)
+    .join('|')
+}
+
+type PendingRecord = { seq: number; accountKey: string; run: () => void }
+
+/**
+ * Work that arrives before the readings store's first load. Deletes apply to the loaded history
+ * first; records replay in order unless a later delete removed their account. Both are bounded.
+ */
 export class PendingReadingsOps {
   private seq = 0
-  private records: PendingOp[] = []
-  private readonly deletes = new Map<string, PendingOp>()
+  private records: PendingRecord[] = []
+  private readonly deleteSeqByAccount = new Map<string, number>()
+  private dropLoadedHistory = false
 
-  constructor(private readonly maxRecords: number) {}
+  constructor(
+    private readonly maxRecords: number,
+    private readonly maxDeletes: number
+  ) {}
 
-  addRecord(run: () => void): void {
-    this.records.push({ seq: this.seq++, run })
+  addRecord(accountKey: string, run: () => void): void {
+    this.records.push({ seq: this.seq++, accountKey, run })
     if (this.records.length > this.maxRecords) {
       this.records.shift()
     }
   }
 
-  // A later delete of the same account wipes everything an earlier one did, so only the latest is kept.
-  addDelete(accountKey: string, run: () => void): void {
-    this.deletes.delete(accountKey)
-    this.deletes.set(accountKey, { seq: this.seq++, run })
+  addDelete(accountKey: string): void {
+    if (
+      !this.deleteSeqByAccount.has(accountKey) &&
+      this.deleteSeqByAccount.size >= this.maxDeletes
+    ) {
+      // Too many accounts to track: drop the loaded history and every earlier record instead.
+      this.dropLoadedHistory = true
+      this.records = []
+      return
+    }
+    this.deleteSeqByAccount.set(accountKey, this.seq++)
   }
 
-  /** Removes and returns the queued work in arrival order. */
-  drain(): (() => void)[] {
-    const ops = [...this.records, ...this.deletes.values()].sort((a, b) => a.seq - b.seq)
+  /** Removes the queued work: deleted accounts (null = drop all loaded history) and records to replay. */
+  drain(): { deletedAccounts: string[] | null; records: (() => void)[] } {
+    const records = this.records
+      .filter((r) => (this.deleteSeqByAccount.get(r.accountKey) ?? -1) < r.seq)
+      .map((r) => r.run)
+    const deletedAccounts = this.dropLoadedHistory ? null : [...this.deleteSeqByAccount.keys()]
     this.clear()
-    return ops.map((op) => op.run)
+    return { deletedAccounts, records }
   }
 
   clear(): void {
     this.records = []
-    this.deletes.clear()
+    this.deleteSeqByAccount.clear()
+    this.dropLoadedHistory = false
   }
 }
