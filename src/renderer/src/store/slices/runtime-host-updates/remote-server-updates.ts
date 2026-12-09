@@ -88,6 +88,9 @@ function replaceOwnEntry(
   }
 }
 
+/** The running check's track (no `options` on the default one); the stored options lag behind it. */
+let runningCheck: { options?: UpdateCheckOptions } | undefined
+
 export type RemoteServerUpdateCheck = {
   revision: number
   options?: UpdateCheckOptions
@@ -153,6 +156,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             : {})
         }
       : undefined
+    runningCheck = { options: checkOptions }
     // Even a failed re-check invalidates the last successful check's targets.
     const previousCheckOptions = get().remoteServerUpdateCheckOptions
     const revision = get().remoteServerUpdatesCheckRevision + 1
@@ -215,6 +219,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       }
       throw error
     } finally {
+      runningCheck = undefined
       set({ remoteServerUpdatesChecking: false })
     }
   },
@@ -243,12 +248,8 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       return
     }
     const pairings = new Map(
-      state.runtimeEnvironments.map((environment) => [
-        environment.id,
-        environment.pairingRevision ?? environment.createdAt
-      ])
+      state.runtimeEnvironments.map((item) => [item.id, item.pairingRevision ?? item.createdAt])
     )
-    const batchTransport = createTransport(pairings)
     const queued = new Map(
       entries.map((entry): [string, RemoteServerUpdateEntry] => [
         entry.environmentId,
@@ -267,7 +268,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
           let shown = queued.get(entry.environmentId)!
           await runRemoteServerUpdate(
             entry,
-            batchTransport,
+            createTransport(pairings),
             (progress) => {
               replaceOwnEntry(get, set, shown, progress)
               shown = progress
@@ -299,8 +300,10 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       return
     }
     set({ remoteServerUpdates: entries })
-    // The track the other rows were checked on, so Update installs what this row shows.
-    const checkOptions = get().remoteServerUpdateCheckOptions ?? undefined
+    // The track the other rows are on, or are being checked on, so Update installs what this row
+    // shows.
+    const checkOptions =
+      (runningCheck ? runningCheck.options : get().remoteServerUpdateCheckOptions) ?? undefined
     // A tick later, a check that published this re-pair itself, or a newer re-pair, has taken the
     // row over. Whoever no longer owns it sends nothing, so one check per server is in flight.
     void Promise.resolve()

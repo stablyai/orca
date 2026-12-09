@@ -40,6 +40,7 @@ it('withdraws Update and Retry from a revoked or replaced server, and only from 
   const entries = new Map([
     entry('revoked', 'failed'),
     entry('replaced', 'available'),
+    entry('revoked-current', 'current'),
     entry('too-old', 'available'),
     entry('paired', 'failed'),
     entry('revoked-mid-update', 'downloading')
@@ -47,6 +48,7 @@ it('withdraws Update and Retry from a revoked or replaced server, and only from 
   const statuses = new Map([
     ['revoked', blocked('access-revoked')],
     ['replaced', blocked('server-replaced')],
+    ['revoked-current', blocked('access-revoked')],
     ['too-old', blocked('incompatible')],
     ['revoked-mid-update', blocked('access-revoked')]
   ])
@@ -59,6 +61,7 @@ it('withdraws Update and Retry from a revoked or replaced server, and only from 
   expect([...shown.values()].map(({ environmentId, phase }) => [environmentId, phase])).toEqual([
     ['revoked', 'offline'],
     ['replaced', 'offline'],
+    ['revoked-current', 'offline'],
     ['too-old', 'available'],
     ['paired', 'failed'],
     ['revoked-mid-update', 'downloading']

@@ -261,10 +261,11 @@ it('records nothing more from an update whose server is re-paired while it runs'
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
 })
 
-it('drops a check result that arrives after its server was re-paired', async () => {
-  const { state, publish, getStatus } = setup()
+it('drops a check result that arrives after its server was re-paired, and re-checks it on the running check’s track', async () => {
+  const { state, publish, call, getStatus } = setup()
   publish(paired(1))
-  await state().refreshRemoteServerUpdates()
+  await state().refreshRemoteServerUpdates({ includePrerelease: true })
+  call.mockClear()
   let failOldProbe = (): void => {}
   getStatus.mockImplementationOnce(
     () =>
@@ -279,4 +280,6 @@ it('drops a check result that arrives after its server was re-paired', async () 
   failOldProbe()
   await oldCheck
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
+  // The default check was running, so the earlier RC track was not used for the new pairing.
+  expect(call).not.toHaveBeenCalled()
 })
