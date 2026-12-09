@@ -3,6 +3,8 @@ import type { BotGroup } from '../../shared/bots/bot-group'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
+  BOT_GROUPS_UNSUPPORTED_MESSAGE,
+  listBotGroups,
   readHostBotGroups,
   type BotGroupsRpcClient,
   type BotGroupsRpcMethodMap
@@ -215,5 +217,195 @@ describe('orca bot group list', () => {
     await expect(readHostBotGroups(unreachable.client, { kind: 'local' })).rejects.toMatchObject({
       code: 'runtime_unavailable'
     })
+  })
+
+  it('aggregates local and paired servers, separating ok-empty, unreachable, and unsupported hosts', async () => {
+    const localGroup: BotGroup = {
+      id: 'grp-local',
+      name: 'Core',
+      hostId: 'local',
+      revision: 1,
+      folder: 'core-secret-folder',
+      folderWorkspaceId: 'folder:/private/core',
+      createdAt: 1_700_000_000_000,
+      members: [{ botId: 'bot-1', sessionId: 'session-secret-1' }],
+      replyMode: { kind: 'all' }
+    }
+    const local = createFakeClient({
+      'bots.groups.list': async () => rpcSuccess({ groups: [localGroup] }, 'rt-local'),
+      'bots.list': async () =>
+        rpcSuccess({ bots: [{ id: 'bot-1', name: 'Lead', agent: 'claude', paused: false }] }),
+      'status.get': async () => rpcSuccess({ runtimeId: 'rt-local', machineName: 'Desk' })
+    })
+    const pairedEmpty = createFakeClient(
+      {
+        'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-win'),
+        'status.get': async () => rpcSuccess({ runtimeId: 'rt-win', machineName: 'WinHost' })
+      },
+      { isRemote: true, environmentSelector: 'env-win' }
+    )
+    const pairedOffline = createFakeClient(
+      {
+        'bots.groups.list': async () => {
+          throw new RuntimeClientError('runtime_unavailable', 'Connection refused')
+        }
+      },
+      { isRemote: true, environmentSelector: 'env-offline' }
+    )
+    const pairedOld = createFakeClient(
+      {
+        'bots.groups.list': async () => {
+          throw new RuntimeRpcFailureError({
+            id: 'req-old',
+            ok: false,
+            error: { code: 'method_not_found', message: 'Unknown method: bots.groups.list' }
+          })
+        }
+      },
+      { isRemote: true, environmentSelector: 'env-old' }
+    )
+
+    const byEnv: Record<string, BotGroupsRpcClient> = {
+      'env-win': pairedEmpty.client,
+      'env-offline': pairedOffline.client,
+      'env-old': pairedOld.client
+    }
+
+    const response = await listBotGroups(
+      { flags: new Map(), client: local.client },
+      {
+        listPairedEnvironments: async () => [
+          { id: 'env-win', name: 'BuildWin' },
+          { id: 'env-offline', name: 'OfflineBox' },
+          { id: 'env-old', name: 'LegacyBox' }
+        ],
+        createClient: (_userDataPath, _timeoutMs, environmentId) => {
+          const client = byEnv[environmentId]
+          if (!client) {
+            throw new Error(`Unexpected environment id: ${environmentId}`)
+          }
+          return client
+        }
+      }
+    )
+
+    expect(response.result).toEqual({
+      hosts: [
+        { kind: 'local', machineName: 'Desk', runtimeId: 'rt-local', status: 'ok', groupCount: 1 },
+        {
+          kind: 'environment',
+          environment: 'BuildWin',
+          environmentId: 'env-win',
+          machineName: 'WinHost',
+          runtimeId: 'rt-win',
+          status: 'ok',
+          groupCount: 0
+        },
+        {
+          kind: 'environment',
+          environment: 'OfflineBox',
+          environmentId: 'env-offline',
+          status: 'unreachable',
+          error: 'Connection refused'
+        },
+        {
+          kind: 'environment',
+          environment: 'LegacyBox',
+          environmentId: 'env-old',
+          status: 'unsupported',
+          error: BOT_GROUPS_UNSUPPORTED_MESSAGE
+        }
+      ],
+      groups: [
+        {
+          id: 'grp-local',
+          name: 'Core',
+          host: { kind: 'local', machineName: 'Desk', runtimeId: 'rt-local' },
+          replyMode: { kind: 'all' },
+          members: [{ botId: 'bot-1', name: 'Lead', agent: 'claude' }],
+          remoteMembers: [],
+          threadCount: 0
+        }
+      ],
+      unreachable: [
+        {
+          kind: 'environment',
+          environment: 'OfflineBox',
+          environmentId: 'env-offline',
+          status: 'unreachable',
+          error: 'Connection refused'
+        },
+        {
+          kind: 'environment',
+          environment: 'LegacyBox',
+          environmentId: 'env-old',
+          status: 'unsupported',
+          error: BOT_GROUPS_UNSUPPORTED_MESSAGE
+        }
+      ]
+    })
+
+    expect(formatBotGroupList(response.result)).toBe(
+      [
+        'Core  id: grp-local\n  Host: local (Desk)\n  Reply mode: all\n  Members: Lead (claude)\n  Threads: 0',
+        "OfflineBox: not reachable now, so its bot groups aren't listed (Connection refused).",
+        `LegacyBox: does not support listing bot groups (${BOT_GROUPS_UNSUPPORTED_MESSAGE}).`
+      ].join('\n\n')
+    )
+  })
+
+  it('keeps explicit --environment local strictly local and throws on explicit remote or local failures', async () => {
+    let pairedQueried = false
+    const local = createFakeClient({
+      'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-local'),
+      'status.get': async () => rpcSuccess({ runtimeId: 'rt-local', machineName: 'Desk' })
+    })
+    const localOnly = await listBotGroups(
+      { flags: new Map([['environment', 'local']]), client: local.client },
+      {
+        listPairedEnvironments: async () => {
+          pairedQueried = true
+          return [{ id: 'env-win', name: 'BuildWin' }]
+        },
+        createClient: () => {
+          pairedQueried = true
+          throw new Error('must not dial paired server')
+        }
+      }
+    )
+    expect(pairedQueried).toBe(false)
+    expect(localOnly.result.hosts).toEqual([
+      { kind: 'local', machineName: 'Desk', runtimeId: 'rt-local', status: 'ok', groupCount: 0 }
+    ])
+
+    const explicitRemote = createFakeClient(
+      {
+        'bots.groups.list': async () => {
+          throw new RuntimeClientError('runtime_unavailable', 'Remote offline')
+        }
+      },
+      { isRemote: true, environmentSelector: 'BuildWin' }
+    )
+    await expect(
+      listBotGroups({
+        flags: new Map([['environment', 'BuildWin']]),
+        client: explicitRemote.client
+      })
+    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
+
+    const brokenLocal = createFakeClient({
+      'bots.groups.list': async () => {
+        throw new RuntimeClientError('runtime_unavailable', 'Local down')
+      }
+    })
+    await expect(
+      listBotGroups(
+        { flags: new Map(), client: brokenLocal.client },
+        {
+          listPairedEnvironments: async () => [],
+          createClient: () => explicitRemote.client
+        }
+      )
+    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
   })
 })

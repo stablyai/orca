@@ -9,10 +9,19 @@ export type BotGroupHostRef = {
   runtimeId: string
 }
 
-export type BotGroupHostSummary = BotGroupHostRef & {
-  status: 'ok'
-  groupCount: number
-}
+export type BotGroupHostSummary =
+  | (BotGroupHostRef & {
+      status: 'ok'
+      groupCount: number
+    })
+  | {
+      kind: 'environment'
+      environment: string
+      environmentId: string
+      runtimeId?: string
+      status: 'unreachable' | 'unsupported'
+      error: string
+    }
 
 export type BotGroupUnreachableHost = {
   kind: 'environment'
@@ -167,12 +176,24 @@ function formatBotGroupEntry(group: BotGroupSummary): string {
   return lines.join('\n')
 }
 
+function formatUnreachableHost(host: BotGroupUnreachableHost): string {
+  if (host.status === 'unsupported') {
+    return `${host.environment}: does not support listing bot groups (${host.error}).`
+  }
+  return `${host.environment}: not reachable now, so its bot groups aren't listed (${host.error}).`
+}
+
 export function formatBotGroupList(result: BotGroupListResult): string {
+  const unreachable = result.unreachable.map(formatUnreachableHost)
   if (result.groups.length === 0) {
     const singleHost = result.hosts.length === 1 ? result.hosts[0] : null
-    return singleHost
-      ? `No bot groups on ${formatBotGroupHostLabel(singleHost)}.`
-      : 'No bot groups.'
+    const header =
+      singleHost && singleHost.status === 'ok'
+        ? `No bot groups on ${formatBotGroupHostLabel(singleHost)}.`
+        : unreachable.length > 0
+          ? 'No bot groups on reachable hosts.'
+          : 'No bot groups.'
+    return [header, ...unreachable].join('\n\n')
   }
-  return result.groups.map(formatBotGroupEntry).join('\n\n')
+  return [...result.groups.map(formatBotGroupEntry), ...unreachable].join('\n\n')
 }

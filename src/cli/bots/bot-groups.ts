@@ -16,6 +16,7 @@ import {
   type BotGroupListResult,
   type BotGroupMemberLookup
 } from './bot-groups-format'
+import { readBotGroupsAcrossServers, type BotGroupsFleetDependencies } from './bot-groups-fleet'
 
 export type BotGroupsRpcMethodMap = {
   'bots.groups.list': { groups: BotGroup[] }
@@ -120,9 +121,29 @@ export async function readHostBotGroups(
   }
 }
 
+export function shouldAggregateBotGroups(
+  flags: ReadonlyMap<string, string | boolean>,
+  client: Pick<BotGroupsRpcClient, 'isRemote'>
+): boolean {
+  return !flags.has('environment') && !flags.has('pairing-code') && !client.isRemote
+}
+
+export async function listBotGroups(
+  ctx: {
+    flags: ReadonlyMap<string, string | boolean>
+    client: BotGroupsRpcClient
+  },
+  fleetDependencies?: BotGroupsFleetDependencies
+): Promise<RuntimeRpcSuccess<BotGroupListResult>> {
+  if (shouldAggregateBotGroups(ctx.flags, ctx.client)) {
+    return readBotGroupsAcrossServers(ctx.client, readHostBotGroups, fleetDependencies)
+  }
+  return readHostBotGroups(ctx.client)
+}
+
 export const BOT_GROUP_HANDLERS: Record<string, CommandHandler> = {
-  'bot group list': async ({ client, json }) => {
-    const response = await readHostBotGroups(client)
+  'bot group list': async ({ flags, client, json }) => {
+    const response = await listBotGroups({ flags, client })
     printResult(response, json, formatBotGroupList)
   }
 }
