@@ -44,15 +44,15 @@ type FakeHandler = (
 
 function parseRpcRequest(line: string): { id?: number; method: string; params?: unknown } {
   const parsed: unknown = JSON.parse(line)
-  if (!parsed || typeof parsed !== 'object') {
+  if (parsed === null || typeof parsed !== 'object') {
     throw new Error('Expected JSON-RPC request object')
   }
-  const id = Reflect.get(parsed, 'id')
-  const method = Reflect.get(parsed, 'method')
-  const params = Reflect.get(parsed, 'params')
+  const id = 'id' in parsed && typeof parsed.id === 'number' ? parsed.id : undefined
+  const method = 'method' in parsed && typeof parsed.method === 'string' ? parsed.method : ''
+  const params = 'params' in parsed ? parsed.params : undefined
   return {
-    ...(typeof id === 'number' ? { id } : {}),
-    method: typeof method === 'string' ? method : '',
+    ...(id !== undefined ? { id } : {}),
+    method,
     params
   }
 }

@@ -190,8 +190,10 @@ export async function supplementCodexRateLimitResetCredits(
 }
 
 export function mapRpcConsumeOutcome(result: unknown): CodexRateLimitResetOutcome {
-  const outcome: unknown =
-    result && typeof result === 'object' ? Reflect.get(result, 'outcome') : undefined
+  const outcome =
+    result !== null && typeof result === 'object' && 'outcome' in result
+      ? result.outcome
+      : undefined
   if (
     outcome === 'reset' ||
     outcome === 'nothingToReset' ||
