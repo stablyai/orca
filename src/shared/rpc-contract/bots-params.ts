@@ -99,7 +99,7 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
   })
 )
