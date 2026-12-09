@@ -1,5 +1,6 @@
 import {
   quoteCmdDoubleQuoted,
+  quotePosixShell,
   quotePosixShellUnlessPlainNoAt
 } from '../../shell/launch/shell-argument-quoting'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
@@ -85,9 +86,21 @@ export function resolveSetupRunnerCommand(
         shell: 'posix'
       }
     }
+    if (
+      shell?.family === 'posix' &&
+      !isWslExecutable(shell.executable) &&
+      !windowsRunnerPathNeedsCmdGuard(runnerScriptPath)
+    ) {
+      // Prevent Git Bash from rewriting /d and /c (#6896) without wrapping in powershell.exe -EncodedCommand (#14233).
+      return {
+        command: `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c ${quotePosixShell(runnerScriptPath)}`,
+        runnerScriptPathForShell: runnerScriptPath,
+        shell: 'windows'
+      }
+    }
     return {
-      // Guard hostile cmd path characters and Git Bash’s rewriting of bare /c (#6896) with delayed expansion
-      // through PowerShell ProcessStartInfo; retain plain invocation for other cases.
+      // Guard hostile cmd path characters and WSL interop with delayed expansion through
+      // PowerShell ProcessStartInfo; retain plain invocation for other cases.
       command:
         shell?.family === 'posix' || windowsRunnerPathNeedsCmdGuard(runnerScriptPath)
           ? buildWindowsCmdRunnerDelayedLaunchCommand(runnerScriptPath)

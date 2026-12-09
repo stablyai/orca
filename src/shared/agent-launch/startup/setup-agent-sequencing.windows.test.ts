@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { copyFile, link, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import {
   createSequencedSetupAgentCommands,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from './setup-agent-sequencing'
+import { resolveSetupRunnerCommand } from './setup-runner-command'
 
 it('defines the agent wrappers in the Windows gate before running the startup command', () => {
   const sequenced = createSequencedSetupAgentCommands({
@@ -65,6 +67,57 @@ it.skipIf(process.platform !== 'win32')(
       expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([
         'say "hello there" now'
       ])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it('runs plain Windows batch setup runners directly from Git Bash without PowerShell -EncodedCommand', () => {
+  const gitBash = { family: 'posix' as const, executable: 'C:\\Program Files\\Git\\bin\\bash.exe' }
+  const plain = resolveSetupRunnerCommand(
+    'C:\\Users\\First Last\\repo\\.git\\worktrees\\feat\\orca\\setup-runner.cmd',
+    'windows',
+    gitBash
+  )
+  expect(plain.command).toContain('cmd.exe /d /c ')
+  expect(plain.command).not.toMatch(/powershell|-EncodedCommand/i)
+
+  const hostile = resolveSetupRunnerCommand(
+    'C:\\Users\\a&b\\repo\\orca\\setup-runner.cmd',
+    'windows',
+    gitBash
+  )
+  expect(hostile.command).toMatch(/powershell\.exe.*-EncodedCommand/i)
+})
+
+// Why native: MSYS2 path conversion and cmd.exe quote handling only happen in real Git Bash on Windows.
+it.skipIf(process.platform !== 'win32')(
+  'executes a spaced Windows batch setup runner directly via Git Bash and cmd.exe',
+  async () => {
+    const gitBashPath = [
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+      'C:\\Program Files\\Git\\usr\\bin\\bash.exe'
+    ].find((candidate) => existsSync(candidate))
+    if (!gitBashPath) {
+      return
+    }
+    const root = await mkdtemp(join(tmpdir(), 'orca git bash setup '))
+    try {
+      const marker = join(root, 'ran.txt')
+      const runner = join(root, 'setup-runner.cmd')
+      await writeFile(runner, `@echo ok>"${marker}"\r\n@exit /b 0\r\n`)
+      const resolution = resolveSetupRunnerCommand(runner, 'windows', {
+        family: 'posix',
+        executable: gitBashPath
+      })
+      const result = await runProcess({
+        program: gitBashPath,
+        args: ['-lc', resolution.command],
+        cwd: root
+      })
+      expect(result.code, JSON.stringify(result)).toBe(0)
+      expect((await readFile(marker, 'utf8')).trim()).toBe('ok')
     } finally {
       await rm(root, { recursive: true, force: true })
     }
