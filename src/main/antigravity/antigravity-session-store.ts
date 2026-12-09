@@ -111,11 +111,12 @@ async function syncCopy(
 }
 
 export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T>): Promise<T> {
-  const next = (slotTurns.get(slotDir) ?? Promise.resolve()).then(run, run)
-  slotTurns.set(slotDir, next)
+  const key = resolve(slotDir)
+  const next = (slotTurns.get(key) ?? Promise.resolve()).then(run, run)
+  slotTurns.set(key, next)
   return next.finally(() => {
-    if (slotTurns.get(slotDir) === next) {
-      slotTurns.delete(slotDir)
+    if (slotTurns.get(key) === next) {
+      slotTurns.delete(key)
     }
   })
 }

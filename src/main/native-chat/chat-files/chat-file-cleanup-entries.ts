@@ -4,6 +4,7 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   antigravitySessionSlotsRoot,
@@ -23,6 +24,7 @@ import type { ChatFileCleanupCandidate, ChatFileCleanupEntry } from './chat-file
 // Legacy visuals cleanup renamed folders before removal; interrupted removals leave these behind.
 const EXPIRED_SUFFIX = '.expired'
 const AGY_UNOWNED_GRACE_MS = 15 * 60_000
+const YIELD_EVERY = 32
 
 const defaultRemove = (path: string): Promise<void> =>
   rm(path, { recursive: true, force: true, maxRetries: 3 })
@@ -39,6 +41,24 @@ async function listDirents(root: string): Promise<Dirent[]> {
     }
     throw error
   }
+}
+
+async function mapDirentsYielding(
+  root: string,
+  map: (entry: Dirent) => ChatFileCleanupCandidate | null
+): Promise<ChatFileCleanupCandidate[]> {
+  const dirents = await listDirents(root)
+  const out: ChatFileCleanupCandidate[] = []
+  for (let i = 0; i < dirents.length; i += 1) {
+    if (i > 0 && i % YIELD_EVERY === 0) {
+      await yieldToEventLoop()
+    }
+    const candidate = map(dirents[i])
+    if (candidate) {
+      out.push(candidate)
+    }
+  }
+  return out
 }
 
 export function createOrcaDataChatFileEntries(deps: {
@@ -59,19 +79,16 @@ export function createOrcaDataChatFileEntries(deps: {
         const folder = nativeChatScratchFolderFor(stateDirectory, record.sessionId)
         await Promise.all([remove(folder), remove(`${folder}${EXPIRED_SUFFIX}`)])
       },
-      listCandidates: async () => {
-        const out: ChatFileCleanupCandidate[] = []
-        for (const entry of await listDirents(scratchRoot)) {
+      listCandidates: () =>
+        mapDirentsYielding(scratchRoot, (entry) => {
           const folderName = entry.name.endsWith(EXPIRED_SUFFIX)
             ? entry.name.slice(0, -EXPIRED_SUFFIX.length)
             : entry.name
           // Dirents inspect the entry itself; never follow or remove symlinks.
-          if (entry.isDirectory() && isNativeChatScratchFolderName(folderName)) {
-            out.push({ path: join(scratchRoot, entry.name), folderName })
-          }
-        }
-        return out
-      }
+          return entry.isDirectory() && isNativeChatScratchFolderName(folderName)
+            ? { path: join(scratchRoot, entry.name), folderName }
+            : null
+        })
     },
     {
       name: 'agy-sessions',
@@ -79,26 +96,24 @@ export function createOrcaDataChatFileEntries(deps: {
       stripAtRest: (record) =>
         record.provider === 'antigravity'
           ? stripAntigravitySessionSlot(stateDirectory, record.sessionId)
-          : Promise.resolve(),
+          : Promise.resolve(false),
       removeForChat: (record) =>
         record.provider === 'antigravity'
           ? deleteAntigravitySessionSlot(stateDirectory, record.sessionId)
           : Promise.resolve(),
-      listCandidates: async () => {
-        const out: ChatFileCleanupCandidate[] = []
-        for (const entry of await listDirents(agyRoot)) {
-          if (entry.isDirectory() && isNativeChatScratchFolderName(entry.name)) {
-            const path = join(agyRoot, entry.name)
-            out.push({
-              path,
-              folderName: entry.name,
-              minAgeMs: AGY_UNOWNED_GRACE_MS,
-              remove: () => deleteAntigravitySessionSlotDir(path)
-            })
+      listCandidates: () =>
+        mapDirentsYielding(agyRoot, (entry) => {
+          if (!entry.isDirectory() || !isNativeChatScratchFolderName(entry.name)) {
+            return null
           }
-        }
-        return out
-      }
+          const path = join(agyRoot, entry.name)
+          return {
+            path,
+            folderName: entry.name,
+            minAgeMs: AGY_UNOWNED_GRACE_MS,
+            remove: () => deleteAntigravitySessionSlotDir(path)
+          }
+        })
     },
     {
       name: 'acp-instructions',
@@ -109,24 +124,20 @@ export function createOrcaDataChatFileEntries(deps: {
           remove(join(instructionsRoot, hash))
         ])
       },
-      listCandidates: async () => {
-        const out: ChatFileCleanupCandidate[] = []
-        for (const entry of await listDirents(instructionsRoot)) {
+      listCandidates: () =>
+        mapDirentsYielding(instructionsRoot, (entry) => {
           if (entry.isDirectory() && isNativeChatScratchFolderName(entry.name)) {
-            out.push({ path: join(instructionsRoot, entry.name), folderName: entry.name })
-          } else if (
+            return { path: join(instructionsRoot, entry.name), folderName: entry.name }
+          }
+          if (
             entry.isFile() &&
             entry.name.endsWith('.md') &&
             isNativeChatScratchFolderName(entry.name.slice(0, -3))
           ) {
-            out.push({
-              path: join(instructionsRoot, entry.name),
-              folderName: entry.name.slice(0, -3)
-            })
+            return { path: join(instructionsRoot, entry.name), folderName: entry.name.slice(0, -3) }
           }
-        }
-        return out
-      }
+          return null
+        })
     },
     {
       name: 'handoff-snapshot',

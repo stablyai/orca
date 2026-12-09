@@ -21,7 +21,7 @@ export type ChatFileCleanupCandidate = {
 export type ChatFileCleanupEntry = {
   name: string
   appliesToStrip?: (record: ChatFileCleanupRecord) => boolean
-  stripAtRest?: (record: ChatFileCleanupRecord) => Promise<void>
+  stripAtRest?: (record: ChatFileCleanupRecord) => Promise<boolean | void>
   removeForChat: (record: ChatFileCleanupRecord) => Promise<void>
   listCandidates?: () => Promise<readonly ChatFileCleanupCandidate[]>
 }
@@ -75,6 +75,7 @@ export async function forgetHostChatFiles(
 }
 
 const MAX_OPERATIONS_PER_RUN = 200
+const MAX_FAILURES_PER_ENTRY = 32
 const YIELD_EVERY = 32
 // Delay the first sweep to avoid competing with session restore.
 const FIRST_SWEEP_DELAY_MS = 2 * 60_000
@@ -82,6 +83,23 @@ const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
 
 const defaultRemove = (path: string): Promise<void> =>
   rm(path, { recursive: true, force: true, maxRetries: 3 })
+
+async function buildHeldFolderSet(
+  held: readonly string[],
+  isStopped: () => boolean
+): Promise<Set<string>> {
+  const set = new Set<string>()
+  for (let i = 0; i < held.length; i += 1) {
+    if (isStopped()) {
+      break
+    }
+    if (i > 0 && i % YIELD_EVERY === 0) {
+      await yieldToEventLoop()
+    }
+    set.add(nativeChatScratchFolderName(held[i]))
+  }
+  return set
+}
 
 export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanup {
   const entries =
@@ -144,66 +162,77 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     let ops = 0
     let visited = 0
 
+    // List all candidate roots first so the subsequent roster read includes any chat created meanwhile.
+    const listed: {
+      entry: ChatFileCleanupEntry
+      candidates: readonly ChatFileCleanupCandidate[]
+    }[] = []
     for (const entry of entries) {
-      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+      if (isStopped()) {
         return result
       }
       if (!entry.listCandidates) {
         continue
       }
-      let candidates: readonly ChatFileCleanupCandidate[]
       try {
-        // List candidates first: each was created after its chat record, so the later roster includes it.
-        candidates = await entry.listCandidates()
+        const candidates = await entry.listCandidates()
+        if (candidates.length > 0) {
+          listed.push({ entry, candidates })
+        }
       } catch (error) {
         result.failed += 1
-        ops += 1
         deps.logger.warn('chat file sweep listing failed', {
           scope: 'chatFiles.sweep',
           entry: entry.name,
           error
         })
-        continue
       }
-      const held = deps.listHeldSessionIds()
-      if (!held) {
-        return result
-      }
-      if (candidates.length === 0) {
-        continue
-      }
-      const heldFolders = new Set(held.map(nativeChatScratchFolderName))
+    }
+
+    const held = deps.listHeldSessionIds()
+    if (!held) {
+      return result
+    }
+    if (listed.length > 0) {
+      const heldFolders = await buildHeldFolderSet(held, isStopped)
       const runNow = now()
-      for (const candidate of candidates) {
-        if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
-          return result
-        }
-        if (++visited % YIELD_EVERY === 0) {
-          await yieldToEventLoop()
-        }
-        if (heldFolders.has(candidate.folderName)) {
-          continue
-        }
-        try {
-          if (candidate.minAgeMs !== undefined) {
-            const st = await lstat(candidate.path).catch((e: unknown) =>
-              isDefinitiveAbsence(e) ? null : Promise.reject(e)
-            )
-            if (!st || runNow - st.mtimeMs < candidate.minAgeMs) {
-              continue
-            }
+      for (const { entry, candidates } of listed) {
+        let entryFailures = 0
+        for (const candidate of candidates) {
+          if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+            return result
           }
-          await (candidate.remove ? candidate.remove() : remove(candidate.path))
-          result.removed += 1
-          ops += 1
-        } catch (error) {
-          result.failed += 1
-          ops += 1
-          deps.logger.warn('unowned chat file could not be removed', {
-            scope: 'chatFiles.sweep',
-            entry: entry.name,
-            error
-          })
+          if (entryFailures >= MAX_FAILURES_PER_ENTRY) {
+            break
+          }
+          if (++visited % YIELD_EVERY === 0) {
+            await yieldToEventLoop()
+          }
+          if (heldFolders.has(candidate.folderName)) {
+            continue
+          }
+          try {
+            if (candidate.minAgeMs !== undefined) {
+              const st = await lstat(candidate.path).catch((e: unknown) =>
+                isDefinitiveAbsence(e) ? null : Promise.reject(e)
+              )
+              if (!st || runNow - st.mtimeMs < candidate.minAgeMs) {
+                continue
+              }
+            }
+            await (candidate.remove ? candidate.remove() : remove(candidate.path))
+            result.removed += 1
+            ops += 1
+          } catch (error) {
+            result.failed += 1
+            entryFailures += 1
+            ops += 1
+            deps.logger.warn('unowned chat file could not be removed', {
+              scope: 'chatFiles.sweep',
+              entry: entry.name,
+              error
+            })
+          }
         }
       }
     }
@@ -248,9 +277,11 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
         }
         for (const entry of applicable) {
           try {
-            await entry.stripAtRest!(current)
-            result.stripped += 1
-            ops += 1
+            const changed = await entry.stripAtRest!(current)
+            if (changed !== false) {
+              result.stripped += 1
+              ops += 1
+            }
           } catch (error) {
             result.failed += 1
             ops += 1

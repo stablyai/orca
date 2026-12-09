@@ -19,11 +19,16 @@ import {
   writeAcpInstructionsFile,
   writeAcpInstructionsFolder
 } from '../../acp/launch/acp-instructions'
-import { antigravitySessionSlotDir } from '../../antigravity/antigravity-session-store'
+import {
+  antigravitySessionSlotDir,
+  deleteAntigravitySessionSlotDir,
+  stripAntigravitySessionSlotDir
+} from '../../antigravity/antigravity-session-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { sweepDeletedWorkspaceChatHistory } from '../../workspaces/cleanup/chat-history/deleted-workspace-chat-history'
 import {
   agentSessionContextSnapshotRoot,
+  removeAgentSessionContextSnapshot,
   writeAgentSessionContextSnapshot
 } from '../conversation-context/agent-session-context-snapshots'
 import {
@@ -467,5 +472,95 @@ describe('chat-file-cleanup', () => {
     expect(existsSync(remoteScratch)).toBe(false)
     expect(existsSync(localSlot)).toBe(true)
     expect(existsSync(localScratch)).toBe(true)
+  })
+
+  it('does not starve unstripped Antigravity slots behind 200 already-clean slots during sweep', async () => {
+    const stateDir = makeTempDir('orca-cleanup-starve-')
+    const canonicalDir = makeTempDir('orca-cleanup-starve-canon-')
+    const records = new Map<string, ChatFileCleanupRecord>()
+    for (let i = 0; i < 200; i += 1) {
+      const id = `clean-${i}`
+      records.set(id, makeRecord(id, 'antigravity'))
+      const slot = antigravitySessionSlotDir(stateDir, id)
+      mkdirSync(join(slot, 'conversations'), { recursive: true })
+    }
+    const dirtyIds = ['dirty-201', 'dirty-202', 'dirty-203']
+    const dirtySlots = dirtyIds.map((id) => {
+      records.set(id, makeRecord(id, 'antigravity'))
+      return seedAgySlot(stateDir, id, canonicalDir)
+    })
+
+    const cleanup = createChatFileCleanup({
+      stateDirectory: stateDir,
+      listHeldSessionIds: () => [...records.keys()],
+      listRecords: () => [...records.values()],
+      getRecord: (id) => records.get(id),
+      hasLiveChild: () => false,
+      serialize: (_id, task) => task(),
+      deleteSessionCheckpoints: vi.fn(async () => undefined),
+      logger: silentLogger
+    })
+
+    const result = await cleanup.sweep()
+    expect(result.stripped).toBe(3)
+    for (const slot of dirtySlots) {
+      expect(existsSync(join(slot, 'antigravity-oauth-token'))).toBe(false)
+      expect(existsSync(join(slot, 'bin'))).toBe(false)
+    }
+  })
+
+  it('never follows a symlinked slotDir on strip/delete and preserves standalone slot-local mcp_oauth_tokens.json on strip', async () => {
+    const stateDir = makeTempDir('orca-cleanup-slot-guard-')
+    const targetDir = makeTempDir('orca-cleanup-slot-target-')
+    writeFileSync(join(targetDir, 'antigravity-oauth-token'), 'external-secret')
+    mkdirSync(join(targetDir, 'bin'), { recursive: true })
+    writeFileSync(join(targetDir, 'bin', 'keep'), 'keep')
+
+    if (process.platform !== 'win32') {
+      const linkedSlot = join(stateDir, 'linked-slot')
+      symlinkSync(targetDir, linkedSlot)
+      expect(await stripAntigravitySessionSlotDir(linkedSlot)).toBe(false)
+      expect(existsSync(join(targetDir, 'antigravity-oauth-token'))).toBe(true)
+      expect(existsSync(join(targetDir, 'bin', 'keep'))).toBe(true)
+
+      await deleteAntigravitySessionSlotDir(linkedSlot)
+      expect(existsSync(linkedSlot)).toBe(false)
+      expect(existsSync(join(targetDir, 'antigravity-oauth-token'))).toBe(true)
+      expect(existsSync(join(targetDir, 'bin', 'keep'))).toBe(true)
+    }
+
+    // Standalone slot-local mcp_oauth_tokens.json (nlink === 1, regular file) stays on strip.
+    const localOnlySlot = antigravitySessionSlotDir(stateDir, 'local-mcp-only')
+    mkdirSync(join(localOnlySlot, 'bin'), { recursive: true })
+    writeFileSync(join(localOnlySlot, 'antigravity-oauth-token'), 'secret')
+    writeFileSync(join(localOnlySlot, 'mcp_oauth_tokens.json'), '{"slotOnly":true}')
+    writeFileSync(join(localOnlySlot, 'bin', 'agentapi'), 'bin')
+
+    expect(await stripAntigravitySessionSlotDir(localOnlySlot)).toBe(true)
+    expect(existsSync(join(localOnlySlot, 'antigravity-oauth-token'))).toBe(false)
+    expect(existsSync(join(localOnlySlot, 'bin'))).toBe(false)
+    expect(readFileSync(join(localOnlySlot, 'mcp_oauth_tokens.json'), 'utf8')).toBe(
+      '{"slotOnly":true}'
+    )
+  })
+
+  it('invalidates an in-flight hand-off snapshot writer when the chat is forgotten', async () => {
+    const stateDir = makeTempDir('orca-cleanup-handoff-race-')
+    tempRoots.push(agentSessionContextSnapshotRoot(stateDir))
+    let releaseStream!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseStream = resolve
+    })
+    async function* slowText(): AsyncIterable<string> {
+      yield 'part-1'
+      await gate
+      yield 'part-2'
+    }
+    const writePromise = writeAgentSessionContextSnapshot(stateDir, 'race-chat', slowText())
+    // Let the writer register its claim and start staging.
+    await new Promise((r) => setTimeout(r, 20))
+    await removeAgentSessionContextSnapshot(stateDir, 'race-chat')
+    releaseStream()
+    await expect(writePromise).rejects.toThrow('Chat context snapshot publication was replaced')
   })
 })

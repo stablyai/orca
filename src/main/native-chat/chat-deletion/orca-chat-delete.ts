@@ -281,9 +281,13 @@ export async function deleteOrcaChat(
     retireChatRuns(runtime, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
-    // Remove all Orca-owned per-chat files and checkpoints for this forgotten record.
-    void forgetHostChatFiles(host, record)
   }
+  // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+  void (async () => {
+    for (const record of chat.records) {
+      await forgetHostChatFiles(host, record).catch(() => {})
+    }
+  })()
   if (bot) {
     for (const record of chat.records) {
       // Mail it never read goes unanswered, and its senders hear so.

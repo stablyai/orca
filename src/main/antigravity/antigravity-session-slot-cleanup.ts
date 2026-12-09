@@ -16,6 +16,9 @@ const AGY_LOGIN_TOKEN_PREFIX = 'antigravity-oauth-token'
 const hasCode = (e: unknown, ...c: readonly string[]) =>
   typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
 
+const lstatSafe = (path: string) =>
+  fs.lstat(path).catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+
 function antigravitySlotDirsForSession(
   dataDir: string,
   sessionId: string,
@@ -32,33 +35,43 @@ function antigravitySlotDirsForSession(
   return [primary]
 }
 
-/** Removes secrets and rebuildable binaries from an at-rest slot, keeping conversations and brain. */
-export function stripAntigravitySessionSlotDir(slotDir: string): Promise<void> {
+/** Removes secrets and rebuildable binaries from an at-rest slot, keeping conversations and brain.
+ *  Returns true only when at least one file or folder was removed. */
+export function stripAntigravitySessionSlotDir(slotDir: string): Promise<boolean> {
   return withAntigravitySlotTurn(slotDir, async () => {
+    const rootStat = await lstatSafe(slotDir)
+    // Never follow a symlink or junction at slotDir.
+    if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+      return false
+    }
     const names = await fs
       .readdir(slotDir)
       .catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
     if (!names) {
-      return
+      return false
     }
-    const hasSecret = names.some(
-      (n) =>
-        n === MCP_TOKENS_FILE ||
-        n === AGY_LOGIN_TOKEN_PREFIX ||
-        n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`)
+    const hasLoginToken = names.some(
+      (n) => n === AGY_LOGIN_TOKEN_PREFIX || n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`)
     )
+    // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
+    const mcpPath = join(slotDir, MCP_TOKENS_FILE)
+    const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
+    const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
-    if (!hasSecret && !hasBin) {
-      return
+    if (!hasLoginToken && !stripMcp && !hasBin) {
+      return false
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
-    if (hasSecret) {
+    if (hasLoginToken) {
       await removeAgyLoginFromAppDataDir(slotDir)
-      await fs.rm(join(slotDir, MCP_TOKENS_FILE), { force: true, maxRetries: 3 })
+    }
+    if (stripMcp) {
+      await fs.rm(mcpPath, { force: true, maxRetries: 3 })
     }
     if (hasBin) {
       await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
     }
+    return true
   })
 }
 
@@ -66,15 +79,27 @@ export async function stripAntigravitySessionSlot(
   dataDir: string,
   sessionId: string,
   options?: { userHome?: string; platform?: NodeJS.Platform }
-): Promise<void> {
+): Promise<boolean> {
+  let stripped = false
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
-    await stripAntigravitySessionSlotDir(dir)
+    if (await stripAntigravitySessionSlotDir(dir)) {
+      stripped = true
+    }
   }
+  return stripped
 }
 
-/** Removes secrets first, then deletes the slot directory itself. */
+/** Removes secrets first, then deletes the slot directory itself without following a symlinked root. */
 export function deleteAntigravitySessionSlotDir(slotDir: string): Promise<void> {
   return withAntigravitySlotTurn(slotDir, async () => {
+    const rootStat = await lstatSafe(slotDir)
+    if (!rootStat) {
+      return
+    }
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+      await fs.rm(slotDir, { force: true, maxRetries: 3 })
+      return
+    }
     await removeAgyLoginFromAppDataDir(slotDir).catch(() => undefined)
     await fs
       .rm(join(slotDir, MCP_TOKENS_FILE), { force: true, maxRetries: 3 })
