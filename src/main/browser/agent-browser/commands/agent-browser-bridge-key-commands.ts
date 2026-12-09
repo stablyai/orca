@@ -1,3 +1,6 @@
+import type { BrowserPasteRequest } from '../../../../shared/rpc-contract/browser/browser-params'
+import { prepareFocusedFieldPaste } from '../../cdp/input/guest-renderer-text-insertion'
+import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import type {
   BrowserKeypressResult,
   BrowserTypeResult
@@ -67,15 +70,33 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
   }
 
   async keyboardInsertText(
-    text: string,
+    input: string | { paste: BrowserPasteRequest },
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
+    const text =
+      typeof input === 'string' ? input : input.paste === 'capture' ? '' : input.paste.text
     await assertClipboardTextWriteWithinLimitWithYield(text)
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        if (typeof input !== 'string') {
+          const wc = this.requireTargetWebContents(target)
+          const lease = acquireElectronDebugger(wc)
+          try {
+            const send: GuestSessionCdpSender = (method, params, sessionId) =>
+              sendGuestCdpCommand(wc, method, params, sessionId)
+            const paste = await prepareFocusedFieldPaste(wc, send)
+            return await withAgentInputInjection(
+              wc,
+              () => paste(input.paste, assertExpectedPageUrlForStep),
+              { keyboard: false }
+            )
+          } finally {
+            lease.release()
+          }
+        }
         // Insert text directly over CDP in-process (chunked for large pastes) instead of spawning an external agent-browser CLI.
         if (text.length > 0) {
           await this.pressKeysInPage(sessionName, target, iterateBrowserTextInsertionChunks(text))

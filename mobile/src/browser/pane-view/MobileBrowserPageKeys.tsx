@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { KeyboardOff, X } from 'lucide-react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { ClipboardPaste, KeyboardOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
@@ -57,15 +57,18 @@ export function MobileBrowserPageKeys({
   keyboardLift,
   hostPlatform,
   onKey,
+  onPaste,
   onDone
 }: {
   bottomInset: number
   keyboardLift: number
   hostPlatform: string | undefined
   onKey: (key: string) => void
+  onPaste: () => void
   onDone: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const compact = useWindowDimensions().width < 380
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
@@ -104,7 +107,11 @@ export function MobileBrowserPageKeys({
     // Rides the keyboard over the bar it covers, so the page's size never changes while typing.
     <View
       ref={keepsKeyboard}
-      style={[styles.row, { bottom: bottomInset, transform: [{ translateY: -keyboardLift }] }]}
+      style={[
+        styles.row,
+        compact && styles.compactRow,
+        { bottom: bottomInset, transform: [{ translateY: -keyboardLift }] }
+      ]}
     >
       {held ? (
         <>
@@ -133,6 +140,11 @@ export function MobileBrowserPageKeys({
       ) : (
         <>
           {KEYS.map((pageKey) => keyButton(pageKey, pageKey.label, () => onKey(pageKey.key)))}
+          <GhostKey
+            label={t('session.terminalMoreKeys.paste', 'Paste')}
+            onPress={onPaste}
+            icon={<ClipboardPaste size={18} color={colors.textPrimary} strokeWidth={2} />}
+          />
           <View style={styles.arrows}>
             <View pointerEvents="none" style={styles.arrowsFill} />
             {ARROWS.map((pageKey) => (
@@ -145,7 +157,13 @@ export function MobileBrowserPageKeys({
                 accessibilityLabel={pageKey.key}
               >
                 {({ pressed }) => (
-                  <View style={[styles.arrow, pressed && styles.pressed]}>
+                  <View
+                    style={[
+                      styles.arrow,
+                      compact && styles.compactArrow,
+                      pressed && styles.pressed
+                    ]}
+                  >
                     <Text style={styles.keyText}>{pageKey.label}</Text>
                   </View>
                 )}
@@ -201,6 +219,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
+  compactRow: { gap: spacing.xxs, paddingHorizontal: spacing.xs },
+  compactArrow: { width: 24 },
   target: {
     height: KEY_ROW_HEIGHT,
     justifyContent: 'center'

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native'
+import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { reportedLiveInputComposing } from '../../platform/text-input/live-input-composing-range'
 import { useTerminalTextFieldSubmitBinding } from '../../terminal/live-input/use-terminal-text-field-submit-binding'
 import type { MobileBrowserPageInput, PageInputStep } from './use-mobile-browser-page-input-queue'
@@ -64,13 +65,22 @@ function isHighSurrogate(code: number): boolean {
 
 type LiveTypingArgs = {
   disabled: boolean
+  pageId: string | null
+  url: string
+  onClipboardError: () => void
   pageInput: MobileBrowserPageInput
 }
 
 type LiveTypingChange = { nativeEvent: { text: string; isComposing?: boolean } }
 
 /** A hidden field that types straight into the page: every change is sent as it happens. */
-export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingArgs) {
+export function useMobileBrowserLiveTyping({
+  disabled,
+  pageInput,
+  pageId,
+  url,
+  onClipboardError
+}: LiveTypingArgs) {
   const inputRef = useRef<TextInputInstance | null>(null)
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
@@ -79,13 +89,25 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   // The hidden field's own text, including an IME word not yet picked (and so not sent).
   const fieldRef = useRef('')
 
+  const clipboard = useClipboardReader()
+  const pasteTarget = useRef<{ cancelWait?: () => void }>({})
+  const invalidatePaste = useCallback(() => {
+    pasteTarget.current.cancelWait?.()
+    pasteTarget.current = {}
+  }, [])
+  useLayoutEffect(() => invalidatePaste, [pageId, url, disabled, pageInput, invalidatePaste])
+
   const resetMirror = useCallback(() => {
     sentRef.current = ''
     fieldRef.current = ''
     setValue('')
   }, [])
   // A tap or navigation may move the page to another field, which holds none of what was typed.
-  useEffect(() => pageInput.onFocusMove(resetMirror), [pageInput, resetMirror])
+  const leaveField = useCallback(() => {
+    invalidatePaste()
+    resetMirror()
+  }, [invalidatePaste, resetMirror])
+  useEffect(() => pageInput.onFocusMove(leaveField), [pageInput, leaveField])
 
   const send = useCallback(
     (steps: PageInputStep[]) => {
@@ -159,6 +181,49 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   /** A key from the row above the keyboard; Tab and the arrows move the page away from what the field mirrors. */
   const pressKey = sendAfterField
 
+  const paste = useCallback(() => {
+    if (disabled || !focused) {
+      return
+    }
+    const target = pasteTarget.current
+    // Start the clipboard read inside the tap, but deliver in order with the other keystrokes.
+    const delivery = pageInput.preparePaste().catch(() => null)
+    const prepared = clipboard
+      .readText()
+      .catch(() => null)
+      .then(async (text) => ({
+        text,
+        insert: text ? await delivery : null
+      }))
+    send([
+      ...liveTypingSteps(sentRef.current, fieldRef.current),
+      {
+        paste: async () => {
+          if (target !== pasteTarget.current) {
+            return true
+          }
+          // Only the paste at the front of the input queue can be waiting on this target.
+          const cancelled = new Promise<void>((resolve) => {
+            target.cancelWait = resolve
+          })
+          const ready = await Promise.race([prepared, cancelled])
+          delete target.cancelWait
+          if (!ready || target !== pasteTarget.current) {
+            return true
+          }
+          if (ready.text === null) {
+            onClipboardError()
+          }
+          if (!ready.text || !ready.insert) {
+            return true
+          }
+          return ready.insert(ready.text)
+        }
+      }
+    ])
+    resetMirror()
+  }, [clipboard, disabled, focused, onClipboardError, pageInput, resetMirror, send])
+
   // Must run inside the tap: iOS raises the keyboard only for a focus the gesture made.
   const focus = useCallback(() => {
     if (!disabled) {
@@ -173,14 +238,15 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   }, [resetMirror])
   const onBlur = useCallback(() => {
     setFocused(false)
-    resetMirror()
-  }, [resetMirror])
+    leaveField()
+  }, [leaveField])
 
   return {
     inputProps: { ref: bindInput, value, onChange, onKeyPress, onSubmitEditing, onFocus, onBlur },
     focused,
     focus,
     blur,
-    pressKey
+    pressKey,
+    paste
   }
 }

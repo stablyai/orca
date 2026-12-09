@@ -9,6 +9,9 @@ export type GuestSessionCdpSender = (
   sessionId?: string
 ) => Promise<unknown>
 
+// Electron reuses a debugger per guest. External Chromium opens a sender per connection.
+export type FrameSessionOwner = WebContents | GuestSessionCdpSender
+
 // Paused pages and dialogs must not block input routing indefinitely.
 const PAGE_PROBE_TIMEOUT_MS = 500
 // Reuse target discovery across bursts of keystrokes.
@@ -25,10 +28,10 @@ type FrameSessions = {
 /** Cross-site frame target ids, each with the id of the frame that hosts it. */
 export type CrossSiteFrameTargets = ReadonlyMap<string, string | null>
 
-const frameSessionsByGuest = new WeakMap<WebContents, FrameSessions>()
+const frameSessionsByGuest = new WeakMap<FrameSessionOwner, FrameSessions>()
 
-function frameSessionsFor(webContents: WebContents): FrameSessions {
-  let sessions = frameSessionsByGuest.get(webContents)
+function frameSessionsFor(owner: FrameSessionOwner): FrameSessions {
+  let sessions = frameSessionsByGuest.get(owner)
   if (!sessions) {
     sessions = {
       sessionIdByTargetId: new Map(),
@@ -37,7 +40,7 @@ function frameSessionsFor(webContents: WebContents): FrameSessions {
       attachByTargetId: new Map(),
       crossSiteTargets: null
     }
-    frameSessionsByGuest.set(webContents, sessions)
+    frameSessionsByGuest.set(owner, sessions)
   }
   return sessions
 }
@@ -109,8 +112,8 @@ export function isOrcaFrameSessionTraffic(
   return owned || (targetId !== null && sessions.attachByTargetId.has(targetId))
 }
 
-export function forgetFrameSession(webContents: WebContents, sessionId: string): void {
-  const sessions = frameSessionsFor(webContents)
+export function forgetFrameSession(owner: FrameSessionOwner, sessionId: string): void {
+  const sessions = frameSessionsFor(owner)
   sessions.emulatedSessionIds.delete(sessionId)
   for (const [targetId, cached] of sessions.sessionIdByTargetId) {
     if (cached === sessionId) {
@@ -126,11 +129,11 @@ export function forgetGuestFrameSessions(webContents: WebContents): void {
 
 /** Share concurrent attaches and retain sessions that answer after the caller times out. */
 export async function frameSessionFor(
-  webContents: WebContents,
+  owner: FrameSessionOwner,
   send: GuestSessionCdpSender,
   targetId: string
 ): Promise<string | null> {
-  const sessions = frameSessionsFor(webContents)
+  const sessions = frameSessionsFor(owner)
   const cached = sessions.sessionIdByTargetId.get(targetId)
   if (cached) {
     return cached
@@ -165,11 +168,11 @@ function cachedCrossSiteFrameTargets(sessions: FrameSessions): CrossSiteFrameTar
 }
 
 export async function crossSiteFrameTargets(
-  webContents: WebContents,
+  owner: FrameSessionOwner,
   send: GuestSessionCdpSender,
   { refresh }: { refresh: boolean }
 ): Promise<CrossSiteFrameTargets> {
-  const sessions = frameSessionsFor(webContents)
+  const sessions = frameSessionsFor(owner)
   const cached = refresh ? null : cachedCrossSiteFrameTargets(sessions)
   if (cached) {
     return cached
@@ -212,13 +215,13 @@ export async function crossSiteFrameTargets(
 
 /** Whether the frame is out of process: a cached hit, or else one fresh listing, which sees a frame that just loaded. */
 export async function isCrossSiteFrameTarget(
-  webContents: WebContents,
+  owner: FrameSessionOwner,
   send: GuestSessionCdpSender,
   frameId: string
 ): Promise<boolean> {
   return (
-    cachedCrossSiteFrameTargets(frameSessionsFor(webContents))?.has(frameId) ||
-    (await crossSiteFrameTargets(webContents, send, { refresh: true })).has(frameId)
+    cachedCrossSiteFrameTargets(frameSessionsFor(owner))?.has(frameId) ||
+    (await crossSiteFrameTargets(owner, send, { refresh: true })).has(frameId)
   )
 }
 
