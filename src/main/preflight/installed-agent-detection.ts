@@ -19,6 +19,8 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { getAgentExecutableIdentityProbe } from '../../shared/agent-launch/catalog/agent-executable-identity'
+import { verifyDetectedAgentExecutable } from './agent-executable-identity'
 import { readInstalledManagedAgents } from './managed-agent-detection'
 
 export type InstalledAgentDetectionOptions = {
@@ -134,7 +136,69 @@ export async function detectInstalledAgents(
       detected.push(id)
     }
   }
-  return detected
+  return verifyIdentityProbedAgents(detected, commands, found, runtime, options, context)
+}
+
+async function verifyIdentityProbedAgents(
+  detected: TuiAgent[],
+  commands: readonly TuiAgentDetectionCommand[],
+  found: ReadonlySet<string>,
+  runtime: TuiAgentDetectionRuntime,
+  options: InstalledAgentDetectionOptions | undefined,
+  context: PreflightRuntimeContext | undefined
+): Promise<TuiAgent[]> {
+  const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
+  const identityAgents = [...new Set(supported.map((command) => command.id))].filter(
+    (id) => getAgentExecutableIdentityProbe(id) !== null
+  )
+  if (identityAgents.length === 0) {
+    return detected
+  }
+
+  const verifiedByAgent = new Map<TuiAgent, boolean>()
+  await Promise.all(
+    identityAgents.map(async (id) => {
+      const commandOverride = options?.agentCmdOverrides?.[id]?.trim()
+      if (!commandOverride && !detected.includes(id)) {
+        return
+      }
+      const own = supported.filter((entry) => entry.id === id)
+      const ownCommands = new Set(own.map((entry) => entry.cmd))
+      const requiredSatisfied = own
+        .flatMap((entry) => entry.requiredCommands ?? [])
+        .filter((required) => !ownCommands.has(required))
+        .every((required) => found.has(required))
+      if (!requiredSatisfied) {
+        verifiedByAgent.set(id, false)
+        return
+      }
+      const defaultCommands = own
+        .filter(
+          (entry) =>
+            found.has(entry.cmd) &&
+            (entry.requiredCommands ?? []).every((required) => found.has(required))
+        )
+        .map((entry) => entry.cmd)
+      const verified = await verifyDetectedAgentExecutable({
+        agent: id,
+        defaultCommands,
+        ...(commandOverride ? { commandOverride } : {}),
+        context
+      })
+      verifiedByAgent.set(id, verified)
+    })
+  )
+
+  if (verifiedByAgent.size === 0) {
+    return detected
+  }
+  const filtered = detected.filter((id) => verifiedByAgent.get(id) !== false)
+  for (const [id, verified] of verifiedByAgent) {
+    if (verified && !filtered.includes(id)) {
+      filtered.push(id)
+    }
+  }
+  return filtered
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(
