@@ -299,6 +299,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
+  takesSendBeforeOpening = (id: string) => childState.takesSteer(this.children.sessions.get(id))
+
   confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
     relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))
 

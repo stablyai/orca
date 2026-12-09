@@ -134,7 +134,11 @@ export class AcpStructuredTurns {
   }
   /** One steer at a time, except where the agent reads every waiting steer together. */
   get takesSteerNow(): boolean {
-    return !this.holdsSteers || (!this.steers.held && this.flight.canPromptSteer())
+    return !this.holdsSteers || this.takesPromptSteer
+  }
+  /** A send now goes straight to an agent that reads every waiting message together. */
+  get takesPromptSteer(): boolean {
+    return !this.steers.held && this.flight.canPromptSteer()
   }
   get holdsSteers(): boolean {
     return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
