@@ -114,6 +114,8 @@ export function startDiscordInstallWatch(
       account: hostConnectorAccount(hostId),
       baselineGuildIds: new Set(pending.baselineGuildIds)
     })
+  } else {
+    pendingInstalls.delete(hostId)
   }
   return awaitDiscordChange(hostId)
 }

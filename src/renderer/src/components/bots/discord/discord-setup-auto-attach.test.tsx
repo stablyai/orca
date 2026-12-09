@@ -627,4 +627,44 @@ describe('Discord setup auto-attach paths', () => {
 
     expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
   })
+
+  it('clears a superseded pending install when another bot copies before its fresh read lands', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    const birch = makeBot('bot-birch', 'Birch')
+    publishBots([cedar, birch], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar, birch])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar, birch]} />)
+
+    // Cedar records a pending install, then closes setup without approving.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Birch opens with a held fresh read and copies before its baseline is ready.
+    const birchGate = Promise.withResolvers<void>()
+    runtime.setStateGate(birchGate.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Birch' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Birch's invite is approved; reopening Cedar must NOT attach Birch's new guild.
+    runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
+    runtime.setStateGate(null)
+    birchGate.resolve()
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+  })
 })
