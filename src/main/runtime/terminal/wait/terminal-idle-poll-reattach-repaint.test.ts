@@ -36,7 +36,7 @@ it('asks a pending reattached pane to repaint before the idle sweep', () => {
     }
   })
   const pending = waiter()
-  // SAFETY: start() reads only ptyId until the first tick, and this pending verdict has no recheckAt.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: start() reads only ptyId until the first tick, and this pending verdict has no recheckAt.
   const pty = { ptyId } as RuntimePtyWorktreeRecord
   polls.start(pending, pty, { kind: 'pending', quietForeground: 'closed' })
   try {
