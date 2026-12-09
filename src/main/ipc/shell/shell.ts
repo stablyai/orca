@@ -41,6 +41,7 @@ import {
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
+import { installedBrowserLauncher } from '../../browser/installed-browsers/installed-browser-launch'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
@@ -193,6 +194,12 @@ export function registerShellHandlers(
 
     return shell.openExternal(parsed.toString())
   })
+
+  ipc.handle('shell:listInstalledBrowsers', () => installedBrowserLauncher().list())
+
+  ipc.handle('shell:openUrlInInstalledBrowser', (_event, browserId: unknown, rawUrl: unknown) =>
+    installedBrowserLauncher().open(browserId, rawUrl)
+  )
 
   ipc.handle(
     'shell:openFilePath',
