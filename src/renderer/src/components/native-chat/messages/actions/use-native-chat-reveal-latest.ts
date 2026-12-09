@@ -2,7 +2,10 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } fr
 import { useAppStore } from '@/store'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
+import {
+  nativeChatLastResponseCopyText,
+  nativeChatSlotCopyText
+} from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
 
@@ -52,6 +55,11 @@ export function useNativeChatInteractiveSendReveal(
   )
 }
 
+export type NativeChatLastResponseCopyResult =
+  | { status: 'ready'; text: string }
+  | { status: 'empty' }
+  | { status: 'older-history' }
+
 export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
@@ -62,6 +70,8 @@ export type NativeChatMessageListHandle = {
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
+  /** Copy text of the newest finished agent response, or why none can be copied right now. */
+  lastResponseCopyText: () => NativeChatLastResponseCopyResult
 }
 
 /** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */
@@ -148,8 +158,15 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId),
+      lastResponseCopyText: (): NativeChatLastResponseCopyResult => {
+        if (returnToLive !== undefined) {
+          return { status: 'older-history' }
+        }
+        const text = nativeChatLastResponseCopyText(slots)
+        return text === null ? { status: 'empty' } : { status: 'ready', text }
+      }
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, returnToLive, revealLatest, revealFindMatch, revealItem, slots]
   )
 }
