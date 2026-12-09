@@ -63,7 +63,7 @@ import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-persistence'
-import '../orca-profiles/profile-index-store'
+import { ownProfileIndexInThisProcess } from '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
@@ -272,6 +272,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     return false
   }
   state.profileStateAdmission = acquireProfileStateRuntimeAdmission(getCanonicalUserDataPath())
+  ownProfileIndexInThisProcess(getCanonicalUserDataPath())
   // Renderer and worker defaults must be fixed before any session exists.
   initializeBrowserProcessUserAgent(
     initializeBrowserIdentityModeStore(getCanonicalUserDataPath()).appliedMode

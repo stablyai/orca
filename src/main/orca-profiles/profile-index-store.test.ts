@@ -5,6 +5,7 @@ import {
   linkSync,
   mkdtempSync,
   readFileSync,
+  unlinkSync,
   writeFileSync,
   mkdirSync,
   renameSync
@@ -224,5 +225,89 @@ describe('profile index store', () => {
     expect(readFileSync(unrelated, 'utf-8')).toBe('{"preserve":true}')
     expect(readJson(`${indexPath}.bak`)).toEqual(firstIndex)
     expect(readJson(indexPath)).toEqual(secondIndex)
+  })
+
+  it('serves reads from memory and writes through when owned, while unowned callers still read disk', async () => {
+    const store = await loadProfileIndexStore()
+    const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
+
+    // Owned process starting with a missing index creates it once and caches it.
+    store.ownProfileIndexInThisProcess(testState.dir)
+    const initial = store.ensureActiveOrcaProfile(testState.dir)
+    expect(initial.profile.id).toBe(DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    expect(existsSync(indexPath)).toBe(true)
+
+    // Deleting the file underneath does not break owned reads or recreate the file.
+    unlinkSync(indexPath)
+    expect(store.readProfileIndex(indexPath)?.activeProfileId).toBe(DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    expect(store.getOrcaProfileListState(testState.dir).activeProfileId).toBe(
+      DEFAULT_LOCAL_ORCA_PROFILE_ID
+    )
+    expect(existsSync(indexPath)).toBe(false)
+
+    // Owner writes update memory immediately after atomic rename.
+    const created = store.createLocalOrcaProfile({ name: 'Work' }, testState.dir)
+    unlinkSync(indexPath)
+    expect(store.getOrcaProfileListState(testState.dir).profiles.map((p) => p.id)).toContain(
+      created.profile.id
+    )
+
+    // Switching active profile updates memory and ensures the new profile directory once.
+    store.setActiveOrcaProfile(created.profile.id, testState.dir)
+    unlinkSync(indexPath)
+    const switched = store.ensureActiveOrcaProfile(testState.dir)
+    expect(switched.profile.id).toBe(created.profile.id)
+    expect(existsSync(switched.profileDirectory)).toBe(true)
+
+    // A fresh unowned module instance still reads external disk changes directly.
+    const unownedStore = await loadProfileIndexStore()
+    const externalProfile = createDefaultLocalOrcaProfile(2)
+    const externalIndex: OrcaProfileIndex = {
+      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      activeProfileId: externalProfile.id,
+      profiles: [{ ...externalProfile, name: 'External' }]
+    }
+    writeFileSync(indexPath, JSON.stringify(externalIndex), 'utf-8')
+    expect(unownedStore.getOrcaProfileListState(testState.dir).profiles[0]?.name).toBe('External')
+
+    const updatedExternal: OrcaProfileIndex = {
+      ...externalIndex,
+      profiles: [{ ...externalProfile, name: 'External Updated' }]
+    }
+    writeFileSync(indexPath, JSON.stringify(updatedExternal), 'utf-8')
+    expect(unownedStore.getOrcaProfileListState(testState.dir).profiles[0]?.name).toBe(
+      'External Updated'
+    )
+  })
+
+  it('preserves backup when an owned process recovers from .bak after a corrupt primary', async () => {
+    const store = await loadProfileIndexStore()
+    const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
+    const profile = createDefaultLocalOrcaProfile(1)
+    const validIndex: OrcaProfileIndex = {
+      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      activeProfileId: profile.id,
+      profiles: [profile]
+    }
+    mkdirSync(testState.dir, { recursive: true })
+    writeFileSync(indexPath, '{corrupt', 'utf-8')
+    writeFileSync(`${indexPath}.bak`, JSON.stringify(validIndex), 'utf-8')
+
+    store.ownProfileIndexInThisProcess(testState.dir)
+    expect(store.readProfileIndex(indexPath)).toEqual(validIndex)
+
+    // Writing a new profile must not back up the corrupt primary over .bak.
+    const created = store.createLocalOrcaProfile({ name: 'Recovered' }, testState.dir)
+    expect(readJson(`${indexPath}.bak`)).toEqual(validIndex)
+    expect(readJson(indexPath)).toMatchObject({
+      profiles: expect.arrayContaining([expect.objectContaining({ id: created.profile.id })])
+    })
+
+    // Once a valid primary has been written, the next write rolls it into .bak.
+    store.setActiveOrcaProfile(created.profile.id, testState.dir)
+    expect(readJson(`${indexPath}.bak`)).toMatchObject({
+      activeProfileId: profile.id,
+      profiles: expect.arrayContaining([expect.objectContaining({ id: created.profile.id })])
+    })
   })
 })
