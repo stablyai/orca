@@ -1,0 +1,299 @@
+// One owner for per-chat files in Orca's own data: strip secrets/rebuildables at rest, remove on forget, sweep orphans.
+
+import { lstat, rm } from 'node:fs/promises'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { nativeChatScratchFolderName } from '../conversation-files/native-chat-scratch-folder'
+import { createOrcaDataChatFileEntries } from './chat-file-cleanup-entries'
+
+export type ChatFileCleanupRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'lease'>
+
+export type ChatFileCleanupCandidate = {
+  path: string
+  folderName: string
+  minAgeMs?: number
+  remove?: () => Promise<void>
+}
+
+export type ChatFileCleanupEntry = {
+  name: string
+  appliesToStrip?: (record: ChatFileCleanupRecord) => boolean
+  stripAtRest?: (record: ChatFileCleanupRecord) => Promise<void>
+  removeForChat: (record: ChatFileCleanupRecord) => Promise<void>
+  listCandidates?: () => Promise<readonly ChatFileCleanupCandidate[]>
+}
+
+export type ChatFileCleanupDeps = {
+  stateDirectory: string
+  /** Include unreadable chats; null means the roster cannot be trusted. */
+  listHeldSessionIds: () => readonly string[] | null
+  /** Null when the store is read-only or unavailable. */
+  listRecords: () => readonly ChatFileCleanupRecord[] | null
+  getRecord: (sessionId: string) => ChatFileCleanupRecord | null | undefined
+  hasLiveChild: (sessionId: string) => boolean
+  serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
+  reconcileRestartLeases?: () => Promise<void>
+  deleteSessionCheckpoints: (sessionId: string) => Promise<unknown>
+  logger: StructuredAgentSessionLogger
+  now?: () => number
+  remove?: (path: string) => Promise<void>
+  entries?: readonly ChatFileCleanupEntry[]
+}
+
+export type ChatFileCleanupSweepResult = {
+  removed: number
+  stripped: number
+  failed: number
+}
+
+export type ChatFileCleanup = {
+  chatAgentEnded: (record: ChatFileCleanupRecord) => Promise<void>
+  chatForgotten: (record: ChatFileCleanupRecord) => Promise<void>
+  sweep: (isStopped?: () => boolean) => Promise<ChatFileCleanupSweepResult>
+  start: () => () => void
+}
+
+const hostCleanups = new WeakMap<object, ChatFileCleanup>()
+
+export function bindHostChatFileCleanup(host: object, cleanup: ChatFileCleanup): void {
+  hostCleanups.set(host, cleanup)
+}
+
+export async function forgetHostChatFiles(
+  host: { deleteSessionCheckpoints?: (sessionId: string) => Promise<unknown> },
+  record: ChatFileCleanupRecord
+): Promise<void> {
+  const cleanup = hostCleanups.get(host)
+  if (cleanup) {
+    await cleanup.chatForgotten(record)
+    return
+  }
+  await host.deleteSessionCheckpoints?.(record.sessionId)
+}
+
+const MAX_OPERATIONS_PER_RUN = 200
+const YIELD_EVERY = 32
+// Delay the first sweep to avoid competing with session restore.
+const FIRST_SWEEP_DELAY_MS = 2 * 60_000
+const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
+
+const defaultRemove = (path: string): Promise<void> =>
+  rm(path, { recursive: true, force: true, maxRetries: 3 })
+
+export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanup {
+  const entries =
+    deps.entries ??
+    createOrcaDataChatFileEntries({
+      stateDirectory: deps.stateDirectory,
+      deleteSessionCheckpoints: deps.deleteSessionCheckpoints,
+      remove: deps.remove
+    })
+  const remove = deps.remove ?? defaultRemove
+  const now = deps.now ?? Date.now
+
+  const isAtRest = (
+    record: ChatFileCleanupRecord | null | undefined
+  ): record is ChatFileCleanupRecord =>
+    Boolean(
+      record && agentSessionLeaseIsReleased(record.lease) && !deps.hasLiveChild(record.sessionId)
+    )
+
+  const chatAgentEnded = async (record: ChatFileCleanupRecord): Promise<void> => {
+    if (!isAtRest(record)) {
+      return
+    }
+    for (const entry of entries) {
+      if (!entry.stripAtRest || (entry.appliesToStrip && !entry.appliesToStrip(record))) {
+        continue
+      }
+      try {
+        await entry.stripAtRest(record)
+      } catch (error) {
+        deps.logger.warn('chat file strip at rest failed', {
+          scope: 'chatFiles.strip',
+          entry: entry.name,
+          sessionId: record.sessionId,
+          error
+        })
+      }
+    }
+  }
+
+  const chatForgotten = async (record: ChatFileCleanupRecord): Promise<void> => {
+    for (const entry of entries) {
+      try {
+        await entry.removeForChat(record)
+      } catch (error) {
+        deps.logger.warn('chat file removal failed', {
+          scope: 'chatFiles.forget',
+          entry: entry.name,
+          sessionId: record.sessionId,
+          error
+        })
+      }
+    }
+  }
+
+  const sweep = async (
+    isStopped: () => boolean = () => false
+  ): Promise<ChatFileCleanupSweepResult> => {
+    const result: ChatFileCleanupSweepResult = { removed: 0, stripped: 0, failed: 0 }
+    let ops = 0
+    let visited = 0
+
+    for (const entry of entries) {
+      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+        return result
+      }
+      if (!entry.listCandidates) {
+        continue
+      }
+      let candidates: readonly ChatFileCleanupCandidate[]
+      try {
+        // List candidates first: each was created after its chat record, so the later roster includes it.
+        candidates = await entry.listCandidates()
+      } catch (error) {
+        result.failed += 1
+        ops += 1
+        deps.logger.warn('chat file sweep listing failed', {
+          scope: 'chatFiles.sweep',
+          entry: entry.name,
+          error
+        })
+        continue
+      }
+      const held = deps.listHeldSessionIds()
+      if (!held) {
+        return result
+      }
+      if (candidates.length === 0) {
+        continue
+      }
+      const heldFolders = new Set(held.map(nativeChatScratchFolderName))
+      const runNow = now()
+      for (const candidate of candidates) {
+        if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+          return result
+        }
+        if (++visited % YIELD_EVERY === 0) {
+          await yieldToEventLoop()
+        }
+        if (heldFolders.has(candidate.folderName)) {
+          continue
+        }
+        try {
+          if (candidate.minAgeMs !== undefined) {
+            const st = await lstat(candidate.path).catch((e: unknown) =>
+              isDefinitiveAbsence(e) ? null : Promise.reject(e)
+            )
+            if (!st || runNow - st.mtimeMs < candidate.minAgeMs) {
+              continue
+            }
+          }
+          await (candidate.remove ? candidate.remove() : remove(candidate.path))
+          result.removed += 1
+          ops += 1
+        } catch (error) {
+          result.failed += 1
+          ops += 1
+          deps.logger.warn('unowned chat file could not be removed', {
+            scope: 'chatFiles.sweep',
+            entry: entry.name,
+            error
+          })
+        }
+      }
+    }
+
+    const strippers = entries.filter((entry) => entry.stripAtRest)
+    if (strippers.length === 0 || isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+      return result
+    }
+    // Reconcile unreconciled leases from an earlier crash so dead chats can be stripped at rest.
+    if (deps.reconcileRestartLeases) {
+      await deps.reconcileRestartLeases().catch((error: unknown) => {
+        deps.logger.warn('chat file sweep lease reconciliation failed', {
+          scope: 'chatFiles.sweep',
+          error
+        })
+      })
+    }
+    const records = deps.listRecords()
+    if (!records) {
+      return result
+    }
+    for (const record of records) {
+      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN) {
+        break
+      }
+      if (++visited % YIELD_EVERY === 0) {
+        await yieldToEventLoop()
+      }
+      if (!isAtRest(record)) {
+        continue
+      }
+      const applicable = strippers.filter(
+        (entry) => !entry.appliesToStrip || entry.appliesToStrip(record)
+      )
+      if (applicable.length === 0) {
+        continue
+      }
+      await deps.serialize(record.sessionId, async () => {
+        const current = deps.getRecord(record.sessionId)
+        if (!isAtRest(current)) {
+          return
+        }
+        for (const entry of applicable) {
+          try {
+            await entry.stripAtRest!(current)
+            result.stripped += 1
+            ops += 1
+          } catch (error) {
+            result.failed += 1
+            ops += 1
+            deps.logger.warn('chat file strip during sweep failed', {
+              scope: 'chatFiles.sweep',
+              entry: entry.name,
+              sessionId: current.sessionId,
+              error
+            })
+          }
+        }
+      })
+    }
+
+    return result
+  }
+
+  const start = (): (() => void) => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const run = async (): Promise<void> => {
+      try {
+        await sweep(() => stopped)
+      } catch (error) {
+        deps.logger.warn('chat file sweep failed', { scope: 'chatFiles.sweep', error })
+      }
+      arm(SWEEP_INTERVAL_MS)
+    }
+    const arm = (delayMs: number): void => {
+      if (stopped) {
+        return
+      }
+      timer = setTimeout(() => void run(), delayMs)
+      timer.unref?.()
+    }
+    arm(FIRST_SWEEP_DELAY_MS)
+    return () => {
+      stopped = true
+      if (timer) {
+        clearTimeout(timer)
+      }
+    }
+  }
+
+  return { chatAgentEnded, chatForgotten, sweep, start }
+}

@@ -4,7 +4,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
@@ -111,8 +110,21 @@ async function syncCopy(
   }
 }
 
+export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T>): Promise<T> {
+  const next = (slotTurns.get(slotDir) ?? Promise.resolve()).then(run, run)
+  slotTurns.set(slotDir, next)
+  return next.finally(() => {
+    if (slotTurns.get(slotDir) === next) {
+      slotTurns.delete(slotDir)
+    }
+  })
+}
+
+export const antigravitySessionSlotsRoot = (dataDirectory: string) =>
+  join(dataDirectory, 'agy-sessions')
+
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
-  join(dataDirectory, 'agy-sessions', nativeChatScratchFolderName(sessionId))
+  join(antigravitySessionSlotsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))
 
 /** Resolves `--app-data-dir` for `agy` (joined beneath `--gemini-dir` even when absolute). */
 export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string, gemini: string) {
@@ -242,27 +254,12 @@ export function prepareAntigravitySessionStore(input: {
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
   }
-  const next = (slotTurns.get(slotDir) ?? Promise.resolve()).then(run, run)
-  slotTurns.set(slotDir, next)
-  return next.finally(() => {
-    if (slotTurns.get(slotDir) === next) {
-      slotTurns.delete(slotDir)
-    }
-  })
+  return withAntigravitySlotTurn(slotDir, run)
 }
 
-export async function deleteAntigravitySessionSlot(
-  dataDir: string,
-  sessionId: string,
-  options?: { userHome?: string; platform?: NodeJS.Platform }
-): Promise<void> {
-  const primary = antigravitySessionSlotDir(dataDir, sessionId)
-  await fs.rm(primary, { recursive: true, force: true }).catch(() => undefined)
-  const userHome = options?.userHome ?? homedir()
-  if ((options?.platform ?? process.platform) === 'win32' && userHome) {
-    const fb = resolveAntigravitySessionSlot(dataDir, sessionId, join(userHome, '.gemini')).slotDir
-    if (resolve(fb) !== resolve(primary)) {
-      await fs.rm(fb, { recursive: true, force: true }).catch(() => undefined)
-    }
-  }
-}
+export {
+  deleteAntigravitySessionSlot,
+  deleteAntigravitySessionSlotDir,
+  stripAntigravitySessionSlot,
+  stripAntigravitySessionSlotDir
+} from './antigravity-session-slot-cleanup'
