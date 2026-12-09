@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -41,8 +50,10 @@ describe('pulling over local ignored files', () => {
 
   type Setup = {
     pullRebase?: boolean
+    rawConfig?: string
     localCommit?: boolean
     upstreamTracks?: string[]
+    upstreamSymlinks?: string[]
     baseTracks?: string[]
     localRemoves?: string[]
     localFiles?: Record<string, string>
@@ -76,6 +87,9 @@ describe('pulling over local ignored files', () => {
     if (setup.pullRebase !== undefined) {
       git(repoPath, 'config', 'pull.rebase', String(setup.pullRebase))
     }
+    if (setup.rawConfig) {
+      appendFileSync(join(repoPath, '.git', 'config'), setup.rawConfig)
+    }
     if (setup.localCommit) {
       writeFileSync(join(repoPath, 'own.txt'), 'mine\n')
       git(repoPath, 'add', 'own.txt')
@@ -84,13 +98,19 @@ describe('pulling over local ignored files', () => {
       }
       git(repoPath, 'commit', '-q', '-m', 'own')
     }
-    if (setup.upstreamTracks) {
-      for (const name of setup.upstreamTracks) {
+    if (setup.upstreamTracks || setup.upstreamSymlinks) {
+      const tracked = [...(setup.upstreamTracks ?? []), ...(setup.upstreamSymlinks ?? [])]
+      for (const name of setup.upstreamTracks ?? []) {
         mkdirSync(dirname(join(other, name)), { recursive: true })
         writeFileSync(join(other, name), 'SHARED=1\n')
         git(other, 'add', '-f', name)
       }
-      git(other, 'commit', '-q', '-m', `track ${setup.upstreamTracks.join(' ')}`)
+      for (const name of setup.upstreamSymlinks ?? []) {
+        rmSync(join(other, name), { force: true })
+        symlinkSync('a.txt', join(other, name))
+        git(other, 'add', '-f', name)
+      }
+      git(other, 'commit', '-q', '-m', `track ${tracked.join(' ')}`)
       git(other, 'push', '-q', 'origin', 'main')
       git(repoPath, 'fetch', '-q')
     }
@@ -145,6 +165,27 @@ describe('pulling over local ignored files', () => {
   }
 
   const MINE = 'MY_SECRET=keep-me\n'
+
+  const symlinkRows: Row[] =
+    process.platform === 'win32'
+      ? []
+      : [
+          {
+            name: 'refuses a merge pull that turns the file the local branch deleted into a symlink',
+            setup: {
+              pullRebase: false,
+              baseTracks: ['local.env'],
+              localCommit: true,
+              localRemoves: ['local.env'],
+              upstreamSymlinks: ['local.env'],
+              localFiles: { 'local.env': MINE }
+            },
+            action: 'pull',
+            refusal: 'local.env',
+            headSubject: /^own$/,
+            file: ['local.env', MINE]
+          }
+        ]
 
   it.each<Row>([
     {
@@ -282,6 +323,75 @@ describe('pulling over local ignored files', () => {
       refusal: 'secrets.env',
       headSubject: /^base$/,
       file: ['secrets.env', MINE]
+    },
+    {
+      name: 'refuses a rebase pull when a valueless rebase entry means true',
+      setup: {
+        rawConfig: '[pull]\n\trebase\n',
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^own$/,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'refuses a rebase pull when a valueless branch rebase entry overrides pull.rebase=false',
+      setup: {
+        rawConfig: '[pull]\n\trebase = false\n[branch "main"]\n\trebase\n',
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^own$/,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'merges when an empty rebase entry means false',
+      setup: {
+        rawConfig: '[pull]\n\trebase =\n',
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: null,
+      headSubject: /^Merge /,
+      file: ['local.env', MINE]
+    },
+    {
+      name: 'refuses a pull when a tracked file is named HEAD',
+      setup: {
+        baseTracks: ['HEAD'],
+        upstreamTracks: ['local.env'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^base$/,
+      file: ['local.env', MINE]
+    },
+    ...symlinkRows,
+    {
+      name: 'refuses a pull whose incoming file sits where an ignored file lives in a folder',
+      setup: {
+        upstreamTracks: ['config'],
+        localFiles: { 'config/local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'config/local.env',
+      headSubject: /^base$/,
+      file: ['config/local.env', MINE]
     },
     {
       name: 'pulls a path under a local ignored folder',

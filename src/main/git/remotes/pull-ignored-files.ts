@@ -14,12 +14,21 @@ function splitPaths(stdout: string): string[] {
   return stdout.split('\0').filter(Boolean)
 }
 
-async function readConfig(git: Git, key: string): Promise<string | null> {
+/** `git config --get` prints the same for a valueless `rebase` (true) and `rebase =` (false), so read the -z listing. */
+async function readConfigValues(git: Git, keys: string[]): Promise<Map<string, string | null>> {
+  const values = new Map<string, string | null>()
   try {
-    return (await git(['config', '--get', key])).stdout.trim().toLowerCase()
+    for (const entry of splitPaths((await git(['config', '--list', '-z'])).stdout)) {
+      const newline = entry.indexOf('\n')
+      const key = newline === -1 ? entry : entry.slice(0, newline)
+      if (keys.includes(key)) {
+        values.set(key, newline === -1 ? null : entry.slice(newline + 1).toLowerCase())
+      }
+    }
   } catch {
-    return null
+    return new Map()
   }
+  return values
 }
 
 /** A merge keeps a file the local branch deleted; a rebase replays onto the upstream first and loses it. */
@@ -28,10 +37,11 @@ async function pullRebases(git: Git): Promise<boolean> {
     ({ stdout }) => stdout.trim(),
     () => ''
   )
-  const value =
-    (branch ? await readConfig(git, `branch.${branch}.rebase`) : null) ??
-    (await readConfig(git, 'pull.rebase'))
-  return value !== null && !FALSE_CONFIG_VALUES.has(value)
+  const branchKey = `branch.${branch}.rebase`
+  const values = await readConfigValues(git, branch ? [branchKey, 'pull.rebase'] : ['pull.rebase'])
+  const key = values.has(branchKey) ? branchKey : 'pull.rebase'
+  const value = values.get(key)
+  return value === undefined ? false : value === null || !FALSE_CONFIG_VALUES.has(value)
 }
 
 function parentPaths(paths: string[]): Set<string> {
@@ -84,14 +94,15 @@ async function readIgnoredFilesInTheWay(
           `--diff-filter=${filter}`,
           '--no-renames',
           '--no-ext-diff',
-          ...range
+          ...range,
+          '--'
         ])
       ).stdout
     )
   let added = await diffNames(['HEAD', incomingTarget], 'A')
   if (added.length > 0 && !(await pullRebases(git))) {
     // Merging leaves alone a path the local branch deleted and upstream did not touch since the fork point.
-    const changedUpstream = new Set(await diffNames([`HEAD...${incomingTarget}`], 'AM'))
+    const changedUpstream = new Set(await diffNames([`HEAD...${incomingTarget}`], 'AMT'))
     added = added.filter((path) => changedUpstream.has(path))
   }
   const ignored = await checkIgnoredPaths(worktreePath, added, options)
@@ -99,7 +110,7 @@ async function readIgnoredFilesInTheWay(
   const blockingFiles = (await listIgnoredFiles(git, [...folders], '--directory')).filter((path) =>
     folders.has(path)
   )
-  return [...new Set([...(await listIgnoredFiles(git, ignored)), ...blockingFiles])]
+  return [...new Set([...(await listIgnoredFiles(git, added)), ...blockingFiles])]
 }
 
 /**
