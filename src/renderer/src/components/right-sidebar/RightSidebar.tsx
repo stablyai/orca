@@ -385,7 +385,7 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset right-sidebar-fullscreen-reveal-inset">
+              <div className="flex flex-col items-center w-10 min-w-[40px] overflow-x-hidden overflow-y-auto scrollbar-sleek bg-app-canvas side-activity-bar-windows-inset right-sidebar-fullscreen-reveal-inset">
                 <TooltipProvider>
                   <SortableContext
                     items={visibleItems.map((item) => item.id)}
