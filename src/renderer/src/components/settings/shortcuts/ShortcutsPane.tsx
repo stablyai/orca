@@ -5,11 +5,17 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../../store/index'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
-import { ShortcutFilterRail } from './ShortcutFilterRail'
+import { normalizeShortcutLocalSearchQuery, ShortcutFilterRail } from './ShortcutFilterRail'
 import type { ShortcutFilter } from './ShortcutFilterRail'
 import { ShortcutRowsList } from './ShortcutRowsList'
 import { ShortcutTerminalPolicyControl } from './ShortcutTerminalPolicyControl'
-import { getTerminalShortcutPolicySearchEntry } from './shortcuts-search'
+import {
+  getNativeChatSendShortcutSearchEntry,
+  getTerminalShortcutPolicySearchEntry
+} from './shortcuts-search'
+import { NativeChatSendShortcutGroup } from './NativeChatSendShortcutGroup'
+import { nativeChatSendShortcutLabel } from './native-chat-send-shortcut-label'
+import { DEFAULT_NATIVE_CHAT_SEND_SHORTCUT } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { clearRecordingActionForShortcutMutation } from './shortcut-recording-state'
 import { adjustRecordingIndexAfterRemove, removeBindingAt } from './shortcut-binding-list-mutations'
@@ -158,6 +164,31 @@ export function ShortcutsPane(): React.JSX.Element {
   }
 
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
+  const sendShortcut = useAppStore(
+    (state) => state.settings?.nativeChatSendShortcut ?? DEFAULT_NATIVE_CHAT_SEND_SHORTCUT
+  )
+  const messageInputEntry = getNativeChatSendShortcutSearchEntry()
+  const localQuery = normalizeShortcutLocalSearchQuery(shortcutQuery)
+  const showMessageInput =
+    localQuery !== null &&
+    matchesSettingsSearch(searchQuery, messageInputEntry) &&
+    (!localQuery ||
+      [
+        messageInputEntry.title,
+        messageInputEntry.description ?? '',
+        ...(messageInputEntry.keywords ?? []),
+        nativeChatSendShortcutLabel(sendShortcut)
+      ].some((value) => value.toLowerCase().includes(localQuery)))
+  const effectiveFilterCounts = !showMessageInput
+    ? filterCounts
+    : {
+        ...filterCounts,
+        all: filterCounts.all + 1,
+        modified:
+          filterCounts.modified + (sendShortcut === DEFAULT_NATIVE_CHAT_SEND_SHORTCUT ? 0 : 1)
+      }
+  const effectiveVisibleCount = visibleShortcutCount + (showMessageInput ? 1 : 0)
+  const effectiveTotalCount = shortcutRows.length + 1
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
@@ -203,15 +234,16 @@ export function ShortcutsPane(): React.JSX.Element {
             onQueryChange={setShortcutQuery}
             filter={shortcutFilter}
             onFilterChange={setShortcutFilter}
-            filterCounts={filterCounts}
-            visibleCount={visibleShortcutCount}
-            totalCount={shortcutRows.length}
+            filterCounts={effectiveFilterCounts}
+            visibleCount={effectiveVisibleCount}
+            totalCount={effectiveTotalCount}
           />
 
           <ShortcutRowsList
             // Hide overflow-x to avoid a phantom horizontal scrollbar from overflow-y-auto.
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
             groups={visibleShortcutGroups}
+            messageInputGroup={showMessageInput ? <NativeChatSendShortcutGroup /> : null}
             platform={platform}
             errors={errors}
             disableMemory={disableMemory}
