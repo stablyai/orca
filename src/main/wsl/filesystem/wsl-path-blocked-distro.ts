@@ -2,10 +2,12 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import {
   readWslDistroRunningState,
+  wasWslDistroWokenSince,
   type WslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import { reverifyWslMappedDriveFromGate } from './wsl-mapped-drive-gate-checks'
+import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 
 // Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
 // Most stops are signalled (watcher or relay exit, or a read that saw it), but one with no Orca
@@ -16,15 +18,26 @@ export type BlockedWslDistro = { distro: string; state: Exclude<WslDistroRunning
 
 async function blockedDistro(
   distro: string | null | undefined,
-  leaseMs: number
+  leaseMs: number,
+  fresh: boolean
 ): Promise<BlockedWslDistro | null> {
   if (!distro || isWslUserActFor(distro)) {
     return null
   }
+  if (!fresh && isWslDistroStoppedHeld(distro)) {
+    return { distro, state: 'stopped' }
+  }
+  const readStartedAt = performance.now()
   const state = await readWslDistroRunningState(distro, {
     startedAfter: performance.now() - leaseMs,
     retryUnverifiable: true
   })
+  // A distro woken during the read, or within a lease of the list that answered it (itself up to a
+  // lease old), may still be booting: a "stopped" probe that beat the boot keeps the lease, unheld.
+  const wokenSince = Math.min(readStartedAt, performance.now() - 2 * leaseMs)
+  if (state === 'stopped' && !wasWslDistroWokenSince(distro, wokenSince)) {
+    holdWslDistroStopped(distro)
+  }
   return state === 'running' ? null : { distro, state }
 }
 
@@ -35,21 +48,23 @@ async function blockedDistro(
 export async function blockedWslDistroForPath(
   path: string,
   wslDistro?: string | null,
-  options: { leaseMs?: number } = {}
+  /** `fresh`: read past a held "stopped" answer, for callers that must see a start within the lease. */
+  options: { leaseMs?: number; fresh?: boolean } = {}
 ): Promise<BlockedWslDistro | null> {
   if (process.platform !== 'win32') {
     return null
   }
   const leaseMs = options.leaseMs ?? WSL_UNC_RUNNING_LEASE_MS
+  const fresh = options.fresh === true
   const uncDistro = parseWslUncPath(path)?.distro
   let pathDistro = uncDistro ?? wslMappedDriveDistroForPath(path)
-  let blocked = await blockedDistro(pathDistro, leaseMs)
+  let blocked = await blockedDistro(pathDistro, leaseMs, fresh)
   if (blocked && !uncDistro) {
     // Refusing on a saved drive answer: confirm the drive still maps there (never opening it).
     await reverifyWslMappedDriveFromGate(path)
     pathDistro = wslMappedDriveDistroForPath(path)
-    blocked = await blockedDistro(pathDistro, leaseMs)
+    blocked = await blockedDistro(pathDistro, leaseMs, fresh)
   }
   const runtimeDistro = wslDistro && wslDistro !== pathDistro ? wslDistro : null
-  return blocked ?? (await blockedDistro(runtimeDistro, leaseMs))
+  return blocked ?? (await blockedDistro(runtimeDistro, leaseMs, fresh))
 }

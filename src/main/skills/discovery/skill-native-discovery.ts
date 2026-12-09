@@ -253,6 +253,7 @@ export async function discoverSkills(args: {
     !mayReadStopped(pluginCwd) &&
     wslDistroForPath(pluginCwd) !== null &&
     (await isOnStoppedWslDistro(pluginCwd))
+  // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
     ...buildSkillDiscoverySources({ ...args, homeDir }),
     ...(pluginCwd && !pluginCwdStopped
@@ -261,16 +262,14 @@ export async function discoverSkills(args: {
           args.signal
         )
       : [])
-  ]
+  ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   // Host-only root sets never await the WSL gate.
   const { readable, unavailable } =
     gateStopped && candidateRoots.some((root) => wslDistroForPath(root.path))
       ? await splitStoppedWslDistroRoots(candidateRoots, mayReadStopped)
       : { readable: candidateRoots, unavailable: [] }
   // Fold only roots that may be touched, so a relocated home in a stopped distro stays down.
-  const roots = (
-    await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
-  ).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
+  const roots = await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
   args.signal?.throwIfAborted()
   const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(

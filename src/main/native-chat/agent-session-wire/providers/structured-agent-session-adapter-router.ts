@@ -155,8 +155,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
     this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
 
-  holdsDispatch = (sessionId: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsDispatch?.(sessionId) ?? false
+  holdsDispatch = (id: string) => this.liveOwnerOrNull(id)?.holdsDispatch?.(id) ?? false
 
   confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
 
@@ -171,6 +170,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
 
   steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
+
+  takesSendNow = (id: string) => !!this.liveOwnerOrNull(id)?.takesSendNow?.(id)
 
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
     input

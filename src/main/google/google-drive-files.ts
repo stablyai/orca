@@ -12,8 +12,9 @@ export const FOLDER_TYPE = 'application/vnd.google-apps.folder'
 export const DOC_TYPE = 'application/vnd.google-apps.document'
 export const SHEET_TYPE = 'application/vnd.google-apps.spreadsheet'
 export const SLIDES_TYPE = 'application/vnd.google-apps.presentation'
+export const SHORTCUT_TYPE = 'application/vnd.google-apps.shortcut'
 export const FILE_FIELDS =
-  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents'
+  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents,shortcutDetails(targetId,targetResourceKey)'
 
 export const DriveFileSchema = lazyZodSchema(() =>
   z.object({
@@ -26,7 +27,10 @@ export const DriveFileSchema = lazyZodSchema(() =>
       .array(z.object({ displayName: z.string().optional(), emailAddress: z.string().optional() }))
       .optional(),
     webViewLink: z.string().optional(),
-    parents: z.array(z.string()).optional()
+    parents: z.array(z.string()).optional(),
+    shortcutDetails: z
+      .object({ targetId: z.string().optional(), targetResourceKey: z.string().optional() })
+      .optional()
   })
 )
 export type DriveFile = z.infer<typeof DriveFileSchema>
@@ -75,8 +79,10 @@ export type DriveRef = { id: string; link?: string; headers?: Record<string, str
  * every request names it.
  */
 export function requireDriveRef(ref: string): DriveRef {
-  const id = requireDriveId(ref)
-  const key = URL.parse(ref.trim())?.searchParams.get('resourcekey')
+  return driveRef(requireDriveId(ref), URL.parse(ref.trim())?.searchParams.get('resourcekey'))
+}
+
+export function driveRef(id: string, key?: string | null): DriveRef {
   return key && /^[A-Za-z0-9_-]+$/.test(key)
     ? {
         id,

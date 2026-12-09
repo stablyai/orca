@@ -73,25 +73,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       codexStateBeforeFetch,
       codexProvenance,
       codexGeneration,
-      opencodeConfigChanged,
-      opencodeGeneration,
-      opencodeSkipped,
-      miniMaxConfigChanged,
-      miniMaxGeneration,
-      miniMaxDisabled,
-      grokDisabled,
-      geminiDisabled,
-      cursorDisabled,
-      zcodeConfigChanged,
-      zcodeGeneration,
-      zcodeSkipped,
-      claudeFetchGated,
       providerSignals,
-      results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
-      grokResultPromise,
-      geminiResultPromise,
-      cursorResultPromise,
-      zcodeResultPromise
+      results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult]
     } = prepared
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -120,7 +103,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const latestClaudeAuthPreparation =
-      !claudeFetchGated && isCurrent('claude') && claudeGeneration === this.claudeFetchGeneration
+      !prepared.claudeFetchGated &&
+      isCurrent('claude') &&
+      claudeGeneration === this.claudeFetchGeneration
         ? await this.claudeAuthPreparationResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
@@ -139,32 +124,45 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
     const shouldApplyClaude =
-      !claudeFetchGated &&
+      !prepared.claudeFetchGated &&
       isCurrent('claude') &&
       claudeGeneration === this.claudeFetchGeneration &&
       claudeProvenance === latestClaudeProvenance &&
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
     const shouldApplyOpencode =
-      !opencodeSkipped &&
+      !prepared.opencodeSkipped &&
       isCurrent('opencode-go') &&
-      opencodeGeneration === this.opencodeFetchGeneration
+      prepared.opencodeGeneration === this.opencodeFetchGeneration
+    const shouldApplyKimi = !prepared.kimiDisabled && isCurrent('kimi')
     const shouldApplyMiniMax =
-      !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
+      !prepared.miniMaxDisabled &&
+      isCurrent('minimax') &&
+      prepared.miniMaxGeneration === this.minimaxFetchGeneration
 
     if (shouldApplyClaude) {
-      this.trackActiveFailureStreak('claude', claude)
-      const home = prepared.claudeAuthPreparation?.configDir
-      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
+      this.trackWatchedProviderSettlement('claude', claude)
+      this.rememberUsageReadingAccount(
+        'claude',
+        claudeTarget,
+        prepared.claudeAuthPreparation?.configDir,
+        claudeProvenance
+      )
     }
     if (shouldApplyCodex) {
-      this.trackActiveFailureStreak('codex', codex)
-      const home = prepared.codexHomePath
-      this.rememberUsageReadingAccount('codex', codexTarget, home, codexProvenance)
+      this.trackWatchedProviderSettlement('codex', codex)
+      this.rememberUsageReadingAccount(
+        'codex',
+        codexTarget,
+        prepared.codexHomePath,
+        codexProvenance
+      )
     }
     if (shouldApplyOpencode) {
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
-    this.trackActiveFailureStreak('kimi', kimi)
+    if (shouldApplyKimi) {
+      this.trackWatchedProviderSettlement('kimi', kimi)
+    }
     if (shouldApplyMiniMax) {
       this.trackActiveFailureStreak('minimax', miniMax)
     }
@@ -181,13 +179,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? codexStateBeforeFetch
           : this.state.codex,
       opencodeGo: shouldApplyOpencode
-        ? opencodeConfigChanged
+        ? prepared.opencodeConfigChanged
           ? opencodeGo
           : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
         : this.state.opencodeGo,
-      kimi: this.applyStalePolicy(kimi, previousState.kimi),
+      kimi: shouldApplyKimi ? this.applyStalePolicy(kimi, previousState.kimi) : this.state.kimi,
       minimax: shouldApplyMiniMax
-        ? miniMaxConfigChanged
+        ? prepared.miniMaxConfigChanged
           ? miniMax
           : this.applyStalePolicy(miniMax, previousState.minimax)
         : this.state.minimax
@@ -203,20 +201,22 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           }
         : null
     const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
-      grokResultPromise,
-      geminiResultPromise,
-      cursorResultPromise,
-      zcodeResultPromise
+      prepared.grokResultPromise,
+      prepared.geminiResultPromise,
+      prepared.cursorResultPromise,
+      prepared.zcodeResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGrok = !grokDisabled && isCurrent('grok')
-    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
-    const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
+    const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
+    const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
+    const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
-      !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
+      !prepared.zcodeSkipped &&
+      isCurrent('zcode') &&
+      prepared.zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
@@ -265,7 +265,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : this.state.cursor,
       zcode: !shouldApplyZcode
         ? this.state.zcode
-        : zcodeConfigChanged
+        : prepared.zcodeConfigChanged
           ? zcode
           : zcode.status === 'error' && !sameZcodeAccount
             ? zcode

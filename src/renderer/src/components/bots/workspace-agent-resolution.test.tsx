@@ -2,7 +2,7 @@
 
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type React from 'react'
-import { act, fireEvent, render, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
@@ -358,6 +358,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  // A failed test skips its own unmount; unmount it while its window.api stubs still exist.
+  cleanup()
   stopSharing()
   runtimeCompatibilityChecks.clear()
   publishBots([])
