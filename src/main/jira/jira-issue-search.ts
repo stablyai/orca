@@ -147,6 +147,15 @@ async function searchIssuesForClient(
     entry.site.authType === 'server'
       ? `${apiBasePath(entry.site)}/search`
       : '/rest/api/3/search/jql'
+  const fields = [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)]
+  const descriptionField = entry.site.descriptionField
+  if (
+    descriptionField &&
+    descriptionField !== 'description' &&
+    !fields.includes(descriptionField)
+  ) {
+    fields.push(descriptionField)
+  }
   const issues: JiraIssue[] = []
   const seenTokens = new Set<string>()
   let nextPageToken: string | undefined
@@ -156,7 +165,7 @@ async function searchIssuesForClient(
       body: JSON.stringify({
         jql,
         maxResults: limit - issues.length,
-        fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)],
+        fields,
         ...(nextPageToken ? { nextPageToken } : {})
       }),
       signal
