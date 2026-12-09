@@ -6,6 +6,7 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import { ProviderRelayChannel } from './provider-relay-channel'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import { registerReattachableProviderRelayAgent } from './provider-relay-launch-inventory'
 import { registerSharedProviderRelayAgent } from './provider-relay-shared-agents'
 import {
   endUnattachedProviderRelaySpawn,
@@ -45,6 +46,7 @@ function daemon(state: {
   untagged?: boolean
   /** The client reconnects to this start while the close is out. */
   reconnectOnClose?: string
+  closesFinishedRelays?: boolean
 }) {
   const requests: string[] = []
   const identity = () => ({ pid: state.pid, startedAtMs: 1, launchNonce: state.instance })
@@ -67,7 +69,11 @@ function daemon(state: {
       }
       return state.untagged
         ? { relays: state.listed() }
-        : { relays: state.listed(), daemonInstance: state.instance }
+        : {
+            relays: state.listed(),
+            daemonInstance: state.instance,
+            ...(state.closesFinishedRelays ? { closesFinishedRelays: true as const } : {})
+          }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the channel calls only these members
@@ -162,4 +168,68 @@ it('an untagged listing from a start the client reconnected to mid-close proves 
   await expect(
     endUnattachedProviderRelaySpawn(LAUNCH, channel, spawned, identity())
   ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+})
+
+it('holds an opensEnded unattached spawn while unread output or draining stdout remains, and settles non-opensEnded unproven exits', async () => {
+  registerReattachableProviderRelayAgent('acp-unattached-test', {
+    provider: 'acp',
+    opensEnded: true
+  })
+  const acpChat = 'chat-opens-ended-unattached'
+  const acpLaunch = { chatKey: acpChat, markers: { agent: 'acp-unattached-test' } }
+  let listed: ProviderRelayInfo[] = [
+    {
+      ...relay({ code: 0, signal: null }),
+      chatKey: acpChat,
+      agent: 'acp-unattached-test',
+      nextSeq: 2,
+      ackedSeq: 0,
+      outputEnded: true
+    }
+  ]
+  const state = {
+    instance: 'start-a',
+    pid: process.pid,
+    listed: () => listed,
+    closesFinishedRelays: true
+  }
+  const { channel, identity } = daemon(state)
+  const spawned = { relayId: 'relay-1', pid: 1, daemonInstance: 'start-a' }
+
+  // Unread output on an exited opensEnded relay must not settle or allow direct-launch fallback.
+  await expect(
+    endUnattachedProviderRelaySpawn(acpLaunch, channel, spawned, identity())
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+
+  // Draining stdout (outputEnded omitted on a closesFinishedRelays daemon) with no unread output yet must also stay unsettled.
+  listed = [
+    {
+      ...relay({ code: 0, signal: null }),
+      chatKey: acpChat,
+      agent: 'acp-unattached-test',
+      nextSeq: 1,
+      ackedSeq: 0
+    }
+  ]
+  await expect(settleUnattachedProviderRelaySpawn(acpChat)).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+
+  // Once stdout has ended and no unread output remains, the opensEnded unattached spawn settles.
+  listed = [
+    {
+      ...relay({ code: 0, signal: null }),
+      chatKey: acpChat,
+      agent: 'acp-unattached-test',
+      nextSeq: 1,
+      ackedSeq: 0,
+      outputEnded: true
+    }
+  ]
+  await settleUnattachedProviderRelaySpawn(acpChat)
+
+  // Non-opensEnded exited relay with treeCloseUnproven settles as ended.
+  listed = [{ ...relay({ code: 0, signal: null }), treeCloseUnproven: true }]
+  await endUnattachedProviderRelaySpawn(LAUNCH, channel, spawned, identity())
+  await settleUnattachedProviderRelaySpawn(CHAT)
 })

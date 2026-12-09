@@ -12,6 +12,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
@@ -87,12 +88,14 @@ export type WslMoveDriverDeps = {
   exportManifest: WslMoveManifestExporter
   /** What drive letters map to; absent off Windows, where no drive is mapped. */
   driveShares?: WslMoveDriveShares
-  /** Whether the host's Git can take a mapped-drive repo, read through its share path. */
+  /** Whether the host's Git can take a mapped-drive or share-path repo, read through the share. */
   windowsGitVerdict?: (
     readablePath: string,
     distro: string,
     signal?: AbortSignal
   ) => Promise<WslMoveWindowsGitVerdict>
+  /** A fresh running check: the verdict's share reads would boot a stopped distro. */
+  isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
   gateInputs: (scope: WslMoveTerminalScope) => Promise<WslMoveGateInputs>
   /** The panes the scope's live terminals belong to; read before Sleep ends their sessions. */
@@ -136,4 +139,6 @@ export type WslMoveDriverDeps = {
   progress: (event: WslMoveProgressEvent) => void
   newMigrationId: () => string
   now: () => Date
+  /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
+  initiator?: WslMoveInitiator
 }

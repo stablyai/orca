@@ -71,26 +71,28 @@ export function NativeChatWaitingAgentMailActions({
     // As on a queued card's tool row: the buttons' own padding spaces their glyphs, each keeps a 24px floor
     // at any text size, and a 1px seam stops a neighbor's hit area reaching into one at a fractional x.
     <span ref={ref} className="flex items-center gap-px">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="min-h-[24px] min-w-[24px]"
-            disabled={actions.steerHeld || busy}
-            onClick={() => refocusAfter(actions.steer(queuedMessageId))}
-          >
-            <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
-              <QueuedMessageSendNowIcon action={sendNow.action} className="size-3" />
-            </NativeChatPendingIcon>
-            {sendNow.label}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {sendNow.hint}
-        </TooltipContent>
-      </Tooltip>
+      {sendNow ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="min-h-[24px] min-w-[24px]"
+              disabled={actions.steerHeld || busy}
+              onClick={() => refocusAfter(actions.steer(queuedMessageId))}
+            >
+              <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
+                <QueuedMessageSendNowIcon action={sendNow.action} className="size-3" />
+              </NativeChatPendingIcon>
+              {sendNow.label}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {sendNow.hint}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {editable ? (
         <Tooltip>
           <TooltipTrigger asChild>

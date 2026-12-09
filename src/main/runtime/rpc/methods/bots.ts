@@ -15,17 +15,14 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
-import { composioSetupHomes } from '../../../composio/composio-setup-homes'
-import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
+import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
-import { forgetDeletedBotTools } from './bots-tools'
-import { composioBotsOf } from './bots-composio'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
@@ -36,8 +33,7 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { releaseDeletedBotLinks } from './bots-home-release'
-import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
@@ -46,7 +42,6 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bo
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
-import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -135,11 +130,8 @@ export const BOT_METHODS = [
         return { bots: share['bots.roster']() }
       }
       // A session id names a chat only on its own host, so a paired client's claim names none.
-      const caller =
-        context.pairedDeviceId === undefined && params.callerSessionId
-          ? botOfSession(runtime.bots, params.callerSessionId)
-          : null
-      const callerSessionId = caller ? params.callerSessionId : undefined
+      const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
+      const caller = sid ? botOfSession(runtime.bots, sid) : null
       const records = runtime.bots.list()
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
@@ -156,7 +148,7 @@ export const BOT_METHODS = [
           const chats =
             bot && !params.withoutChats
               ? await Promise.resolve()
-                  .then(() => readBotChats(runtime, bot, callerSessionId ?? null))
+                  .then(() => readBotChats(runtime, bot, caller ? (sid ?? null) : null))
                   .then(botChatsSummary)
                   .catch(() => null)
               : null
@@ -167,7 +159,8 @@ export const BOT_METHODS = [
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
       // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
       // only for this host's own callers, so a paired computer reading it never lists itself.
-      const clients = paired ? connectedClientRosters(runtime) : []
+      const id = paired ? clientAskCallerBotId(runtime, sid ?? params.callerTerminalHandle) : null
+      const clients = paired ? connectedClientRosters(runtime, id) : []
       return clients.length > 0 ? { ...listed, clients } : listed
     }
   }),
@@ -254,25 +247,7 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: async (params, { runtime }) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-      if (bot) {
-        // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
-        refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-        // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
-        await composioBotsOf(runtime).willDelete(bot.id)
-        await forgetDeletedBotTools(runtime, bot)
-      }
-      const deleted = await runtime.bots.delete(params)
-      if (bot) {
-        releaseDeletedBotLinks(runtime, bot)
-        await composioBotsOf(runtime).forget(bot.id)
-      }
-      await dropUnreadBotRequests(runtime, params.botId, 'deleted')
-      googleSetupRuns().forget(params.botId)
-      await composioSetupHomes().forget(params.botId)
-      return deleted
-    }
+    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

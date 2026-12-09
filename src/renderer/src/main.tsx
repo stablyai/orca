@@ -17,9 +17,9 @@ import {
 } from './app-shell/appearance/document-theme'
 import { installTypingLatencyDiagnostic } from './diagnostics/typing-latency/diagnostic'
 import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-gesture-wake'
+import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
 import { installOwnerNoticeSound } from './attention/owner-notice-sound'
-import { shouldEnableReactGrab } from './diagnostics/react-commits/react-grab-dev-gate'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
@@ -34,7 +34,7 @@ import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-ove
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
 import {
   trackPageFocusLossForTerminalIme,
-  trackWindowActivationForTerminalDragRegions
+  trackWindowMoveTerminalFocusRelease
 } from './components/terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
@@ -45,23 +45,13 @@ recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.e
 installRendererCrashDiagnostics()
 installTypingLatencyDiagnostic()
 installFocusedHostGestureWake()
+import.meta.hot?.dispose(installRelayedWslHostStatuses())
 installAppKeyboardRouter()
 installOwnerNoticeSound()
 installAutomationHostDiagnostic()
 // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
 trackPageFocusLossForTerminalIme()
-trackWindowActivationForTerminalDragRegions()
-
-if (
-  import.meta.env.DEV &&
-  shouldEnableReactGrab({
-    dev: import.meta.env.DEV,
-    enableFlag: import.meta.env.VITE_ENABLE_REACT_GRAB
-  })
-) {
-  void import('react-grab').then(({ init }) => init())
-  void import('react-grab/styles.css')
-}
+trackWindowMoveTerminalFocusRelease()
 
 applyWindowMaterialToDocument()
 const cachedPluginTheme = readCachedPluginAppTheme()

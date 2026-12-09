@@ -26,3 +26,10 @@ export function readGitCommandFailureStderr(error: unknown): string | null {
   }
   return null
 }
+
+/** Git exits 129 on usage errors such as an unknown option, in every locale and on every host. */
+export function isGitUsageExitError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'code' in error && String(error.code) === '129'
+  )
+}

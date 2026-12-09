@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
@@ -42,6 +43,14 @@ export function useMobileSessionNativeChatDictation(
     showToast,
     resetLiveInputFocus
   } = scope
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const t = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen(scope, h, { intent: 'user' })
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -72,6 +81,7 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
