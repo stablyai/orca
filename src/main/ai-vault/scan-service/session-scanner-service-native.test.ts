@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { ChildProcess, spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -139,10 +139,10 @@ describe('native scanner fallback', () => {
     vi.resetModules()
     const native = await import('./session-scanner-service-native')
     await native.prepareNativeScanner(local, () => true)
-    const other = new EventEmitter() as unknown as ChildProcess
+    const other = new ChildProcess()
     native.disableNativeScannerForChild(other)
     expect(native.getNativeScanner()).not.toBeNull()
-    const child = new EventEmitter() as unknown as ChildProcess
+    const child = new ChildProcess()
     native.nativeScannerChildren.add(child)
     native.disableNativeScannerForChild(child)
     expect(native.getNativeScanner()).toBeNull()

@@ -330,13 +330,13 @@ fn read_session_on(
     include_all_messages: bool,
     folder_paths: Option<&Value>,
 ) -> Option<(Value, Vec<JournalMessage>)> {
-    if !table_exists(&conn, "agent_session_records")
-        || !table_exists(&conn, "journal_chat_state")
-        || !table_exists(&conn, "journal_items")
+    if !table_exists(conn, "agent_session_records")
+        || !table_exists(conn, "journal_chat_state")
+        || !table_exists(conn, "journal_items")
     {
         return None;
     }
-    let has_meta = table_exists(&conn, "agent_session_store_meta");
+    let has_meta = table_exists(conn, "agent_session_store_meta");
     let forgotten = if has_meta {
         "AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta AS m WHERE m.key = 'journal.forgotten-chat:' || r.session_id)"
     } else {
@@ -409,7 +409,7 @@ fn read_session_on(
         .and_then(Value::as_str)
         .and_then(normalize_title_text);
     let mut first_user_prompt: Option<String> = None;
-    let has_tail = table_exists(&conn, "journal_text_tail");
+    let has_tail = table_exists(conn, "journal_text_tail");
     let mut all_messages = Vec::new();
     let mut preview = Session::default();
 
@@ -437,7 +437,7 @@ fn read_session_on(
                 return None;
             }
             let raw = row.ok()?;
-            if let Some(msg) = decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
+            if let Some(msg) = decode_stored_message(conn, has_tail, orca_session_id, &epoch, &raw)
             {
                 captured += msg.text.encode_utf16().count();
                 if captured > OPENCODE_CAPTURE_TEXT_LIMIT {
@@ -466,7 +466,7 @@ fn read_session_on(
                 .ok()?;
             for raw in rows.filter_map(Result::ok) {
                 if let Some(msg) =
-                    decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
+                    decode_stored_message(conn, has_tail, orca_session_id, &epoch, &raw)
                 {
                     if !msg.text.trim().is_empty() {
                         if title.is_none() {
@@ -492,7 +492,7 @@ fn read_session_on(
             )
             .ok()?
             .filter_map(Result::ok)
-            .filter_map(|raw| decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw))
+            .filter_map(|raw| decode_stored_message(conn, has_tail, orca_session_id, &epoch, &raw))
             .collect();
         if message_count > PREVIEW_TURNS {
             preview.mark_preview_truncated();
