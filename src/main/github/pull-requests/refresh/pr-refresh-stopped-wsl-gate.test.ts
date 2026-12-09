@@ -15,6 +15,7 @@ vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
 import { reportVisiblePRRefreshCandidates } from './pr-refresh-coordinator'
 import { setPRRefreshRendererPort } from './pr-refresh-renderer-port'
 import { noteWslDistroWoken } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { resolveRunningWslDistros } from '../../../wsl/discovery/wsl-running-distro-cache'
 
 const WINDOW_ID = 7
 const repoPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
@@ -118,6 +119,18 @@ describe('a bridge PR row on a stopped distro', () => {
 
     noteWslDistroWoken('Ubuntu')
     await vi.advanceTimersByTimeAsync(0)
+    await blurThenFocus(row)
+    expect(gate.checks).toBe(2)
+  })
+
+  it('lets the row read at once when a confirmed running list names its distro', async () => {
+    const row = { ...bridgeRow, ...rowNamed('listed') }
+    await blurThenFocus(row)
+    await blurThenFocus(row)
+    expect(gate.checks).toBe(1)
+
+    // Any reader's list counts, e.g. the external-start recheck.
+    await resolveRunningWslDistros(async () => ['Ubuntu'])
     await blurThenFocus(row)
     expect(gate.checks).toBe(2)
   })
