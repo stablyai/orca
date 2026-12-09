@@ -28,6 +28,10 @@ const shiftJisBytes = Buffer.from(
   '2f2f2093fa967b8cea82cc95b68e9a8352815b836882f094bb92e882b582dc82b7814282b182ea82cd95cf8d5893e0976582f08a6d944682b782e982bd82df82cc83658358836782c582b781420a',
   'hex'
 )
+const eucJpBytes = Buffer.from(
+  '2f2f20c6fccbdcb8eca4cecab8bbfaa5b3a1bca5c9a4f2c8bdc4eaa4b7a4dea4b9a1a3a4b3a4eca4cfcad1b9b9c6e2cdc6a4f2b3cec7a7a4b9a4eba4bfa4e1a4cea5c6a5b9a5c8a4c7a4b9a1a30a',
+  'hex'
+)
 const latin1Text = '// À côté du café, Élise prépare déjà un gâteau à la crème.\n'
 const latin1Bytes = Buffer.from(latin1Text, 'latin1')
 const windows1251CodeText = [
@@ -76,7 +80,7 @@ const cp866UpperBytes = Buffer.from(
   '2f2f208e9888818a803a209480898b208d85208d808984858d2e208f908e8285909c9285208f93929c208a209480898b932e0a',
   'hex'
 )
-// chardet has no Thai single-byte model; its Hebrew model wins these lines but cannot decode Thai bytes.
+// chardet's Hebrew model outscores its Thai model on these lines but cannot decode Thai bytes.
 const windows874CodeBytes = Buffer.from(
   '2f2f20c3d2a4d20a696e7420746f74616c203d20303b0a666f722028696e742069203d20303b2069203c206e3b20692b2b29207b0a20202020746f74616c202b3d2076616c7565735b695d3b0a7d0a2f2f20a4d7b9a4e8d2bcc5c3c7c1a2cda7cda7a4ecbbc3d0a1cdbae3b9cdd2c3ece0c3c2ec0a72657475726e20746f74616c3b0a2f2f20c2a1e0c5d4a10a',
   'hex'
@@ -295,6 +299,15 @@ it('decodes both sides of a diff with one encoding guess', async () => {
   expect(await getDiff(repo, 'count.c', false)).toMatchObject({
     originalContent: windows1251CodeText,
     modifiedContent: windows1251CodeText.slice(windows1251CodeText.indexOf('\n') + 1)
+  })
+})
+
+it('decodes each side of an encoding conversion with its own confident guess', async () => {
+  await writeFile(join(repo, 'shift-jis.c'), eucJpBytes)
+  expect(await getDiff(repo, 'shift-jis.c', false)).toMatchObject({
+    kind: 'text',
+    originalContent: shiftJisText,
+    modifiedContent: shiftJisText
   })
 })
 

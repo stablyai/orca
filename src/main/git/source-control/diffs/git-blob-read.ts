@@ -30,8 +30,8 @@ export type GitBlobReadResult = {
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
-  /** Non-UTF-8 text that decodeGitBlobPair decodes with the same guess as the other side. */
-  legacyText?: { bytes: Buffer; utf8DiskSignature?: () => Promise<string> }
+  /** Non-UTF-8 text: `content` is its UTF-8 fallback and is not final until decodeGitBlobPair runs. */
+  legacyText?: { bytes: Buffer; signature: Pick<GitBlobReadResult, 'utf8DiskSignature'> }
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -285,14 +285,12 @@ async function bufferToBlob(
   const decoded = options
     ? await decodeGitDiffUtf16Text(buffer, options.fileEncoding, isBinary && !isPreviewableBinary)
     : undefined
+  // Saves compare original disk bytes, and oversized diffs won't need a signature.
+  const signature = retainUtf8DiskSignature
+    ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) }
+    : {}
   if (decoded !== undefined) {
-    return {
-      content: decoded,
-      isBinary: false,
-      exists: true,
-      // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
-    }
+    return { content: decoded, isBinary: false, exists: true, ...signature }
   }
   return {
     content: isBinary
@@ -304,12 +302,7 @@ async function bufferToBlob(
     exists: true,
     ...(!isBinary && inspectLegacy && isLegacyGitDiffText(buffer)
       ? {
-          legacyText: {
-            bytes: buffer,
-            ...(retainUtf8DiskSignature
-              ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) }
-              : {})
-          }
+          legacyText: { bytes: buffer, signature }
         }
       : {})
   }

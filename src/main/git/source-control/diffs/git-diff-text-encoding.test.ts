@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { decodeLegacyGitDiffTexts } from './git-diff-text-encoding'
 
 const NodeTextDecoder = TextDecoder
 
@@ -39,11 +39,11 @@ it.each([
   ['a 0x80 trail byte followed by a lone euro', '818080', '亐€']
 ])('decodes %s that Electron rejects as a lone 0x80', async (_name, hex, expected) => {
   await expect(
-    decodeLegacyGitDiffText(Buffer.from(hex, 'hex'), {
+    decodeLegacyGitDiffTexts([Buffer.from(hex, 'hex')], {
       fileEncoding: 'gbk',
       guessFileEncoding: false
     })
-  ).resolves.toBe(expected)
+  ).resolves.toEqual([expected])
 })
 
 it('keeps a character that straddles a 256 KB decode window intact', async () => {
@@ -54,6 +54,6 @@ it('keeps a character that straddles a 256 KB decode window intact', async () =>
   ])
 
   await expect(
-    decodeLegacyGitDiffText(bytes, { fileEncoding: 'gbk', guessFileEncoding: false })
-  ).resolves.toBe(new NodeTextDecoder('gbk').decode(bytes))
+    decodeLegacyGitDiffTexts([bytes], { fileEncoding: 'gbk', guessFileEncoding: false })
+  ).resolves.toEqual([new NodeTextDecoder('gbk').decode(bytes)])
 })

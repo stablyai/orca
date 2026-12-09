@@ -15,16 +15,15 @@ export async function decodeGitBlobPair(
     [left.legacyText?.bytes, right.legacyText?.bytes],
     options
   )
-  return [withLegacyText(left, leftText), withLegacyText(right, rightText)]
+  return [withDecodedText(left, leftText), withDecodedText(right, rightText)]
 }
 
-function withLegacyText(
+function withDecodedText(
   { legacyText, ...blob }: GitBlobReadResult,
   text: string | undefined
 ): GitBlobReadResult {
   if (!legacyText || text === undefined) {
     return blob
   }
-  const { utf8DiskSignature } = legacyText
-  return { ...blob, content: text, ...(utf8DiskSignature ? { utf8DiskSignature } : {}) }
+  return { ...blob, content: text, ...legacyText.signature }
 }
