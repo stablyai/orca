@@ -73,6 +73,24 @@ export async function gitPush(
   }
 }
 
+async function resolvePullRemoteArgs(
+  worktreePath: string,
+  pushTarget: GitPushTarget | undefined,
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  if (pushTarget) {
+    const target = await validateGitPushTarget(worktreePath, pushTarget, options)
+    return [target.remoteName, target.branchName]
+  }
+  const upstream = await resolveEffectiveGitUpstream((args) =>
+    gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  )
+  // Legacy worktrees may track origin/main; pull the effective branch shown by the UI.
+  return upstream && !upstream.isConfiguredUpstream
+    ? [upstream.remoteName, upstream.branchName]
+    : []
+}
+
 async function gitPullWithArgs(
   worktreePath: string,
   pullArgs: string[],
@@ -84,32 +102,14 @@ async function gitPullWithArgs(
   if (operation) {
     throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
   }
-  const runPull = async (effectiveArgs: string[]): Promise<void> => {
-    if (pushTarget) {
-      const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, target.remoteName, target.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
-    }
-    const upstream = await resolveEffectiveGitUpstream((args) =>
-      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    )
-    if (upstream && !upstream.isConfiguredUpstream) {
-      // Legacy worktrees may track origin/main; pull the effective branch shown by the UI.
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, upstream.remoteName, upstream.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
-    }
-
-    await gitExecFileAsync(['pull', ...effectiveArgs], gitOptionsForWorktree(worktreePath, options))
-  }
-
   try {
-    await runPullWithDivergenceFallback(pullArgs, runPull)
+    const remoteArgs = await resolvePullRemoteArgs(worktreePath, pushTarget, options)
+    await runPullWithDivergenceFallback(pullArgs, async (effectiveArgs) => {
+      await gitExecFileAsync(
+        ['pull', ...effectiveArgs, ...remoteArgs],
+        gitOptionsForWorktree(worktreePath, options)
+      )
+    })
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   }
