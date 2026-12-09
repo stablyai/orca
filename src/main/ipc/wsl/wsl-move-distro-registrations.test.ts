@@ -1,6 +1,6 @@
 // The bridge cards re-ask on every window focus; main must answer from one shared reg.exe read
 // per minute across windows, and never run wsl.exe (which could start the WSL service or a distro).
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 const spawned = vi.hoisted((): string[] => [])
@@ -51,38 +51,40 @@ vi.mock('../../windows/windows-native-registry', () => ({
 }))
 
 const platform = process.platform
+// Each test starts well past the previous one's shared minute, so no cached read carries over.
+const TEST_SPACING_MS = 10 * 60_000
 let now = 1_000_000
+let handler: ((...args: unknown[]) => unknown) | undefined
 
-async function setUp(): Promise<(sender: number, request?: unknown) => Promise<unknown>> {
-  vi.resetModules()
-  handlers.clear()
-  spawned.length = 0
+const ask = async (sender: number, request?: unknown): Promise<unknown> =>
+  handler?.({ sender: { id: sender } }, request)
+
+// The handlers' module graph is large: import it once, not per test (a cold import took 16 s).
+beforeAll(async () => {
   vi.spyOn(Date, 'now').mockImplementation(() => now)
   const { registerWslMoveHandlers } = await import('./wsl-move-handlers')
   registerWslMoveHandlers(
     () => '/tmp/orca-test-user-data',
     () => true
   )
-  const handler = handlers.get('wslMove:distroRegistrations')
-  if (!handler) {
-    throw new Error('wslMove:distroRegistrations is not registered')
-  }
-  return async (sender, request) => handler({ sender: { id: sender } }, request)
-}
+  handler = handlers.get('wslMove:distroRegistrations')
+}, 120_000)
 
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
-  now = 1_000_000
+  now += TEST_SPACING_MS
+  spawned.length = 0
   Object.assign(gate, { open: true, serving: true, regFails: 0 })
 })
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
+})
+afterAll(() => {
   vi.restoreAllMocks()
 })
 
 describe('wslMove:distroRegistrations', () => {
   it('answers N focus re-reads from 2 windows within a minute with 1 reg.exe read, 0 wsl.exe', async () => {
-    const ask = await setUp()
     const answers: unknown[] = []
     for (let focus = 0; focus < 10; focus += 1) {
       now += 5_000
@@ -98,7 +100,6 @@ describe('wslMove:distroRegistrations', () => {
   })
 
   it('reads again after the minute, and at once for Check again', async () => {
-    const ask = await setUp()
     await ask(1)
     now += 59_999
     await ask(2)
@@ -111,20 +112,17 @@ describe('wslMove:distroRegistrations', () => {
   })
 
   it("leaves out Docker Desktop's distros, which can't be hosts", async () => {
-    const ask = await setUp()
     const answer = await ask(1)
     expect(answer).not.toContainEqual(expect.objectContaining({ name: 'docker-desktop' }))
   })
 
   it('answers in serve-only, where the cards still show', async () => {
     Object.assign(gate, { open: false, serving: true })
-    const ask = await setUp()
     expect(await ask(1)).toHaveLength(2)
   })
 
   it('re-reads on the next ask after a failed read, instead of serving unknown for a minute', async () => {
     gate.regFails = 1
-    const ask = await setUp()
     expect(await ask(1)).toBeNull()
     now += 1_000
     expect(await ask(2)).toHaveLength(2)

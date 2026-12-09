@@ -15,6 +15,8 @@ export const useWslBridgeDistroRegistry = create<{ registry: WslBridgeDistroRegi
 }))
 
 let inFlight: Promise<void> | null = null
+/** The latest request; an older, slower read must not overwrite a newer answer. */
+let latestRequest = 0
 
 /**
  * Re-reads the registry, joining a read already under way; `fresh` (the user's Check again) skips
@@ -30,10 +32,15 @@ export function refreshWslBridgeDistroRegistry({
   if (inFlight && !fresh) {
     return inFlight
   }
+  const request = ++latestRequest
   const current: Promise<void> = read({ fresh })
     // A failed read is no answer: the last good one stays, so a card doesn't flip.
     .catch(() => null)
     .then((distros) => {
+      // A Check again started after this read owns the answer now.
+      if (request !== latestRequest) {
+        return
+      }
       const { registry } = useWslBridgeDistroRegistry.getState()
       useWslBridgeDistroRegistry.setState({
         registry: nextWslBridgeDistroRegistry(registry, distros)

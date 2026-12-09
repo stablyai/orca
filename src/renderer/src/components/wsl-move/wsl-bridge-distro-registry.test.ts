@@ -64,4 +64,19 @@ describe('wsl-bridge-distro-registry', () => {
     expect(read).toHaveBeenCalledTimes(2)
     settle([ubuntu])
   })
+
+  it("keeps Check again's answer when an older, slower focus read resolves after it", async () => {
+    const settles: ((distros: WslBridgeDistroRegistration[]) => void)[] = []
+    const read = vi.fn<Read>(() => new Promise((resolve) => settles.push(resolve)))
+    const registry = load(read)
+    const focusRead = registry.refreshWslBridgeDistroRegistry()
+    const checkAgain = registry.refreshWslBridgeDistroRegistry({ fresh: true })
+    settles[1]([ubuntu])
+    await checkAgain
+    settles[0]([ubuntu, gone])
+    await focusRead
+    expect(registry.useWslBridgeDistroRegistry.getState().registry?.registered).toEqual(
+      new Set(['ubuntu'])
+    )
+  })
 })
