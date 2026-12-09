@@ -4,30 +4,33 @@ import {
   parseCodexResetCreditAttemptLedger,
   type CodexResetCreditAttemptLedger
 } from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
-import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
+import {
+  markNonLayoutSessionWrite,
+  type PrimaryStateWriteOperationsRuntime
+} from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type {
   EnqueueWriteOptions,
-  PrimaryStateWriteOperationsContext,
-  QueuedDurableMutationBatch,
-  QueuedDurableMutationEntry,
-  WriteToDiskAsyncOptions
+  PrimaryStateWriteOperationsContext
 } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
-import { writeProfileStateInWorkerWithSealing } from './primary-state-write-worker'
+import { writePrimaryStateToDiskAsync } from './primary-state-write-worker'
 import type {
   BatchableDurableMutationOptions,
   BatchableDurableProfileStateMutation,
   DurableMutationOptions,
   DurableProfileStateMutation,
-  KeepOnWriteFailureDurableMutationOptions,
-  SoloDurableMutationOptions
+  NonBatchableDurableMutationOptions
 } from '../store-runtime-state'
+import {
+  enqueueBatchableDurableMutation,
+  executeWriteBehindMutation,
+  scheduleWriteBehindTimer,
+  trackAdmission
+} from './primary-state-write-behind'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 import {
-  canJoinDurableMutationBatch,
-  executeDurableMutationBatch,
   MAX_DURABLE_MUTATION_BATCH_APPLY_MS,
   MAX_DURABLE_MUTATION_BATCH_SIZE
 } from './durable-mutation-batch'
@@ -62,10 +65,16 @@ export class PrimaryStateWriteOperations {
       clearTimeout(runtime.writeTimer)
       runtime.writeTimer = null
     }
+    runtime.writeTimerKind = null
     runtime.firstPendingSaveAt = null
     runtime.writeGeneration++
+    markNonLayoutSessionWrite(runtime)
     writeToDiskSync(context)
   }
+
+  /** Wait for any queued save-first/write-behind memory admissions to settle before flushing. */
+  waitForAdmittedMutations = (): Promise<void> =>
+    this[primaryStateWriteOperationsContext].admissionTail ?? Promise.resolve()
 
   flushActiveViewPreferenceOrThrow(): void {
     if (this[primaryStateWriteOperationsContext].runtime.profileMaintenancePending) {
@@ -81,7 +90,7 @@ export class PrimaryStateWriteOperations {
   ): Promise<T>
   runDurableMutation<T>(
     mutate: () => DurableProfileStateMutation<T>,
-    options?: SoloDurableMutationOptions | KeepOnWriteFailureDurableMutationOptions
+    options?: NonBatchableDurableMutationOptions
   ): Promise<T>
   runDurableMutation<T>(
     mutate: () => BatchableDurableProfileStateMutation<T>,
@@ -96,54 +105,45 @@ export class PrimaryStateWriteOperations {
     if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && options && 'writeBehind' in options && options.writeBehind) {
+      return executeWriteBehindMutation({
+        context,
+        mutate,
+        runAdmittedCallback: (callback) =>
+          this.runAdmittedMutationCallback('mutate', callback, (result) => result),
+        scheduleFlush: () => scheduleWriteBehindFlush(this)
+      })
+    }
     const keepOnWriteFailure = options?.keepOnWriteFailure === true
     const runner: DurableMutationBatchRunner = {
       runAdmittedCallback: (phase, callback, writtenOf) =>
         this.runAdmittedMutationCallback(phase, callback, writtenOf),
-      writeAsync: () => writeToDiskAsync(this)
+      writeAsync: () =>
+        writePrimaryStateToDiskAsync(context, () => {
+          void enqueueWrite(this, { skipIfClean: true }).catch(() => {})
+        })
     }
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || (!options?.batchable && !keepOnWriteFailure)) {
-      const write = enqueuePrimaryStateOperation(this, () =>
-        executeSingleDurableMutation(context, mutate, runner)
+      const previousAdmission = ORCA_LAYOUT_OWNER_IS_MAIN ? context.admissionTail : undefined
+      const write = enqueuePrimaryStateOperation(
+        this,
+        () => executeSingleDurableMutation(context, mutate, runner),
+        previousAdmission
       )
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        trackAdmission(context, write)
+      }
       noteRequestWrite(write)
       return write
     }
-    let resolve!: (value: T) => void
-    let reject!: (error: unknown) => void
-    const write = new Promise<T>((accept, refuse) => {
-      resolve = accept
-      reject = refuse
+    return enqueueBatchableDurableMutation({
+      context,
+      mutate,
+      keepOnWriteFailure,
+      runner,
+      enqueueOp: (operation, waitBefore) =>
+        enqueuePrimaryStateOperation(this, operation, waitBefore)
     })
-    const entry: QueuedDurableMutationEntry = {
-      admit: (run) => {
-        const mutation = run(mutate)
-        return {
-          persist: mutation.persist,
-          rollback: mutation.rollback,
-          resolve: () => resolve(mutation.value)
-        }
-      },
-      reject
-    }
-    const openBatch = context.queuedMutationBatch
-    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
-      openBatch.entries.push(entry)
-      // Late joiners must still wait for snapshot file work staged after the batch opened.
-      if (runtime.pendingSnapshotFileWork) {
-        openBatch.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
-      }
-    } else {
-      const batch: QueuedDurableMutationBatch = {
-        entries: [entry],
-        keepOnWriteFailure,
-        pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
-      }
-      enqueuePrimaryStateOperation(this, () => executeDurableMutationBatch(context, batch, runner))
-      context.queuedMutationBatch = batch
-    }
-    noteRequestWrite(write)
-    return write
   }
 
   private runAdmittedMutationCallback<T>(
@@ -176,11 +176,10 @@ export class PrimaryStateWriteOperations {
     }
   }
 
-  getCodexResetCreditAttemptLedger(): CodexResetCreditAttemptLedger {
-    return parseCodexResetCreditAttemptLedger(
+  getCodexResetCreditAttemptLedger = (): CodexResetCreditAttemptLedger =>
+    parseCodexResetCreditAttemptLedger(
       this[primaryStateWriteOperationsContext].runtime.state.codexResetCreditAttemptLedger
     )
-  }
 
   replaceCodexResetCreditAttemptLedgerAndFlush(
     ledger: CodexResetCreditAttemptLedger
@@ -201,6 +200,12 @@ export class PrimaryStateWriteOperations {
       }
     })
   }
+}
+
+export function scheduleWriteBehindFlush(owner: PrimaryStateWriteOperations): void {
+  scheduleWriteBehindTimer(owner[primaryStateWriteOperationsContext], () => {
+    void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
+  })
 }
 
 export function enqueueWrite(
@@ -250,10 +255,13 @@ export function enqueueWrite(
     if (capture.allDomains) {
       runtime.dirtyProfileStateDomains = null
     }
-    await writeToDiskAsync(owner, {
-      wholeSessions: options.fullCheckpoint === true,
-      skipEntryHashing: capture.skipEntryHashing
-    })
+    await writePrimaryStateToDiskAsync(
+      context,
+      () => {
+        void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
+      },
+      { wholeSessions: options.fullCheckpoint === true, skipEntryHashing: capture.skipEntryHashing }
+    )
   })
   if (batchable) {
     context.queuedSnapshot = { completion, capture }
@@ -264,7 +272,8 @@ export function enqueueWrite(
 
 export function enqueuePrimaryStateOperation<T>(
   owner: PrimaryStateWriteOperations,
-  operation: () => Promise<T>
+  operation: () => Promise<T>,
+  waitBefore?: Promise<void>
 ): Promise<T> {
   const context = owner[primaryStateWriteOperationsContext]
   const { runtime } = context
@@ -272,6 +281,7 @@ export function enqueuePrimaryStateOperation<T>(
   context.queuedSnapshot = undefined
   context.queuedMutationBatch = undefined
   const previousWrite = Promise.all([
+    waitBefore ?? Promise.resolve(),
     runtime.pendingWrite,
     runtime.pendingSnapshotFileWork ?? Promise.resolve()
   ]).then(() => {})
@@ -292,33 +302,4 @@ export function enqueuePrimaryStateOperation<T>(
     })
   runtime.pendingWrite = trackedWrite
   return write
-}
-
-/** wholeSessions re-serializes session entries instead of patching from the acknowledged baseline,
- *  catching in-place edits below entry depth; checkpoints and exports need it. */
-export async function writeToDiskAsync(
-  owner: PrimaryStateWriteOperations,
-  options: WriteToDiskAsyncOptions = {}
-): Promise<boolean> {
-  const { wholeSessions = false, skipEntryHashing = false } = options
-  const { runtime } = owner[primaryStateWriteOperationsContext]
-  if (runtime.fatalMutationError) {
-    throw runtime.fatalMutationError
-  }
-  if (runtime.writesFrozen) {
-    return false
-  }
-  const gen = runtime.writeGeneration
-  if (runtime.profileStateAuthority?.asynchronous) {
-    return writeProfileStateInWorkerWithSealing(
-      owner[primaryStateWriteOperationsContext],
-      runtime.profileStateAuthority,
-      wholeSessions,
-      () => {
-        void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
-      },
-      skipEntryHashing
-    )
-  }
-  return writeToDiskSync(owner[primaryStateWriteOperationsContext], { expectedGeneration: gen })
 }

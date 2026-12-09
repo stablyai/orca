@@ -1,4 +1,5 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 import {
@@ -68,6 +69,7 @@ function armIdleAuditTimer(
         }
       }
       runtime.writeGeneration += 1
+      markNonLayoutSessionWrite(runtime, mismatched)
       enqueueRepairWrite()
     }
     stepAudit()

@@ -86,12 +86,24 @@ export type KeepOnWriteFailureDurableMutationOptions = {
 export type SoloDurableMutationOptions = {
   batchable?: false
   keepOnWriteFailure?: false
+  writeBehind?: false
 }
+
+export type WriteBehindDurableMutationOptions = {
+  /** Commit in memory and reply immediately; coalesce disk persistence on an ordered write-behind queue. */
+  writeBehind: true
+  batchable?: false
+  keepOnWriteFailure?: false
+}
+
+export type NonBatchableDurableMutationOptions =
+  | SoloDurableMutationOptions
+  | KeepOnWriteFailureDurableMutationOptions
+  | WriteBehindDurableMutationOptions
 
 export type DurableMutationOptions =
   | BatchableDurableMutationOptions
-  | KeepOnWriteFailureDurableMutationOptions
-  | SoloDurableMutationOptions
+  | NonBatchableDurableMutationOptions
 
 export type RunDurableMutationFn = {
   <T>(
@@ -100,7 +112,7 @@ export type RunDurableMutationFn = {
   ): Promise<T>
   <T>(
     mutate: () => DurableProfileStateMutation<T>,
-    options?: SoloDurableMutationOptions | KeepOnWriteFailureDurableMutationOptions
+    options?: NonBatchableDurableMutationOptions
   ): Promise<T>
   <T>(
     mutate: () => BatchableDurableProfileStateMutation<T>,
@@ -133,6 +145,7 @@ export class StoreRuntimeState {
   /** Retain exported scrollback blobs until their in-flight migrations finish reading. */
   readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
   writeTimer: ReturnType<typeof setTimeout> | null = null
+  writeTimerKind: 'layout' | 'default' | null = null
   saveBaselineAuditTimer: ReturnType<typeof setTimeout> | null = null
   readonly saveBaselineOptions: WorkspaceSessionSaveBaselineOptions | undefined
   readonly saveBaselineIdleAuditMs: number
@@ -150,6 +163,8 @@ export class StoreRuntimeState {
   quitFlushPromise: Promise<void> | null = null
   lastWrittenStateHash: string | null = null
   lastDurableWriteGeneration = -1
+  /** Highest writeGeneration touched by a non-layout-write-behind session edit. */
+  lastNonLayoutSessionWriteGeneration = -1
   /** Required durable generation for locally committed migrations; disk-loaded receipts have no entry. */
   readonly orcadMigrationCommitWriteGenerations = new Map<string, number>()
   firstPendingSaveAt: number | null = null

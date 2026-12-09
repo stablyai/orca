@@ -2,6 +2,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { enqueueWrite } from './primary-state-writes'
+import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   notifyWorkspaceSessionWritten,
@@ -99,7 +100,9 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
   | 'writeGeneration'
+  | 'lastNonLayoutSessionWriteGeneration'
   | 'writeTimer'
+  | 'writeTimerKind'
   | 'writesFrozen'
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
@@ -266,7 +269,12 @@ function scheduleDomainSave(
     return
   }
   runtime.writeGeneration += 1
+  markNonLayoutSessionWrite(runtime, dirtyDomains)
   if (runtime.writesFrozen) {
+    return
+  }
+  // Keep an already-armed shorter layout write-behind timer rather than pushing it out to 1 s.
+  if (runtime.writeTimer && runtime.writeTimerKind === 'layout') {
     return
   }
   const now = Date.now()
@@ -276,8 +284,10 @@ function scheduleDomainSave(
   }
   const untilMaxWait = Math.max(0, runtime.firstPendingSaveAt + SAVE_MAX_WAIT_MS - now)
   const delay = Math.min(SAVE_DEBOUNCE_MS, untilMaxWait)
+  runtime.writeTimerKind = 'default'
   runtime.writeTimer = setTimeout(() => {
     runtime.writeTimer = null
+    runtime.writeTimerKind = null
     runtime.firstPendingSaveAt = null
     void enqueueWrite(writes, { skipIfClean: true }).catch(() => {})
   }, delay)

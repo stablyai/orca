@@ -2,7 +2,10 @@ import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
+import {
+  markNonLayoutSessionWrite,
+  stopAfterFailedPrimaryStateMutation
+} from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 export type DurableMutationBatchRunner = {
@@ -41,6 +44,7 @@ export async function executeSingleDurableMutation<T>(
     return mutation.value
   }
   runtime.writeGeneration++
+  markNonLayoutSessionWrite(runtime, runtime.dirtyProfileStateDomains)
   const requiredGeneration = runtime.writeGeneration
   try {
     const captured = runtime.profileStateAuthority?.asynchronous

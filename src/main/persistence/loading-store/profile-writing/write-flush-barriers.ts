@@ -7,7 +7,9 @@ import {
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
-import { enqueueWrite } from './primary-state-writes'
+import { enqueueWrite, scheduleWriteBehindFlush } from './primary-state-writes'
+import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { drainProfileStateOperations, runProfileStateFlush } from './profile-state-flush-lifetime'
 import type { PendingProfileStateFlushOptions } from './profile-state-flush-lifetime'
 import {
@@ -39,7 +41,9 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'staleProfileStateTempCleanup'
   | 'state'
   | 'writeGeneration'
+  | 'lastNonLayoutSessionWriteGeneration'
   | 'writeTimer'
+  | 'writeTimerKind'
   | 'saveBaselineAuditTimer'
   | 'writesFrozen'
 >
@@ -80,6 +84,7 @@ export class WriteFlushBarrierOperations {
     }
     if (runtime.profileStateAuthority?.asynchronous) {
       runtime.writeGeneration++
+      markNonLayoutSessionWrite(runtime)
       void flushCurrentStateAsync(this, { drainToStableGeneration: false, trackedOnly }).catch(
         (error) => console.error('[persistence] Failed to flush state:', error)
       )
@@ -157,6 +162,16 @@ export class WriteFlushBarrierOperations {
       return
     }
     runtime.quitPending = false
+    // Re-arm write-behind persistence if an aborted quit cleared the timer while edits remained undurable.
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      !runtime.writesFrozen &&
+      !runtime.profileMaintenancePending &&
+      !runtime.writeTimer &&
+      runtime.lastDurableWriteGeneration < runtime.writeGeneration
+    ) {
+      scheduleWriteBehindFlush(writes)
+    }
     if (auditContext) {
       resumeSaveBaselineAuditIfIdle(auditContext, () => {
         void enqueueWrite(writes, { skipIfClean: true }).catch(() => {})
@@ -214,53 +229,72 @@ export async function flushCurrentStateAsync(
     const requiredDurableGeneration = requireInitialGenerationDurable
       ? runtime.writeGeneration
       : null
-    for (;;) {
-      if (signal?.aborted) {
-        throw new Error('Persistence flush aborted')
-      }
-      if (runtime.writeTimer) {
-        clearTimeout(runtime.writeTimer)
-        runtime.writeTimer = null
-      }
-      runtime.firstPendingSaveAt = null
-      const generation = runtime.writeGeneration
-      try {
-        await enqueueWrite(writes, {
-          fullCheckpoint,
-          skipIfClean: trackedOnly && !fullCheckpoint,
-          signal,
-          skipEntryHashing
-        })
-      } finally {
-        await (final
-          ? runtime.activeViewPreference.flushAsync()
-          : runtime.activeViewPreference.flushPendingAsync(signal))
-        // Quit and explicit barriers save the cache now (off main, after any save in flight).
-        if (final || requireInitialGenerationDurable) {
-          // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
-          await untilAborted(saveGithubCacheNow(runtime), signal)
-        } else {
-          persistGithubCache(runtime)
+    try {
+      for (;;) {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          await writes.waitForAdmittedMutations()
         }
-        if (final || runtime.profileMaintenancePending) {
-          await runtime.profileStateAuthority?.drainBackups?.(true)
+        if (signal?.aborted) {
+          throw new Error('Persistence flush aborted')
         }
-      }
-      if (signal?.aborted) {
-        throw new Error('Persistence flush aborted')
-      }
-      if (!drainToStableGeneration) {
-        if (
-          requiredDurableGeneration === null ||
-          runtime.lastDurableWriteGeneration >= requiredDurableGeneration
-        ) {
+        if (runtime.writeTimer) {
+          clearTimeout(runtime.writeTimer)
+          runtime.writeTimer = null
+        }
+        runtime.writeTimerKind = null
+        runtime.firstPendingSaveAt = null
+        const generation = runtime.writeGeneration
+        try {
+          await enqueueWrite(writes, {
+            fullCheckpoint,
+            skipIfClean: trackedOnly && !fullCheckpoint,
+            signal,
+            skipEntryHashing
+          })
+        } finally {
+          await (final
+            ? runtime.activeViewPreference.flushAsync()
+            : runtime.activeViewPreference.flushPendingAsync(signal))
+          // Quit and explicit barriers save the cache now (off main, after any save in flight).
+          if (final || requireInitialGenerationDurable) {
+            // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
+            await untilAborted(saveGithubCacheNow(runtime), signal)
+          } else {
+            persistGithubCache(runtime)
+          }
+          if (final || runtime.profileMaintenancePending) {
+            await runtime.profileStateAuthority?.drainBackups?.(true)
+          }
+        }
+        if (signal?.aborted) {
+          throw new Error('Persistence flush aborted')
+        }
+        if (!drainToStableGeneration) {
+          if (
+            requiredDurableGeneration === null ||
+            runtime.lastDurableWriteGeneration >= requiredDurableGeneration
+          ) {
+            break
+          }
+          continue
+        }
+        if (generation === runtime.writeGeneration) {
           break
         }
-        continue
       }
-      if (generation === runtime.writeGeneration) {
-        break
+    } catch (error) {
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        !final &&
+        !runtime.quitFlushStarted &&
+        !runtime.profileMaintenancePending &&
+        !runtime.writesFrozen &&
+        !runtime.writeTimer &&
+        runtime.lastDurableWriteGeneration < runtime.writeGeneration
+      ) {
+        scheduleWriteBehindFlush(writes)
       }
+      throw error
     }
   })
 }
