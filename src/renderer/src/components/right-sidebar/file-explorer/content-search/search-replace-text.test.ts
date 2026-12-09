@@ -142,6 +142,11 @@ describe('replaceInText', () => {
     ).not.toThrow()
   })
 
+  it('normalizes punctuation escapes that u-mode rejects', () => {
+    const compiled = compileSearchReplace(query({ query: '\\d\\-', useRegex: true }), 'X', false)
+    expect(replaceAll('a 5- b', compiled)).toEqual({ content: 'a X b', count: 1 })
+  })
+
   it('uses the file newline style on a final line without a terminator', () => {
     const compiled = compileSearchReplace(query({ query: ',', useRegex: true }), '\\n', false)
     expect(replaceAll('header\r\na,b', compiled).content).toBe('header\r\na\r\nb')

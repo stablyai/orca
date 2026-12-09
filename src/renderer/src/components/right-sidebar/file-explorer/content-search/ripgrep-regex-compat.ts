@@ -10,6 +10,28 @@ const SPACE = '\\p{White_Space}'
 const NON_SPACE = '\\P{White_Space}'
 const WORD_BOUNDARY = `(?:(?<=${WORD_CLASS})(?!${WORD_CLASS})|(?<!${WORD_CLASS})(?=${WORD_CLASS}))`
 const NON_WORD_BOUNDARY = `(?:(?<=${WORD_CLASS})(?=${WORD_CLASS})|(?<!${WORD_CLASS})(?!${WORD_CLASS}))`
+const SYNTAX_ESCAPES = new Set([
+  '^',
+  '$',
+  '\\',
+  '.',
+  '*',
+  '+',
+  '?',
+  '(',
+  ')',
+  '[',
+  ']',
+  '{',
+  '}',
+  '|',
+  '/'
+])
+
+/** u-mode rejects identity escapes such as `\!`; drop them while keeping real escape sequences. */
+function keepEscape(next: string, inClass: boolean): boolean {
+  return /[A-Za-z0-9]/.test(next) || SYNTAX_ESCAPES.has(next) || (inClass && next === '-')
+}
 
 // Why: ripgrep's \z/\A anchors throw under the u flag, and the non-u fallback would
 // then read \z as a literal z. Translate them so the JS regex keeps ripgrep's meaning.
@@ -57,7 +79,7 @@ function translateClasses(source: string): string {
             out += NON_WORD_BOUNDARY
             break
           default:
-            out += ch + next
+            out += keepEscape(next, false) ? ch + next : next
         }
       } else {
         switch (next) {
@@ -76,7 +98,7 @@ function translateClasses(source: string): string {
             // Why: JS has no nested-negated class, so refuse rather than match different text.
             throw new Error('Unsupported ripgrep class inside a character class')
           default:
-            out += ch + next
+            out += keepEscape(next, true) ? ch + next : next
         }
       }
       i++

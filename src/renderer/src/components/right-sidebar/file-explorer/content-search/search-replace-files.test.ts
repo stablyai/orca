@@ -134,6 +134,20 @@ describe('replaceInSearchFiles', () => {
     expect(mocks.write).not.toHaveBeenCalled()
   })
 
+  it('stops before writing when the tab became dirty during the read', async () => {
+    mocks.read.mockImplementation(async () => {
+      mocks.openFiles.push({ filePath: '/repo/a.ts', isDirty: true })
+      return { content: 'old', isBinary: false }
+    })
+
+    const summary = await replaceInSearchFiles(context(), [{ fileResult: file('a.ts') }])
+
+    expect(summary.dirtyFiles).toEqual(['a.ts'])
+    expect(summary.replacedFiles).toBe(0)
+    expect(mocks.write).not.toHaveBeenCalled()
+    expect(mocks.release).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a write refused by the disk precondition as stale', async () => {
     mocks.read.mockResolvedValue({ content: 'old', isBinary: false })
     mocks.write.mockResolvedValue({ ok: false, diskConflict: 'changed' })

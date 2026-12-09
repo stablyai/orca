@@ -80,6 +80,14 @@ async function replaceInSearchFile(
     if (next.count === 0) {
       return { kind: 'stale' }
     }
+    // Why: quiesce holds autosave only; the user can type while the read is in flight.
+    if (
+      getOpenFilesForExternalFileChange(useAppStore.getState().openFiles, mutationTarget).some(
+        (tab) => tab.isDirty
+      )
+    ) {
+      return { kind: 'dirty' }
+    }
     const writeRoute = context.guard.assertCurrent()
     const result = await writeRuntimeFile(
       { ...writeRoute, worktreeId: context.worktreeId, worktreePath: context.worktreePath },

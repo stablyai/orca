@@ -31,16 +31,11 @@ function compileRegex(query: SearchReplaceQuery): RegExp {
   }
   const source = query.useRegex ? translateRipgrepPattern(query.query) : escapeRegex(query.query)
   const flags = query.caseSensitive ? 'g' : 'gi'
-  const build = (unicode: boolean): RegExp => {
-    const wordChar = unicode ? UNICODE_WORD_CHAR : '\\w'
-    const wrapped = query.wholeWord ? `(?<!${wordChar})(?:${source})(?!${wordChar})` : source
-    return new RegExp(wrapped, unicode ? `${flags}u` : flags)
-  }
-  try {
-    return build(true)
-  } catch {
-    return build(false)
-  }
+  const wordChar = UNICODE_WORD_CHAR
+  const wrapped = query.wholeWord ? `(?<!${wordChar})(?:${source})(?!${wordChar})` : source
+  // Why: the translated pattern uses Unicode properties, so silently retrying without `u` would
+  // treat them as literals; reject instead of matching different text.
+  return new RegExp(wrapped, `${flags}u`)
 }
 
 /** Parses VS Code-style replace strings: `$n`, `$&`, `$$`, and in regex mode `\n`, `\t`, `\\`, `\u`, `\l`, `\U`, `\L`. */
