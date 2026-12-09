@@ -1,4 +1,8 @@
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import {
+  nativeChatModelSearchMatcher,
+  nativeChatModelSearchText
+} from '../../../../shared/native-chat/input/session-options/native-chat-model-search'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -296,11 +300,15 @@ export function agentLaunchSetupModelRows(
     })),
     (choice) => choice.label
   )
-  return {
-    rows,
-    legacyRows: shownLegacy,
-    legacyCount: sections.legacy?.count ?? 0,
-    start,
-    details
-  }
+  return { rows, legacyRows: shownLegacy, legacyCount: sections.legacy?.count ?? 0, start, details }
+}
+
+/** Constant-score filter so local single-agent search preserves modelPickerSections order. */
+export const agentLaunchSetupModelFilter = (
+  value: string,
+  query: string,
+  keywords?: string[]
+): number => {
+  const matches = nativeChatModelSearchMatcher(query)
+  return !matches || matches(nativeChatModelSearchText([value, ...(keywords ?? [])])) ? 1 : 0
 }
