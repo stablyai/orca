@@ -42,9 +42,10 @@ export function refreshWslBridgeDistroRegistry({
         return
       }
       const { registry } = useWslBridgeDistroRegistry.getState()
-      useWslBridgeDistroRegistry.setState({
-        registry: nextWslBridgeDistroRegistry(registry, distros)
-      })
+      const next = nextWslBridgeDistroRegistry(registry, distros)
+      if (next !== registry) {
+        useWslBridgeDistroRegistry.setState({ registry: next })
+      }
     })
     .finally(() => {
       if (inFlight === current) {
@@ -56,17 +57,22 @@ export function refreshWslBridgeDistroRegistry({
 }
 
 /**
- * Reads while bridge projects exist, and again on every window focus: a distro unregistered or
- * (re)registered outside Orca must update the cards without a restart, card shown or not.
+ * Reads once while bridge projects exist, and again on window focus while a card could show
+ * (`wslBridgeCardsRereadOnFocus`): a distro unregistered or re-registered outside Orca must update
+ * the cards without a restart, but a dismissed or answered card costs no IPC per app switch.
  */
-export function useWslBridgeDistroRegistryRefresh(enabled: boolean): void {
+export function useWslBridgeDistroRegistryRefresh(enabled: boolean, onFocus: boolean): void {
   useEffect(() => {
-    if (!enabled) {
+    if (enabled) {
+      void refreshWslBridgeDistroRegistry()
+    }
+  }, [enabled])
+  useEffect(() => {
+    if (!enabled || !onFocus) {
       return
     }
-    void refreshWslBridgeDistroRegistry()
     const onWindowFocus = (): void => void refreshWslBridgeDistroRegistry()
     window.addEventListener('focus', onWindowFocus)
     return () => window.removeEventListener('focus', onWindowFocus)
-  }, [enabled])
+  }, [enabled, onFocus])
 }

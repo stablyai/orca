@@ -30,10 +30,6 @@ export type WslBridgeMovePromptInput = {
   hostStatuses: readonly Pick<WslHostStatus, 'distro' | 'state'>[]
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
-  /** Keys of distros the registry reports as WSL 1: they can't be hosts, so Move… would only fail. */
-  wsl1Distros: ReadonlySet<string>
-  /** Keys of every registered distro after a good registry read; null (unknown) filters nothing. */
-  registeredDistros: ReadonlySet<string> | null
   now: number
 }
 
@@ -98,7 +94,10 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
   )
 }
 
-/** One prompt per distro that is awake, has bridge projects, and has no move state against it. */
+/**
+ * One prompt per distro that is awake, has bridge projects, and has no move state against it,
+ * before the registry's say (`wslBridgeMovePromptsInRegistry`), so a registry read never re-walks.
+ */
 export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridgeMovePrompt[] {
   if (!input.enabled || !input.recordsLoaded) {
     return []
@@ -112,13 +111,6 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
   for (const [key, distro] of wslBridgeDistros(input)) {
     // Never boots a distro: only one already running or whose project the user just opened.
     if (!running.has(key) && !input.openedDistros.has(key)) {
-      continue
-    }
-    // WSL 1 can't be a host, and an unregistered distro is gone: Move… would only fail.
-    if (
-      input.wsl1Distros.has(key) ||
-      (input.registeredDistros && !input.registeredDistros.has(key))
-    ) {
       continue
     }
     if (!recordAllowsPrompt(input.records[key], input.now)) {

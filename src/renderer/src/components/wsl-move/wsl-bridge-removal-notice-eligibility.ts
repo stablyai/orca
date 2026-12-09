@@ -132,6 +132,43 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
+/** The prompts the registry allows: WSL 1 can't be a host, and an unregistered distro is gone. */
+export function wslBridgeMovePromptsInRegistry(
+  prompts: readonly WslBridgeMovePrompt[],
+  registry: WslBridgeDistroRegistry
+): readonly WslBridgeMovePrompt[] {
+  if (!registry) {
+    return prompts
+  }
+  return prompts.filter(({ distro }) => {
+    const key = wslMoveOrchestratorDistroKey(distro)
+    // Move… would only fail on either.
+    return registry.registered.has(key) && !registry.wsl1.has(key)
+  })
+}
+
+/**
+ * Focus re-reads the registry only while a card could show: one is a candidate now, or one the
+ * registry alone hides (an unregistered or WSL 1 distro) would come back after a re-register.
+ */
+export function wslBridgeCardsRereadOnFocus(args: {
+  /** Prompts before the registry's say. */
+  unfilteredPrompts: readonly unknown[]
+  /** Notices with the registry unknown, so none hides as gone. */
+  unknownRegistryNotices: readonly unknown[]
+  notices: readonly unknown[]
+}): boolean {
+  return (
+    args.unfilteredPrompts.length > 0 ||
+    args.unknownRegistryNotices.length > 0 ||
+    args.notices.length > 0
+  )
+}
+
+function sameKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((key) => b.has(key))
+}
+
 /**
  * The registry after a read of main's registered distros (null: unreadable or failed). An empty
  * list is treated as unknown too, never "every distro gone"; a failed or empty read keeps the last
@@ -145,10 +182,13 @@ export function nextWslBridgeDistroRegistry(
     return previous
   }
   const key = (name: string): string => wslMoveOrchestratorDistroKey(name)
-  return {
-    registered: new Set(distros.map((distro) => key(distro.name))),
-    wsl1: new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  const registered = new Set(distros.map((distro) => key(distro.name)))
+  const wsl1 = new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  // An unchanged answer keeps its identity, so a focus re-read doesn't re-run the cards' memos.
+  if (previous && sameKeys(previous.registered, registered) && sameKeys(previous.wsl1, wsl1)) {
+    return previous
   }
+  return { registered, wsl1 }
 }
 
 /** Where the bridge cards may mount: Windows with WSL hosts, and their server files shipped. */
