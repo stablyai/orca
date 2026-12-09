@@ -21,6 +21,7 @@ export type ClaudeProfileDescriptor = {
   accountId: string
   target: ClaudeProfileTarget
   home: string
+  layout?: 'legacy'
 }
 
 export type ClaudeProfileRead<T> =
@@ -51,7 +52,8 @@ export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<
 export function describeClaudeProfile(
   dataRoot: string,
   accountId: string,
-  target: ClaudeProfileTarget
+  target: ClaudeProfileTarget,
+  layout?: 'legacy'
 ): ClaudeProfileDescriptor {
   const path = target.runtime === 'wsl' ? hostPath.posix : hostPath
   if (!path.isAbsolute(dataRoot) || !/^[a-zA-Z0-9_-]+$/.test(accountId)) {
@@ -60,11 +62,18 @@ export function describeClaudeProfile(
   if (!target.executionHostId || (target.runtime === 'wsl' && !target.distro)) {
     throw new Error('Claude profile requires an execution target')
   }
+  if (layout === 'legacy' && target.runtime !== 'host') {
+    throw new Error('Legacy Claude profiles are host-local')
+  }
   return {
     version: 1,
     accountId,
     target,
-    home: path.join(dataRoot, 'claude-profiles', accountId, 'home')
+    home:
+      layout === 'legacy'
+        ? path.join(dataRoot, 'claude-accounts', accountId, 'auth')
+        : path.join(dataRoot, 'claude-profiles', accountId, 'home'),
+    ...(layout ? { layout } : {})
   }
 }
 
@@ -126,7 +135,7 @@ export function prepareClaudeProfileDirectory(
 ): () => void {
   let expected: ClaudeProfileDescriptor
   try {
-    expected = describeClaudeProfile(dataRoot, profile.accountId, profile.target)
+    expected = describeClaudeProfile(dataRoot, profile.accountId, profile.target, profile.layout)
   } catch (error) {
     throw new ClaudeProfileSurfaceError('invalid-profile', String(error))
   }
@@ -164,6 +173,12 @@ export function prepareClaudeProfileDirectory(
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
+    if (profile.layout === 'legacy') {
+      throw new ClaudeProfileSurfaceError(
+        'invalid-profile',
+        'Saved legacy Claude folder is missing'
+      )
+    }
     missingHome = true
   }
   if (missingHome && marker !== null) {
@@ -177,7 +192,7 @@ export function prepareClaudeProfileDirectory(
   }
 }
 
-function assertClaudeProfileDescendant(root: string, destination: string): void {
+export function claudeProfilePathParts(root: string, destination: string): string[] {
   const suffix = relative(resolve(root), resolve(destination))
   if (!suffix || suffix === '..' || suffix.startsWith(`..${sep}`) || isAbsolute(suffix)) {
     throw new ClaudeProfileSurfaceError(
@@ -185,9 +200,13 @@ function assertClaudeProfileDescendant(root: string, destination: string): void 
       'Claude profile destination escapes its root'
     )
   }
+  return suffix.split(sep)
+}
+
+function assertClaudeProfileDescendant(root: string, destination: string): void {
   // The caller owns root; links below it must not redirect profile writes.
   let cursor = resolve(root)
-  for (const part of suffix.split(sep)) {
+  for (const part of claudeProfilePathParts(root, destination)) {
     cursor = join(cursor, part)
     try {
       if (lstatSync(cursor).isSymbolicLink()) {
@@ -218,9 +237,7 @@ function canonicalPath(file: string): string {
   }
 }
 
-function assertDistinctClaudeProfile(profile: string, defaultHome: string): void {
-  const left = canonicalPath(profile)
-  const right = canonicalPath(defaultHome)
+export function assertDistinctClaudeProfile(left: string, right: string): void {
   for (const [root, destination] of [
     [left, right],
     [right, left]
@@ -235,16 +252,20 @@ function assertDistinctClaudeProfile(profile: string, defaultHome: string): void
   }
 }
 
+export function defaultClaudeHomes(userHome: string, userConfigDir?: string): string[] {
+  const homes = [join(userHome, '.claude'), join(userHome, '.config', 'claude')]
+  return userConfigDir === undefined ? homes : [...homes, userConfigDir]
+}
+
 /** Profiles and default homes must not overlap in either direction. */
 function assertOutsideDefaultClaudeHomes(
   profileHome: string,
   userHome: string,
   userConfigDir?: string
 ): void {
-  assertDistinctClaudeProfile(profileHome, join(userHome, '.claude'))
-  assertDistinctClaudeProfile(profileHome, join(userHome, '.config', 'claude'))
-  if (userConfigDir !== undefined) {
-    assertDistinctClaudeProfile(profileHome, userConfigDir)
+  const profile = canonicalPath(profileHome)
+  for (const home of defaultClaudeHomes(userHome, userConfigDir)) {
+    assertDistinctClaudeProfile(profile, canonicalPath(home))
   }
 }
 

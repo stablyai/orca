@@ -25,7 +25,7 @@ export async function provisionClaudeAccountProfile(args: {
   userHome: string
   /** The user's own CLAUDE_CONFIG_DIR; defaults to `~/.claude`. */
   userConfigDir?: string
-  /** Runs after settings are copied so hook entries survive; null disables installation. */
+  /** Installs hooks for ordinary profiles after settings sync; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
@@ -49,10 +49,12 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
+  // Adopted homes already have settings and hooks maintained at their original path.
+  const preserveSettings = args.profile.layout === 'legacy'
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup })
+    () => provisionClaudeProfile({ ...shared, platform, firstSetup, preserveSettings })
   ]) {
     try {
       const part = await step()
@@ -64,6 +66,9 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const installHooks = args.installHooks
   await runClaudeProfileSurface(report, 'hooks', () => {
+    if (preserveSettings) {
+      return 'user-owned'
+    }
     if (!installHooks) {
       return 'absent'
     }

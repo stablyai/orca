@@ -1,6 +1,9 @@
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
-import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
+import {
+  prepareClaudeProfileForLaunch,
+  startClaudeProfileRefresh
+} from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -26,6 +29,8 @@ import {
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
+import { readLegacyClaudeProfiles } from '../setup/claude-profile-legacy-adoption'
+import * as routedHome from './claude-profile-routed-home'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
@@ -35,11 +40,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import {
-  isDirectory,
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
-} from '../claude-profile-homes'
+import * as profileHomes from '../claude-profile-homes'
 import {
   claudeStateFile,
   readClaudeFolderLogin,
@@ -65,6 +66,9 @@ export class ClaudeProfileRouter {
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
+  private adoption?: Promise<void>
+  private adoptionRunning = false
+  private readonly legacyProfiles = new Map<string, ClaudeProfileDescriptor>()
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -137,22 +141,38 @@ export class ClaudeProfileRouter {
    *  the selected route before its folder exists; launches and reads still check availability. */
   routedHome(availability: 'checked' | 'identity' = 'checked'): string | null {
     const home = this.routedProfile()?.home ?? null
-    if (availability === 'checked' && home !== null && !isDirectory(home)) {
+    if (availability === 'checked' && home !== null && !profileHomes.isDirectory(home)) {
       throw claudeProfileMissing()
     }
     return home
   }
 
-  /** Publish the pointer before starting background setup. */
-  publish(): void {
+  /** Publish the pointer before starting background setup for the selected profile. */
+  async publish(): Promise<void> {
+    await (this.adoption ??= this.adoptLegacyAccounts())
     if (!this.writePointer()) {
       return
     }
     // Create missing or covered folders without a login so they can sign in separately.
     const profile = this.selectedProfile()
     if (profile) {
-      this.setUpInBackground(profile)
+      startClaudeProfileRefresh(this.setUp(profile))
     }
+  }
+
+  private async adoptLegacyAccounts(): Promise<void> {
+    this.adoptionRunning = true
+    await this.envReady
+    for (const profile of await readLegacyClaudeProfiles({
+      accounts: this.args.getSettings().claudeManagedAccounts,
+      dataRoot: this.args.dataRoot,
+      userHome: this.userHome,
+      userConfigDir: this.userConfigDir()
+    })) {
+      this.legacyProfiles.set(profile.accountId, profile)
+      startClaudeProfileRefresh(this.setUp(profile))
+    }
+    this.adoptionRunning = false
   }
 
   private writePointer(): boolean {
@@ -169,14 +189,9 @@ export class ClaudeProfileRouter {
     return true
   }
 
-  private setUpInBackground(profile: ClaudeProfileDescriptor): void {
-    this.setUp(profile).catch((error: unknown) => {
-      console.warn('[claude-profile] Account setup failed:', error)
-    })
-  }
-
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
   async prepareLaunch(): Promise<ClaudeRuntimeAuthPreparation> {
+    await this.adoption
     const selected = this.selectedProfile()
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
@@ -201,6 +216,7 @@ export class ClaudeProfileRouter {
   }
 
   async prepareAccount(accountId: string): Promise<string> {
+    await this.adoption
     const profile = this.describe(accountId)
     const report = await this.setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
@@ -213,6 +229,7 @@ export class ClaudeProfileRouter {
   async removeAccount(accountId: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
     await removeClaudeAccountFolder(this.args.dataRoot, accountId)
+    this.legacyProfiles.delete(accountId)
   }
 
   /** A legacy snapshot records copy-based account switching. */
@@ -225,10 +242,13 @@ export class ClaudeProfileRouter {
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {
-    return describeClaudeProfile(this.args.dataRoot, accountId, {
-      executionHostId: 'local',
-      runtime: 'host'
-    })
+    return (
+      this.legacyProfiles.get(accountId) ??
+      describeClaudeProfile(this.args.dataRoot, accountId, {
+        executionHostId: 'local',
+        runtime: 'host'
+      })
+    )
   }
 
   /** Reuse in-flight setup per account. */
@@ -285,7 +305,7 @@ export class ClaudeProfileRouter {
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
+    if (!this.envResolved || this.adoptionRunning) {
       return base
     }
     try {
@@ -293,7 +313,7 @@ export class ClaudeProfileRouter {
       // Refresh without delaying terminal creation.
       const profile = this.routedProfile()
       if (profile) {
-        this.setUpInBackground(profile)
+        startClaudeProfileRefresh(this.setUp(profile))
       }
       return { ...base, ...this.launchEnv() }
     } catch {
@@ -302,34 +322,12 @@ export class ClaudeProfileRouter {
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {
-    const profile = this.routedProfile()
-    const home = this.routedHome()
-    return {
-      configDir: home ?? this.systemDefaultHome(),
-      runtime: 'host',
-      wslDistro: null,
-      wslLinuxConfigDir: null,
-      envPatch: this.launchEnv(),
-      provenance: home ? `profile:${profile?.accountId}` : 'system',
-      readingAccount: {
-        accountId: home && profile ? profile.accountId : null,
-        runtime: 'host',
-        wslDistro: null
-      }
-    }
+    return routedHome.claudeRoutedPreparation(this, this.routedProfile())
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
   systemDefaultRunsAnotherAccount(): boolean | null {
-    const profile = this.selectedProfile()
-    if (!profile) {
-      return null
-    }
-    const selected =
-      this.accountLogin(profile.accountId) ??
-      findClaudeAccount(this.args.getSettings(), profile.accountId)
-    const systemDefault = this.systemDefaultLogin(5_000)
-    return !selected || !systemDefault || !isSameClaudeLogin(selected, systemDefault)
+    return routedHome.systemDefaultRunsAnotherClaudeAccount(this)
   }
 
   routesToAccount(): boolean {
@@ -347,11 +345,12 @@ export class ClaudeProfileRouter {
 
   /** Every account folder on this host, selected or not. */
   accountHomes(): string[] {
-    return listClaudeProfileHomes(this.args.dataRoot)
+    const legacy = Array.from(this.legacyProfiles.values(), (profile) => profile.home)
+    return profileHomes.listClaudeProfileHomes(this.args.dataRoot).concat(legacy)
   }
 
   /** Async listing of every account folder on this host, for non-blocking fallback probes. */
   async accountHomesAsync(): Promise<string[]> {
-    return listClaudeProfileHomesAsync(this.args.dataRoot)
+    return profileHomes.listClaudeProfileHomesAsync(this.args.dataRoot)
   }
 }

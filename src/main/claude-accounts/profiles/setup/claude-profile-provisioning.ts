@@ -186,6 +186,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** A legacy account retains its settings file and its existing writer. */
+  preserveSettings?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -223,12 +225,14 @@ export async function provisionClaudeProfile(args: {
     })
   }
   await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
-    )
+    args.preserveSettings
+      ? 'user-owned'
+      : syncClaudeProfileSettings(
+          join(defaultHome, 'settings.json'),
+          join(args.profileHome, 'settings.json'),
+          // Beside the setup marker, outside the folder Claude reads.
+          join(dirname(args.profileHome), 'settings-sync.json')
+        )
   )
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({
