@@ -64,6 +64,8 @@ Click a session row to open its details: working directory, branch, model, messa
 
 Orca reads each agent's own on-disk session store — Codex's `~/.codex/sessions`, Claude's `~/.claude` history, Muse Code's `~/.local/share/muse/sessions`, Cursor's session log, OpenCode's legacy session files or `~/.local/share/opencode/opencode.db`, CodeBuddy's project transcripts under `.codebuddy/projects`, ZCode's stored transcripts, Qoder's `~/.qoder/projects` transcripts, and so on. There's nothing extra to enable; if the CLI writes a transcript, it shows up in the panel after the next scan. Use the **Refresh Session History** button in the header to rescan on demand.
 
+Doubao keeps its conversations on its server, so its session folders hold no transcript. Run `pnpm doubao:sessions` (or `node scripts/doubao-sessions.mjs`) to write each session's turns beside its folder as `orca-export.jsonl`; the panel lists those exports and they refresh on the next scan. Re-run it to pick up later conversations.
+
 ## Next steps
 
 - [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — switch the Codex login behind an active session without restarting it.
