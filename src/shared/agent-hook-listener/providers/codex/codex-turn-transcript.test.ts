@@ -90,35 +90,20 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
 
   it('produces no failure on older builds that omit typed error info or non-limit errors', () => {
     const rollout = writeRollout([
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'token_count',
-          rate_limits: {
-            limit_id: 'codex',
-            primary: { used_percent: 100, window_minutes: 300, resets_at: RESET_SEC }
-          }
-        }
-      },
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'task_complete',
-          turn_id: 'turn-old-build',
-          error: { message: 'Usage limit reached' }
-        }
-      },
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'task_complete',
-          turn_id: 'turn-other-error',
-          error: { message: 'Policy refusal', codex_error_info: 'cyber_policy' }
-        }
-      }
+      ev({
+        type: 'token_count',
+        rate_limits: { limit_id: 'codex', primary: { used_percent: 100, resets_at: RESET_SEC } }
+      }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn-old-build',
+        error: { message: 'Usage limit reached' }
+      }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn-other-error',
+        error: { message: 'Policy refusal', codex_error_info: 'cyber_policy' }
+      })
     ])
 
     const transcript = createCodexSubagentTranscriptState()
@@ -149,27 +134,19 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     const expiredSec = Math.floor(Date.UTC(2026, 11, 8, 17, 0, 0) / 1000)
     const futureSec = Math.floor(Date.UTC(2026, 11, 8, 22, 0, 0) / 1000)
     const rollout = writeRollout([
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'token_count',
-          rate_limits: {
-            limit_id: 'codex',
-            primary: { used_percent: 100, resets_at: expiredSec },
-            secondary: { used_percent: 99, resets_at: futureSec }
-          }
+      ev({
+        type: 'token_count',
+        rate_limits: {
+          limit_id: 'codex',
+          primary: { used_percent: 100, resets_at: expiredSec },
+          secondary: { used_percent: 99, resets_at: futureSec }
         }
-      },
-      {
-        type: 'event_msg',
-        timestamp: TURN_TS,
-        payload: {
-          type: 'task_complete',
-          turn_id: 'turn-live-secondary',
-          error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
-        }
-      }
+      }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn-live-secondary',
+        error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
+      })
     ])
     const transcript = createCodexSubagentTranscriptState()
     reconcileCodexSubagentTranscript(transcript, new Map(), rollout)

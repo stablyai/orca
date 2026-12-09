@@ -153,6 +153,16 @@ it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
   }
 )
 
+const codexRestartSpec = {
+  agent: 'codex' as const,
+  providerSession: {
+    key: 'session_id' as const,
+    id: '019b-codex-thread',
+    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+  },
+  useSelectedAccount: true as const
+}
+
 it('refuses before stopping when Windows Codex account-restart preparation refuses', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const prepareCodexAccountRestart = vi.fn(async () => {
@@ -170,32 +180,15 @@ it('refuses before stopping when Windows Codex account-restart preparation refus
   })
   const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   try {
-    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
-      agent: 'codex',
-      providerSession: {
-        key: 'session_id',
-        id: '019b-codex-thread',
-        transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
-      },
-      useSelectedAccount: true
-    })
-
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)
     expect(prepareCodexAccountRestart).toHaveBeenCalledTimes(1)
-    expect({ result, stopped }).toEqual({
-      result: { ok: false, reason: 'busy' },
-      stopped: []
-    })
+    expect({ result, stopped }).toEqual({ result: { ok: false, reason: 'busy' }, stopped: [] })
   } finally {
     platformSpy.mockRestore()
   }
 })
 
 it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
-  const codexSession: AgentProviderSessionMetadata = {
-    key: 'session_id',
-    id: '019b-codex-thread',
-    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
-  }
   const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   rt1.setPtyController({
     write: () => true,
@@ -207,13 +200,10 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(
-    await rt1.restartAgentPaneInPlace(RUNNING, {
-      agent: 'codex',
-      providerSession: codexSession,
-      useSelectedAccount: true
-    })
-  ).toEqual({ ok: false, reason: 'stop_failed' })
+  expect(await rt1.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
 
   const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   rt2.setPtyController({
@@ -226,13 +216,10 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(
-    await rt2.restartAgentPaneInPlace(RUNNING, {
-      agent: 'codex',
-      providerSession: codexSession,
-      useSelectedAccount: true
-    })
-  ).toEqual({ ok: false, reason: 'create_failed' })
+  expect(await rt2.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'create_failed'
+  })
 })
 
 it('releases pane-create claim when stopAndWait throws without Codex account prep', async () => {
@@ -247,10 +234,11 @@ it('releases pane-create claim when stopAndWait throws without Codex account pre
     },
     getForegroundProcess: async () => 'claude'
   })
-  const result = await runtime.restartAgentPaneInPlace(RUNNING, {
-    agent: 'claude',
-    providerSession
+  expect(
+    await runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession })
+  ).toEqual({
+    ok: false,
+    reason: 'stop_failed'
   })
-  expect(result).toEqual({ ok: false, reason: 'stop_failed' })
   expect(released).toHaveBeenCalledTimes(1)
 })

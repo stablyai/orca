@@ -39,6 +39,7 @@ export type CodexAutomaticTerminalRuntime = Pick<
 > & {
   readonly store: () => { getSettings(): CodexSettingsSlice } | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
+  isCodexPaneAccountsWarm?(): boolean
   warmCodexPaneAccounts?(): Promise<void>
   sleepingAgentSessionForPane?(
     worktreeId: string,
@@ -46,9 +47,7 @@ export type CodexAutomaticTerminalRuntime = Pick<
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
 
-const isLocalLivePty = (
-  pty: RuntimePtyWorktreeRecord | undefined
-): pty is RuntimePtyWorktreeRecord =>
+const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
 export function createCodexAutomaticTerminalAdapter(
@@ -67,10 +66,9 @@ export function createCodexAutomaticTerminalAdapter(
     const session =
       normalizeAgentProviderSession(row?.providerSession) ??
       normalizeAgentProviderSession(saved?.agent === 'codex' ? saved.providerSession : undefined)
-    if (!row && !session && pty.launchAgent !== 'codex' && pty.foregroundAgent !== 'codex') {
-      return null
-    }
-    return { pty, session: session ?? null }
+    return !row && !session && pty.launchAgent !== 'codex' && pty.foregroundAgent !== 'codex'
+      ? null
+      : { pty, session: session ?? null }
   }
   const toCodexPane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
     agent: 'codex',
@@ -78,6 +76,11 @@ export function createCodexAutomaticTerminalAdapter(
     paneKey,
     ...(!pane.session && { cannotFollow: true })
   })
+  const lookupPaneForKey = (paneKey: string) => {
+    const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+    const pane = pty ? codexPaneOf(pty) : null
+    return pane ? toCodexPane(pane, paneKey) : null
+  }
   return {
     agents: ['codex'],
     get resumes() {
@@ -94,10 +97,10 @@ export function createCodexAutomaticTerminalAdapter(
       return resetsAt !== undefined ? { resetsAt } : {}
     },
     hostAccount: () => hostSelectionId('codex', rt.store()?.getSettings() ?? {}),
-    paneForKey: (paneKey) => {
-      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-      const pane = pty ? codexPaneOf(pty) : null
-      return pane ? toCodexPane(pane, paneKey) : null
+    get paneForKey() {
+      return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
+        ? undefined
+        : lookupPaneForKey
     },
     panes: async () => {
       await rt.warmCodexPaneAccounts?.()

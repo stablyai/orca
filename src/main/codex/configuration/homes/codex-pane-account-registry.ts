@@ -16,9 +16,7 @@ let cachedRegistry: CodexPaneAccountRegistryFile | null = null
 let cachedRegistryIsAuthoritative = true
 let registryReadInFlight: Promise<void> | null = null
 
-function getRegistryPath(): string {
-  return join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
-}
+const getRegistryPath = (): string => join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
 
 // Return uncached null on read errors; treating unreadable state as empty would erase attribution.
 function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
@@ -135,15 +133,14 @@ function isPaneAccountRecord(value: unknown): value is CodexPaneAccountRecord {
 
 // Older builds called shared-home panes with pane-local CODEX_HOME 'custom-home'.
 function readPaneHomeRoute(value: unknown): CodexPaneHomeRoute | undefined {
-  if (value === 'custom-home') {
-    return 'shared-home'
-  }
-  return value === 'real-home' ||
-    value === 'shared-home' ||
-    value === 'account-home' ||
-    value === 'wsl-home'
-    ? value
-    : undefined
+  return value === 'custom-home'
+    ? 'shared-home'
+    : value === 'real-home' ||
+        value === 'shared-home' ||
+        value === 'account-home' ||
+        value === 'wsl-home'
+      ? value
+      : undefined
 }
 
 function writeRegistry(registry: CodexPaneAccountRegistryFile): boolean {
@@ -173,15 +170,9 @@ const mutations = new CodexPaneAccountRegistryMutations({
   write: writeRegistry
 })
 
-export function recordCodexPaneAccount(ptyId: string, record: CodexPaneAccountRecord | null): void {
-  // Retain one-shot spawn attribution during read failures, then merge it into recovered state.
+export const recordCodexPaneAccount = (ptyId: string, record: CodexPaneAccountRecord | null) =>
   mutations.record(ptyId, record)
-}
-
-export function forgetCodexPaneAccount(ptyId: string): void {
-  recordCodexPaneAccount(ptyId, null)
-}
-
+export const forgetCodexPaneAccount = (ptyId: string) => recordCodexPaneAccount(ptyId, null)
 export const getCodexPaneAccount = (ptyId: string): CodexPaneAccountRecord | null =>
   readRegistry().panes[ptyId] ?? null
 
@@ -196,8 +187,19 @@ export function peekCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nu
   return cachedRegistry?.panes[ptyId] ?? null
 }
 
-export const warmCodexPaneAccounts = (): Promise<void> =>
-  cachedRegistry ? Promise.resolve() : (registryReadInFlight ??= warmRegistryAsync())
+export const isCodexPaneAccountsWarm = (): boolean => cachedRegistry !== null
+export const isCodexPaneHomeRouteProvenAwayFromSharedHome = (
+  route: CodexPaneHomeRoute | undefined
+): boolean => route === 'real-home' || route === 'account-home' || route === 'wsl-home'
+
+export async function warmCodexPaneAccounts(): Promise<void> {
+  if (!cachedRegistry) {
+    await (registryReadInFlight ??= warmRegistryAsync())
+  }
+  if (cachedRegistry && mutations.getPendingRegistry()) {
+    mutations.flush()
+  }
+}
 
 export async function readCodexPaneAccount(
   ptyId: string
@@ -230,12 +232,6 @@ function warmRegistryAsync(): Promise<void> {
       }
     })
   return read
-}
-
-export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
-  route: CodexPaneHomeRoute | undefined
-): boolean {
-  return route === 'real-home' || route === 'account-home' || route === 'wsl-home'
 }
 
 // Use actual spawn lanes for account-switch prompts; edited settings no longer describe retained panes.

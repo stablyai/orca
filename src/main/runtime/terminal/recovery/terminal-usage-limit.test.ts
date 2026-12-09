@@ -532,14 +532,14 @@ describe('TerminalUsageLimit', () => {
       accountId: 'codex-a'
     }
     let shareHistory = true
+    let accountsWarm = false
     const codexRow = (failure?: { error: string; message?: string; resetsAt?: number }) =>
       makeRow({
         agentType: 'codex',
         providerSession: {
           key: 'session_id',
           id: '019b-codex-thread',
-          transcriptPath:
-            '/tmp/codex-a/sessions/2026/12/08/rollout-2026-12-08-019b-codex-thread.jsonl'
+          transcriptPath: '/tmp/codex-a/sessions/rollout-019b-codex-thread.jsonl'
         },
         mainAgent: {
           state: 'done',
@@ -556,7 +556,8 @@ describe('TerminalUsageLimit', () => {
     })
     const realCodex = createCodexAutomaticTerminalAdapter({
       ...makeMockRuntime(pty, {
-        getAgentStatusRowsForPane: () => [currentRow]
+        getAgentStatusRowsForPane: () => [currentRow],
+        snapshotAgyHostPtys: () => [pty]
       }),
       store: () => ({
         getSettings: () => ({
@@ -564,20 +565,24 @@ describe('TerminalUsageLimit', () => {
           codexShareHistoryAcrossAccounts: shareHistory
         })
       }),
+      isCodexPaneAccountsWarm: () => accountsWarm,
+      warmCodexPaneAccounts: async () => {
+        accountsWarm = true
+      },
       codexPaneAccount: (id) =>
         id === pty.ptyId ? paneAccountRecord : { selectionKey: 'host', accountId: hostAccount }
     })
 
+    expect(realCodex.paneForKey).toBeUndefined()
+    expect(await realCodex.panes()).toHaveLength(1)
+    expect(realCodex.paneForKey).toBeDefined()
     expect(realCodex.limit?.(codexRow(), NOW)).toBeNull()
     expect(realCodex.limit?.(codexRow({ error: 'cyber_policy' }), NOW)).toBeNull()
     expect(realCodex.limit?.(currentRow, NOW)).toEqual({ resetsAt: NOW + 3600_000 })
 
-    // WSL pane account is treated as unknown -> never a cut, never moved.
     paneAccountRecord = { selectionKey: 'wsl:Ubuntu', accountId: 'codex-a' }
     expect(realCodex.paneAccount(realCodex.paneForKey!(PANE_KEY)!)).toBeUndefined()
     paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
-
-    // History sharing off -> resumes getter is false.
     shareHistory = false
     expect(realCodex.resumes).toBe(false)
     shareHistory = true

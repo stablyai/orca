@@ -48,6 +48,7 @@ import {
   type AutomaticPaneMoveDeps
 } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
+  isCodexPaneAccountsWarm,
   peekCodexPaneAccount,
   warmCodexPaneAccounts
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
@@ -204,6 +205,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>
           this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[

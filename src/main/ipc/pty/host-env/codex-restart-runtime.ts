@@ -16,16 +16,17 @@ import {
   type PreparedCodexResumeHome
 } from './codex-resume'
 
+type RuntimeCodexRestartEntry = {
+  resumeOnSelectedAccount: boolean
+  prepared?: PreparedCodexResumeHome | null
+}
 const windowsFallbackLockProvenPtyIds = new Set<string>()
-const pendingRuntimeCodexAccountRestarts = new Map<
-  string,
-  { resumeOnSelectedAccount: boolean; prepared?: PreparedCodexResumeHome | null }
->()
+const pendingRuntimeCodexAccountRestarts = new Map<string, RuntimeCodexRestartEntry>()
 const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
 
 export function armRuntimeCodexAccountRestart(
   paneKey: string,
-  entry: { resumeOnSelectedAccount: boolean; prepared?: PreparedCodexResumeHome | null }
+  entry: RuntimeCodexRestartEntry
 ): () => void {
   pendingRuntimeCodexAccountRestarts.set(paneKey, entry)
   return () => {
@@ -35,18 +36,16 @@ export function armRuntimeCodexAccountRestart(
   }
 }
 
-export function takeRuntimeCodexAccountRestart(paneKey: string | undefined) {
+export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const entry = paneKey ? pendingRuntimeCodexAccountRestarts.get(paneKey) : undefined
   if (entry && paneKey) {
     pendingRuntimeCodexAccountRestarts.delete(paneKey)
   }
   return entry
 }
-
 export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void => {
   runtimeWindowsFallbackSpawns.add(ctx)
 }
-
 export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
   runtimeWindowsFallbackSpawns.delete(ctx)
 
@@ -75,8 +74,6 @@ export async function readCodexRestartOwner(ptyId: string) {
   return { record, isCurrent, wsl }
 }
 
-/** Shared Windows Codex account-restart sequence: probe writer lock before stopping, then wait for
- *  release and prepare the target home (falling back to the old home if the stop already ran). */
 export async function prepareWindowsCodexAccountRestart(args: {
   replacesPtyId: string
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -93,12 +90,8 @@ export async function prepareWindowsCodexAccountRestart(args: {
     stopStarted = true
     await args.stop()
   }
-  if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts) {
-    await runStop()
-    return null
-  }
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
-  if (!providerSession) {
+  if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts || !providerSession) {
     await runStop()
     return null
   }
@@ -107,20 +100,25 @@ export async function prepareWindowsCodexAccountRestart(args: {
     await runStop()
     return null
   }
+  const hasDroppedResume =
+    args.command !== undefined &&
+    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
+      .status === 'dropped'
   if (
     !providerSession.transcriptPath ||
     !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
-    !args.command ||
-    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
-      .status !== 'dropped'
+    !hasDroppedResume
   ) {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
-  const prepared = args.prepareCodexResumeHome({
-    launchAgent: 'codex',
+  const baseResumeArgs = {
+    launchAgent: 'codex' as const,
     providerSession,
-    target: { runtime: 'host' },
-    launchEnv: args.launchEnv,
+    target: { runtime: 'host' as const },
+    launchEnv: args.launchEnv
+  }
+  const prepared = args.prepareCodexResumeHome({
+    ...baseResumeArgs,
     useSelectedAccount: true,
     accountRestart: {
       ptyId: args.replacesPtyId,
@@ -138,13 +136,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
   })
   const fallbackOldSession = () => ({
     keptOldAccount: true as const,
-    prepared: args.prepareCodexResumeHome({
-      launchAgent: 'codex',
-      providerSession,
-      target: { runtime: 'host' },
-      launchEnv: args.launchEnv,
-      useSelectedAccount: false
-    })
+    prepared: args.prepareCodexResumeHome({ ...baseResumeArgs, useSelectedAccount: false })
   })
   let resolved: Awaited<PreparedCodexResumeHome['preparation']> = null
   try {
@@ -187,15 +179,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   checkBeforeStop: () => Refusal | null
-}): Promise<
-  | { ok: true; stopped: true; keptOldAccount?: boolean; release: () => void }
-  | {
-      ok: false
-      refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed'
-      stopped: boolean
-      release: () => void
-    }
-> {
+}) {
   let preStopRefusal: Refusal | null = null
   let stopAttempted = false
   let stopped = false
@@ -209,6 +193,12 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     ok: false as const,
     refusal,
     stopped,
+    release
+  })
+  const okResult = (keptOldAccount?: boolean) => ({
+    ok: true as const,
+    stopped: true as const,
+    ...(keptOldAccount && { keptOldAccount: true as const }),
     release
   })
   const runStop = async () => {
@@ -245,9 +235,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     : undefined
   if (!prepare || !args.providerSession) {
     try {
-      return (await runStop())
-        ? { ok: true, stopped: true, release }
-        : fail(preStopRefusal ?? 'stop_failed')
+      return (await runStop()) ? okResult() : fail(preStopRefusal ?? 'stop_failed')
     } catch (error) {
       release()
       throw error
@@ -275,14 +263,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       hasStopResult: () => stopped
     })
     releaseCodexRestart = prepared.release
-    return stopped
-      ? {
-          ok: true,
-          stopped: true,
-          ...(prepared.keptOldAccount && { keptOldAccount: true }),
-          release
-        }
-      : fail(preStopRefusal ?? 'stop_failed')
+    return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
   } catch {
     return fail(
       stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'))
