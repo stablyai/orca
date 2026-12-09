@@ -115,7 +115,7 @@ describe('visual image reads', () => {
     )
     const call = (params: Parameters<typeof readNativeChatVisualImageFile>[0]) =>
       readNativeChatVisualImageFile({ ...params, folder, store, scratchOnly: true })
-    const html = `<img src=" shots/a.png?v=1 "><img src="C#/plot.png"><img src="${hashPath}"><img srcset="shots/a.png?w=400 1x, b.png#top 2x, https://example.com/c.png 3x"><img src="#icon.svg"><img src="../outside.png?v=1"><img src=".hidden.png?v=1">`
+    const html = `<img src=" shots/a.png?v=1 "><img src="C#/plot.png?v=1"><img src="${hashPath}#top"><img srcset="shots/a.png?w=400 1x, b.png#top 2x, https://example.com/c.png 3x"><img src="#icon.svg"><img src="../outside.png?v=1"><img src=".hidden.png?v=1">`
     const images = await readNativeChatVisualImages({
       html,
       call: (p) => call({ ...p, folder, store }),
@@ -127,8 +127,8 @@ describe('visual image reads', () => {
     }
     expect([...images.reads.keys()]).toEqual([
       'shots/a.png?v=1',
-      'C#/plot.png',
-      hashPath,
+      'C#/plot.png?v=1',
+      `${hashPath}#top`,
       'shots/a.png?w=400',
       'b.png#top'
     ])

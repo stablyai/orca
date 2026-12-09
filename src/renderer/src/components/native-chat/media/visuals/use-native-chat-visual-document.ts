@@ -57,8 +57,7 @@ async function loadWithRetries(
         shown.status === 'ready' &&
         shown.document.revision === outcome.document.revision &&
         shown.document.hasLocalImages === outcome.document.hasLocalImages &&
-        shown.document.hasRetryableImageFailure === outcome.document.hasRetryableImageFailure &&
-        shown.document.hasTransportImageFailure === outcome.document.hasTransportImageFailure
+        shown.document.hasRetryableImageFailure === outcome.document.hasRetryableImageFailure
           ? shown
           : { status: 'ready', document: outcome.document }
       )
@@ -148,9 +147,7 @@ export function useNativeChatVisualDocument(
     environmentId !== null &&
     (state.status === 'loading' ||
       (state.status === 'unavailable' && state.retryable === true) ||
-      (state.status === 'ready' &&
-        (state.document.hasTransportImageFailure === true ||
-          state.document.hasRetryableImageFailure === true)))
+      (state.status === 'ready' && state.document.hasRetryableImageFailure === true))
   const remoteContactKey = useRuntimeHostStatusSelector(
     watchRemoteReconnect ? environmentId : null,
     selectRemoteContactKey

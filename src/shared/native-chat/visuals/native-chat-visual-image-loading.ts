@@ -74,8 +74,8 @@ type ImageOutcome = {
   spent: number
   /** No more reads this round: the host lacks the method or stopped answering, or nobody waits. */
   stop?: 'unsupported' | 'lost' | 'abandoned'
-  /** Why asking again later could succeed: transport drop vs file not yet flushed. */
-  retryKind?: 'transport' | 'not_found'
+  /** True when asking again later could succeed (`unreachable` or `not_found`). */
+  retryable?: boolean
 }
 
 /**
@@ -97,17 +97,17 @@ async function readImage(
       return { read: UNAVAILABLE, spent, stop: 'unsupported' }
     }
     if (first === 'unreachable') {
-      return { read: UNAVAILABLE, spent, stop: 'lost', retryKind: 'transport' }
+      return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
     }
     if (typeof first !== 'object' || first === null) {
-      return { read: UNAVAILABLE, spent, retryKind: 'transport' }
+      return { read: UNAVAILABLE, spent, retryable: true }
     }
     if (!first.ok) {
       const reason = HOST_FAILURES[first.error] ?? 'unavailable'
       return {
         read: { ok: false, reason },
         spent,
-        ...(first.error === 'not_found' ? { retryKind: 'not_found' as const } : {})
+        ...(first.error === 'not_found' ? { retryable: true } : {})
       }
     }
     if ('unchanged' in first) {
@@ -131,7 +131,7 @@ async function readImage(
       }
       const next = await call({ src, offset, maxBytes })
       if (next === 'unreachable') {
-        return { read: UNAVAILABLE, spent, stop: 'lost', retryKind: 'transport' }
+        return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
       spent += isImagePage(next) ? decodedLength(next.base64) : 0
       // The file changed between pages: start over once.
@@ -192,8 +192,6 @@ export type NativeChatVisualImages = {
   revision: string
   /** True when at least one image failed transiently (`unreachable` or `not_found`) on a capable host. */
   hasRetryableFailure: boolean
-  /** True when at least one image failed due to transport unavailability (recoverable on host reconnect). */
-  hasTransportFailure: boolean
 }
 
 /** The page with its images filled in from earlier reads; no host call. */
@@ -229,7 +227,6 @@ export async function readNativeChatVisualImages(args: {
   let budget = Math.min(NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES, args.maxBytes ?? Infinity)
   let stopReason: 'unsupported' | 'lost' | undefined
   let hasRetryableFailure = false
-  let hasTransportFailure = false
   for (const [src, count] of [...uses].slice(0, NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT)) {
     if (!args.wanted()) {
       return 'abandoned'
@@ -249,15 +246,13 @@ export async function readNativeChatVisualImages(args: {
       }
       read = outcome.read
       stopReason = outcome.stop
-      hasRetryableFailure ||= outcome.retryKind !== undefined
-      hasTransportFailure ||= outcome.retryKind === 'transport'
+      hasRetryableFailure ||= outcome.retryable === true
       budget -= Math.max(outcome.spent, read.ok ? read.bytes * count : 0)
     } else if (stopReason === 'lost') {
       hasRetryableFailure = true
-      hasTransportFailure = true
     }
     reads.set(src, read)
     revisions.push(read.ok ? read.revision.slice(0, 12) : read.reason)
   }
-  return { reads, revision: revisions.join('.'), hasRetryableFailure, hasTransportFailure }
+  return { reads, revision: revisions.join('.'), hasRetryableFailure }
 }

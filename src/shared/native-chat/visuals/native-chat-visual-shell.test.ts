@@ -210,9 +210,8 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
     expect(recovered.html).toContain(`data:image/png;base64,${TINY_PNG_BASE64}`)
     expect([
       partial.hasRetryableImageFailure,
-      partial.hasTransportImageFailure,
       unsupported.hasRetryableImageFailure,
       denied.hasRetryableImageFailure
-    ]).toEqual([true, true, false, false])
+    ]).toEqual([true, false, false])
   })
 })

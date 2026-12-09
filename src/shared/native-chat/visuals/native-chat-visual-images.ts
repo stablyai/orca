@@ -30,36 +30,34 @@ function withoutCssComments(css: string): string {
   return css.replace(CSS_COMMENT, (comment) => ' '.repeat(comment.length))
 }
 
-/** Strip trailing `?query` or `#fragment` from a path; leading `?`/`#` stays empty so fragments never match. */
-export function stripNativeChatVisualImageQuery(src: string): string {
-  const cut = src.search(/[?#]/)
-  return cut === -1 ? src : src.slice(0, cut)
-}
+const HAS_PARENT_SEGMENT = /(?:^|[\\/])\.\.(?:$|[\\/])/
+const ABSOLUTE_LOCAL_IMAGE = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/(?!\/))/i
 
 /** A local image path a page may name: absolute, `file:`, Windows drive, or relative inside the chat's folder. */
 export function isLocalNativeChatVisualImagePath(path: string): boolean {
-  if (
-    path.length === 0 ||
-    path.includes('?') ||
-    /(?:^|[\\/])\.\.(?:$|[\\/])/.test(path) ||
-    !IMAGE_PATH.test(path)
-  ) {
+  const validShape = Boolean(path) && !path.includes('?') && !HAS_PARENT_SEGMENT.test(path)
+  if (!validShape || !IMAGE_PATH.test(path)) {
     return false
   }
-  if (/^file:\/\//i.test(path) || /^[A-Za-z]:[\\/]/.test(path)) {
-    return true
+  return ABSOLUTE_LOCAL_IMAGE.test(path) || RELATIVE_PATH.test(path)
+}
+
+/** Strip trailing `?query` and/or `#fragment`, preserving literal `#` directory segments like `C#/plot.png?v=1`. */
+export function stripNativeChatVisualImageQuery(src: string): string {
+  const q = src.indexOf('?')
+  const base = q === -1 ? src : src.slice(0, q)
+  if (base !== src && isLocalNativeChatVisualImagePath(base)) {
+    return base
   }
-  if (path.startsWith('/')) {
-    return !path.startsWith('//')
-  }
-  return RELATIVE_PATH.test(path)
+  const slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'))
+  const cut = base.lastIndexOf('#') > slash ? base.lastIndexOf('#') : base.indexOf('#')
+  return cut === -1 ? base : base.slice(0, cut)
 }
 
 export function isNativeChatVisualImageSrc(src: string): boolean {
-  if (src.length === 0 || src.length > SRC_MAX_LENGTH) {
+  if (!src || src.length > SRC_MAX_LENGTH) {
     return false
   }
-  // Check literal path first so paths containing `#` (e.g. `C#/plot.png` or `/src/C#/plot.png`) stay valid.
   if (isLocalNativeChatVisualImagePath(src)) {
     return true
   }

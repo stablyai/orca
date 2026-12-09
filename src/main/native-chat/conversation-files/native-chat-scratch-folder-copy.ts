@@ -92,7 +92,7 @@ async function publishIfAbsent(dst: string, payload: Buffer, ctx: CopyCtx): Prom
 }
 
 async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolean> {
-  const before = await lstat(src).catch(() => null)
+  const before = await lstat(src, { bigint: true }).catch(() => null)
   if (!before?.isFile() || ctx.files <= 0 || ctx.bytes <= 0) {
     return false
   }
@@ -113,13 +113,23 @@ async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolea
       }
     }
     srcHandle = await open(src, NATIVE_CHAT_VISUAL_OPEN_FLAGS)
-    const stats = await srcHandle.stat()
+    const stats = await srcHandle.stat({ bigint: true })
+    const size = Number(stats.size)
     const limit = Math.min(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES, ctx.bytes)
     const sameFile = stats.isFile() && stats.dev === before.dev && stats.ino === before.ino
-    if (!sameFile || stats.size > limit) {
+    if (!sameFile || size > limit) {
       return false
     }
-    const bytes = await readLocalFileBounded(srcHandle, limit, stats.size)
+    const bytes = await readLocalFileBounded(srcHandle, limit, size)
+    const after = await srcHandle.stat({ bigint: true })
+    const stable =
+      after.size === stats.size &&
+      after.mtimeNs === stats.mtimeNs &&
+      after.ctimeNs === stats.ctimeNs &&
+      bytes.length === size
+    if (!stable) {
+      return false
+    }
     return await publishIfAbsent(join(ctx.target, rel), bytes, ctx)
   } catch (error) {
     warnCopyError(ctx, error)
