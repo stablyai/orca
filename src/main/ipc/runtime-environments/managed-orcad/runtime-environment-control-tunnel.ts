@@ -1,15 +1,12 @@
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeSshAccess } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
+import { runOverLiveSshConnection } from '../../../ssh/connection/ssh-connection-reuse-scope'
+import {
+  isSshRearmDue,
+  recordSshRearm
+} from '../../../ssh/connection/reconnect/ssh-reconnect-rearm-budget'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
-
-/** When one outage's re-arms may start, counted from the last re-arm (or from when the control
- *  socket first found SSH given up): six reconnect ladders over about two hours. After that, as
- *  before, only wake, network return or the user's Connect redials the host. */
-const SSH_REARM_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000]
-
-/** SSH target id → re-arms spent in its current outage, and when the last one (or the outage) began. */
-const rearmsByTarget = new Map<string, { spent: number; at: number }>()
 
 /**
  * Before a control socket dials a server reached over an SSH tunnel: over a live SSH connection,
@@ -30,10 +27,12 @@ export async function reopenSshTunnelBeforeControlDial(
   const targetId = access.sshTargetId
   const connection = getSshConnectionManager()?.getConnection(targetId)
   const status = connection?.getState().status
-  if (status === 'connected') {
-    rearmsByTarget.delete(targetId)
-    // Reuses the live connection, so no sign-in starts here.
-    await resolveManagedRuntimeEnvironment(userDataPath, environmentId)
+  if (connection && status === 'connected') {
+    // Only this connection: no sign-in starts here, and should SSH drop it meanwhile, its reconnect
+    // stays SSH's rather than being replaced by a fresh dial.
+    await runOverLiveSshConnection(targetId, connection, () =>
+      resolveManagedRuntimeEnvironment(userDataPath, environmentId)
+    )
     return
   }
   // Every other state is SSH's own: a dial under way, a sign-in or error left for the user, or a
@@ -42,16 +41,9 @@ export async function reopenSshTunnelBeforeControlDial(
     return
   }
   const now = Date.now()
-  const outage = rearmsByTarget.get(targetId) ?? { spent: 0, at: now }
-  rearmsByTarget.set(targetId, outage)
-  const delayMs = SSH_REARM_DELAYS_MS[outage.spent]
-  if (delayMs === undefined || now - outage.at < delayMs) {
-    return
-  }
   // The same fresh budget wake and network return give; it keeps the connection, so remote
-  // terminals can reattach.
-  if (connection.retryAfterNetworkReturn(now)) {
-    outage.spent += 1
-    outage.at = now
+  // terminals can reattach. SSH connecting resets the outage's count (ssh-connection-state-callbacks).
+  if (isSshRearmDue(targetId, now) && connection.retryAfterNetworkReturn(now)) {
+    recordSshRearm(targetId, now)
   }
 }

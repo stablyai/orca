@@ -1,10 +1,23 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { reopenSshTunnelBeforeControlDial } from './runtime-environment-control-tunnel'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
+import { resetSshRearms } from '../../../ssh/connection/reconnect/ssh-reconnect-rearm-budget'
+import { sshConnectionHeldForReuse } from '../../../ssh/connection/ssh-connection-reuse-scope'
 
 const ssh = vi.hoisted(() => {
   const rearms: number[] = []
-  return { status: 'reconnection-failed', rearms }
+  const heldDuringPreparation: unknown[] = []
+  const connection = {
+    getState: () => ({ status: ssh.status }),
+    retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
+  }
+  const ssh = {
+    status: 'reconnection-failed',
+    rearms,
+    connection,
+    heldDuringPreparation
+  }
+  return ssh
 })
 
 vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -15,16 +28,12 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
   })
 }))
 vi.mock('../../../ssh/targets/ssh-target-registry', () => ({
-  getSshConnectionManager: () => ({
-    getState: () => ({ status: ssh.status }),
-    getConnection: () => ({
-      getState: () => ({ status: ssh.status }),
-      retryAfterNetworkReturn: (nowMs: number) => ssh.rearms.push(nowMs) > 0
-    })
-  })
+  getSshConnectionManager: () => ({ getConnection: () => ssh.connection })
 }))
 vi.mock('./runtime-environment-managed-tunnel', () => ({
-  resolveManagedRuntimeEnvironment: vi.fn(async () => undefined)
+  resolveManagedRuntimeEnvironment: vi.fn(async () => {
+    ssh.heldDuringPreparation.push(sshConnectionHeldForReuse('box'))
+  })
 }))
 
 afterEach(() => {
@@ -49,12 +58,18 @@ it('re-arms an SSH reconnect ladder that gave up only a bounded number of times 
   expect(ssh.rearms.filter((at) => at > 3 * HOUR_MS)).toEqual([])
   expect(resolveManagedRuntimeEnvironment).not.toHaveBeenCalled()
 
-  // Once SSH is back, the tunnel is rebuilt over it and the next outage gets re-arms again.
-  ssh.status = 'connected'
-  await reopenSshTunnelBeforeControlDial('/user-data', 'env')
-  expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledTimes(1)
-  ssh.status = 'reconnection-failed'
+  // SSH connecting between two redials, unseen by either, still gives the next outage re-arms.
+  resetSshRearms('box')
   const spent = ssh.rearms.length
   await redialFor(1)
   expect(ssh.rearms.length).toBeGreaterThan(spent)
+})
+
+it('rebuilds the tunnel over the live SSH connection alone', async () => {
+  ssh.status = 'connected'
+  await reopenSshTunnelBeforeControlDial('/user-data', 'env')
+  expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledTimes(1)
+  // Any connect the preparation makes may only reuse this connection, never replace it.
+  expect(ssh.heldDuringPreparation).toEqual([ssh.connection])
+  expect(sshConnectionHeldForReuse('box')).toBeNull()
 })
