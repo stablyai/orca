@@ -11,7 +11,10 @@ import {
   createSequencedSetupAgentCommands,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from './setup-agent-sequencing'
-import { resolveSetupRunnerCommand } from './setup-runner-command'
+import {
+  resolveSetupRunnerCommand,
+  WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE
+} from './setup-runner-command'
 
 it('defines the agent wrappers in the Windows gate before running the startup command', () => {
   const sequenced = createSequencedSetupAgentCommands({
@@ -93,7 +96,7 @@ it('runs plain Windows batch setup runners directly from Git Bash without PowerS
 
 // Why native: MSYS2 path conversion and cmd.exe quote handling only happen in real Git Bash on Windows.
 it.skipIf(process.platform !== 'win32')(
-  'executes a spaced Windows batch setup runner directly via Git Bash and cmd.exe',
+  'executes a spaced Windows batch setup runner directly via Git Bash and restores MSYS env',
   async () => {
     const gitBashPath = [
       'C:\\Program Files\\Git\\bin\\bash.exe',
@@ -106,18 +109,40 @@ it.skipIf(process.platform !== 'win32')(
     try {
       const marker = join(root, 'ran.txt')
       const runner = join(root, 'setup-runner.cmd')
-      await writeFile(runner, `@echo ok>"${marker}"\r\n@exit /b 0\r\n`)
+      await writeFile(
+        runner,
+        `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}echo [%MSYS_NO_PATHCONV%][%MSYS2_ARG_CONV_EXCL%][%ORCA_MSYS_RESTORE%]>"${marker}"\r\n@exit /b 0\r\n`
+      )
       const resolution = resolveSetupRunnerCommand(runner, 'windows', {
         family: 'posix',
         executable: gitBashPath
       })
-      const result = await runProcess({
+      const baseEnv = Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) =>
+            key !== 'MSYS_NO_PATHCONV' &&
+            key !== 'MSYS2_ARG_CONV_EXCL' &&
+            !key.startsWith('ORCA_MSYS') &&
+            !key.startsWith('ORCA_ORIG_MSYS')
+        )
+      )
+      const unsetResult = await runProcess({
         program: gitBashPath,
         args: ['-lc', resolution.command],
-        cwd: root
+        cwd: root,
+        env: baseEnv
       })
-      expect(result.code, JSON.stringify(result)).toBe(0)
-      expect((await readFile(marker, 'utf8')).trim()).toBe('ok')
+      expect(unsetResult.code, JSON.stringify(unsetResult)).toBe(0)
+      expect((await readFile(marker, 'utf8')).trim()).toBe('[][][]')
+
+      const presetResult = await runProcess({
+        program: gitBashPath,
+        args: ['-lc', resolution.command],
+        cwd: root,
+        env: { ...baseEnv, MSYS_NO_PATHCONV: '0', MSYS2_ARG_CONV_EXCL: '/foo;/bar' }
+      })
+      expect(presetResult.code, JSON.stringify(presetResult)).toBe(0)
+      expect((await readFile(marker, 'utf8')).trim()).toBe('[0][/foo;/bar][]')
     } finally {
       await rm(root, { recursive: true, force: true })
     }
