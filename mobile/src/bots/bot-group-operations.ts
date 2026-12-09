@@ -70,6 +70,15 @@ export const groupUpdate = bindDeferredRpcOperation(
     read: rpcResultVariant('group-updated', z.object({ group: BotGroupSchema }))
   })
 )
+export const groupSetReplies = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.set-replies',
+    method: 'bots.groups.setReplies',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-replies-updated', z.object({ group: BotGroupSchema }))
+  })
+)
 export const groupSend = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bot-groups.send',

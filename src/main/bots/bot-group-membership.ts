@@ -17,6 +17,7 @@ import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
+import { botGroupRepliesAfterMembershipChange, pinBotGroupThreadReplies } from './bot-group-replies'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -117,7 +118,7 @@ export async function updateBotGroup(
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
         ...(previous.threads && {
-          threads: previous.threads.map((thread, index) => ({
+          threads: pinBotGroupThreadReplies(previous).threads!.map((thread, index) => ({
             ...thread,
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
@@ -173,7 +174,10 @@ export function createBotGroupThread(
     const threadId = `bot-group-thread-${randomUUID()}`
     const group: BotGroup = {
       ...previous,
-      threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
+      threads: [
+        ...(previous.threads ?? []),
+        { id: threadId, createdAt: Date.now(), members, replyMode: previous.replyMode }
+      ]
     }
     try {
       groups.store.put(group)
@@ -203,15 +207,10 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
  *  they stood, and their sessions close. A default that left falls back to mentions only. */
 async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
-  const { replyMode } = next
-  const group: BotGroup = {
+  const group = botGroupRepliesAfterMembershipChange({
     ...withFormerSessions(previous, next),
-    revision: previous.revision + 1,
-    replyMode:
-      replyMode.kind === 'bot' && !next.members.some((member) => member.botId === replyMode.botId)
-        ? { kind: 'mentions' }
-        : replyMode
-  }
+    revision: previous.revision + 1
+  })
   const kept = new Set(
     botGroupRoomMembers(group)
       .flat()

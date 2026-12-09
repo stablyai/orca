@@ -17,6 +17,7 @@ import {
   BotGroupRenameThread,
   BotGroupReorder,
   BotGroupSend,
+  BotGroupSetReplies,
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
@@ -1472,6 +1473,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.renameThread': BotGroupRenameThread,
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.send': BotGroupSend,
+  'bots.groups.setReplies': BotGroupSetReplies,
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,

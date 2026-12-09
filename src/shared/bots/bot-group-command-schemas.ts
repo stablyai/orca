@@ -55,6 +55,11 @@ export const BotGroupUpdate = lazyZodSchema(() =>
   })
 )
 
+/** A room's reply audience, independently of the group's roster or other rooms. */
+export const BotGroupSetReplies = lazyZodSchema(() =>
+  Revision.extend({ threadId: Room.shape.threadId, replyMode: BotGroupReplyMode })
+)
+
 export const BotGroupReorder = lazyZodSchema(() =>
   GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
 )
