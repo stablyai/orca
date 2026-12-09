@@ -1,7 +1,9 @@
 import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
-import { type JSX, type SyntheticEvent, useMemo, useState } from 'react'
+import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
-import PdfViewer from '../pdf/PdfViewer'
+
+const LazyPdfViewer = lazyWithRetry(() => import('../pdf/PdfViewer'))
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
@@ -96,16 +98,29 @@ export default function ImageViewer({
 
   if (isPdf) {
     return (
-      <PdfViewer
-        content={cleanedContent}
-        src={src}
-        byteSize={byteSize}
-        filePath={filePath}
-        preferenceKey={preferenceKey}
-        scrollCacheKey={scrollCacheKey}
-        editFileId={editFileId}
-        focusPane={focusPane}
-      />
+      <Suspense
+        fallback={
+          <div
+            className={cn(
+              'flex items-center justify-center text-sm text-muted-foreground',
+              layout === 'intrinsic' ? 'min-h-64' : 'h-full'
+            )}
+          >
+            {t('auto.components.editor.ImageViewer.3ef9551ba2', 'Loading preview...')}
+          </div>
+        }
+      >
+        <LazyPdfViewer
+          content={cleanedContent}
+          src={src}
+          byteSize={byteSize}
+          filePath={filePath}
+          preferenceKey={preferenceKey}
+          scrollCacheKey={scrollCacheKey}
+          editFileId={editFileId}
+          focusPane={focusPane}
+        />
+      </Suspense>
     )
   }
 
