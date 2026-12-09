@@ -378,18 +378,21 @@ fn write_file(
     stat: Option<&fs::Metadata>,
     folder_paths: Option<&Value>,
 ) -> SearchResult<()> {
-    let row = if let Some((db, sid)) =
+    let (row, journal_messages) = if let Some((db, sid)) =
         crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy())
     {
-        crate::orca_journal::read_session(Path::new(db), sid, false, false, folder_paths)
-            .map(|(r, _)| r)
-            .ok_or("Missing journal session")?
+        // One snapshot keeps the row and its messages from the same journal revision.
+        let (row, messages) =
+            crate::orca_journal::read_session_snapshot(Path::new(db), sid, folder_paths)
+                .ok_or("Orca journal session is missing or over its capture limits")?;
+        (row, Some(messages))
     } else {
-        match file.agent {
+        let row = match file.agent {
             "claude" => parse(file, "local", false, true)?.0,
             "opencode2" => opencode2::parse(&file.path, None, "local", false)?,
             agent => provider_transcript::parse_provider(agent, file, "local", false)?.0,
-        }
+        };
+        (row, None)
     };
     let path = file.path.to_str().ok_or("Invalid transcript path")?;
     let byte_offset = match (file.revision, stat) {
@@ -460,12 +463,7 @@ fn write_file(
         }
         true
     };
-    if let Some((db, sid)) = crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy())
-    {
-        // A capture over its limits must fail the write, so the transaction rolls back and the file stays due.
-        let (_, msgs) =
-            crate::orca_journal::read_session(Path::new(db), sid, false, true, folder_paths)
-                .ok_or("Orca journal capture exceeded its limits")?;
+    if let Some(msgs) = journal_messages {
         for m in msgs {
             emit(&m.role, &m.text, m.timestamp.as_deref());
         }

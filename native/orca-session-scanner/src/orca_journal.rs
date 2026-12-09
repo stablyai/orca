@@ -297,6 +297,39 @@ pub fn read_session(
     folder_paths: Option<&Value>,
 ) -> Option<(Value, Vec<JournalMessage>)> {
     let conn = open_readonly(db_path)?;
+    let _snapshot = conn.unchecked_transaction().ok()?;
+    read_session_on(
+        &conn,
+        db_path,
+        orca_session_id,
+        full_first_user_prompt,
+        include_all_messages,
+        folder_paths,
+    )
+}
+
+/// The session row and its full messages, read from one SQLite snapshot.
+pub fn read_session_snapshot(
+    db_path: &Path,
+    orca_session_id: &str,
+    folder_paths: Option<&Value>,
+) -> Option<(Value, Vec<JournalMessage>)> {
+    let conn = open_readonly(db_path)?;
+    let _snapshot = conn.unchecked_transaction().ok()?;
+    let (row, _) = read_session_on(&conn, db_path, orca_session_id, false, false, folder_paths)?;
+    let (_, messages) =
+        read_session_on(&conn, db_path, orca_session_id, false, true, folder_paths)?;
+    Some((row, messages))
+}
+
+fn read_session_on(
+    conn: &Connection,
+    db_path: &Path,
+    orca_session_id: &str,
+    full_first_user_prompt: bool,
+    include_all_messages: bool,
+    folder_paths: Option<&Value>,
+) -> Option<(Value, Vec<JournalMessage>)> {
     if !table_exists(&conn, "agent_session_records")
         || !table_exists(&conn, "journal_chat_state")
         || !table_exists(&conn, "journal_items")
@@ -554,6 +587,10 @@ mod tests {
         let read = read_session(&ok_path, "s", false, true, None);
         std::fs::remove_file(&ok_path).unwrap();
         assert_eq!(read.map(|(_, messages)| messages.len()), Some(2));
+        let (ok_path, _ok) = capture_fixture(&[message, message]);
+        let (row, messages) = read_session_snapshot(&ok_path, "s", None).unwrap();
+        std::fs::remove_file(&ok_path).unwrap();
+        assert_eq!((row["messageCount"].as_u64(), messages.len()), (Some(2), 2));
 
         let (bad_path, _bad) = capture_fixture(&[message, "7"]);
         let read = read_session(&bad_path, "s", false, true, None);
