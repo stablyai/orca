@@ -298,7 +298,9 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       expect(adapter.getHistoryManager()?.hasWriter('old-pty')).toBe(true)
       spawned[0].emit('old terminal still running\r\n')
       await expect
-        .poll(async () => (await adapter.getBufferSnapshot('old-pty'))?.data)
+        .poll(
+          async () => (await adapter.getBufferSnapshot('old-pty', { scrollbackRows: 24 }))?.data
+        )
         .toContain('old terminal still running')
     } finally {
       unblockWrite.resolve()
