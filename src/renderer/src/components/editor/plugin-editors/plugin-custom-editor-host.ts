@@ -228,6 +228,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
 
   return {
     channel: {
+      getWorkerCaller: options.getWorkerCaller,
       claim(data) {
         if (!isCustomEditorEditAttempt(data)) {
           return false

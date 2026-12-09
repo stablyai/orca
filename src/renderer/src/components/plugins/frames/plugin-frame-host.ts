@@ -16,6 +16,7 @@ import {
   type PluginRequest,
   type PluginResponse
 } from '../../../../../shared/plugins/frames/plugin-protocol'
+import type { PluginEditorCaller } from '../../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import {
   createPanelControlMessageBudget,
@@ -40,10 +41,12 @@ export type PanelActionCall = {
   sessionToken: string
   action: string
   params?: unknown
+  editor?: PluginEditorCaller
 }
 
 /** A custom editor's document channel, riding the same frame. */
 export type PluginFrameEditorChannel = {
+  getWorkerCaller?: () => PluginEditorCaller
   /** Claims a message before the shared budget (edits have their own); true when handled. */
   claim: (data: unknown) => boolean
   onReady: () => void
@@ -283,7 +286,14 @@ export function createPluginFrameEnvelopeHandler(
       return
     }
     const settled = options.trackHostCall?.()
-    callHostMethod({ sessionToken, action: request.method, params: request.params })
+    callHostMethod({
+      sessionToken,
+      action: request.method,
+      params: request.params,
+      ...(request.method === 'plugin.request' && options.editor?.getWorkerCaller
+        ? { editor: options.editor.getWorkerCaller() }
+        : {})
+    })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
         respond(

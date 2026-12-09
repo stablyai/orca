@@ -23,8 +23,8 @@ import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plu
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import {
   PluginPanelSessions,
-  type PluginPanelSessionBinding,
-  type ResolvedPluginPanelSession
+  pluginPanelCaller,
+  type PluginPanelSessionBinding
 } from './panel-lifetime/plugin-panel-sessions'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 
@@ -67,8 +67,8 @@ export class PluginPanelController {
     sessionToken: string
   ): { pluginKey: string; caller: PluginPanelCaller } | null {
     const binding = this.sessions.resolve(ownerKey, sessionToken)
-    return binding && this.isCurrent(binding)
-      ? { pluginKey: binding.pluginKey, caller: panelCaller(binding) }
+    return binding && this.currentPlugin(binding)
+      ? { pluginKey: binding.pluginKey, caller: pluginPanelCaller(binding) }
       : null
   }
 
@@ -134,7 +134,7 @@ export class PluginPanelController {
   async execute(
     ownerKey: string,
     call: unknown,
-    origin: { desktop?: boolean; callerWebContentsId?: number } = {}
+    origin: { desktop?: boolean; callerWebContentsId?: number; editor?: unknown } = {}
   ): Promise<PluginHostCallOutcome> {
     const sessionToken = this.extractSessionToken(call)
     if (!sessionToken) {
@@ -164,9 +164,12 @@ export class PluginPanelController {
     if (!parsed.success) {
       return { ok: false, code: 'invalid_request', error: 'malformed panel action call' }
     }
-    if (!this.isCurrent(binding)) {
+    const plugin = this.currentPlugin(binding)
+    if (!plugin) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
+    const editor =
+      origin.desktop && parsed.data.action === 'plugin.request' ? origin.editor : undefined
     return this.options.executeHostCall(
       binding.pluginKey,
       parsed.data.action,
@@ -174,19 +177,19 @@ export class PluginPanelController {
       binding.surface,
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
-        panel: panelCaller(binding)
+        panel: pluginPanelCaller(binding, editor, plugin.manifest.capabilities)
       }
     )
   }
 
-  private isCurrent(binding: PluginPanelSessionBinding): boolean {
+  private currentPlugin(binding: PluginPanelSessionBinding): ValidDiscoveredPlugin | null {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
-    return (
-      plugin !== null &&
+    return plugin !== null &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
       findFrameContribution(plugin, binding.surface, binding.contributionId) !== null
-    )
+      ? plugin
+      : null
   }
 
   revokeOwner(ownerKey: string): void {
@@ -316,10 +319,6 @@ export class PluginPanelController {
       return null
     }
   }
-}
-
-function panelCaller(binding: ResolvedPluginPanelSession): PluginPanelCaller {
-  return { id: binding.publicId, surface: binding.surface, contributionId: binding.contributionId }
 }
 
 function findFrameContribution(

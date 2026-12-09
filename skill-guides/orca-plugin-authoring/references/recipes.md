@@ -111,6 +111,12 @@ let the action through, so count blocks after deciding (`void orca.host.call(...
 
 ## A rich editor with a library
 
+When a custom editor calls its worker, the handler receives `panel.documentId`, which identifies
+the open tab even after switching away and back. With `workspace:read`, `panel.document` also
+identifies the file when it belongs to a workspace.
+Use `document.workspaceId` and `document.hostId` to find the row in `workspace.list` and resolve
+`document.path` relative to that workspace. Unsaved edits keep the same file identity.
+
 A `sandboxed-ui` custom editor around a canvas or diagram library; start from
 `ORCA plugin create <dir> --template editor`. Set `"frame": "isolated"` on the editor
 (`engines.orca` `>=1.4.248`) so browser clients open the file in Source instead of a fallback.
