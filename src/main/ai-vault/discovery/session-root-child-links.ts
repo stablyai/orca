@@ -1,32 +1,26 @@
 import type { Dirent } from 'node:fs'
 import { lstat, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { needsWslHostResolution } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { isMissingTranscriptPathError } from './session-path-absence'
 
-/**
- * Claude project folders moved to a NAS share or a synced folder and linked back into
- * `~/.claude/projects` are listed, resumed and deleted through the same rule: only a directory
- * link directly under a session root counts. Links deeper in the tree, and links to files, do not.
- */
+// Claude project folders can be directory links directly under a session root (a NAS share, a
+// synced folder). Links deeper in the tree and links to files are not followed.
 
-/** A link target on an unreachable network mount must not stall a scan or a lookup. */
-export const LINKED_SESSION_FOLDER_TIMEOUT_MS = 5_000
-// A hung realpath/stat keeps holding a libuv worker after we stop waiting (the default pool is 4),
-// so cap how many links may be stuck at once and refuse new ones until one settles.
-const MAX_STALLED_LINK_PROBES = 2
+// Keeps an unreachable network mount from stalling a scan. The filesystem call itself cannot be
+// cancelled and may keep running after callers stop waiting.
+const LINKED_SESSION_FOLDER_TIMEOUT_MS = 5_000
 
 export type LinkedSessionFolder =
   | { kind: 'folder'; target: string }
   | { kind: 'skip' }
   | { kind: 'unreadable'; error: unknown }
 
-// One probe per link: callers for a link that is already being resolved, or stuck, share it.
-const pendingProbes = new Map<string, Promise<LinkedSessionFolder>>()
-const stalledProbes = new Set<string>()
+// Callers for the same link share one probe instead of starting another filesystem call.
+const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; startedAt: number }>()
 
 /** Real path of the directory `linkPath` points at; dangling links and links to files are skipped. */
 export async function resolveLinkedSessionFolder(
@@ -37,31 +31,29 @@ export async function resolveLinkedSessionFolder(
   if (isWslUncPath(linkPath)) {
     return { kind: 'skip' }
   }
-  let probe = pendingProbes.get(linkPath)
-  if (!probe) {
-    if (stalledProbes.size >= MAX_STALLED_LINK_PROBES) {
-      return { kind: 'unreadable', error: linkedFolderError(linkPath, 'busy') }
-    }
-    const started: Promise<LinkedSessionFolder> = probeLinkedFolder(linkPath).finally(() => {
-      if (pendingProbes.get(linkPath) === started) {
+  if (signal?.aborted) {
+    return { kind: 'unreadable', error: signal.reason }
+  }
+  let pending = pendingProbes.get(linkPath)
+  if (!pending) {
+    const probe: Promise<LinkedSessionFolder> = probeLinkedFolder(linkPath).finally(() => {
+      if (pendingProbes.get(linkPath)?.probe === probe) {
         pendingProbes.delete(linkPath)
-        stalledProbes.delete(linkPath)
       }
     })
-    pendingProbes.set(linkPath, started)
-    probe = started
+    pending = { probe, startedAt: performance.now() }
+    pendingProbes.set(linkPath, pending)
   }
-  const timedOut = { kind: 'unreadable' as const, error: linkedFolderError(linkPath, 'timeout') }
-  // Cancellation also lands on the fallback; callers check their signal before using it.
-  const result = await withTimeout(
-    waitForPromiseWithSignal(probe, signal),
-    LINKED_SESSION_FOLDER_TIMEOUT_MS,
-    timedOut
-  )
-  if (result === timedOut && !signal?.aborted && pendingProbes.get(linkPath) === probe) {
-    stalledProbes.add(linkPath)
+  // A probe already past its deadline is stuck; later callers give up without waiting again.
+  const timeoutMs = pending.startedAt + LINKED_SESSION_FOLDER_TIMEOUT_MS - performance.now()
+  if (timeoutMs <= 0) {
+    return { kind: 'unreadable', error: timeoutError(linkPath) }
   }
-  return result
+  try {
+    return await waitBounded(pending.probe, timeoutMs, signal, () => timeoutError(linkPath))
+  } catch (error) {
+    return { kind: 'unreadable', error }
+  }
 }
 
 async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder> {
@@ -73,102 +65,132 @@ async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder>
   }
 }
 
-function linkedFolderError(linkPath: string, reason: 'timeout' | 'busy'): Error {
-  const message =
-    reason === 'timeout'
-      ? `Linked folder ${linkPath} did not respond within ${LINKED_SESSION_FOLDER_TIMEOUT_MS / 1000}s`
-      : `Linked folder ${linkPath} was skipped while other linked folders are not responding`
-  return Object.assign(new Error(message), { code: 'ETIMEDOUT' })
+function waitBounded<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  createTimeoutError?: () => Error
+): Promise<T> {
+  return sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs, createTimeoutError })
 }
 
+function timeoutError(linkPath: string): Error {
+  const seconds = LINKED_SESSION_FOLDER_TIMEOUT_MS / 1000
+  return Object.assign(new Error(`Linked folder ${linkPath} did not respond within ${seconds}s`), {
+    code: 'ETIMEDOUT'
+  })
+}
+
+export type RootChildLink =
+  | { kind: 'list'; path: string }
+  | { kind: 'skip' }
+  | { kind: 'unreadable'; error: unknown }
+
 /**
- * Decides which root children to follow during one scan. Shared by every root of an agent, so a
- * folder reached through two links, or through a link and a root that already holds it, is listed
- * once whatever order the roots are walked in.
+ * Decides each root child link on its own, so the full scan and the workspace pass agree without
+ * sharing state. A folder that is already walked is not listed again: a root itself, a root's own
+ * child, or the folder an earlier root links under the same name (Claude names folders by cwd).
  */
 export class SessionRootChildLinks {
-  private readonly followed = new Set<string>()
-  private realRoots: Promise<string[]> | undefined
+  private realRoots?: Promise<readonly string[]>
 
-  constructor(private readonly rootDirs: readonly string[]) {}
+  constructor(
+    private readonly rootDirs: readonly string[],
+    private readonly signal?: AbortSignal,
+    /** Real paths of `rootDirs`, in the same order, when the caller already resolved them. */
+    realRootDirs?: readonly string[]
+  ) {
+    if (realRootDirs) {
+      this.realRoots = Promise.resolve(realRootDirs)
+    }
+  }
 
-  /** `folder` when the walk should enter `entry`; `unreadable` when the link target failed or stalled. */
-  async resolve(
-    entry: Dirent,
-    linkPath: string,
-    signal?: AbortSignal
-  ): Promise<LinkedSessionFolder> {
+  /** Full scan: true when the walk should enter this link. Unreadable links are skipped. */
+  async follows(entry: Dirent, linkPath: string): Promise<boolean> {
+    const link = await this.resolve(entry, linkPath)
+    return link.kind === 'list' && link.path === linkPath
+  }
+
+  /** Workspace pass: the path to list `linkPath`'s folder under, which may be a root's own child. */
+  async resolve(entry: Dirent, linkPath: string): Promise<RootChildLink> {
     if (!entry.isSymbolicLink()) {
       return { kind: 'skip' }
     }
-    const linked = await resolveLinkedSessionFolder(linkPath, signal)
+    const linked = await resolveLinkedSessionFolder(linkPath, this.signal)
     if (linked.kind !== 'folder') {
       return linked
     }
-    // A target inside any root is already walked under its own name. Both sides are realpaths,
-    // so the spelled comparison is enough and stays off the synchronous case-fold check.
-    const roots = await waitForPromiseWithSignal(this.realRootDirs(), signal).catch(() => [])
-    if (
-      roots.some((root) => isDescendantOrEqualExact(linked.target, root)) ||
-      this.followed.has(linked.target)
-    ) {
+    const realRoots = await this.realRootDirs()
+    this.signal?.throwIfAborted()
+    if (realRoots.includes(linked.target)) {
       return { kind: 'skip' }
     }
-    this.followed.add(linked.target)
-    return linked
+    const holder = realRoots.indexOf(dirname(linked.target))
+    if (holder !== -1) {
+      return { kind: 'list', path: join(this.rootDirs[holder], basename(linked.target)) }
+    }
+    return (await this.linkedByEarlierRoot(linkPath, linked.target))
+      ? { kind: 'skip' }
+      : { kind: 'list', path: linkPath }
   }
 
-  private realRootDirs(): Promise<string[]> {
+  private async linkedByEarlierRoot(linkPath: string, target: string): Promise<boolean> {
+    // Roots may be configured with a trailing separator, which `dirname` drops.
+    const root = this.rootDirs.findIndex((dir) => resolve(dir) === dirname(resolve(linkPath)))
+    for (const earlier of this.rootDirs.slice(0, Math.max(root, 0))) {
+      const sameName = join(earlier, basename(linkPath))
+      const linked = await resolveLinkedSessionFolder(sameName, this.signal)
+      this.signal?.throwIfAborted()
+      if (linked.kind === 'folder' && linked.target === target) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private realRootDirs(): Promise<readonly string[]> {
+    // A root that cannot be resolved keeps its own spelling, as when roots are deduplicated.
     this.realRoots ??= Promise.all(
       this.rootDirs.map((root) =>
-        isWslUncPath(root) ? Promise.resolve(null) : realpath(root).catch(() => null)
+        isWslUncPath(root) || this.signal?.aborted
+          ? Promise.resolve(root)
+          : waitBounded(realpath(root), LINKED_SESSION_FOLDER_TIMEOUT_MS, this.signal).catch(
+              () => root
+            )
       )
-    ).then((roots) => roots.filter((root): root is string => root !== null))
+    )
     return this.realRoots
   }
 }
 
-/** Only walks that opt in follow root-child links, so other agents keep today's listing. */
-export async function followsRootChildLink(
-  entry: Dirent,
-  linkPath: string,
-  options: { rootChildLinks?: SessionRootChildLinks; strictErrors?: boolean; signal?: AbortSignal }
-): Promise<boolean> {
-  if (!options.rootChildLinks) {
-    return false
-  }
-  const linked = await options.rootChildLinks.resolve(entry, linkPath, options.signal)
-  options.signal?.throwIfAborted()
-  // Like an unreadable directory: strict lookups surface it, scans skip it.
-  if (linked.kind === 'unreadable' && options.strictErrors) {
-    throw linked.error
-  }
-  return linked.kind === 'folder'
-}
-
 /**
- * True when `candidate` sits below a directory link directly under `root` and really resolves
- * inside that link's target, the same folders a scan follows. Used where a realpath containment
- * check would otherwise reject a transcript the History list shows.
+ * True when `candidate` is below a directory link directly under `root` and its real path is
+ * inside that link's target. Admission and delete use it where a realpath check against the
+ * root would reject a transcript the scan lists.
  */
 export async function isInsideLinkedSessionFolder(
   root: string,
   candidate: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  if (!isAbsolute(root) || !isAbsolute(candidate) || isWslUncPath(candidate)) {
-    return false
-  }
-  const segments = relative(resolve(root), resolve(candidate)).split(sep)
   if (
-    segments.length < 2 ||
-    segments[0] === '' ||
-    segments.includes('..') ||
-    isAbsolute(segments[0])
+    !isAbsolute(root) ||
+    !isAbsolute(candidate) ||
+    isWslUncPath(root) ||
+    isWslUncPath(candidate) ||
+    needsWslHostResolution(candidate)
   ) {
     return false
   }
-  const linkPath = join(resolve(root), segments[0])
+  const resolvedRoot = resolve(root)
+  const resolvedCandidate = resolve(candidate)
+  // On Windows another drive gives an absolute relative path.
+  const rel = relative(resolvedRoot, resolvedCandidate)
+  const segments = rel.split(sep)
+  if (isAbsolute(rel) || segments.length < 2 || segments[0] === '' || segments[0] === '..') {
+    return false
+  }
+  const linkPath = join(resolvedRoot, segments[0])
   try {
     if (!(await lstat(linkPath)).isSymbolicLink()) {
       return false
@@ -177,8 +199,12 @@ export async function isInsideLinkedSessionFolder(
     if (linked.kind !== 'folder') {
       return false
     }
-    // A deeper link inside the target could still point anywhere, so the real path must agree.
-    const real = await realpath(candidate)
+    // A deeper link inside the target could point anywhere, so the real path must agree.
+    const real = await waitBounded(
+      realpath(resolvedCandidate),
+      LINKED_SESSION_FOLDER_TIMEOUT_MS,
+      signal
+    )
     return real !== linked.target && isDescendantOrEqualExact(real, linked.target)
   } catch {
     return false

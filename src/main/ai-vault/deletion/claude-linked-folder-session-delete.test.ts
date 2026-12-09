@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -46,6 +46,11 @@ describe('deleting a Claude session from a project folder linked into the projec
 
     expect(result).toEqual({ outcome: 'deleted' })
     expect(existsSync(join(store, `${sessionId}.jsonl`))).toBe(false)
-    expect(existsSync(join(store, 'other-session.jsonl'))).toBe(true)
+    expect((await lstat(join(projectsDir, '-Users-ada-shared-project'))).isSymbolicLink()).toBe(
+      true
+    )
+    expect(
+      await readFile(join(projectsDir, '-Users-ada-shared-project', 'other-session.jsonl'), 'utf8')
+    ).toBe('{}\n')
   })
 })

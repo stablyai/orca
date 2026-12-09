@@ -72,7 +72,11 @@ async function agentDiscoveries(
   const aliases = source.dedupeRealRootDirs ? await realDirAliases(declaredRootDirs) : null
   const rootDirs = aliases ? [...aliases.keys()] : declaredRootDirs
   const rootChildLinks = source.followRootChildLinks
-    ? new SessionRootChildLinks(rootDirs)
+    ? new SessionRootChildLinks(
+        rootDirs,
+        options.signal,
+        aliases ? [...aliases.values()].map((alias) => alias.realDir) : undefined
+      )
     : undefined
   // Scope-only reads cwd buckets through the scope pass; Pi stays listed because OMP's dedupe needs its listing.
   if (
@@ -98,7 +102,7 @@ async function agentDiscoveries(
       rootChildLinks,
       signal: options.signal
     })
-    const aliasRootDirs = aliases?.get(rootDir)
+    const aliasRootDirs = aliases?.get(rootDir)?.aliasDirs
     return aliasRootDirs?.length ? { ...discovery, aliasRootDirs } : discovery
   }
   return source.mergeRootDiscoveries

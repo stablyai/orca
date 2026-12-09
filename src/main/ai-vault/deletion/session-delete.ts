@@ -52,14 +52,11 @@ export async function deleteAiVaultSessionFile(
     }
 
     const realRootsCache = new Map<string, Promise<string>>()
-    // History lists Claude project folders linked directly under a root, so delete accepts them too.
-    const inspect: LocalRemovalContext = {
-      realRootsCache,
-      linkedSessionFolders: agent === 'claude'
-    }
+    // The scan lists Claude project folders linked directly under a root, so delete accepts them too.
+    const linkedSessionFolders = agent === 'claude'
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, inspect)
+      const inspection = await inspectLocalRemoval(removal, realRootsCache, linkedSessionFolders)
       if (inspection === 'missing') {
         continue
       }
@@ -69,7 +66,7 @@ export async function deleteAiVaultSessionFile(
       ready.push(removal)
     }
     if (witnesses && witnesses.length > 0 && ready.length > 0) {
-      const witnessInspection = await inspectLocalWitnesses(witnesses, inspect)
+      const witnessInspection = await inspectLocalWitnesses(witnesses, realRootsCache)
       if (witnessInspection !== 'ready') {
         return { outcome: 'rejected', agent, reason: witnessInspection }
       }
@@ -99,14 +96,14 @@ export async function deleteAiVaultSessionFile(
 // One valid candidate proves the session, but every candidate on disk must be valid, as in the WSL batch check.
 async function inspectLocalWitnesses(
   witnesses: readonly AiVaultSessionDeleteWitness[],
-  context: LocalRemovalContext
+  realRootsCache: Map<string, Promise<string>>
 ): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let foundValid = false
   for (const witness of witnesses) {
     const { path, roots } = witness
     const inspection = await inspectLocalRemoval(
       { path, kind: witness.kind === 'file' ? 'file' : 'directory', roots },
-      context
+      realRootsCache
     )
     if (inspection === 'missing') {
       continue
@@ -130,7 +127,7 @@ async function inspectLocalWitnesses(
     for (const name of names.filter(isAntigravityChunkFileName)) {
       const chunkInspection = await inspectLocalRemoval(
         { path: join(path, name), kind: 'file', roots },
-        context
+        realRootsCache
       )
       if (chunkInspection === 'missing') {
         continue
@@ -144,15 +141,11 @@ async function inspectLocalWitnesses(
   return foundValid ? 'ready' : 'unexpected-target-kind'
 }
 
-type LocalRemovalContext = {
-  realRootsCache: Map<string, Promise<string>>
-  linkedSessionFolders: boolean
-}
-
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  { realRootsCache, linkedSessionFolders }: LocalRemovalContext
+  realRootsCache: Map<string, Promise<string>>,
+  linkedSessionFolders = false
 ): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let stats
   try {
@@ -202,10 +195,7 @@ async function inspectLocalRemoval(
     )
     if (
       !withinAllowedRoot &&
-      !(
-        linkedSessionFolders &&
-        (await someAsync(removal.roots, (root) => isInsideLinkedSessionFolder(root, removal.path)))
-      )
+      !(linkedSessionFolders && (await isInLinkedSessionFolder(removal.roots, removal.path)))
     ) {
       return 'path-outside-known-roots'
     }
@@ -214,12 +204,9 @@ async function inspectLocalRemoval(
   return 'ready'
 }
 
-async function someAsync<T>(
-  items: readonly T[],
-  predicate: (item: T) => Promise<boolean>
-): Promise<boolean> {
-  for (const item of items) {
-    if (await predicate(item)) {
+async function isInLinkedSessionFolder(roots: readonly string[], path: string): Promise<boolean> {
+  for (const root of roots) {
+    if (await isInsideLinkedSessionFolder(root, path)) {
       return true
     }
   }

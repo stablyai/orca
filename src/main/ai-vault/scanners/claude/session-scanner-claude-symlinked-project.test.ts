@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { scanAiVaultSessions } from '../../session-scanner'
-import { resetProjectDirCwdCacheForTests } from '../../scope/session-scanner-scope-discovery'
 import { isolatedScanRoots, jsonLines } from '../../scanner-fixtures/session-scanner-test-fixtures'
 
 let tempRoots: string[] = []
@@ -11,12 +10,7 @@ let tempRoots: string[] = []
 afterEach(async () => {
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
-  resetProjectDirCwdCacheForTests()
 })
-
-function claudeProjectDirName(cwd: string): string {
-  return cwd.replace(/[^a-zA-Z0-9]/g, '-')
-}
 
 async function writeClaudeSession(dir: string, sessionId: string, cwd: string, timestamp: string) {
   await mkdir(dir, { recursive: true })
@@ -55,9 +49,9 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     const cwd = '/Users/ada/shared-project'
     const store = join(root, 'elsewhere', 'shared-project-sessions')
     await writeClaudeSession(store, 'linked-session', cwd, '2026-05-01T10:00:00.000Z')
-    await linkDir(store, join(roots.claudeProjectsDir, claudeProjectDirName(cwd)))
+    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-shared-project'))
     await writeClaudeSession(
-      join(roots.claudeProjectsDir, claudeProjectDirName('/Users/ada/plain')),
+      join(roots.claudeProjectsDir, '-Users-ada-plain'),
       'plain-session',
       '/Users/ada/plain',
       '2026-05-02T10:00:00.000Z'
@@ -71,15 +65,15 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     ])
   })
 
-  it('lists sessions from a linked project folder in a workspace-scoped scan', async () => {
+  it('lists a linked project folder through the workspace pass once the recency cap is spent', async () => {
     const { root, roots } = await setup('orca-ai-vault-linked-scope-')
     const cwd = '/Users/ada/shared-project'
     const store = join(root, 'elsewhere', 'shared-project-sessions')
     await writeClaudeSession(store, 'linked-session', cwd, '2026-05-01T10:00:00.000Z')
-    await linkDir(store, join(roots.claudeProjectsDir, claudeProjectDirName(cwd)))
+    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-shared-project'))
     // Exhaust the recency cap so only scoped discovery can find the linked project.
     await writeClaudeSession(
-      join(roots.claudeProjectsDir, claudeProjectDirName('/Users/ada/other')),
+      join(roots.claudeProjectsDir, '-Users-ada-other'),
       'recent-session',
       '/Users/ada/other',
       '2026-06-01T10:00:00.000Z'
@@ -102,8 +96,8 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     await writeClaudeSession(store, 'linked-once', cwd, '2026-05-01T10:00:00.000Z')
     const profileProjectsDir = join(root, 'profile-claude-projects')
     await mkdir(profileProjectsDir, { recursive: true })
-    await linkDir(store, join(roots.claudeProjectsDir, claudeProjectDirName(cwd)))
-    await linkDir(store, join(profileProjectsDir, claudeProjectDirName(cwd)))
+    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-shared-project'))
+    await linkDir(store, join(profileProjectsDir, '-Users-ada-shared-project'))
 
     const result = await scanAiVaultSessions({
       ...roots,
@@ -113,5 +107,55 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     })
 
     expect(result.sessions.map((session) => session.sessionId)).toEqual(['linked-once'])
+  })
+
+  // Two names for one folder: the recency pass and the workspace pass must pick the same one.
+  it('lists a workspace session whose link points at a sibling folder with another name', async () => {
+    const { roots } = await setup('orca-ai-vault-linked-sibling-')
+    const cwd = '/Users/ada/work/active'
+    const sibling = join(roots.claudeProjectsDir, '-Users-ada-archive-active')
+    await writeClaudeSession(sibling, 'sibling-session', cwd, '2026-05-01T10:00:00.000Z')
+    await linkDir(sibling, join(roots.claudeProjectsDir, '-Users-ada-work-active'))
+
+    const result = await scanAiVaultSessions({
+      ...roots,
+      platform: 'darwin',
+      limit: 50,
+      scopePaths: [cwd],
+      scopeOnly: true
+    })
+
+    expect(result.sessions.map((session) => session.sessionId)).toEqual(['sibling-session'])
+  })
+
+  it('ignores a link back to the projects folder itself', async () => {
+    const { roots } = await setup('orca-ai-vault-linked-self-')
+    await writeClaudeSession(
+      roots.claudeProjectsDir,
+      'root-session',
+      '/Users/ada/work',
+      '2026-05-01T10:00:00.000Z'
+    )
+    await linkDir(roots.claudeProjectsDir, join(roots.claudeProjectsDir, '-Users-ada-loop'))
+
+    const result = await scanAiVaultSessions({ ...roots, platform: 'darwin', limit: 50 })
+
+    expect(result.sessions.map((session) => session.sessionId)).toEqual(['root-session'])
+  })
+
+  it('lists a linked folder that sits deeper inside the projects folder', async () => {
+    const { roots } = await setup('orca-ai-vault-linked-nested-')
+    const nested = join(roots.claudeProjectsDir, 'archive', '2025')
+    await writeClaudeSession(
+      nested,
+      'archived-session',
+      '/Users/ada/old',
+      '2025-05-01T10:00:00.000Z'
+    )
+    await linkDir(nested, join(roots.claudeProjectsDir, '-Users-ada-old'))
+
+    const result = await scanAiVaultSessions({ ...roots, platform: 'darwin', limit: 50 })
+
+    expect(result.sessions.map((session) => session.sessionId)).toEqual(['archived-session'])
   })
 })

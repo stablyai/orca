@@ -77,8 +77,11 @@ export async function inventoryCwdBucketFiles(
   const inScope = createAiVaultScopeCwdMatcher(args.scopePaths)
   let index = 0
   const rootDirs = args.rootDirs.flatMap(layout.bucketDirs ?? ((dir) => [dir]))
-  // Same rule and dedupe as the full scan, which follows these links for Claude only.
-  const rootChildLinks = layout.agent === 'claude' ? new SessionRootChildLinks(rootDirs) : undefined
+  // Claude only, with the same rules as the full scan.
+  const rootChildLinks =
+    layout.agent === 'claude' ? new SessionRootChildLinks(rootDirs, args.signal) : undefined
+  // A link to a root's own child lists that child, which its root lists too.
+  const listed = new Set<string>()
   for (const rootDir of rootDirs) {
     throwIfAiVaultScanCancelled(args.signal)
     let close: () => void = () => undefined
@@ -96,6 +99,12 @@ export async function inventoryCwdBucketFiles(
       )
       for (const directory of directories) {
         await yieldScanInventory(index++, args.signal)
+        if (rootChildLinks) {
+          if (listed.has(directory)) {
+            continue
+          }
+          listed.add(directory)
+        }
         let unverified = false
         if (layout.agent === 'claude') {
           const cwd = await cachedProjectDirCwd(directory, record, layout.agent, args.signal)

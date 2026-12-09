@@ -224,7 +224,7 @@ export type SessionFileWalkOptions = {
   directoryPredicate?: (name: string, depth: number) => boolean
   strictErrors?: boolean
   readDirectory?: (dirPath: string) => Promise<Dirent[]>
-  // Follow directory links directly under the root; one instance spans every root of a scan.
+  // Follow directory links directly under the root.
   rootChildLinks?: SessionRootChildLinks
   signal?: AbortSignal
 }

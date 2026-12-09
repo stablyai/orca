@@ -74,19 +74,24 @@ export function uniqueDirs(dirs: readonly string[]): string[] {
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }
 
-/** Maps the first spelling of each directory to the later roots that resolve (symlink or junction) to it. */
-export async function realDirAliases(dirs: readonly string[]): Promise<Map<string, string[]>> {
+/**
+ * Maps the first spelling of each directory to its real path and the later roots that resolve
+ * (symlink or junction) to it.
+ */
+export async function realDirAliases(
+  dirs: readonly string[]
+): Promise<Map<string, { realDir: string; aliasDirs: string[] }>> {
   // WSL roots are touched only through the transcript gate; a missing root keeps its own spelling.
   const keys = await Promise.all(
     dirs.map(async (dir) => (isWslUncPath(dir) ? dir : realpath(dir).catch(() => dir)))
   )
-  const aliases = new Map<string, string[]>()
+  const aliases = new Map<string, { realDir: string; aliasDirs: string[] }>()
   for (const [index, dir] of dirs.entries()) {
     const first = dirs[keys.indexOf(keys[index])]
     if (first === dir) {
-      aliases.set(dir, aliases.get(dir) ?? [])
+      aliases.set(dir, aliases.get(dir) ?? { realDir: keys[index], aliasDirs: [] })
     } else {
-      aliases.get(first)?.push(dir)
+      aliases.get(first)?.aliasDirs.push(dir)
     }
   }
   return aliases

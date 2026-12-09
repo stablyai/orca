@@ -126,21 +126,21 @@ export async function listProjectDirs(
   }
   const projectDirs: string[] = []
   for (const entry of entries) {
+    const bucket = entry.isDirectory() || (rootChildLinks !== undefined && entry.isSymbolicLink())
     // Case-folded: Windows cwds differ in case, and each bucket's cwd is still checked afterwards.
-    if (!layout.isDirInScope(entry.name.toLowerCase(), scopeProjectPrefixes)) {
+    if (!bucket || !layout.isDirInScope(entry.name.toLowerCase(), scopeProjectPrefixes)) {
       continue
     }
     const projectDir = join(rootDir, entry.name)
-    if (entry.isDirectory()) {
+    if (!rootChildLinks || entry.isDirectory()) {
       projectDirs.push(projectDir)
       continue
     }
-    const linked = rootChildLinks
-      ? await rootChildLinks.resolve(entry, projectDir, signal)
-      : { kind: 'skip' as const }
+    const linked = await rootChildLinks.resolve(entry, projectDir)
     throwIfAiVaultScanCancelled(signal)
-    if (linked.kind === 'folder') {
-      projectDirs.push(projectDir)
+    if (linked.kind === 'list') {
+      // May name another root child, so the full scan and this pass list the folder alike.
+      projectDirs.push(linked.path)
     } else if (linked.kind === 'unreadable') {
       recordRefusal(issues, projectDir, linked.error, layout.agent)
     }
