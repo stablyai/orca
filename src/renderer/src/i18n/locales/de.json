@@ -110,25 +110,7 @@
       "sectionTitle": "Auf WSL-Hosts verschoben ({{count}})",
       "hide": "Aus dieser Liste ausblenden",
       "hiddenToast": "{{name}} aus dieser Liste ausgeblendet",
-      "hiddenToastDescription": "„Wieder auf diesem Computer verwenden“ bleibt in seinem Menü unter dem {{distro}}-Host.",
-      "useHere": "Wieder auf diesem Computer verwenden",
-      "useHereTitle": "{{name}} wieder auf diesem Computer verwenden?",
-      "useHereDescription": "Orca öffnet dieses Projekt hier im Zustand vor dem Verschieben. Der Code ist davon nicht betroffen: Er wurde nie verschoben. Seit dem Verschieben auf dem {{distro}}-Host vorgenommene Änderungen, etwa neue Tabs und Chats, bleiben auf dem Host und werden nicht zurückgeholt. Zusammen mit diesem Projekt verschobene Projekte werden ebenfalls zurückgeholt. Das Projekt bleibt auch auf dem {{distro}}-Host, bis es dort entfernt wird. Dieses Fenster wird neu geladen.",
-      "useHereConfirm": "Auf diesem Computer verwenden",
-      "useHereSuperseded": "Ein späterer Verschiebevorgang auf den {{distro}}-Host umfasst dieses Projekt. Diesen zuerst rückgängig machen.",
-      "useHereRefusedTitle": "{{name}} kann hier noch nicht verwendet werden",
-      "useHereRefusedOk": "OK",
-      "useHereSupersededBy": "{{names}} wurden nach diesem Projekt auf den {{distro}}-Host verschoben. Zuerst diese Projekte wieder auf diesem Computer verwenden, dann dieses Projekt.",
-      "useHereMoveRunning": "Ein Verschiebevorgang auf den {{distro}}-Host läuft noch. Nach dessen Abschluss erneut versuchen.",
-      "useHereHostKeptForPeers": "{{project}} wurde auf den Host {{distro}} verschoben, der für ein anderes Orca weiterläuft. Füge den Host erneut hinzu, um es hier wieder zu verwenden.",
-      "useHereHostUnreachable": "Der {{distro}}-Host antwortet nicht, daher kann Orca die dortige Kopie dieses Projekts nicht stoppen, und die zugehörigen Agenten laufen dort möglicherweise noch. Den Host in den Einstellungen verbinden oder entfernen und dann erneut versuchen.",
-      "useHereHostStillRunning": "In der Kopie dieses Projekts auf dem {{distro}}-Host laufen noch Terminals, sodass die zugehörigen Agenten doppelt ausgeführt werden könnten. Einen Moment warten und dann erneut versuchen.",
-      "useHereHostTerminalsAsleep": "Die Terminals des Projekts auf dem {{distro}}-Host wurden in den Ruhezustand versetzt. Das Projekt öffnen, um sie fortzusetzen.",
-      "useHereFailed": "Dieses Projekt konnte nicht auf diesen Computer zurückgeholt werden.",
-      "useHereHostRemovalPending": "Der {{distro}}-Host wird noch entfernt, daher nimmt Orca dort keine Änderungen vor. Das Entfernen in den Einstellungen abschließen und dann erneut versuchen.",
-      "useHereHostAutomations": "Orca konnte die Automatisierungen dieses Projekts auf dem {{distro}}-Host nicht deaktivieren, daher könnten sie doppelt ausgeführt werden. Den Host in den Einstellungen verbinden und dann erneut versuchen.",
-      "useHereUnsavedTitle": "Zuerst Dateien speichern",
-      "useHereUnsavedDescription": "Beim Zurückholen von {{name}} wird dieses Fenster neu geladen. Zuerst diese Dateien speichern oder schließen: {{files}}",
+      "hiddenToastStillOnHost": "Es bleibt unter dem Host {{distro}} aufgeführt.",
       "automationRunsOnHost": "Wird auf dem {{distro}}-Host ausgeführt",
       "quitDuringMoveTitle": "Beenden, während ein Projekt verschoben wird?",
       "quitDuringMoveDescription": "Ein Projekt wird auf seinen WSL-Host verschoben. Trotzdem beenden? Das Verschieben wird beim nächsten Start rückgängig gemacht.",
@@ -619,6 +601,7 @@
       "clearNotes": "Notizen löschen",
       "resetZoom": "Zoom zurücksetzen",
       "resetViewport": "Größe des Anzeigebereichs zurücksetzen",
+      "stopFitWidth": "Nicht mehr an Breite anpassen",
       "findOnPage": "Auf Seite suchen",
       "profile": "Profil",
       "annotateModeWithShortcut": "Anmerken, Erfassen oder Zeichnen ({{value0}})",
@@ -724,6 +707,9 @@
         "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
         "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
       }
+    },
+    "import": {
+      "cookiesHost": "Wird in {{host}} importiert"
     }
   },
   "editor": {
@@ -1877,8 +1863,6 @@
       "title": "Bots",
       "description": "Dein KI-Teammitglied mit Namen, Gedächtnis und Automatisierungen.",
       "slackConnected": "Verbunden",
-      "permissionSameAsChats": "Wie bei Chats",
-      "permissionSameAsChatsDescription": "Startet wie jeder neue Chat, mit deiner Chat-Berechtigungseinstellung.",
       "enable": "Bots aktivieren",
       "enableDescription": "Zeigt Bots auf diesem Computer an, auch Bots auf deinen Servern, und lässt die Bots dieses Computers Nachrichten annehmen und Automatisierungen ausführen. Wenn du das ausschaltest, werden sie ausgeblendet; ihre Ordner, ihr Gedächtnis und ihre Chats bleiben erhalten.",
       "slackStatus": {
@@ -6483,7 +6467,12 @@
             "473d45cd0f": "Guthaben {{value0}}",
             "f21b2ba897": "Credits",
             "56c0d70577": "Unbegrenzt",
-            "87b5bda4d3": "{{value0}} Credits verfügbar"
+            "87b5bda4d3": "{{value0}} Credits verfügbar",
+            "deepseek": {
+              "expired": {
+                "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"
@@ -10158,7 +10147,7 @@
           "workerAutoReleaseKeywordRelease": "freigeben",
           "coordinatorApprovalsTitle": "Koordinatoren dürfen Berechtigungsanfragen von Workern genehmigen",
           "coordinatorApprovalsDescription": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt.",
-          "coordinatorApprovalsDescriptionOnHost": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt. Gilt für Worker, die auf {{host}} laufen.",
+          "coordinatorApprovalsDescriptionOnHost": "Ein Koordinator-Agent kann eine Berechtigungsanfrage eines Workers mit einer Begründung zulassen. „Zulassen“ und „Ablehnen“ bleiben sichtbar, und die erste Antwort gilt. Gilt für Worker, die {{host}} startet.",
           "coordinatorApprovalsKeywordApprove": "Genehmigen",
           "coordinatorApprovalsKeywordPermission": "Berechtigung",
           "8a94078d05": "Agenten-Orchestrierung"
@@ -14231,7 +14220,16 @@
           "resets": "Zurücksetzung: {{when}}",
           "usageDescription": "Die Statusleiste zeigt dein verbleibendes KI-Guthaben. Chat und Completions findest du in den Nutzungsdetails.",
           "usageLabel": "Nutzung",
-          "usageTitle": "KI-Guthaben"
+          "usageTitle": "KI-Guthaben",
+          "ghMismatch": "GitHub CLI ist als @{{ghLogin}} angemeldet. Verwendet wird der Copilot-CLI-Cache für @{{copilotLogin}}.",
+          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})",
+          "signedIn": "Angemeldet",
+          "signedInFrom": "Angemeldet. Orca liest das KI-Guthaben aus der Quelle „{{source}}“.",
+          "signedInGeneric": "Auf diesem Computer über Copilot CLI angemeldet.",
+          "signedOut": "Auf diesem Computer wurde keine Anmeldung bei GitHub Copilot CLI gefunden",
+          "source": {
+            "cliCache": "Copilot-CLI-Cache"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -15295,7 +15293,13 @@
           "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
           "keyStoredOnHostHelpNoName": "Der Schlüssel wird auf dem Remote-Server gespeichert und zur Guthabenabfrage von dort ausschließlich an api.deepseek.com gesendet. Er hat Vorrang vor DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Remote-Servers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
-          "notConfiguredOnHostHelpNoName": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY auf dem Remote-Server."
+          "notConfiguredOnHostHelpNoName": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY auf dem Remote-Server.",
+          "keyPlaceholder": "DeepSeek-API-Schlüssel einfügen (sk-...)",
+          "usingEnv": "DEEPSEEK_API_KEY aus der Umgebung wird verwendet",
+          "notConfiguredHelp": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY in deiner Umgebung.",
+          "usingEnvHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung dieses Computers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "keySaveFailed": "Der DeepSeek-API-Schlüssel konnte nicht aktualisiert werden.",
+          "subtitle": "Das vorausbezahlte Guthaben für die DeepSeek API in der Statusleiste und auf Mobilgeräten im Blick behalten."
         }
       },
       "right": {
@@ -18090,13 +18094,11 @@
           "b2735221f5": "Wird geladen…",
           "8608ce4cb1": "Für Binärdateien ist keine Markdown-Vorschau verfügbar.",
           "37a0e81fa6": "Vorschau wird geladen…",
-          "8b1a605bae": "Diese Datei weist einen Konflikt auf, aber es ist keine Worktree-Datei zum Bearbeiten verfügbar.",
           "2a512bb46a": "Erneut versuchen",
           "39f018b052": "Datei konnte nicht geladen werden",
           "8a0898ae4c": "Für diese Datei ist kein Text-Diff verfügbar.",
           "3c6e71df22": "Für diese Datei ist im Branch-Vergleich kein Text-Diff verfügbar.",
-          "6c4f1a8d2e": "Check-Details sind nicht verfügbar.",
-          "resolveConflictGuidance": "Vor dem erneuten Öffnen den Konflikt in Git lösen oder eine Seite wiederherstellen."
+          "6c4f1a8d2e": "Check-Details sind nicht verfügbar."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown-Vorschau öffnen",
@@ -19333,6 +19335,7 @@
             "appearanceMatchOrca": "An Orca anpassen",
             "appearanceLight": "Hell",
             "appearanceDark": "Dunkel",
+            "fitWidth": "An Breite anpassen",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -21366,6 +21369,10 @@
         "codexManagedNotSignedIn": "Dieses Codex-Konto ist nicht angemeldet. In den Einstellungen unter Codex-Konten erneut anmelden.",
         "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
         "antigravitySystemNotSignedIn": "Antigravity ist nicht angemeldet. Zum Anmelden `agy` auf dem Computer ausführen, auf dem dieser Chat läuft, und die Nachricht dann erneut senden.",
+        "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
+        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
+        "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten → Antigravity erneut speichern.",
+        "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten → Antigravity einen Schlüssel hinzufügen.",
         "cliMissing": "{{agent}} wurde auf dem Computer, auf dem dieser Chat läuft, nicht gefunden. Installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
         "cliMissingInWslDistro": "{{agent}} ist in der WSL-Distribution {{distro}} nicht installiert. In {{distro}} installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
         "signInFirst": "Zuerst anmelden.",
@@ -23615,11 +23622,11 @@
           "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
-          "never": "Nie",
           "justNow": "Gerade eben",
           "minutesAgo": "vor {{value0}} Min.",
           "hoursAgo": "vor {{value0}} Std.",
-          "daysAgo": "vor {{value0}} Tagen"
+          "daysAgo": "vor {{value0}} Tagen",
+          "unknown": "Aktivität unbekannt"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -23657,7 +23664,6 @@
           "updatesAvailable": "Neuigkeiten verfügbar. Aktualisieren"
         },
         "row": {
-          "sizeLabel": "Größe",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signale",
@@ -24157,9 +24163,6 @@
           "deleteDescription": "„Löschen“ entfernt den Arbeitsbereich und seinen Ordner.",
           "archive": "Archivieren",
           "delete": "Löschen",
-          "matchesCount": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
-          "hideMatches": "Ausblenden",
-          "showMatches": "Anzeigen",
           "merged": "Gemergte Arbeitsbereiche löschen",
           "mergedDescription": "Der Pull Request ist gemergt und alles im Arbeitsbereich ist darin enthalten.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
@@ -24172,8 +24175,6 @@
           "orchestrationWorkersDescription": "Arbeitsbereiche, die ein Orchestrierungs-Worker verwendet hat, sobald der Koordinator ihn freigegeben hat.",
           "inactiveDescription_one": "Seit 1 Tag keine Aktivität.",
           "inactiveDescription_other": "Seit {{count}} Tagen keine Aktivität.",
-          "matchesCount_one": "Trifft derzeit auf 1 Arbeitsbereich zu",
-          "matchesCount_other": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
           "checking": "Es wird geprüft, welche Arbeitsbereiche die Regel erfüllen…",
           "checkFailed": "Es konnte nicht geprüft werden, welche Arbeitsbereiche die Regel erfüllen."
         },
@@ -24321,8 +24322,7 @@
         },
         "pinAndKeep": {
           "description": "Ausgewählte Arbeitsbereiche werden angeheftet, wenn du bestätigst. Angeheftete Arbeitsbereiche sind von der automatischen Bereinigung ausgenommen, bis du die Anheftung aufhebst.",
-          "named": "{{name}} anheften und behalten",
-          "label": "Anheften und behalten"
+          "named": "{{name}} anheften und behalten"
         },
         "chatHistory": {
           "title": "Chatverlauf"
@@ -24347,8 +24347,6 @@
         "workspaceCleanup": {
           "title": "Bereinigung von Arbeitsbereichen",
           "description": "Regeln nur für {{name}}. „Globale Einstellung verwenden“ folgt Einstellungen / Bereinigung von Arbeitsbereichen.",
-          "usingGlobal": "Globale Einstellung: {{rules}}",
-          "globalDefault": "Globaler Standard: {{rules}}",
           "useGlobal": "Globale Einstellung verwenden",
           "off": "Aus",
           "custom": "Benutzerdefiniert",
@@ -25751,6 +25749,7 @@
       "full": "Repository-Stammverzeichnis",
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
+      "startingDistro": "{{distro}} wird gestartet…",
       "sparseStatus": "Partieller Checkout",
       "scopeDetails": "Zum Umfang des partiellen Checkouts",
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
@@ -26515,6 +26514,7 @@
       "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen.",
       "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
       "daemonProtocolDowngrade": "Diese Version verwendet möglicherweise einen älteren Terminaldienst als diese Orca-Installation. Wird sie hier installiert, können offene Terminals und Chats getrennt werden. Um sie trotzdem zu verwenden, Terminals und Chats schließen, Orca beenden und die Version manuell von ihrer Release-Seite installieren.",
+      "profileStateRollbackRequired": "Diese Version ist älter als die SQLite-Profilspeicherung. Orca beenden und mit der aktuellen CLI für jedes Profil „{{command}}“ ausführen, bevor die Version manuell installiert wird.",
       "channelUnsupportedPlatform": "Versionen aus dem Kanal „{{channel}}“ sind nur für macOS und Windows verfügbar.",
       "unsignedDevChannel": "Versionen aus dem Kanal „{{channel}}“ sind nicht signiert. Die aktuelle signierte Version installiert nur Updates mit der Signatur des Orca-Herausgebers. Lade das Installationsprogramm von der Release-Seite herunter und führe es einmal aus. Danach funktionieren Updates wie gewohnt, auch beim Wechsel zurück zum stabilen Kanal.",
       "linuxPackageMissing": "Das heruntergeladene Paket ist nicht mehr im Update-Cache vorhanden. Das Update erneut herunterladen oder von der offiziellen Release-Seite beziehen.",
@@ -26677,7 +26677,10 @@
       "linkedAndUnavailable": "{{value0}} in verknüpften Worktrees · {{value1}} nicht verfügbar",
       "linked": "Verknüpft",
       "linkedAndScannedCount_one": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereich",
-      "linkedAndScannedCount_other": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereiche"
+      "linkedAndScannedCount_other": "{{size}} in verknüpften Worktrees · {{count}} Arbeitsbereiche",
+      "rescan": "Erneut scannen",
+      "notScanned": "Nicht gescannt",
+      "scanFailed": "Scan fehlgeschlagen"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Für frühere Scans sind keine Ordnerdetails gespeichert. Aktualisieren, um diesen Arbeitsbereich zu untersuchen."
@@ -26742,6 +26745,7 @@
     "preview": {
       "counts": "Projekte: {{projects}} · Arbeitsbereiche: {{workspaces}} · Terminals: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Die Dateien bleiben an ihrem bisherigen Speicherort. Terminals starten im selben Ordner neu; ihre Ausgabe, der Shell-Verlauf und die Gespräche mit Agenten bleiben erhalten.",
+      "whyHost": "Die Arbeit läuft dann in Linux, direkt bei deinen Dateien, sodass Terminals, Git und Dateiänderungen schneller und zuverlässiger sind. Deine Projekte ändern sich nicht.",
       "projects": "Projekte in {{distro}}",
       "folderBadge": "Ordner",
       "notMoving": "Wird nicht verschoben",
@@ -26753,8 +26757,7 @@
       "changed": "Zuvor verschoben, dann hier durch eine ältere Version von Orca geändert. Es wird nicht erneut verschoben.",
       "chatsStay": "Bestehende Chats bleiben auf diesem Computer. Neue Chats in diesem Projekt starten auf dem WSL-Host.",
       "browserLoginsConflict": "Browser-Anmeldungen werden nicht übernommen, da das Browser-Profil des Hosts bereits verwendet wird. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
-      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
-      "why": "Die Arbeit läuft dann in Linux, direkt bei den Dateien, sodass Terminals, Git und Dateiänderungen schneller und zuverlässiger sind. Die Projekte ändern sich nicht, und jedes Projekt lässt sich mit „Wieder auf diesem Computer verwenden“ zurückholen."
+      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden."
     },
     "cancel": "Abbrechen",
     "progress": {
@@ -26779,7 +26782,6 @@
       "moved": "Dieses Fenster neu laden, um die Projekte unter dem {{distro}}-Host anzuzeigen. Orca sichert ungespeicherte Dateien vor dem Neuladen.",
       "automationsPendingOne": "Eine Automatisierung ist auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
       "automationsPendingMany": "{{n}} Automatisierungen sind auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
-      "undoHint": "Doch anders entschieden? Nach dem Neuladen führt die Seitenleiste diese Projekte als „Auf den {{distro}}-Host verschoben“ auf. Dort „Wieder auf diesem Computer verwenden“ auswählen, um sie im Zustand vor dem Verschieben zurückzuholen.",
       "reset": "Der Verschiebevorgang wurde gestoppt und alles wurde wiederhergestellt. Die Projekte funktionieren auf diesem Computer wie zuvor; pausierte Terminals starten beim Öffnen wieder.",
       "resetReason": "Grund für den Abbruch: {{detail}}",
       "waiting": "Der Verschiebevorgang hat den {{distro}}-Host möglicherweise erreicht, aber der Host antwortet nicht. Diese Projekte bleiben hier schreibgeschützt, bis der Host wieder antwortet. Den Host in den Einstellungen verbinden, dann diesen Dialog erneut öffnen und einen Verschiebevorgang starten: Orca schließt zuerst den bisherigen Vorgang ab oder macht ihn rückgängig.",
@@ -26876,6 +26878,24 @@
       "moveAgain": "Erneut verschieben",
       "move": "Verschieben",
       "checkAgain": "Erneut prüfen",
+      "moveToHost": "Auf Host verschieben",
+      "removeHost": "Host entfernen…",
+      "distroGone": "{{distro}} ist nicht mehr installiert, daher lassen sich die auf seinen Host verschobenen Projekte nicht öffnen. Entferne den Host, um sie aus Orca zu entfernen, oder installiere {{distro}} erneut, um sie auf den neuen Host zu verschieben.",
+      "distroReplaced": "{{distro}} wurde ersetzt oder wiederhergestellt, nachdem deine Projekte dorthin verschoben wurden. Verschiebe sie auf seinen Host oder entferne den Host aus Orca. In der Distribution wird nichts gelöscht.",
+      "distroReplacedConnectFailed": "Keine Verbindung zum Host von {{distro}}: {{error}}",
+      "distroReplacedUnreachable": "{{distro}} war nicht erreichbar. Starte die Distribution und wähle dann erneut „Auf Host verschieben“.",
+      "notFoundOne": "1 Projekt wurde in der neuen {{distro}} nicht gefunden: {{names}}",
+      "notFoundMany": "{{n}} Projekte wurden in der neuen {{distro}} nicht gefunden: {{names}}",
+      "removeNotFound": "Aus Orca entfernen",
+      "notAddedOne": "1 Projekt ist in {{distro}}, wurde aber nicht zum Host hinzugefügt: {{names}}",
+      "notAddedMany": "{{n}} Projekte sind in {{distro}}, wurden aber nicht zum Host hinzugefügt: {{names}}",
+      "addOnHost": "Auf dem Host hinzufügen",
+      "removeNotFoundTitle": "Diese Projekte aus Orca entfernen?",
+      "removeNotFoundBody": "{{names}} werden nicht mehr aufgeführt, und ihre schreibgeschützten Chats auf diesem Computer werden mit ausgeblendet. In {{distro}} und auf dem Datenträger wird nichts gelöscht.",
+      "cancel": "Abbrechen",
+      "distroReplacedFoldersUnreadable": "Es konnte nicht geprüft werden, welche Projektordner in {{distro}} vorhanden sind, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
+      "distroReplacedRegistryUnreadable": "Die Windows-Liste der WSL-Distributionen konnte nicht gelesen werden, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
+      "distroReplacedMoveRunning": "Ein Umzug auf den Host von {{distro}} läuft bereits. Wähle „Auf Host verschieben“ erneut, wenn er abgeschlossen ist.",
       "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals sind noch beschäftigt.",
       "stuck": "Ein früherer Verschiebevorgang auf den {{distro}}-Host ist noch nicht vollständig abgeschlossen.",
       "declined": "Das Verschieben ist pausiert, da diese Projekte auf diesen Computer zurückgeholt wurden.",
@@ -26902,7 +26922,22 @@
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
       "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
-      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal.",
+      "moveFailed": "Der Host {{distro}} konnte nicht eingerichtet werden."
+    },
+    "removalNotice": {
+      "label": "Von Windows aus geöffnete WSL-Projekte in {{distro}}",
+      "titleOne": "1 Projekt in {{distro}} wird von Windows aus geöffnet",
+      "titleMany": "{{n}} Projekte in {{distro}} werden von Windows aus geöffnet",
+      "why": "Ein zukünftiges Update öffnet WSL-Projekte nicht mehr von Windows aus. Deine Dateien bleiben, wo sie sind.",
+      "switchOff": "Aktiviere WSL-Hosts und verschiebe sie dann auf den Host {{distro}}.",
+      "declined": "Verschiebe sie auf den Host {{distro}}, um sie weiter in Orca zu nutzen.",
+      "copyCommand": "Befehl kopieren",
+      "copied": "Befehl kopiert",
+      "turnOn": "WSL-Hosts aktivieren",
+      "dismiss": "Ausblenden",
+      "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere die Distribution mit {{command}} und verschiebe die Projekte dann auf ihren Host oder entferne sie aus Orca.",
+      "checkAgain": "Erneut prüfen"
     }
   },
   "onboarding": {
@@ -26982,7 +27017,17 @@
     "unmeasuredTerminals": "Nicht gemessene Terminals",
     "sharedWithTeammates": "Mit Teammitgliedern geteilt",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Erzwingt das Beenden des Terminals von {{name}}. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden."
+    "killTeammateTerminal": "Erzwingt das Beenden des Terminals von {{name}}. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
+    "homeFolder": "Home-Ordner",
+    "moreActions": "Weitere Aktionen",
+    "stale": "Veraltet",
+    "restartLocalMenu": "Lokalen Daemon neu starten…",
+    "noWorkspacesRunning": "Keine Arbeitsbereiche oder Agenten aktiv",
+    "terminalsWithNoTab_one": "{{count}} Terminal ohne Tab",
+    "terminalsWithNoTab_other": "{{count}} Terminals ohne Tab",
+    "endTerminalsWithNoTab_one": "{{count}} Terminal ohne Tab beenden",
+    "endTerminalsWithNoTab_other": "{{count}} Terminals ohne Tab beenden",
+    "killAllSessionsMenu": "Alle Sitzungen beenden…"
   },
   "browserExtensions": {
     "permission": {
@@ -27328,6 +27373,32 @@
       "gitMissing": "Git for Windows ist nicht installiert. Installiere es von git-scm.com und versuche es dann erneut.",
       "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt, und Git for Windows kann sie nicht lesen: {{paths}}. Entferne sie oder belasse dieses Projekt bei WSL-Git.",
       "worktreeFolder": "Neue Arbeitsbereiche für dieses Projekt werden innerhalb von WSL angelegt. Wähle zuerst in den Einstellungen dieses Projekts einen Ordner auf einem Windows-Laufwerk."
+    }
+  },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
+    "notNow": "Nicht jetzt",
+    "global": {
+      "title": "Windows als Standard-Laufzeit festlegen",
+      "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
+      "useWindows": "Windows verwenden",
+      "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
+      "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
+    },
+    "project": {
+      "title": "{{name}} unter Windows ausführen",
+      "why": "{{name}} liegt auf einem Windows-Laufwerk, läuft aber in {{distro}}. Orca beendet die Unterstützung dafür, führe es daher stattdessen unter Windows aus (empfohlen). Agenten müssen sich unter Windows eventuell neu anmelden.",
+      "cloneOffer": "Um weiter in {{distro}} zu arbeiten, klone das Repository stattdessen dorthin. Nicht committete Änderungen werden nicht übernommen.",
+      "cloneLater": "Um weiter in {{distro}} zu arbeiten, füge es in den Einstellungen als WSL-Host hinzu und klone das Repository dort. Nicht committete Änderungen werden nicht übernommen.",
+      "review": "Neue Terminals und Agenten in {{name}} starten unter Windows. Tabs und Arbeitsbereiche bleiben, aber in WSL begonnene Chats lassen sich unter Windows nicht fortsetzen.",
+      "runOnWindows": "Unter Windows ausführen",
+      "clone": "In {{distro}} klonen",
+      "confirm": "Unter Windows ausführen",
+      "lineEndings": "Außerdem core.autocrlf=true in diesem Repository speichern, damit Git in einer WSL-Shell bei Zeilenenden mit Git für Windows übereinstimmt.",
+      "lineEndingsFailed": "Orca konnte core.autocrlf in diesem Repository nicht setzen.",
+      "otherDistro": "Ein Arbeitsbereich von {{name}} liegt in {{otherDistro}}. Seine Terminals starten weiter in {{otherDistro}}, egal was du wählst.",
+      "wslFolder": "Ein Teil von {{name}} liegt in {{distro}}, daher kann das Projekt nicht als Ganzes zu Windows wechseln. Klone sein Repository vom Windows-Laufwerk nach {{distro}} oder entferne zuerst den WSL-Ordner aus dem Projekt.",
+      "repairOneWay": "Reparieren lässt sich nicht rückgängig machen: Diese Arbeitsbereiche funktionieren danach nur noch mit Git für Windows."
     }
   },
   "wslDriveUnc": {
@@ -28210,7 +28281,6 @@
         "failedFor": "Für {{name}} konnte kein Bild erzeugt werden.",
         "cancel": "Abbrechen",
         "cancelRunning": "Generieren abbrechen",
-        "edit": "Beschreibung bearbeiten",
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
         "signIn": "Anmelden",
         "signInAgent": "Bei {{agent}} anmelden",
@@ -28599,10 +28669,8 @@
       "hostUpdate": "Orca auf {{host}} aktualisieren",
       "hostNoBots": "Orca auf {{host}} kann noch keine Bots ausführen",
       "fromTemplate": "Vorlage",
-      "uploadOrPaste": "<upload>Hochladen</upload> oder einfügen",
       "purposeLabel": "Identität",
       "purposePlaceholder": "Wer er ist und was er tut",
-      "uploadPasteOrDrop": "oder eigenes Bild hochladen, einfügen oder hierher ziehen",
       "pasteHint": "Bild mit {{shortcut}} einfügen",
       "changePicture": "Bild ändern",
       "hostNeedsServer": "Orca-Server erforderlich",
@@ -30638,7 +30706,7 @@
       "toolClaudePrepareFailed": "{{name}} konnte in Claude Code nicht vorbereitet werden. Prüfe die Tool-Konfiguration.",
       "toolNameTaken": "Dieser Bot hat bereits ein Tool namens {{name}}.",
       "toolNameTakenByAgent": "Dein {{agent}} hat bereits ein Tool namens {{name}}, das dieser Bot ebenfalls bekommt. Wähle mit --name einen anderen Namen.",
-      "toolNameTakenByCodexStdio": "Dein Codex hat bereits ein lokales Tool namens {{name}}, daher kann {{name}} dieses Bots nicht laufen. Benenne das Tool dieses Bots um.",
+      "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
       "toolSignInAddressIncomplete": "Füge die vollständige Adresse ein, auf der die Anmeldeseite geendet hat.",
       "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Starte sie mit Verbinden neu, melde dich an und füge dann die Adresse aus deinem Browser ein.",

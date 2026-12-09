@@ -495,6 +495,15 @@ describe('Orca journal session scanner & search indexing', () => {
         recentPerAgent: Number.POSITIVE_INFINITY,
         listings: new SessionSearchDirectoryListings()
       })
+      // A recent pass leaves the older chat undiscovered; that must not degrade the journal root.
+      const recentPass = await runSessionSearchPass({
+        store: searchStore,
+        roots,
+        full: false,
+        recentPerAgent: 1,
+        listings: new SessionSearchDirectoryListings()
+      })
+      expect(recentPass.degradedRoots).toEqual([])
 
       const toResponse = (
         raw: ReturnType<SessionSearchEngine['search']>

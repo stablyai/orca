@@ -10,6 +10,8 @@ import { parseAntigravitySessionFile } from '../scanners/antigravity/session-sca
 import { parseDroidSessionFile } from '../scanners/droid/session-scanner-droid-parser'
 import { parseClineSessionFile } from '../scanners/cline/session-scanner-cline-parser'
 import { parseGrokSessionFile } from '../scanners/grok/session-scanner-grok-parser'
+import { parseGrokAgentHostSessionFile } from '../scanners/grok/session-scanner-grok-agent-host-parser'
+import { grokAgentHostMetadataPath } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import {
   parseMessageGraphSessionFile,
   parseRovoSessionFile
@@ -142,7 +144,9 @@ export async function parseAgentSessionFile(
         : null
     }
     case 'grok':
-      return parseGrokSessionFile(candidate.file, platform, messages, signal)
+      return grokAgentHostMetadataPath(candidate.file.path)
+        ? parseGrokAgentHostSessionFile(candidate.file, platform, messages, signal)
+        : parseGrokSessionFile(candidate.file, platform, messages, signal)
     case 'hermes': {
       const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path, 'hermes')
       return sqliteCandidate
