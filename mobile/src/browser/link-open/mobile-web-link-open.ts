@@ -1,25 +1,38 @@
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
-import { isLoopbackHttpUrl } from '../../../../src/shared/workspace/ports/localhost-worktree-labels'
+import { isHostLocalBrowserUrl, phoneOpenableBrowserUrl } from './phone-openable-browser-url'
 
 /**
- * Where a web link tapped in terminal output or chat opens. The phone's browser stands in
- * wherever no Orca browser tab can open (see useOpenUrlInOrca).
+ * Where a web link tapped in terminal output or chat opens. Loopback/host-local URLs name the host
+ * and must never leak to the phone's external browser when host browser streaming is unavailable.
  */
 export function openMobileWebLink(
   url: string,
   mode: MobileLinkOpenMode,
   openInOrca: ((url: string) => void) | undefined,
-  ask: (url: string) => void
+  ask: (url: string) => void,
+  onBlockedLocalUrl?: (url: string) => void
 ): void {
-  // Why: a loopback URL names the host that printed it; the phone's own browser would load the phone.
-  if (openInOrca && isLoopbackHttpUrl(url)) {
-    openInOrca(url)
-  } else if (mode === 'ask') {
+  // Check loopback/host-local URLs BEFORE applying mode === 'ask' or falling back to openExternalLink.
+  if (isHostLocalBrowserUrl(url)) {
+    if (openInOrca) {
+      openInOrca(url)
+    } else if (onBlockedLocalUrl) {
+      onBlockedLocalUrl(url)
+    } else {
+      ask(url)
+    }
+    return
+  }
+  const externalUrl = phoneOpenableBrowserUrl(url)
+  if (!externalUrl) {
+    return
+  }
+  if (mode === 'ask') {
     ask(url)
   } else if (mode === 'orca-browser' && openInOrca) {
     openInOrca(url)
   } else {
-    openExternalLink(url)
+    void openExternalLink(externalUrl)
   }
 }
