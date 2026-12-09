@@ -8,22 +8,8 @@ import {
 } from '../../components/controls/MobileSegmentedControl'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import type { HomeUsageSection } from './home-usage-cards'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import type { UsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
-import { getUsageWindowSections } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
-
-export function hasPercentageUsageMeter(sections: readonly HomeUsageSection[]): boolean {
-  return sections.some((section) =>
-    section.cards.some(
-      (card) =>
-        card.metered &&
-        (card.managedProvider ||
-          (card.limits != null &&
-            getUsageWindowSections(card.limits).some((window) => window.window !== null)))
-    )
-  )
-}
 
 export function MobileHomeUsageDisplayToggle({ first }: { first: boolean }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)

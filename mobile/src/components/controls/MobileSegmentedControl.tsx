@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -90,6 +91,12 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   const activeFill = props.onSheet ? styles.segmentActiveOnSheet : styles.segmentActive
   const segments = props.segments.map((segment) => {
     const active = segment.value === props.selected
+    const select = (): void => {
+      if (!active) {
+        triggerSelection()
+      }
+      props.onSelect(segment.value)
+    }
     return (
       <Pressable
         key={segment.value}
@@ -111,12 +118,18 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
         disabled={props.disabled}
         accessibilityLabel={segment.accessibilityLabel ?? segment.label}
         testID={props.testIDPrefix ? `${props.testIDPrefix}${segment.value}` : undefined}
-        onPress={() => {
-          if (!active) {
-            triggerSelection()
-          }
-          props.onSelect(segment.value)
-        }}
+        onPress={select}
+        onKeyDown={
+          Platform.OS === 'web' && !props.disabled
+            ? (event) => {
+                const key = event.nativeEvent.key
+                if ((key === ' ' || key === 'Spacebar') && event.target === event.currentTarget) {
+                  event.preventDefault()
+                  select()
+                }
+              }
+            : undefined
+        }
         // Stretches the 34 pt segment to a 44 pt touch box.
         hitSlop={props.largeTargets ? undefined : { top: 5, bottom: 5 }}
         style={({ pressed }) => [

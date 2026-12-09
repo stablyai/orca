@@ -31,11 +31,12 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
-import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import {
   hasPercentageUsageMeter,
-  MobileHomeUsageDisplayToggle
-} from './MobileHomeUsageDisplayToggle'
+  selectHomeUsageSections,
+  type HomeUsageCard
+} from './home-usage-cards'
+import { MobileHomeUsageDisplayToggle } from './MobileHomeUsageDisplayToggle'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
 import {
