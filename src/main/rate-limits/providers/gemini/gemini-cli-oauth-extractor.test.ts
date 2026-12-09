@@ -1,14 +1,21 @@
+import type * as childProcess from 'node:child_process'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const realPlatform = process.platform
 const BUNDLE =
   "const OAUTH_CLIENT_ID = 'test-client-id';\nconst OAUTH_CLIENT_SECRET = 'test-secret';\n"
 
 // Same layout as `npm i -g @google/gemini-cli`: the shim sits beside node_modules.
-async function installGemini(npmDir: string, bundle: string | null): Promise<void> {
+async function installGemini(
+  npmDir: string,
+  bundle: string | null,
+  shimName = process.platform === 'win32' ? 'gemini.cmd' : 'gemini'
+): Promise<void> {
   const packageDir = path.join(npmDir, 'node_modules', '@google', 'gemini-cli')
   await mkdir(path.join(packageDir, 'bundle'), { recursive: true })
   await writeFile(
@@ -18,8 +25,8 @@ async function installGemini(npmDir: string, bundle: string | null): Promise<voi
   if (bundle !== null) {
     await writeFile(path.join(packageDir, 'bundle', 'chunk-1.js'), bundle)
   }
-  const shim = path.join(npmDir, process.platform === 'win32' ? 'gemini.cmd' : 'gemini')
-  await writeFile(shim, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  const shim = path.join(npmDir, shimName)
+  await writeFile(shim, shimName.endsWith('.cmd') ? '@echo off\r\n' : '#!/bin/sh\n')
   await chmod(shim, 0o755)
 }
 
@@ -86,5 +93,53 @@ describe('extractOAuthClientCredentials', () => {
     await mkdir(empty, { recursive: true })
 
     expect(await extract([empty], { hostPath: false })).toBeNull()
+  })
+})
+
+// Windows on any host: the lookup must not depend on a process that prints in the OEM code page.
+describe('extractOAuthClientCredentials on win32', () => {
+  let root = ''
+  let folder = ''
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'gemini-extractor-win-'))
+    vi.resetModules()
+    vi.stubEnv('PATHEXT', '.cmd')
+    // Stands in for where.exe: the path comes out as cp866 bytes, which Node decodes as UTF-8.
+    const cp866Ivan = Buffer.from([0x88, 0xa2, 0xa0, 0xad])
+    vi.doMock('node:child_process', async (importOriginal) => {
+      const original = await importOriginal<typeof childProcess>()
+      const execFile = Object.assign(() => {}, {
+        [promisify.custom]: async () => {
+          const lookedUp = path.join(root, folder, 'npm', 'gemini.cmd')
+          const bytes = Buffer.concat(
+            lookedUp
+              .split('Иван')
+              .flatMap((part, i) => [...(i ? [cp866Ivan] : []), Buffer.from(part)])
+          )
+          return { stdout: `${bytes.toString('utf-8')}\r\n`, stderr: '' }
+        }
+      })
+      return { ...original, execFile }
+    })
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  })
+  afterEach(async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    vi.doUnmock('node:child_process')
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it.each(['Ivan', 'Иван'])('finds the client when gemini.cmd is in a %s folder', async (name) => {
+    folder = name
+    const npmDir = path.join(root, name, 'npm')
+    await installGemini(npmDir, BUNDLE, 'gemini.cmd')
+    vi.stubEnv('PATH', `${npmDir};${process.env.PATH}`)
+    const { extractOAuthClientCredentials } = await import('./gemini-cli-oauth-extractor')
+
+    expect(await extractOAuthClientCredentials()).toEqual({
+      clientId: 'test-client-id',
+      clientSecret: 'test-secret'
+    })
   })
 })
