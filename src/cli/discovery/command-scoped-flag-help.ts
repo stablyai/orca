@@ -40,6 +40,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'retry-request':
       '--retry-request <id>   Replay the send with this request ID; never sends twice'
   },
+  'agent clear': { id: AGENT_ID_FLAG_HELP },
+  'agent compact': { id: AGENT_ID_FLAG_HELP },
   'agent wait': {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'

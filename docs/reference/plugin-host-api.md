@@ -391,6 +391,26 @@ The font family, size, weight, line height, ligatures, word wrap and minimap Orc
 (params?: {}) => { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
 ```
 
+## Proposed
+
+Methods still being designed. Only development plugins (`orca plugin dev`) may call them; any other plugin gets `not_permitted`. They are not frozen: they may change or disappear in any release, they count toward no `api.minor`, and `orca/host` typings omit them.
+
+### `agent.clear`
+
+Clears a chat agent's conversation in place, as typing /clear in it does: same tab and Orca session, a new conversation after a Context cleared divider. Never shows or focuses the chat. A busy chat refuses it. Chats only; `action_failed` for a terminal's or unknown pane. Capability: `agent:control`; surfaces: worker.
+
+```ts
+(params: { paneKey: string }) => { status: "done" | "unconfirmed" | "refused" }
+```
+
+### `agent.compact`
+
+Compacts a chat agent's conversation, as typing /compact in it does. A busy chat, or an agent Orca has no /compact for, refuses it. Chats only. Capability: `agent:control`; surfaces: worker.
+
+```ts
+(params: { paneKey: string }) => { status: "done" | "unconfirmed" | "refused" }
+```
+
 ## Events
 
 A worker receives the events its manifest lists in `contributes.events` through `orca.events.on(event, handler)`, which returns `{ dispose() }`. Each needs `main`, the `trusted-worker` profile and its domain's capability (`workspace:read` or `agent:read`; editor events need none). `orca plugin types` writes the payloads as `PluginEvents` in `orca/host`.

@@ -64,6 +64,30 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'clear'],
+    summary: "Clear a chat agent's conversation in place, as its /clear does",
+    usage: 'orca agent clear <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      "Runs the chat's own /clear: the same tab and Orca session ID, with a new conversation after a Context cleared divider. The chat is not shown or focused.",
+      'A chat that is working, waiting on a prompt or running background tasks refuses it, as its composer does; nothing is cleared. Terminal agents are refused.',
+      'Add `--environment <host>` for a chat on a paired host.'
+    ],
+    examples: ['orca agent clear orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
+  },
+  {
+    path: ['agent', 'compact'],
+    summary: "Compact a chat agent's conversation, as its /compact does",
+    usage: 'orca agent compact <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      "Runs the chat's own /compact. A busy chat refuses it; so does an agent Orca has no /compact for. Terminal agents are refused."
+    ],
+    examples: ['orca agent compact orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
+  },
+  {
     path: ['agent', 'wait'],
     summary: 'Wait for the turn that took an `agent send` message to end',
     usage: 'orca agent wait <request-id> [--timeout <seconds>] [--json]',
