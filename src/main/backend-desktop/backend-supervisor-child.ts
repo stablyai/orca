@@ -5,6 +5,7 @@ import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
 import { backendMessagePort } from '../backend/backend-message-port'
 import {
   currentWorkerEntryLayout,
@@ -20,6 +21,7 @@ import {
   type BackendChildMessage
 } from './backend-desktop-capabilities'
 import { sendBackendBootstrap } from './backend-bootstrap'
+import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   backendRoleMessages,
   createChildExitWatcher,
@@ -30,7 +32,7 @@ import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-wo
 
 export function spawnBackendChild(args: {
   role: BackendSupervisorRole
-  store: UsageWorktreeSource
+  store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
   stallTimeoutMs: number
   startupTimeoutMs: number
@@ -50,6 +52,13 @@ export function spawnBackendChild(args: {
   )
   const child = utilityProcess.fork(entry, [], {
     serviceName: BACKEND_UTILITY_PROCESS_NAME,
+    // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
+    execArgv: [
+      args.role === 'usage'
+        ? '--js-flags=--max-semi-space-size=4'
+        : '--js-flags=--max-semi-space-size=8'
+    ],
+    ...withInheritedWorkerCompileCacheEnv(),
     stdio: ['ignore', 'ignore', 'pipe']
   })
   let isReady = false,
@@ -88,11 +97,13 @@ export function spawnBackendChild(args: {
   const control = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
-    createBackendDesktopCapabilities(args.store),
+    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
     undefined,
     undefined,
     {
-      limits: args.options?.rpcLimits,
+      limits:
+        args.options?.rpcLimits ??
+        (args.role === 'runtime' ? BACKEND_RUNTIME_RPC_LIMITS : undefined),
       stallTimeoutMs: args.stallTimeoutMs,
       probeTimeoutMs: args.options?.probeTimeoutMs,
       onStall: () => {

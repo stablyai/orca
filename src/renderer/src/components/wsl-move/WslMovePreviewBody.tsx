@@ -60,8 +60,8 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
       <div className="space-y-3 text-sm">
         <p data-testid="wsl-move-why">
           {t(
-            'wslMove.preview.why',
-            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change, and you can move any project back with “Use on this computer again”.'
+            'wslMove.preview.whyHost',
+            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.'
           )}
         </p>
         <p className="text-muted-foreground">
