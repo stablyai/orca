@@ -146,12 +146,15 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       pendingTerminalInterruptKeyup = false
       return false
     }
+    // Why: a claimed app chord (e.g. Ctrl+C remapped to the Activity view) must not also send SIGINT.
+    const interruptOptions = { isMac, hasSelection: pane.terminal.hasSelection() }
     if (
-      shouldHandleTerminalInterruptKeyboardEvent(event, {
-        isMac,
-        hasSelection: pane.terminal.hasSelection()
-      })
+      event.defaultPrevented &&
+      shouldHandleTerminalInterruptKeyboardEvent(event, interruptOptions)
     ) {
+      return false
+    }
+    if (shouldHandleTerminalInterruptKeyboardEvent(event, interruptOptions)) {
       if (event.type === 'keydown') {
         pendingTerminalInterruptKeyup = true
         pane.terminal.input(TERMINAL_INTERRUPT_INPUT)
