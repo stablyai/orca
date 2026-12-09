@@ -18,6 +18,7 @@ import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
+import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
@@ -82,6 +83,7 @@ function WorkspaceKanbanStatusLane({
   useUiLanguageRevision()
   const laneScrollRef = useRef<HTMLDivElement | null>(null)
   const meta = getWorkspaceStatusVisualMeta(status, t)
+  const statusLabel = translateWorkspaceBoardStatusLabel(status, t)
   const isHostManaged = useAppStore((s) => !s.workspaceStatuses.some(({ id }) => id === status.id))
   const hostManagedLabel = t(
     'auto.components.sidebar.WorkspaceKanbanStatusLane.hostManagedReadOnly',
@@ -103,7 +105,7 @@ function WorkspaceKanbanStatusLane({
   const createTooltip = t(
     'auto.components.sidebar.WorkspaceKanbanStatusLane.newWorkspaceIn',
     'New workspace in {{status}}',
-    { status: status.label }
+    { status: statusLabel }
   )
   const createButton = (
     <Button
@@ -122,7 +124,7 @@ function WorkspaceKanbanStatusLane({
     <section
       data-workspace-status-drop-target=""
       data-workspace-status={status.id}
-      aria-label={status.label}
+      aria-label={statusLabel}
       // Filtered drag/drop needs full membership beyond rendered cards; omit the extra DOM payload when unfiltered.
       data-workspace-lane-full-ids={laneFullIdsAttribute}
       data-contextual-tour-target={
@@ -174,9 +176,9 @@ function WorkspaceKanbanStatusLane({
           <meta.icon className={cn('size-3.5 shrink-0', meta.tone)} />
           <div
             className="min-w-0 truncate text-[12px] font-semibold text-foreground"
-            title={status.label}
+            title={statusLabel}
           >
-            {status.label}
+            {statusLabel}
           </div>
           <div className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
             {isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}

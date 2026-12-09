@@ -12,11 +12,8 @@ import type {
   SessionScopeCwdLookup,
   SessionScopeCwdStamp
 } from './session-parse-cache-store'
-import {
-  ensureScopeCwdsTable,
-  readScopeCwdRows,
-  writeScopeCwdRows
-} from './session-scope-cwds-table'
+import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
+import { ensureSideTables } from './session-resume-points-table'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
@@ -199,8 +196,15 @@ export class SessionParseCacheDatabase {
       (db) =>
         db
           .prepare(
-            `SELECT path FROM (SELECT path, seen_at FROM rows UNION ALL SELECT path, seen_at FROM scope_cwds)
-             WHERE seen_at < ? AND path NOT GLOB ? GROUP BY path ORDER BY MIN(seen_at) LIMIT ?`
+            // Paths are unique per table, so each table's oldest `limit` rows hold every path of
+            // the combined oldest `limit`; this bounds grouping to one batch, not all stale rows.
+            `SELECT path FROM (
+               SELECT path, seen_at FROM (SELECT path, seen_at FROM rows
+                 WHERE seen_at < ?1 AND path NOT GLOB ?2 ORDER BY seen_at LIMIT ?3)
+               UNION ALL
+               SELECT path, seen_at FROM (SELECT path, seen_at FROM scope_cwds
+                 WHERE seen_at < ?1 AND path NOT GLOB ?2 ORDER BY seen_at LIMIT ?3)
+             ) GROUP BY path ORDER BY MIN(seen_at) LIMIT ?3`
           )
           .all(cutoff, excludeGlob, limit)
           .flatMap((row) => (typeof row.path === 'string' ? [row.path] : [])),
@@ -257,6 +261,9 @@ export class SessionParseCacheDatabase {
     } catch {}
   }
 
+  sql<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+    return this.run(operation, fallback, 1)
+  }
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
   private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
@@ -307,7 +314,7 @@ function openDatabase(path: string): SyncDatabase {
     sql: `${SCHEMA_SQL}${ROWS_REPAIR_SQL}`,
     directoryMode: PRIVATE_DIRECTORY_MODE,
     pageSize: PAGE_SIZE,
-    afterSchema: ensureScopeCwdsTable
+    afterSchema: ensureSideTables
   })
   hardenSqliteDatabaseFiles(path)
   return db

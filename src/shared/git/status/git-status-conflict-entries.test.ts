@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -44,3 +44,22 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+const STAGE_MODES = ['100644', '100644', '100644']
+
+it.each([
+  { xy: 'UU', kind: 'both_modified' },
+  { xy: 'AA', kind: 'both_added' }
+])('probes the worktree for a $kind conflict read from the index alone', async ({ xy, kind }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-conflict-entry-'))
+  try {
+    writeFileSync(join(dir, 'here.txt'), 'content\n')
+    const here = await unmergedEntryFromStages(dir, 'here.txt', xy, STAGE_MODES)
+    const gone = await unmergedEntryFromStages(dir, 'gone.txt', xy, STAGE_MODES)
+
+    expect(here).toMatchObject({ conflictKind: kind, status: 'modified' })
+    expect(gone).toMatchObject({ conflictKind: kind, status: 'deleted' })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

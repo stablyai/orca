@@ -80,6 +80,8 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
+  /** Seed a new session's scrollback from this stopped session's kept history, then discard it. */
+  historySeedFromSessionId?: string
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
@@ -193,6 +195,8 @@ export type IPtyProvider = {
       expectedOwnerClientInstanceId?: string
     }
   ): Promise<void>
+  /** Discard history kept by a keepHistory stop when its replacement never dispatched. */
+  discardKeptHistory?: (id: string) => Promise<void>
   sendSignal(id: string, signal: string): Promise<void>
   getCwd(id: string): Promise<string>
   getInitialCwd(id: string): Promise<string>
