@@ -47,7 +47,8 @@ export async function readBlameIgnoreRevisionsIdentity(
   }
   // Git's setup resolves these relative to the repository root even when blame starts in a subdir.
   // Include every named input even around empty overrides; Git owns their interpretation.
-  const paths = nonemptyFiles.map((file) => resolve(repoRoot, file))
+  // Config stamps also fence a setting that changes and changes back while blame runs.
+  const paths = [...config.files, ...nonemptyFiles.map((file) => resolve(repoRoot, file))]
   const stamp = await readStampWithinDeadline(ignoreFileProbes, JSON.stringify(paths), () =>
     readHostFilesStamp(paths)
   )
