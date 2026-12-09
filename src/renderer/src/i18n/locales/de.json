@@ -31008,6 +31008,101 @@
       "stopSharing": "Teilen beenden…",
       "allYourLinks": "Alle deine Links",
       "alreadyUpToDate": "Der Link ist bereits aktuell"
+    },
+    "discord": {
+      "connect": {
+        "linked": "Discord verknüpft.",
+        "waiting": "Schließe die Verknüpfung mit Discord im Browser ab …"
+      },
+      "errors": {
+        "off": "Discord ist noch nicht verfügbar.",
+        "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
+        "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
+        "notInstalled": "Orca ist auf diesem Discord-Server nicht installiert.",
+        "notAMember": "Dein verknüpftes Discord-Konto muss Mitglied auf diesem Server sein.",
+        "replaced": "Die Discord-Anmeldung wurde nicht abgeschlossen. Möglicherweise wurde sie durch eine neuere Anmeldung ersetzt. Starte sie erneut.",
+        "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Verknüpfe Discord erneut über dieses Konto.",
+        "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
+        "unavailable": "Discord hat nicht geantwortet. Versuche es erneut.",
+        "signedOut": "Melde dich bei Orca Cloud an, um Discord zu verbinden.",
+        "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
+      },
+      "howToAsk": "Erwähne <code>@Orca</code> in einem Kanal, um einen Thread zu starten, oder wähle diesen Bot direkt mit <code>@Orca {{handle}}</code> aus. Schreibe im Thread weiter.",
+      "setup": {
+        "title": "{{name}} zu Discord hinzufügen",
+        "workspaceCap": "{{name}} belegt {{used}} von {{limit}} Workspace-Plätzen für Konnektoren in Linear, GitHub und Discord (Discord belegt auch 1 Platz für Direktnachrichten). Entferne einen Workspace, bevor du einen weiteren Server hinzufügst.",
+        "isOn": "{{name}} ist in Discord verfügbar",
+        "connectTitle": "Discord verbinden",
+        "checking": "Discord wird geprüft …",
+        "close": "Schließen",
+        "retry": "Erneut versuchen",
+        "tryIt": "Probiere es in einem Kanal aus, auf den Orca Zugriff hat",
+        "doneNote": "Derzeit kannst nur du {{name}} etwas fragen. Unter „Konnektoren“ kannst du jederzeit Personen oder Discord-Rollen hinzufügen.",
+        "finish": "Fertig",
+        "copyInvite": "Einladungslink kopieren",
+        "inviteNoteUntil": "Einmalig nutzbar, bis {{time}}. Orca verlässt unbekannte Server automatisch.",
+        "stillWaiting": "Die Discord-Installation steht noch aus …",
+        "waitingInstall": "Schließe das Hinzufügen von Orca zu deinem Server in Discord ab …",
+        "newLink": "Neuen Link anfordern",
+        "step1Title": "Discord-Konto verknüpfen",
+        "step1Desc": "Melde dich in deinem eigenen Browser bei Discord an, damit Orca weiß, welchem Discord-Konto {{name}} gehört. Diesen Schritt kannst nur du selbst ausführen.",
+        "step2Title": "Zu Discord hinzufügen",
+        "step2Desc": "Installiere die Orca-App auf einem Server oder teile eine einmalige Einladung mit einem Serveradmin.",
+        "existingServers": "Bereits installiert auf",
+        "addToServer": "Hinzufügen",
+        "step2InviteHint": "Die Einladung installiert nur die Orca-App. Sie verknüpft keine Discord-Konten. Bestätige die Installation selbst oder sende diese einmalige Einladung an einen Serveradmin.",
+        "preparingLink": "Einladungslink wird vorbereitet …",
+        "addToDiscord": "Zu Discord hinzufügen",
+        "linkButton": "Discord verknüpfen"
+      },
+      "connection": {
+        "installedBy": "installiert von {{name}}",
+        "yourDefaultHere": "Dein Standard hier: {{name}}",
+        "removeSharedNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Dein Konto bleibt mit {{server}} verbunden. Wenn kein anderer Computer die Verbindung nutzt, kannst du sie unter „Einstellungen › Discord“ trennen.",
+        "removeLastNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Orca trennt {{server}} von deinem Konto und bleibt in Discord, falls ein anderes Orca-Konto den Server noch nutzt.",
+        "removeConfirm": "Entfernen",
+        "disconnectRetryHint": "{{error}} Du kannst unter „Einstellungen › Discord“ erneut versuchen, die Verbindung zu {{server}} zu trennen.",
+        "finishSetup": "Einrichtung abschließen",
+        "unlinked": "Verknüpfe dein Discord-Konto, damit Orca auf {{server}} antworten kann.",
+        "notInstalled": "Orca ist auf {{server}} nicht installiert.",
+        "keptOnOtherComputer": "{{server}} bleibt verbunden, weil ein anderer Computer den Server noch nutzt."
+      },
+      "whoCanAsk": {
+        "deletedRole": "Gelöschte Rolle",
+        "roleTag": "Discord-Rolle",
+        "roleNote": "Wer auf {{server}} über {{roles}} verfügt, kann {{name}} etwas fragen und die Tools des Bots verwenden. Freigaben erfordern weiterhin die Zustimmung von {{owner}}.",
+        "addOneRole": "1 Rolle hinzufügen",
+        "addSelected": "{{count}} hinzufügen",
+        "searchIn": "Auf {{server}} nach Discord-Rollen oder Personen suchen",
+        "rolesHeading": "Discord-Rollen",
+        "peopleIn": "Auf {{server}} gesehen",
+        "add": "Personen oder Discord-Rollen hinzufügen",
+        "noMatch": "Keine Rolle oder Person für „{{query}}“ gefunden",
+        "noMatchDetail": "Du kannst Discord-Rollen und Personen hinzufügen, die Orca auf {{server}} gesehen hat. Alle anderen erhalten den Hinweis, sich an dich zu wenden.",
+        "outsiders": "Alle anderen auf {{server}} erhalten den Hinweis, sich an dich zu wenden.",
+        "needsSetup": "Schließe die Einrichtung ab, um Discord zu verknüpfen und Orca auf {{server}} zu installieren. Wähle dann hier Rollen oder Personen aus.",
+        "you": "dir"
+      },
+      "account": {
+        "descriptionOnHost": "Dein persönlicher Standard auf {{host}}, wenn du @Orca ohne Bot-Namen erwähnst.",
+        "description": "Dein persönlicher Standard bei einer Erwähnung von @Orca ohne Bot-Namen, je Server und für Direktnachrichten.",
+        "disconnectTitle": "Verbindung zu {{server}} trennen?",
+        "disconnectNote": "Trennt {{server}} von deinem Orca-Konto. Stelle sicher, dass kein anderer Computer in deinem Konto den Server noch nutzt. Orca bleibt in Discord, falls ein anderes Orca-Konto den Server noch nutzt.",
+        "disconnect": "Verbindung trennen",
+        "dmAndFallback": "Direktnachrichten und Ausweichoption",
+        "linkedAs": "Verknüpft als @{{username}}",
+        "globalDefaultLabel": "Dein Standard für Direktnachrichten und als Ausweichoption",
+        "noBotsInServer": "Keine Bots auf diesem Server",
+        "yourDefaultHere": "Dein Standard auf diesem Server",
+        "serverDefaultLabel": "Dein Standard auf {{server}}",
+        "linkFromApp": "Verknüpfe Discord in Orca auf einem Computer, der mit {{host}} gekoppelt ist.",
+        "unlinked": "Füge Discord unter „Konnektoren“ oder „Einstellungen › Konten › Verknüpfte Konten“ hinzu, um dein Konto zu verknüpfen."
+      },
+      "signOut": {
+        "title": "Als @{{username}} bei Discord abmelden?",
+        "one": "{{bots}} antwortet derzeit in Discord. Der Bot antwortet erst wieder, wenn du dich als @{{username}} anmeldest.",
+        "many": "{{bots}} antworten derzeit in Discord. Sie antworten erst wieder, wenn du dich als @{{username}} anmeldest."
+      }
     }
   },
   "plugins": {

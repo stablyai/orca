@@ -31372,6 +31372,101 @@
       "stopSharing": "Paylaşımı durdur…",
       "allYourLinks": "Tüm bağlantıların",
       "alreadyUpToDate": "Bağlantı zaten güncel"
+    },
+    "discord": {
+      "connect": {
+        "linked": "Discord hesabı bağlandı.",
+        "waiting": "Discord hesabını bağlama işlemini tarayıcınızda tamamlayın…"
+      },
+      "errors": {
+        "off": "Discord henüz kullanıma açık değil.",
+        "notAllowed": "Discord henüz bu Orca hesabında etkin değil.",
+        "notLinked": "Önce Discord hesabınızı bağlayın, ardından tekrar deneyin.",
+        "notInstalled": "Orca bu Discord sunucusuna yüklenmemiş.",
+        "notAMember": "Bağlı Discord hesabınız bu sunucunun üyesi olmalı.",
+        "replaced": "Discord oturumu açılamadı. Daha yeni bir oturum açma girişimi bunun yerini almış olabilir. Yeniden başlayın.",
+        "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Discord hesabınızı bu Orca hesabından yeniden bağlayın.",
+        "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip tekrar deneyin.",
+        "unavailable": "Discord yanıt vermedi. Tekrar deneyin.",
+        "signedOut": "Discord’u bağlamak için Orca Cloud’da oturum açın.",
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."
+      },
+      "howToAsk": "Bir yazışma başlatmak için kanalda <code>@Orca</code> etiketini kullanın. Bu botu doğrudan seçmek için <code>@Orca {{handle}}</code> yazın. Devam etmek için aynı yazışmada yanıt verin.",
+      "setup": {
+        "title": "{{name}} adlı botu Discord’a ekle",
+        "workspaceCap": "{{name}}, Linear, GitHub ve Discord bağlayıcılarına ayrılan {{limit}} çalışma alanı hakkından {{used}} tanesini kullanıyor (Discord, doğrudan mesajlar için de 1 hak kullanır). Başka bir sunucu eklemeden önce bir çalışma alanını kaldırın.",
+        "isOn": "{{name}} artık Discord’da",
+        "connectTitle": "Discord’u bağla",
+        "checking": "Discord kontrol ediliyor…",
+        "close": "Kapat",
+        "retry": "Tekrar dene",
+        "tryIt": "Orca’nın erişebildiği herhangi bir kanalda deneyin",
+        "doneNote": "Şu anda yalnızca siz {{name}} adlı bota soru sorabilirsiniz. Bağlayıcılar bölümünden istediğiniz zaman kişi veya Discord rolü ekleyebilirsiniz.",
+        "finish": "Bitti",
+        "copyInvite": "Davet bağlantısını kopyala",
+        "inviteNoteUntil": "Bu bağlantı tek kullanımlıktır. Son kullanım zamanı: {{time}}. Orca tanımadığı sunuculardan otomatik olarak ayrılır.",
+        "stillWaiting": "Orca’nın Discord’a yüklenmesi bekleniyor…",
+        "waitingInstall": "Discord’da Orca’yı sunucunuza eklemeyi tamamlayın…",
+        "newLink": "Yeni bağlantı al",
+        "step1Title": "Discord hesabınızı bağlayın",
+        "step1Desc": "{{name}} adlı botun hangi Discord hesabına ait olduğunu Orca’nın bilmesi için kendi tarayıcınızda Discord ile oturum açın. Bu adım size özeldir ve paylaşılamaz.",
+        "step2Title": "Discord’a ekle",
+        "step2Desc": "Orca uygulamasını bir sunucuya yükleyin veya bir sunucu yöneticisiyle tek kullanımlık davet paylaşın.",
+        "existingServers": "Orca’nın yüklü olduğu sunucular",
+        "addToServer": "Ekle",
+        "step2InviteHint": "Davet yalnızca Orca uygulamasını yükler ve hiçbir Discord hesabını bağlamaz. Yüklemeyi kendiniz onaylayın veya bu tek kullanımlık daveti bir sunucu yöneticisine gönderin.",
+        "preparingLink": "Davet bağlantısı hazırlanıyor…",
+        "addToDiscord": "Discord’a ekle",
+        "linkButton": "Discord hesabını bağla"
+      },
+      "connection": {
+        "installedBy": "yükleyen: {{name}}",
+        "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
+        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramayacak. Bu bot için burada kayıtlı Discord kişileri ve rolleri kaldırılacak. Hesabınız {{server}} sunucusuna bağlı kalacak. Sunucuyu başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantısını kesebilirsiniz.",
+        "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramayacak. Bu bot için burada kayıtlı Discord kişileri ve rolleri kaldırılacak. Orca, {{server}} sunucusunun hesabınızla bağlantısını kesecek. Başka bir Orca hesabı sunucuyu hâlâ kullanıyorsa Orca Discord’da kalacak.",
+        "removeConfirm": "Kaldır",
+        "disconnectRetryHint": "{{error}} Ayarlar › Discord bölümünden {{server}} sunucusunun bağlantısını kesmeyi tekrar deneyebilirsiniz.",
+        "finishSetup": "Kurulumu tamamla",
+        "unlinked": "Orca’nın {{server}} sunucusunda yanıt verebilmesi için Discord hesabınızı bağlayın.",
+        "notInstalled": "Orca, {{server}} sunucusuna yüklenmemiş.",
+        "keptOnOtherComputer": "{{server}} sunucusu başka bir bilgisayarda hâlâ kullanıldığı için bağlı kaldı."
+      },
+      "whoCanAsk": {
+        "deletedRole": "Silinmiş rol",
+        "roleTag": "Discord rolü",
+        "roleNote": "{{server}} sunucusunda {{roles}} sahibi olan herkes {{name}} adlı bota soru sorabilir ve botun araçlarını kullanabilir. Onay yetkisi hâlâ şu kişide: {{owner}}.",
+        "addOneRole": "1 rol ekle",
+        "addSelected": "{{count}} tane ekle",
+        "searchIn": "{{server}} sunucusunda Discord rolleri veya kişileri ara",
+        "rolesHeading": "Discord rolleri",
+        "peopleIn": "{{server}} sunucusunda görülen kişiler",
+        "add": "Kişi veya Discord rolü ekle",
+        "noMatch": "“{{query}}” ile eşleşen rol veya kişi yok",
+        "noMatchDetail": "Orca’nın {{server}} sunucusunda gördüğü Discord rolleri ve kişiler eklenebilir. Diğer kişilere size danışmalarını söyleyen bir yanıt gider.",
+        "outsiders": "{{server}} sunucusundaki diğer kişilere size danışmalarını söyleyen bir yanıt gider.",
+        "needsSetup": "Discord hesabınızı bağlayıp Orca’yı {{server}} sunucusuna yüklemek için kurulumu tamamlayın. Ardından burada rol veya kişi seçin.",
+        "you": "siz"
+      },
+      "account": {
+        "descriptionOnHost": "{{host}} üzerinde bot adı belirtmeden @Orca’yı etiketlediğinizde kullanılacak kişisel varsayılanınız.",
+        "description": "Bot adı belirtmeden @Orca’yı etiketlediğinizde kullanılacak kişisel varsayılanınız. Her sunucu ve doğrudan mesajlar için ayrı ayrı ayarlanır.",
+        "disconnectTitle": "{{server}} sunucusunun bağlantısı kesilsin mi?",
+        "disconnectNote": "{{server}} sunucusunun Orca hesabınızla bağlantısı kesilir. Hesabınıza bağlı başka bir bilgisayarın bu sunucuyu kullanmadığından emin olun. Başka bir Orca hesabı sunucuyu hâlâ kullanıyorsa Orca Discord’da kalır.",
+        "disconnect": "Bağlantıyı kes",
+        "dmAndFallback": "Doğrudan mesajlar ve yedek seçim",
+        "linkedAs": "Bağlı hesap: @{{username}}",
+        "globalDefaultLabel": "Doğrudan mesajlar ve yedek seçim için varsayılanınız",
+        "noBotsInServer": "Bu sunucuda bots yok",
+        "yourDefaultHere": "Bu sunucudaki varsayılanınız",
+        "serverDefaultLabel": "{{server}} sunucusundaki varsayılanınız",
+        "linkFromApp": "Discord hesabınızı {{host}} ile eşleştirilmiş bir bilgisayardaki Orca’dan bağlayın.",
+        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Hesaplar › Bağlı hesaplar bölümünden Discord’u ekleyin."
+      },
+      "signOut": {
+        "title": "Discord’da @{{username}} oturumu kapatılsın mı?",
+        "one": "{{bots}} şu anda Discord’da yanıt veriyor. @{{username}} olarak tekrar oturum açana kadar yanıt vermeyecek.",
+        "many": "{{bots}} şu anda Discord’da yanıt veriyor. @{{username}} olarak tekrar oturum açana kadar hiçbiri yanıt vermeyecek."
+      }
     }
   },
   "plugins": {
