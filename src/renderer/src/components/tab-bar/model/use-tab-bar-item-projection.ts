@@ -40,6 +40,7 @@ export function useTabBarItemProjection({
   unifiedTabs,
   unifiedTabByVisibleId,
   generatedTabTitlesEnabled,
+  pinnedTabsIconOnly,
   statusByRelativePath
 }: {
   props: TabBarProps
@@ -47,6 +48,7 @@ export function useTabBarItemProjection({
   unifiedTabs: readonly Tab[]
   unifiedTabByVisibleId: Map<string, Tab>
   generatedTabTitlesEnabled: boolean
+  pinnedTabsIconOnly: boolean
   statusByRelativePath: Map<string, GitFileStatus>
 }): TabBarItemProjection {
   const {
@@ -187,7 +189,8 @@ export function useTabBarItemProjection({
   const chatNames = useStructuredChatTabNames()
   const tabStripLayoutKey = useMemo(
     () =>
-      buildTabStripLayoutKey(
+      // Why: collapsing pinned tabs to their icon resizes the strip, so its measured layout must re-key.
+      `${pinnedTabsIconOnly}\u001f${buildTabStripLayoutKey(
         orderedItems,
         generatedTabTitlesEnabled,
         expandedPaneByTabId,
@@ -195,8 +198,9 @@ export function useTabBarItemProjection({
         chatNames,
         undefined,
         disambiguatedTerminalTitles
-      ),
+      )}`,
     [
+      pinnedTabsIconOnly,
       expandedPaneByTabId,
       generatedTabTitlesEnabled,
       orderedItems,

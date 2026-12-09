@@ -7,6 +7,8 @@ export type EditorFileTabProps = {
   file: OpenFile & { tabId?: string }
   isActive: boolean
   isPinned: boolean
+  /** Collapse a pinned tab to its icon (the pinnedTabsIconOnly setting). */
+  pinnedIconOnly?: boolean
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
   tabCount: number

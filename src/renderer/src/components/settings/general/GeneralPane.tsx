@@ -197,6 +197,29 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          <SearchableSetting
+            title={t('settings.general.pinnedTabsIconOnly.title', 'Show pinned tabs as icons only')}
+            description={t(
+              'settings.general.pinnedTabsIconOnly.description',
+              'Pinned tabs shrink to their icon, so they stand out and leave more room for other tabs.'
+            )}
+            keywords={['pinned', 'pin', 'tab', 'icon', 'compact', 'space']}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.pinnedTabsIconOnly.title',
+                'Show pinned tabs as icons only'
+              )}
+              description={t(
+                'settings.general.pinnedTabsIconOnly.description',
+                'Pinned tabs shrink to their icon, so they stand out and leave more room for other tabs.'
+              )}
+              checked={settings.pinnedTabsIconOnly === true}
+              onChange={() =>
+                updateSettings({ pinnedTabsIconOnly: settings.pinnedTabsIconOnly !== true })
+              }
+            />
+          </SearchableSetting>
         </SettingsGroup>
       ) : null}
       {showNavigation || showRuntime ? (

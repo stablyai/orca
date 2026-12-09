@@ -20,7 +20,7 @@ import {
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { TAB_ICON_ONLY_ROOT_CLASSES, TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
@@ -45,6 +45,7 @@ export default function BrowserTab({
   tab,
   isActive,
   isPinned,
+  pinnedIconOnly = false,
   tabCount,
   onActivate,
   onClose,
@@ -58,6 +59,7 @@ export default function BrowserTab({
   tab: BrowserWorkspace
   isActive: boolean
   isPinned: boolean
+  pinnedIconOnly?: boolean
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
   tabCount: number
@@ -130,7 +132,8 @@ export default function BrowserTab({
     { onActivate }
   )
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const iconOnly = isPinned && pinnedIconOnly
+  const slotProps = useTabStripSlotProps(tab.id, isActive, iconOnly)
 
   const tabRoot = (
     <div
@@ -140,7 +143,9 @@ export default function BrowserTab({
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...listeners}
-      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      // Why: collapsed to an icon there is no text to name the tab, and dnd-kit's role="button" needs one.
+      aria-label={iconOnly ? tabLabel : undefined}
+      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)} ${iconOnly ? TAB_ICON_ONLY_ROOT_CLASSES : ''}`}
       onPointerDown={(e) => {
         onTabPointerDown(
           e,
@@ -166,7 +171,7 @@ export default function BrowserTab({
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {iconOnly ? null : <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>}
       {hasPendingPrompt && (
         <span
           data-browser-tab-prompt-badge=""
@@ -227,7 +232,7 @@ export default function BrowserTab({
           ) : (
             <TabHoverCard
               title={tabLabel}
-              showWhenUnclipped={controllerHost !== null || hasPendingPrompt}
+              showWhenUnclipped={controllerHost !== null || hasPendingPrompt || iconOnly}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={
                 hasPendingPrompt

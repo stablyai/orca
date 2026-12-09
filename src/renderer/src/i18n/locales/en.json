@@ -1756,7 +1756,16 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "pinnedTabsIconOnly": {
+        "title": "Show pinned tabs as icons only",
+        "description": "Pinned tabs shrink to their icon, so they stand out and leave more room for other tabs.",
+        "keyword": {
+          "icon": "icon",
+          "compact": "compact",
+          "space": "space"
+        }
+      }
     },
     "openInApp": {
       "preset": {

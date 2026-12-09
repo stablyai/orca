@@ -71,6 +71,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     unifiedTabs: runtime.unifiedTabs,
     unifiedTabByVisibleId: runtime.unifiedTabByVisibleId,
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
+    pinnedTabsIconOnly: runtime.pinnedTabsIconOnly,
     statusByRelativePath: runtime.statusByRelativePath
   })
   const bots = useWorkspaceAgents(worktreeId)
