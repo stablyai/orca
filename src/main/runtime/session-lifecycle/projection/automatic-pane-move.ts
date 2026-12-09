@@ -9,12 +9,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
-import {
-  isSnapshotValidForPane,
-  noteHolderSnapshotRestarted,
-  scanAutomaticPaneHolders,
-  type AutomaticPaneHolderSnapshot
-} from './automatic-pane-holders'
+import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
@@ -43,10 +38,7 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
   private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
-  private readonly holdersByProvider = new Map<
-    AutomaticSwitchProvider,
-    AutomaticPaneHolderSnapshot
-  >()
+  private readonly holders = new AutomaticPaneHolderStore()
   private readonly pendingSpentAccounts = new Map<
     AutomaticSwitchProvider,
     { accounts: Set<string | null>; allowAny: boolean }
@@ -58,6 +50,14 @@ export class AutomaticPaneMover {
 
   whenIdle(provider: AutomaticSwitchProvider): Promise<void> {
     return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
+  }
+
+  clearHolderSnapshots(provider?: AutomaticSwitchProvider): void {
+    this.holders.clear(provider)
+  }
+
+  notePtyExited(ptyId: string): void {
+    this.holders.notePtyExited(ptyId)
   }
 
   noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
@@ -120,7 +120,7 @@ export class AutomaticPaneMover {
           return true
         }
         if (!this.deps.isSwitchingEnabled()) {
-          this.holdersByProvider.delete(provider)
+          this.holders.clear(provider)
           return false
         }
         const account = terminal.paneAccount(pane)
@@ -132,7 +132,7 @@ export class AutomaticPaneMover {
           pane.cannotFollow ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
           this.deps.restartRefusalBeforeStop(pane.pty) !== null ||
-          (pane.session && (await this.isShared(provider, terminal, pane, target)))
+          (pane.session && (await this.holders.isShared(provider, terminal, pane, target)))
         ) {
           return false
         }
@@ -165,17 +165,17 @@ export class AutomaticPaneMover {
       pending.allowAny = false
     }
     if (!this.deps.isSwitchingEnabled()) {
-      this.holdersByProvider.delete(provider)
+      this.holders.clear(provider)
       clear()
       return
     }
     const targetAccount = terminal.hostAccount()
-    const { panes, snapshot } = await this.scanHolders(provider, terminal, targetAccount)
+    const { panes, snapshot } = await this.holders.scan(provider, terminal, targetAccount)
     const { holders } = snapshot
     let superseded = false
     for (const pane of panes) {
       if (!this.deps.isSwitchingEnabled()) {
-        this.holdersByProvider.delete(provider)
+        this.holders.clear(provider)
         clear()
         return
       }
@@ -260,10 +260,12 @@ export class AutomaticPaneMover {
         previousPtyId: pane.pty.ptyId,
         session: pane.session
       })
-      noteHolderSnapshotRestarted(
-        this.holdersByProvider.get(provider),
+      this.holders.noteRestarted(
+        provider,
         pane.pty.ptyId,
-        result.ptyId
+        result.ptyId,
+        pane.paneKey,
+        pane.session?.id ?? null
       )
       return true
     } catch (error) {
@@ -274,32 +276,5 @@ export class AutomaticPaneMover {
       })
       return false
     }
-  }
-
-  private async scanHolders(
-    provider: AutomaticSwitchProvider,
-    terminal: AutomaticSwitchTerminalAdapter,
-    target: string | null
-  ) {
-    const result = await scanAutomaticPaneHolders(terminal, target)
-    this.holdersByProvider.set(provider, result.snapshot)
-    return result
-  }
-
-  private async isShared(
-    provider: AutomaticSwitchProvider,
-    terminal: AutomaticSwitchTerminalAdapter,
-    pane: AutomaticSwitchTerminalPane,
-    target: string | null
-  ): Promise<boolean> {
-    const sessionId = pane.session?.id
-    if (!sessionId) {
-      return false
-    }
-    if (isSnapshotValidForPane(this.holdersByProvider.get(provider), terminal, pane, target)) {
-      return false
-    }
-    const { snapshot } = await this.scanHolders(provider, terminal, target)
-    return (snapshot.holders.get(sessionId) ?? 0) > 1
   }
 }

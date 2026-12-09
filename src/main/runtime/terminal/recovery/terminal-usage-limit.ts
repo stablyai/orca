@@ -65,11 +65,11 @@ export class TerminalUsageLimit {
       !isAgentPaneIdlePhase(change.from)
     const isRestored =
       change.kind === 'seeded' && !change.fromTitle && isAgentPaneIdlePhase(change.phase)
-    if (
-      (!isTurnEnd && !isRestored) ||
-      change.workspace.sshHostId !== null ||
-      !this.deps.isSwitchingEnabled()
-    ) {
+    if (!this.deps.isSwitchingEnabled()) {
+      this.deps.paneMover()?.clearHolderSnapshots()
+      return
+    }
+    if ((!isTurnEnd && !isRestored) || change.workspace.sshHostId !== null) {
       return
     }
     const row = this.deps.readHookRow(change.paneKey)
