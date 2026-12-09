@@ -10,7 +10,8 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AcpBackgroundTaskUpdate } from '../acp-dialects/acp-dialect'
+import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 
@@ -91,6 +92,30 @@ export class AcpBackgroundTaskTimeline {
   reconcile(taskId: string, thread: string): ProviderTimelineEvent[] {
     this.tools.backgrounded.releaseUnverifiableHold(taskId)
     return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
+  }
+
+  /** Translate a handed-off call's task update plus any independent shell metadata it carried. */
+  translateBackgrounded(
+    backgrounded: AcpBackgroundTaskUpdate,
+    update: ToolCallUpdate,
+    dialect: Pick<AcpDialect, 'toolBackgroundTasks'>,
+    join: ProviderTimelineJoin,
+    at: number
+  ): ProviderTimelineEvent[] {
+    const tool = {
+      kind: 'tool-call' as const,
+      name: 'tool',
+      input: undefined,
+      state: 'completed' as const
+    }
+    const extra =
+      backgrounded.state !== 'working'
+        ? (dialect.toolBackgroundTasks?.(update, tool, at) ?? []).filter((t) => {
+            const target = this.tools.backgrounded.alias(t.taskId) ?? t.taskId
+            return target !== backgrounded.taskId && this.hasTask(target)
+          })
+        : []
+    return this.translate([backgrounded, ...extra], join)
   }
 
   translate(
