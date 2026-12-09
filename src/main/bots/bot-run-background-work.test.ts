@@ -303,6 +303,7 @@ function createRunHarness() {
       return () => {}
     },
     currentWork: async () => null,
+    sessionAgent: () => 'claude' as const,
     reads: { readChildWork: () => [...liveChildren.values()] },
     journalReads: async () => ({
       ...reads,

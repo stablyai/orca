@@ -17,9 +17,11 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { awakeNow } from '../power/awake-clock'
-import { awakeClock, type BackgroundRunPower } from './bot-background-run'
-import { hasLiveBackgroundWork, resolveRunBackgroundWork } from './bot-run-background-work'
+import {
+  createBackgroundWaitTracker,
+  resolveRunBackgroundWork,
+  type BackgroundWaitOptions
+} from './bot-run-background-work'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -81,6 +83,7 @@ type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 > & {
+  sessionAgent?: StructuredAgentSessionHost['sessionAgent']
   reads?: Pick<StructuredAgentSessionHost['reads'], 'readChildWork'>
 }
 
@@ -89,16 +92,6 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
-function backgroundBlocking(
-  event: Exclude<AgentSessionSubscribeEvent, { type: 'end' }>
-): boolean | undefined {
-  const bg =
-    event.backgroundTasks === undefined && event.type !== 'batch'
-      ? event.page?.backgroundTasks
-      : event.backgroundTasks
-  return bg === undefined ? undefined : hasLiveBackgroundWork(bg?.children)
-}
-
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
@@ -106,7 +99,7 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | 'waiting-background' | null> {
+): Promise<BotTurnEnd | 'waiting-background' | 'waiting-background-child' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card?.state === 'waiting'
@@ -220,20 +213,13 @@ function batchChangesTurnEvidence(
  *  Chat other turns end first, and a turn end is announced only once no queued send is owed. */
 export function watchBotTurnEnds(
   host: BotTurnHost,
-  options?: {
-    waitForBackgroundWork?: boolean
-    power?: Pick<BackgroundRunPower, 'awakeNow'>
-    backgroundWaitLimitMs?: number
-  }
+  options?: { waitForBackgroundWork?: boolean } & BackgroundWaitOptions
 ): BotTurnWatch {
-  const waitForBackground = options?.waitForBackgroundWork === true
-  const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
   const turnEnds = new Map<string, number>()
   const abort = new AbortController()
   let ended = false
   let wake = (): void => {}
   let disposeJournal = (): void => {}
-  let bgCap: { expired: () => boolean; stop: () => void } | undefined
   const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
   const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
@@ -241,7 +227,6 @@ export function watchBotTurnEnds(
       if (event.type === 'end') {
         ended = true
         abort.abort(stopped())
-        bgCap?.stop()
         disposeJournal()
       } else if (event.type === 'completion') {
         const { sessionId } = event.completion
@@ -256,7 +241,6 @@ export function watchBotTurnEnds(
     ended = true
     abort.abort(stopped())
     turnEnds.clear()
-    bgCap?.stop()
     disposeJournal()
     wake()
     unsubscribeCompletions()
@@ -267,15 +251,24 @@ export function watchBotTurnEnds(
       if (ended) {
         throw stopped()
       }
+      const waitForBackground =
+        options?.waitForBackgroundWork === true && host.sessionAgent?.(send.sessionId) === 'claude'
       let changes = 0
       let lastWorkSignature: string | undefined
-      let waitingBackground = false
-      let lastBgBlocking: boolean | undefined
+      const bg = createBackgroundWaitTracker(
+        waitForBackground,
+        options,
+        () => host.reads?.readChildWork(send.sessionId),
+        () => !ended && ((changes += 1), wake())
+      )
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
-      disposeJournal = () => journalChanged.dispose()
+      disposeJournal = () => {
+        bg.stop()
+        journalChanged.dispose()
+      }
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
@@ -287,7 +280,7 @@ export function watchBotTurnEnds(
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
-              lastBgBlocking = backgroundBlocking(event)
+              bg.onEvent(event)
               journalChanged.schedule(send.sessionId)
               return
             }
@@ -295,14 +288,7 @@ export function watchBotTurnEnds(
               const signature = batchWorkSignature(event)
               const workChanged = signature !== undefined && signature !== lastWorkSignature
               lastWorkSignature = signature ?? lastWorkSignature
-              const bgBlocking = backgroundBlocking(event)
-              const bgCleared =
-                waitForBackground &&
-                waitingBackground &&
-                bgBlocking === false &&
-                lastBgBlocking !== false
-              lastBgBlocking = bgBlocking ?? lastBgBlocking
-              if (batchChangesTurnEvidence(event, workChanged || bgCleared)) {
+              if (batchChangesTurnEvidence(event, workChanged || bg.onEvent(event))) {
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -311,6 +297,7 @@ export function watchBotTurnEnds(
         .catch(() => () => {})
       disposeJournal = () => {
         disposeJournal = () => {}
+        bg.stop()
         journalChanged.dispose()
         unsubscribe()
       }
@@ -324,20 +311,18 @@ export function watchBotTurnEnds(
             send,
             abort.signal,
             waitForBackground,
-            bgCap?.expired() ?? false
+            bg.expired()
           ).catch(() => unavailable('unread'))
-          waitingBackground = end === 'waiting-background'
-          if (end === 'waiting-background') {
-            if (!bgCap) {
-              const clock = awakeClock(options?.power ?? { awakeNow })
-              const done = Promise.withResolvers<void>()
-              bgCap = { expired: () => clock.awakeFor() >= bgLimitMs, stop: () => done.resolve() }
-              void clock
-                .limit(done.promise, bgLimitMs)
-                .then((res) => res === 'timed_out' && !ended && ((changes += 1), wake()))
+          if (end === 'waiting-background' || end === 'waiting-background-child') {
+            if (bg.enterWait(end === 'waiting-background-child')) {
+              changes += 1
+              continue
             }
-          } else if (end && !ended) {
-            return end
+          } else {
+            bg.leaveWait()
+            if (end && !ended) {
+              return end
+            }
           }
           while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))
