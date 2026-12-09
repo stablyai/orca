@@ -54,6 +54,7 @@ import type {
   WslDriveLegacyGitSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
+import type { SinglePaneWidthSettings } from '../single-pane-width-settings'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -94,6 +95,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginSystemSettings &
   TerminalScrollSettings &
   TerminalBoldBrightSettings &
+  SinglePaneWidthSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &

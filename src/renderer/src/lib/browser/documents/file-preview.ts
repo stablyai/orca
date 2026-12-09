@@ -19,6 +19,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { sideGroupPlacement } from './side-group-placement'
 import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
+import { findReusableRightSplitGroupId } from '@/lib/simulator/tabs/emulator-right-split-target'
 import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
@@ -155,7 +156,7 @@ function openDocPreviewTab(
     activate: boolean
     placementWorkspaceId?: string
   },
-  placement?: Pick<CreateBrowserTabOptions, 'targetGroupId' | 'split'>
+  placement?: Pick<CreateBrowserTabOptions, 'targetGroupId' | 'split' | 'placementFixed'>
 ): void {
   const docLocation = {
     kind: 'workspace-doc' as const,
@@ -276,13 +277,23 @@ export function openFilePreviewToSide(params: {
   if (!side) {
     return
   }
-  const { sourceGroupId, existingSibling } = side
+  const { sourceGroupId } = side
 
-  // Keep paired side splits unfocused; host snapshots interpret activated empty groups as terminals.
+  // Why the right sibling only: the preview must sit to the RIGHT of its source.
+  const existingSibling = findReusableRightSplitGroupId(
+    state.layoutByWorktree[worktreeId],
+    sourceGroupId
+  )
+  // Why the unfocused split on a paired workspace: the preview opens in the background, and a host
+  // snapshot reads an activated empty group as a terminal pane.
   const activate = !runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-  const placement = existingSibling
-    ? { targetGroupId: existingSibling }
-    : { split: { sourceGroupId, splitDirection: 'right' as const, activate } }
+  // Why placementFixed: the right split was chosen on purpose; automatic placement must not flip it.
+  const placement = {
+    ...(existingSibling
+      ? { targetGroupId: existingSibling }
+      : { split: { sourceGroupId, splitDirection: 'right' as const, activate } }),
+    placementFixed: true
+  }
 
   if (plan.status === 'doc-preview') {
     openDocPreviewTab(
