@@ -81,6 +81,8 @@ export type OwnedMobileTerminalCreateOptions = {
   refuseSleptWorktree?: boolean
   resumesSleepingRecord?: true
   reopensPane?: true
+  /** Seed the new terminal's scrollback from this stopped session's kept history, then discard it. */
+  historySeedFromSessionId?: string
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */
