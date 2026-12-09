@@ -32,10 +32,12 @@ export function formatRailMetric(
   }
   if (section.tightestRemaining <= 100) {
     const clampedRemaining = Math.max(0, Math.min(100, section.tightestRemaining))
-    const displayed = getDisplayedUsagePercentage(100 - clampedRemaining, display)
+    const usedPercent = 100 - clampedRemaining
+    const displayed = getDisplayedUsagePercentage(usedPercent, display)
+    const displayedRemaining = getDisplayedUsagePercentage(usedPercent, 'remaining')
     return {
       text: `${displayed}%`,
-      urgent: clampedRemaining <= RAIL_URGENT_REMAINING_PERCENT
+      urgent: displayedRemaining <= RAIL_URGENT_REMAINING_PERCENT
     }
   }
   return { text: '—', urgent: false }

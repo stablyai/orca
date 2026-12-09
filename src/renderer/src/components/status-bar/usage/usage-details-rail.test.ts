@@ -11,6 +11,12 @@ describe('UsageDetailsRail helpers', () => {
       text: '90%',
       urgent: true
     })
+    expect(formatRailMetric({ balanceLabel: null, tightestRemaining: 10.33 }, 'remaining')).toEqual(
+      {
+        text: '10%',
+        urgent: true
+      }
+    )
     expect(formatRailMetric({ balanceLabel: null, tightestRemaining: 33.4 }, 'remaining')).toEqual({
       text: '33%',
       urgent: false
