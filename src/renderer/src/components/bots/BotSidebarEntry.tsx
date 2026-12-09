@@ -146,7 +146,8 @@ export function BotSidebarEntry({
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive}
+        // Let the chat row own the active state while the chat list is showing.
+        isActive={isActive && !botListsUnderRow({ folded, hostDown: offline })}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
