@@ -56,4 +56,34 @@ describe('file links wrapped inside a table cell', () => {
 
     expect([...links, ...guesses].map((link) => link.pathText)).toContain('docs/very-items.md')
   })
+
+  it('reads a path of up to twenty rows from either end', () => {
+    const row = (text: string): string => `│ ${text.padEnd(9)} │ x │`
+    const middle = Array.from({ length: 10 }, () => 'aaaaaaaaa')
+    const lines = [row('docs/aaaa'), ...middle.map(row), row('aaaaaa.md')].map((text) =>
+      makeBufferLine(text)
+    )
+    const buffer = { getLine: (y: number) => lines[y] }
+    const pathsAt = (y: number): string[] => {
+      const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x: 4, y }, 20)
+      return [...links, ...guesses].map((link) => link.pathText)
+    }
+    const fullPath = `docs/aaaa${middle.join('')}aaaaaa.md`
+
+    expect(pathsAt(1)).toContain(fullPath)
+    expect(pathsAt(12)).toContain(fullPath)
+  })
+
+  it('also reads the path alone when other text fills the cell before or after it', () => {
+    const row = (text: string): string => `│ ${text.padEnd(9)} │ x │`
+    const pathsAt = (cells: string[], y: number): string[] => {
+      const lines = cells.map((text) => makeBufferLine(row(text)))
+      const buffer = { getLine: (lineY: number) => lines[lineY] }
+      const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x: 4, y }, 20)
+      return [...links, ...guesses].map((link) => link.pathText)
+    }
+
+    expect(pathsAt(['abcdefghi', 'docs/very', '-items.md'], 2)).toContain('docs/very-items.md')
+    expect(pathsAt(['docs/very', '-items.md', 'abcdefghi'], 1)).toContain('docs/very-items.md')
+  })
 })
