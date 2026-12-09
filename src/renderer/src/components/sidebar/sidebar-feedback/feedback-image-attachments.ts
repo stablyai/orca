@@ -88,10 +88,7 @@ export function hasAttachableFeedbackImage(
   return (
     existingCount < MAX_FEEDBACK_IMAGE_COUNT &&
     files.some(
-      (file) =>
-        isSupportedType(file.type) &&
-        file.size > 0 &&
-        (file.size <= fitBytes || canAttachWithin(file, fitBytes))
+      (file) => isSupportedType(file.type) && file.size > 0 && canAttachWithin(file, fitBytes)
     )
   )
 }

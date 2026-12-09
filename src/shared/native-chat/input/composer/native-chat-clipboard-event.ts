@@ -46,7 +46,7 @@ export function textOnlyLabelsCopiedFiles(text: string, files: readonly string[]
   const names = files.map(lastPathSegment).sort()
   const labels = text
     .trim()
-    .split(/\r\n|\r|\n/)
+    .split(/\r\n|\r|\n/, names.length + 1)
     .map((line) => labelledFileName(line.trim()))
     .sort()
   return labels.length === names.length && labels.every((label, i) => label === names[i])
@@ -65,9 +65,10 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
 }
 
-/** Real text beats pasted images: Office copies carry a picture of their text, Finder copies only name files. */
+/** In a text field, real text beats pasted images: Office copies carry a picture of their text, Finder copies only name files. */
 export function clipboardEventImageYieldsToText<F extends ClipboardFileLike>(
-  event: ClipboardEventDataLike<F>
+  event: ClipboardEventDataLike<F>,
+  intoTextField: boolean
 ): boolean {
-  return clipboardEventPromptText(event, true) !== ''
+  return intoTextField && clipboardEventPromptText(event, true) !== ''
 }

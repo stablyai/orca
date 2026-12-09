@@ -121,7 +121,9 @@ export function useGitHubImageEvents<Destination>(
     attachDrop,
     paste: (event: ClipboardEvent | React.ClipboardEvent<HTMLTextAreaElement>) => {
       const files = Array.from(event.clipboardData?.files ?? [])
-      return files.length > 0 && !clipboardEventImageYieldsToText(event) && latest.current(files)
+      return (
+        files.length > 0 && !clipboardEventImageYieldsToText(event, true) && latest.current(files)
+      )
     }
   }
 }

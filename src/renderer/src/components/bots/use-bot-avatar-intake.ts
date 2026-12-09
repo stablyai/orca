@@ -1,6 +1,8 @@
 // The picker's intake: the file chooser, and image paste and drop anywhere in its dialog or popover.
 // New bot's picture button and its popover picker share one intake state, each listening on its own surface.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { clipboardEventImageYieldsToText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import {
   avatarPngFromBlob,
   BotAvatarIntakeFailure,
@@ -191,8 +193,8 @@ export function useBotAvatarIntakeHost(
       setDragging(false)
     }
     const onPaste = (event: ClipboardEvent): void => {
-      const image = pastedAvatarSource(event)
-      if (image) {
+      const image = pastedAvatarSource(event.clipboardData)
+      if (image && !clipboardEventImageYieldsToText(event, isEditableTarget(event.target))) {
         event.preventDefault()
         event.stopPropagation()
         takeFromHost(image)

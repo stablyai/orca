@@ -239,7 +239,10 @@ export function SidebarFeedbackDialog({
         // Handle image paste across the dialog even without a textarea caret.
         onPaste={(event) => {
           const pasted = extractImageFilesFromDataTransfer(event.clipboardData)
-          if (pasted.length === 0 || clipboardEventImageYieldsToText(event)) {
+          if (
+            pasted.length === 0 ||
+            clipboardEventImageYieldsToText(event, event.target === feedbackTextareaRef.current)
+          ) {
             return
           }
           // Consume only attachable image pastes; rejection toasts must not cost co-pasted text.
