@@ -4,18 +4,10 @@ import { publishSystemResume, publishSystemSuspend } from './system-power-lifecy
 
 export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
-type PowerLifecycleEvent =
-  | 'suspend'
-  | 'resume'
-  | 'lock-screen'
-  | 'unlock-screen'
-  | 'speed-limit-change'
-  | 'user-did-resign-active'
-  | 'thermal-state-change'
+type ResumeEventSource = Pick<NodeJS.EventEmitter, 'on' | 'off'>
 
-type ResumeEventSource = {
-  on(event: PowerLifecycleEvent, listener: (...args: unknown[]) => void): unknown
-  off(event: PowerLifecycleEvent, listener: (...args: unknown[]) => void): unknown
+function readProperty(value: unknown, key: string): unknown {
+  return value !== null && typeof value === 'object' ? Reflect.get(value, key) : undefined
 }
 
 type ResumeBroadcastWindow = {
@@ -37,7 +29,7 @@ const MIN_REPORTABLE_SUSPEND_MS = 60_000
 export function registerSystemResumeBroadcast(
   options: SystemResumeBroadcastOptions = {}
 ): () => void {
-  const resumeSource = options.resumeSource ?? (powerMonitor as unknown as ResumeEventSource)
+  const resumeSource: ResumeEventSource = options.resumeSource ?? powerMonitor
   const getWindows = options.getWindows ?? (() => BrowserWindow.getAllWindows())
   const now = options.now ?? Date.now
   const platform = options.platform ?? process.platform
@@ -63,7 +55,7 @@ export function registerSystemResumeBroadcast(
     }
   }
 
-  const standbyListeners: [PowerLifecycleEvent, (...args: unknown[]) => void][] = []
+  const standbyListeners: [string, (...args: unknown[]) => void][] = []
   if (platform === 'win32') {
     const onLockScreen = (): void => {
       recordCrashBreadcrumb('system_power_event', { event: 'lock-screen' })
@@ -72,10 +64,8 @@ export function registerSystemResumeBroadcast(
       recordCrashBreadcrumb('system_power_event', { event: 'unlock-screen' })
     }
     const onSpeedLimitChange = (details?: unknown): void => {
-      const limit =
-        details && typeof details === 'object' && 'limit' in details
-          ? Number((details as { limit?: unknown }).limit)
-          : undefined
+      const rawLimit = readProperty(details, 'limit')
+      const limit = rawLimit === undefined ? undefined : Number(rawLimit)
       recordCrashBreadcrumb('system_power_event', {
         event: 'speed-limit-change',
         ...(limit !== undefined && Number.isFinite(limit) ? { limit } : {})
@@ -91,10 +81,8 @@ export function registerSystemResumeBroadcast(
       recordCrashBreadcrumb('system_power_event', { event: 'user-did-resign-active' })
     }
     const onThermalChange = (details?: unknown): void => {
-      const state =
-        details && typeof details === 'object' && 'state' in details
-          ? String((details as { state?: unknown }).state)
-          : undefined
+      const rawState = readProperty(details, 'state')
+      const state = rawState === undefined ? undefined : String(rawState)
       recordCrashBreadcrumb('system_power_event', {
         event: 'thermal-state-change',
         ...(state ? { state } : {})

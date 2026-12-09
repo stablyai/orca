@@ -201,7 +201,7 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
       const readPower = createMockPowerSource()
       const readWindows: EventLoopStallWindow[] = []
       const startedAt = Math.floor(performance.now()) - 500
-      const startedWallAt = Date.now() - 500
+      const startedWallAt = 1_700_000_000_000
       const readSummary = createEventLoopStallSummary(
         startedAt,
         {
@@ -248,10 +248,10 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
   })
 
   it('emits sleep, drift, sync-call CPU and idle/battery attributes on eventLoop.stalls spans', () => {
-    const records: { name?: string; attributes?: Record<string, unknown> }[] = []
+    const records: unknown[] = []
     const sink: TracerSink = {
       push: (record) => {
-        records.push(record as { name?: string; attributes?: Record<string, unknown> })
+        records.push(record)
       },
       flush: () => {},
       close: () => {}
@@ -285,17 +285,19 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
     })
 
     expect(records).toHaveLength(1)
-    expect(records[0]!.name).toBe('eventLoop.stalls')
-    expect(records[0]!.attributes).toMatchObject({
-      'eventLoop.process': 'main',
-      'eventLoop.maxGapWallDriftMs': 3,
-      'eventLoop.maxGapSleepOverlap': true,
-      'eventLoop.suspendsSinceLastTick': 1,
-      'eventLoop.longGapSyncCall': 'fs.readFileSync: orca-profile-index.json',
-      'eventLoop.longGapSyncCallMs': 8_600,
-      'eventLoop.longGapSyncCallCpuMs': 12,
-      'host.systemIdleState': 'locked',
-      'host.onBatteryPower': true
+    expect(records[0]).toMatchObject({
+      name: 'eventLoop.stalls',
+      attributes: {
+        'eventLoop.process': 'main',
+        'eventLoop.maxGapWallDriftMs': 3,
+        'eventLoop.maxGapSleepOverlap': true,
+        'eventLoop.suspendsSinceLastTick': 1,
+        'eventLoop.longGapSyncCall': 'fs.readFileSync: orca-profile-index.json',
+        'eventLoop.longGapSyncCallMs': 8_600,
+        'eventLoop.longGapSyncCallCpuMs': 12,
+        'host.systemIdleState': 'locked',
+        'host.onBatteryPower': true
+      }
     })
   })
 
@@ -336,6 +338,113 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
       maxGapMs: 4_000,
       maxGapSleepOverlap: true,
       suspendsSinceLastTick: 1
+    })
+  })
+
+  it('does not attribute a separate later sleep to an earlier CPU stall during the 1-tick recheck', () => {
+    const power = createMockPowerSource()
+    const windows: EventLoopStallWindow[] = []
+    const summary = createEventLoopStallSummary(
+      0,
+      {
+        tickMs: 500,
+        windowMs: 60_000,
+        reportableMaxGapMs: 100,
+        power: power.source
+      },
+      (window) => windows.push(window),
+      1_700_000_000_000
+    )
+
+    for (let t = 500; t <= 59_000; t += 500) {
+      summary.tick(t, 100, 1_700_000_000_000 + t)
+    }
+    // CPU stall ends at 60_500 (gap = 1_000 ms).
+    summary.tick(60_500, 1_100, 1_700_000_060_500)
+    expect(windows).toHaveLength(0)
+
+    // Separate sleep starts 100 ms AFTER the CPU stall tick ended.
+    power.set({ suspendCount: 1, lastSuspendAtMs: 60_600, lastResumeAtMs: 61_600 })
+    summary.pause()
+    summary.resume(61_600, 1_100, 1_700_000_061_600)
+    summary.tick(62_100, 1_102, 1_700_000_062_100)
+
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toMatchObject({
+      maxGapMs: 1_000,
+      maxGapSleepOverlap: false,
+      suspendsSinceLastTick: 0
+    })
+  })
+
+  it('gives a second larger gap on a deferred tick its own 1-tick late-suspend recheck', () => {
+    const power = createMockPowerSource()
+    const windows: EventLoopStallWindow[] = []
+    const summary = createEventLoopStallSummary(
+      0,
+      {
+        tickMs: 500,
+        windowMs: 2_000,
+        reportableMaxGapMs: 100,
+        power: power.source
+      },
+      (window) => windows.push(window),
+      1_700_000_000_000
+    )
+
+    // First gap hits windowMs -> deferred 1 tick.
+    summary.tick(2_500, 20, 1_700_000_002_500)
+    expect(windows).toHaveLength(0)
+
+    // Second larger gap lands on the deferred tick -> flushes first window, starts new window with its own recheck.
+    summary.tick(5_500, 30, 1_700_000_005_500)
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toMatchObject({
+      maxGapMs: 2_000,
+      maxGapSleepOverlap: false,
+      suspendsSinceLastTick: 0
+    })
+
+    // Queued suspend arrives right after the second gap tick.
+    power.set({ suspendCount: 1, lastSuspendAtMs: 5_501, lastResumeAtMs: 5_502 })
+    summary.pause()
+    summary.resume(5_502, 31, 1_700_000_005_502)
+    summary.tick(6_002, 32, 1_700_000_006_002)
+
+    expect(windows).toHaveLength(2)
+    expect(windows[1]).toMatchObject({
+      maxGapMs: 2_500,
+      maxGapSleepOverlap: true,
+      suspendsSinceLastTick: 1
+    })
+  })
+
+  it('preserves wall-drift and sleep metadata on uncounted gaps at or above maxCountedGapMs', () => {
+    const power = createMockPowerSource()
+    const windows: EventLoopStallWindow[] = []
+    const summary = createEventLoopStallSummary(
+      0,
+      {
+        tickMs: 500,
+        windowMs: 60_000,
+        reportableMaxGapMs: 100,
+        maxCountedGapMs: 60_000,
+        power: power.source
+      },
+      (window) => windows.push(window),
+      1_700_000_000_000
+    )
+
+    summary.tick(60_000, 10, 1_700_000_360_000)
+    summary.tick(60_500, 11, 1_700_000_360_500)
+
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toMatchObject({
+      maxGapMs: 0,
+      uncountedMaxGapMs: 59_500,
+      maxGapWallDriftMs: 300_000,
+      maxGapSleepOverlap: false,
+      suspendsSinceLastTick: 0
     })
   })
 

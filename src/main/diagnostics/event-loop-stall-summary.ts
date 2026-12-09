@@ -7,6 +7,8 @@ const BUSY_CPU_SHARE = 0.01
 const STALL_MS = 250
 /** A gap this long is a beachball: name when it began and the sync disk call that held main. */
 const LONG_GAP_MS = 1_000
+/** Queued suspend/resume callbacks fire right after the blocked tick returns; later sleeps belong to their own tick. */
+const LATE_SUSPEND_GRACE_MS = 50
 
 /** Timer drift only sees blocking that overlaps a tick, so counts are lower bounds; gaps over ~2 busy ticks always count. */
 export type EventLoopStallWindow = {
@@ -111,8 +113,50 @@ export function createEventLoopStallSummary(
   let maxGapWallDriftMs: number | undefined
   let maxGapSleepOverlap: boolean | undefined
   let maxGapSuspendsSinceLastTick: number | undefined
-  let pendingRecheck: { tickStartMs: number; endSuspendCount: number } | null = null
-  let deferredFlushForRecheck = false
+  let pendingRecheck: { tickStartMs: number; tickEndMs: number; endSuspendCount: number } | null =
+    null
+  let deferredFlushAtMs: number | null = null
+  const resetWindow = (nextWindowStart: number): void => {
+    windowStart = nextWindowStart
+    windowCpuMs = 0
+    maxGapMs = 0
+    maxGapCpuMs = 0
+    stallsSeen = 0
+    stalledMsSeen = 0
+    uncountedMaxGapMs = 0
+    idleTickMaxCpuMs = 0
+    longGapStartedAtMs = undefined
+    longGapSyncCall = undefined
+    maxGapWallDriftMs = undefined
+    maxGapSleepOverlap = undefined
+    maxGapSuspendsSinceLastTick = undefined
+    pendingRecheck = null
+    deferredFlushAtMs = null
+  }
+  const emitWindow = (endMs: number): void => {
+    report(
+      {
+        windowMs: Math.round(endMs - windowStart),
+        maxGapMs: Math.round(maxGapMs),
+        maxGapCpuMs: Math.round(maxGapCpuMs),
+        stallsSeen,
+        stalledMsSeen: Math.round(stalledMsSeen),
+        cpuMs: Math.round(windowCpuMs),
+        uncountedMaxGapMs: Math.round(uncountedMaxGapMs),
+        idleTickMaxCpuMs: Math.round(idleTickMaxCpuMs),
+        ...(longGapStartedAtMs === undefined ? {} : { longGapStartedAtMs }),
+        ...(longGapSyncCall ? { longGapSyncCall } : {}),
+        ...(maxGapWallDriftMs === undefined
+          ? {}
+          : { maxGapWallDriftMs: Math.round(maxGapWallDriftMs) }),
+        ...(maxGapSleepOverlap === undefined ? {} : { maxGapSleepOverlap }),
+        ...(maxGapSuspendsSinceLastTick === undefined
+          ? {}
+          : { suspendsSinceLastTick: maxGapSuspendsSinceLastTick })
+      },
+      endMs
+    )
+  }
   // The first tick measures a gap too: only calls running past its due time count.
   options.syncCalls?.reset(startedAt + intervalMs)
   return {
@@ -124,19 +168,30 @@ export function createEventLoopStallSummary(
         wallNow !== undefined && lastWallMs !== null ? wallNow - lastWallMs - elapsedMs : undefined
       const currentSuspendCount = options.power?.suspendCount() ?? 0
       const powerTimestamps = options.power?.timestamps()
-      // Re-check one tick after a new worst gap so a suspend queued behind the stall still tags it.
+      // Re-check one tick after a new worst gap so a suspend queued right behind it still tags it.
       if (pendingRecheck !== null && options.power) {
+        const recheckEndMs = pendingRecheck.tickEndMs + LATE_SUSPEND_GRACE_MS
+        const lateOverlap =
+          powerTimestamps !== undefined &&
+          overlapsPowerPeriod(pendingRecheck.tickStartMs, recheckEndMs, powerTimestamps)
         const lateSuspends = Math.max(0, currentSuspendCount - pendingRecheck.endSuspendCount)
-        if (lateSuspends > 0) {
-          maxGapSuspendsSinceLastTick = (maxGapSuspendsSinceLastTick ?? 0) + lateSuspends
+        if (lateOverlap) {
           maxGapSleepOverlap = true
-        } else if (
-          powerTimestamps &&
-          overlapsPowerPeriod(pendingRecheck.tickStartMs, now, powerTimestamps)
-        ) {
-          maxGapSleepOverlap = true
+          if (lateSuspends > 0) {
+            maxGapSuspendsSinceLastTick = (maxGapSuspendsSinceLastTick ?? 0) + lateSuspends
+          }
         }
         pendingRecheck = null
+      }
+      // Flush a window held 1 tick for recheck before applying the current tick to the next window.
+      if (deferredFlushAtMs !== null) {
+        if (!options.canReport || options.canReport()) {
+          const flushEndMs = deferredFlushAtMs
+          emitWindow(flushEndMs)
+          resetWindow(flushEndMs)
+        } else {
+          deferredFlushAtMs = null
+        }
       }
       const suspendsDelta = options.power
         ? Math.max(0, currentSuspendCount - lastSuspendCount)
@@ -161,20 +216,26 @@ export function createEventLoopStallSummary(
       windowCpuMs += tickCpuMs
       // Elapsed, not gap: a long idle tick must not shrink a missed sleep under the cap.
       const counted = !paused && elapsedMs < (options.maxCountedGapMs ?? Infinity)
-      if (!paused && !counted && gap > uncountedMaxGapMs) {
-        uncountedMaxGapMs = gap
-      }
-      if (counted && gap > maxGapMs) {
-        maxGapMs = gap
-        maxGapCpuMs = tickCpuMs
+      const recordGapDiagnostics = (): void => {
         maxGapWallDriftMs = wallDriftMs
         if (options.power) {
           maxGapSuspendsSinceLastTick = suspendsDelta ?? 0
           maxGapSleepOverlap =
             (suspendsDelta ?? 0) > 0 ||
             (powerTimestamps ? overlapsPowerPeriod(tickStartMs, now, powerTimestamps) : false)
-          pendingRecheck = { tickStartMs, endSuspendCount: currentSuspendCount }
+          pendingRecheck = { tickStartMs, tickEndMs: now, endSuspendCount: currentSuspendCount }
         }
+      }
+      if (!paused && !counted && gap > uncountedMaxGapMs) {
+        uncountedMaxGapMs = gap
+        if (maxGapMs === 0) {
+          recordGapDiagnostics()
+        }
+      }
+      if (counted && gap > maxGapMs) {
+        maxGapMs = gap
+        maxGapCpuMs = tickCpuMs
+        recordGapDiagnostics()
         if (gap >= LONG_GAP_MS) {
           // The previous tick reset the record to calls running past this tick's due time.
           longGapSyncCall = options.syncCalls?.longest() ?? undefined
@@ -195,52 +256,17 @@ export function createEventLoopStallSummary(
         uncountedMaxGapMs > 0
       ) {
         if (options.canReport && !options.canReport()) {
-          deferredFlushForRecheck = false
+          deferredFlushAtMs = null
           return intervalMs
         }
-        // Hold flush by at most one tick when the worst gap just landed, so a queued suspend tags it.
-        if (pendingRecheck !== null && !deferredFlushForRecheck) {
-          deferredFlushForRecheck = true
+        // Hold flush by strictly one tick when the worst gap just landed, so a queued suspend tags it.
+        if (pendingRecheck !== null) {
+          deferredFlushAtMs = now
           return intervalMs
         }
-        report(
-          {
-            windowMs: Math.round(now - windowStart),
-            maxGapMs: Math.round(maxGapMs),
-            maxGapCpuMs: Math.round(maxGapCpuMs),
-            stallsSeen,
-            stalledMsSeen: Math.round(stalledMsSeen),
-            cpuMs: Math.round(windowCpuMs),
-            uncountedMaxGapMs: Math.round(uncountedMaxGapMs),
-            idleTickMaxCpuMs: Math.round(idleTickMaxCpuMs),
-            ...(longGapStartedAtMs === undefined ? {} : { longGapStartedAtMs }),
-            ...(longGapSyncCall ? { longGapSyncCall } : {}),
-            ...(maxGapWallDriftMs === undefined
-              ? {}
-              : { maxGapWallDriftMs: Math.round(maxGapWallDriftMs) }),
-            ...(maxGapSleepOverlap === undefined ? {} : { maxGapSleepOverlap }),
-            ...(maxGapSuspendsSinceLastTick === undefined
-              ? {}
-              : { suspendsSinceLastTick: maxGapSuspendsSinceLastTick })
-          },
-          now
-        )
+        emitWindow(now)
       }
-      windowStart = now
-      windowCpuMs = 0
-      maxGapMs = 0
-      maxGapCpuMs = 0
-      stallsSeen = 0
-      stalledMsSeen = 0
-      uncountedMaxGapMs = 0
-      idleTickMaxCpuMs = 0
-      longGapStartedAtMs = undefined
-      longGapSyncCall = undefined
-      maxGapWallDriftMs = undefined
-      maxGapSleepOverlap = undefined
-      maxGapSuspendsSinceLastTick = undefined
-      pendingRecheck = null
-      deferredFlushForRecheck = false
+      resetWindow(now)
       return intervalMs
     },
     // System sleep stops timers without blocking the loop; never count it as a stall.
