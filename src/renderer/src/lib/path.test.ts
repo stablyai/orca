@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { basename, dirname, getRelativePathInsideRoot, joinGitFilePath, joinPath } from './path'
+import {
+  basename,
+  dirname,
+  getRelativePathInsideRoot,
+  joinGitFilePath,
+  joinHostRelativeFilePath,
+  joinPath
+} from './path'
 
 describe('joinPath', () => {
   it('joins onto a Windows drive root returned by dirname', () => {
@@ -48,5 +55,24 @@ describe('joinGitFilePath', () => {
     ['/home/u/repo', 'docs/what?.md']
   ])('joins under %s as joinPath does', (root, gitPath) => {
     expect(joinGitFilePath(root, gitPath)).toBe(joinPath(root, gitPath))
+  })
+})
+
+describe('joinHostRelativeFilePath', () => {
+  const wslRoot = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
+
+  it.each([
+    ['sub\\new?.md', `${wslRoot}\\sub\\new\uF03F.md`],
+    ['sub/new?.md', `${wslRoot}\\sub\\new\uF03F.md`],
+    ['sub\\deeper\\new.md', `${wslRoot}\\sub\\deeper\\new.md`]
+  ])('joins %s under a WSL worktree', (relativePath, joined) => {
+    expect(joinHostRelativeFilePath(wslRoot, relativePath)).toBe(joined)
+  })
+
+  it.each([
+    ['C:\\Users\\u\\repo', 'sub\\new.md'],
+    ['/home/u/repo', 'sub\\new.md']
+  ])('joins under %s as joinPath does', (root, relativePath) => {
+    expect(joinHostRelativeFilePath(root, relativePath)).toBe(joinPath(root, relativePath))
   })
 })
