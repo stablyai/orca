@@ -294,6 +294,11 @@ export class RemoteServerWindowFanout {
     sub.localSeq = 0
     sub.sentSnapshot = true
     const workspaces = this.cache.snapshot().flatMap((entry) => {
+      if (this.heldWorkspaces.has(entry.key)) {
+        // Defer held transfers until commit releases the hold so resubscribes never see pre-commit shares.
+        this.heldDirty.add(entry.key)
+        return []
+      }
       const share = sub.shareOf(entry.key)
       return share.kind === 'none'
         ? []

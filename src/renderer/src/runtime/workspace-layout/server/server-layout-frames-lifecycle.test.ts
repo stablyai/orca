@@ -558,4 +558,38 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
       )
     ).toBe(true)
   })
+
+  it('reopens a refused pure-client stream once a server upgrade changes runtimeId (R2-2)', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-1' }])
+    harness.install(store)
+
+    const initial = mocks.streams!.openTo(ENV)
+    const sender1 = mainLayoutFrameSender()
+    mocks.streams!.send(initial, senderSnapshot(sender1, { [WT]: SERVER_LAYOUT }, 1))
+    await settle()
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+
+    // Refusal hands back to the mirror; repeated status ticks with the same runtimeId must NOT reopen.
+    initial.onStatus({ state: 'refused', code: 'method_not_found' })
+    await settle()
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+    const countAfterRefusal = mocks.streams!.all.length
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-1' }])
+    await settle()
+    expect(mocks.streams!.all).toHaveLength(countAfterRefusal)
+
+    // Server upgrade changes runtimeId -> desktop main clears refusal and window reopens pure-client stream.
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-2' }])
+    await settle()
+    expect(mocks.streams!.all).toHaveLength(countAfterRefusal + 1)
+    const reopened = mocks.streams!.openTo(ENV)
+    expect(reopened).not.toBe(initial)
+    expect(reopened.target).toEqual({ kind: 'local' })
+    expect(reopened.params).toEqual({ environmentId: ENV })
+    const sender2 = mainLayoutFrameSender()
+    mocks.streams!.send(reopened, senderSnapshot(sender2, { [WT]: SERVER_LAYOUT }, 1))
+    await settle()
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+  })
 })

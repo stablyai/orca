@@ -471,6 +471,8 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       emit: (frame) => tabWinFrames.push(frame)
     })
     const mainCountBeforeCommit = mainFrames.length
+    const resubFrames: WorkspaceLayoutStreamFrame[] = []
+    const resubSubs: { unsubscribe: () => void }[] = []
     const commitReply = await port.applyInCommit!(
       wsAId,
       {
@@ -485,6 +487,15 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
         expect(written?.groups.map((g) => g.id)).toEqual(['g-1', 'g-pop'])
         // Upstream seq 2 already arrived, yet fanout was held so main window saw zero intermediate frames.
         expect(mainFrames).toHaveLength(mainCountBeforeCommit)
+        // R2-1: a window resubscribing while the transfer is held must NOT receive g-pop under the old share.
+        resubSubs.push(
+          manager.subscribeForWindow({
+            environmentId: ENV,
+            subscriptionId: 'sub-main-resub',
+            windowKey: MAIN_WINDOW_KEY,
+            emit: (frame) => resubFrames.push(frame)
+          })
+        )
         shares.set(`${MAIN_WINDOW_KEY}|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-1']) })
         shares.set(`win-tab|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-pop']) })
         return true
@@ -511,6 +522,13 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       expect(lastMainFrame.sourceSeq).toBe(2)
     }
     expect(mainHistory.at(-1)?.groups).toEqual([{ id: 'g-1', tabIds: ['tab-1'] }])
+    // R2-1: resubscribed main window never saw g-pop in its initial snapshot and ended on g-1 only.
+    const resubHistory = foldFramesFor(resubFrames, WS_A)
+    for (const layout of resubHistory) {
+      expect(layout?.groups.map((g) => g.id) ?? []).not.toContain('g-pop')
+    }
+    expect(resubHistory.at(-1)?.groups).toEqual([{ id: 'g-1', tabIds: ['tab-1'] }])
+    resubSubs.forEach((s) => s.unsubscribe())
     // Satellite window with zero claims stayed completely silent after the initial empty snapshot!
     expect(satelliteFrames).toHaveLength(1)
     // Tab window received its claimed group share via publishOwnerChange.
@@ -539,10 +557,9 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     expect(mainFrames.at(-1)).toEqual({ type: 'end' })
     expect(popFrames.at(-1)).toEqual({ type: 'end' })
 
-    subMain.unsubscribe()
-    subPop.unsubscribe()
-    subSat.unsubscribe()
-    subTabWin.unsubscribe()
+    for (const s of [subMain, subPop, subSat, subTabWin]) {
+      s.unsubscribe()
+    }
     detach()
     manager.dispose()
   })
@@ -756,9 +773,8 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     expect(manager.isPureClientEnvironment(ENV)).toBe(false)
 
     // Same (pairingRevision, runtimeId) status tick and resubscribe do NOT reopen upstream.
-    for (const listener of statusListeners) {
-      listener(currentStatus)
-    }
+    const notify = () => statusListeners.forEach((l) => l(currentStatus))
+    notify()
     const sub2 = manager.subscribeForWindow({
       environmentId: ENV,
       subscriptionId: 'sub-2',
@@ -769,25 +785,19 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     expect(upstreamOpens).toHaveLength(1)
     expect(refusedCodes).toEqual(['method_not_found', 'method_not_found'])
 
-    // Server restarts with a new runtimeId (same pairingRevision): first reports connecting (must NOT wedge
-    // premature upstream before transport is ready), then ready clears refusal and opens a fresh upstream.
+    // Server restarts with a new runtimeId (same pairingRevision): connecting does NOT wedge premature upstream, then ready clears refusal.
     currentStatus = statusSnapshot({
       transport: 'connecting',
       status: { ...currentStatus.status!, runtimeId: 'rt-2' }
     })
-    for (const listener of statusListeners) {
-      listener(currentStatus)
-    }
+    notify()
     expect(manager.isPureClientEnvironment(ENV)).toBe(true)
     expect(upstreamOpens).toHaveLength(1)
-
     currentStatus = statusSnapshot({
       transport: 'ready',
       status: { ...currentStatus.status!, runtimeId: 'rt-2' }
     })
-    for (const listener of statusListeners) {
-      listener(currentStatus)
-    }
+    notify()
     expect(upstreamOpens).toHaveLength(2)
 
     // S6: onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
@@ -863,8 +873,8 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       })
     ).toBeNull()
 
-    sub1.unsubscribe()
-    sub2.unsubscribe()
+    const cleanup = [sub1, sub2]
+    cleanup.forEach((s) => s.unsubscribe())
     offCommit()
     detach()
     manager.dispose()
