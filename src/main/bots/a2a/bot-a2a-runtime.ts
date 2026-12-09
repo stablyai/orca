@@ -45,6 +45,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
     let abortListener: () => void = () => {}
     const aborted = new Promise<never>((_resolve, reject) => {
       abortListener = () => {
+        watch?.dispose()
         void retire()
         reject(new Error('Execution interrupted'))
       }
@@ -83,6 +84,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         },
         'external'
       )
+      interrupted.throwIfAborted()
       if (sent.outcome.kind === 'refused') {
         throw new Error('Message was refused')
       }

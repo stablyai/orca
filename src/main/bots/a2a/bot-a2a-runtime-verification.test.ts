@@ -208,6 +208,16 @@ it.skipIf(process.platform === 'win32')(
       expect(pi.prompts()[0]).toContain('Healthy Claude reply')
       expect(pi.prompts()[0]).toContain('Review this supplied diff')
       expect(pi.spawns()).toBe(1)
+      const watching = new Set<string>()
+      const subscribe = current.host.subscribeTurnCompletions
+      vi.spyOn(current.host, 'subscribeTurnCompletions').mockImplementation((subscriber) => {
+        const dispose = subscribe(subscriber)
+        watching.add(subscriber.id)
+        return () => {
+          dispose()
+          watching.delete(subscriber.id)
+        }
+      })
       const blocked = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
       const realSend = current.host.send.bind(current.host)
@@ -220,10 +230,12 @@ it.skipIf(process.platform === 'win32')(
         client.sendMessage(request('pending', 'Pending admission', first.contextId))
       ).rejects.toThrow('will not be repeated')
       await blocked.promise
+      expect(watching.size).toBe(1)
       bot.agent = 'codex'
       service.refreshAuthorization()
       try {
         await interrupted
+        expect(watching.size).toBe(0)
       } finally {
         release.resolve()
       }
@@ -255,6 +267,7 @@ it.skipIf(process.platform === 'win32')(
         previousSession
       )
       expect(pi.spawns()).toBe(2)
+      expect(watching.size).toBe(0)
       await store.revokeClient(bot.id, key.id)
       await expect(
         client.sendMessage(request('revoked', 'Continue', first.contextId))
