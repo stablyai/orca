@@ -95,6 +95,8 @@ export type TerminalCreateOptions = {
   requireFreshPane?: boolean
   sessionId?: string
   isNewSession?: boolean
+  /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
+  historySeedFromSessionId?: string
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
   /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any
