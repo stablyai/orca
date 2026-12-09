@@ -18,15 +18,19 @@ export function isAccountInReserve(config: AccountTiers | undefined, accountId: 
   return config?.tiers[accountTierRank(config, accountId)]?.reserve === true
 }
 
-/** The account a switch leaves is no candidate. True: it is regular and signed out, so it may
- *  still have room and keeps the reserve closed as a signed-out candidate does. Undefined: the
- *  candidates decide. */
+/** The account a switch leaves is no candidate. True: it is regular, not paused and signed out, so
+ *  it may still have room and keeps the reserve closed as a signed-out candidate does. Undefined:
+ *  the candidates decide. */
 export function leftAccountMayHaveRoom(
   config: AccountTiers | undefined,
   roster: readonly { id: string; signedOutAt?: number; lastAuthenticatedAt: number }[],
-  accountId: string | null
+  accountId: string | null,
+  paused: ReadonlySet<string>
 ): boolean | undefined {
-  const account = config?.tiers.length ? roster.find(({ id }) => id === accountId) : undefined
+  const account =
+    config?.tiers.length && !paused.has(accountId ?? '')
+      ? roster.find(({ id }) => id === accountId)
+      : undefined
   const signedOut =
     account?.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt
   return (signedOut && !isAccountInReserve(config, account.id)) || undefined

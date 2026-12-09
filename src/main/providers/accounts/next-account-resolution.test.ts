@@ -80,6 +80,12 @@ it('returns to the highest tier after its reset and only pulls eligible reserve 
         signedIn.map((account) => (account.id === id ? { ...account, signedOutAt: NOW } : account))
       settings.claudeManagedAccounts = signedOut('active')
       await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toBeUndefined()
+      // Paused, it is out of the rotation like any paused account.
+      settings.pausedAccounts = { claude: ['paused', 'active'] }
+      await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toMatchObject({
+        id: 'reserve'
+      })
+      settings.pausedAccounts = { claude: ['paused'] }
       settings.claudeManagedAccounts = signedOut('second')
       await expect(pick([first, reserve])).resolves.toBeUndefined()
       settings.reserveAllowed = { claude: true }

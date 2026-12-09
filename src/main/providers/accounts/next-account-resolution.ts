@@ -184,7 +184,7 @@ export async function resolveNextHostAccount(input: {
     return false
   }
 
-  let regularMayHaveRoom = leftAccountMayHaveRoom(tiers, roster, activeAccount.id)
+  let regularMayHaveRoom = leftAccountMayHaveRoom(tiers, roster, activeAccount.id, paused)
   for (const account of candidates) {
     input.assertCurrent?.()
     if (!reserveAllowed && isAccountInReserve(tiers, account.id)) {
