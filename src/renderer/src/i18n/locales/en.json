@@ -25,7 +25,8 @@
     "opencode": {
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
-      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice."
+      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
+      "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice."
     }
   },
   "csv": {
@@ -32661,7 +32662,32 @@
         "cancel": "Cancel",
         "done": "Done",
         "more": "More",
-        "select": "Select {{title}}"
+        "select": "Select {{title}}",
+        "waitingOn": {
+          "ciChecks": "CI checks",
+          "githubActionsBuild": "GitHub Actions build",
+          "deploy": "deploy",
+          "prMerge": "PR merge",
+          "prClose": "PR close",
+          "prReview": "PR review",
+          "githubReply": "GitHub reply",
+          "prUpdate": "PR update",
+          "githubIssue": "GitHub issue",
+          "securityAlert": "security alert",
+          "githubEvent": "GitHub event",
+          "slackReply": "Slack reply",
+          "slackReaction": "Slack reaction",
+          "linearIssue": "Linear issue",
+          "email": "email",
+          "calendarEvent": "calendar event",
+          "webhook": "webhook",
+          "event": "event",
+          "automation": "automation"
+        },
+        "waitingOnReminder": "Waiting on reminder",
+        "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
+        "waitingOnReminderAt": "Waiting on reminder · {{when}}",
+        "waitingOnEvent": "Waiting on {{what}}"
       },
       "selected": "{{count}} selected",
       "stale": {

@@ -14,6 +14,7 @@ import {
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
+import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -80,7 +81,8 @@ async function loadDiffThroughSettledCache(
 ): Promise<GitDiffResult> {
   // Start the mutation fence before awaited stats so writes during stamp collection also invalidate the read.
   const readGeneration = settledDiffCache.beginRead()
-  const stamp = await readFileDiffStamp(worktreePath, filePath, staged, options)
+  const hasCachedDiff = settledDiffCache.peek(readKey) !== undefined
+  const stamp = await readFileDiffStamp(worktreePath, filePath, staged, options, hasCachedDiff)
   const cached = settledDiffCache.get(readKey, stamp)
   if (cached) {
     return cached
@@ -97,12 +99,13 @@ async function readFileDiffStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
-  options: FileDiffOptions
+  options: FileDiffOptions,
+  revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
   const [baseStamp, textconvStamp] = await Promise.all([
     // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
     readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options)
+    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
   ])
   if (!baseStamp || !textconvStamp) {
     return null
@@ -119,10 +122,19 @@ async function readTextconvInputsStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
-  options: FileDiffOptions
+  options: FileDiffOptions,
+  revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
+  if (
+    isImageOrPdfPreviewPath(filePath) &&
+    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
+  ) {
+    return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
+  }
   // Revalidates the config files it was read from; null where the host cannot stamp them (WSL Git).
-  const config = await readStampedGitConfig(worktreePath, options)
+  const config = await readStampedGitConfig(worktreePath, options, {
+    revalidateAgedByStat: revalidateAgedConfigByStat
+  })
   if (!config || config.diffTextconvDrivers.size === 0) {
     // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
