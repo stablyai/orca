@@ -5,10 +5,6 @@ import {
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
-import {
-  switchStructuredAgentSessionProvider,
-  type SwitchStructuredAgentSessionProviderParams
-} from '../operations/structured-agent-session-provider-switch'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -104,6 +100,7 @@ export function createStructuredAgentSessionHostMutationContext(
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
+    awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
@@ -154,10 +151,6 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
-    switchProvider: (
-      caller: StructuredAgentSessionCaller,
-      params: SwitchStructuredAgentSessionProviderParams
-    ) => switchStructuredAgentSessionProvider(context(), caller, params),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

@@ -645,6 +645,16 @@ describe('the fetch every sign-in request goes through', () => {
     expect(await (await secure('https://auth.example/token')).text()).toBe('{}')
   })
 
+  it('keeps endpoint checks for a public app that also lists a private address', async () => {
+    const fetch = async () => new Response('{}')
+    const mixed = async (host: string) =>
+      host === 'app.example' ? ['93.184.216.34', '::1'] : await lookup(host)
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup: mixed, fetch })
+    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+  })
+
   it('refuses to carry a body to another origin, and too many redirects', async () => {
     const fetch = async (url: string | URL) =>
       new Response(null, {

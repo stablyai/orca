@@ -2,8 +2,8 @@
 
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type React from 'react'
-import { act, fireEvent, render, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -345,6 +345,12 @@ function requestMethodOf(request: unknown): string {
     : ''
 }
 
+// The TabBar + menu's body is a lazy chunk; load it once up front so a cold transform (slow CI
+// workers) is not charged to the first menu open's findByText wait.
+beforeAll(async () => {
+  await import('../tab-bar/create-menu/TabBarNewTabMenuContent')
+})
+
 let stopSharing = (): void => {}
 // This account has sharing on, as main says it.
 beforeEach(async () => {
@@ -352,6 +358,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  // A failed test skips its own unmount; unmount it while its window.api stubs still exist.
+  cleanup()
   stopSharing()
   runtimeCompatibilityChecks.clear()
   publishBots([])
@@ -388,12 +396,12 @@ describe('workspace-scoped agent resolution', () => {
     expect(envCall.mock.calls.map(([request]) => request.method)).toContain('bots.chat.open')
   })
 
-  it('names a viewed teammate with no name as a teammate, never blank and never by email', () => {
+  it('names a viewed teammate by email when unnamed, and falls back to Teammate when neither name nor email is set', () => {
     useAppStore.setState(useAppStore.getInitialState(), true)
     const unnamed = makeAgent().shares!.map((share) => ({ ...share, name: undefined }))
-    // The owner's copy (their share row has no name), then a teammate's (its host sent a blank one).
+    // The owner's copy (their share row has no name, falls back to email), then a teammate's (host sent blank).
     publishBots([makeAgent({ shares: unnamed })])
-    expect(renderHook(() => useViewedTeammateName(VIEW)).result.current).toBe('Teammate')
+    expect(renderHook(() => useViewedTeammateName(VIEW)).result.current).toBe('maya@example.com')
     publishBots([
       makeAgent({
         shares: undefined,

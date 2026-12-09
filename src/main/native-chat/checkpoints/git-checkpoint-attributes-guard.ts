@@ -100,11 +100,12 @@ export async function isEffectiveGitAttributesPath(
   )
 }
 
+export const isRoundTripSafeWslPosixPath = (linuxPath: string, wslDistro: string): boolean =>
+  isSafeWslHostPosixPath(linuxPath) &&
+  parseWslUncPath(toWindowsWslUncPath(linuxPath, wslDistro))?.linuxPath === linuxPath
+
 export function assertSafeWslPosixPath(linuxPath: string, wslDistro: string, label: string): void {
-  if (
-    !isSafeWslHostPosixPath(linuxPath) ||
-    parseWslUncPath(toWindowsWslUncPath(linuxPath, wslDistro))?.linuxPath !== linuxPath
-  ) {
+  if (!isRoundTripSafeWslPosixPath(linuxPath, wslDistro)) {
     throw new Error(`Cannot restore checkpoint: unsafe WSL ${label} path "${linuxPath}".`)
   }
 }

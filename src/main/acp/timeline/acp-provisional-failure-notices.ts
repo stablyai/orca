@@ -1,0 +1,173 @@
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
+import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+
+export type PendingAcpFailureNotice = {
+  turn: string
+  at: number
+  standard: SessionNotification
+  extension: Extract<AcpDialectNotification, { disposition: 'map' }>
+  join: ProviderTimelineJoin
+  lossTaken?: true
+}
+
+/** True only for new model output, never tool status updates, wakeups, or blank text chunks. */
+function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
+  if (!update) {
+    return false
+  }
+  if (
+    update.sessionUpdate === 'agent_message_chunk' ||
+    update.sessionUpdate === 'agent_thought_chunk'
+  ) {
+    return update.content.type !== 'text' || update.content.text.trim().length > 0
+  }
+  return update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'plan'
+}
+
+/** Buffers reply-chunk failure notices until turn end so follow-up model output flushes them as text. */
+export class AcpProvisionalFailureNotices {
+  private readonly pending = new Map<string, PendingAcpFailureNotice[]>()
+  private readonly openLines = new Set<string>()
+
+  constructor(private readonly dialect: AcpDialect) {}
+
+  private hold(
+    turn: string,
+    at: number,
+    standard: SessionNotification,
+    extension: Extract<AcpDialectNotification, { disposition: 'map' }>,
+    join: ProviderTimelineJoin
+  ): boolean {
+    const text =
+      standard.update.sessionUpdate === 'agent_message_chunk' &&
+      standard.update.content.type === 'text'
+        ? standard.update.content.text
+        : undefined
+    // Unframed inline chunks without leading or trailing newlines continue the open assistant line.
+    if (
+      text !== undefined &&
+      this.openLines.has(turn) &&
+      !text.startsWith('\n') &&
+      !text.startsWith('\r\n') &&
+      !text.endsWith('\n')
+    ) {
+      return false
+    }
+    const queued = this.pending.get(turn) ?? []
+    queued.push({ turn, at, standard, extension, join })
+    this.pending.set(turn, queued)
+    return true
+  }
+
+  take(turn: string): PendingAcpFailureNotice[] {
+    const entries = this.pending.get(turn)
+    if (!entries) {
+      return []
+    }
+    this.pending.delete(turn)
+    return entries
+  }
+
+  hasTakenLoss(turn: string): boolean {
+    return this.pending.get(turn)?.some((entry) => entry.lossTaken === true) === true
+  }
+
+  resolve(
+    input: {
+      turn: string | undefined
+      at: number
+      standard: SessionNotification | undefined
+      update: SessionUpdate | undefined
+      extension: AcpDialectNotification | undefined
+      join: ProviderTimelineJoin
+    },
+    emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[],
+    commit: (turn: string) => ProviderTimelineEvent[]
+  ): { handled: boolean; events: ProviderTimelineEvent[] } {
+    const { turn, at, standard, update, extension, join } = input
+    if (
+      turn !== undefined &&
+      extension?.disposition === 'map' &&
+      extension.failure &&
+      extension.provisionalFailure &&
+      standard
+    ) {
+      if (this.hold(turn, at, standard, extension, join)) {
+        return { handled: true, events: [] }
+      }
+      return {
+        handled: true,
+        events: [...this.take(turn).flatMap(emit), ...emit({ turn, at, standard, extension, join })]
+      }
+    }
+    if (turn === undefined || !this.pending.has(turn)) {
+      return { handled: false, events: [] }
+    }
+    if (isModelOutputUpdate(update)) {
+      return { handled: false, events: this.take(turn).flatMap(emit) }
+    }
+    if (extension?.disposition === 'map' && (extension.failure || extension.failureDetail)) {
+      return { handled: false, events: commit(turn) }
+    }
+    return { handled: false, events: [] }
+  }
+
+  observeEmitted(turn: string | undefined, update: SessionUpdate, emittedText: boolean): void {
+    if (turn === undefined) {
+      return
+    }
+    if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
+      if (emittedText && update.content.text.length > 0) {
+        if (update.content.text.endsWith('\n')) {
+          this.openLines.delete(turn)
+        } else {
+          this.openLines.add(turn)
+        }
+      }
+      return
+    }
+    if (
+      update.sessionUpdate === 'usage_update' ||
+      update.sessionUpdate === 'tool_call' ||
+      update.sessionUpdate === 'tool_call_update' ||
+      update.sessionUpdate === 'agent_thought_chunk' ||
+      update.sessionUpdate === 'plan' ||
+      update.sessionUpdate === 'user_message_chunk'
+    ) {
+      this.openLines.delete(turn)
+    }
+  }
+
+  takeSessionLoss(turn: string | undefined): Error | undefined {
+    const entries = turn !== undefined ? this.pending.get(turn) : undefined
+    if (!entries) {
+      return undefined
+    }
+    let lost: Error | undefined
+    for (const entry of entries) {
+      if (entry.lossTaken) {
+        continue
+      }
+      const notice = entry.extension.failure?.failureFrame ?? entry.extension.failure?.failureDetail
+      if (notice && this.dialect.sessionLostNotice?.(notice)) {
+        entry.lossTaken = true
+        lost = new Error(notice)
+      }
+    }
+    return lost
+  }
+
+  clearTurn(turn: string): void {
+    this.pending.delete(turn)
+    this.openLines.delete(turn)
+  }
+
+  dispose(): void {
+    this.pending.clear()
+    this.openLines.clear()
+  }
+}

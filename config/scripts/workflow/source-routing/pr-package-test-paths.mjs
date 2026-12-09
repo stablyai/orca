@@ -20,6 +20,7 @@ const NATIVE_RUNTIME_PREFIXES = [
   'config/scripts/test-fixtures/script-copy-closure/script-module-dependencies',
   'config/scripts/windows-process-tree-creation-time',
   'config/scripts/native-build/windows/windows-process-tree-creation-time',
+  'config/scripts/native-build/windows/windows-registry-contract',
   'config/scripts/windows-process-tree-gyp-rebuild',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild',
   'config/scripts/electron-builder-native-rebuild',
@@ -210,6 +211,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
+  'src/main/runtime/terminal/input/windows-antigravity-prompt-file.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/network/windows-default-route-interfaces.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
@@ -218,7 +220,9 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
-  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts'
+  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -258,6 +262,8 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor',
+  'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight',
   'src/main/codex/hooks/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',

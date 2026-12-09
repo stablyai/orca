@@ -269,7 +269,7 @@ export function SourceControlPanelContent({
 
       {scopeKind === 'all' && branchSummary?.status === 'ready' && hasFilteredBranchEntries && (
         <SourceControlBranchSection
-          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed on Branch')}
+          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed')}
           countTitle={branchSectionCountTitle(
             t,
             branchSummary,

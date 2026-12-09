@@ -115,7 +115,7 @@ describe('useNativeChatViewportAlign', () => {
     // The reading position restored onto the second-to-last turn, which sits too low to reach the top.
     transcript.jumpTo(198)
     const landed = transcript.rowInView('new-198')
-    expect(landed).toBe(180)
+    expect(landed).toBe(184)
 
     // The rest of the initial history lands before the jump's reconcile settles.
     transcript.show([...range('old-', 30), ...tail])

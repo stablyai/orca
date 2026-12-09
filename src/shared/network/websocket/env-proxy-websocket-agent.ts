@@ -4,7 +4,12 @@ import { isIP } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import WebSocket, { type ClientOptions } from 'ws'
-import { normalizeProxyBypassRules, normalizeProxyUrl } from '../network-proxy'
+import { unrefTimer } from '../../timers/unref-timer'
+import {
+  normalizeProxyBypassRules,
+  normalizeProxyUrl,
+  withDefaultHttpProxyScheme
+} from '../network-proxy'
 import { matchesProxyBypassRules } from '../proxy-bypass-rules'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
@@ -12,11 +17,10 @@ const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_P
 const PLAIN_PROXY_ENV_KEYS = ['http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY'] as const
 const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'] as const
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
-const SCHEME_PREFIX_RE = /^[a-z][a-z0-9+.-]*:\/\//i
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
 
-type ConnectRequestOptions = ClientRequestArgs & {
+export type ConnectRequestOptions = ClientRequestArgs & {
   servername?: string
   rejectUnauthorized?: boolean
   ca?: TlsConnectionOptions['ca']
@@ -28,7 +32,7 @@ type ConnectRequestOptions = ClientRequestArgs & {
 }
 
 // @types/node requires a Duplex second arg even though Node's Agent ignores it when err is non-null.
-function invokeConnectError(
+export function invokeConnectError(
   callback: (err: Error | null, stream: Duplex) => void,
   error: Error
 ): void {
@@ -37,11 +41,22 @@ function invokeConnectError(
   callback(error, closed)
 }
 
-function unbracketHost(host: string): string {
+const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
+
+/** Certificate options the WebSocket caller set for the target, verifying by default. */
+export function targetTlsOptions(options: ConnectRequestOptions): TlsConnectionOptions {
+  const set = TARGET_TLS_KEYS.filter((key) => options[key] !== undefined)
+  return {
+    rejectUnauthorized: options.rejectUnauthorized ?? true,
+    ...Object.fromEntries(set.map((key) => [key, options[key]]))
+  }
+}
+
+export function unbracketHost(host: string): string {
   return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
 }
 
-function formatHostForAuthority(host: string): string {
+export function formatHostForAuthority(host: string): string {
   return isIP(host) === 6 ? `[${host}]` : host
 }
 
@@ -64,7 +79,7 @@ function decodeCredential(value: string): string {
   }
 }
 
-function buildProxyAuthorizationHeader(proxyUrl: URL): string | null {
+export function buildProxyAuthorizationHeader(proxyUrl: URL): string | null {
   if (!proxyUrl.username && !proxyUrl.password) {
     return null
   }
@@ -85,9 +100,9 @@ function firstNonEmptyEnv(
   return null
 }
 
-function resolveProxyAndTarget(
+export function resolveEnvProxyForUrl(
   targetUrl: string | URL,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined> = process.env
 ): { proxyUrl: URL; targetUrl: URL } | null {
   if (!firstNonEmptyEnv(env, ALL_PROXY_ENV_KEYS)) {
     return null
@@ -106,9 +121,7 @@ function resolveProxyAndTarget(
   if (!rawProxy) {
     return null
   }
-  const normalized = normalizeProxyUrl(
-    SCHEME_PREFIX_RE.test(rawProxy) ? rawProxy : `http://${rawProxy}`
-  )
+  const normalized = normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
   if (!normalized.ok || !normalized.value) {
     return null
   }
@@ -130,15 +143,14 @@ function resolveProxyAndTarget(
   return { proxyUrl, targetUrl: parsedTarget }
 }
 
-export function resolveEnvProxyUrlForWebSocket(
+export const resolveEnvProxyUrlForWebSocket = (
   targetUrl: string | URL,
   env: Record<string, string | undefined> = process.env
-): URL | null {
-  return resolveProxyAndTarget(targetUrl, env)?.proxyUrl ?? null
-}
+): URL | null => resolveEnvProxyForUrl(targetUrl, env)?.proxyUrl ?? null
 
-class HttpConnectProxyAgent extends Agent {
+export class HttpConnectProxyAgent extends Agent {
   readonly protocol: 'http:' | 'https:'
+  readonly defaultPort: 80 | 443
   private readonly proxyUrl: URL
   private readonly targetUrl: URL
   private abortPending: (() => void) | null = null
@@ -148,9 +160,10 @@ class HttpConnectProxyAgent extends Agent {
     super({ keepAlive: false, maxSockets: Infinity })
     this.proxyUrl = proxyUrl
     this.targetUrl = targetUrl
-    // Node's ClientRequest requires agent.protocol to match https.request ('https:') or http.request ('http:').
+    // Node's ClientRequest uses agent.protocol and agent.defaultPort when targetUrl omits a port.
     this.protocol =
       targetUrl.protocol === 'wss:' || targetUrl.protocol === 'https:' ? 'https:' : 'http:'
+    this.defaultPort = this.protocol === 'https:' ? 443 : 80
   }
 
   override destroy(): void {
@@ -229,7 +242,7 @@ class HttpConnectProxyAgent extends Agent {
     const timer = setTimeout(() => {
       fail(new Error(`Proxy CONNECT handshake timed out after ${timeoutMs}ms`))
     }, timeoutMs)
-    timer.unref?.()
+    unrefTimer(timer)
     this.abortPending = () => fail(new Error('Proxy CONNECT aborted'))
 
     proxyRequest.once('connect', (response, socket, head) => {
@@ -273,15 +286,7 @@ class HttpConnectProxyAgent extends Agent {
           // Pass host so IP-literal targets verify against their IP SAN instead of falling back to localhost.
           host: targetHost,
           servername: isIP(rawServername) ? '' : rawServername,
-          rejectUnauthorized: options.rejectUnauthorized ?? true,
-          ...(options.ca !== undefined ? { ca: options.ca } : {}),
-          ...(options.cert !== undefined ? { cert: options.cert } : {}),
-          ...(options.key !== undefined ? { key: options.key } : {}),
-          ...(options.passphrase !== undefined ? { passphrase: options.passphrase } : {}),
-          ...(options.pfx !== undefined ? { pfx: options.pfx } : {}),
-          ...(options.checkServerIdentity !== undefined
-            ? { checkServerIdentity: options.checkServerIdentity }
-            : {})
+          ...targetTlsOptions(options)
         })
       } catch (error) {
         socket.destroy()
@@ -308,7 +313,7 @@ export function createEnvProxiedWebSocket(
   if (options?.agent !== undefined) {
     return new WebSocket(url, options)
   }
-  const resolved = resolveProxyAndTarget(url, env)
+  const resolved = resolveEnvProxyForUrl(url, env)
   if (!resolved) {
     return new WebSocket(url, options)
   }
