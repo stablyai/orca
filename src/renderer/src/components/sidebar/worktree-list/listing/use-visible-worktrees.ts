@@ -30,7 +30,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   readHiddenVmCheckouts,
@@ -92,7 +92,7 @@ export function useVisibleSidebarWorktrees(args: {
     () => new Map(folderWorkspaces.map((workspace) => [workspace.id, workspace.projectGroupId])),
     [folderWorkspaces]
   )
-  const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
+  const repoOf = useMemo(() => createHostMatchingRepoOf(repos, repoMap), [repos, repoMap])
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   // Opt-out lists must skip the clock so they cannot evict the sample shared by live lists.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)

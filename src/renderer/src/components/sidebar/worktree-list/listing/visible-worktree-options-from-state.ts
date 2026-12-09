@@ -12,7 +12,7 @@ import {
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
 export function buildVisibleWorktreeOptionsFromState(
@@ -55,7 +55,7 @@ export function buildVisibleWorktreeOptionsFromState(
     folderGroupIdByWorkspaceId: new Map(
       selectFolderWorkspaces(state).map((workspace) => [workspace.id, workspace.projectGroupId])
     ),
-    repoOf: createHostScopedRepoOf(state.repos, repoMap),
+    repoOf: createHostMatchingRepoOf(state.repos, repoMap),
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     preserveLineageParentOrder: state.sortBy === 'manual'
   }

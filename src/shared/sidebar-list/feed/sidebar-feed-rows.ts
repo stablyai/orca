@@ -17,6 +17,7 @@ import { hiddenProjectRowFacts, indexHiddenProjects } from '../../project/catalo
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import {
   buildFeedHostOptions,
+  createHostMatchingRepoOf,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
   indexSidebarFeed,
@@ -135,6 +136,7 @@ export function planSidebarFeedRows(
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
+  const hostMatchingRepoOf = createHostMatchingRepoOf(repos, repoMap)
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: withoutBotListedWorktrees(allWorktrees, extras.botListedWorktreeIdentities),
@@ -155,7 +157,7 @@ export function planSidebarFeedRows(
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
       projectGroupId: (worktree) => {
-        const repo = index.repoOf(worktree)
+        const repo = hostMatchingRepoOf(worktree)
         return repo ? (repo.projectGroupId ?? null) : undefined
       },
       isSleeping: (worktree) => {
