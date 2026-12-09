@@ -32948,7 +32948,7 @@
       "errors": {
         "off": "Discord isn’t available yet.",
         "notAllowed": "Discord isn’t enabled for this Orca account yet.",
-        "capacityReached": "New Discord server installs are temporarily paused while verification completes.",
+        "capacityReached": "Discord beta is at capacity right now. We’ll let you know when more spots open.",
         "notLinked": "Link your Discord account first, then try again.",
         "notInstalled": "Orca isn’t installed in that Discord server.",
         "notConnected": "That Discord server is already disconnected.",
