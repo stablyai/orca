@@ -714,18 +714,20 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     const chatKey = `chat-acp-version-${Date.now()}`
     chatKeys.push(chatKey)
     let childStdout: PassThrough | null = null
-    const { dir, host, calls, setAdvertiseClosesFinished } = await createTestHost({
-      prefix: 'orca-relay-acp-version-',
-      closeResults: [
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'exited' }
-      ],
-      keepStdoutOpenOnExit: true,
-      onCreated: (stdout) => {
-        childStdout = stdout
-      }
-    })
+    const { dir, host, client, calls, setOmitCloseFlag, setAdvertiseClosesFinished } =
+      await createTestHost({
+        prefix: 'orca-relay-acp-version-',
+        closeResults: [
+          { root: 'exited', tree: 'live' },
+          { root: 'exited', tree: 'live' },
+          { root: 'exited', tree: 'live' },
+          { root: 'exited', tree: 'exited' }
+        ],
+        keepStdoutOpenOnExit: true,
+        onCreated: (stdout) => {
+          childStdout = stdout
+        }
+      })
     // Simulate a surviving v67 (pre-#56229) daemon that omits closesFinishedRelays and outputEnded.
     setAdvertiseClosesFinished(false)
     const relayId = await spawnTestRelay(host, dir, chatKey, 'acp-opens-ended')
@@ -785,6 +787,23 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
         attached: false
       })
     })
+
+    // Settling via verifySingleRelay on a pre-outputEnded daemon returning {} must keep relayExit evidence while still listed.
+    setOmitCloseFlag(true)
+    await expect(
+      settleEndedKeptProviderRelay(
+        chatKey,
+        {
+          channel: providerRelayChannel(client),
+          info: host.list([relayId]).relays[0],
+          daemonInstance: INSTANCE,
+          reportsOutputEnded: false
+        },
+        { connected: true, endedSince: true }
+      )
+    ).resolves.toBeNull()
+    setOmitCloseFlag(false)
+    expect(host.list([relayId]).relays).toHaveLength(1)
 
     // After relayExit proved stdout ended and unread output is acked, the v67 relay is gone even if treeCloseUnproven is set.
     expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')

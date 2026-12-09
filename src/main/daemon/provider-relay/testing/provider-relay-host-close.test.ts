@@ -7,14 +7,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
-import { providerRelayChannel } from '../../../provider-relay/provider-relay-channel'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelayOutstanding,
-  rememberKeptProviderRelay
+  registerReattachableProviderRelayAgent
 } from '../../../provider-relay/provider-relay-launch-inventory'
-import { installProviderRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
+import {
+  installProviderRelayRunGate,
+  providerRelayRunLiveness
+} from '../../../provider-relay/provider-relay-run-liveness'
 import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 import type { ProviderRelayDirectory } from '../provider-relay-directory'
@@ -23,6 +27,7 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   installProviderRelayRunGate(null)
+  installProviderRelayRoute(null)
   forgetListedProviderRelayChat('chat-inflight-reap')
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -379,8 +384,13 @@ describe('ProviderRelayHost.close', () => {
       resolveDeleteCloseRequested = resolve
     })
     const rawDaemonClient = {
+      connectedListeners: new Set<() => void>(),
+      isConnected: () => true,
+      ensureConnectedWithin: async () => {},
+      getAuthenticatedConnectionGeneration: () => 1,
       getDaemonIdentity: () => ({ providerRelay: true, pid: 1, startedAtMs: 1, launchNonce: 'd1' }),
       onEvent: () => () => {},
+      onConnectionClosed: () => () => {},
       onDisconnected: () => () => {},
       request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
         if (type === 'relayClose' && payload?.relayId) {
@@ -388,14 +398,24 @@ describe('ProviderRelayHost.close', () => {
           return { closed: await host.close(payload.relayId, undefined) }
         }
         if (type === 'relayList') {
-          return host.list(payload?.relayIds)
+          return {
+            ...host.list(payload?.relayIds),
+            daemonInstance: 'd1',
+            closesFinishedRelays: true
+          }
         }
         return {}
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelayChannel uses only these DaemonClient members.
     const daemonClient = rawDaemonClient as unknown as DaemonClient
-    const channel = providerRelayChannel(daemonClient)
+    registerReattachableProviderRelayAgent('codex-app-server', { provider: 'codex' })
+    installProviderRelayRoute({
+      appVersion: '1.4.288',
+      idleStopMs: () => null,
+      current: async () => daemonClient,
+      all: async () => [daemonClient]
+    })
 
     const inFlightClose = host.close(relayId, undefined)
     emitExit()
@@ -407,17 +427,32 @@ describe('ProviderRelayHost.close', () => {
     expect(duringReap[0].treeCloseUnproven).toBe(true)
     expect(keptProviderRelayOutstanding(duringReap[0])).toBe(false)
 
-    // Unopened deletion joins the in-flight reap and refuses to proceed when reap settles unproven.
-    installProviderRelayRunGate(async (key) => {
-      if (key === chatKey) {
-        const listed = host.list([relayId]).relays[0]
-        if (listed && (listed.exit === null || listed.treeCloseUnproven === true)) {
-          rememberKeptProviderRelay(chatKey, { channel, info: listed })
-          return 'kept'
+    // Unopened deletion joins the in-flight reap through the real run-liveness gate and refuses to proceed when reap settles unproven.
+    const record = {
+      sessionId: chatKey,
+      provider: 'codex',
+      location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+      lastRunPlacement: {
+        fence: 1,
+        kind: 'relayed',
+        relayId,
+        daemon: { instance: 'd1', pid: 1, startedAtMs: 1 },
+        agent: {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          pid: 42_420,
+          processStartTimeMs: 1,
+          spawnToken: 'tok-inflight'
         }
       }
-      return 'gone'
-    })
+    }
+    installProviderRelayRunGate((key, options) =>
+      key === chatKey
+        ? providerRelayRunLiveness(record, {
+            fresh: true,
+            ...(options?.requireTreeCloseProof ? { requireTreeCloseProof: true } : {})
+          })
+        : Promise.resolve('gone')
+    )
     const deleteWhileInFlight = stopListedDedicatedProviderRelay(chatKey)
     await deleteCloseRequested
     settleFirstReap({ root: 'exited', tree: 'unverifiable' })
