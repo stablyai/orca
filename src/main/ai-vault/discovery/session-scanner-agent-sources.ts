@@ -4,7 +4,7 @@ import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { GROK_AGENT_SOURCE } from '../scanners/grok/session-scanner-grok-sources'
 import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
@@ -155,14 +155,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     filePredicate: (filePath) => pathSegments(filePath).includes('agent-transcripts'),
     contentDependencyPath: cursorChatMetaPath
   },
-  grok: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.grokSessionsDir ?? resolveGrokSessionsDir(),
-      ...wslHomeSessionDirs('grok', wslHomeDirs)
-    ],
-    extensions: ['.json'],
-    filePredicate: (filePath) => basename(filePath) === 'summary.json'
-  },
+  grok: GROK_AGENT_SOURCE,
   devin: {
     rootDirs: (options, wslHomeDirs) => [
       ...(options.devinTranscriptsDir

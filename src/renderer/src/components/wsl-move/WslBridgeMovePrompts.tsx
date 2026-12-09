@@ -17,6 +17,7 @@ import {
   type WslBridgeMovePrompt
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
+import { useWslSidebarAskTurn } from './wsl-sidebar-ask-order'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { findWslHostForDistro } from './wsl-move-scope-rows'
@@ -159,7 +160,8 @@ export default function WslBridgeMovePrompts(): React.JSX.Element | null {
       }),
     [recordsLoaded, records, repos, folders, legacyIds, statuses, opened, mountedAt, openedAt]
   )
-  if (prompts.length === 0) {
+  const myTurn = useWslSidebarAskTurn('wsl-move', prompts.length > 0)
+  if (!myTurn) {
     return null
   }
   return (
