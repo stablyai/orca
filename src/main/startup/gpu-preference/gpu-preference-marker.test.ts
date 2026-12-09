@@ -1,29 +1,104 @@
-import { describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  GPU_PREFERENCE_MARKER_FILE,
   gpuPreferenceChromiumSwitch,
+  invalidateGpuPreferenceMarker,
   parseGpuPreferenceMarker,
-  serializeGpuPreferenceMarker
+  serializeGpuPreferenceMarker,
+  writeGpuPreferenceMarker
 } from './gpu-preference-marker'
 
 describe('gpu preference marker', () => {
   it('round-trips each preference for its own profile only', () => {
     for (const preference of ['auto', 'low-power', 'high-performance'] as const) {
-      const text = serializeGpuPreferenceMarker(preference, 'local-default')
+      const text = serializeGpuPreferenceMarker(new Map([['local-default', preference]]))
       expect(parseGpuPreferenceMarker(text, 'local-default')).toBe(preference)
       expect(parseGpuPreferenceMarker(text, 'other-profile')).toBeNull()
     }
   })
 
-  it('rejects malformed or unknown markers', () => {
+  it('keeps a separate entry per profile', () => {
+    const text = serializeGpuPreferenceMarker(
+      new Map([
+        ['work', 'high-performance'],
+        ['home', 'low-power']
+      ] as const)
+    )
+    expect(parseGpuPreferenceMarker(text, 'work')).toBe('high-performance')
+    expect(parseGpuPreferenceMarker(text, 'home')).toBe('low-power')
+  })
+
+  it('still reads a single-profile v1 marker', () => {
+    const text = '{"schemeVersion":1,"preference":"low-power","profileId":"p"}'
+    expect(parseGpuPreferenceMarker(text, 'p')).toBe('low-power')
+    expect(parseGpuPreferenceMarker(text, 'q')).toBeNull()
+  })
+
+  it('rejects malformed or unknown markers and entries', () => {
     expect(parseGpuPreferenceMarker('', 'p')).toBeNull()
     expect(parseGpuPreferenceMarker('{', 'p')).toBeNull()
+    expect(parseGpuPreferenceMarker('null', 'p')).toBeNull()
     expect(
       parseGpuPreferenceMarker('{"schemeVersion":1,"preference":"turbo","profileId":"p"}', 'p')
     ).toBeNull()
+    expect(parseGpuPreferenceMarker('{"schemeVersion":1,"preference":"low-power"}', 'p')).toBeNull()
     expect(
       parseGpuPreferenceMarker('{"schemeVersion":2,"preference":"low-power","profileId":"p"}', 'p')
     ).toBeNull()
-    expect(parseGpuPreferenceMarker('{"schemeVersion":1,"preference":"low-power"}', 'p')).toBeNull()
+    expect(
+      parseGpuPreferenceMarker('{"schemeVersion":2,"preferences":{"p":"turbo"}}', 'p')
+    ).toBeNull()
+    expect(
+      parseGpuPreferenceMarker('{"schemeVersion":3,"preferences":{"p":"low-power"}}', 'p')
+    ).toBeNull()
+  })
+})
+
+describe('gpu preference marker file', () => {
+  let userDataPath: string
+  const marker = (): string => join(userDataPath, GPU_PREFERENCE_MARKER_FILE)
+  const read = (profileId: string): string | null =>
+    parseGpuPreferenceMarker(readFileSync(marker(), 'utf-8'), profileId)
+
+  beforeEach(() => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'orca-gpu-marker-'))
+  })
+
+  afterEach(() => {
+    rmSync(userDataPath, { recursive: true, force: true })
+  })
+
+  it('writing one profile keeps the other profiles, so a profile switch finds its own choice', () => {
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'work')
+    writeGpuPreferenceMarker(userDataPath, 'low-power', 'home')
+    expect(read('work')).toBe('high-performance')
+    expect(read('home')).toBe('low-power')
+  })
+
+  it('upgrades a v1 marker without losing its profile', () => {
+    writeFileSync(marker(), '{"schemeVersion":1,"preference":"low-power","profileId":"old"}')
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'new')
+    expect(read('old')).toBe('low-power')
+    expect(read('new')).toBe('high-performance')
+  })
+
+  it('invalidation drops only that profile, and the file once it is empty', () => {
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'work')
+    writeGpuPreferenceMarker(userDataPath, 'low-power', 'home')
+    invalidateGpuPreferenceMarker(userDataPath, 'work')
+    expect(read('work')).toBeNull()
+    expect(read('home')).toBe('low-power')
+    invalidateGpuPreferenceMarker(userDataPath, 'home')
+    expect(existsSync(marker())).toBe(false)
+  })
+
+  it('invalidating a profile without an entry leaves the marker alone', () => {
+    writeGpuPreferenceMarker(userDataPath, 'low-power', 'home')
+    invalidateGpuPreferenceMarker(userDataPath, 'work')
+    expect(read('home')).toBe('low-power')
   })
 })
 

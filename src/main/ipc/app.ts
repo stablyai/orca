@@ -10,7 +10,7 @@ import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identi
 import type { GpuPreferenceStatus } from '../../shared/settings/gpu-preference'
 // Static: the launch choice lives in this module's state, recorded during preflight.
 import { getLaunchedGpuPreference } from '../startup/gpu-preference/gpu-preference-marker'
-import { waitForGpuPreferenceRegistrySync } from '../startup/gpu-preference/windows-gpu-preference-sync-queue'
+import { drainGpuPreferenceRegistrySync } from '../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -45,9 +45,6 @@ import type { RendererShutdownCheckpointService } from '../core-desktop/renderer
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
-
-// A relaunch must not race the registry write that picks its GPU, nor hang on reg.exe.
-const GPU_REGISTRY_SYNC_DRAIN_MS = 3_000
 
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
@@ -289,7 +286,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   ipcMain.handle('app:relaunch', async () => {
-    await waitForGpuPreferenceRegistrySync(GPU_REGISTRY_SYNC_DRAIN_MS)
+    await drainGpuPreferenceRegistrySync()
     // Delay teardown so the renderer can paint Restarting after cleanup.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
@@ -312,7 +309,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
     }
-    await waitForGpuPreferenceRegistrySync(GPU_REGISTRY_SYNC_DRAIN_MS)
+    await drainGpuPreferenceRegistrySync()
     // Normal quit flushes daemon checkpoints and telemetry.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
@@ -326,7 +323,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     const { prepareWindowsAdministratorRestart } =
       await import('../windows/windows-administrator-restart')
     const relaunchOptions = prepareWindowsAdministratorRestart()
-    await waitForGpuPreferenceRegistrySync(GPU_REGISTRY_SYNC_DRAIN_MS)
+    await drainGpuPreferenceRegistrySync()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     setTimeout(() => {

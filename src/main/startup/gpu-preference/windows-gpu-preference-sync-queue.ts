@@ -28,3 +28,11 @@ export function waitForGpuPreferenceRegistrySync(timeoutMs: number): Promise<voi
     waitForIdle()
   })
 }
+
+// A relaunch must not race the registry write that picks its GPU, nor hang on reg.exe.
+export const GPU_REGISTRY_SYNC_DRAIN_MS = 3_000
+
+/** Every path that relaunches or replaces Orca waits here, so the next process starts on the chosen GPU. */
+export function drainGpuPreferenceRegistrySync(): Promise<void> {
+  return waitForGpuPreferenceRegistrySync(GPU_REGISTRY_SYNC_DRAIN_MS)
+}

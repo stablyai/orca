@@ -65,6 +65,6 @@ export function syncHttp1CompatibilityMarkerAfterRollback(
 export function invalidateActiveProfileMarker(userDataPath: string, profileId: string): void {
   if (getActiveProfileStateLocation(userDataPath)?.profileId === profileId) {
     invalidateHttp1CompatibilityMarker(userDataPath)
-    invalidateGpuPreferenceMarker(userDataPath)
+    invalidateGpuPreferenceMarker(userDataPath, profileId)
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  drainGpuPreferenceRegistrySync,
   enqueueGpuPreferenceRegistrySync,
   waitForGpuPreferenceRegistrySync
 } from './windows-gpu-preference-sync-queue'
@@ -36,6 +37,19 @@ describe('windows gpu preference sync queue', () => {
       ran = true
     })
     expect(ran).toBe(true)
+  })
+
+  it('drain used by relaunch paths waits for a pending registry write', async () => {
+    const pending = deferred()
+    let written = false
+    void enqueueGpuPreferenceRegistrySync(async () => {
+      await pending.promise
+      written = true
+    })
+    const drained = drainGpuPreferenceRegistrySync()
+    pending.resolve()
+    await drained
+    expect(written).toBe(true)
   })
 
   it('stops waiting for a hung sync after the timeout', async () => {
