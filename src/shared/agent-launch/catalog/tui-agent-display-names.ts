@@ -13,6 +13,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   muse: 'Muse',
   dsh: 'DeepSeek Harness',
   reasonix: 'Reasonix',
+  rig: 'Rig',
   zcode: 'ZCode',
   autohand: 'Autohand Code',
   opencode: 'OpenCode',

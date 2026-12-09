@@ -1,5 +1,6 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { isRigTerminalTitle } from './providers/rig-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
@@ -67,6 +68,9 @@ function computeAgentLabel(title: string): string | null {
   }
   if (isMCodeTerminalTitle(title)) {
     return 'MiniMax Code'
+  }
+  if (isRigTerminalTitle(title)) {
+    return 'Rig'
   }
   // Why: Claude task titles can mention another CLI; the prefix is the identity
   // signal, not arbitrary task text.

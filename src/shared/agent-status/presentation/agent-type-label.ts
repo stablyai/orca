@@ -39,6 +39,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
   reasonix: 'Reasonix',
+  rig: 'Rig',
   jcode: 'Jcode',
   kiro: 'Kiro'
 }

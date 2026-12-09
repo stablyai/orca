@@ -1,5 +1,6 @@
 import { collectExplicitAgentTitleEvidence } from './agent-title-evidence'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { isRigTerminalTitle } from './providers/rig-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -100,6 +101,9 @@ function computeAgentLabel(title: string): string | null {
   }
   if (isMCodeTerminalTitle(title)) {
     return 'MiniMax Code'
+  }
+  if (isRigTerminalTitle(title)) {
+    return 'Rig'
   }
   // Claude’s prefix identifies the agent; task-text CLI mentions do not.
   if (
@@ -216,6 +220,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'OpenCode 2': 'opencode2',
   'MiMo Code': 'mimo-code',
   'MiniMax Code': 'minimax-code',
+  Rig: 'rig',
   Aider: 'aider',
   Cursor: 'cursor',
   Droid: 'droid',

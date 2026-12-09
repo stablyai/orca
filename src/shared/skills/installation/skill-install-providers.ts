@@ -282,6 +282,13 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
+  },
+  // rig reads project and user `.agents/skills`.
+  {
+    id: 'rig',
+    displayName: 'Rig',
+    globalSegments: null,
+    workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
 

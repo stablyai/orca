@@ -1,6 +1,7 @@
 import { getDeepSeekBuildTitleStatus } from './providers/dsb-terminal-title'
 import { qoderTitleStatus } from './providers/qoder-terminal-title'
 import { mcodeTitleStatus } from './providers/mcode-terminal-title'
+import { rigTitleStatus } from './providers/rig-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
@@ -251,6 +252,7 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
     qoderTitleStatus(title) ??
     cursorTitleStatus(title) ??
     mcodeTitleStatus(title) ??
+    rigTitleStatus(title) ??
     grokFrameTitleStatus(title)
   if (providerStatus) {
     return providerStatus
