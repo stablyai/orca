@@ -101,6 +101,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   getPtyAvailability = (id: string): boolean | null =>
     this.providerFor(id).getPtyAvailability?.(id) ?? null
+  discardKeptHistory = (id: string): Promise<void> =>
+    this.providerFor(id).discardKeptHistory?.(id) ?? Promise.resolve()
 
   async probePtyLiveness(id: string): Promise<boolean | null> {
     const mapped = this.sessionProviders.get(id)
@@ -122,17 +124,11 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
     )
 
-  write(id: string, data: string): boolean | void {
-    return this.providerFor(id).write(id, data)
-  }
-
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
-  }
-
-  resize(id: string, cols: number, rows: number): void {
+  write = (id: string, data: string): boolean | void => this.providerFor(id).write(id, data)
+  writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
+    Promise.resolve(this.providerFor(id).writeWithSettlement(id, data))
+  resize = (id: string, cols: number, rows: number): void =>
     this.providerFor(id).resize(id, cols, rows)
-  }
 
   pauseProducer(id: string): void {
     this.providerFor(id).pauseProducer?.(id)
@@ -235,6 +231,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
   ): Promise<PtyProcessInfo[]> {
     return this.ownerRecovery.listProcesses(opts)
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerRecovery.hasProvenWslPty(id, expectedIncarnationId)
   }
 
   async getDefaultShell(): Promise<string> {
@@ -350,11 +350,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   private providerFor(sessionId: string): IPtyProvider {
-    return (
-      this.sessionProviders.get(sessionId) ??
-      this.findProviderForExistingSession(sessionId) ??
-      this.fallback
-    )
+    const routed = this.sessionProviders.get(sessionId)
+    return routed ?? this.findProviderForExistingSession(sessionId) ?? this.fallback
   }
 
   private findProviderForExistingSession(sessionId: string): IPtyProvider | null {

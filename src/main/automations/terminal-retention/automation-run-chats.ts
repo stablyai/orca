@@ -90,7 +90,8 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
 }
 
 export function runChatViewedNow(run: RunChat): boolean {
-  return getStructuredAgentSessionHost()?.sessionViewed(liveSession(run.chatSessionId)) === true
+  const host = getStructuredAgentSessionHost()
+  return (host?.reads.subscriberCount(liveSession(run.chatSessionId)) ?? 0) > 0
 }
 
 /** False once its tab is closed; without a host or records Orca can't tell, so it stays tracked. */

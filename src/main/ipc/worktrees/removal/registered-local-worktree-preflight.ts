@@ -20,6 +20,7 @@ import {
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
 import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
@@ -90,6 +91,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     args.checkoutGuard
   )
+  // After the archive hook had its chance to restore the gitdir file, before any teardown.
+  assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

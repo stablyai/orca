@@ -50,16 +50,31 @@ export type FollowIntent = {
   /** Whether the scroll event matches an offset the application registered. */
   programmatic: boolean
   geometry: ScrollGeometry
+  /** Scroll geometry before this scroll event, when known. */
+  previous: ScrollGeometry | null
   /** Distance from the end at the previous scroll event. */
   previousDistanceFromEnd: number
   /** A pending jump can shrink/clamp onto the end as rows measure; that does not mean the reader arrived. */
   settling: boolean
 }
 
-/** Passive offsets preserve following; detached views rearm only while closing on the actual tail. */
+/** Upward non-programmatic scrolls with unchanged extent detach; detached views rearm while closing on the tail. */
 export function nextFollowingEnd(intent: FollowIntent): boolean {
-  if (intent.following || intent.programmatic || intent.settling) {
+  if (intent.programmatic || intent.settling) {
     return intent.following
+  }
+  if (intent.following) {
+    const { previous, geometry } = intent
+    if (
+      previous &&
+      previous.scrollHeight === geometry.scrollHeight &&
+      previous.clientHeight === geometry.clientHeight &&
+      geometry.scrollTop < previous.scrollTop &&
+      !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      return false
+    }
+    return true
   }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false
@@ -77,6 +92,13 @@ export type ReaderGesture =
 
 const KEYS_AWAY_FROM_END = new Set(['PageUp', 'Home', 'ArrowUp'])
 const KEYS_TOWARD_END = new Set(['PageDown', 'End', 'ArrowDown'])
+
+/** Modified chords belong to app and platform shortcuts; Shift+Space is the one modified page key. */
+export function isModifiedScrollKey(
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
+}
 
 /** The direction a gesture scrolls: -1 up, 1 down, 0 when it does not scroll. */
 export function readerGestureDirection(gesture: ReaderGesture): -1 | 0 | 1 {

@@ -44,7 +44,7 @@ import {
 
 export type AutomationRunOperations = {
   state: PersistedState
-  flush: () => void
+  flush: (options?: { touchedAutomations?: boolean }) => void
   recordAutomationRunsDelta?: (
     delta: AutomationRunsDelta | null,
     prev: readonly AutomationRun[] | undefined,
@@ -104,13 +104,16 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
+  // An event run is keyed by its source event; others by their occurrence. A skipped run on a
+  // run-once wait never claimed its run, so retrying the same deadline creates a fresh pending row.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
+        : run.trigger !== 'event' &&
+          run.scheduledFor === scheduledFor &&
+          !(automation.once && run.status === 'skipped_unavailable'))
   )
   if (existing) {
     return existing
@@ -169,7 +172,7 @@ export function createAutomationRun(
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
-  operations.flush()
+  operations.flush({ touchedAutomations: false })
   return run
 }
 
@@ -281,10 +284,9 @@ export function updateAutomationRun(
       'automation-run-finished'
     )
   }
-  if (!isSessionOnlyRunUpdate(previous, updated)) {
-    touchAutomation(operations.state, updated.automationId, now)
-  }
-  operations.flush()
+  const touch = !isSessionOnlyRunUpdate(previous, updated)
+  const touchedAutomations = touch && touchAutomation(operations.state, updated.automationId, now)
+  operations.flush({ touchedAutomations })
   return updated
 }
 
@@ -317,7 +319,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   operations.state.automationRuns = next
   operations.recordAutomationRunsDelta?.(computeUpdatedRunsDelta(updatedRuns), prev, next)
   if (updatedRuns.length > 0) {
-    operations.flush()
+    operations.flush({ touchedAutomations: false })
   }
   return updatedRuns.length
 }
