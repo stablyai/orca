@@ -66,7 +66,7 @@ it('changes only the requested launch choices and preserves them when an edit is
         runtimeId,
         pid: process.pid,
         authToken: 'fixture',
-        startedAt: Date.now(),
+        startedAt: 1,
         transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
       }),
       { mode: 0o600 }
