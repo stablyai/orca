@@ -164,3 +164,21 @@ export function withDocumentSavesOnly(
     }
   }
 }
+
+export function createDocumentReplyTextInterest(sessionId: string, replyTextShown: () => boolean) {
+  const replyTextListeners = new Set<() => void>()
+  const replyText = withDocumentSavesOnly(sessionId, {
+    shown: replyTextShown,
+    subscribe: (changed: () => void) => {
+      replyTextListeners.add(changed)
+      return () => replyTextListeners.delete(changed)
+    }
+  })
+  const noteReaders = (before: boolean): void => {
+    if (replyTextShown() !== before) {
+      replyTextListeners.forEach((changed) => changed())
+    }
+  }
+
+  return { replyText, noteReaders }
+}

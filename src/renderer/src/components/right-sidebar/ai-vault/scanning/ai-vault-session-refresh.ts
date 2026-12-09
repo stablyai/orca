@@ -20,6 +20,7 @@ import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { claimAiVaultForcedRescan } from './ai-vault-forced-rescan-budget'
+import { sortAiVaultSessions } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
   type AiVaultListResult,
   type AiVaultSession,
@@ -132,7 +133,8 @@ export function useAiVaultSessionRefresh(
       const cachedResult =
         args.reuseLoadedDepth === true ? readCachedAiVaultSessionList(request) : null
       if (cachedResult) {
-        setFailure(null)
+        const hostIssue = cachedResult.issues.find((issue) => issue.kind === 'host')
+        setFailure(hostIssue ? { scopeKey: scanKey, cause: hostIssue.message } : null)
         setTerminalScopeKey(null)
         publicationGateRef.current.publish(cachedResult, (published) => {
           if (mountedRef.current && scanKey === currentScanScopeKey() && associationCurrent()) {
@@ -197,9 +199,38 @@ export function useAiVaultSessionRefresh(
           setTerminalScopeKey(scanKey)
           return
         }
-        setFailure(null)
-        cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
-        publicationGateRef.current.publish(result, (published) => {
+        const failed = result.issues.filter((issue) => issue.kind === 'host')
+        let listed = result
+        if (failed.length) {
+          const last = await readLastAiVaultSessionList(request)
+          if (!requestCurrent()) {
+            return
+          }
+          const known = new Set(result.sessions.map((session) => session.id))
+          const missing =
+            last?.result.sessions.filter(
+              (session) =>
+                !known.has(session.id) &&
+                failed.some(
+                  (issue) =>
+                    !issue.executionHostId || issue.executionHostId === session.executionHostId
+                )
+            ) ?? []
+          listed = {
+            ...result,
+            sessions: missing.length
+              ? sortAiVaultSessions([...result.sessions, ...missing], 'updated')
+              : result.sessions,
+            fingerprint: undefined,
+            sessionIndex: undefined
+          }
+          setFailure({ scopeKey: scanKey, cause: failed[0].message })
+          setTerminalScopeKey(scanKey)
+        } else {
+          setFailure(null)
+        }
+        cacheAiVaultSessionList(request, listed, { replaceHostEntries: args.force === true })
+        publicationGateRef.current.publish(listed, (published) => {
           if (requestCurrent()) {
             applyListed(published, true)
           }

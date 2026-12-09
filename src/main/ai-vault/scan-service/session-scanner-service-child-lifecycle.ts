@@ -2,9 +2,9 @@ import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
+  createAiVaultServiceReadyWaiter,
   attachAiVaultServiceChild,
   createAiVaultServicePendingCall,
-  createAiVaultServiceReadyWaiter,
   requeueOrRejectAiVaultServiceStart,
   stopAiVaultServiceChild,
   type AiVaultServiceClientOptions,
@@ -119,31 +119,43 @@ export function launchAiVaultServiceChild(args: {
   afterOutOfMemory: boolean
   deferredInvalidations: AiVaultServiceDeferredInvalidations
   sessionSearch: AiVaultServiceSessionSearchHold
-  onCreated: (child: ChildProcess, waiter: AiVaultServiceReadyWaiter) => void
+  current: (waiter: AiVaultServiceReadyWaiter) => boolean
+  onCreated: (child: ChildProcess) => void
   onMessage: (message: unknown) => void
   onFault: (error: Error) => void
-}): Promise<ChildProcess> {
-  const child = args.options.processFactory({ afterOutOfMemory: args.afterOutOfMemory })
+}): AiVaultServiceReadyWaiter {
   const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () =>
     args.onFault(new Error('AI Vault service did not become ready.'))
   )
-  args.onCreated(child, waiter)
-  const pendingInvalidations = args.deferredInvalidations.takeForInit()
-  const rawInit = args.options.init()
-  const init = {
-    ...rawInit,
-    sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
-  }
-  attachAiVaultServiceChild(
-    child,
-    pendingInvalidations ? { ...init, pendingInvalidations } : init,
-    {
-      onMessage: args.onMessage,
-      onFault: args.onFault,
-      onStderr: args.options.onStderr
+  async function start() {
+    const spawn = await args.options.prepareProcess()
+    if (!args.current(waiter)) {
+      return
     }
-  )
-  return waiter.promise
+    const child = spawn({ afterOutOfMemory: args.afterOutOfMemory })
+    args.onCreated(child)
+    const pendingInvalidations = args.deferredInvalidations.takeForInit()
+    const rawInit = args.options.init()
+    const init = {
+      ...rawInit,
+      sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
+    }
+    attachAiVaultServiceChild(
+      child,
+      pendingInvalidations ? { ...init, pendingInvalidations } : init,
+      {
+        onMessage: args.onMessage,
+        onFault: args.onFault,
+        onStderr: args.options.onStderr
+      }
+    )
+  }
+  void start().catch((error: unknown) => {
+    if (args.current(waiter)) {
+      args.onFault(error instanceof Error ? error : new Error(String(error)))
+    }
+  })
+  return waiter
 }
 
 export function routeAiVaultServiceChildMessage(

@@ -23,7 +23,7 @@ export const AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS = 2_000
 /** `afterOutOfMemory`: an earlier child exhausted its heap, so this one needs more room. */
 export type AiVaultServiceProcessFactory = (options: { afterOutOfMemory: boolean }) => ChildProcess
 export type AiVaultServiceClientOptions = {
-  processFactory: AiVaultServiceProcessFactory
+  prepareProcess: () => Promise<AiVaultServiceProcessFactory>
   /** Resolve current consent on every spawn. */
   init: () => Omit<AiVaultServiceInit, 'type' | 'protocol'>
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>

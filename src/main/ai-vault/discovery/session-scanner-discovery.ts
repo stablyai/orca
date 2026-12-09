@@ -227,6 +227,8 @@ export async function discoverFiles(args: {
     recordSessionScanIssue(args.issues, {
       agent: args.agent,
       path: args.rootDir,
+      kind: 'scope',
+      unreadableDirectory: true,
       ...scanIssueTextFromError(err)
     })
     return { agent: args.agent, rootDir: args.rootDir, files: [] }
@@ -283,6 +285,15 @@ export async function forEachSessionFile(
       (options.strictErrors && !isMissingTranscriptPathError(error))
     ) {
       throw error
+    }
+    if (!isMissingTranscriptPathError(error)) {
+      recordSessionScanIssue(issues, {
+        agent,
+        path: dirPath,
+        kind: 'scope',
+        unreadableDirectory: true,
+        ...scanIssueTextFromError(error)
+      })
     }
     return
   }

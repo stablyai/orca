@@ -1,6 +1,5 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
-import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionAction } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
@@ -46,7 +45,10 @@ export function createReadOwnerTransport(
     setProviderSession
   })
 
-  const start = (effects: StructuredAgentSessionReadEffects): void => {
+  const start = (
+    effects: StructuredAgentSessionReadEffects,
+    showsPromptSuggestions: boolean
+  ): void => {
     if (!target) {
       return
     }
@@ -54,14 +56,19 @@ export function createReadOwnerTransport(
       apply({ type: 'loading' })
     }
     const transport = startStructuredAgentSessionReadTransport({
-      showsPromptSuggestions: nativeChatShowsPromptSuggestions(effects.getState().settings),
+      showsPromptSuggestions,
       replyText: getReplyText(),
       subscribeRetryNow: effects.subscribeRetryNow,
       applyRequests: apply,
       applyEvent: (event, options) => {
+        const precedingEpoch = getSnapshot().state.epoch
         const lostCommands =
           getSnapshot().state.commands != null && 'commands' in event && event.commands === null
         apply({ type: 'event', event, ...options })
+        const snapshot = getSnapshot()
+        if (event.type !== 'end' && snapshot.current) {
+          hydrate.save(snapshot.state, precedingEpoch)
+        }
         if (
           event.type !== 'end' &&
           (event.commandsChanged || options?.opensSubscription || lostCommands)
@@ -80,7 +87,7 @@ export function createReadOwnerTransport(
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      hydrate: getSnapshot().state.epoch === null ? hydrate : undefined,
+      hydrate: hydrate.forRun(effects.getState, getSnapshot().state.epoch === null),
       sessionId,
       target
     })
@@ -95,6 +102,10 @@ export function createReadOwnerTransport(
 
   return {
     start,
+    dispose: () => {
+      stopActiveRun?.()
+      hydrate.dispose()
+    },
     stop: () => stopActiveRun?.(),
     captureHistoryReadGuard: () => captureActiveHistoryReadGuard()
   }

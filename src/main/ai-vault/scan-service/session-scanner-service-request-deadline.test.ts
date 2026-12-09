@@ -11,7 +11,7 @@ const TIMEOUT = 'AI Vault service timed out after 15000ms.'
 
 function startClient(children: FakeChild[]): AiVaultScannerServiceClient {
   return new AiVaultScannerServiceClient({
-    processFactory: () => {
+    prepareProcess: async () => () => {
       const child = new FakeChild()
       children.push(child)
       // The client attaches its listeners synchronously after the factory returns.

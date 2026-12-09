@@ -1,9 +1,7 @@
 import type { AiVaultServiceClientOptions } from './session-scanner-service-client-state'
+import type { ChildProcess } from 'node:child_process'
 
-type RootAnswerChild = Pick<
-  ReturnType<AiVaultServiceClientOptions['processFactory']>,
-  'connected' | 'send'
->
+type RootAnswerChild = Pick<ChildProcess, 'connected' | 'send'>
 
 /** The parent's half of `requestSessionSearchRoots`; a child replaced meanwhile gets no answer. */
 export function answerAiVaultServiceSessionSearchRoots(

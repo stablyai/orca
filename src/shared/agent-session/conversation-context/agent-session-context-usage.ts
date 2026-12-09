@@ -1,5 +1,7 @@
 // Context facts replace their namesake on the open/newest turn; readers use the newest row carrying each part.
 
+import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
+
 /** The API's accounting on one assistant response. */
 export type AgentSessionTokenUsage = {
   inputTokens: number
@@ -62,6 +64,13 @@ export type AgentSessionContextUsed =
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+}
+
+export type AgentSessionContextUsageObservation = {
+  current: AgentSessionContextUsage
+  contextFloor?: AgentJournalCursor
+  /** Older hosts omit the position at which they read the whole journal. */
+  observedCursor?: AgentJournalCursor
 }
 
 function sameContextUsed(

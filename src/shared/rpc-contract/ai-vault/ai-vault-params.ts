@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
+import { AiVaultSessionIndexCheckpointSchema } from '../../ai-vault/contracts/ai-vault-session-index-checkpoint'
 import { AI_VAULT_AGENTS, boundedAiVaultScopeArgs } from '../../ai-vault/contracts/ai-vault-types'
 import { OptionalBoolean } from '../rpc-param-primitives'
 import {
@@ -40,6 +41,7 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       includeAntigravityIdeSessions: OptionalBoolean,
       unlimited: OptionalBoolean,
       force: OptionalBoolean,
+      sessionIndex: AiVaultSessionIndexCheckpointSchema.optional(),
       afterFingerprint: z
         .string()
         .regex(/^[0-9a-f]{64}$/)

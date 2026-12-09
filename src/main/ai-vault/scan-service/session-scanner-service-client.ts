@@ -107,16 +107,17 @@ export class AiVaultScannerServiceClient {
       onFault: (error) => this.onFault(error)
     })
 
-  async invalidate(paths: string[]): Promise<void> {
+  async invalidate(paths: string[], { wake = false } = {}): Promise<void> {
     if (paths.length === 0 || this.disposed) {
       return
     }
-    if (!this.child || this.readyWaiter) {
+    if (!wake && (!this.child || this.readyWaiter)) {
       this.deferredInvalidations.enqueue(paths)
       return
     }
     this.idleRetirement.clear()
-    return this.sendInvalidation(this.child, paths)
+    const child = this.child && !this.readyWaiter ? this.child : await this.ensureChild()
+    return this.sendInvalidation(child, paths)
   }
 
   dispose(): void {
@@ -197,23 +198,19 @@ export class AiVaultScannerServiceClient {
     if (startError) {
       return Promise.reject(startError)
     }
-    try {
-      return lifecycle.launchAiVaultServiceChild({
-        options: this.options,
-        afterOutOfMemory: this.outOfMemory.afterOutOfMemory,
-        deferredInvalidations: this.deferredInvalidations,
-        sessionSearch: this.sessionSearch,
-        onCreated: (child, waiter) => {
-          this.child = child
-          this.readyWaiter = waiter
-        },
-        onMessage: (message) => this.onMessage(message),
-        onFault: (error) => this.onFault(error)
-      })
-    } catch (error) {
-      this.restartPolicy.recordFault(() => this.pump())
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
+    this.readyWaiter = lifecycle.launchAiVaultServiceChild({
+      options: this.options,
+      afterOutOfMemory: this.outOfMemory.afterOutOfMemory,
+      deferredInvalidations: this.deferredInvalidations,
+      sessionSearch: this.sessionSearch,
+      current: (waiter) => this.readyWaiter === waiter,
+      onCreated: (child) => {
+        this.child = child
+      },
+      onMessage: (message) => this.onMessage(message),
+      onFault: (error) => this.onFault(error)
+    })
+    return this.readyWaiter.promise
   }
 
   private onMessage(message: unknown): void {
@@ -260,6 +257,10 @@ export class AiVaultScannerServiceClient {
   private onFault(error: Error, retire = false): void {
     const child = this.child
     if (!child) {
+      if (lifecycle.settleAiVaultServiceReadyWaiter(this.readyWaiter, { ok: false, error })) {
+        this.readyWaiter = null
+        this.restartPolicy.recordFault(() => this.pump())
+      }
       return
     }
     this.child = null

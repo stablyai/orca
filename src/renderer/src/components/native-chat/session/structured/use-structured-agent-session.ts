@@ -35,7 +35,7 @@ import {
 import { useStructuredAgentSessionTransport } from './use-structured-agent-session-transport'
 import { useStructuredAgentSessionOptions } from '../options/structured/use-structured-agent-session-options'
 import { useStructuredAgentSessionThreadGoal } from '../goals/use-structured-agent-session-thread-goal'
-import { useStructuredAgentSessionContextUsage } from '../../usage/use-structured-agent-session-context-usage'
+import { useSessionContextUsage } from '../../usage/use-structured-agent-session-context-usage'
 import { useStructuredAgentSessionRailOutline } from '../../viewport/rail/use-structured-agent-session-rail-outline'
 import { useStructuredAgentSessionQueuedMessages } from '../../queue/use-structured-agent-session-queued-messages'
 import { structuredConversationCommandRunner } from './writes/structured-conversation-command-send'
@@ -141,11 +141,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource)
   })
 
-  const usage = useStructuredAgentSessionContextUsage(
-    transportState,
-    options.contextUsage,
-    state.epoch
-  )
+  const usage = useSessionContextUsage(transportState, options.contextUsage, state.cursor, args)
 
   const contextFloor = options.contextUsage?.contextFloor ?? options.threadGoal?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({

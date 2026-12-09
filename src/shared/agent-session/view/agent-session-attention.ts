@@ -6,7 +6,10 @@ import {
   isAgentSessionExecutionLocation,
   type AgentSessionExecutionLocation
 } from '../lifecycle/agent-session-record'
-import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
+import {
+  isAgentJournalCursor,
+  type AgentJournalCursor
+} from '../journal/agent-session-journal-identity'
 import type { AgentSessionTurnCompletionEvent } from './agent-session-turn-completion-wire'
 import {
   AGENT_JOURNAL_TURN_OUTCOMES,
@@ -43,24 +46,11 @@ export function isStructuredAttentionRead(value: unknown): value is StructuredAt
   return (
     typeof value.sessionId === 'string' &&
     value.sessionId.length > 0 &&
-    isAttentionCursor(value.observedCursor) &&
+    isAgentJournalCursor(value.observedCursor) &&
     (!('scope' in value) || isAgentSessionExecutionLocation(value.scope))
   )
 }
 
-function isAttentionCursor(value: unknown): value is AgentJournalCursor {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    'epoch' in value &&
-    typeof value.epoch === 'string' &&
-    value.epoch.length > 0 &&
-    'sequence' in value &&
-    typeof value.sequence === 'number' &&
-    Number.isSafeInteger(value.sequence) &&
-    value.sequence >= 0
-  )
-}
 export type StructuredAttentionState = {
   scope: AgentSessionExecutionLocation
   sessionId: string
@@ -122,7 +112,7 @@ export function isStructuredAttentionOrigin(value: unknown): value is Structured
       (cause.kind === 'completion' &&
         'requestId' in cause &&
         typeof cause.requestId === 'string')) &&
-    isAttentionCursor(journalCursor)
+    isAgentJournalCursor(journalCursor)
   )
 }
 

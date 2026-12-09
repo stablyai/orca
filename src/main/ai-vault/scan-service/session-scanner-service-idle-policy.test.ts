@@ -44,7 +44,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
     vi.useFakeTimers()
     const children: FakeChild[] = []
     const client = new AiVaultScannerServiceClient({
-      processFactory: () => {
+      prepareProcess: async () => () => {
         const child = new FakeChild()
         children.push(child)
         return fakeProcess(child)
@@ -67,6 +67,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
         roots: {},
         settings: { enabled: true, historyDays: null }
       })
+      await Promise.resolve()
       expect(children).toHaveLength(1)
       const first = children[0]!
       const epoch1 = initEpoch(first)
@@ -136,6 +137,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
 
       // Background reconcile wakes the child and delivers deferred invalidations in init.
       vi.advanceTimersByTime(2_000)
+      await Promise.resolve()
       expect(children).toHaveLength(2)
       const second = children[1]!
       expect(second.sent[0]).toMatchObject({
@@ -177,6 +179,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       second.emit('close', 1)
       await expect(scanPromise).rejects.toThrow()
       vi.advanceTimersByTime(1_000)
+      await Promise.resolve()
       expect(children).toHaveLength(3)
     } finally {
       client.dispose()
@@ -187,7 +190,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
     vi.useFakeTimers()
     const children: FakeChild[] = []
     const client = new AiVaultScannerServiceClient({
-      processFactory: () => {
+      prepareProcess: async () => () => {
         const child = new FakeChild()
         children.push(child)
         return fakeProcess(child)
@@ -209,6 +212,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
     expect(children).toHaveLength(0)
 
     const scanPromise = client.request({ type: 'request', operation: 'scan', options: {} })
+    await Promise.resolve()
     expect(children).toHaveLength(1)
     client.dispose()
     await expect(scanPromise).rejects.toThrow(/disposed/i)
@@ -218,7 +222,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
     vi.useFakeTimers()
     const children: FakeChild[] = []
     const client = new AiVaultScannerServiceClient({
-      processFactory: () => {
+      prepareProcess: async () => () => {
         const child = new FakeChild()
         children.push(child)
         return fakeProcess(child)
@@ -241,6 +245,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
         roots: {},
         settings: { enabled: true, historyDays: null }
       })
+      await Promise.resolve()
       const first = children[0]!
       const status = settledStatus()
       first.emit('message', {
@@ -254,6 +259,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
 
       // Background reconcile wakes the child and retires after the 15s grace window, not 60s.
       vi.advanceTimersByTime(120_000)
+      await Promise.resolve()
       expect(children).toHaveLength(2)
       const second = children[1]!
       second.emit('message', {
