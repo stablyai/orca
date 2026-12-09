@@ -7,12 +7,11 @@ export type ClaudeAccountChipText = { lead: string; tail: string }
 const LABEL_MAX = 24
 // The characters an email gets in the chip; the local part takes what its domain leaves, at least
 // a few, so it is cut with its own ellipsis right before the domain instead of by the chip's width.
-const EMAIL_BUDGET = 26
+const EMAIL_BUDGET = 30
 const LOCAL_MIN = 4
-// A longer domain keeps its first label (what usually tells two organizations apart) and its last
-// two, dropping the labels between.
-const DOMAIN_MAX = 22
-const FIRST_LABEL_MAX = 14
+// A longer domain is cut in its middle, keeping its start and its end: two domains can differ
+// anywhere, and a whole label dropped from the middle may be the one that tells them apart.
+const DOMAIN_MAX = 28
 
 // A label that is, or holds, an email reads like one.
 const HOLDS_EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/
@@ -35,15 +34,7 @@ function cutMiddle(text: string, max: number): string {
 }
 
 function shortenDomain(domain: string): string {
-  if (chars(domain).length <= DOMAIN_MAX) {
-    return domain
-  }
-  const labels = domain.split('.')
-  const first = cutMiddle(labels[0], FIRST_LABEL_MAX)
-  if (labels.length <= 2) {
-    return [first, ...labels.slice(1)].join('.')
-  }
-  return `${first}.….${labels.slice(-2).join('.')}`
+  return cutMiddle(domain, DOMAIN_MAX)
 }
 
 /** An email keeps its domain visible and gives up its local part first, so two accounts that
