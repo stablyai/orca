@@ -58,7 +58,7 @@ import {
   sanitizeTaskResumeState
 } from './ui-slice-bot-sidebar-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
-import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
+import { hydratePaneLayout } from './pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
@@ -187,7 +187,9 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           browserDefaultSearchEngine: ui.browserDefaultSearchEngine ?? null,
           browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(ui.browserDefaultZoomLevel),
           browserKagiSessionLink: normalizeKagiSessionLink(ui.browserKagiSessionLink ?? ''),
-          ...hydrateBrowserPaneLayout(ui),
+          ...hydratePaneLayout(ui),
+          // Why: a 'sync' broadcast carries the saved pane, which can be older than this window's or another browser tab's.
+          ...(source === 'sync' ? { crossWorkspacePane: s.crossWorkspacePane } : {}),
           taskResumeState: sanitizeTaskResumeState(ui.taskResumeState),
           featureTipsSeenIds: normalizeFeatureTipIds(ui.featureTipsSeenIds),
           ...hydrateFeatureInteractions(s.workspaceBoardUsedBeforeLaunch, ui),
