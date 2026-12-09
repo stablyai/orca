@@ -20,7 +20,6 @@ import {
   readJournalDomainSourceBody
 } from './journal-domain-source-items'
 import { JournalSqlScope } from './journal-sql-scope'
-import { stripNonRootEventItems } from './journal-domain-history-groups'
 import { fittingJournalDomainEventCount } from './journal-domain-history-window'
 import { readJournalDomainClientItems } from './journal-domain-item-presentation'
 import { findSequenceGap, resolveJournalResume } from './replay/journal-cursor'
@@ -29,6 +28,7 @@ import type { JournalDomainHistoryHead } from './journal-domain-history-page'
 import {
   admitJournalDomainImageEvents,
   halvedJournalDomainEventLimit,
+  stripNonRootEventItems,
   type JournalDomainHistorySnapshotReader
 } from './journal-domain-history-image-admission'
 
