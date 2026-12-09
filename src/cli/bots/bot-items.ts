@@ -244,5 +244,24 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
     print(result, json, formatBotItemShow)
+  },
+  'bot item answer': async ({ flags, client, json, cwd }) => {
+    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    const questionEventId = getRequiredStringFlag(flags, 'question-event')
+    const replies = getRepeatedStringFlag(flags, 'reply')
+    const text = await readTextOrFileFlag(flags, cwd, 'text', false)
+    if (replies.length === 0 && !text?.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'Provide --reply, --text, or --text-file.')
+    }
+    const idempotencyKey = getOptionalStringFlag(flags, 'idempotency-key')
+    const result = await callBots<BotItemWriteView>(client, 'bots.items.owner.answer', {
+      botId: bot.id,
+      item: itemId(flags),
+      questionEventId,
+      ...(replies.length > 0 ? { replies } : {}),
+      ...(text !== undefined ? { text } : {}),
+      ...(idempotencyKey !== undefined ? { idempotencyKey } : {})
+    })
+    print(result, json, formatBotItemWrite)
   }
 }

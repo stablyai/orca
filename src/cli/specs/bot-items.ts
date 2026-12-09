@@ -179,5 +179,30 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],
     positionalArgs: ['id'],
     notes: ['--after e41 prints only the events after e41; each update you get names its event.']
+  },
+  {
+    path: ['bot', 'item', 'answer'],
+    hidden: true,
+    summary: "Answer a bot item's open Needs you question as its owner",
+    usage:
+      "orca bot item answer <id> --bot <name|id> --question-event <eventId> [--reply '<label>']... [--text '<own words>' | --text-file <path>] [--idempotency-key <key>] [--environment <server>] [--pairing-code <code>] [--json]",
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'bot',
+      'question-event',
+      'reply',
+      'text',
+      'text-file',
+      'idempotency-key'
+    ],
+    repeatableFlags: ['reply'],
+    positionalArgs: ['id'],
+    notes: [
+      'Records the owner answer event (matching the Items UI), moves the item back to In progress, and delivers item mail to wake the bot.',
+      'Refuses without writing anything if the item is no longer Needs you or --question-event no longer matches the open question.',
+      'Pass --idempotency-key <key> so retried requests return the recorded answer without duplicating events or wake mail.',
+      'Works from plain external processes (launchd/systemd) with no active Orca terminal, and routes to paired servers via --environment or --pairing-code.'
+    ]
   }
 ]

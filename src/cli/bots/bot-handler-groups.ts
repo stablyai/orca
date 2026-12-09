@@ -32,7 +32,8 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot item link',
       'bot item reassign',
       'bot item list',
-      'bot item show'
+      'bot item show',
+      'bot item answer'
     ],
     load: async () => (await import('./bot-items.js')).BOT_ITEM_HANDLERS
   },

@@ -95,6 +95,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'bots:answer':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.botsAnswer',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['bots:answer']
+      )
     default:
       return fallback
   }

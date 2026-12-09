@@ -27,6 +27,7 @@ import {
   readBotItemMarkFacts,
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
+import { BOT_ITEM_OWNER_ANSWER_METHOD } from './bots-items-owner-answer'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
@@ -314,6 +315,7 @@ const MARK = defineMethod({
 export const BOT_ITEMS_OWNER_METHODS = [
   LIST,
   SHOW,
+  BOT_ITEM_OWNER_ANSWER_METHOD,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,

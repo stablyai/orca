@@ -85,6 +85,14 @@ export class OrchestrationRequestEvidence {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
+    // Owner-answer refuses agent sessions and Orca terminals; forward any injected evidence on local
+    // and remote calls alike (plain external processes have none).
+    if (method === 'bots.items.owner.answer') {
+      const evidence = this.orchestration.orchestrationCompatibilityEvidence
+      return evidence && Object.keys(evidence).length > 0
+        ? { orchestrationCompatibilityEvidence: evidence }
+        : {}
+    }
     // An item read names its chat, or its worker's terminal, so it reaches only what that caller may.
     if (BOT_ITEM_READS.has(method) && !request.remote) {
       const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }

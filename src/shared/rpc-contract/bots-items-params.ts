@@ -226,6 +226,29 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
     .refine((value) => value.text.trim() || value.images?.length, 'Missing text')
 )
 
+/** Answer an open Needs you question as the owner from CLI or an authorized plugin. */
+export const BotItemsOwnerAnswer = lazyZodSchema(() =>
+  z
+    .strictObject({
+      /** The bot whose item it is. */
+      botId: OptionalString,
+      item: Item,
+      /** The open question's event id (e.g. `e41`); refused if stale or item is not Needs you. */
+      questionEventId: requiredString('Missing --question-event'),
+      /** Quick-reply option label(s) to pick (or `"<question> → <label>"` for multi-question asks). */
+      replies: z.array(z.string().trim().min(1).max(700)).min(1).max(20).optional(),
+      /** Freeform owner reply text, alone or alongside `replies`. */
+      text: z.string().max(BOT_ITEM_LIMITS.text).optional(),
+      /** Client-supplied idempotency key so retries return the recorded answer without duplicating it. */
+      idempotencyKey: z.string().trim().min(1).max(256).optional()
+    })
+    .refine(
+      (value) =>
+        (value.replies !== undefined && value.replies.length > 0) || Boolean(value.text?.trim()),
+      'Provide --reply, --text, or both.'
+    )
+)
+
 /** One status for one or many items; Cancel may carry a reason, Waiting needs a note, Needs you may
  *  carry a comment. Waiting and `note` only to a host advertising BOTS_ITEM_WAITING_CAPABILITY. */
 export const BotItemsOwnerStatus = lazyZodSchema(() =>
