@@ -9,6 +9,7 @@ import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { resolveHomeTabHost } from './home-tab-host'
 
 /** The desktop a per-desktop tab shows; it stays put until the user picks another or it is unpaired. */
 export function useHomeTabHost(
@@ -18,7 +19,6 @@ export function useHomeTabHost(
 ) {
   const storageKey = `orca:homeTabHost:${tab}`
   const [picked, setPicked] = useState<string | null>(null)
-  // Undefined until storage answers, so the latch below cannot grab a host before the saved pick loads.
   const [saved, setSaved] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -30,9 +30,6 @@ export function useHomeTabHost(
       live = false
     }
   }, [storageKey])
-  const find = (id: string | null | undefined) =>
-    id ? hosts.find((candidate) => candidate.id === id) : undefined
-  const host = find(picked) ?? find(saved) ?? preferred[0] ?? hosts[0] ?? null
   const pick = useCallback(
     (hostId: string): void => {
       setPicked(hostId)
@@ -43,18 +40,15 @@ export function useHomeTabHost(
     },
     [storageKey]
   )
-  // Why: `preferred` is ordered by last connection, so without a saved desktop a restart for an update
-  // would hand the tab to whichever desktop reconnected last. Keep the first connected one instead.
-  const latchId =
-    saved !== undefined && !find(picked) && !find(saved) && host && preferred.includes(host)
-      ? host.id
-      : null
+  const { host, loading, unsavedHostId } = resolveHomeTabHost({ picked, saved, hosts, preferred })
+  // Why: `preferred` is ordered by last connection, so an unsaved desktop would hand the tab to
+  // whichever desktop reconnects last after a restart for an update.
   useEffect(() => {
-    if (latchId) {
-      pick(latchId)
+    if (unsavedHostId) {
+      pick(unsavedHostId)
     }
-  }, [latchId, pick])
-  return { host, pick }
+  }, [unsavedHostId, pick])
+  return { host, loading, pick }
 }
 
 /** The computer a Home tab shows, named under its title; `choose` is absent with nothing to choose from. */

@@ -55,7 +55,7 @@ export function MobileHomeAutomationsTab(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, pick } = useHomeTabHost('automations', props.hosts, props.connectedHosts)
+  const { host, loading, pick } = useHomeTabHost('automations', props.hosts, props.connectedHosts)
   const hostId = host?.id ?? null
   const { onHostChange, onOpenAutomations } = props
   useEffect(() => {
@@ -101,7 +101,7 @@ export function MobileHomeAutomationsTab(props: {
               state={props.hostStates[host.id]}
               onOpen={openAutomations}
             />
-          ) : (
+          ) : loading ? null : (
             <AutomationsEmpty
               title={t('home.automationsTab.emptyTitle', 'Schedule agent work')}
               message={t(

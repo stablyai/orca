@@ -72,7 +72,7 @@ export function MobileHomeUsageTab(props: {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, pick } = useHomeTabHost('usage', props.hosts, props.connectedHosts)
+  const { host, loading, pick } = useHomeTabHost('usage', props.hosts, props.connectedHosts)
   const { client } = useHostClient(host?.id)
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
@@ -154,7 +154,7 @@ export function MobileHomeUsageTab(props: {
               first={!props.stats}
               onOpenAccounts={props.onOpenAccounts}
             />
-          ) : (
+          ) : loading ? null : (
             <UsageEmpty
               message={t('home.usage.pairComputer', 'Pair a computer to see agent account usage.')}
             />
