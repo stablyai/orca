@@ -231,14 +231,18 @@ export class BotLookAroundStore {
     }
     const retained = (runs: BackgroundRuns | undefined) =>
       runs ? { runs: [], pastSessionIds: backgroundRunSessionIds(runs) } : undefined
-    this.all().set(botId, {
-      runs: [],
-      pastSessionIds: backgroundRunSessionIds(previous),
-      suggestions: [],
-      dismissals: [],
-      tidyUp: retained(previous.tidyUp),
-      homeSummary: retained(previous.homeSummary)
-    })
+    if (runSessionsOf(previous).size === 0) {
+      this.all().delete(botId)
+    } else {
+      this.all().set(botId, {
+        runs: [],
+        pastSessionIds: backgroundRunSessionIds(previous),
+        suggestions: [],
+        dismissals: [],
+        tidyUp: retained(previous.tidyUp),
+        homeSummary: retained(previous.homeSummary)
+      })
+    }
     this.runOwners = null
     this.save()
   }

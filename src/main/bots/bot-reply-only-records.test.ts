@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { mkdtemp, rm, mkdir } from 'node:fs/promises'
+import { mkdtemp, rm, mkdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BotLookAroundStore, lookAroundFileIo } from './bot-look-around-store'
@@ -30,8 +30,11 @@ it('keeps reply-only authority after trimming, deleting the bot and reopening di
     await rm(file, { recursive: true })
     add('second')
     await store.requireFlushed()
+    store.update('unused', (state) => ({ state: { ...state, seenAt: 1 }, result: undefined }))
+    store.forget('unused')
     store.forget('bot')
     await store.requireFlushed()
+    expect(JSON.parse(await readFile(file, 'utf8')).bots.unused).toBeUndefined()
     const restored = open()
     expect(restored.botOfReplyOnly('first')).toBe('bot')
     expect(restored.botOfReplyOnly('second')).toBe('bot')
