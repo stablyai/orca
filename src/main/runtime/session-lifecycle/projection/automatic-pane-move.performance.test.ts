@@ -8,7 +8,10 @@ import { AutomaticPaneMover } from './automatic-pane-move'
 
 // #61317: with the post-switch sweep gone, each usage-limited pane moves on its own; a burst of
 // N limited panes must list the provider's panes once, not N times (N^2 records visited).
-async function inventoriesForBurst(n: number, sharedSessions = false): Promise<number> {
+async function inventoriesForBurst(
+  n: number,
+  sharedSessions = false
+): Promise<{ inventories: number; admitted: number }> {
   const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => ({
     agent: 'claude',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mover reads only ptyId
@@ -33,14 +36,14 @@ async function inventoriesForBurst(n: number, sharedSessions = false): Promise<n
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
   })
-  await Promise.all(panes.map((pane) => mover.movePane('claude', terminal, pane)))
-  return inventories
+  const outcomes = await Promise.all(panes.map((pane) => mover.movePane('claude', terminal, pane)))
+  return { inventories, admitted: outcomes.filter(Boolean).length }
 }
 
 it('lists panes once for a burst of N and 10N limited panes', async () => {
-  expect(await inventoriesForBurst(10)).toBe(1)
-  expect(await inventoriesForBurst(100)).toBe(1)
+  expect(await inventoriesForBurst(10)).toEqual({ inventories: 1, admitted: 10 })
+  expect(await inventoriesForBurst(100)).toEqual({ inventories: 1, admitted: 100 })
   // Paired panes share a conversation, so every move is refused without re-listing.
-  expect(await inventoriesForBurst(10, true)).toBe(1)
-  expect(await inventoriesForBurst(100, true)).toBe(1)
+  expect(await inventoriesForBurst(10, true)).toEqual({ inventories: 1, admitted: 0 })
+  expect(await inventoriesForBurst(100, true)).toEqual({ inventories: 1, admitted: 0 })
 })
