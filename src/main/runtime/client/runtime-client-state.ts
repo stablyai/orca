@@ -26,7 +26,12 @@ import type {
   AgentListVerdictUpdate,
   AgentPaneActivityChange
 } from '../../../shared/agent-status/presentation/agent-list-status'
-import { AgentListVerdictMirror, type AgentListChangeListener } from './agent-list-verdict-mirror'
+import {
+  AgentListVerdictMirror,
+  type AgentListChangeListener,
+  type AgentListFallbackMarks
+} from './agent-list-verdict-mirror'
+import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
@@ -244,6 +249,15 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   readAgentListPublication(): AgentListPublication | null {
     return this.agentList.read()
+  }
+
+  /** Reads and clears the owner's marks took without the window, by pane, until it publishes those panes. */
+  readAgentListFallbacks(): ReadonlyMap<string, AgentListFallbackMarks> {
+    return this.agentList.readFallbacks()
+  }
+
+  noteAgentListFallback(patch: ActivityMarkPatch): void {
+    this.agentList.noteFallback(patch)
   }
 
   setAgentListPublication(next: AgentListPublication | null): void {

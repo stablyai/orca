@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentListVerdict } from '../../../../shared/agent-status/presentation/agent-list-status'
+import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { AgentListVerdictMirror } from '../../client/agent-list-verdict-mirror'
+import { attachRuntimeWorktreeAgentRows, withFallbackActivity } from './runtime-worktree-agent-rows'
+import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
+
+const PANE = 'tab-1:1'
+const listed = (overrides: Partial<Extract<AgentListVerdict, { listed: true }>> = {}) => ({
+  listed: true as const,
+  status: 'done' as const,
+  unread: true,
+  clearable: true,
+  sortAt: 1_000,
+  title: 'Fix the build',
+  ...overrides
+})
+const settled = { stateStartedAt: 900 }
+
+describe('withFallbackActivity', () => {
+  it('reads a row once the fallback read covers its newest event, and only then', () => {
+    expect(withFallbackActivity(listed(), settled, { read: 1_000 })).toEqual(
+      listed({ unread: false })
+    )
+    const newer = listed({ sortAt: 1_001 })
+    expect(withFallbackActivity(newer, settled, { read: 1_000 })).toBe(newer)
+  })
+
+  it('hides a clearable row once the fallback clear covers it, never a live one', () => {
+    expect(withFallbackActivity(listed(), settled, { cleared: 2_000 })).toEqual({ listed: false })
+    const live = listed({ clearable: false, status: 'working', unread: false })
+    expect(withFallbackActivity(live, settled, { cleared: 2_000 })).toBe(live)
+  })
+
+  it('keeps a turn the window has not published yet', () => {
+    // Read and cleared at 2,000; the agent started a new turn at 3,000 that the silent window never published.
+    const next = { stateStartedAt: 3_000 }
+    expect(withFallbackActivity(listed(), next, { read: 2_000, cleared: 2_000 })).toEqual(listed())
+  })
+
+  it('leaves every verdict alone without a fallback', () => {
+    const verdict = listed()
+    expect(withFallbackActivity(verdict, settled, undefined)).toBe(verdict)
+    const closedChat: AgentListVerdict = { listed: false, unread: true }
+    expect(withFallbackActivity(closedChat, settled, { read: 5_000 })).toBe(closedChat)
+  })
+})
+
+describe('worktree.ps rows after a fallback read or clear', () => {
+  function rowActivity(mirror: AgentListVerdictMirror): AgentListVerdict | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
+    const summary = { worktreeId: 'repo::/w', agents: [] } as unknown as RuntimeWorktreePsSummary
+    const source: RuntimeWorktreeAgentSource = {
+      paneKey: PANE,
+      connectionId: null,
+      worktreeId: 'repo::/w',
+      state: 'done',
+      agentType: 'codex',
+      prompt: 'Fix the build',
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 900,
+      updatedAt: 1_000
+    }
+    attachRuntimeWorktreeAgentRows({
+      summaries: new Map([['repo::/w', summary]]),
+      rowSources: new Map([[PANE, source]]),
+      terminalTitleEvidenceByRow: new Map(),
+      orchestrationByPaneKey: null,
+      getSummary: () => summary,
+      agentList: mirror.read(),
+      agentListFallbacks: mirror.readFallbacks()
+    })
+    return summary.agents?.[0]?.activity
+  }
+
+  function published(): AgentListVerdictMirror {
+    const mirror = new AgentListVerdictMirror(() => {})
+    mirror.set({ publishedAt: 1_500, verdicts: { [PANE]: listed() } })
+    return mirror
+  }
+
+  it('shows what the host took without the window as read or gone', () => {
+    const read = published()
+    read.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
+    expect(rowActivity(read)).toEqual(listed({ unread: false }))
+    const cleared = published()
+    cleared.noteFallback({ activityClearedAtByPaneKey: { [PANE]: 1_200 } })
+    expect(rowActivity(cleared)).toEqual({ listed: false })
+  })
+
+  it("goes back to the window's own verdict once it publishes the pane", () => {
+    const mirror = published()
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
+    // A later mark-unread from the window: its verdict wins over the older fallback read.
+    mirror.apply({
+      kind: 'changes',
+      publishedAt: 1_600,
+      changed: { [PANE]: listed() },
+      removed: []
+    })
+    expect(rowActivity(mirror)).toEqual(listed())
+  })
+})
