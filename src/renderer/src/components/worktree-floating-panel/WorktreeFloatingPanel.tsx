@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { TabGroupSplitNodeTree } from '../tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '../tab-group/WorkspaceTabDragLayer'
@@ -40,6 +40,7 @@ export function WorktreeFloatingPanel({
   floatingGroupId: string
   isWorktreeVisible: boolean
 } & OverlayPassThrough): React.JSX.Element {
+  const t = useTranslate()
   const open = useAppStore(
     (state) => state.worktreeFloatingPanelOpenByWorktree[worktreeId] === true
   )
@@ -56,19 +57,21 @@ export function WorktreeFloatingPanel({
     () => ({ type: 'leaf', groupId: floatingGroupId }),
     [floatingGroupId]
   )
-  useWorktreeFloatingPanelFocus({ panelRef, worktreeId, open, isWorktreeVisible })
+  const { focusPanelForShortcuts } = useWorktreeFloatingPanelFocus({
+    panelRef,
+    worktreeId,
+    open,
+    isWorktreeVisible
+  })
 
   useEffect(() => {
     persistWorktreeFloatingPanelViewState(worktreeId, { open })
   }, [open, worktreeId])
 
   const drag = createFloatingTerminalPanelDragActions({
+    ...geometry,
     maximized: false,
-    dragRef: geometry.dragRef,
-    bounds: geometry.bounds,
-    focusPanelForShortcuts: () => panelRef.current?.focus({ preventScroll: true }),
-    previewUserBounds: geometry.previewUserBounds,
-    commitUserBounds: geometry.commitUserBounds,
+    focusPanelForShortcuts,
     // Why: the panel's maximize moves its tab into the workspace layout, so the titlebar double-click does too.
     toggleMaximized: () => moveTabToSplit(worktreeId)
   })
@@ -81,7 +84,7 @@ export function WorktreeFloatingPanel({
       data-worktree-floating-panel={worktreeId}
       // Non-modal: the workspace behind stays usable, so a named region, not a dialog.
       role="region"
-      aria-label={translate('components.worktreeFloatingPanel.label', 'Workspace floating panel')}
+      aria-label={t('components.worktreeFloatingPanel.label', 'Workspace floating panel')}
       aria-hidden={!visible}
       inert={!visible}
       tabIndex={-1}

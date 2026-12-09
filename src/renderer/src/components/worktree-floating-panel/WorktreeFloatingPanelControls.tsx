@@ -1,7 +1,7 @@
 import { Minus, PictureInPicture, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 function PanelControlButton({
   label,
@@ -45,10 +45,11 @@ export function WorktreeFloatingPanelControls({
   onMoveToSplit: () => void
   onMinimize: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="flex items-center gap-1 px-2" data-floating-terminal-no-drag>
       <PanelControlButton
-        label={translate(
+        label={t(
           'auto.components.tab.bar.TabWorkspaceLayoutMenuSection.moveToPaneColumn',
           'Move Tab to Split'
         )}
@@ -57,7 +58,7 @@ export function WorktreeFloatingPanelControls({
         onClick={onMoveToSplit}
       />
       <PanelControlButton
-        label={translate(
+        label={t(
           'auto.components.floating.terminal.FloatingTerminalWindowControls.2f6054342c',
           'Minimize'
         )}

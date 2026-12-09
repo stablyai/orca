@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { floatingGroupIdOf } from '../../../../shared/floating-tab-group'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
@@ -75,7 +75,7 @@ export function useWorktreeFloatingPanelFocus({
   worktreeId: string
   open: boolean
   isWorktreeVisible: boolean
-}): void {
+}): { focusPanelForShortcuts: () => void } {
   const previousOpenRef = useRef(open)
   const returnFocusRef = useRef<HTMLElement | null>(null)
 
@@ -113,4 +113,10 @@ export function useWorktreeFloatingPanelFocus({
     const panel = panelRef.current
     return () => cancelFocusFrame(panel)
   }, [panelRef])
+
+  const focusPanelForShortcuts = useCallback(
+    () => panelRef.current?.focus({ preventScroll: true }),
+    [panelRef]
+  )
+  return { focusPanelForShortcuts }
 }

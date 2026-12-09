@@ -77,11 +77,12 @@ export function useWorktreeFloatingPanelGeometry(worktreeId: string) {
   }, [])
 
   const commitUserBounds = useCallback(
-    (nextBounds: FloatingTerminalPanelBounds | null = stagedBoundsRef.current): void => {
-      if (!nextBounds) {
+    (nextBounds?: FloatingTerminalPanelBounds | null): void => {
+      const target = nextBounds === undefined ? stagedBoundsRef.current : nextBounds
+      if (!target) {
         return
       }
-      const clampedBounds = clampFloatingTerminalBounds(nextBounds)
+      const clampedBounds = clampFloatingTerminalBounds(target)
       stagedBoundsRef.current = null
       setBounds(clampedBounds)
       const anchoredBounds = anchorFloatingTerminalPanelBounds(clampedBounds)

@@ -8,7 +8,7 @@ import { resolveActivePaneColumnSplitTarget } from './tab-group-panel-split-targ
 import { TAB_GROUP_TAB_STRIP_HEIGHT_PX } from './tab-drop-zone'
 
 function rect(left: number, top: number, width: number, height: number): DOMRect {
-  // SAFETY: the resolver only reads these edge fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only reads these edge fields.
   return { left, top, width, height, right: left + width, bottom: top + height } as DOMRect
 }
 
@@ -81,7 +81,7 @@ function resolveDrag(sourceGroupId: string, mainWidth: number) {
     tabType: 'terminal',
     label: 'tab-1'
   }
-  // SAFETY: the resolver reads only active.data and over from the drag event.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only active.data and over from the drag event.
   const event = {
     active: { data: { current: activeData } },
     over: null

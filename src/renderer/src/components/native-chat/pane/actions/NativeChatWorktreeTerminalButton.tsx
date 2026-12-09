@@ -2,7 +2,7 @@ import { PictureInPicture2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { floatingGroupIdOf } from '../../../../../../shared/floating-tab-group'
 import { canOfferWorktreeFloatingPanel } from '@/components/worktree-floating-panel/worktree-floating-panel-availability'
@@ -14,6 +14,7 @@ export function NativeChatWorktreeTerminalButton({
 }: {
   worktreeId: string
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const hasFloatingGroup = useAppStore(
     (state) => floatingGroupIdOf(state.groupsByWorktree[worktreeId]) !== null
   )
@@ -28,10 +29,7 @@ export function NativeChatWorktreeTerminalButton({
   }
   // The stored open flag can outlive the group; only a live group makes the panel shown.
   const active = panelOpen && hasFloatingGroup
-  const label = translate(
-    'components.native-chat.toggleWorkspaceTerminal',
-    'Toggle workspace terminal'
-  )
+  const label = t('components.native-chat.toggleWorkspaceTerminal', 'Toggle workspace terminal')
   return (
     <Tooltip>
       <TooltipTrigger asChild>

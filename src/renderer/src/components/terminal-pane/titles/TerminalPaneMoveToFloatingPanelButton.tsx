@@ -1,7 +1,7 @@
 import { PictureInPicture2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 import { canOfferWorktreeFloatingPanel } from '../../worktree-floating-panel/worktree-floating-panel-availability'
@@ -15,6 +15,7 @@ export function TerminalPaneMoveToFloatingPanelButton({
   terminalTabId: string
   worktreeId: string
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const unifiedTabId = useAppStore((state) => {
     if (!canOfferWorktreeFloatingPanel(state, worktreeId)) {
       return null
@@ -29,10 +30,7 @@ export function TerminalPaneMoveToFloatingPanelButton({
   if (!unifiedTabId) {
     return null
   }
-  const label = translate(
-    'components.terminalPane.moveTabToFloatingPanel',
-    'Move Tab to Floating Panel'
-  )
+  const label = t('components.terminalPane.moveTabToFloatingPanel', 'Move Tab to Floating Panel')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
