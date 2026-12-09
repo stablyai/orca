@@ -102,12 +102,19 @@ it('writes index-heal-state.json once atomically when threads fail and skips the
   expect(summary).toMatchObject({ outcome: 'completed', failedThreads: 10 })
   expect(fsWrites.appends).toBe(0)
   expect(existsSync(paths.healStatePath)).toBe(true)
-  const saved = JSON.parse(readFileSync(paths.healStatePath, 'utf-8')) as {
-    v: number
-    failed: Record<string, number>
-  }
-  expect(saved.v).toBe(1)
-  expect(Object.keys(saved.failed)).toHaveLength(10)
+  const saved: unknown = JSON.parse(readFileSync(paths.healStatePath, 'utf-8'))
+  expect(saved).toMatchObject({ v: 1 })
+  expect(
+    Object.keys(
+      typeof saved === 'object' &&
+        saved !== null &&
+        'failed' in saved &&
+        typeof saved.failed === 'object' &&
+        saved.failed !== null
+        ? saved.failed
+        : {}
+    )
+  ).toHaveLength(10)
 
   // Re-running before retryAt skips all 10 without spawning app-server.
   let spawns = 0

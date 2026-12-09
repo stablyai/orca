@@ -42,6 +42,9 @@ const emptyState = (systemSessionsRoot: string): CodexSessionIndexHealState => (
 const positiveFinite = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
 export function capFailedHealEntries(
   failed: Readonly<Record<string, number>>,
   maxEntries = HEAL_FAILED_STATE_MAX_ENTRIES
@@ -80,11 +83,9 @@ export async function readCodexSessionIndexHealState(
     return emptyLoaded(true, false, false, true)
   }
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown> | null
+    const parsed: unknown = JSON.parse(raw)
     if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      Array.isArray(parsed) ||
+      !isRecord(parsed) ||
       parsed.v !== CODEX_SESSION_INDEX_HEAL_STATE_VERSION ||
       typeof parsed.systemSessionsRoot !== 'string' ||
       normalizeRuntimePathForComparison(parsed.systemSessionsRoot) !==
@@ -96,8 +97,8 @@ export async function readCodexSessionIndexHealState(
     const overflowRetryAt = positiveFinite(parsed.overflowRetryAt)
     const failed: Record<string, number> = {}
     let normalized = false
-    if (parsed.failed && typeof parsed.failed === 'object' && !Array.isArray(parsed.failed)) {
-      const entries = Object.entries(parsed.failed as Record<string, unknown>)
+    if (isRecord(parsed.failed)) {
+      const entries = Object.entries(parsed.failed)
       for (const [k, v] of entries) {
         const retryAt = positiveFinite(v)
         if (retryAt !== undefined) {

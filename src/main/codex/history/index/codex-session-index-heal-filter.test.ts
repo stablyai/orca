@@ -417,7 +417,7 @@ describe('Codex session index heal filtering and batching', () => {
         spawns += 1
         await body({
           request: async (_m, params) => {
-            if ((params as { threadId: string }).threadId === failId) {
+            if (params && 'threadId' in params && params.threadId === failId) {
               throw new Error(
                 failMode === 'fail'
                   ? 'codex app-server thread/read failed: malformed'
@@ -439,10 +439,9 @@ describe('Codex session index heal filtering and batching', () => {
     for (const file of legacyFiles) {
       expect(existsSync(file)).toBe(false)
     }
-    const saved = JSON.parse(readFileSync(healStatePath, 'utf-8')) as {
-      failed: Record<string, number>
-    }
-    expect(saved.failed[failId]).toBe(now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS)
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({
+      failed: { [failId]: now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS }
+    })
 
     // Pane exit 1 hour later with 1 new session skips old dates and does not retry failId yet.
     now += 60 * 60 * 1000
@@ -469,19 +468,13 @@ describe('Codex session index heal filtering and batching', () => {
     failMode = 'missing'
     await runCodexSessionBackfillAndHealPass(paths, { healOptions })
     expect(spawns).toBe(3)
-    expect(
-      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { failed: Record<string, number> })
-        .failed
-    ).toEqual({})
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({ failed: {} })
 
     // Corrupt heal state triggers a recovery full scan and rewrites clean state.
     writeFileSync(healStatePath, '{corrupt-json')
     const recovered = await runCodexSessionBackfillAndHealPass(paths, { healOptions })
     expect(recovered?.scannedFiles).toBeGreaterThanOrEqual(4)
-    expect(
-      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { failed: Record<string, number> })
-        .failed
-    ).toEqual({})
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({ failed: {} })
 
     // Expired unsupportedAt with 0 candidates is cleared instead of looping full scans.
     writeFileSync(
@@ -491,9 +484,7 @@ describe('Codex session index heal filtering and batching', () => {
     await runCodexSessionIndexHeal({ systemSessionsRoot: sessionsRoot, healStatePath }, [], {
       now: () => now
     })
-    expect(
-      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { unsupportedAt?: number }).unsupportedAt
-    ).toBeUndefined()
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).not.toHaveProperty('unsupportedAt')
 
     // Cap drops oldest entries above 2,000, and bounded overflow chunks do not renew backoff early.
     const overCap = Object.fromEntries(
@@ -536,10 +527,9 @@ describe('Codex session index heal filtering and batching', () => {
       }
     )
     expect(overflowChunk.failedThreads).toBe(1)
-    expect(
-      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { overflowRetryAt?: number })
-        .overflowRetryAt
-    ).toBe(now)
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({
+      overflowRetryAt: now
+    })
   })
 
   it('caps 250-read batch session timeout at 115s and bounds individual thread/read calls', async () => {
