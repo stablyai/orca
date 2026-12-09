@@ -4,6 +4,7 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
 } from '../../../shared/file-access/cross-platform-path'
+import { joinWslUncGitPath } from '../../../shared/file-access/wsl-paths'
 
 function stripTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
@@ -79,4 +80,9 @@ export function joinPath(basePath: string, relativePath: string): string {
     : relativePath.replace(/^\/+/, '').replace(/\/+/g, '/')
 
   return `${normalizedBasePath}${separator}${normalizedRelativePath}`
+}
+
+/** Join a git-reported path onto its worktree; a WSL UNC worktree names it as the share does. */
+export function joinGitFilePath(worktreePath: string, gitRelativePath: string): string {
+  return joinWslUncGitPath(worktreePath, gitRelativePath) ?? joinPath(worktreePath, gitRelativePath)
 }

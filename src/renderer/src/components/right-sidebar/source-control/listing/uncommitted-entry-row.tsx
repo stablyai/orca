@@ -1,7 +1,7 @@
 import React from 'react'
 import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
@@ -100,7 +100,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
-      absolutePath={joinPath(worktreePath, entry.path)}
+      absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted'}
       connectionId={connectionId}
@@ -134,7 +134,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             e.preventDefault()
             return
           }
-          const absolutePath = joinPath(worktreePath, entry.path)
+          const absolutePath = joinGitFilePath(worktreePath, entry.path)
           writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
           writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
           e.dataTransfer.effectAllowed = 'copy'
