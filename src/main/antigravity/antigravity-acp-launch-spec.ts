@@ -38,6 +38,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
@@ -136,8 +137,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   authMethod: ({ antigravityChatAuth }) =>
     savedChatAuthOverridesAgyHost(antigravityChatAuth) ? antigravityChatAuth.method : undefined,
   authMethodBeforeSession: true,
-  authMethodUnavailableMessage:
-    'Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.',
+  authMethodUnavailableMessage: ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED,
   captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {

@@ -9,6 +9,7 @@ import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
+import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -45,6 +46,16 @@ export function handleForeignSqliteReaderRequest(
           id,
           ok: true,
           value: readCodexStateDbBackfillInWorker(request)
+        }
+      case 'codexStateDbIndexedThreads':
+        return {
+          id,
+          ok: true,
+          value: readCodexStateDbIndexedThreads(
+            request.codexHomePath,
+            request.sqliteHomeEnv,
+            request.threadIds
+          )
         }
       case 'browserHistory':
         return {

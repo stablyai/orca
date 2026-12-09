@@ -97,6 +97,14 @@ type CodexStateDbBackfillRequest = {
   countSessions: boolean
 }
 
+type CodexStateDbIndexedThreadsRequest = {
+  id: number
+  kind: 'codexStateDbIndexedThreads'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
+}
+
 type BrowserHistoryRequest = {
   id: number
   kind: 'browserHistory'
@@ -111,6 +119,7 @@ export type ForeignSqliteReaderRequest =
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
   | CodexStateDbBackfillRequest
+  | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
