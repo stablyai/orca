@@ -68,6 +68,8 @@ export function nativeChatComposerSendState(
     sideChatOpening?: boolean
     /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
     sideChatSent?: boolean
+    /** Cmd/Ctrl+Enter became the send key, so no message is left to send the other way. */
+    alternateChordAvailable?: boolean
   },
   t?: Translate
 ): NativeChatComposerSendState {
@@ -112,7 +114,10 @@ export function nativeChatComposerSendState(
     ? { action: 'queue' as const, offersChoice: false }
     : transport?.sendFollowUp
   const alternateSend: NativeChatFollowUpBehavior | undefined =
-    input.messageDelivery && !input.editSession && followUp?.offersChoice
+    input.messageDelivery &&
+    !input.editSession &&
+    followUp?.offersChoice &&
+    input.alternateChordAvailable !== false
       ? followUp.action === 'queue'
         ? 'steer'
         : 'queue'

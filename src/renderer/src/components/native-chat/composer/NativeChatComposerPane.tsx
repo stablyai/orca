@@ -14,7 +14,8 @@ import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvide
 import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
-import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
+import { useNativeChatComposerSendState } from './submit/use-native-chat-composer-send-state'
+import { useNativeChatComposerSendShortcut } from './editor/use-native-chat-composer-send-shortcut'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
@@ -280,7 +281,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const { sendHeld, ...sendButton } = nativeChatComposerSendState({
+    const sendShortcut = useNativeChatComposerSendShortcut()
+    const { sendHeld, ...sendButton } = useNativeChatComposerSendState({
       agent,
       draft,
       messageDelivery: submission.messageDelivery,
@@ -344,6 +346,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
+      sendShortcut,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret

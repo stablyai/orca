@@ -80,6 +80,7 @@ function NativePromptEditor({
   initialValue,
   disabled,
   placeholder,
+  placeholderText,
   sideChat = false,
   onChange,
   onSelect,
@@ -124,7 +125,7 @@ function NativePromptEditor({
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': placeholder,
-        'data-placeholder-text': placeholder,
+        'data-placeholder-text': placeholderText ?? placeholder,
         spellcheck: spellcheck ? 'true' : 'false',
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),

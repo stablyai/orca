@@ -13,6 +13,8 @@ import { NativeChatImageAttachmentPreview } from '../../attachments/chips/Native
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
+import { NativeChatComposerEmptyHint } from './NativeChatComposerEmptyHint'
+import { useNativeChatComposerEmptyHint } from './use-native-chat-composer-empty-hint'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
@@ -140,6 +142,22 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
+  // Only the plain empty box cycles: a status, another hint, or a suggestion already owns that line.
+  const emptyHint = useNativeChatComposerEmptyHint(
+    !launchPrompt &&
+      !editSession &&
+      !goalMode?.active &&
+      placeholderHint == null &&
+      idleHint == null &&
+      suggestion == null &&
+      afterStop == null &&
+      !disabled &&
+      hasPty &&
+      canSend &&
+      draft === '' &&
+      imageAttachments.length === 0,
+    nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t)
+  )
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -333,6 +351,7 @@ export function NativeChatComposerField({
                           idleHint ??
                           nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                 }
+                placeholderText={emptyHint ? '' : undefined}
                 // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
                 // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                 className={cn(
@@ -351,6 +370,7 @@ export function NativeChatComposerField({
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                 )}
               />
+              {emptyHint ? <NativeChatComposerEmptyHint {...emptyHint} /> : null}
               {placeholderSuggestion ? (
                 <NativeChatPromptSuggestionBadge
                   suggestion={placeholderSuggestion}
