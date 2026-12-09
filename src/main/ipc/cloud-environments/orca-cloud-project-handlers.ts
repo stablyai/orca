@@ -1,13 +1,12 @@
 // IPC for window.api.orcaCloudProjects: a desktop Project's Orca Cloud host. Every call answers a
 // Result. Desktop IPC only (no runtime RPC method), so paired clients and teammates never reach it.
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { OrcaCloudProjectResult } from '../../../shared/hosted-sandbox/cloud-project-api'
 import { cloudProjectError } from '../../../shared/hosted-sandbox/cloud-project-errors'
 import { CLOUD_PROJECT_MAX_VARIABLE_VALUE_BYTES } from '../../../shared/hosted-sandbox/cloud-project-wire'
-import { withCloudBuildDefaults } from '../../cloud-build-defaults'
-import { getHostedSandboxConfig } from '../../hosted-sandbox/hosted-sandbox-config'
+import { installHostedEnvironmentService } from '../../hosted-sandbox/environments/hosted-environment-install'
 import {
   HostedEnvironmentRequestError,
   HostedEnvironmentUserError
@@ -81,11 +80,7 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
   let client: { value: CloudProjectClient | null } | null = null
   const resolveClient = (): CloudProjectClient | null => {
     if (!client) {
-      const config = getHostedSandboxConfig(
-        app.getPath('userData'),
-        withCloudBuildDefaults(process.env),
-        app.isPackaged
-      )
+      const config = installHostedEnvironmentService().controlPlane()
       client = {
         value: config
           ? createCloudProjectClient({

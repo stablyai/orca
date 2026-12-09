@@ -35,8 +35,8 @@ export type CloudProjectUpdateInput = Partial<CloudProjectCreateInput> & {
   expectedRevision?: number
 }
 
-const ProjectId = z.string().regex(CLOUD_PROJECT_ID)
-const Millis = z.number().int().nonnegative()
+const ProjectId = lazyZodSchema(() => z.string().regex(CLOUD_PROJECT_ID))
+const Millis = lazyZodSchema(() => z.number().int().nonnegative())
 
 export const CloudProjectRepoSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -81,14 +81,16 @@ export const CloudProjectDeletedResponseSchema = lazyZodSchema(() =>
   z.looseObject({ deleted: z.literal(true) })
 )
 
-const HasScopes = z.looseObject({
-  project: z.boolean(),
-  personal: z.boolean(),
-  org: z.boolean(),
-  repo: z.boolean(),
-  thread: z.boolean().optional()
-})
-const SourceScope = z.enum(['thread', 'personal', 'project', 'repo', 'org'])
+const HasScopes = lazyZodSchema(() =>
+  z.looseObject({
+    project: z.boolean(),
+    personal: z.boolean(),
+    org: z.boolean(),
+    repo: z.boolean(),
+    thread: z.boolean().optional()
+  })
+)
+const SourceScope = lazyZodSchema(() => z.enum(['thread', 'personal', 'project', 'repo', 'org']))
 
 /** GET …/variables: names and which scopes hold a value, never a value. */
 export const CloudProjectVariablesViewSchema = lazyZodSchema(() =>
