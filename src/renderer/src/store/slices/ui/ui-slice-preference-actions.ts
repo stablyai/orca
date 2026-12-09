@@ -50,10 +50,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
   return {
     gitGraphFiltersByWorktree: {},
     sourceControlReviewComposerCollapsed: true,
-    setSourceControlReviewComposerCollapsed: (collapsed) => {
-      set({ sourceControlReviewComposerCollapsed: collapsed })
-      window.api.ui.set({ sourceControlReviewComposerCollapsed: collapsed }).catch(console.error)
-    },
+    setSourceControlReviewComposerCollapsed: (collapsed) =>
+      set({ sourceControlReviewComposerCollapsed: collapsed }),
     sidebarBody: 'workspaces',
     setSidebarBody: (body) => set({ sidebarBody: body }),
 

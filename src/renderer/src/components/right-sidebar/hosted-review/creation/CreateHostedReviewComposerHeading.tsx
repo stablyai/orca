@@ -30,6 +30,7 @@ export function CreateHostedReviewComposerHeading({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const showErrors = collapsed && Boolean(generateError || createError || baseSearchError)
   const ReviewIcon = provider === 'gitlab' ? GitMerge : GitPullRequestArrow
   const heading = (
     <>
@@ -67,19 +68,22 @@ export function CreateHostedReviewComposerHeading({
           {progress}
         </p>
       ) : null}
-      {collapsed && (generateError || createError || baseSearchError) ? (
-        <div className="space-y-1">
-          {generateError ? (
-            <CreateHostedReviewComposerMessage>{generateError}</CreateHostedReviewComposerMessage>
-          ) : null}
-          {createError ? (
-            <CreateHostedReviewComposerMessage>{createError}</CreateHostedReviewComposerMessage>
-          ) : null}
-          {baseSearchError ? (
-            <CreateHostedReviewComposerMessage>{baseSearchError}</CreateHostedReviewComposerMessage>
-          ) : null}
-        </div>
-      ) : null}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={showErrors ? 'space-y-1' : 'sr-only'}
+      >
+        {collapsed && generateError ? (
+          <CreateHostedReviewComposerMessage>{generateError}</CreateHostedReviewComposerMessage>
+        ) : null}
+        {collapsed && createError ? (
+          <CreateHostedReviewComposerMessage>{createError}</CreateHostedReviewComposerMessage>
+        ) : null}
+        {collapsed && baseSearchError ? (
+          <CreateHostedReviewComposerMessage>{baseSearchError}</CreateHostedReviewComposerMessage>
+        ) : null}
+      </div>
     </>
   )
 }
