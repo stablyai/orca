@@ -2552,7 +2552,6 @@ html.native-shell .app-layout {
   height: calc(var(--browser-page-viewport-height) / var(--ui-zoom-factor, 1));
 }
 
-/* Custom titlebars hide native app identity; invert the white SVG in light mode for contrast. */
 .titlebar-logo {
   height: 16px;
   flex-shrink: 0;
@@ -2734,6 +2733,20 @@ html.native-shell .app-layout {
 
 .titlebar-app-name-main {
   flex: 0 0 auto;
+}
+
+.titlebar-app-name-compact {
+  flex-shrink: 0;
+  justify-content: center;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.titlebar-app-name-compact .titlebar-logo {
+  width: calc(var(--spacing) * 5);
+  height: auto;
+  margin: 0;
 }
 
 .titlebar-icon-button {

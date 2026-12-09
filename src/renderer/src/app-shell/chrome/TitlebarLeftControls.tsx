@@ -131,8 +131,16 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     isFullScreen,
     showSidebar,
     showTitlebarAppName,
+    appRailWidth,
     activeView
   } = layout
+  const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
+  const showAppName = showSidebar && !hasCustomTitleBar && showTitlebarAppName
+  const showRailLogo =
+    showAppName &&
+    appRailWidth > 0 &&
+    leftTitlebarChromeLayout.isFloating &&
+    !reserveMacTrafficLights
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -143,7 +151,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       }`}
     >
       <div className="flex h-full items-center">
-        {hasMacTrafficLights && !isFullScreen ? (
+        {reserveMacTrafficLights ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
@@ -166,16 +174,27 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
               </TooltipContent>
             </Tooltip>
           </>
-        ) : (
+        ) : showRailLogo ? null : (
           // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
           // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
         )}
-        {showSidebar && !hasCustomTitleBar && showTitlebarAppName && (
+        {showAppName && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              <div
+                className={
+                  showRailLogo
+                    ? 'titlebar-app-name titlebar-app-name-compact w-10'
+                    : 'titlebar-app-name'
+                }
+                aria-label={t('auto.App.5096cbbc86', 'Orca')}
+              >
+                {showRailLogo ? (
+                  <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+                ) : (
+                  <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+                )}
               </div>
             </ContextMenuTrigger>
             {hasOpenedAppNameMenu ? (
@@ -196,7 +215,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <TooltipTrigger asChild>
               <button
                 ref={sidebarToggleRef}
-                className="sidebar-toggle"
+                className={showRailLogo ? 'sidebar-toggle ml-2' : 'sidebar-toggle'}
                 onClick={() => {
                   if (!showWorkspaceListThen(useAppStore)) {
                     toggleSidebar()
