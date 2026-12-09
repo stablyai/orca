@@ -67,7 +67,7 @@ export async function buildSubmoduleInnerDiff(
   let modifiedIsBinary = false
   let tooLarge = false
   let modifiedDeleted = false
-  let readFailed = false
+  let workingReadFailed = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
     const left = await readGitBlobAtOidPath(
@@ -86,16 +86,15 @@ export async function buildSubmoduleInnerDiff(
         : hostPath
           ? await readWorkingTreeFile(join(hostPath, innerPath), options)
           : { content: '', isBinary: false, exists: true, failed: true }
-    readFailed = left.failed === true || right.failed === true
+    // Git tree entries can be valid empty sides of file/directory changes.
+    workingReadFailed = toOid === null && right.failed === true
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
     modifiedDeleted = !right.exists && !right.failed
     modifiedUtf8DiskSignature = right.utf8DiskSignature
-  } catch {
-    readFailed = true
-  }
-  if (readFailed) {
+  } catch {}
+  if (workingReadFailed) {
     options.signal?.throwIfAborted()
     throw new Error(`Unable to read submodule file for diff: ${innerPath}`)
   }
