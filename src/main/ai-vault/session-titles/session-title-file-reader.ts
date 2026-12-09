@@ -204,7 +204,17 @@ async function readSessionTitles(
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
 ): Promise<AiVaultSessionTitlesResult> {
   const bounded = requests.slice(0, AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT)
-  const summaryTitles = createAntigravitySummaryTitleLookup(bounded, options.signal)
+  // Why: an id-only request recovers its transcript path from the cache below, so register that path too.
+  const summaryTitles = createAntigravitySummaryTitleLookup(
+    bounded.map((request) => {
+      if (request.transcriptPath?.trim()) {
+        return request
+      }
+      const cachedPath = options.cache?.get(request)?.transcriptPath
+      return cachedPath ? { ...request, transcriptPath: cachedPath } : request
+    }),
+    options.signal
+  )
   const resolved: (AiVaultSessionTitle | null)[] = Array.from(
     { length: bounded.length },
     () => null

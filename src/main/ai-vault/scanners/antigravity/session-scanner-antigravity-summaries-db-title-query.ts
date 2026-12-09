@@ -1,6 +1,6 @@
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { asRecord } from '../../parsing/session-record-fields'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
 import type { OpenedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-query'
 
 const SUMMARY_TABLE = 'conversation_summaries'
@@ -36,7 +36,7 @@ export function queryAntigravitySummaryTitles(
       const record = asRecord(row)
       const id = record ? extractString(record.conversation_id) : null
       const rawTitle = record ? extractString(record.title) : null
-      const title = rawTitle ? normalizeTitleText(rawTitle) : ''
+      const title = rawTitle ? normalizeExplicitTitleText(rawTitle) : ''
       if (id && id.length <= MAX_ID_LENGTH && title) {
         titles.push([id, title])
       }

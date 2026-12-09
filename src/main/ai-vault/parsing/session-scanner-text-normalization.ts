@@ -39,6 +39,15 @@ export function normalizeTitleText(value: string): string | null {
   return finalizeNormalizedText(normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT))
 }
 
+/** A name the user typed (a rename), so a prompt-context prefix is their text rather than harness markup. */
+export function normalizeExplicitTitleText(value: string): string | null {
+  const builder = normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT)
+  if (!builder.text) {
+    return null
+  }
+  return builder.truncated ? truncateWithEllipsis(builder.text, builder.limit) : builder.text
+}
+
 /** Remove assistant visual directives from each part before folding preview lines. */
 export function extractPreviewContentText(value: unknown, role?: string): string | null {
   return normalizeContentText(value, SESSION_PREVIEW_TEXT_LIMIT, role === 'assistant')
