@@ -26,11 +26,15 @@ export function createStructuredAgentSessionHostRequestFailures(
       }
       // Kept while another saved account may take the turn over; the hold delivers it if none does.
       const { sessionId: id } = failure
+      // The journal this failure reads from; once its chat closes, the hold reads it again.
+      const journal = sessions.get(id)?.journal
+      const readable = () =>
+        journal !== undefined && sessions.get(id)?.journal === journal && !journal.isClosed
       void (readCut?.(id) ?? Promise.resolve(null))
         .catch(() => null)
         .then((cut) => {
           const held = cut?.turnItemId === failure.id && usageLimit.holdsEnd(id, cut)
-          if (!held || !usageLimit.park(id, failure.id, deliver)) {
+          if (!held || !usageLimit.park(id, failure.id, () => readable() && (deliver(), true))) {
             deliver()
           }
         })

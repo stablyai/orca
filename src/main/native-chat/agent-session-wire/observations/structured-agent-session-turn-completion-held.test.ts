@@ -94,3 +94,56 @@ it('tells a held answer at its own end, once, to those who hear held ends, befor
     late: ['late']
   })
 })
+
+it("announces a switch-held failure once at release, after a later turn's own end, never re-announcing that turn", async () => {
+  const held = new Set(['limited'])
+  let release: (() => void) | undefined
+  const failed = (id: string) => {
+    const state = turn(id, false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the feed reads.
+    ;(state.latestRequest as { outcome: string }).outcome = 'failure'
+    return state
+  }
+  let latest = failed('limited')
+  const feed = new StructuredAgentSessionTurnCompletionFeed({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
+    sessions: new Map([['chat', { params: { location } }]]) as never,
+    now: () => 10,
+    readStatusState: async () => latest,
+    readChildWork: () => [],
+    switchHolds: {
+      held: (_id, requestId) => held.has(requestId),
+      parkEnd: (_id, _requestId, announce) => void (release = announce)
+    }
+  })
+  const seen: string[] = []
+  let read: ((id: string) => Promise<StructuredAgentSessionStatusState | null>) | undefined
+  feed.subscribe({
+    id: 'all',
+    emit: (event: AgentSessionTurnCompletionEvent) => {
+      if (event.type === 'completion') {
+        seen.push(`${event.completion.turnId}:${event.completion.outcome}`)
+      }
+    },
+    readsState: (reader) => void (read = reader)
+  })
+  let sequence = 0
+  const observe = (state: StructuredAgentSessionStatusState) =>
+    feed.observeProjection('chat', { epoch: 'e', sequence: (sequence += 1), state })
+
+  observe(turn('limited', true))
+  observe(latest)
+  expect(seen).toEqual([])
+  // A question's taker reads as still at work while its end is held.
+  expect((await read!('chat'))?.owesWork).toBe(true)
+  // A message the hold missed runs and ends before the hold settles.
+  observe(turn('next', true))
+  observe(turn('next', false))
+  expect(seen).toEqual(['next:success'])
+  held.clear()
+  release!()
+  observe(turn('next', false))
+  expect(seen).toEqual(['next:success', 'limited:failure'])
+  latest = failed('limited')
+  expect((await read!('chat'))?.owesWork).toBe(false)
+})
