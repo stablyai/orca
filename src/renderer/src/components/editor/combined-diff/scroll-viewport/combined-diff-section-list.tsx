@@ -10,9 +10,10 @@ import { DiffSectionItem } from '../../diff/sections/DiffSectionItem'
 import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item-props'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
-import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffScrollThumb } from './use-combined-diff-scrollbar'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 
 export function CombinedDiffSectionList({
   activeGroupId,
@@ -74,6 +75,8 @@ export function CombinedDiffSectionList({
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasEditableSection = useMemo(() => sections.some(isEditableDiffSection), [sections])
+  const newModelLineEnding = useOpenFileNewModelLineEnding(hasEditableSection ? file.id : undefined)
   // Index comments once by file instead of rescanning all worktree comments per visible row.
   const commentCountByFilePath = useMemo(() => {
     const counts = new Map<string, number>()
@@ -119,6 +122,7 @@ export function CombinedDiffSectionList({
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
                   noteSource={file}
+                  newModelLineEnding={newModelLineEnding}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}
                   retrySection={retrySection}

@@ -72,6 +72,8 @@ export type AutomaticSwitchTerminalLimit = {
 export type AutomaticSwitchTerminalAdapter = {
   agents: readonly TuiAgent[]
   panes(): Promise<readonly AutomaticSwitchTerminalPane[]>
+  ptyIds?(): Iterable<string>
+  sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined

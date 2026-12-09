@@ -309,9 +309,9 @@ yay -S stably-orca-bin
 
 - **Discord:** Приєднуйтеся до спільноти в **[Discord](https://discord.gg/fzjDKHxv8Q)**.
 - **Twitter / X:** Підпишіться на **[@orca_build](https://x.com/orca_build)**, щоб отримувати новини й оголошення.
-- **WeChat:** Відскануйте QR-код, щоб приєднатися до групи 25 спільноти Orca у WeChat.
+- **WeChat:** Відскануйте QR-код, щоб приєднатися до групи 26 спільноти Orca у WeChat.
 
-  <img src="../assets/wechat-qr.png" alt="QR-код WeChat для групи 25 спільноти Orca" width="160" />
+  <img src="../assets/wechat-qr.png" alt="QR-код WeChat для групи 26 спільноти Orca" width="160" />
 
 - **Відгуки й ідеї:** Ми швидко випускаємо оновлення. Чогось бракує? [Запропонуйте нову можливість](https://github.com/stablyai/orca/issues).
 - **Конфіденційність:** У [документації про конфіденційність і телеметрію](https://orca.dev/docs/telemetry) описано, які анонімні дані про використання збирає Orca та як вимкнути їх збирання.

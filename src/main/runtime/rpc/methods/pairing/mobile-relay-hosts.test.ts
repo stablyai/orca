@@ -26,7 +26,7 @@ function phone(clientCapabilities: readonly string[], signal?: AbortSignal) {
     clientCapabilities,
     signal,
     runtime: { registerSubscriptionCleanup },
-    mobileRelayHosts: { list, worktrees }
+    mobileRelayHosts: { list, worktrees, projectCatalogs: async () => [] }
   } as unknown as RpcContext
   const readRows = () =>
     worktreesMethod.handler(

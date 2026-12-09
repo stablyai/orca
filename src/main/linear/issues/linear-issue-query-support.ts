@@ -2,7 +2,6 @@ import { sortByUpdatedAtDescending } from '../../../shared/collections/updated-a
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 import { buildLinearListIssueFilter } from './issue-list-filter'
-import { mapLinearIssue } from './linear-issue-mapping'
 import {
   ALL_ISSUES_QUERY,
   VIEWER_ASSIGNED_ISSUES_QUERY,
@@ -15,19 +14,6 @@ import {
 } from './linear-issue-query-documents'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import type { LinearListFilter } from './linear-issue-listing'
-
-export async function mapIssueForWorkspace(
-  entry: LinearClientForWorkspace,
-  issue: Parameters<typeof mapLinearIssue>[0],
-  options?: Parameters<typeof mapLinearIssue>[1]
-): Promise<LinearIssue> {
-  const mapped = await mapLinearIssue(issue, options)
-  return {
-    ...mapped,
-    workspaceId: entry.workspace.id,
-    workspaceName: entry.workspace.organizationName
-  }
-}
 
 export function sortAndLimitIssues(issues: LinearIssue[], limit: number): LinearIssue[] {
   return sortByUpdatedAtDescending(issues).slice(0, limit)

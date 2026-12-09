@@ -5,7 +5,7 @@ import { isStructuredAgentId } from '../../../../../../../shared/agent-session/l
 import type { StructuredAgentSessionSendControl } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  structuredAgentSessionMessageSelection,
+  structuredAgentSessionMessageSendControl,
   structuredAgentSessionSendSelection
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { getStructuredAgentSessionLaunchSelection } from '@/lib/agent-session/launch/structured-agent-session-launch-options'
@@ -45,16 +45,20 @@ export function useStructuredAgentSessionSendOptions(
         ? rawSelection
         : undefined
     const matchingLaunch = launch && (!launch.agent || launch.agent === agent) ? launch : undefined
+    const seed = selection?.seed ?? matchingLaunch?.seedOptions
+    const explicit = selection?.explicit ?? matchingLaunch?.explicitOptions
     // A pick on its way resolves as the picker shows it.
-    const view = optionView(
-      optionStateRef.current,
-      selection?.seed ?? matchingLaunch?.seedOptions,
-      selection?.explicit ?? matchingLaunch?.explicitOptions
-    )
+    const view = optionView(optionStateRef.current, seed, explicit)
     const optionsAgent = takesOptionsAgent && isStructuredAgentId(agent) ? agent : undefined
+    const hasLaunchBase =
+      matchingLaunch !== undefined &&
+      selection !== undefined &&
+      selection.seedPending !== true &&
+      ((matchingLaunch.kind === 'new' && selection.seed !== undefined) ||
+        selection.explicit?.model !== undefined)
     return takesSelection
       ? {
-          selection: structuredAgentSessionMessageSelection(view),
+          ...structuredAgentSessionMessageSendControl(view, hasLaunchBase),
           ...(optionsAgent ? { optionsAgent } : {})
         }
       : {
