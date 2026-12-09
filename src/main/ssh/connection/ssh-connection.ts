@@ -480,7 +480,7 @@ export class SshConnection {
     // ssh2 needs resolved ProxyCommand/ProxyJump spawned as config.sock.
     const effectiveProxy = resolveEffectiveProxy(this.target, resolved)
     if (effectiveProxy) {
-      const proxy = spawnProxyCommand(effectiveProxy, config.host!, config.port!, config.username!)
+      const proxy = this.spawnProxy(effectiveProxy, config)
       this.proxyProcess = proxy.process
       config.sock = proxy.sock
     }
@@ -712,6 +712,15 @@ export class SshConnection {
     )
   }
 
+  // `%n` is the destination system ssh is given: the config alias, else the host.
+  private spawnProxy(
+    proxy: NonNullable<ReturnType<typeof resolveEffectiveProxy>>,
+    config: ConnectConfig
+  ): ReturnType<typeof spawnProxyCommand> {
+    const alias = this.target.configHost || this.target.host
+    return spawnProxyCommand(proxy, config.host!, config.port!, config.username!, alias)
+  }
+
   // ssh2 may destroy proxy sockets on auth failure; retry with a new process/stream.
   private respawnProxy(
     config: ConnectConfig,
@@ -726,7 +735,7 @@ export class SshConnection {
       throw createCancelledConnectAttemptError()
     }
     this.proxyProcess?.kill()
-    const p = spawnProxyCommand(proxy, config.host!, config.port!, config.username!)
+    const p = this.spawnProxy(proxy, config)
     this.proxyProcess = p.process
     config.sock = p.sock
   }

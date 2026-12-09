@@ -81,11 +81,41 @@ function jumpHostSpawnArgs(jumpHost: string, host: string, port: number): string
   ]
 }
 
+type ProxyCommandValues = { h: string; n: string; p: string; r: string }
+
+export function expandProxyCommandTokens(
+  command: string,
+  values: ProxyCommandValues,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const windows = platform === 'win32'
+  const escape = windows ? cmdEscape : quotePosixShell
+  // cmd reads `%name%` first: a literal `%` needs `^`, which inside quotes is literal, so close the quote around it.
+  let inQuotes = false
+  // One pass, escaping only tokens present: an unused unsafe user must not refuse the
+  // command, a function keeps `$&`/`$'` in values from acting as replacement patterns, and
+  // `%%h` stays a literal `%h` because an inserted value is never scanned again.
+  return command.replace(
+    /"|%([%hnpr])/g,
+    (match, key: keyof ProxyCommandValues | '%' | undefined) => {
+      if (key === undefined) {
+        inQuotes = !inQuotes
+        return match
+      }
+      if (key === '%') {
+        return windows ? (inQuotes ? '"^%"' : '^%') : '%'
+      }
+      return escape(values[key])
+    }
+  )
+}
+
 export function spawnProxyCommand(
   proxy: EffectiveProxy,
   host: string,
   port: number,
-  user: string
+  user: string,
+  alias: string
 ): { process: ChildProcess; sock: NetSocket } {
   const proc =
     proxy.kind === 'jump-host'
@@ -95,13 +125,12 @@ export function spawnProxyCommand(
           args: jumpHostSpawnArgs(proxy.jumpHost, host, port)
         })
       : (() => {
-          const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
-          const values: Record<string, string> = { h: host, p: String(port), r: user }
-          // One pass, escaping only tokens present: an unused unsafe user must not refuse the
-          // command, and a function keeps `$&`/`$'` in values from acting as replacement patterns.
-          const expanded = proxy.command.replace(/%([hpr])/g, (_token, key: string) =>
-            escape(values[key])
-          )
+          const expanded = expandProxyCommandTokens(proxy.command, {
+            h: host,
+            n: alias,
+            p: String(port),
+            r: user
+          })
           const shell = getShellSpawnConfig(expanded)
           // User-authored ProxyCommand needs verbatim shell semantics; hide its Windows console to avoid focus theft (#10488).
           return spawn(shell.file, shell.args, {
