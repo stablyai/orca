@@ -9,32 +9,42 @@ import type {
   AgentSessionClaudeAccount,
   AgentSessionClaudeAccountRef
 } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
+import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import {
-  getManagedAccountInlineLabel,
-  getManagedAccountPrimaryLabel
-} from '../../../../../shared/agent-accounts/managed-account-display-names'
+  claudeAccountChipName,
+  claudeSystemDefaultChipName,
+  type ClaudeAccountChipText
+} from './native-chat-claude-account-chip-text'
 
-type Names = { short: string; full: string }
+type Names = { short: ClaudeAccountChipText; full: string }
 
 function accountNames(ref: AgentSessionClaudeAccountRef, t: Translate): Names {
   if (ref.kind === 'managed') {
-    return { short: getManagedAccountPrimaryLabel(ref), full: getManagedAccountInlineLabel(ref) }
+    return {
+      short: claudeAccountChipName(ref),
+      full: getManagedAccountInlineLabel(ref)
+    }
   }
   if (ref.kind === 'other') {
     const removed = t('components.native-chat.claudeAccount.removed', 'Removed account')
-    return { short: removed, full: removed }
+    return { short: { lead: removed, tail: '' }, full: removed }
   }
   const system = t('components.native-chat.claudeAccount.systemDefault', 'System default')
+  const short = claudeSystemDefaultChipName(system, ref.signedInAs, (account) =>
+    t('components.native-chat.claudeAccount.systemDefaultShort', 'System default · {{account}}', {
+      account
+    })
+  )
   return ref.signedInAs
     ? {
-        short: getManagedAccountPrimaryLabel(ref.signedInAs),
+        short,
         full: t(
           'components.native-chat.claudeAccount.systemDefaultAs',
           'System default ({{account}})',
           { account: getManagedAccountInlineLabel(ref.signedInAs) }
         )
       }
-    : { short: system, full: system }
+    : { short, full: system }
 }
 
 /** The Claude account a chat runs on, beside the model; a chat whose history is in another
@@ -94,12 +104,16 @@ export function NativeChatClaudeAccountChip({
             }
           )}
           aria-description={description}
-          className="max-w-40"
+          className="max-w-52"
           onClick={openAccountSettings}
         >
           <span data-composer-label className={cn('flex min-w-0 items-center gap-1', tone)}>
             <Icon className="size-3 shrink-0" />
-            <span className="truncate">{shown.short}</span>
+            {/* The tail (an email's domain) stays whole so accounts sharing a local part differ. */}
+            <span className="flex min-w-0">
+              <span className="min-w-0 truncate">{shown.short.lead}</span>
+              {shown.short.tail ? <span className="shrink-0">{shown.short.tail}</span> : null}
+            </span>
           </span>
           <Icon data-composer-compact-icon className={cn('hidden size-3.5', tone)} />
         </Button>
