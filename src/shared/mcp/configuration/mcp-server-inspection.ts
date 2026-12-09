@@ -48,8 +48,8 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
     name,
     transport,
     status: enabled ? 'enabled' : 'disabled',
-    command: command.value,
-    url: url.value,
+    command: transport === 'stdio' ? command.value : undefined,
+    url: transport === 'http' ? url.value : undefined,
     env: env.value
   }
 }
@@ -110,9 +110,10 @@ function readUrl(raw: Record<string, unknown>): BoundedString {
 }
 
 function boundedString(value: string | undefined): BoundedString {
-  return value === undefined || isMcpConfigInspectionFieldWithinLimit(value)
-    ? { value, oversized: false }
-    : { oversized: true }
+  if (value !== undefined && !isMcpConfigInspectionFieldWithinLimit(value)) {
+    return { oversized: true }
+  }
+  return { value: value?.trim() || undefined, oversized: false }
 }
 
 function invalidServer(
@@ -129,11 +130,12 @@ function resolveTransport(
   command: string | undefined,
   url: string | undefined
 ): McpServerTransport {
-  if (raw.type === 'http' || raw.type === 'remote' || url) {
-    return 'http'
-  }
-  if (raw.type === 'local' || command) {
+  const { type } = raw
+  if (type === 'stdio' || type === 'local') {
     return 'stdio'
   }
-  return 'unknown'
+  if (type === 'http' || type === 'streamable-http' || type === 'sse' || type === 'remote' || url) {
+    return 'http'
+  }
+  return command ? 'stdio' : 'unknown'
 }

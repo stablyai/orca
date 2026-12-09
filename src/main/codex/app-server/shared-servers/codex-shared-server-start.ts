@@ -1,7 +1,11 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
-import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
+import {
+  providerRelayQuitting,
+  type KeptProviderRelay
+} from '../../../provider-relay/app-provider-relays'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -39,8 +43,15 @@ export async function startCodexSharedServer(
   connect: typeof spawnCodexAppServerConnection,
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
+  let initialized = false
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
       server.turns.observe(method, params)
       if (method === 'thread/closed' && !isCodexRelayReplay(server.physicalConnection?.relay)) {
         const threadId = codexFrameThreadId(params)
@@ -53,7 +64,15 @@ export async function startCodexSharedServer(
       }
       server.router.onNotification(method, params)
     },
-    onServerRequest: (request) => server.router.onServerRequest(request),
+    onServerRequest: (request) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(request.params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
+      server.router.onServerRequest(request)
+    },
     onUnhandledFrame: (kind, payload) => {
       if (!server.router.onUnhandledFrame(kind, payload)) {
         console.warn(`[codex-shared-server] ${kind}`, server.pid ?? '')
@@ -62,11 +81,25 @@ export async function startCodexSharedServer(
     onClose: (error) => {
       // Unusable from here even before its exit is proven; new chats must not pick it.
       server.draining = true
+      server.unanswered.dispose()
       for (const lease of server.leases) {
         lease.serverClosing(error)
       }
     },
-    onExit: (error) => server.exitedWith(error)
+    onExit: (error, exit) => {
+      if (
+        initialized &&
+        exit?.expected !== true &&
+        !server.exited &&
+        !providerRelayQuitting() &&
+        !server.keep.toDaemon &&
+        !server.keep.isHandedOff &&
+        server.physicalConnection?.relay?.handedOff?.() !== true
+      ) {
+        reportCodexSharedServerProblem('crashed')
+      }
+      server.exitedWith(error)
+    }
   }).catch((error: unknown) => {
     server.exitedWith(error instanceof Error ? error : new Error(String(error)))
     throw error
@@ -78,6 +111,7 @@ export async function startCodexSharedServer(
   }
   try {
     await initializeCodexAppServerConnection(connection, INITIALIZE_TIMEOUT_MS)
+    initialized = true
   } catch (error) {
     // A server that never initialized serves nobody; the next chat gets a fresh one.
     server.draining = true

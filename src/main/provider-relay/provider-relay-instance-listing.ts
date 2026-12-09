@@ -5,6 +5,7 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
+import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
 import { keepListedProviderRelays } from './provider-relay-listing-cleanup'
 import {
   bumpProviderRelayListingEpoch,
@@ -130,6 +131,9 @@ export function noteTargetedProviderRelayObservation(
     set.add(relayId)
     touchBoundedEntry(idleStoppedRelays, instance, set)
   } else {
+    if (!info) {
+      forgetProviderRelayOutputEnded(instance, relayId)
+    }
     const set = idleStoppedRelays.get(instance)
     if (set) {
       set.delete(relayId)
@@ -322,6 +326,7 @@ export function providerRelayInstanceReportsOutputEnded(instance: string): boole
 
 export function forgetProviderRelayListingEntry(instance: string, relayId: string): void {
   instanceListings.get(instance)?.answer?.delete(relayId)
+  forgetProviderRelayOutputEnded(instance, relayId)
   const set = idleStoppedRelays.get(instance)
   if (set) {
     set.delete(relayId)

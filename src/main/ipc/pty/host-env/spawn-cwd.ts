@@ -29,7 +29,7 @@ import {
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listLiveDaemonPtyIds } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { isDaemonSessionProvenLive } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   blockedWslDistroForPath,
@@ -74,9 +74,7 @@ async function assertReattachesLiveSession(
   sessionId: string | undefined,
   worktreeId: string | undefined
 ): Promise<void> {
-  // An unanswered census is never proof the session lives, so it refuses.
-  const live = sessionId ? await listLiveDaemonPtyIds() : null
-  if (!sessionId || !live?.includes(sessionId)) {
+  if (!(await isDaemonSessionProvenLive(sessionId))) {
     // A committed move's project names its host: "try again when the move finishes" never comes true.
     throw new WslMoveProjectFencedError(
       worktreeId ? wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)) : null

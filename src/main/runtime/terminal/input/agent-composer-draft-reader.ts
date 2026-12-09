@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { hasAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -12,9 +13,6 @@ import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-st
 
 export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
 
-// Kept in sync with src/shared/terminal/input/antigravity-composer.ts without modifying it.
-const OFFICIAL_MODE_PLACEHOLDER_BODY_RE =
-  /^(?:auto mode: edits & safe commands auto-\s?approved|accept-edits mode: file edits auto-\s?approved|plan mode: research & plan only|best-of-n mode: parallel arms, \/model to pick models)\s+\(shift\+tab to cycle\)$/i
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
 
@@ -219,9 +217,9 @@ export function providerVisibleScreenHasComposerDraft(
     return false
   }
   if (isAntigravity) {
-    const draft = readAntigravityComposerDraftFromLines(screen.lines)
-    return Boolean(
-      draft && !OFFICIAL_MODE_PLACEHOLDER_BODY_RE.test(draft.replace(/\s+/g, ' ').trim())
+    return (
+      Boolean(readAntigravityComposerDraftFromLines(screen.lines)) &&
+      !hasAntigravityIdleComposerBody(screen.lines)
     )
   }
   // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a

@@ -30,53 +30,47 @@ const agentStatusColors = (
   inactive: 'rgba(115,115,115,0.4)'
 })
 
-/** `status` null is a state not known yet (rows from the phone's store): the slot keeps its width, empty. */
-export function AgentSpinner({
-  status,
-  workingMode
-}: {
+type AgentSpinnerProps = {
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
-}) {
+  paused?: boolean
+  visibilityKey?: string
+}
+
+/** `status` null is a state not known yet (rows from the phone's store): the slot keeps its width, empty. */
+export function AgentSpinner(props: AgentSpinnerProps) {
   const styles = useThemedStyles(stylesSheet)
-  const [startedEmpty] = useState(status === null)
+  const [startedEmpty] = useState(props.status === null)
   if (startedEmpty) {
-    return <ArrivingAgentStatus status={status} workingMode={workingMode} />
+    return <ArrivingAgentStatus {...props} />
   }
-  return status === null ? (
+  return props.status === null ? (
     <View style={styles.wrapper} />
   ) : (
-    <AgentStatusGlyph status={status} workingMode={workingMode} />
+    <AgentStatusGlyph {...props} status={props.status} />
   )
 }
 
 // Mounted with the empty slot, so the motion preference is read before the dot arrives and fades in.
-function ArrivingAgentStatus({
-  status,
-  workingMode
-}: {
-  status: AgentSpinnerStatus | null
-  workingMode?: AgentWorkingMode
-}) {
+function ArrivingAgentStatus(props: AgentSpinnerProps) {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled()
-  if (status === null) {
+  if (props.status === null) {
     return <View style={styles.wrapper} />
   }
   return (
     <ArrivalFade animate={reducedMotion === false}>
-      <AgentStatusGlyph status={status} workingMode={workingMode} />
+      <AgentStatusGlyph {...props} status={props.status} />
     </ArrivalFade>
   )
 }
 
 function AgentStatusGlyph({
   status,
-  workingMode
-}: {
-  status: AgentSpinnerStatus
-  workingMode?: AgentWorkingMode
-}) {
+  workingMode,
+  paused,
+  visibilityKey
+}: AgentSpinnerProps & { status: AgentSpinnerStatus }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -120,7 +114,12 @@ function AgentStatusGlyph({
   if (status === 'working') {
     return (
       <View style={styles.wrapper}>
-        <WorkingRing color={color} style={styles.spinner} />
+        <WorkingRing
+          color={color}
+          style={styles.spinner}
+          paused={paused}
+          visibilityKey={visibilityKey}
+        />
       </View>
     )
   }

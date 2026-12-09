@@ -1,6 +1,5 @@
 import type Database from '../../sqlite/sync-database'
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
-import { createClaudeSavedSourceBlockCollector } from '../../claude/structured/journal/claude-opened-message-ids'
 import {
   claudeBackgroundTaskIdentity,
   indexClaudeBackgroundTask,
@@ -11,6 +10,8 @@ import {
   parseAgentJournalItemKey
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isOrcaWorkerStartTool } from '../../claude/background-tasks/claude-background-task-row-writer'
+import { claudeToolIdentity } from '../../claude/structured/journal/claude-structured-item-translation'
 
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
 export function readJournalDomainClaudeIdentities(
@@ -47,19 +48,36 @@ export function readJournalDomainClaudeIdentities(
     .all(...prefix)
     .map((row) => String(row.subagent_id))
   // Only items that already name a subagent, each payload read once, so this never walks the journal.
-  const backgroundSubagents = db
-    .prepare(`SELECT DISTINCT json_extract(block.value,'$.id') AS subagent_id
+  const backgroundSubagents = new Set<string>()
+  const launchTurnByKey = new Map<string, string>()
+  const noteLaunch = (turnItemId: unknown, ...keys: (string | undefined)[]) => {
+    for (const key of turnItemId != null ? keys : []) {
+      if (key) {
+        launchTurnByKey.set(key, String(turnItemId))
+      }
+    }
+  }
+  for (const row of db
+    .prepare(`SELECT json_extract(block.value,'$.id') AS subagent_id,
+      json_extract(block.value,'$.background') AS background,
+      json_extract(block.value,'$.run') AS run_id,
+      item.turn_item_id AS turn_item_id
     FROM (SELECT DISTINCT item_id FROM journal_item_subagent_names
       WHERE session_id=? AND epoch=?) named
     JOIN journal_items item ON item.session_id=? AND item.epoch=? AND item.item_id=named.item_id,
       json_each(item.payload_json,'$.body.blocks') block
     WHERE item.hidden=0 AND json_extract(block.value,'$.type')='subagent'
-      AND json_extract(block.value,'$.background')=1
       AND EXISTS (SELECT 1 FROM journal_item_subagent_names name
         WHERE name.session_id=item.session_id AND name.epoch=item.epoch
           AND name.item_id=item.item_id AND name.subagent_id=json_extract(block.value,'$.id'))`)
-    .all(...prefix, ...prefix)
-    .map((row) => String(row.subagent_id))
+    .all(...prefix, ...prefix)) {
+    const subagentId = String(row.subagent_id)
+    if (Number(row.background) === 1) {
+      backgroundSubagents.add(subagentId)
+    }
+    const runId = row.run_id === null ? undefined : String(row.run_id)
+    noteLaunch(row.turn_item_id, subagentId, runId !== subagentId ? runId : undefined)
+  }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
     .prepare(`SELECT placement_json FROM journal_items
@@ -76,10 +94,32 @@ export function readJournalDomainClaudeIdentities(
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
   }
+  const readTool = db.prepare(
+    `SELECT json_extract(payload_json,'$.body.name') AS name, json_extract(payload_json,'$.body.input') AS input
+     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+  )
+  const isWorkerStart = (turnItemId: unknown, toolUseId?: string): boolean => {
+    const parsed =
+      turnItemId != null && toolUseId ? parseAgentJournalItemKey(String(turnItemId)) : null
+    const row =
+      parsed?.provider === 'legacy' && parsed.agent === 'claude'
+        ? readTool.get(
+            ...prefix,
+            agentJournalItemKey(claudeToolIdentity(parsed.sessionId, toolUseId!))
+          )
+        : undefined
+    try {
+      return (
+        typeof row?.input === 'string' && isOrcaWorkerStartTool(row.name, JSON.parse(row.input))
+      )
+    } catch {
+      return false
+    }
+  }
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
   for (const row of db
-    .prepare(`SELECT item.item_id, item.placement_json,
+    .prepare(`SELECT item.item_id, item.placement_json, item.turn_item_id,
     json_extract(block.value,'$.taskId') AS task_id,
     json_extract(block.value,'$.parentToolUseId') AS tool_use_id
     FROM journal_items item, json_each(item.payload_json,'$.body.blocks') block
@@ -93,22 +133,41 @@ export function readJournalDomainClaudeIdentities(
       keyPrefix.slice(0, -1) + String.fromCharCode(keyPrefix.charCodeAt(keyPrefix.length - 1) + 1)
     )) {
     const taskId = String(row.task_id)
+    const toolUseId = row.tool_use_id === null ? undefined : String(row.tool_use_id)
     const index = backgrounds.get(taskId) ?? { aliases: new Map() }
     indexClaudeBackgroundTask(
       index,
       String(row.item_id),
       taskId,
-      row.tool_use_id === null ? undefined : String(row.tool_use_id),
+      toolUseId,
       JSON.parse(String(row.placement_json))
     )
     backgrounds.set(taskId, index)
+    if (!isWorkerStart(row.turn_item_id, toolUseId)) {
+      noteLaunch(row.turn_item_id, taskId, toolUseId)
+    }
   }
-  const { savedSourceBlocks, savedSourceBlocksBloom } = readSavedClaudeSourceBlocks(db, prefix)
+  const readOrigin = launchTurnByKey.size
+    ? db.prepare(
+        `SELECT json_extract(payload_json,'$.body.originTurnItemId') AS origin FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+      )
+    : null
+  const rootByTurn = new Map<string, string>()
+  const launchOriginByKey: [string, string][] = [...launchTurnByKey].map(([key, turnId]) => {
+    let root = rootByTurn.get(turnId)
+    if (!root) {
+      const origin = readOrigin?.get(...prefix, turnId)?.origin
+      root = typeof origin === 'string' && origin.length > 0 ? origin : turnId
+      rootByTurn.set(turnId, root)
+    }
+    return [key, root]
+  })
   return {
     canonicalByToolUse,
     attemptByAgent,
     subagents,
-    backgroundSubagents,
+    backgroundSubagents: [...backgroundSubagents],
+    launchOriginByKey,
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [
       id,
@@ -116,88 +175,6 @@ export function readJournalDomainClaudeIdentities(
         ...index,
         aliases: [...index.aliases]
       }
-    ]),
-    savedSourceBlocks,
-    ...(savedSourceBlocksBloom ? { savedSourceBlocksBloom } : {})
+    ])
   }
-}
-
-function nextPrefixBound(prefix: string): string {
-  return prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)
-}
-
-/** B-tree skip-scan over `claude:<sessionId>:*` keys: one PK seek per distinct provider session. */
-function findClaudeProviderSessions(
-  db: Database.Database,
-  prefix: readonly [string, string]
-): string[] {
-  const sessions: string[] = []
-  let cursor = 'claude:'
-  const upper = nextPrefixBound('claude:')
-  const seek = db.prepare(`SELECT item_id FROM journal_items
-    WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<?
-    ORDER BY item_id ASC LIMIT 1`)
-  while (true) {
-    const row = seek.get(...prefix, cursor, upper)
-    if (!row) {
-      break
-    }
-    const itemId = String(row.item_id)
-    const secondColon = itemId.indexOf(':', 'claude:'.length)
-    if (secondColon === -1) {
-      break
-    }
-    const encodedSession = itemId.slice('claude:'.length, secondColon)
-    const parsed = parseAgentJournalItemKey(itemId)
-    if (parsed?.provider === 'claude') {
-      sessions.push(parsed.sessionId)
-    }
-    cursor = nextPrefixBound(`claude:${encodedSession}:`)
-  }
-  return sessions
-}
-
-function extractBlockMessageId(itemId: string, blockPrefixLength: number): string | null {
-  const tail = itemId.slice(blockPrefixLength)
-  const sep = tail.lastIndexOf('%3A')
-  if (sep <= 0) {
-    return null
-  }
-  const encodedId = tail.slice(0, sep)
-  if (!encodedId.includes('%')) {
-    return encodedId
-  }
-  const parsed = parseAgentJournalItemKey(itemId)
-  if (parsed?.provider !== 'claude' || !parsed.uuid.startsWith('block:')) {
-    return null
-  }
-  const lastColon = parsed.uuid.lastIndexOf(':')
-  return lastColon > 'block:'.length ? parsed.uuid.slice('block:'.length, lastColon) : null
-}
-
-/** Indexed lookup of all saved `block:<id>:<index>` message ids across all Claude provider sessions; spills into a fixed 512 KiB Bloom filter past `MAX_EXACT_SAVED_SOURCE_BLOCKS`. */
-function readSavedClaudeSourceBlocks(
-  db: Database.Database,
-  prefix: readonly [string, string]
-): {
-  savedSourceBlocks: [sessionId: string, messageId: string][]
-  savedSourceBlocksBloom?: Uint8Array
-} {
-  const collector = createClaudeSavedSourceBlockCollector()
-  const range = db.prepare(`SELECT item_id FROM journal_items
-    WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<? AND hidden=0`)
-  for (const providerSessionId of findClaudeProviderSessions(db, prefix)) {
-    const blockPrefix = agentJournalItemKey({
-      provider: 'claude',
-      sessionId: providerSessionId,
-      uuid: 'block:'
-    })
-    for (const row of range.iterate(...prefix, blockPrefix, nextPrefixBound(blockPrefix))) {
-      const messageId = extractBlockMessageId(String(row.item_id), blockPrefix.length)
-      if (messageId) {
-        collector.add(providerSessionId, messageId)
-      }
-    }
-  }
-  return collector.finish()
 }

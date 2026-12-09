@@ -60,11 +60,12 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
   const [fading, setFading] = useState(false)
 
-  const visible = run !== null && !dialogOpen
+  // Why: the open dialog already scans every row per update; a hidden chip must not scan them again.
+  const shownRun = dialogOpen ? null : run
   const expanded = !minimized
-  const running = run !== null && getWorkspaceCleanupRunPhase(run) === 'running'
-  const counts = run !== null ? getWorkspaceCleanupRunCounts(run) : null
-  const cleanFinish = visible && minimized && !running && counts !== null && counts.failed === 0
+  const running = shownRun !== null && getWorkspaceCleanupRunPhase(shownRun) === 'running'
+  const counts = shownRun !== null ? getWorkspaceCleanupRunCounts(shownRun) : null
+  const cleanFinish = minimized && !running && counts !== null && counts.failed === 0
   const runId = run?.id ?? null
 
   useEffect(() => {
@@ -84,7 +85,7 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     }
   }, [cleanFinish, runId, dismissRun])
 
-  if (!visible || counts === null) {
+  if (counts === null) {
     return null
   }
 
