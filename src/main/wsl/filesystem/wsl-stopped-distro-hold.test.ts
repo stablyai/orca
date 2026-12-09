@@ -70,6 +70,28 @@ describe('the held "stopped" answer for background WSL readers', () => {
     expect(reads.count).toBe(2)
   })
 
+  it('reads at least once a minute through 7 minutes of asks, and sees an outside start within one', async () => {
+    // QA step 5: a background reader asks every 10 s; the distro starts outside Orca at minute 2.
+    const readsPerMinute: number[] = []
+    let runningSince: number | null = null
+    for (let minute = 0; minute < 7; minute += 1) {
+      const before = reads.count
+      for (let tick = 0; tick < 6; tick += 1) {
+        if (minute === 2 && tick === 0) {
+          reads.state = 'running'
+        }
+        if ((await ask()) === null && runningSince === null) {
+          runningSince = minute * 60 + tick * 10
+        }
+        vi.advanceTimersByTime(10_000)
+      }
+      readsPerMinute.push(reads.count - before)
+    }
+    expect(readsPerMinute.every((count) => count >= 1)).toBe(true)
+    expect(runningSince).not.toBeNull()
+    expect(runningSince! - 120).toBeLessThanOrEqual(WSL_STOPPED_DISTRO_HOLD_MS / 1000)
+  })
+
   it('keys holds case-insensitively', async () => {
     await ask(distro)
     await ask(distro.toUpperCase())
