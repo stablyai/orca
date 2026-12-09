@@ -108,4 +108,26 @@ describe('forgetClaudeNeedsAuth', () => {
 
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ keep: { timestamp: 4 } })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'serializes concurrent prunes across a directory symlink alias and its real directory',
+    async () => {
+      const realDir = tempDir()
+      const aliasParent = tempDir()
+      const aliasDir = join(aliasParent, 'claude-alias')
+      symlinkSync(realDir, aliasDir)
+      const file = join(realDir, 'mcp-needs-auth-cache.json')
+      writeFileSync(
+        file,
+        JSON.stringify({ a: { timestamp: 1 }, b: { timestamp: 2 }, keep: { timestamp: 3 } })
+      )
+
+      await Promise.all([
+        forgetClaudeNeedsAuth(aliasDir, ['a']),
+        forgetClaudeNeedsAuth(realDir, ['b'])
+      ])
+
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ keep: { timestamp: 3 } })
+    }
+  )
 })

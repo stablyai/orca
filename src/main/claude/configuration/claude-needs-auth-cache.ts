@@ -15,8 +15,15 @@ const cacheQueues = new Map<string, Promise<void>>()
 
 async function resolveCacheFile(cachePath: string): Promise<{ path: string; mode: number } | null> {
   const entry = await lstat(cachePath)
-  // Written through a symlink target so the link itself stays intact.
-  const path = entry.isSymbolicLink() ? await realpath(cachePath) : cachePath
+  // Resolve directory and file symlinks so alias paths share one queue and links stay intact.
+  const path = entry.isSymbolicLink()
+    ? await realpath(cachePath)
+    : await realpath(cachePath).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          throw error
+        }
+        return cachePath
+      })
   const stats = entry.isSymbolicLink() ? await stat(path) : entry
   if (!stats.isFile() || stats.size > MAX_CACHE_BYTES) {
     return null
