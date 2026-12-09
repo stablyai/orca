@@ -76,7 +76,9 @@ describe('PiRpcDialogCallbacks notify', () => {
           steps: [
             expect.objectContaining({
               resolution: expect.objectContaining({
-                identity: expect.objectContaining({ recordId: expect.stringContaining(id) }),
+                identity: expect.objectContaining({
+                  recordId: `item:p:pi-dialog-test:pi-notify%3A${id}`
+                }),
                 body: { kind: 'status', tone, text }
               })
             })

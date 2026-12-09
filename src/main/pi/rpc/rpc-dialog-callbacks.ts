@@ -133,7 +133,7 @@ export class PiRpcDialogCallbacks {
 
   /** Slash commands such as `/mcp` report only through notify in RPC mode; Pi expects no reply. */
   private showNotice(frame: JsonlRpcRecord): void {
-    // Keyed by Pi's per-notify id so a replayed frame updates its row instead of adding one.
+    // Keyed by Pi's per-notify id so a replayed frame resolves to its existing row, never a new one.
     const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
     const text = typeof frame.message === 'string' ? frame.message.trimEnd() : ''
     if (id === null || !text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
