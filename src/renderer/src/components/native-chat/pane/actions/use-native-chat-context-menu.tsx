@@ -51,6 +51,8 @@ import {
   NativeChatFindMenuItem
 } from './NativeChatContextMenuItems'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
+import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
@@ -300,6 +302,16 @@ export function useNativeChatContextMenu({
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
               composerRef.current?.appendText(formatNativeChatQuote(text))
+            }}
+            onSearch={(url) => {
+              const root = rootRef.current
+              const context =
+                typeof fileLinkContext === 'function'
+                  ? root && fileLinkContext(url, root)
+                  : fileLinkContext
+              // Open it as a link in this chat opens: the Open links setting and the chat's host decide where.
+              const open = nativeChatLinkActions(url, context)?.primary
+              void (open ? open.run() : openOwnedHttpLink(url, { sourceOwner: { kind: 'local' } }))
             }}
             rewind={rewind}
           />
