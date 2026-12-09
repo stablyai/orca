@@ -181,17 +181,15 @@ exec "$node" "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
 
 function standaloneLauncherScript() {
   return `#!/bin/sh
-# Orca server-only launcher: runs the bundled Orca CLI under standalone Bun (zero Node.js).
+# Orca server-only launcher: dispatches the compiled-in Orca CLI inside standalone orcad (zero Node.js, zero BUN_BE_BUN).
 set -e
 self=$0
 if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/dev/null); then
   self=$resolved
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
-unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
-BUN_BE_BUN=1
-export BUN_BE_BUN
-exec "$root/${SLOT_DIR}/orcad" --config=/dev/null --no-env-file "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
+unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
+exec "$root/${SLOT_DIR}/orcad" --orca-internal-child cli "$@"
 `
 }
 

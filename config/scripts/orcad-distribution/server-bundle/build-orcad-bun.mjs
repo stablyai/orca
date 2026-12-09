@@ -23,7 +23,6 @@ import {
   ORCAD_BUNDLE_PLUGINS,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
-  ORCAD_ENTRY_POINT,
   ORCAD_EXTERNAL_MODULES,
   ORCAD_SERVER_BUILD_TARGET,
   orcadChildOutputFilename
@@ -189,14 +188,18 @@ mkdirSync(join(outDir, 'bin'), { recursive: true })
 
 // 1. Compile the main `orcad` executable via `bun build --compile`.
 // Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
+const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
 const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
+const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const bunArgs = [
   'build',
-  join(ROOT, ORCAD_ENTRY_POINT),
+  join(ROOT, ORCAD_BUN_ENTRY_POINT),
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
+  '--define',
+  `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
   ...(enableAot ? ['--aot', ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : [])] : []),
   '--outfile',
   orcadBinPath,
