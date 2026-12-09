@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -15,6 +16,7 @@ export class AcpTimelineOwnership {
   readonly messages: AcpTurnMessages
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
+  private readonly asyncBackground = new BoundedMap<string, true>({ maxEntries: 512 })
   private lastTurnUpdate: { turn: string; at: number } | null = null
   disposed = false
 
@@ -45,7 +47,8 @@ export class AcpTimelineOwnership {
     join: ProviderTimelineJoin
     numbersMessages: boolean
   }): { messageKey: string | undefined; events: ProviderTimelineEvent[] } {
-    if (input.turn !== undefined) {
+    const backgroundProgress = this.observeToolBackground(input.turn, input.update)
+    if (input.turn !== undefined && !backgroundProgress) {
       this.lastTurnUpdate = { turn: input.turn, at: Date.now() }
     }
     const numbered = this.dialect.injectedPromptIdentity === true || input.numbersMessages
@@ -69,12 +72,12 @@ export class AcpTimelineOwnership {
     return { messageKey, events }
   }
 
-  /** Remaining ms to wait while the turn has an open tool call or a recent session/update. */
+  /** Remaining ms to wait while the turn has a foreground tool call or a recent foreground session/update. */
   liveWorkWaitMs(turn: string | undefined, windowMs: number, at = Date.now()): number {
     if (!turn) {
       return 0
     }
-    if (this.tools.running(turn)) {
+    if (this.tools.runningIds(turn).some((id) => !this.asyncBackground.has(id))) {
       return windowMs
     }
     if (this.lastTurnUpdate?.turn === turn) {
@@ -86,9 +89,43 @@ export class AcpTimelineOwnership {
     return 0
   }
 
+  private observeToolBackground(turn: string | undefined, update: SessionUpdate): boolean {
+    if (
+      !this.dialect.toolBackgroundState ||
+      (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update')
+    ) {
+      return false
+    }
+    const callId = update.toolCallId
+    const terminal = update.status === 'completed' || update.status === 'failed'
+    const retain = turn !== undefined && this.items.isLive(turn)
+    const bgState = this.dialect.toolBackgroundState(update)
+    if (
+      bgState === 'running' &&
+      retain &&
+      update.status !== 'failed' &&
+      // Only flag once the call has returned, or on cut-replay frames with no open foreground call.
+      (update.status === 'completed' ||
+        this.asyncBackground.has(callId) ||
+        !this.tools.runningIds(turn).includes(callId))
+    ) {
+      this.asyncBackground.set(callId, true)
+    } else if (bgState === 'settled' || terminal || !retain) {
+      this.asyncBackground.delete(callId)
+    }
+    return (
+      update.sessionUpdate === 'tool_call_update' && !terminal && this.asyncBackground.has(callId)
+    )
+  }
+
   end(turn: string): void {
     if (this.lastTurnUpdate?.turn === turn) {
       this.lastTurnUpdate = null
+    }
+    for (const key of this.items.keys(turn)) {
+      if (key.startsWith('tool:')) {
+        this.asyncBackground.delete(key.slice(5))
+      }
     }
     this.tools.end(turn)
     this.messages.end(turn)
@@ -103,6 +140,7 @@ export class AcpTimelineOwnership {
   dispose(): void {
     this.disposed = true
     this.lastTurnUpdate = null
+    this.asyncBackground.clear()
     this.tools.dispose()
     this.messages.dispose()
     this.stepBoundaries.dispose()
