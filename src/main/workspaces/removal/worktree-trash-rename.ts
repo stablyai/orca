@@ -29,7 +29,7 @@ export async function removeWorktreeTrashPath(
   if (!isWorktreeTrashPath(trashPath)) {
     throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
   }
-  await removeHostTree(trashPath, { signal })
+  await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {

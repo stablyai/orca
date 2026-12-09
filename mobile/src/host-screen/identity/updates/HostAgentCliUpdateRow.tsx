@@ -1,14 +1,16 @@
 import { ActivityIndicator, Pressable } from 'react-native'
-import { Check, Copy } from 'lucide-react-native'
+import { Check, Copy, ExternalLink } from 'lucide-react-native'
+import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
-/** One agent CLI on the computer: what's out, its update as it runs, or the command to run by hand. */
+/** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {
   row: AgentCliUpdateHostRow
   /** The version it reached on this visit, once updated. */
@@ -81,21 +83,36 @@ export function HostAgentCliUpdateRow(props: {
   if (!update) {
     return null
   }
-  if (!update.runnable) {
+  const manual = agentCliManualUpdate(update)
+  if (manual && 'url' in manual) {
+    const page = `${t('host.updates.updateInstructions', 'Update instructions:')} ${manual.url}`
+    return (
+      <ListRow
+        title={product}
+        leading={leading}
+        subtitle={page}
+        subtitleLines={4}
+        onPress={() => void openExternalLink(manual.url)}
+        accessibilityRole="link"
+        accessibilityLabel={page}
+        accessory={<ExternalLink size={17} color={colors.textSecondary} />}
+      />
+    )
+  }
+  if (manual) {
+    const { command } = manual
     // People read a command before they run it, so it wraps instead of truncating.
     return (
       <ListRow
         title={product}
         leading={leading}
-        subtitle={update.command}
+        subtitle={command}
         subtitleMono
         subtitleLines={4}
-        onPress={() => props.onCopy(update.command)}
-        accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', {
-          command: update.command
-        })}
+        onPress={() => props.onCopy(command)}
+        accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', { command })}
         accessory={
-          <Pressable hitSlop={8} onPress={() => props.onCopy(update.command)}>
+          <Pressable hitSlop={8} onPress={() => props.onCopy(command)}>
             <Copy size={17} color={colors.textSecondary} />
           </Pressable>
         }

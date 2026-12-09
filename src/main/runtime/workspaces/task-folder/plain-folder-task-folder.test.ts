@@ -126,4 +126,70 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
   })
+
+  it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {
+    const parentRoot = await createTempDir('orca-plain-parent-upstream-')
+    const originPath = path.join(await createTempDir('orca-plain-origin-'), 'api.git')
+    const taskRoot = path.join(await createTempDir('orca-plain-task-upstream-'), 'feat-unmerged')
+    const apiPath = path.join(parentRoot, 'api')
+    await fs.mkdir(apiPath, { recursive: true })
+    initGitRepo(apiPath)
+    execFileSync('git', ['init', '-q', '--bare', originPath], { stdio: 'ignore' })
+    execFileSync('git', ['remote', 'add', 'origin', originPath], { cwd: apiPath, stdio: 'ignore' })
+    execFileSync('git', ['push', '-q', '-u', 'origin', 'main'], { cwd: apiPath, stdio: 'ignore' })
+    execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], {
+      cwd: apiPath,
+      stdio: 'ignore'
+    })
+
+    const materialized = await materializePlainFolderTaskFolder({
+      plan: {
+        projectId: 'proj-acme',
+        anchor: {
+          memberId: 'member-anchor',
+          displayName: 'acme-platform',
+          kind: 'folder',
+          sourcePath: parentRoot,
+          segment: 'acme-platform'
+        },
+        companions: [
+          {
+            memberId: 'member-api',
+            displayName: 'api',
+            kind: 'git',
+            sourcePath: apiPath,
+            segment: 'api'
+          }
+        ]
+      },
+      taskRootPath: taskRoot,
+      branchName: 'feat/unmerged-companion'
+    })
+
+    const apiCheckout = path.join(taskRoot, 'api')
+    await fs.writeFile(path.join(apiCheckout, 'work.txt'), 'unmerged\n', 'utf8')
+    execFileSync('git', ['add', 'work.txt'], { cwd: apiCheckout, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-qm', 'unmerged work'], { cwd: apiCheckout, stdio: 'ignore' })
+    execFileSync('git', ['push', '-q', '-u', 'origin', 'feat/unmerged-companion'], {
+      cwd: apiCheckout,
+      stdio: 'ignore'
+    })
+    const expectedHead = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: apiCheckout,
+      encoding: 'utf8'
+    }).trim()
+
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot: taskRoot,
+      members: materialized.members,
+      anchorCheckoutPath: '',
+      deleteBranch: true
+    })
+
+    const remainingHead = execFileSync('git', ['rev-parse', 'refs/heads/feat/unmerged-companion'], {
+      cwd: apiPath,
+      encoding: 'utf8'
+    }).trim()
+    expect(remainingHead).toBe(expectedHead)
+  })
 })

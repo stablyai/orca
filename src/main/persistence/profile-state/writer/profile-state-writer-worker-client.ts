@@ -94,16 +94,4 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
   assertCurrentRevision(): Promise<number> {
     return this.dispatch({ command: 'assert-revision' }).then((response) => response.revision)
   }
-
-  writeJsonExport(targetPath: string): Promise<number> {
-    return this.dispatch({ command: 'export-json', targetPath }).then(
-      (response) => response.exportedRevision ?? response.revision
-    )
-  }
-
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined> {
-    return this.dispatch({ command: 'export-latest', targetPath: dataFile }).then(
-      (response) => response.exportedRevision ?? undefined
-    )
-  }
 }

@@ -2,7 +2,7 @@ import {
   botPreviewFacts,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotAsleep } from './host-bot-asleep'
+import { hostBotActivity } from './host-bot-activity'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -334,8 +334,7 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        asleep: hostBotAsleep(preview, botFacts.line, offline, [drawnHome, ...lines]),
-        needsYou: preview.attention === true,
+        ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
         // Other people's work never moves it up the list.
         activityAt: activityAt([home.row, ...statusWorkers])
       }
