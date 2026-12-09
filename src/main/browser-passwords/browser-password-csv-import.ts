@@ -41,14 +41,30 @@ const HEADER_ALIASES: Record<CsvColumn, readonly string[]> = {
 }
 
 const COLUMNS: readonly CsvColumn[] = ['url', 'username', 'password', 'note', 'name']
-const HTTP_SCHEME = /^https?:\/\//i
+const HTTP_SCHEME = /^https?:[/\\]*/i
 const NEXT_SCHEME_URL = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/gi
 const COMPLETE_HOST = /^(?:\[[0-9a-f:.]+\]|localhost|[^.\s@:/?#\\,]+\.[^/\s@:?#\\,]+)$/i
 const NON_HIERARCHICAL_SCHEME =
   /^(?:mailto|ssh|otpauth|sip|sips|xmpp|acct|tel|sms|urn|news|data|javascript|about|cid|mid|im|pres|geo|magnet|bitcoin):/i
 
 function isCompleteHostPort(value: string): boolean {
-  return COMPLETE_HOST.test(value.replace(/:\d{1,5}$/, ''))
+  if (COMPLETE_HOST.test(value.replace(/:\d{1,5}$/, ''))) {
+    return true
+  }
+  // Normalize percent-encoded/IDNA dot forms (e.g. `evil%2ecom`) so ambiguity checks cannot be bypassed.
+  if (!value.includes('%') && !/[\u0080-\uffff]/.test(value)) {
+    return false
+  }
+  const parsed = URL.parse(`https://${value}`)
+  return (
+    parsed !== null &&
+    parsed.pathname === '/' &&
+    !parsed.username &&
+    !parsed.password &&
+    !parsed.search &&
+    !parsed.hash &&
+    COMPLETE_HOST.test(parsed.hostname)
+  )
 }
 
 function firstNonEmptySegment(value: string, start: number): string | undefined {
@@ -138,10 +154,12 @@ function trimHttpAuthorityComma(candidate: string): string | null {
 }
 
 function resolveCandidateUrl(raw: string): string | null {
-  if (!HTTP_SCHEME.test(raw)) {
+  // WHATWG `URL.parse` strips ASCII tabs and newlines everywhere; match it before authority checks.
+  const candidate = /[\t\r\n]/.test(raw) ? raw.replace(/[\t\r\n]+/g, '') : raw
+  if (!HTTP_SCHEME.test(candidate)) {
     return ''
   }
-  const cleaned = trimHttpAuthorityComma(raw)
+  const cleaned = trimHttpAuthorityComma(candidate)
   if (cleaned === null) {
     return null
   }

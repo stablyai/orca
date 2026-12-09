@@ -19,6 +19,16 @@ describe('parseBrowserPasswordCsv multi-address url cell', () => {
       null
     ],
     [
+      'encoded-dot host before @ fails closed',
+      'https://evil%2ecom,mailto:x@victim.com/login',
+      null
+    ],
+    [
+      'scheme-without-slashes URL with comma in path',
+      'https:example.com/a,b',
+      'https://example.com'
+    ],
+    [
       'ambiguous bare @-item fails closed even with query URL',
       'https://alice.smith,pw@example.com/login?next=a,https://evil.test',
       null
