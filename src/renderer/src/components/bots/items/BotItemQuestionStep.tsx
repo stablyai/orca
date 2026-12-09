@@ -262,7 +262,7 @@ export function BotItemQuestionStep({
     if (on && picks[index]) {
       steps.pick(index, '')
     }
-    steps.skip(index, on)
+    steps.skip?.(index, on)
     moveFocus.current = true
   }
   return (
@@ -310,14 +310,16 @@ export function BotItemQuestionStep({
         <div className="mt-1.5">
           <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
             <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
-            <button
-              type="button"
-              aria-label={t('bots.items.ask.skipQuestion', 'Skip this question')}
-              className="-mr-1 shrink-0 rounded-sm px-1 text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={() => skip(shown, true)}
-            >
-              {t('bots.items.ask.skip', 'Skip')}
-            </button>
+            {steps.skip ? (
+              <button
+                type="button"
+                aria-label={t('bots.items.ask.skipQuestion', 'Skip this question')}
+                className="-mr-1 shrink-0 rounded-sm px-1 text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                onClick={() => skip(shown, true)}
+              >
+                {t('bots.items.ask.skip', 'Skip')}
+              </button>
+            ) : null}
           </div>
           <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
             <BotItemQuickReplyRows

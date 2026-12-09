@@ -111,7 +111,7 @@ export function useBotItemQuestionSteps(
   const picks = shape.decisions.map((_, at) => (lines.includes(at) ? (held[at] ?? null) : null))
   const [reopenedAt, setReopenedAt] = useState<{ askId: string; index: number } | null>(null)
   const reopened = reopenedAt?.askId === askId && picks[reopenedAt.index] ? reopenedAt.index : null
-  const { skipped, setSkipped } = useBotItemSkippedLines(askId, lines, picks)
+  const { skipped, setSkipped, canSkip } = useBotItemSkippedLines(bot, askId, lines, picks)
   const eligible = (index: number): boolean =>
     lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or
@@ -287,7 +287,8 @@ export function useBotItemQuestionSteps(
           return over
         }
         target.release()
-        post(comment, skipped.length ? skipped : undefined)
+        // Any skip closes the ask, so every line it leaves unanswered is named, as Send does.
+        post(comment, skipped.length ? lines.filter((at) => !picks[at]) : undefined)
       } else {
         const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
@@ -318,7 +319,7 @@ export function useBotItemQuestionSteps(
         reopened,
         reopen,
         skipped,
-        skip,
+        skip: canSkip ? skip : undefined,
         send: sendPicks,
         sending:
           lines.length === 0 &&

@@ -1,12 +1,21 @@
 // Lines of the waiting ask the owner skipped here: Send closes them unanswered (the agent reads them
 // as skipped); until then a pick, the box's answer, or the folded line's Change takes the skip back.
 import { useState } from 'react'
+import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '../../../../../shared/bot-types'
+import { botHostTakes } from '../bot-host-capability'
 
 export function useBotItemSkippedLines(
+  bot: Bot,
   askId: string,
   lines: readonly number[],
   picks: readonly unknown[]
-): { skipped: readonly number[]; setSkipped: (index: number, on: boolean) => void } {
+): {
+  skipped: readonly number[]
+  setSkipped: (index: number, on: boolean) => void
+  /** A host that drops a send's skipped lines would leave them open: no Skip there. */
+  canSkip: boolean
+} {
   const [kept, setKept] = useState<{ askId: string; lines: readonly number[] }>({
     askId: '',
     lines: []
@@ -22,5 +31,9 @@ export function useBotItemSkippedLines(
         ? previous
         : { askId, lines: on ? [...rest, index] : rest }
     })
-  return { skipped, setSkipped }
+  return {
+    skipped,
+    setSkipped,
+    canSkip: botHostTakes(bot, BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY)
+  }
 }
