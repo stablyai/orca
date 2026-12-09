@@ -80,9 +80,6 @@ export function setCodexMainAgentTurnState(
   const record: CodexLeadTurnState = {
     state: next.state,
     ...(continued.outcome ? { outcome: continued.outcome } : {}),
-    ...(next.state === 'done' && continued.outcome === 'failure' && next.failure
-      ? { failure: next.failure }
-      : {}),
     stateStartedAt: continued.stateStartedAt,
     model: next.model,
     ...(sessionId ? { sessionId } : {}),
@@ -97,15 +94,12 @@ export function codexLeadOutcomeForEvent(
   eventName: unknown,
   previous: CodexLeadTurnState | undefined,
   nextState: CodexLeadTurnState['state']
-): Pick<CodexLeadTurnState, 'outcome' | 'failure'> {
+): Pick<CodexLeadTurnState, 'outcome'> {
   if (eventName === 'Interrupt') {
     return { outcome: 'cancellation' }
   }
   return nextState === 'done' && previous?.state === 'done' && previous.outcome
-    ? {
-        outcome: previous.outcome,
-        ...(previous.outcome === 'failure' && previous.failure ? { failure: previous.failure } : {})
-      }
+    ? { outcome: previous.outcome }
     : {}
 }
 
@@ -130,9 +124,6 @@ export function codexMainAgentStatusForPayload(
     ? {
         state: record.state,
         ...(record.state === 'done' && record.outcome ? { outcome: record.outcome } : {}),
-        ...(record.state === 'done' && record.outcome === 'failure' && record.failure
-          ? { failure: record.failure }
-          : {}),
         stateStartedAt: record.stateStartedAt
       }
     : undefined
@@ -154,7 +145,6 @@ export function seedCodexStateFromSnapshot(
       setCodexMainAgentTurnState(state, paneKey, {
         state: mainAgent.state,
         ...(mainAgent.outcome ? { outcome: mainAgent.outcome } : {}),
-        ...(mainAgent.failure ? { failure: mainAgent.failure } : {}),
         stateStartedAt: mainAgent.stateStartedAt,
         model: payload.model
       })

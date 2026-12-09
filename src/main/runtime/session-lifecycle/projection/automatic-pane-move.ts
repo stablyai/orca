@@ -24,7 +24,6 @@ export type AutomaticPaneMoveDeps = {
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       alreadyAtRest?: boolean
-      useSelectedAccount?: true
     },
     stillCurrent: () => boolean | Promise<boolean>,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
@@ -228,7 +227,6 @@ export class AutomaticPaneMover {
     try {
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
-        terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
@@ -244,20 +242,17 @@ export class AutomaticPaneMover {
           agent: pane.agent,
           providerSession: pane.session,
           alreadyAtRest: true,
-          useSelectedAccount: true,
           ...(followupPrompt && { followupPrompt })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),
         canMoveNow
       )
-      if (!result.ok || result.keptOldAccount) {
-        if (!result.ok) {
-          console.warn('[runtime] a terminal did not move after automatic account switch', {
-            provider,
-            ptyId: pane.pty.ptyId,
-            reason: result.reason
-          })
-        }
+      if (!result.ok) {
+        console.warn('[runtime] a terminal did not move after automatic account switch', {
+          provider,
+          ptyId: pane.pty.ptyId,
+          reason: result.reason
+        })
         return false
       }
       // Record targetAccount even if another switch landed mid-spawn so the queued pass moves it onward.

@@ -32,10 +32,6 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
-import {
-  createCodexAutomaticTerminalAdapter,
-  type CodexAutomaticTerminalRuntime
-} from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -67,7 +63,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAutomaticClaudeAccountSelected: () => void
   paneMover?: AutomaticPaneMover
   paneMove: AutomaticPaneMoveDeps
-  terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
+  terminalRuntime: AutomaticTerminalRuntime
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -76,14 +72,13 @@ export function createHostAutomaticSwitchAdapters(
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(deps.terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
     label: string
   ): AutomaticSwitchAdapter => {
-    const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
+    const terminal = provider === 'claude' ? claudeTerminal : undefined
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,

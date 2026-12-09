@@ -123,10 +123,11 @@ export async function switchAccountAfterLimit(
     cutCooldownResetAt,
     isCurrent
   )
-  const first = pending[0]
-  const launch = first
-    ? ((await (first.record ? deps.launchHome(first.record) : deps.hostLaunchHome?.())) ?? null)
-    : null
+  const launch = pending[0]?.record
+    ? await deps.launchHome(pending[0].record)
+    : pending[0]
+      ? ((await deps.hostLaunchHome?.()) ?? null)
+      : null
   if (
     !launch ||
     !isLegacyAgentSessionAccountHome(launch) ||
@@ -201,8 +202,7 @@ export async function switchAccountAfterLimit(
       affected,
       deps.transcript,
       launchEnv,
-      assertCurrent,
-      provider === 'codex' ? settings : undefined
+      assertCurrent
     )
     if (!affectedChats) {
       return reasonResult('history-cannot-move')

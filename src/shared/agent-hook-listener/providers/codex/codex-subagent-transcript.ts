@@ -1,5 +1,5 @@
 import { readJsonlCursor, readTranscriptDirectory } from './codex-rollout-jsonl-cursor'
-import { record, type JsonlCursor, type JsonRecord } from './codex-rollout-jsonl-format'
+import type { JsonlCursor, JsonRecord } from './codex-rollout-jsonl-format'
 import {
   markParentReadDeferred,
   rolloutCursorReadDeferred,
@@ -8,21 +8,15 @@ import {
 
 import {
   childTurnState,
-  mergeCodexRolloutRateLimits,
   readChildModel,
   readCodexSubagentActivity,
   readTurnEnd,
   reconcileCodexTranscriptTurn,
-  type CodexRolloutRateLimitsSnapshot,
-  type CodexTranscriptTurn,
-  type CodexTurnEnd
+  type CodexTranscriptTurn
 } from './codex-turn-transcript'
 import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
 
-import {
-  isCodexParentStatusTranscriptLine,
-  isCodexStatusTranscriptLine
-} from './codex-status-transcript-line'
+import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
 
 import { readApprovalsReviewer } from './codex-subagent-reviewer'
 import type { CodexApprovalsReviewer } from './codex-subagent-reviewer'
@@ -57,13 +51,10 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
   hiddenSince?: number
 }
 
-export type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
-
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
   rootTurn: CodexTranscriptTurn
-  turnEnds: Map<string, CodexTrackedTurnEnd>
-  rateLimits?: CodexRolloutRateLimitsSnapshot
+  turnEnds: Map<string, 'completed' | 'failed'>
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -90,7 +81,7 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
 export function codexTranscriptTurnEnd(
   state: CodexSubagentTranscriptState | undefined,
   turnId: string
-): CodexTrackedTurnEnd | undefined {
+): 'completed' | 'failed' | undefined {
   return state?.turnEnds.get(turnId)
 }
 
@@ -125,7 +116,6 @@ function beginCodexTranscriptReconcile(
   state.parent = { filePath: normalizedPath, offset: 0, carry: '' }
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
-  state.rateLimits = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -140,7 +130,9 @@ export function applyCodexParentTranscript(
   roster: CodexSubagentRoster,
   parentRecords: JsonRecord[] | undefined
 ): boolean {
-  let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
+  const changed =
+    Boolean(parentRecords?.length) ||
+    (parentRecords === undefined && state.approvalsReviewer !== undefined)
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.
   state.approvalsReviewer =
@@ -154,20 +146,10 @@ export function applyCodexParentTranscript(
     }
   }
   for (const recordValue of parentRecords ?? []) {
-    const nextRateLimits = mergeCodexRolloutRateLimits(state.rateLimits, recordValue)
-    if (nextRateLimits !== state.rateLimits) {
-      state.rateLimits = nextRateLimits
-      continue
-    }
-    if (recordValue.type === 'event_msg' && record(recordValue.payload)?.type === 'token_count') {
-      continue
-    }
-    changed = true
-    const turnEnd = readTurnEnd(recordValue, state.rateLimits)
+    const turnEnd = readTurnEnd(recordValue)
     if (turnEnd) {
-      const { turnId, ...tracked } = turnEnd
-      state.turnEnds.delete(turnId)
-      state.turnEnds.set(turnId, tracked)
+      state.turnEnds.delete(turnEnd.turnId)
+      state.turnEnds.set(turnEnd.turnId, turnEnd.end)
       const oldest = state.turnEnds.keys().next()
       if (state.turnEnds.size > MAX_TRACKED_TURN_ENDS && !oldest.done) {
         state.turnEnds.delete(oldest.value)
@@ -276,7 +258,7 @@ export function reconcileCodexSubagentTranscript(
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()
   } else {
-    const parentRecords = readJsonlCursor(state.parent, isCodexParentStatusTranscriptLine)
+    const parentRecords = readJsonlCursor(state.parent, isCodexStatusTranscriptLine)
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
   const entriesByDirectory = new Map<string, string[]>()
