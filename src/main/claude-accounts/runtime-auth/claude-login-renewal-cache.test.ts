@@ -54,9 +54,15 @@ function substituteSecurity(service: string, expiresAt?: number) {
   const processes: string[][] = []
   const started = Promise.withResolvers<void>()
   vi.mocked(execFile).mockImplementation((_program, args, options, callback) => {
-    processes.push(args)
+    const securityArgs = [...(args ?? [])]
+    processes.push(securityArgs)
     started.resolve()
-    return actualExecFile(process.execPath, ['-e', script, '--', ...args], options, callback)
+    return actualExecFile(
+      process.execPath,
+      ['-e', script, '--', ...securityArgs],
+      options,
+      callback
+    )
   })
   return { processes, started: started.promise }
 }
