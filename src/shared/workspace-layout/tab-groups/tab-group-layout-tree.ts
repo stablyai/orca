@@ -1,4 +1,5 @@
 import type { TabGroupLayoutNode, TabGroupSplitDirection } from './tab-types'
+import { firstMainGroupId, floatingGroupIdOf } from '../../floating-tab-group'
 
 export function buildSplitNode(
   existingGroupId: string,
@@ -134,7 +135,8 @@ export function collapseGroupLayout(
   worktreeId: string,
   groupId: string,
   fallbackGroupId: string | null | undefined,
-  replaceEntries: ReplaceRecordEntries
+  replaceEntries: ReplaceRecordEntries,
+  floatingGroupId?: string | null
 ): {
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   activeGroupIdByWorktree: Record<string, string>
@@ -147,7 +149,8 @@ export function collapseGroupLayout(
     currentLayout,
     activeGroupIdByWorktree[worktreeId],
     groupId,
-    fallbackGroupId
+    fallbackGroupId,
+    floatingGroupId
   )
   return {
     layoutByWorktree: replaceEntries(layoutByWorktree, [[worktreeId, collapsed.layout]]),
@@ -157,20 +160,21 @@ export function collapseGroupLayout(
   }
 }
 
-/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry; an active group other than the closed one keeps focus. */
+/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry; an active group other than the closed one keeps focus, and the floating group never takes it. */
 export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
   groupId: string,
-  fallbackGroupId?: string | null
+  fallbackGroupId?: string | null,
+  floatingGroupId?: string | null
 ): { layout: TabGroupLayoutNode | null; activeGroupId: string | A } {
   return {
     layout: removeGroupLayoutLeaf(currentLayout, groupId),
     activeGroupId:
       currentActiveGroupId === undefined || currentActiveGroupId === groupId
-        ? (findClosedGroupSuccessorId(currentLayout, groupId) ??
-          fallbackGroupId ??
-          currentActiveGroupId)
+        ? ([findClosedGroupSuccessorId(currentLayout, groupId), fallbackGroupId].find(
+            (candidate): candidate is string => candidate != null && candidate !== floatingGroupId
+          ) ?? currentActiveGroupId)
         : currentActiveGroupId
   }
 }
@@ -234,4 +238,27 @@ export function moveGroupLeafBesideBranch(
   }
   const rest = removeGroupLayoutLeaf(root, groupId)
   return rest && besideBranch(rest)
+}
+
+/** `collapseWorktreeGroupLayout` among `groups`, which still hold the removed one: a fallback
+ *  naming the floating group falls to the first main group left. */
+export function collapseWorktreeGroupLayoutAmong<A extends string | undefined>(
+  currentLayout: TabGroupLayoutNode,
+  currentActiveGroupId: A,
+  groupId: string,
+  groups: readonly { id: string; floating?: true }[],
+  fallbackGroupId?: string | null
+): { layout: TabGroupLayoutNode | null; activeGroupId: string | A } {
+  const floatingGroupId = floatingGroupIdOf(groups)
+  const mainFallbackGroupId =
+    fallbackGroupId === undefined || fallbackGroupId === floatingGroupId
+      ? firstMainGroupId(groups.filter((group) => group.id !== groupId))
+      : fallbackGroupId
+  return collapseWorktreeGroupLayout(
+    currentLayout,
+    currentActiveGroupId,
+    groupId,
+    mainFallbackGroupId,
+    floatingGroupId
+  )
 }

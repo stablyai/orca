@@ -15,6 +15,9 @@ import { layoutHoldsOnlyOverlayViews } from './released-layout-eligibility'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
+import { useAppStore } from '@/store'
+import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
+import { WorktreeFloatingPanel } from '../../worktree-floating-panel/WorktreeFloatingPanel'
 
 export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId,
@@ -47,6 +50,9 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  const floatingGroupId = useAppStore((state) =>
+    floatingGroupIdOf(state.groupsByWorktree[worktreeId])
+  )
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
@@ -89,6 +95,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isVisible}
+          hiddenGroupId={floatingGroupId ?? undefined}
         />
       )}
       <WorkspacePaneOverlayLayers
@@ -110,7 +117,21 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
         })}
         mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
         useWindowChatSurface
+        groupScope="main"
       />
+      {floatingGroupId ? (
+        <WorktreeFloatingPanel
+          worktreeId={worktreeId}
+          worktreePath={worktreePath}
+          floatingGroupId={floatingGroupId}
+          isWorktreeVisible={isVisible}
+          shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
+          isForceParked={isForceParked}
+          activityTerminalPortals={activityTerminalPortals}
+          backgroundMountTabIds={backgroundMountTabIds}
+          activationDeferredMountTabIds={activationDeferredMountTabIds}
+        />
+      ) : null}
     </div>
   )
 })

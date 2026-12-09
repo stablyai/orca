@@ -23,6 +23,8 @@ import {
 import { workspaceRootGroupId } from '../persistence/workspace-layout-minted-ids'
 import type { PaneOutcomeChanges } from './workspace-layout-pane-outcomes'
 import { withWorkspace } from './workspace-layout-removal'
+import { floatingGroupIdOf } from '../../floating-tab-group'
+import { moveGroupLeafBeside } from '../tab-groups/tab-group-layout-tree'
 
 export type Applied = LayoutApplyResult<WorkspaceLayoutModel>
 
@@ -139,12 +141,25 @@ export function placeNewTab(
   let group =
     workspace.groups.find((entry) => entry.id === placement.groupId) ??
     anchorGroup ??
-    (context.visibility ? visibleLayoutGroups(workspace, context.visibility)[0] : undefined) ??
-    workspace.groups[0]
+    (context.visibility
+      ? visibleLayoutGroups(workspace, context.visibility).find((entry) => entry.floating !== true)
+      : undefined) ??
+    workspace.groups.find((entry) => entry.floating !== true)
   const groups = [...workspace.groups]
+  let groupLayout = workspace.groupLayout
   if (!group) {
     group = { id: firstGroupId(key, placement, context), tabOrder: [] }
     groups.push(group)
+    const floatingGroupId = floatingGroupIdOf(workspace.groups)
+    // A main group made beside the floating one joins the tree, which must hold every group.
+    if (floatingGroupId !== null) {
+      groupLayout = moveGroupLeafBeside(
+        groupLayout ?? { type: 'leaf', groupId: floatingGroupId },
+        group.id,
+        floatingGroupId,
+        'left'
+      )
+    }
   }
   let tabOrder: string[]
   if (placement.index !== undefined) {
@@ -186,6 +201,7 @@ export function placeNewTab(
   return {
     ...workspace,
     tabs,
-    groups: groups.map((entry) => (entry.id === placed.id ? placed : entry))
+    groups: groups.map((entry) => (entry.id === placed.id ? placed : entry)),
+    ...(groupLayout ? { groupLayout } : {})
   }
 }

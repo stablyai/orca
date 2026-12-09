@@ -17,6 +17,8 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import { tabInOverlayScope, type OverlayGroupScope } from '../../../overlay-group-scope'
+import { floatingGroupIdOf } from '../../../../../../shared/floating-tab-group'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
@@ -145,12 +147,14 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
   function StructuredAgentSessionPaneOverlayLayer({
     worktreeId,
     isWorktreeActive,
-    useWindowChatSurface = false
+    useWindowChatSurface = false,
+    groupScope
   }: {
     worktreeId: string
     isWorktreeActive: boolean
     /** When true, window-level NativeChatSurfaceHost mounts structured chats; this layer only tracks closed tabs and rooms. */
     useWindowChatSurface?: boolean
+    groupScope?: OverlayGroupScope
   }): React.JSX.Element {
     const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStore(
       useShallow((state) => ({
@@ -175,14 +179,27 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () => new Map(groups.map((group) => [group.id, group.activeTabId] as const)),
       [groups]
     )
+    const floatingGroupId = floatingGroupIdOf(groups)
     const structuredTabs = useMemo(
-      () => unifiedTabs.filter((tab): tab is StructuredAgentSessionTab => isStructuredTab(tab)),
-      [unifiedTabs]
+      () =>
+        unifiedTabs.filter(
+          (tab): tab is StructuredAgentSessionTab =>
+            isStructuredTab(tab) && tabInOverlayScope(tab.groupId, floatingGroupId, groupScope)
+        ),
+      [floatingGroupId, groupScope, unifiedTabs]
     )
     const roomTabs = useMemo(
-      () => unifiedTabs.filter((tab) => tab.contentType === 'room'),
-      [unifiedTabs]
+      () =>
+        unifiedTabs.filter(
+          (tab) =>
+            tab.contentType === 'room' &&
+            tabInOverlayScope(tab.groupId, floatingGroupId, groupScope)
+        ),
+      [floatingGroupId, groupScope, unifiedTabs]
     )
+    const inFloatingScope = groupScope === 'floating'
+    const hasSplitGroups =
+      !inFloatingScope && groups.filter((group) => group.floating !== true).length > 1
     const isActive = (tab: Tab) =>
       Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)
     const layerId = useId()
@@ -214,9 +231,9 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             isFocusedGroup={Boolean(
               isWorktreeActive &&
               groupActiveTabById.get(tab.groupId) === tab.id &&
-              tab.groupId === activeGroupId
+              (tab.groupId === activeGroupId || inFloatingScope)
             )}
-            hasSplitGroups={groups.length > 1}
+            hasSplitGroups={hasSplitGroups}
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
@@ -225,8 +242,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             key={tab.id}
             tab={tab}
             isActive={isActive(tab)}
-            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
-            hasSplitGroups={groups.length > 1}
+            isFocusedGroup={isActive(tab) && (tab.groupId === activeGroupId || inFloatingScope)}
+            hasSplitGroups={hasSplitGroups}
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}

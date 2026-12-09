@@ -22640,6 +22640,7 @@
         "compactionTokensBefore": "from {{before}} tokens",
         "compactionTokensAfter": "now {{after}} tokens"
       },
+      "toggleWorkspaceTerminal": "Toggle workspace terminal",
       "composer": {
         "send": "Send",
         "planMode": "Plan",
@@ -24997,6 +24998,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Move Tab to Floating Panel",
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",
@@ -28675,6 +28677,7 @@
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",
+      "worktreeFloatingPanelToggle": "Toggle workspace floating panel",
       "tabNewTerminal": "New terminal tab",
       "tabNewAgent": "New agent tab (default agent)",
       "tabNewBrowser": "New browser tab",

@@ -23548,6 +23548,7 @@
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
         "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
       },
+      "toggleWorkspaceTerminal": "Alternar terminal do workspace",
       "composer": {
         "planMode": "Planejar",
         "send": "Enviar",
@@ -26233,6 +26234,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Mover Aba para o Painel Flutuante",
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
@@ -28853,6 +28855,7 @@
       "voiceDictation": "Ditado",
       "sidebarExplorerToggle": "Mostrar Explorador",
       "sidebarFocusWorktreeList": "Focar a lista de worktrees",
+      "worktreeFloatingPanelToggle": "Alternar Painel Flutuante do Workspace",
       "tabNewTerminal": "Nova aba de terminal",
       "tabNewAgent": "Nova aba de agente (agente padrão)",
       "tabNewBrowser": "Nova aba do navegador",

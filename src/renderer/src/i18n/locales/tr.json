@@ -22626,6 +22626,7 @@
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
       },
+      "toggleWorkspaceTerminal": "Çalışma alanı terminalini göster/gizle",
       "composer": {
         "planMode": "Planla",
         "send": "Gönder",
@@ -24983,6 +24984,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Sekmeyi Yüzen Panele Taşı",
       "TerminalContextMenu": {
         "copySessionId": "Oturum Kimliğini Kopyala",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
@@ -28410,6 +28412,7 @@
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",
+      "worktreeFloatingPanelToggle": "Çalışma alanı yüzen panelini göster/gizle",
       "tabNewTerminal": "Yeni terminal sekmesi",
       "tabNewAgent": "Yeni ajan sekmesi (varsayılan ajan)",
       "tabNewBrowser": "Yeni tarayıcı sekmesi",

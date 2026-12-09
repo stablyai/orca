@@ -30,6 +30,7 @@ export type WindowShortcutAction =
   | { type: 'forceReload' }
   | { type: 'toggleWorktreePalette' }
   | { type: 'toggleFloatingTerminal' }
+  | { type: 'toggleWorktreeFloatingPanel' }
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
   | { type: 'openQuickOpen' }
@@ -181,6 +182,12 @@ export function resolveWindowShortcutAction(
     return { type: 'toggleFloatingTerminal' }
   }
 
+  if (
+    keybindingMatchesAction('worktreeFloatingPanel.toggle', input, platform, keybindings, options)
+  ) {
+    return { type: 'toggleWorktreeFloatingPanel' }
+  }
+
   if (keybindingMatchesAction('zoom.in', input, platform, keybindings, options)) {
     return { type: 'zoom', direction: 'in' }
   }
@@ -289,6 +296,8 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'worktree.palette'
     case 'toggleFloatingTerminal':
       return 'floatingTerminal.toggle'
+    case 'toggleWorktreeFloatingPanel':
+      return 'worktreeFloatingPanel.toggle'
     case 'toggleLeftSidebar':
       return 'sidebar.left.toggle'
     case 'toggleRightSidebar':

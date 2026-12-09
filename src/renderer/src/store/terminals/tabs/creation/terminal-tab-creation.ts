@@ -112,8 +112,10 @@ export function createTerminalTabCreationActions(
             worktreeId,
             validTargetGroupId ?? worktreeActiveGroupId
           )
+          // A tab made in the floating group leads its panel, never the main surface.
+          const intoFloatingGroup = group.floating === true
           const nextActiveGroupId =
-            shouldActivate && validTargetGroupId
+            shouldActivate && validTargetGroupId && !intoFloatingGroup
               ? validTargetGroupId
               : createdGroup
                 ? group.id
@@ -165,9 +167,10 @@ export function createTerminalTabCreationActions(
             cleanedTargetGroup.activeTabId && !orphanTerminalIds.has(cleanedTargetGroup.activeTabId)
               ? cleanedTargetGroup.activeTabId
               : null
-          const nextActiveTabIdForWorktree = shouldActivate
-            ? tab.id
-            : (cleanedActiveTabIdForWorktree ?? cleanedGroupActiveTabId ?? tab.id)
+          const nextActiveTabIdForWorktree =
+            shouldActivate && !intoFloatingGroup
+              ? tab.id
+              : (cleanedActiveTabIdForWorktree ?? cleanedGroupActiveTabId ?? tab.id)
           // Against the updater's state: the orphan cleanup's per-tab deletes, in its order, then the created tab.
           const orphanDeletes = [...orphanTerminalIds].map((orphanId) => [orphanId, null] as const)
           return {
@@ -199,7 +202,7 @@ export function createTerminalTabCreationActions(
               [worktreeId, worktreeLayout ?? { type: 'leaf', groupId: group.id }]
             ]),
             activeTabId:
-              shouldActivate && ownsGlobalSelection(s, worktreeId)
+              shouldActivate && !intoFloatingGroup && ownsGlobalSelection(s, worktreeId)
                 ? tab.id
                 : orphanCleanupPatch.activeTabId,
             activeTabIdByWorktree: {

@@ -54,6 +54,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.sidebarFocusWorktreeList', 'Focus worktree list'),
   'floatingTerminal.toggle': () =>
     translate('keybindings.title.e67a41569d', 'Toggle floating terminal'),
+  'worktreeFloatingPanel.toggle': () =>
+    translate('keybindings.title.worktreeFloatingPanelToggle', 'Toggle workspace floating panel'),
   'floatingWorkspace.maximize': () =>
     translate('keybindings.title.3e3a2d18d4', 'Maximize floating workspace panel'),
   'floatingWorkspace.minimize': () =>

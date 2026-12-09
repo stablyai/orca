@@ -5,7 +5,7 @@ import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame
 import { expectTabRowFields } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { newTerminalGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -93,7 +93,7 @@ export function terminalTabCreateCommand(
     ...(entry
       ? {
           groupId: entry.groupId,
-          ...newGroupSplitOf(state, tab.worktreeId, entry.groupId, entry.id)
+          ...newTerminalGroupSplitOf(state, tab.worktreeId, entry.groupId, entry.id)
         }
       : {}),
     ...(afterTabId ? { afterTabId } : {}),

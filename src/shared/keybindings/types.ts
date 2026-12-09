@@ -55,6 +55,7 @@ export type KeybindingActionId =
   | 'sidebar.projects.toggleCollapse'
   | 'sidebar.focusWorktreeList'
   | 'floatingTerminal.toggle'
+  | 'worktreeFloatingPanel.toggle'
   | 'floatingWorkspace.maximize'
   | 'floatingWorkspace.minimize'
   | 'zoom.in'

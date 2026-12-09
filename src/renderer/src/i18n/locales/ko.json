@@ -21671,6 +21671,7 @@
         "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
         "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
       },
+      "toggleWorkspaceTerminal": "워크스페이스 터미널 전환",
       "composer": {
         "planMode": "계획",
         "send": "보내기",
@@ -24103,6 +24104,7 @@
       "startSessionSentence": "세션 시작"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "탭을 플로팅 패널로 이동",
       "TerminalContextMenu": {
         "copySessionId": "세션 ID 복사",
         "copySessionIdSuccess": "세션 ID를 복사했습니다",
@@ -28339,6 +28341,7 @@
       "voiceDictation": "받아쓰기",
       "sidebarExplorerToggle": "탐색기 표시",
       "sidebarFocusWorktreeList": "워크트리 목록에 포커스",
+      "worktreeFloatingPanelToggle": "워크스페이스 플로팅 패널 전환",
       "tabNewTerminal": "새 터미널 탭",
       "tabNewAgent": "새 에이전트 탭(기본 에이전트)",
       "tabNewBrowser": "새 브라우저 탭",

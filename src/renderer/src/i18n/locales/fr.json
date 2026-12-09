@@ -22387,6 +22387,7 @@
         "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
         "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent."
       },
+      "toggleWorkspaceTerminal": "Afficher/masquer le terminal de l’espace de travail",
       "composer": {
         "planMode": "Planifier",
         "imageUnavailable": "Aperçu indisponible",
@@ -25036,6 +25037,7 @@
       "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Déplacer l'onglet vers le panneau flottant",
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
@@ -28853,6 +28855,7 @@
       "voiceDictation": "Dictée",
       "sidebarExplorerToggle": "Afficher l'explorateur",
       "sidebarFocusWorktreeList": "Placer le focus sur la liste des worktrees",
+      "worktreeFloatingPanelToggle": "Afficher/masquer le panneau flottant de l’espace de travail",
       "tabNewTerminal": "Nouvel onglet de terminal",
       "tabNewAgent": "Nouvel onglet d'agent (agent par défaut)",
       "tabNewBrowser": "Nouvel onglet de navigateur",

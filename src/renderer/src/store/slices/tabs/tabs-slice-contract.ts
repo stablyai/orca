@@ -19,6 +19,8 @@ export type TabSplitTarget = {
   splitDirection: TabSplitDirection
   /** false leaves the worktree's active group where it was. */
   activate?: boolean
+  /** The new group is the workspace's floating group, which is never activated. */
+  floating?: true
 }
 
 export type TabDragActivationSnapshot = {
@@ -159,16 +161,28 @@ export type TabsSlice = {
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
+  /** Shows or hides the worktree's floating panel, creating its group with a terminal on first use. */
+  toggleWorktreeFloatingPanel: (worktreeId: string) => void
+  /** Moves the panel's visible tab to a new split right of the active group and hides the panel. */
+  moveWorktreeFloatingTabToSplit: (worktreeId: string) => boolean
+  /** Moves a main-layout tab into the worktree's floating panel, creating the group, and shows it. */
+  moveTabToWorktreeFloatingPanel: (worktreeId: string, tabId: string) => boolean
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,
     direction: TabSplitDirection,
-    opts?: { activate?: boolean; landing?: boolean }
+    opts?: { activate?: boolean; landing?: boolean; floating?: true }
   ) => string | null
   moveUnifiedTabToGroup: (
     tabId: string,
     targetGroupId: string,
-    opts?: { index?: number; activate?: boolean; recordInteraction?: boolean }
+    opts?: {
+      index?: number
+      activate?: boolean
+      recordInteraction?: boolean
+      /** Only the floating panel's own move actions carry a tab across its boundary. */
+      acrossFloatingPanel?: boolean
+    }
   ) => boolean
   dropUnifiedTab: (
     tabId: string,
@@ -176,7 +190,9 @@ export type TabsSlice = {
       groupId: string
       index?: number
       splitDirection?: TabSplitDirection
-    }
+    },
+    /** Lets the floating panel's dock action drop its tab out into the main layout. */
+    opts?: { acrossFloatingPanel?: boolean }
   ) => boolean
   setTabGroupSplitRatio: (worktreeId: string, nodePath: string, ratio: number) => void
   /** Selects the hovered tab while a drag is in flight; restored from the drag-start snapshot. */

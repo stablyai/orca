@@ -9,6 +9,8 @@ import {
 } from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
+import { readWorktreeFloatingPanelViewStates } from '../../../components/worktree-floating-panel/worktree-floating-panel-view-state'
+import { selectionLeavingHiddenFloatingPanel } from '../tabs/floating-panel-hidden-selection'
 
 export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -210,6 +212,21 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
     openFloatingWorkspaceForWindow: () =>
       set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
     hideFloatingWorkspaceForWindow: () =>
-      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false }),
+    worktreeFloatingPanelOpenByWorktree: Object.fromEntries(
+      Object.entries(readWorktreeFloatingPanelViewStates()).map(([id, view]) => [id, view.open])
+    ),
+    setWorktreeFloatingPanelOpen: (worktreeId, open) =>
+      set((state) =>
+        (state.worktreeFloatingPanelOpenByWorktree[worktreeId] === true) === open
+          ? state
+          : {
+              worktreeFloatingPanelOpenByWorktree: {
+                ...state.worktreeFloatingPanelOpenByWorktree,
+                [worktreeId]: open
+              },
+              ...(open ? {} : selectionLeavingHiddenFloatingPanel(state, worktreeId))
+            }
+      )
   }
 }

@@ -9,6 +9,7 @@ import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owne
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import type { TabSplitTarget } from './tabs-slice-contract'
+import { firstMainGroupId } from '../../../../../shared/floating-tab-group'
 
 export type ContentTabOpenPlacement = {
   groupId: string
@@ -47,7 +48,8 @@ export function contentTabOpenPlacement(
         ...(selectFolderWorkspaces(state) ?? []).map(folderWorkspaceToWorktree)
       ].filter((worktree) => worktree.id === worktreeId)
   })
-  const groupId = placement.groupId ?? groups[0]?.id ?? state.ensureWorktreeRootGroup?.(worktreeId)
+  const groupId =
+    placement.groupId ?? firstMainGroupId(groups) ?? state.ensureWorktreeRootGroup?.(worktreeId)
   if (!groupId) {
     return null
   }

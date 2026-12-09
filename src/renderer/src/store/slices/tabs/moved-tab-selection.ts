@@ -39,8 +39,9 @@ function movedTabSelectionPatch(state: AppState, intent: MovedTabSelection): Par
   )
   return {
     ...selected,
-    // As focusing a group does: only the active workspace's surface follows.
-    ...(state.activeWorktreeId === worktreeId
+    // As focusing a group does: only the active workspace's surface follows, and a floating group never leads it.
+    ...(state.activeWorktreeId === worktreeId &&
+    selected.activeGroupIdByWorktree[worktreeId] === tab.groupId
       ? buildActiveSurfacePatch({ ...state, ...selected }, worktreeId, tab.groupId)
       : {})
   }

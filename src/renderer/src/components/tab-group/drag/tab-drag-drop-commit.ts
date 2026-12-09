@@ -21,6 +21,7 @@ import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop
 } from './tab-drop-displayed-order'
+import { tabDropCrossesFloatingPanel } from './tab-drag-floating-scope'
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
@@ -96,6 +97,21 @@ export function commitTabDragDrop({
   }
 
   if (!event.over) {
+    finishDrag(true)
+    return
+  }
+
+  const overGroupId = isTabDragData(overData) || isPaneDropData(overData) ? overData.groupId : null
+  if (
+    overGroupId &&
+    tabDropCrossesFloatingPanel({
+      groups: state.groupsByWorktree[worktreeId],
+      worktreeId,
+      sourceGroupId: activeData.groupId,
+      targetGroupId: overGroupId,
+      pointer: getDragPointer(event)
+    })
+  ) {
     finishDrag(true)
     return
   }

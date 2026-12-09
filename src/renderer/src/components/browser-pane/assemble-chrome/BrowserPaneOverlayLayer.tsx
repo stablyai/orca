@@ -22,6 +22,8 @@ import { ClientHostedBrowserHostRowPane } from './client-hosted/client-hosted-br
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
+import { tabInOverlayScope, type OverlayGroupScope } from '../../overlay-group-scope'
+import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 
 // Why: Electron <webview> destroys its guest on DOM reparent, so BrowserPanes render at worktree level and moving a tab between groups only swaps the overlay's CSS position-anchor.
 
@@ -137,12 +139,19 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
 // Memoize the layer against unrelated parent props; focused-split state comes from its own selector.
 const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   worktreeId,
-  isWorktreeActive
+  isWorktreeActive,
+  groupScope
 }: {
   worktreeId: string
   isWorktreeActive: boolean
+  groupScope?: OverlayGroupScope
 }): React.JSX.Element {
-  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStore(
+  const {
+    browserTabs: worktreeBrowserTabs,
+    unifiedTabs,
+    groups,
+    focusedGroupId
+  } = useAppStore(
     useShallow((state) => ({
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
@@ -152,7 +161,8 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
     }))
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
-  const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId)
+  // A floating panel's browser answers only its own chords, like the floating workspace's.
+  const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId) || groupScope === 'floating'
   const knownFocusedGroupId = useMemo(
     () =>
       focusedGroupId !== undefined && groups.some((group) => group.id === focusedGroupId)
@@ -190,6 +200,19 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
     }
     return entries
   }, [groupActiveTabById, unifiedTabs])
+
+  const floatingGroupId = floatingGroupIdOf(groups)
+  const browserTabs = useMemo(
+    () =>
+      groupScope
+        ? worktreeBrowserTabs.filter((tab) =>
+            tabInOverlayScope(assignments.get(tab.id)?.groupId, floatingGroupId, groupScope)
+          )
+        : worktreeBrowserTabs,
+    [assignments, floatingGroupId, groupScope, worktreeBrowserTabs]
+  )
+  const hasSplitGroups =
+    groupScope !== 'floating' && groups.filter((group) => group.floating !== true).length > 1
 
   // Why: a click into a page is a press in another WebContents; the slot's own pointer and focus
   // handlers never see it, so its split stayed inactive (#22144). Main reports the press instead.
@@ -238,19 +261,21 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             groupId={assignment?.groupId}
             isActive={isActive}
-            unfocusedSplitGroup={groups.length > 1 && !inFocusedGroup}
+            unfocusedSplitGroup={hasSplitGroups && !inFocusedGroup}
             chromeShortcutScope={chromeShortcutScope}
             onFocusOwningGroup={focusOwningGroup}
           />
         )
       })}
       {/* Render last so this tabless placeholder paints above the group’s unchanged active guest. */}
-      <ClientHostedBrowserRowOverlaySlot
-        worktreeId={worktreeId}
-        groups={groups}
-        isWorktreeActive={isWorktreeActive}
-        focusedGroupId={knownFocusedGroupId}
-      />
+      {groupScope === 'floating' ? null : (
+        <ClientHostedBrowserRowOverlaySlot
+          worktreeId={worktreeId}
+          groups={groups}
+          isWorktreeActive={isWorktreeActive}
+          focusedGroupId={knownFocusedGroupId}
+        />
+      )}
     </>
   )
 })
@@ -319,15 +344,21 @@ function ClientHostedBrowserRowOverlaySlot({
 export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPaneOverlayLayer({
   worktreeId,
   isWorktreeActive,
-  mountEligible
+  mountEligible,
+  groupScope
 }: {
   worktreeId: string
   isWorktreeActive: boolean
   mountEligible: boolean
+  groupScope?: OverlayGroupScope
 }): React.JSX.Element | null {
   return (
     <DeferredBrowserContent mountEligible={mountEligible}>
-      <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      <BrowserPaneOverlayLayer
+        worktreeId={worktreeId}
+        isWorktreeActive={isWorktreeActive}
+        groupScope={groupScope}
+      />
     </DeferredBrowserContent>
   )
 })

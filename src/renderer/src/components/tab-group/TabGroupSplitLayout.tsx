@@ -10,12 +10,15 @@ export default function TabGroupSplitLayout({
   layout,
   worktreeId,
   focusedGroupId,
-  isWorktreeActive
+  isWorktreeActive,
+  hiddenGroupId
 }: {
   layout: TabGroupLayoutNode
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
+  /** The floating group's leaf, drawn by its own panel. */
+  hiddenGroupId?: string
 }): React.JSX.Element {
   const isTeammateWorkspace = isPersonWorkspaceKey(worktreeId)
   const showTeammateBanner = isTeammateWorkspace && isWorktreeActive
@@ -41,6 +44,7 @@ export default function TabGroupSplitLayout({
               isWorktreeActive={isWorktreeActive}
               isTabDragActive={isTabDragActive}
               hoveredTabInsertion={hoveredTabInsertion}
+              hiddenGroupId={hiddenGroupId}
             />
           </div>
           {isWorktreeActive && !isTeammateWorkspace ? (

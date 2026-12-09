@@ -20,6 +20,7 @@ import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-
 import { withWorkspace } from './workspace-layout-removal'
 import { groupShowsTabFile } from '../editor-tabs/workspace-layout-workspace-move'
 import { withGroupSplitRatios } from '../tab-groups/split-ratio-intents'
+import { floatingGroupIdOf } from '../../floating-tab-group'
 
 function sourceGroupOf(workspace: WorkspaceLayout, tabId: string) {
   return findTab(workspace, tabId)
@@ -232,8 +233,9 @@ export function openInNewGroup(
   open: (model: WorkspaceLayoutModel) => Applied
 ): Applied {
   const split = command.split
+  const floating = command.type === 'createTerminalTab' && command.floating === true
   if (!split) {
-    return open(model)
+    return floating ? refuse('invalid_params') : open(model)
   }
   const workspaces = Object.values(model.workspaces)
   // Let open handle repeated or occupied tab IDs.
@@ -251,7 +253,10 @@ export function openInNewGroup(
   if (workspaceOrEmpty(model, command.workspace).groups.some((group) => group.id === groupId)) {
     return open(model)
   }
-  const withGroup = withNewGroup(model, command.workspace, groupId, split)
+  if (floating && floatingGroupIdOf(workspaceOrEmpty(model, command.workspace).groups) !== null) {
+    return refuse('group_exists')
+  }
+  const withGroup = withNewGroup(model, command.workspace, groupId, split, floating || undefined)
   if (!withGroup.ok) {
     return withGroup
   }

@@ -6,6 +6,8 @@ import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../tab-group/panel/PaneCard'
+import { tabInOverlayScope, type OverlayGroupScope } from '../overlay-group-scope'
+import { floatingGroupIdOf } from '../../../../shared/floating-tab-group'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -66,10 +68,12 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
 
 const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
   worktreeId,
-  isWorktreeActive
+  isWorktreeActive,
+  groupScope
 }: {
   worktreeId: string
   isWorktreeActive: boolean
+  groupScope?: OverlayGroupScope
 }): React.JSX.Element {
   const { unifiedTabs, groups, focusedGroupId } = useAppStore(
     useShallow((state) => ({
@@ -92,10 +96,17 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
     return lookup
   }, [groups])
 
+  const floatingGroupId = floatingGroupIdOf(groups)
   const simulatorTabs = useMemo(
-    () => unifiedTabs.filter((t) => t.contentType === 'simulator'),
-    [unifiedTabs]
+    () =>
+      unifiedTabs.filter(
+        (t) =>
+          t.contentType === 'simulator' && tabInOverlayScope(t.groupId, floatingGroupId, groupScope)
+      ),
+    [floatingGroupId, groupScope, unifiedTabs]
   )
+  const hasSplitGroups =
+    groupScope !== 'floating' && groups.filter((group) => group.floating !== true).length > 1
 
   return (
     <>
@@ -108,7 +119,7 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
             tab={tab}
             groupId={tab.groupId}
             isActive={isActive}
-            unfocusedSplitGroup={groups.length > 1 && tab.groupId !== focusedGroupId}
+            unfocusedSplitGroup={hasSplitGroups && tab.groupId !== focusedGroupId}
             onFocusOwningGroup={focusOwningGroup}
           />
         )

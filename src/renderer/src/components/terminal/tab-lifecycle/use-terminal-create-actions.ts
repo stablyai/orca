@@ -18,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
+import { firstMainGroupId } from '../../../../../shared/floating-tab-group'
 
 export function useTerminalCreateActions(controller: TerminalColdActivationController) {
   const {
@@ -36,7 +37,8 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       const targetGroupId =
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+        firstMainGroupId(useAppStore.getState().groupsByWorktree[activeWorktreeId]) ??
+        undefined
       const runtimeEnvironmentId = getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
       if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
         void createWebRuntimeSessionTerminal(
@@ -70,7 +72,8 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     }
     const targetGroupId =
       useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      firstMainGroupId(useAppStore.getState().groupsByWorktree[activeWorktreeId]) ??
+      undefined
     void openMobileEmulatorTab(activeWorktreeId, {
       placement: 'rightSplit',
       targetGroupId: targetGroupId ?? undefined
@@ -84,7 +87,8 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       const targetGroupId =
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+        firstMainGroupId(useAppStore.getState().groupsByWorktree[activeWorktreeId]) ??
+        undefined
       if (targetGroupId) {
         void openNewBrowserTabInActiveWorkspace(targetGroupId, splitDirection).catch(
           showClientCreationActionError
@@ -181,7 +185,8 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     }
     const targetGroupId =
       useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      firstMainGroupId(useAppStore.getState().groupsByWorktree[activeWorktreeId]) ??
+      undefined
     if (!targetGroupId) {
       return
     }

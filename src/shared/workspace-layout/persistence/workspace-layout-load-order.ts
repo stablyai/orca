@@ -41,13 +41,16 @@ export function resolveGroupOrder(args: {
         tabOrder.push(tabId)
       }
     }
-    const group = { id: stored.id, tabOrder }
+    // One floating group per workspace: a later duplicate loads as a main group.
+    const floating = stored.floating === true && !groups.some((entry) => entry.floating)
+    const group: LayoutGroup = { id: stored.id, tabOrder, ...(floating ? { floating } : {}) }
     groups.push(group)
     firstGroup.set(stored.id, group)
   }
   const unplaced = args.candidates.filter((candidate) => !placed.has(candidate.id))
   for (const candidate of [...unplaced].sort(compareUnplaced)) {
-    let group = firstGroup.get(candidate.groupId) ?? groups[0]
+    let group =
+      firstGroup.get(candidate.groupId) ?? groups.find((entry) => !entry.floating) ?? groups[0]
     if (!group) {
       group = { id: args.mintId(rootGroupSeed(args.workspaceKey)), tabOrder: [] }
       groups.push(group)

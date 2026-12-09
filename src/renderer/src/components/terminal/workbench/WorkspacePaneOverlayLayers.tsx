@@ -7,6 +7,7 @@ import type { ActivityTerminalPortalTarget } from '../../activity/terminal-porta
 import TerminalPaneOverlayLayer from '../../terminal-pane/mounting/TerminalPaneOverlayLayer'
 import AiVaultSessionDropLayer from '../../tab-group/drag/AiVaultSessionDropLayer'
 import type { HiddenTerminalPrewarm } from '../../terminal-pane/controller/terminal-pane-types'
+import type { OverlayGroupScope } from '../../overlay-group-scope'
 
 const LazyRetainedBrowserPaneOverlayLayer = lazy(() =>
   import('../../browser-pane/assemble-chrome/BrowserPaneOverlayLayer').then((module) => ({
@@ -36,7 +37,8 @@ export function WorkspacePaneOverlayLayers({
   mountEmulatorOverlay,
   surfaceReleased = false,
   ownsNativeChatToggleShortcut = true,
-  useWindowChatSurface = false
+  useWindowChatSurface = false,
+  groupScope
 }: {
   worktreeId: string
   worktreePath: string
@@ -56,6 +58,8 @@ export function WorkspacePaneOverlayLayers({
   ownsNativeChatToggleShortcut?: boolean
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
   useWindowChatSurface?: boolean
+  /** A worktree's main layout and its floating panel each draw only their own groups' tabs. */
+  groupScope?: OverlayGroupScope
 }): React.JSX.Element {
   const hasBrowserTabs = useAppStore(
     (state) => (state.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
@@ -87,6 +91,7 @@ export function WorkspacePaneOverlayLayers({
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}
         ownsNativeChatToggleShortcut={ownsNativeChatToggleShortcut}
+        groupScope={groupScope}
       />
       {hasBrowserTabs || hasClientHostedBrowserRows ? (
         <Suspense fallback={null}>
@@ -94,12 +99,17 @@ export function WorkspacePaneOverlayLayers({
             worktreeId={worktreeId}
             isWorktreeActive={isVisible}
             mountEligible={mountRetainedBrowserOverlay}
+            groupScope={groupScope}
           />
         </Suspense>
       ) : null}
       {mountEmulatorOverlay && hasEmulatorTabs ? (
         <Suspense fallback={null}>
-          <LazyEmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+          <LazyEmulatorPaneOverlayLayer
+            worktreeId={worktreeId}
+            isWorktreeActive={isVisible}
+            groupScope={groupScope}
+          />
         </Suspense>
       ) : null}
       {/* Chat retention bounds itself; its reader position lives only in the mounted view. */}
@@ -109,10 +119,12 @@ export function WorkspacePaneOverlayLayers({
             worktreeId={worktreeId}
             isWorktreeActive={isVisible}
             useWindowChatSurface={useWindowChatSurface}
+            groupScope={groupScope}
           />
         </Suspense>
       ) : null}
-      {surfaceReleased ? null : (
+      {/* One drop layer per worktree: its window listeners would fire twice. */}
+      {surfaceReleased || groupScope === 'floating' ? null : (
         <AiVaultSessionDropLayer worktreeId={worktreeId} enabled={isVisible} />
       )}
     </>

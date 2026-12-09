@@ -11,7 +11,7 @@ import { releaseRemovedChatTabsLater } from '@/components/native-chat/session/na
 import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { collapseWorktreeGroupLayoutAmong } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import { pickNextActiveTab, sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
@@ -41,6 +41,7 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import { removesEmptiedGroup } from '../../../../../shared/floating-tab-group'
 
 export function createTabsCloseActions(
   set: TabsSliceSet,
@@ -172,14 +173,14 @@ export function createTabsCloseActions(
             let nextLayoutByWorktree = current.layoutByWorktree
             let nextActiveGroupIdByWorktree = current.activeGroupIdByWorktree
             const currentLayout = current.layoutByWorktree[worktreeId]
-            if (group && wasLastTab && currentLayout && nextGroups.length > 1) {
-              nextGroups = nextGroups.filter((candidate) => candidate.id !== group.id)
-              const collapsed = collapseWorktreeGroupLayout(
+            if (group && wasLastTab && currentLayout && removesEmptiedGroup(group, nextGroups)) {
+              const collapsed = collapseWorktreeGroupLayoutAmong(
                 currentLayout,
                 current.activeGroupIdByWorktree[worktreeId],
                 group.id,
-                nextGroups[0]?.id ?? null
+                nextGroups
               )
+              nextGroups = nextGroups.filter((candidate) => candidate.id !== group.id)
               nextLayoutByWorktree = replaceRecordEntries(current.layoutByWorktree, [
                 [worktreeId, collapsed.layout]
               ])

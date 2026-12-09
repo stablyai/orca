@@ -173,19 +173,16 @@ function resolveActiveGroupId(
   workspace: WorkspaceLayout,
   saved: string | undefined
 ): string | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    if (saved && workspace.groups.some((group) => group.id === saved)) {
-      return saved
-    }
-    return groupsInLayoutOrder(workspace)[0]?.id ?? null
-  }
+  // Older clients never see the floating group as the active one.
+  const mainGroups = groupsInLayoutOrder(workspace).filter((group) => group.floating !== true)
   // An empty group is main's alone: older clients never see one.
-  const shown = (id: string) =>
-    workspace.groups.some((group) => group.id === id && group.tabOrder.length > 0)
-  if (saved && shown(saved)) {
+  const shown = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? mainGroups.filter((group) => group.tabOrder.length > 0)
+    : mainGroups
+  if (saved && shown.some((group) => group.id === saved)) {
     return saved
   }
-  return groupsInLayoutOrder(workspace).find((group) => shown(group.id))?.id ?? null
+  return shown[0]?.id ?? null
 }
 
 function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotTab[] {

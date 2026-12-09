@@ -18,6 +18,8 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { tabInOverlayScope, type OverlayGroupScope } from '../../overlay-group-scope'
+import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -41,7 +43,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   activityTerminalPortals = EMPTY_ACTIVITY_PORTALS,
   backgroundMountTabIds = null,
   activationDeferredMountTabIds = null,
-  ownsNativeChatToggleShortcut = true
+  ownsNativeChatToggleShortcut = true,
+  groupScope
 }: {
   worktreeId: string
   worktreePath: string
@@ -59,8 +62,15 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   activationDeferredMountTabIds?: ReadonlySet<string> | null
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
+  /** Draw only the main layout's groups or only the floating group's; omitted draws all. */
+  groupScope?: OverlayGroupScope
 }): React.JSX.Element | null {
-  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
+  const {
+    terminalTabs: worktreeTerminalTabs,
+    unifiedTabs,
+    groups,
+    activeGroupId
+  } = useAppStore(
     useShallow((state) => ({
       terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
@@ -106,6 +116,25 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return entries
   }, [groupActiveTabById, unifiedTabs])
 
+  const floatingGroupId = floatingGroupIdOf(groups)
+  // Scope before parking so a layer parks and watches only the tabs it draws.
+  const terminalTabs = useMemo(
+    () =>
+      groupScope
+        ? worktreeTerminalTabs.filter((tab) =>
+            tabInOverlayScope(assignments.get(tab.id)?.groupId, floatingGroupId, groupScope)
+          )
+        : worktreeTerminalTabs,
+    [assignments, floatingGroupId, groupScope, worktreeTerminalTabs]
+  )
+  const liveTabIds = useMemo(
+    () => (groupScope ? new Set(worktreeTerminalTabs.map((tab) => tab.id)) : null),
+    [groupScope, worktreeTerminalTabs]
+  )
+  const inFloatingScope = groupScope === 'floating'
+  const hasSplitGroups =
+    !inFloatingScope && groups.filter((group) => group.floating !== true).length > 1
+
   const activeTerminalTabId = useMemo(() => {
     if (!activeGroupId) {
       return null
@@ -134,7 +163,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     isForceParked,
     shouldMeasureHiddenWorktree,
     activityTerminalPortals,
-    parkedEquivalentMountTabIds
+    parkedEquivalentMountTabIds,
+    liveTabIds
   })
 
   if (!worktreePath) {
@@ -154,14 +184,17 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
-              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
+              unfocusedSplitGroup={hasSplitGroups && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
             </RetainedPaneHost>
           ) : null
         }
-        const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
+        // The floating group's visible tab leads its own panel; the active group is never floating.
+        const isActive = Boolean(
+          isVisible && (assignment?.groupId === activeGroupId || inFloatingScope)
+        )
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
           worktreeId,
           tabId: terminalTab.id
@@ -182,7 +215,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
+            unfocusedSplitGroup={hasSplitGroups && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

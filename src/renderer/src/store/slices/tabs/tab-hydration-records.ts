@@ -18,13 +18,15 @@ export function selectHydratedActiveGroupId(
   /** A frame build: main's empty split groups may hold focus. */
   keepsEmptyGroups = false
 ): string | undefined {
-  const preferredGroups = groups.filter((group) => group.tabOrder.length > 0)
-  const candidates = keepsEmptyGroups || preferredGroups.length === 0 ? groups : preferredGroups
+  // The floating group is never the active one.
+  const mainGroups = groups.filter((group) => group.floating !== true)
+  const preferredGroups = mainGroups.filter((group) => group.tabOrder.length > 0)
+  const candidates = keepsEmptyGroups || preferredGroups.length === 0 ? mainGroups : preferredGroups
   if (persistedActiveGroupId && candidates.some((group) => group.id === persistedActiveGroupId)) {
     return persistedActiveGroupId
   }
   // Only a group already focused keeps focus while empty.
-  return (preferredGroups[0] ?? groups[0])?.id
+  return (preferredGroups[0] ?? mainGroups[0])?.id
 }
 
 /** Hydration must remove duplicate IDs left by editor-owner migration; repeated React keys otherwise strand ghost rows. */
