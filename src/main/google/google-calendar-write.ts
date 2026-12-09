@@ -163,11 +163,23 @@ export async function updateCalendarEvent(
         ? { end, minutes }
         : start.kind === 'day'
           ? {
-              end: { kind: 'day' as const, date: addDays(start.date, length.days - 1) },
+              end:
+                length.days > 0
+                  ? { kind: 'day' as const, date: addDays(start.date, length.days - 1) }
+                  : null,
               minutes: null
             }
           : { end: null, minutes: length.minutes }
-    Object.assign(patch, startAndEnd(start, kept.end, kept.minutes, timeZone))
+    const range = startAndEnd(start, kept.end, kept.minutes, timeZone)
+    // Google PATCH merges start/end; switching all-day and timed must clear the previous field.
+    const clear =
+      start.kind === 'day' && event.start.dateTime !== undefined
+        ? { dateTime: null, timeZone: null }
+        : start.kind === 'time' && event.start.date !== undefined
+          ? { date: null }
+          : null
+    patch.start = clear ? { ...range.start, ...clear } : range.start
+    patch.end = clear ? { ...range.end, ...clear } : range.end
   }
   if (args.with.length > 0 || args.without.length > 0) {
     const add = attendeeEmails(args.with)
