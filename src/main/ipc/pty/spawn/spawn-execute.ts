@@ -40,12 +40,9 @@ export async function executePtySpawn(
   chooseFresh: (inherited?: ResumeSpawnRefusal) => Promise<void>
 ): Promise<void> {
   const args = ctx.args
+  const launchToken = typeof args.launchToken === 'string' ? args.launchToken : undefined
   const bindBudgetToken = (result: PtySpawnResult) =>
-    ctx.deps.runtime?.bindPtyRegistrationLaunchToken(
-      result.id,
-      result.incarnationId,
-      args.launchToken
-    )
+    ctx.deps.runtime?.bindPtyRegistrationLaunchToken(result.id, result.incarnationId, launchToken)
   let awaitingAnotherStart = false
   try {
     if (facts.preAllocatedHandle) {
@@ -76,7 +73,7 @@ export async function executePtySpawn(
       ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
         expectedPtyId,
         undefined,
-        args.launchToken
+        launchToken
       )
       ctx.pendingRegistrationPtyId = expectedPtyId
     }
@@ -123,7 +120,7 @@ export async function executePtySpawn(
         ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId),
-          args.launchToken
+          launchToken
         )
         ctx.pendingRegistrationPtyId = recoveredOwner.ptyId
       }
@@ -236,7 +233,7 @@ export async function executePtySpawn(
       ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
         ctx.result.id,
         ctx.result.incarnationId,
-        args.launchToken
+        launchToken
       )
       ctx.pendingRegistrationPtyId = ctx.result.id
     }
