@@ -214,6 +214,31 @@ describe('Antigravity ACP idle confirmation', () => {
 
     chat.toolUpdate('bg-sched', { status: 'completed' })
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+    await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
+  })
+
+  it('holds an in-turn background command on its own across a non-cancel turn error', async () => {
+    const chat = await openAntigravityChat()
+    chat.toolCall('bg-only', 'run_command', 'execute', 'in_progress', {
+      CommandLine: 'sleep 600',
+      WaitMsBeforeAsync: 500
+    })
+    chat.notify({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Started in background.' }
+    })
+    chat.agent.fail(chat.first, -32603, 'transient provider error')
+    await chat.waitForIdleJournal()
+
+    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
+    await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+
+    chat.toolUpdate('bg-only', { status: 'completed', rawOutput: { exit_code: 0 } })
+    await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
     await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
   })
@@ -296,6 +321,7 @@ describe('Antigravity ACP idle confirmation', () => {
     // Ending the child clears any orphaned active child call so it never pins the parent.
     chat.childStatus(childId, 'completed')
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
     await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
   })
