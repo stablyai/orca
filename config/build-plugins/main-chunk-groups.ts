@@ -4,9 +4,11 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
   classifyMainLazyChunk,
+  collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
+  type ModuleInfoLookup,
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
@@ -34,43 +36,15 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 23
-export const MAX_PRE_WHEN_READY_CHUNKS = 22
-export const MAX_TOTAL_MAIN_CHUNKS = 43
+export const MAX_UNPACKED_MAIN_CHUNKS = 24
+export const MAX_PRE_WHEN_READY_CHUNKS = 23
+export const MAX_TOTAL_MAIN_CHUNKS = 44
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 const PACKED_WORKER_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
   (name) => !UNPACKED_ENTRY_SET.has(name) && name !== 'backend-entry'
 )
-
-type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
-
-function collectReachableModules(
-  startIds: Iterable<string>,
-  getModuleInfo: ModuleInfoLookup,
-  includeDynamic: boolean
-): Set<string> {
-  const visited = new Set<string>()
-  const stack = [...startIds]
-  while (stack.length > 0) {
-    const id = stack.pop()!
-    const info = visited.has(id) ? null : getModuleInfo(id)
-    if (!info) {
-      continue
-    }
-    visited.add(id)
-    const deps = includeDynamic
-      ? [...info.importedIds, ...info.dynamicallyImportedIds]
-      : info.importedIds
-    for (const dep of deps) {
-      if (!visited.has(dep)) {
-        stack.push(dep)
-      }
-    }
-  }
-  return visited
-}
 
 export type MainChunkGrouping = {
   plugin: Plugin
@@ -200,13 +174,21 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           normalizedId.endsWith('/src/shared/schema/lazy-zod-schema.ts')
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}zod`)
-        } else if (
-          (lightweightWorkerIds.has(id) || watchdogWorkerIds.has(id)) &&
-          daemonIds.has(id)
-        ) {
+        } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
         } else if (
-          (lightweightWorkerIds.has(id) || watchdogWorkerIds.has(id)) &&
+          watchdogWorkerIds.has(id) &&
+          (daemonIds.has(id) ||
+            cliIds.has(id) ||
+            unpackedWorkerIds.has(id) ||
+            sessionScannerIds.has(id) ||
+            zodFreeWorkerIds.has(id) ||
+            zodLightWorkerIds.has(id) ||
+            zodIsolatedWorkerIds.has(id))
+        ) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-watchdog`)
+        } else if (
+          lightweightWorkerIds.has(id) &&
           (cliIds.has(id) ||
             unpackedWorkerIds.has(id) ||
             sessionScannerIds.has(id) ||

@@ -1,3 +1,4 @@
+import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
@@ -129,6 +130,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
@@ -171,6 +173,34 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-worker-entry',
   'journal-sql-reader-entry'
 ] as const
+
+export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
+
+export function collectReachableModules(
+  startIds: Iterable<string>,
+  getModuleInfo: ModuleInfoLookup,
+  includeDynamic: boolean
+): Set<string> {
+  const visited = new Set<string>()
+  const stack = [...startIds]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    const info = visited.has(id) ? null : getModuleInfo(id)
+    if (!info) {
+      continue
+    }
+    visited.add(id)
+    const deps = includeDynamic
+      ? [...info.importedIds, ...info.dynamicallyImportedIds]
+      : info.importedIds
+    for (const dep of deps) {
+      if (!visited.has(dep)) {
+        stack.push(dep)
+      }
+    }
+  }
+  return visited
+}
 
 export function normalizeModulePath(id: string): string {
   return id.replaceAll('\\', '/')

@@ -102,7 +102,7 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
 const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
   Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
 > = {
-  'main-thread-hang-watchdog-entry': 160 * 1024
+  'main-thread-hang-watchdog-entry': 96 * 1024
 }
 
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
