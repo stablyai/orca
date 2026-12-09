@@ -129,7 +129,7 @@ export function useNativeChatAvailabilityNotice(input: {
     return {
       key: 'availability',
       kind: 'error',
-      text: nativeChatNotSignedInSentence(agentName, t),
+      text: nativeChatNotSignedInSentence(agentName, t, input.setup),
       signIn
     }
   }

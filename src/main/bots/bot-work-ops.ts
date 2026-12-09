@@ -14,7 +14,8 @@ export const BOT_WORK_OPS = [
   'close',
   'closeBatch',
   'forgetAddress',
-  'makeCurrent'
+  'makeCurrent',
+  'pruneClosed'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 
 export type BotWorkOp = (typeof BOT_WORK_OPS)[number]

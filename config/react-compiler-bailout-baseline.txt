@@ -311,7 +311,7 @@
 2 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/ZcodePlanAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/accounts-pane-opencode-credentials.tsx
-2 src/renderer/src/components/settings/accounts/usage/use-zcode-plan-credentials.ts
+1 src/renderer/src/components/settings/accounts/usage/use-zcode-plan-credentials.ts
 1 src/renderer/src/components/settings/advanced/AdvancedPane.tsx
 2 src/renderer/src/components/settings/agents/launch/AgentCatalogRow.tsx
 1 src/renderer/src/components/settings/agents/launch/AgentLaunchSettingsSection.tsx
@@ -344,7 +344,6 @@
 1 src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx
 1 src/renderer/src/components/settings/repository/RepositoryFormatterSection.tsx
 3 src/renderer/src/components/settings/repository/RepositoryJiraProjectSection.tsx
-3 src/renderer/src/components/settings/repository/hosts/RepositoryHostSetupActions.tsx
 2 src/renderer/src/components/settings/repository/source-control/RepositoryForkSyncSection.tsx
 2 src/renderer/src/components/settings/repository/source-control/RepositoryGitHubAccountSection.tsx
 9 src/renderer/src/components/settings/repository/source-control/repository-source-control-ai-global-ux.ts

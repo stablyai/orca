@@ -9,7 +9,7 @@ import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-g
 import type { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
-import { useServerPageOpenExternal } from '../../describe-page/use-server-page-open-external'
+import { useServerPageOpenExternalResolver } from '../../describe-page/use-server-page-open-external'
 import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
@@ -79,7 +79,8 @@ export function ClientHostedBrowserPageToolbar({
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
     applyBrowserViewportPreset(browserPageId, nextId)
   const viewportPresetId = browserTab.viewportPresetId ?? null
-  const onOpenExternal = useServerPageOpenExternal(browserTab.url, runtimeEnvironmentId, worktreeId)
+  const resolveOpenExternal = useServerPageOpenExternalResolver(runtimeEnvironmentId, worktreeId)
+  const onOpenExternal = resolveOpenExternal(browserTab.url)
   const browserProfileId = useServerBrowserPageProfileId(browserPageId)
   // The page runs this desktop's extensions when its server profile is Default; main decides.
   const extensionToolbar = useBrowserExtensionToolbar(
@@ -88,7 +89,10 @@ export function ClientHostedBrowserPageToolbar({
     `${browserTab.url}\n${loading}`
   )
   return (
-    <>
+    <div
+      className="relative z-10 isolate"
+      data-contextual-tour-target="client-hosted-browser-controls"
+    >
       <BrowserChromeToolbar
         closeTabOwner={{ worktreeId, browserPageId }}
         showTourAnchors
@@ -209,7 +213,11 @@ export function ClientHostedBrowserPageToolbar({
           />
         )}
       />
-      <BrowserPagePasskeyBanner browserPageId={browserPageId} onOpenExternal={onOpenExternal} />
-    </>
+      <BrowserPagePasskeyBanner
+        browserPageId={browserPageId}
+        pageUrl={browserTab.url}
+        resolveOpenExternal={resolveOpenExternal}
+      />
+    </div>
   )
 }

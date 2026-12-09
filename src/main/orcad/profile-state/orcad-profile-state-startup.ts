@@ -12,7 +12,7 @@ import { recordOrcadServedProfile } from '../orcad-served-profile'
 /** WSL hosts are held to a per-distro memory budget; the idle writer thread costs ~13-15 MB. */
 export const WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS = 60_000
 
-/** SSH hosts and the desktop keep their writer thread running. */
+/** SSH hosts keep their writer thread running; WSL hosts and desktop retire it when idle. */
 export function orcadProfileWriterIdleStopMs(
   isWslHost: () => boolean = isWslHostOrcadProcess
 ): number | undefined {

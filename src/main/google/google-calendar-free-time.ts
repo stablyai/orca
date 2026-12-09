@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { CalendarSuggestView, FreeSlot } from '../../shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
 import { parseDuration } from './google-event-time'
 import { addDays, weekdayOf, windowBound, zonedDate, zonedInstant } from './google-time-zone'
@@ -61,15 +62,9 @@ export async function suggestCalendarTime(
     now: number
   }
 ): Promise<CalendarSuggestView> {
-  const people = [...new Set(args.with.map((entry) => entry.trim().toLowerCase()))].filter(
+  const people = [...new Set(attendeeEmails(args.with))].filter(
     (email) => email !== api.email.toLowerCase()
   )
-  const named = people.find((entry) => !/^[^\s@]+@[^\s@]+$/.test(entry))
-  if (named) {
-    throw new GoogleToolError(
-      `"${named.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
-    )
-  }
   if (people.length > MAX_PEOPLE) {
     throw new GoogleToolError(`Check up to ${MAX_PEOPLE} people at once.`)
   }
