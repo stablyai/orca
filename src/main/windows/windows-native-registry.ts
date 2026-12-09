@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import {
@@ -86,24 +86,44 @@ function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
   return staged.registry
 }
 
-/** Packaged resources, else the checkout above this module's out/ or src/ (dev and tests). */
-function appRoots(): string[] {
-  const parts = __dirname.split(/[\\/]/)
+/**
+ * Where the app's own package may resolve: resourcesPath (as launched), and the root above this
+ * module's out/ or src/. That one comes from `__dirname`, so it is real: inside a packaged app it
+ * is resources\app.asar, whose parent (the real resources dir, holding the unpacked node_modules)
+ * is trusted too, for installs launched through a junction or symlink.
+ */
+export function windowsRegistryAppRoots(
+  moduleDir: string,
+  resourcesPath: string | undefined
+): string[] {
+  const parts = moduleDir.split(/[\\/]/)
   const at = Math.max(parts.lastIndexOf('out'), parts.lastIndexOf('src'))
-  const checkout = at > 0 ? parts.slice(0, at).join(sep) || sep : null
+  const root = at > 0 ? parts.slice(0, at).join(sep) || sep : null
+  const asar = root !== null && /^app\.asar(?:\.unpacked)?$/.test(basename(root))
+  return [
+    ...(resourcesPath ? [resourcesPath] : []),
+    ...(root ? [root] : []),
+    ...(root && asar ? [dirname(root)] : [])
+  ]
+}
+
+function appRoots(): string[] {
   // Electron only, so not on Node's Process type; the CLI runs under Electron as Node too.
   const resources =
     'resourcesPath' in process && typeof process.resourcesPath === 'string'
-      ? [process.resourcesPath]
-      : []
-  return [...resources, ...(checkout ? [checkout] : [])]
+      ? process.resourcesPath
+      : undefined
+  return windowsRegistryAppRoots(__dirname, resources)
 }
 
 /**
  * As the security addon's loader: a package resolved outside the app may be another user's.
  * `require.resolve` already returns the real path, and `__dirname` (so the checkout root) is real.
  */
-function trustedPackagePath(resolved: string, roots: readonly string[]): string {
+export function trustedWindowsRegistryPackagePath(
+  resolved: string,
+  roots: readonly string[]
+): string {
   for (const root of roots) {
     const fromRoot = relative(root, resolved)
     if (fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot)) {
@@ -128,7 +148,10 @@ export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
   if (!packaged) {
-    const path = trustedPackagePath(requireFromMain.resolve('@orca/windows-registry'), appRoots())
+    const path = trustedWindowsRegistryPackagePath(
+      requireFromMain.resolve('@orca/windows-registry'),
+      appRoots()
+    )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the package's index.d.ts is this shape.
     packaged = requireFromMain(path) as WindowsNativeRegistryModule
   }

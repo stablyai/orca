@@ -1,8 +1,10 @@
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { join, resolve } from 'node:path'
 import {
+  trustedWindowsRegistryPackagePath,
   WINDOWS_REGISTRY_CONTRACT_VERSION,
+  windowsRegistryAppRoots,
   wrapStagedWindowsRegistry
 } from './windows-native-registry'
 
@@ -24,7 +26,7 @@ describe("orcad's staged registry binding", () => {
 
   it('refuses a stale binding, which reads an unreadable key as absent', () => {
     expect(() => wrapStagedWindowsRegistry({ contractVersion: 1, getKey: () => null })).toThrow(
-      /Stale/
+      expect.objectContaining({ code: 'ERR_ORCA_STALE_NATIVE_ADDON' })
     )
   })
 
@@ -35,5 +37,26 @@ describe("orcad's staged registry binding", () => {
       getKey: () => null
     })
     expect(registry.HK).toEqual({ CU: packageWrapper.HK.CU, LM: packageWrapper.HK.LM })
+  })
+})
+
+describe("the desktop app's registry package", () => {
+  // Launched through a junction: resourcesPath is the link, the resolver returns the real path.
+  const real = join('/', 'real', 'Orca', 'resources')
+  const roots = windowsRegistryAppRoots(
+    join(real, 'app.asar', 'out', 'main', 'chunks'),
+    join('/', 'link', 'Orca', 'resources')
+  )
+
+  it('loads from the real resources dir when the app was launched through a link', () => {
+    const resolved = join(real, 'app.asar.unpacked', 'node_modules', '@orca', 'windows-registry')
+    expect(trustedWindowsRegistryPackagePath(join(resolved, 'index.js'), roots)).toBe(
+      join(resolved, 'index.js')
+    )
+  })
+
+  it('still refuses a package planted outside the app', () => {
+    const planted = join('/', 'node_modules', '@orca', 'windows-registry', 'index.js')
+    expect(() => trustedWindowsRegistryPackagePath(planted, roots)).toThrow(/outside the app/)
   })
 })
