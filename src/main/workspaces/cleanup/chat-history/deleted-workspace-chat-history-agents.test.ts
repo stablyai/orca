@@ -599,15 +599,19 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
     ).toBe(false)
 
     const afterRemoved = new Date(REMOVED_AT + 60_000)
-    const fFlatClaude = createFixture(home, 'claude', flatDeleted, '201')
-    const fFlatCodex = createFixture(home, 'codex', flatDeleted, '202')
-    const fFlatPi = createFixture(home, 'pi', flatDeleted, '203')
-    const fMovedOldPi = createFixture(home, 'pi', movedOld, '204')
-    const fForgottenPi = createFixture(home, 'pi', flatForgotten, '205')
-    const fRecreatedClaude = createFixture(home, 'claude', recreatedWs, '206', afterRemoved)
-    const fRecreatedCodex = createFixture(home, 'codex', recreatedWs, '207', afterRemoved)
-    const fRecreatedPi = createFixture(home, 'pi', recreatedWs, '208', afterRemoved)
-    const fFolderPi = createFixture(home, 'pi', sharedFolder, '209')
+    const mkSet = (cwd: string, base: number, date = OLD_DATE) =>
+      (['claude', 'codex', 'pi', 'cursor'] as const).map((a, i) =>
+        createFixture(home, a, cwd, String(base + i), date)
+      )
+    const flatDeletedFixtures = mkSet(flatDeleted, 201)
+    const movedOldFixtures = (['pi', 'cursor'] as const).map((a, i) =>
+      createFixture(home, a, movedOld, String(210 + i))
+    )
+    const forgottenFixtures = (['pi', 'cursor'] as const).map((a, i) =>
+      createFixture(home, a, flatForgotten, String(220 + i))
+    )
+    const recreatedFixtures = mkSet(recreatedWs, 230, afterRemoved)
+    const fFolderPi = createFixture(home, 'pi', sharedFolder, '240')
 
     const makeNative = (
       sessionId: string,
@@ -653,15 +657,10 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
       listSessions: async (scopePaths) => {
         seenScopePaths.push(...scopePaths)
         return [
-          toRow(fFlatClaude),
-          toRow(fFlatCodex),
-          toRow(fFlatPi),
-          toRow(fMovedOldPi),
-          toRow(fForgottenPi),
-          toRow(fRecreatedClaude, afterRemoved),
-          toRow(fRecreatedCodex, afterRemoved),
-          toRow(fRecreatedPi, afterRemoved),
-          toRow(fFolderPi)
+          ...[...flatDeletedFixtures, ...movedOldFixtures, ...forgottenFixtures, fFolderPi].map(
+            (f) => toRow(f)
+          ),
+          ...recreatedFixtures.map((f) => toRow(f, afterRemoved))
         ]
       },
       deleteSessions: async (targets, shouldDelete, stillGone) => {
@@ -702,19 +701,23 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
       onSummary: () => {}
     })
 
-    // Flat deleted + moved priorPath deleted; forgotten, recreated (>removedAt), and folder path kept.
+    // Flat deleted + moved priorPath deleted (incl. Cursor sidecars); forgotten, recreated and folder kept.
     expect(seenScopePaths).toContain(flatDeleted)
     expect(seenScopePaths).toContain(movedOld)
     expect(seenScopePaths).not.toContain(sharedFolder)
-    expect(existsSync(fFlatClaude.filePath)).toBe(false)
-    expect(existsSync(fFlatCodex.filePath)).toBe(false)
-    expect(existsSync(fFlatPi.filePath)).toBe(false)
-    expect(existsSync(fMovedOldPi.filePath)).toBe(false)
-    expect(existsSync(fForgottenPi.filePath)).toBe(true)
-    expect(existsSync(fRecreatedClaude.filePath)).toBe(true)
-    expect(existsSync(fRecreatedCodex.filePath)).toBe(true)
-    expect(existsSync(fRecreatedPi.filePath)).toBe(true)
-    expect(existsSync(fFolderPi.filePath)).toBe(true)
+    const removed = [...flatDeletedFixtures, ...movedOldFixtures]
+    const kept = [...forgottenFixtures, ...recreatedFixtures, fFolderPi]
+    for (const [group, expectKept] of [
+      [removed, false],
+      [kept, true]
+    ] as const) {
+      for (const fx of group) {
+        expect(existsSync(fx.filePath), fx.filePath).toBe(expectKept)
+        if (fx.sidecarPath) {
+          expect(existsSync(fx.sidecarPath), fx.sidecarPath).toBe(expectKept)
+        }
+      }
+    }
     expect(forgottenNativeIds.sort()).toEqual(['native-flat', 'native-folder-deleted'])
     expect(parts.telemetry?.outcome).toBe('completed')
 
