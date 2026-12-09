@@ -8,6 +8,7 @@ import type {
   DeepSeekCredentialsApi,
   GrokAccountsApi,
   MinimaxCredentialsApi,
+  OpenRouterCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
@@ -199,6 +200,7 @@ export type PreloadApi = {
   minimaxCredentials: MinimaxCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
   deepseekCredentials: DeepSeekCredentialsApi
+  openrouterCredentials: OpenRouterCredentialsApi
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi
   copilotAccounts: CopilotAccountsApi

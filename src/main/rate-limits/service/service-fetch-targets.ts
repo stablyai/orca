@@ -5,6 +5,7 @@ import {
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
   type DeepSeekResolvedConfig,
+  type OpenRouterResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
@@ -309,6 +310,17 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     try {
       return {
         config: (await this.deepSeekConfigResolver?.()) ?? { apiKey: '', source: null },
+        error: null
+      }
+    } catch (error) {
+      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
+    }
+  }
+
+  protected async resolveOpenRouterConfig(): Promise<OpenRouterResolvedConfig> {
+    try {
+      return {
+        config: (await this.openRouterConfigResolver?.()) ?? { apiKey: '', source: null },
         error: null
       }
     } catch (error) {

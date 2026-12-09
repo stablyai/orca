@@ -12,6 +12,7 @@ import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
@@ -29,7 +30,8 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.fableWeekly ||
     limits.monthly ||
     (limits.buckets && limits.buckets.length > 0) ||
-    limits.prepaidBalance
+    limits.prepaidBalance ||
+    (limits.provider === 'openrouter' && limits.extraUsage)
   )
 }
 
@@ -220,5 +222,28 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
       trackFailureStreak: (reading) => this.trackActiveFailureStreak('copilot', reading)
     }
+  }
+
+  private invalidatePrepaidCredentialState(provider: 'deepseek' | 'openrouter'): void {
+    this.providerUsageGate.clearSuspendedReading(provider)
+    if (provider === 'deepseek') {
+      this.deepseekFetchGeneration += 1
+    } else {
+      this.openrouterFetchGeneration += 1
+    }
+    this.updateState({
+      ...this.state,
+      [provider]: this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+        ? this.withFetchingStatus(null, provider)
+        : providerDisabledUsageSnapshot(provider)
+    })
+  }
+
+  invalidateDeepSeekCredentialState(): void {
+    this.invalidatePrepaidCredentialState('deepseek')
+  }
+
+  invalidateOpenRouterCredentialState(): void {
+    this.invalidatePrepaidCredentialState('openrouter')
   }
 }

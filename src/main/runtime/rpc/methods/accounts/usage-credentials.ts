@@ -23,6 +23,11 @@ import {
   getDeepSeekCredentialsStatus,
   saveDeepSeekApiKeyCredential
 } from '../../../../deepseek/deepseek-credential-commands'
+import {
+  clearOpenRouterApiKeyCredential,
+  getOpenRouterCredentialsStatus,
+  saveOpenRouterApiKeyCredential
+} from '../../../../openrouter/openrouter-credential-commands'
 
 // Host pollers own these keys; replies expose presence/protection only. Hosts without pollers refuse calls (including WSL).
 // Never overwrite keys sealed by another Orca app; forgetting them is allowed.
@@ -139,6 +144,36 @@ export const USAGE_CREDENTIAL_METHODS = [
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearDeepSeekApiKeyCredential(rateLimits)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.openrouterCredentialsStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      runtime.requireUsageRateLimits()
+      return getOpenRouterCredentialsStatus()
+    }
+  }),
+  defineMethod({
+    name: 'accounts.openrouterSaveApiKey',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: UsageCredentialApiKeyParams,
+    handler: async ({ apiKey }, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return saveOpenRouterApiKeyCredential(rateLimits, apiKey)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.openrouterClearApiKey',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return clearOpenRouterApiKeyCredential(rateLimits)
     }
   })
 ] as const

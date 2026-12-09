@@ -1,4 +1,5 @@
 import type {
+  ExtraUsageBalance,
   PrepaidAccountBalance,
   ProviderRateLimits,
   RateLimitWindow
@@ -15,6 +16,7 @@ type ProviderUsageWindows = {
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string })[]
   prepaidBalance?: PrepaidAccountBalance | null
+  extraUsage?: ExtraUsageBalance | null
 }
 
 export type UsageWindowSection =
@@ -38,7 +40,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   cursor: 'Cursor',
   copilot: 'Copilot',
   muse: 'Muse',
-  deepseek: 'DeepSeek'
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -55,7 +58,8 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.fableWeekly ||
     provider.monthly ||
     (provider.buckets && provider.buckets.length > 0) ||
-    provider.prepaidBalance
+    provider.prepaidBalance ||
+    (provider.provider === 'openrouter' && provider.extraUsage)
   )
 }
 

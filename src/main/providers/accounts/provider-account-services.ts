@@ -228,6 +228,11 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
+  rateLimits.setOpenRouterConfigResolver(async () => {
+    const { readOpenRouterApiKey } = await import('../../openrouter/openrouter-api-key-store')
+    const resolved = await readOpenRouterApiKey()
+    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
+  })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
