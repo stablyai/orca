@@ -33,7 +33,10 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     issueEntry: review.issueEntry,
     linearIssueEntry: review.linearIssueEntry,
     linearIssueFallbackEntry: review.linearIssueFallbackEntry,
-    prDisplay: review.prDisplay
+    prDisplay: review.prDisplay,
+    // The pinned chip names the project by icon only, so a primary checkout titled by its branch reads the same everywhere.
+    branchTitleFallback:
+      props.inPinnedSection && worktree.isMainWorktree ? repo?.displayName : undefined
   })
 
   // A bot's worker line on a disconnected server can't know its live state, so it shows none.

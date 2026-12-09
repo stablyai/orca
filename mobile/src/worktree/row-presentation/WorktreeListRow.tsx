@@ -55,6 +55,7 @@ type Props = {
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
   hideRepo?: boolean
+  inPinnedSection?: boolean
   /** What the desktop's shared Card layout and properties show, and where identity goes. */
   cardDetails: WorktreeCardDetails
   agentActivityDisplayMode: AgentActivityDisplayMode
@@ -84,6 +85,7 @@ function WorktreeListRowComponent({
   repoColor,
   repoIcon,
   hideRepo = false,
+  inPinnedSection = false,
   cardDetails,
   agentActivityDisplayMode,
   status: rowStatus,
@@ -146,6 +148,19 @@ function WorktreeListRowComponent({
   const showMetaRow =
     cardDetails.metaRow &&
     (lineageDepth > 0 || showHostBadge || showRepoInMetaRow || cardDetails.identity)
+  // As on the desktop: a pinned primary checkout titled by its branch shows the project name when no text names it.
+  const projectName = item.repo.trim()
+  const branchName = item.branch.replace(/^refs\/heads\//, '').trim()
+  const title =
+    inPinnedSection &&
+    !(showMetaRow && showRepoInMetaRow) &&
+    item.isMainWorktree === true &&
+    !isFolderWorkspace &&
+    projectName &&
+    branchName &&
+    item.displayName.trim() === branchName
+      ? projectName
+      : item.displayName || item.repo
   // Agent rows take their own taps, so they share the card's long-press menu.
   const openActions = onLongPress
     ? () => {
@@ -291,7 +306,7 @@ function WorktreeListRowComponent({
                 ]}
                 numberOfLines={1}
               >
-                {item.displayName || item.repo}
+                {title}
               </Text>
               {/* A bot's worker line has no room for PR marks; the desktop drops them there too. */}
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
