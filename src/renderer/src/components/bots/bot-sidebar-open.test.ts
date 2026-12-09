@@ -1,19 +1,51 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-bot-chat-open'
+import type {
+  SharedBotHostsState,
+  SharedBotHostView
+} from '../../../../shared/bots/shared-bot-hosts'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { publishBots, readHostBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { installBotHostListing } from '@/lib/bot-host-listing'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
   error: vi.fn(),
-  revealHome: vi.fn()
+  revealHome: vi.fn(),
+  openSharedBotChat: vi.fn()
 }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (host: unknown, method: string, params?: unknown) =>
-    mocks.rpc(host, method, params)
+    mocks.rpc(host, method, params),
+  callRuntimeRpcResponse: async (host: unknown, method: string, params?: unknown) => ({
+    id: 'rpc-1',
+    ok: true as const,
+    result: await mocks.rpc(host, method, params)
+  })
 }))
+vi.mock('@/lib/agent-session/open/shared-bot-chat-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof SharedBotChatOpenModule>()
+  return {
+    ...actual,
+    openSharedBotChat: (...args: Parameters<typeof actual.openSharedBotChat>) => {
+      mocks.openSharedBotChat(...args)
+      return actual.openSharedBotChat(...args)
+    }
+  }
+})
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
@@ -80,8 +112,15 @@ beforeEach(() => {
   mocks.rpc.mockReset()
   mocks.error.mockReset()
   mocks.revealHome.mockReset()
+  mocks.openSharedBotChat.mockReset()
+  clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
   seedHomeWorkspace()
+})
+
+afterEach(() => {
+  endSharedBotPendingOpen()
+  clearRuntimeCompatibilityCache()
 })
 
 describe('bot sidebar and workspace open', () => {
@@ -506,5 +545,234 @@ describe('bot sidebar and workspace open', () => {
     await expect(opening).resolves.toBe(false)
 
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
+  })
+})
+
+describe('connecting shared bot placeholder hand-off', () => {
+  const SHARED_ENV_ID = 'shared-env-1'
+  const SHARED_HOST = toRuntimeExecutionHostId(SHARED_ENV_ID)
+  const SHARED_HOME_ID = 'shared-home-1'
+  const SHARED_HOME_KEY = `folder:${SHARED_HOME_ID}`
+  const SHARED_SESSION_ID = 'shared-home-chat-1'
+  const LIST_META = { threadReplies: false, webhooks: undefined }
+
+  const acceptedShare: SharedBotHostView = {
+    environmentId: SHARED_ENV_ID,
+    shareId: 'share-1',
+    botId: 'shared-bot-1',
+    botName: 'Nova',
+    ownerName: 'Alex Chen',
+    link: 'unpaired',
+    accepting: true,
+    placedAt: 10_000,
+    agentCard: { mascot: 'H1' },
+    holds: false,
+    held: []
+  }
+
+  const hostSharedBot: Bot = {
+    ...BOT,
+    id: 'shared-bot-1',
+    name: 'Nova',
+    folder: 'nova',
+    folderWorkspaceId: SHARED_HOME_ID,
+    chatSessionId: null
+  }
+
+  let publishHosts: (state: SharedBotHostsState) => void = () => {}
+  const stops: (() => void)[] = []
+
+  beforeEach(async () => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      get length() {
+        return saved.size
+      },
+      key: (index: number) => [...saved.keys()][index] ?? null,
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+      removeItem: (key: string) => saved.delete(key)
+    })
+    Reflect.set(window, 'api', {
+      sharedBotHosts: {
+        list: async () => ({ hosts: [], sharing: true, requests: [] }),
+        onChanged: (listener: typeof publishHosts) => {
+          publishHosts = listener
+          return () => {}
+        }
+      },
+      runtimeEnvironments: {
+        call: async ({ method }: { method: string }) => {
+          if (method === 'status.get') {
+            return {
+              id: 'status-1',
+              ok: true,
+              result: {
+                protocolVersion: RUNTIME_PROTOCOL_VERSION,
+                runtimeId: 'runtime-shared-1',
+                capabilities: [STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY]
+              }
+            }
+          }
+          return { id: 'env-1', ok: true, result: {} }
+        }
+      }
+    })
+    stops.push(installSharedBotHostCatalog())
+    await flushMicrotasks()
+    stops.push(
+      installBotHostListing(
+        {
+          getState: () => ({
+            runtimeEnvironments: [],
+            runtimeEnvironmentCatalogHydrated: true,
+            folderWorkspaces: useAppStore.getState().folderWorkspaces,
+            runtimeStatusByEnvironmentId: new Map()
+          }),
+          subscribe: () => () => {}
+        },
+        false
+      )
+    )
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: OTHER_HOME_ID,
+          name: 'Beta',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/beta'
+        }),
+        makeFolderWorkspace({
+          id: SHARED_HOME_ID,
+          name: 'Nova',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/nova',
+          executionHostId: SHARED_HOST
+        })
+      ],
+      activeWorktreeId: HOME_KEY,
+      activeView: 'terminal'
+    })
+  })
+
+  afterEach(() => {
+    endSharedBotPendingOpen()
+    stops.splice(0).forEach((stop) => stop())
+    setBotHostListing({
+      hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+      updateNeeded: []
+    })
+    publishBots([], LIST_META)
+    Reflect.deleteProperty(window, 'api')
+    vi.unstubAllGlobals()
+  })
+
+  it('opens the shared bot Home chat when its folder is already in the catalog with 0 tabs', async () => {
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return { sessionId: SHARED_SESSION_ID }
+      }
+      if (method === 'bots.list') {
+        return { bots: [hostSharedBot] }
+      }
+      if (method === 'orchestration.partyLocation') {
+        return {
+          location: {
+            kind: 'chat',
+            sessionId: SHARED_SESSION_ID,
+            worktreeId: SHARED_HOME_KEY
+          }
+        }
+      }
+      if (method === 'agentSession.reveal') {
+        useAppStore.getState().createUnifiedTab(SHARED_HOME_KEY, 'agent-session', {
+          entityId: SHARED_SESSION_ID,
+          label: 'Home',
+          activate: false
+        })
+        return {
+          ok: true,
+          sessionId: SHARED_SESSION_ID,
+          workspaceId: SHARED_HOME_KEY,
+          agent: 'claude'
+        }
+      }
+      if (method === 'session.tabs.list') {
+        return { worktree: SHARED_HOME_KEY, tabs: [] }
+      }
+      return {}
+    })
+
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    const placeholder = readHostBots(SHARED_HOST)[0]
+    expect(placeholder).toBeDefined()
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
+
+    const onOpened = vi.fn()
+    openBotFromSidebar(placeholder, onOpened)
+
+    publishHosts({
+      hosts: [{ ...acceptedShare, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostSharedBot], LIST_META, SHARED_HOST)
+
+    await vi.waitFor(() => expect(mocks.openSharedBotChat).toHaveBeenCalledOnce())
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY]).toHaveLength(1)
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
+    expect(useAppStore.getState().getActiveTab(SHARED_HOME_KEY)?.entityId).toBe(SHARED_SESSION_ID)
+  })
+
+  it('still aborts the handed-off shared bot open when the user clicks elsewhere mid-open', async () => {
+    const openChat = Promise.withResolvers<{ sessionId: string }>()
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return openChat.promise
+      }
+      if (method === 'bots.list') {
+        return { bots: [hostSharedBot] }
+      }
+      return {}
+    })
+    useAppStore.getState().createUnifiedTab(OTHER_HOME_KEY, 'agent-session', {
+      entityId: 'beta-home-chat',
+      label: 'Beta Home',
+      activate: true
+    })
+
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    const placeholder = readHostBots(SHARED_HOST)[0]
+    openBotFromSidebar(placeholder, vi.fn())
+
+    publishHosts({
+      hosts: [{ ...acceptedShare, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostSharedBot], LIST_META, SHARED_HOST)
+
+    await vi.waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: SHARED_ENV_ID },
+        'bots.chat.open',
+        { botId: 'shared-bot-1' }
+      )
+    )
+    expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
+
+    // User clicks another bot while bots.chat.open is still in flight.
+    openBotFromSidebar(OTHER_BOT, vi.fn())
+    expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+
+    openChat.resolve({ sessionId: SHARED_SESSION_ID })
+    await flushMicrotasks()
+
+    expect(mocks.openSharedBotChat).not.toHaveBeenCalled()
+    expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
   })
 })
