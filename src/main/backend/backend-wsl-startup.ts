@@ -5,7 +5,12 @@
 import type { WslMoveBrowserCookieCopyDependencies } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
+import {
+  adoptWslHostsGate,
+  wslHostsGateOpen,
+  wslHostsServing
+} from '../wsl/host-lifecycle/wsl-host-gate'
 
 const sessionsNotReady = (): never => {
   throw new Error('wsl_move_browser_sessions_not_ready')
@@ -29,6 +34,22 @@ export function backendWslMoveBrowserCookies(
     copyCookies: sessionsNotReady,
     flushCookies: sessionsNotReady
   }
+}
+
+/**
+ * Main hands over its launch answer, so a backend restarted mid-run agrees with main. Only a main
+ * that sent none (never, from this build) makes it read the disk as main's entry does.
+ */
+export async function configureBackendWslHostsGate(
+  config: Pick<BackendBootstrap, 'wslHostsGate' | 'paths' | 'build'>
+): Promise<void> {
+  if (config.wslHostsGate) {
+    adoptWslHostsGate(config.wslHostsGate)
+    return
+  }
+  const { configureWslHostsGateFromDisk } =
+    await import('../wsl/host-lifecycle/wsl-host-gate-startup')
+  await configureWslHostsGateFromDisk(config.paths.userData, config.build)
 }
 
 export function createBackendWslStartup(userDataPath: string): ProfileStateWslStartup {
