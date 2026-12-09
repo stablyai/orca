@@ -43,6 +43,7 @@ export function journalSubmissionFromRow(
 ): AgentJournalSubmission {
   const options = readAgentSessionExecutionOptions(row.options)
   return {
+    ...(row.botUsageOwner ? { botUsageOwner: { ...row.botUsageOwner } } : {}),
     clientMessageId: row.clientMessageId,
     fence: row.fence,
     payloadFingerprint: row.payloadFingerprint,

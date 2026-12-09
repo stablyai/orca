@@ -129,6 +129,7 @@ export function applyJournalDomainSubmission(
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)
   const submission: AgentJournalSubmission = {
+    ...(facts.botUsageOwner ? { botUsageOwner: { ...facts.botUsageOwner } } : {}),
     clientMessageId: input.clientMessageId,
     fence: input.fence,
     payloadFingerprint: input.payloadFingerprint,

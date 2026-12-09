@@ -1,3 +1,4 @@
+import { AgentJournalBotUsageOwnerSchema } from './agent-journal-bot-usage-owner'
 // Deep-validate dispatch submissions with open string vocabularies, as in agent-session-journal-schemas.ts.
 
 import { z } from 'zod'
@@ -11,6 +12,7 @@ import { AgentSessionExecutionOptionsSchema } from '../options/protocol/agent-se
 export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
   z.object({
     clientMessageId: z.string().min(1),
+    botUsageOwner: AgentJournalBotUsageOwnerSchema.optional(),
     fence: z.number().int(),
     payloadFingerprint: z.string(),
     dispatchState: z.string().min(1),
