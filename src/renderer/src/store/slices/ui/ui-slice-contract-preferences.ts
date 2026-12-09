@@ -33,6 +33,8 @@ import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-ac
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
+  sourceControlReviewComposerCollapsed: boolean
+  setSourceControlReviewComposerCollapsed: (collapsed: boolean) => void
   /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
   sidebarBody: 'workspaces' | 'agents'
   setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void

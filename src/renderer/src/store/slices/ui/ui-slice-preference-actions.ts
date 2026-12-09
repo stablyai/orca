@@ -49,6 +49,11 @@ import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-u
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     gitGraphFiltersByWorktree: {},
+    sourceControlReviewComposerCollapsed: true,
+    setSourceControlReviewComposerCollapsed: (collapsed) => {
+      set({ sourceControlReviewComposerCollapsed: collapsed })
+      window.api.ui.set({ sourceControlReviewComposerCollapsed: collapsed }).catch(console.error)
+    },
     sidebarBody: 'workspaces',
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
