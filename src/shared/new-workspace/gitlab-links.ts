@@ -2,7 +2,6 @@ import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
 // /merge_requests names MRs, regardless of host.
-const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 
 /** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
@@ -36,22 +35,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
     return Number.parseInt(numeric, 10)
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  const match = GL_ITEM_PATH_RE.exec(toGitLabIssueRoutePath(url.pathname))
-  if (!match) {
-    return null
-  }
-  // Require GitLab’s /-/ separator or the basic issue pattern also accepts GitHub URLs.
-  if (!url.pathname.includes('/-/')) {
-    return null
-  }
-  return Number.parseInt(match[1], 10)
+  return parseGitLabIssueOrMRLink(trimmed)?.number ?? null
 }
 
 /** Read project host/path, iid and type from a recognizable GitLab work-item URL. */
@@ -100,19 +84,5 @@ export function normalizeGitLabLinkQuery(raw: string): GitLabLinkQuery {
     return { query: '', directNumber: null }
   }
 
-  const direct = parseGitLabIssueOrMRNumber(trimmed)
-  if (direct !== null && !trimmed.startsWith('http')) {
-    return { query: trimmed, directNumber: direct }
-  }
-
-  const link = parseGitLabIssueOrMRLink(trimmed)
-  if (!link) {
-    return { query: trimmed, directNumber: null }
-  }
-
-  // Like GitHub, allow upstream numbers with differing fork/project slugs.
-  return {
-    query: trimmed,
-    directNumber: link.number
-  }
+  return { query: trimmed, directNumber: parseGitLabIssueOrMRNumber(trimmed) }
 }
