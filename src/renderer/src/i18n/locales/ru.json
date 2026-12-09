@@ -33355,6 +33355,9 @@
       "updatesCount_many": "Обновлений: {{count}}",
       "updatesNeedAttention_few": "Обновлений, требующих внимания: {{count}}",
       "updatesNeedAttention_many": "Обновлений, требующих внимания: {{count}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Недоступно на этой странице"
     }
   },
   "files": {

@@ -33694,6 +33694,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {
