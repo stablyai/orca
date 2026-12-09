@@ -45,14 +45,12 @@ export function showsFloatingRightSidebarToggle(layout: {
   )
 }
 
-/** Whether the open sidebar shows the active workspace's panels: creation draws a placeholder over them. */
-export function selectRightSidebarPanelsShown(
-  state: Pick<
-    AppState,
-    'rightSidebarOpen' | 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'
-  >
-): boolean {
-  return state.rightSidebarOpen && !selectWorktreeCreationSurfaceShown(state)
+/** Whether the open sidebar's shown tab can be read: creation publishes none, so only one published before it counts there. */
+export function selectRightSidebarPanelsShown(state: AppState): boolean {
+  return (
+    state.rightSidebarOpen &&
+    !(selectWorktreeCreationSurfaceShown(state) && state.rightSidebarEffectiveTab === null)
+  )
 }
 
 export function rightSidebarShowsPullRequestData(
