@@ -225,6 +225,7 @@ export class TerminalCommandPaint {
    *  boundary already retired. */
   noteGap(): void {
     this.scanner.reset()
+    this.explicitStartupPaint.noteGap()
     this.heldFinish = null
     this.gapSinceReattach ||= this.reattach !== 'vouched'
     if (this.awaitsReattachedCommand()) {

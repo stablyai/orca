@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   recordTerminalLaunchMetadata,
   resolveTerminalLaunchResult
@@ -171,4 +172,69 @@ it.each([
   }
   waitForExplicitTerminalStartupPaint(record)
   expect(record.commandPaint?.awaitingExplicitStartupPaint).toBe(awaiting)
+})
+
+class ExplicitStartupFixtureRuntime extends OrcaRuntimeService {
+  registerExplicitStartup(ptyId: string, handle: string): void {
+    this.registerPty(ptyId, 'workspace')
+    this.registerPreAllocatedHandleForPty(ptyId, handle)
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (!pty) {
+      throw new Error('fixture startup missing PTY record')
+    }
+    const spawned = { id: ptyId }
+    recordTerminalLaunchMetadata(pty, spawned, resolveTerminalLaunchResult(spawned, {}), 'test-app')
+  }
+}
+
+it('recovers an explicit startup wait when an output gap loses the next command start', async () => {
+  vi.useFakeTimers()
+  const runtime = new ExplicitStartupFixtureRuntime()
+  runtime.setPtyController({
+    write: () => false,
+    kill: () => false,
+    getForegroundProcess: async () => 'test-app',
+    getSize: () => ({ cols: 80, rows: 24 })
+  })
+  const ptyId = 'startup-gap-pty'
+  const handle = 'startup-gap-handle'
+  runtime.registerExplicitStartup(ptyId, handle)
+  const abort = new AbortController()
+  let outcome: boolean | undefined
+  const pending = runtime
+    .waitForTerminal(handle, { condition: 'tui-idle', timeoutMs: 30_000, signal: abort.signal })
+    .then(
+      (result) => (outcome = result.satisfied),
+      () => (outcome = false)
+    )
+  try {
+    runtime.onPtyData(ptyId, `${START}${FINISH}Shell prompt`, Date.now())
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(outcome).toBeUndefined()
+
+    // The next command start was dropped by the transport; discontinuity itself is not paint.
+    runtime.notePtyDataGap(ptyId, START.length)
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(outcome).toBeUndefined()
+
+    runtime.onPtyData(ptyId, 'Program ready\n', Date.now())
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(outcome).toBe(true)
+  } finally {
+    abort.abort()
+    await pending
+    await runtime.onPtyExit(ptyId, 0)
+    vi.useRealTimers()
+  }
+})
+
+it('keeps already-attributed startup paint when the output stream reports a gap', () => {
+  const record: TerminalCommandPaintRecord = {}
+  const bytes = `${START}Program ready`
+  observeTerminalCommandPaint(record, bytes, normalizeTerminalChunk(bytes).text, 100)
+  record.commandPaint?.noteGap()
+  waitForExplicitTerminalStartupPaint(record)
+  observeTerminalCommandPaint(record, START, normalizeTerminalChunk(START).text, 300)
+
+  expect(record.commandPaint?.awaitingExplicitStartupPaint).toBe(false)
 })

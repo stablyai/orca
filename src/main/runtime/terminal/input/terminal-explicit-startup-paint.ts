@@ -25,6 +25,13 @@ export class ExplicitTerminalStartupPaint {
     return this.armed && this.state !== 'provisional' && this.state !== 'seen'
   }
 
+  noteGap(): void {
+    // A missing command start can reopen the span; the gap itself is not paint.
+    if (this.state === 'between-commands') {
+      this.state = 'unseen'
+    }
+  }
+
   noteBoundary(kind: Boundary['kind'], start: number, end: number): void {
     if (this.state !== 'seen') {
       const boundaries = (this.boundaries ??= [])
