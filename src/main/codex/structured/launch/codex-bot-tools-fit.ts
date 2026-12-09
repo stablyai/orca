@@ -1,7 +1,11 @@
-import { openWithoutRefusedCodexServers } from '../../../bots/bot-tools-codex-conflicts'
+import {
+  openWithoutRefusedCodexServers,
+  withoutCodexMcpConflicts
+} from '../../../bots/bot-tools-codex-conflicts'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { openCodexThread, type CodexOpenedThread } from '../threads/codex-structured-thread-open'
+import { prepareCodexThreadSkills } from './codex-structured-skill-roots'
 
 type Connection = Pick<CodexAppServerConnection, 'request'>
 type Log = { logger?: StructuredAgentSessionLogger; sessionId: string }
@@ -17,6 +21,33 @@ function warnLeftOut(log: Log, names: readonly string[]): void {
       }
     )
   }
+}
+
+/**
+ * The launch with its skill setup, without the bot servers that setup's own `config/read` shows Codex
+ * can't add over its same-named ones (the owner's server keeps the name). It asks Codex nothing for
+ * this: with no such read, the open finds a clash instead (`openCodexThreadFitted`).
+ */
+export async function withCodexBotToolsAndSkills<
+  T extends {
+    cwd: string
+    threadConfig?: Record<string, unknown>
+    linkedSkillsRefused?: () => void
+  } & Parameters<typeof prepareCodexThreadSkills>[1]
+>(connection: Connection, launch: T, log: Log): Promise<T> {
+  const skills = await prepareCodexThreadSkills(connection, launch, log)
+  if (!skills.rootsTaken) {
+    launch.linkedSkillsRefused?.()
+  }
+  let threadConfig = launch.threadConfig
+  if (threadConfig && 'configRead' in skills) {
+    const fitted = withoutCodexMcpConflicts(skills.configRead, threadConfig)
+    warnLeftOut(log, fitted.leftOut)
+    threadConfig = fitted.threadConfig
+  }
+  return threadConfig === launch.threadConfig && !skills.threadConfig
+    ? launch
+    : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
 }
 
 /**

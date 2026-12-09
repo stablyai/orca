@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
 import {
   codexRefusedThreadServer,
-  openWithoutRefusedCodexServers
+  openWithoutRefusedCodexServers,
+  withoutCodexMcpConflicts
 } from './bot-tools-codex-conflicts'
 
 /** What Codex 0.171 answers a thread whose server has both a command and a URL. */
@@ -15,6 +16,40 @@ const refusal = (method: string, name: string) => {
     text
   )
 }
+
+describe('withoutCodexMcpConflicts', () => {
+  it('drops every key of a server whose kind differs from the one the read shows', () => {
+    const read = {
+      config: { mcp_servers: { notion: { command: 'npx', args: [] }, docs: { url: 'https://o' } } }
+    }
+    expect(
+      withoutCodexMcpConflicts(read, {
+        'mcp_servers.notion.url': 'https://n/mcp',
+        'mcp_servers.notion.http_headers': { authorization: 'Bearer t' },
+        'mcp_servers.notionx.url': 'https://x/mcp',
+        'mcp_servers.docs.command': 'node',
+        'mcp_servers.docs.args': ['server.js'],
+        web_search: 'disabled'
+      })
+    ).toEqual({
+      threadConfig: { 'mcp_servers.notionx.url': 'https://x/mcp', web_search: 'disabled' },
+      leftOut: ['notion', 'docs']
+    })
+  })
+
+  it('keeps the config when the read shows no conflict or can’t be read', () => {
+    const config = { 'mcp_servers.notion.url': 'https://n/mcp' }
+    for (const read of [
+      undefined,
+      {},
+      { config: { mcp_servers: 'odd' } },
+      { config: { mcp_servers: { notion: {} } } },
+      { config: { mcp_servers: { notion: { url: 'https://o/mcp' } } } }
+    ]) {
+      expect(withoutCodexMcpConflicts(read, config)).toEqual({ threadConfig: config, leftOut: [] })
+    }
+  })
+})
 
 describe('codexRefusedThreadServer', () => {
   const config = { 'mcp_servers.notion.url': 'https://n/mcp', web_search: 'live' }
