@@ -213,10 +213,12 @@ function getRuntimePathOps(
 }
 
 function resolveWorkspaceDirForRepo(repoPath: string, workspaceDir: string): string {
-  const pathOps = getRuntimePathOps(repoPath, workspaceDir)
-  return pathOps.isAbsolute(workspaceDir)
-    ? pathOps.normalize(workspaceDir)
-    : resolveRuntimePath(repoPath, workspaceDir)
+  // A stored setting can carry surrounding whitespace; joining ' .orca' hides the folder from dotfile tools.
+  const configured = workspaceDir.trim()
+  const pathOps = getRuntimePathOps(repoPath, configured)
+  return pathOps.isAbsolute(configured)
+    ? pathOps.normalize(configured)
+    : resolveRuntimePath(repoPath, configured)
 }
 
 function isWorkspaceDirRelativeToRepo(repoPath: string, workspaceDir: string): boolean {

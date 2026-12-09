@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  computeWorkspaceRoot,
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchName,
   sanitizeWorktreeName
@@ -9,6 +10,17 @@ import {
   areWorktreePathsEqual,
   isWorktreePathDescendant
 } from '../../../git/worktrees/catalog/worktree-path-comparison'
+
+describe('computeWorkspaceRoot', () => {
+  it('drops surrounding whitespace from the stored workspace directory', () => {
+    expect(computeWorkspaceRoot('/repo', { workspaceDir: ' .orca/worktrees' })).toBe(
+      '/repo/.orca/worktrees'
+    )
+    expect(computeWorkspaceRoot('C:\\repo', { workspaceDir: '  D:\\worktrees ' })).toBe(
+      'D:\\worktrees'
+    )
+  })
+})
 
 describe('sanitizeWorktreeName', () => {
   it('preserves non-ASCII letters and numbers', () => {
