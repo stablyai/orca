@@ -13,7 +13,7 @@ export const DOC_TYPE = 'application/vnd.google-apps.document'
 export const SHEET_TYPE = 'application/vnd.google-apps.spreadsheet'
 export const SLIDES_TYPE = 'application/vnd.google-apps.presentation'
 export const FILE_FIELDS =
-  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents'
+  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents,shortcutDetails(targetId,targetResourceKey)'
 
 export const DriveFileSchema = lazyZodSchema(() =>
   z.object({
@@ -26,7 +26,10 @@ export const DriveFileSchema = lazyZodSchema(() =>
       .array(z.object({ displayName: z.string().optional(), emailAddress: z.string().optional() }))
       .optional(),
     webViewLink: z.string().optional(),
-    parents: z.array(z.string()).optional()
+    parents: z.array(z.string()).optional(),
+    shortcutDetails: z
+      .object({ targetId: z.string(), targetResourceKey: z.string().optional() })
+      .optional()
   })
 )
 export type DriveFile = z.infer<typeof DriveFileSchema>

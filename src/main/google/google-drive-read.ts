@@ -39,6 +39,34 @@ function mediaUrl(id: string): string {
   return url.toString()
 }
 
+async function readTarget(
+  api: GoogleApi,
+  wanted: string
+): Promise<{ file: DriveFile; ref: DriveRef }> {
+  const ref = requireDriveRef(wanted)
+  const file = await getDriveFile(api, ref.id, ref.headers)
+  if (file.mimeType !== 'application/vnd.google-apps.shortcut') {
+    return { file, ref }
+  }
+  const target = file.shortcutDetails
+  if (!target) {
+    throw new GoogleToolError(
+      'This Drive shortcut has no available target. Open it in Drive to check it.'
+    )
+  }
+  const link = new URL(
+    `https://drive.google.com/file/d/${encodeURIComponent(target.targetId)}/view`
+  )
+  if (target.targetResourceKey) {
+    link.searchParams.set('resourcekey', target.targetResourceKey)
+  }
+  const targetRef = requireDriveRef(link.toString())
+  return {
+    file: await getDriveFile(api, targetRef.id, targetRef.headers),
+    ref: targetRef
+  }
+}
+
 /** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
 function decodeFileText(data: Buffer): string {
   const text = decodeTextWithByteOrderMark(data)
@@ -103,8 +131,7 @@ export async function readDrive(
   api: GoogleApi,
   args: { ref: string; offset?: number }
 ): Promise<DriveReadView> {
-  const ref = requireDriveRef(args.ref)
-  const file = await getDriveFile(api, ref.id, ref.headers)
+  const { file, ref } = await readTarget(api, args.ref)
   const { text, source } = await cachedFileText(
     {
       account: api.email,
@@ -134,8 +161,7 @@ export async function readDrive(
 }
 
 export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveDownload> {
-  const { id, headers } = requireDriveRef(ref)
-  const file = await getDriveFile(api, id, headers)
+  const { file, ref: target } = await readTarget(api, ref)
   const exported = EXPORTS[file.mimeType]
   if (!exported && file.mimeType.startsWith('application/vnd.google-apps.')) {
     throw new GoogleToolError(`Google can't save a ${file.mimeType} file as a download.`)
@@ -143,7 +169,7 @@ export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveD
   // The file itself goes back in the answer, so the answer's own cap applies.
   const data = Buffer.from(
     await api.bytes('drive', exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id), {
-      headers
+      headers: target.headers
     })
   )
   const name =
