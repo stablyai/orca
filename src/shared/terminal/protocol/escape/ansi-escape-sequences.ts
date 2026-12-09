@@ -134,14 +134,18 @@ function stripGenericEscapes(value: string): string {
   return collector.finish()
 }
 
+export function stripAnsiControlStrings(value: string): string {
+  return CONTROL_STRING_INTRODUCER_PATTERN.test(value)
+    ? stripControlStrings(stripControlStrings(value, true), false)
+    : value
+}
+
 /** Consume OSC/string sequences before generic escapes or only introducers disappear; preserve text, tabs and line breaks. */
 export function stripAnsiEscapeSequences(value: string): string {
   if (!ANSI_INTRODUCER_PATTERN.test(value)) {
     return value
   }
-  const stripped = CONTROL_STRING_INTRODUCER_PATTERN.test(value)
-    ? stripControlStrings(stripControlStrings(value, true), false)
-    : value
+  const stripped = stripAnsiControlStrings(value)
   const withoutCsi = stripped.replace(CSI_SEQUENCE_PATTERN, '')
   return stripGenericEscapes(withoutCsi)
 }

@@ -1,5 +1,6 @@
 import {
   ANSI_INTRODUCER_PATTERN,
+  stripAnsiControlStrings,
   stripAnsiEscapeSequences
 } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
@@ -78,10 +79,11 @@ function applySgr(style: AnsiStyle, params: string): AnsiStyle {
 }
 
 /** Splits terminal output into styled runs; non-SGR escape sequences are dropped. */
-export function parseAnsiSegments(input: string): AnsiSegment[] {
-  if (!ANSI_INTRODUCER_PATTERN.test(input)) {
-    return input ? [{ text: input }] : []
+export function parseAnsiSegments(rawInput: string): AnsiSegment[] {
+  if (!ANSI_INTRODUCER_PATTERN.test(rawInput)) {
+    return rawInput ? [{ text: rawInput }] : []
   }
+  const input = stripAnsiControlStrings(rawInput)
   const segments: AnsiSegment[] = []
   let style: AnsiStyle = {}
   let offset = 0
