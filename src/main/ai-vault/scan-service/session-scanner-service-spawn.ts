@@ -24,6 +24,7 @@ import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-us
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
+import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
@@ -81,7 +82,7 @@ export function spawnAiVaultServiceProcess(
     cwd: dirname(process.execPath),
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     execArgv: aiVaultServiceExecArgv(options),
-    env: buildAiVaultServiceEnv(),
+    env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
   lowerAiVaultServicePriority(child.pid)

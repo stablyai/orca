@@ -177,13 +177,13 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: AcpInFlightTurn | null },
+  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
   reason: string,
   cause: Error | undefined
 ): void {
   const entries = [
     ...(inFlight.active ? [{ entry: inFlight.active, opened: true }] : []),
-    ...(inFlight.steering ? [{ entry: inFlight.steering, opened: false }] : [])
+    ...inFlight.steering.map((entry) => ({ entry, opened: false }))
   ]
   for (const { entry, opened } of entries) {
     const { send } = entry
