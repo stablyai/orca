@@ -79,6 +79,7 @@ import type {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 export type CloseActiveTabPayload = { sourceId: string }
+type BrowserPageScrollEvent = { browserPageId: string; deltaX: number; deltaY: number }
 
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
@@ -176,9 +177,7 @@ export type UiCommandEventApi = {
   ) => () => void
   onBrowserPagePointerDown: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onZoomBrowserPage: (callback: (command: BrowserPageZoomCommand) => void) => () => void
-  onScrollBrowserPage?: (
-    callback: (event: { browserPageId: string; deltaX: number; deltaY: number }) => void
-  ) => () => void
+  onScrollBrowserPage?: (callback: (event: BrowserPageScrollEvent) => void) => () => void
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
   onCloseFloatingItem: (callback: (payload: { sourceId: string }) => void) => () => void
@@ -270,6 +269,8 @@ export type UiCommandEventApi = {
       paneKey?: string
       /** A notification click authorizes revealing the tab. */
       userInitiated?: boolean
+      /** The host selects a chat in its own worktree without showing that worktree. */
+      inPlace?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

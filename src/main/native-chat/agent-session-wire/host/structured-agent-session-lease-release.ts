@@ -12,6 +12,10 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import {
+  orchestrationMailNotice,
+  USER_MESSAGE_SOURCE
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 
 export type StructuredAgentSessionLeaseStore = Pick<
   AgentSessionRecordStore,
@@ -25,9 +29,11 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   expectedFence: number
   now: number
   deathEvidenceKind?: 'kill-delivered'
+  outcomeLost?: true
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
+  cleanIdleEvict?: boolean
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -40,9 +46,28 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   // Check the same failure hold as agent mail admission once, while settling this exit.
   const journal = input.unexpectedExitJournal
   const canResumeByMail =
+    !input.cleanIdleEvict &&
     journal &&
     (await journal.queuedMessages.failureHolds().then(
       (held) => !held,
+      () => false
+    ))
+  const evictedIdle =
+    input.cleanIdleEvict &&
+    journal &&
+    (await Promise.all([
+      journal.queuedMessages.pauses(),
+      journal.queuedMessages.list(),
+      journal.reads.pendingSubmissions()
+    ]).then(
+      ([pauses, cards, pending]) =>
+        !pauses.some((pause) => pause.reason === 'failed') &&
+        !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
+        !pending.some(
+          (submission) =>
+            submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+            (submission.source === undefined && submission.origin === 'client')
+        ),
       () => false
     ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {
@@ -50,9 +75,11 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     expectedFence: input.expectedFence,
     now: input.now,
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
+    ...(input.outcomeLost ? { outcomeLost: true } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
-    ...(canResumeByMail ? { resumeByMail: true } : {})
+    ...(canResumeByMail ? { resumeByMail: true } : {}),
+    ...(evictedIdle ? { evictedIdle: true } : {})
   })
 }
 
@@ -65,6 +92,7 @@ export async function upgradeStoredStructuredAgentSessionOwnerExitEvidence(
   const record = store.getRecord(event.sessionId)
   if (
     !event.deathEvidenceKind &&
+    !event.outcomeLost &&
     record?.lease.claimStatus === 'released' &&
     record.lease.deathEvidence?.kind === 'kill-delivered' &&
     record.lease.deathEvidence.ownerFence === event.fence
@@ -84,7 +112,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
   fence: number,
   exit: StructuredAgentSessionChildExit,
   observedAt: number,
-  resumableJournal?: AgentSessionJournal
+  resumableJournal?: AgentSessionJournal,
+  cleanIdleEvict = false
 ): Promise<boolean> {
   let released = false
   try {
@@ -95,8 +124,14 @@ export async function releaseExitedStructuredAgentSessionOwner(
       now: context.now(),
       exitObservedAt: observedAt,
       exitReason: exit.reason,
-      ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
-      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
+      ...((!exit.expected || cleanIdleEvict) && resumableJournal
+        ? {
+            unexpectedExitJournal: resumableJournal,
+            ...(exit.expected ? { cleanIdleEvict: true } : {})
+          }
+        : {}),
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+      ...(exit.outcomeLost ? { outcomeLost: true } : {})
     })
     released = true
   } catch (error) {

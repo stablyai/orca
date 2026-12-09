@@ -1,4 +1,5 @@
 import { MarkdownTocRow } from './MarkdownTableOfContentsRow'
+import '@/assets/markdown-toc.css'
 import { VirtualMarkdownTableOfContents } from './VirtualMarkdownTableOfContents'
 import React, { useEffect, useState } from 'react'
 import { ListTree, X } from 'lucide-react'
@@ -37,6 +38,8 @@ export function MarkdownTableOfContentsPanel({
   onNavigate
 }: MarkdownTableOfContentsPanelProps): React.JSX.Element {
   const t = useTranslate()
+  // Nested headings always hang off a root, so checking the roots is enough.
+  const reserveDisclosureSlot = items.some((item) => item.children.length > 0)
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const markdownTocPanelWidth = useAppStore((s) => s.markdownTocPanelWidth)
   const setMarkdownTocPanelWidth = useAppStore((s) => s.setMarkdownTocPanelWidth)
@@ -195,6 +198,7 @@ export function MarkdownTableOfContentsPanel({
             <MarkdownTocRow
               item={item}
               depth={depth}
+              reserveDisclosureSlot={reserveDisclosureSlot}
               collapsedIds={collapsedIds}
               onNavigate={onNavigate}
               onToggleCollapsed={toggleCollapsed}
@@ -210,6 +214,7 @@ export function MarkdownTableOfContentsPanel({
                 key={item.id}
                 collapsedIds={collapsedIds}
                 depth={0}
+                reserveDisclosureSlot={reserveDisclosureSlot}
                 item={item}
                 onNavigate={onNavigate}
                 onToggleCollapsed={toggleCollapsed}
