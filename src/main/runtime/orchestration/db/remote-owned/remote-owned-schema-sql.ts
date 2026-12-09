@@ -107,8 +107,6 @@ CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_conversation ON remote_dispatches(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_stop_owed
   ON remote_dispatches(environment_id) WHERE stop_owed = 1;
-CREATE INDEX IF NOT EXISTS idx_remote_dispatches_follow_up
-  ON remote_dispatches(follow_up_of_dispatch_id) WHERE follow_up_of_dispatch_id IS NOT NULL;
 
 -- Each distinct stop intent from this Orca and the count it was given, so a retry of an older
 -- intent finds its own count instead of minting another.
