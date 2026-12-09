@@ -8,10 +8,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   emptyClaudeAccountsState,
@@ -19,18 +17,11 @@ import {
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
-import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
-import { formatPlanLabel } from './usage-roster-formatting'
 import { canOfferReset } from './usage-row-actions'
-import {
-  buildAccountRowFromLimits,
-  buildSingleProviderAccountRow,
-  buildUsageDetailsSection,
-  sortUsageDetailsSections,
-  type UsageDetailsAgentSection
-} from './usage-details-model'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
+import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
+import { isUsageViewPickerTarget, useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import { useUsageDetailsSubmenuLayout } from './usage-details-submenu-layout'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
@@ -50,11 +41,9 @@ import {
   resolveClaudeStatusAccountState
 } from '../accounts/status-bar-claude-accounts'
 import {
-  claudeRowUsageId,
   getCodexStatusRuntimeKey,
   toCodexStatusRuntimeTarget
 } from '../accounts/status-bar-runtime-targets'
-import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { CodexResetActionButton, CodexResetConfirmation } from '../accounts/CodexResetCredits'
 import { useCodexResetAction } from '../accounts/use-codex-reset-action'
 import { useClaudeResetSlots } from '../accounts/claude-reset-slots'
@@ -101,17 +90,18 @@ export function UsageDetailsSubmenu({
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const codexSyncKey = useMemo(
     () =>
-      settings
-        ? `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((account) => `${account.id}:${account.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`
-        : 'no-settings',
+      !settings
+        ? 'no-settings'
+        : `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((a) => `${a.id}:${a.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`,
     [settings]
   )
   const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
 
   const owner = ownerUsage.owner
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
-  const wslHostDistro = owner?.wslHostDistro ?? null
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
+  const wslHostDistro = owner?.wslHostDistro ?? null
+  const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
@@ -225,136 +215,34 @@ export function UsageDetailsSubmenu({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, oldestUpdatedAt } = useMemo((): {
-    sections: UsageDetailsAgentSection[]
-    oldestUpdatedAt: number | null
-  } => {
-    if (!open) {
-      return { sections: [], oldestUpdatedAt: null }
-    }
-    const savedAgLabel = t('accounts.antigravity.saved', 'Saved Google account')
-    const built: UsageDetailsAgentSection[] = []
-
-    for (const provider of providers) {
-      if (isOwnerNotSetUpPlaceholder(provider)) {
-        continue
-      }
-      if (
-        provider.provider === 'codex' &&
-        codexInfo.rosterKnown &&
-        codexInfo.group?.targets.length
-      ) {
-        const rows = codexInfo.group.targets.map((target) => {
-          const uid = target.id ?? hostSystemDefaultUsageId('codex', target.runtimeTarget)
-          const inactive = uid
-            ? codexInfo.inactiveAccounts.find((a) => a.accountId === uid)
-            : undefined
-          const limits = target.active ? provider : (inactive?.rateLimits ?? null)
-          return buildAccountRowFromLimits({
-            id: target.id ?? 'system',
-            label: target.name,
-            sub: formatPlanLabel(limits?.planType, 'codex') ?? target.detail ?? null,
-            active: target.active,
-            limits,
-            isFetching: target.active
-              ? provider.status === 'fetching'
-              : Boolean(inactive?.isFetching),
-            signedOut: target.active
-              ? provider.status === 'error' && isCodexUsageSignInRequired(provider)
-              : limits?.status === 'error' && isCodexUsageSignInRequired(limits),
+  const { sections, oldestUpdatedAt, isUpdating } = useMemo(
+    () =>
+      open
+        ? buildUsageDetailsSubmenuData({
+            providers,
+            ownerUsage,
+            codexInfo,
+            claudeInfo,
+            display,
+            hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+            readings: chartState.readings,
             now,
             t
           })
-        })
-        built.push(buildUsageDetailsSection(provider, rows, display, now))
-        continue
-      }
-      if (
-        provider.provider === 'claude' &&
-        claudeInfo.rosterKnown &&
-        claudeInfo.group?.targets.length
-      ) {
-        const rows = claudeInfo.group.targets.map((target) => {
-          const inactive = claudeInfo.inactiveAccounts.find(
-            (a) => a.accountId === claudeRowUsageId(target)
-          )
-          const signedOut = Boolean(target.needsSignIn && !target.usableAccountId)
-          const limits =
-            target.active && !target.needsSignIn ? provider : (inactive?.rateLimits ?? null)
-          const isFetching =
-            target.active && !target.needsSignIn
-              ? provider.status === 'fetching'
-              : Boolean(inactive?.isFetching)
-          return buildAccountRowFromLimits({
-            id: target.id ?? 'system',
-            label: target.label,
-            sub:
-              formatPlanLabel(limits?.planType, 'claude') ?? target.detail ?? target.hint ?? null,
-            active: target.active,
-            limits,
-            isFetching,
-            signedOut,
-            notChecked: !signedOut && !isFetching && isClaudeAccountNotChecked(limits),
-            now,
-            t
-          })
-        })
-        built.push(buildUsageDetailsSection(provider, rows, display, now))
-        continue
-      }
-      if (provider.provider === 'antigravity' && !provider.usageMetadata?.unverifiableOwner) {
-        const stream = ownerUsage.rateLimits.antigravityAccounts ?? []
-        if (stream.length > 0) {
-          const liveId = provider.usageMetadata?.account?.id ?? null
-          const rows = stream.map((account) => {
-            const showsLive = account.active && (liveId === null || liveId === account.accountId)
-            const limits = showsLive ? provider : account.rateLimits
-            const isFetching = showsLive && provider.status === 'fetching'
-            const label = getOptionalEmailAccountPrimaryLabel(account, savedAgLabel)
-            return buildAccountRowFromLimits({
-              id: account.accountId,
-              label,
-              sub: account.email && label !== account.email ? account.email : null,
-              active: account.active,
-              limits,
-              isFetching,
-              notChecked: !isFetching && !limits,
-              now,
-              t
-            })
-          })
-          built.push(buildUsageDetailsSection(provider, rows, display, now))
-          continue
-        }
-      }
-      built.push(
-        buildUsageDetailsSection(
-          provider,
-          [buildSingleProviderAccountRow(provider, now, t)],
-          display,
-          now
-        )
-      )
-    }
-
-    const sorted = sortUsageDetailsSections(built)
-    let oldest: number | null = null
-    for (const s of sorted) {
-      if (s.oldestUpdatedAt !== null) {
-        oldest = oldest === null ? s.oldestUpdatedAt : Math.min(oldest, s.oldestUpdatedAt)
-      }
-    }
-    return { sections: sorted, oldestUpdatedAt: oldest }
-  }, [
-    claudeInfo,
-    codexInfo,
-    display,
-    now,
-    open,
-    ownerUsage.rateLimits.antigravityAccounts,
-    providers,
-    t
-  ])
+        : { sections: [], oldestUpdatedAt: null, isUpdating: false },
+    [
+      chartState.readings,
+      claudeInfo,
+      codexInfo,
+      display,
+      envId,
+      now,
+      open,
+      ownerUsage,
+      providers,
+      t
+    ]
+  )
 
   const codexConfirmAccountLabel = ownerUsage.remoteOwner
     ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
@@ -374,9 +262,9 @@ export function UsageDetailsSubmenu({
         collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
         variant="picker"
         style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
-        className="flex w-max min-w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
+        className="flex w-[min(460px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
         onInteractOutside={(event) => {
-          if (isUsageDialogTarget(event.target)) {
+          if (isUsageDialogTarget(event.target) || isUsageViewPickerTarget(event.target)) {
             event.preventDefault()
           }
         }}
@@ -384,8 +272,13 @@ export function UsageDetailsSubmenu({
         <UsageDetailsSubContentView
           sections={sections}
           display={display}
+          view={chartState.view}
+          onViewChange={chartState.setView}
+          readings={chartState.readings}
+          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
           now={now}
           oldestUpdatedAt={oldestUpdatedAt}
+          isUpdating={isUpdating}
           canSignIn={canSignIn}
           onSignIn={onSignIn}
           onManageAccounts={onManageAccounts}

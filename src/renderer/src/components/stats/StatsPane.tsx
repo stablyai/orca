@@ -272,6 +272,12 @@ function StatsPaneContent({
           )}
         </div>
       </div>
+      <p className="px-1 text-xs text-muted-foreground">
+        {t(
+          'auto.components.stats.StatsPane.limitReadingsNote',
+          'Rate-limit readings are saved locally on this device for 14 days to power Usage details trend and pace charts.'
+        )}
+      </p>
     </div>
   )
 }
