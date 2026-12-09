@@ -133,8 +133,22 @@ export function MobileNativeChatUsageLimitStatus({
                 accessibilityState={{ disabled: actions.cancelling }}
                 onPress={actions.cancelling ? undefined : actions.cancel}
                 style={[styles.link, actions.cancelling && styles.disabled]}
+                testID="usage-limit-cancel-auto-continue"
               >
                 {t('chat.usageLimit.autoContinueCancel', "Don't continue")}
+              </Text>
+            </>
+          ) : actions?.resume && !resetPassed ? (
+            <>
+              {' · '}
+              <Text
+                accessibilityRole="button"
+                accessibilityState={{ disabled: actions.resuming }}
+                onPress={actions.resuming ? undefined : actions.resume}
+                style={[styles.link, actions.resuming && styles.disabled]}
+                testID="usage-limit-resume-auto-continue"
+              >
+                {t('chat.usageLimit.autoContinueResume', 'Continue automatically')}
               </Text>
             </>
           ) : null}
@@ -145,6 +159,14 @@ export function MobileNativeChatUsageLimitStatus({
           {t(
             'chat.usageLimit.autoContinueCancelFailed',
             "Couldn't cancel automatic continuation. Try again."
+          )}
+        </Text>
+      ) : null}
+      {actions?.resumeFailed ? (
+        <Text style={meta} testID="usage-limit-resume-auto-continue-error">
+          {t(
+            'chat.usageLimit.autoContinueResumeFailed',
+            "Couldn't re-enable automatic continuation. Try again."
           )}
         </Text>
       ) : null}

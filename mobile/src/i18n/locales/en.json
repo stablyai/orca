@@ -4062,6 +4062,8 @@
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
       "autoContinueCancelFailed": "Couldn't cancel automatic continuation. Try again.",
       "autoContinueCancel": "Don't continue",
+      "autoContinueResumeFailed": "Couldn't re-enable automatic continuation. Try again.",
+      "autoContinueResume": "Continue automatically",
       "statusResetAt": "Reset at {{time}}",
       "statusResetsAt": "Resets at {{time}}",
       "statusContinuesShortly": "Orca continues shortly",

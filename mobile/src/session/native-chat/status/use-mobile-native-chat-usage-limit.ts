@@ -40,6 +40,10 @@ export type MobileNativeChatUsageLimit = {
   cancel: (() => void) | null
   cancelling: boolean
   cancelFailed: boolean
+  /** Null unless this cut's automatic continue was cancelled and can be re-enabled from the phone. */
+  resume: (() => void) | null
+  resuming: boolean
+  resumeFailed: boolean
   /** Undefined until the host first answers for this cut; later re-asks keep the last answer. */
   canSwitchAccount: boolean | undefined
   /** This Antigravity chat's host takes a phone's pick of another saved account; separate from
@@ -158,7 +162,10 @@ export function useMobileNativeChatUsageLimit(
   }, [live, client, sessionId, asked, turnItemId])
   const [cancellingCut, setCancellingCut] = useState<string | null>(null)
   const [failedCut, setFailedCut] = useState<string | null>(null)
+  const [resumingCut, setResumingCut] = useState<string | null>(null)
+  const [resumeFailedCut, setResumeFailedCut] = useState<string | null>(null)
   const cancelling = cancellingCut !== null && cancellingCut === turnItemId
+  const resuming = resumingCut !== null && resumingCut === turnItemId
   const cancel = useCallback(() => {
     // Read the feed now: the schedule may have changed since this row last rendered.
     if (
@@ -181,6 +188,28 @@ export function useMobileNativeChatUsageLimit(
       .catch(() => setFailedCut(cancelled))
       .finally(() => setCancellingCut((current) => (current === cancelled ? null : current)))
   }, [cancelling, client, sessionId, cut, readState])
+  const resume = useCallback(() => {
+    // Read the feed now: only re-enable an active cancelled cut before reset/failure.
+    if (
+      resuming ||
+      !client ||
+      !sessionId ||
+      cut?.resetsAt === undefined ||
+      readState() !== 'cancelled'
+    ) {
+      return
+    }
+    const resumed = cut.turnItemId
+    setResumingCut(resumed)
+    setResumeFailedCut(null)
+    void callAgentSession(client, 'agentSession.resumeUsageLimitContinue', {
+      sessionId,
+      turnItemId: cut.turnItemId,
+      resetsAt: cut.resetsAt
+    })
+      .catch(() => setResumeFailedCut(resumed))
+      .finally(() => setResumingCut((current) => (current === resumed ? null : current)))
+  }, [resuming, client, sessionId, cut, readState])
   const { send } = turn
   const continuationCapable = hostSupport?.sendUsageLimitContinuation === true
   const continueNow = useCallback(() => {
@@ -198,6 +227,7 @@ export function useMobileNativeChatUsageLimit(
     )
   }, [send, turnItemId, continuationCapable])
   const canCancel = hostSupport?.usageLimitContinueCancel === true
+  const canResume = hostSupport?.usageLimitContinueResume === true
   const agyAccounts = useMemo(
     () =>
       client && sessionId && hostSupport?.phoneProviderAccountSwitch === true
@@ -217,6 +247,10 @@ export function useMobileNativeChatUsageLimit(
       cancel: kind === 'scheduled' && canCancel ? cancel : null,
       cancelling,
       cancelFailed: failedCut === turnItemId && kind === 'scheduled',
+      resume: kind === 'cancelled' && state === 'cancelled' && canResume ? resume : null,
+      resuming,
+      resumeFailed:
+        resumeFailedCut === turnItemId && kind === 'cancelled' && state === 'cancelled' && canResume,
       // A re-ask at a later cursor keeps this cut's last answer, so the row never blanks out.
       canSwitchAccount:
         switchAnswer?.turnItemId === turnItemId ? switchAnswer.canSwitch : live ? undefined : false,
@@ -229,12 +263,17 @@ export function useMobileNativeChatUsageLimit(
   }, [
     turnItemId,
     kind,
+    state,
     continueAt,
     limitedAccount,
     canCancel,
+    canResume,
     cancel,
     cancelling,
     failedCut,
+    resume,
+    resuming,
+    resumeFailedCut,
     switchAnswer,
     live,
     agyAccounts,
