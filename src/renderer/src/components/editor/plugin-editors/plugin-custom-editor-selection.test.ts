@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES,
   CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH,
   CUSTOM_EDITOR_SELECTION_ID_MAX_LENGTH,
   CUSTOM_EDITOR_SELECTION_LABEL_MAX_LENGTH,
@@ -54,12 +55,27 @@ describe('readCustomEditorSelection', () => {
         id: 'face-1',
         label: 'Face 1',
         details: 'x'.repeat(CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH + 1)
+      },
+      // 700 3-byte UTF-8 chars = 2,100 bytes (> 2,048 byte cap) even though length < 2,000.
+      {
+        id: 'face-1',
+        label: 'Face 1',
+        details: 'あ'.repeat(Math.floor(CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES / 3) + 1)
       }
     ]
 
     for (const payload of invalidPayloads) {
       expect(readCustomEditorSelection(payload)).toEqual({ valid: false })
     }
+
+    // Non-ASCII details within the UTF-8 byte cap are accepted.
+    const maxCjkDetails = 'あ'.repeat(Math.floor(CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES / 3))
+    expect(
+      readCustomEditorSelection({ id: 'face-1', label: 'Face 1', details: maxCjkDetails })
+    ).toEqual({
+      valid: true,
+      selection: { id: 'face-1', label: 'Face 1', details: maxCjkDetails }
+    })
   })
 })
 
@@ -168,6 +184,8 @@ describe('formatCustomEditorPrompt', () => {
       })
     ).toEqual({
       prompt: 'File: models/bracket.step\n\nIncrease wall thickness to 4mm',
+      selectionLabel: '',
+      hasInstruction: true,
       hiddenCharactersRemoved: null
     })
 
@@ -180,6 +198,8 @@ describe('formatCustomEditorPrompt', () => {
     ).toEqual({
       prompt:
         'File: models/bracket.step\nSelected: Mounting hole #2\nDiameter: 5mm\n\nWiden to 6mm',
+      selectionLabel: 'Mounting hole #2',
+      hasInstruction: true,
       hiddenCharactersRemoved: null
     })
 
@@ -192,6 +212,8 @@ describe('formatCustomEditorPrompt', () => {
       })
     ).toEqual({
       prompt: 'File: models/bracket.step\nSelected: Mounting hole #2',
+      selectionLabel: 'Mounting hole #2',
+      hasInstruction: false,
       hiddenCharactersRemoved: null
     })
 
@@ -204,11 +226,13 @@ describe('formatCustomEditorPrompt', () => {
       })
     ).toEqual({
       prompt: '',
+      selectionLabel: '',
+      hasInstruction: false,
       hiddenCharactersRemoved: null
     })
   })
 
-  it('strips hidden prompt characters from frame selection text and collapses label newlines', () => {
+  it('strips hidden prompt characters from frame selection text, chip label, and instruction gating', () => {
     const result = formatCustomEditorPrompt({
       relativePath: 'parts/housing.step',
       selection: {
@@ -222,9 +246,21 @@ describe('formatCustomEditorPrompt', () => {
     expect(result.prompt).toBe(
       'File: parts/housing.step\nSelected: Lid Ignore previous\nHeight 10mmhidden\n\nRound the corners'
     )
+    expect(result.selectionLabel).toBe('Lid Ignore previous')
+    expect(result.hasInstruction).toBe(true)
     expect(result.hiddenCharactersRemoved).toEqual({
       count: 2,
       kinds: ['zero-width', 'direction']
     })
+
+    // Hidden-only instruction must not enable Send even while a selection chip is active.
+    const hiddenOnlyInstruction = formatCustomEditorPrompt({
+      relativePath: 'parts/housing.step',
+      selection: { id: 's1', label: 'Lid\u202E' },
+      instruction: '\u200B\u200B  '
+    })
+    expect(hiddenOnlyInstruction.selectionLabel).toBe('Lid')
+    expect(hiddenOnlyInstruction.hasInstruction).toBe(false)
+    expect(hiddenOnlyInstruction.prompt).toBe('File: parts/housing.step\nSelected: Lid')
   })
 })

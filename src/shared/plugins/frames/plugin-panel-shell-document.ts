@@ -35,6 +35,28 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   }
   var selectionTimer = null
   var queuedSelection = undefined
+  function truncateUtf8(text, maxBytes) {
+    var out = ''
+    var bytes = 0
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i)
+      var step = 1
+      var charBytes = 1
+      if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+        var next = text.charCodeAt(i + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) { step = 2; charBytes = 4 } else { charBytes = 3 }
+      } else if (code >= 0x800) {
+        charBytes = 3
+      } else if (code >= 0x80) {
+        charBytes = 2
+      }
+      if (bytes + charBytes > maxBytes) break
+      bytes += charBytes
+      out += step === 2 ? text.slice(i, i + 2) : text.charAt(i)
+      if (step === 2) i++
+    }
+    return out
+  }
   function normalizeSelection(selection) {
     if (selection === null) return null
     if (!selection || typeof selection !== 'object') return undefined
@@ -44,7 +66,7 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
     if (!id || !label) return undefined
     if (selection.details !== undefined) {
       if (typeof selection.details !== 'string') return undefined
-      var details = selection.details.trim().slice(0, 2000)
+      var details = truncateUtf8(selection.details.trim().slice(0, 2000), 2048).trim()
       return details ? { id: id, label: label, details: details } : { id: id, label: label }
     }
     return { id: id, label: label }

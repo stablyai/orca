@@ -45,12 +45,11 @@ export function CustomEditorPromptBar({
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
 
-  const { prompt, hiddenCharactersRemoved } = useMemo(
+  const { prompt, selectionLabel, hasInstruction, hiddenCharactersRemoved } = useMemo(
     () => formatCustomEditorPrompt({ relativePath, selection, instruction }),
     [relativePath, selection, instruction]
   )
 
-  const hasInstruction = instruction.trim().length > 0
   const canSend = hasInstruction && prompt.length > 0
   const canAddToChat = prompt.length > 0
 
@@ -59,12 +58,12 @@ export function CustomEditorPromptBar({
       className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-border bg-background px-2.5 py-1.5"
       data-testid="custom-editor-prompt-bar"
     >
-      {selection ? (
+      {selection && selectionLabel ? (
         <span
           className="inline-flex max-w-[240px] items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-foreground"
-          title={selection.label}
+          title={selectionLabel}
         >
-          <span className="truncate">{selection.label}</span>
+          <span className="truncate">{selectionLabel}</span>
           <button
             type="button"
             onClick={onClearSelection}

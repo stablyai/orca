@@ -23,6 +23,7 @@ export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
 export const CUSTOM_EDITOR_SELECTION_ID_MAX_LENGTH = 128
 export const CUSTOM_EDITOR_SELECTION_LABEL_MAX_LENGTH = 120
 export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH = 2_000
+export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES = 2_048
 export const CUSTOM_EDITOR_SELECTION_MAX_BYTES = 4_096
 /** Bounds selection churn so a noisy editor cannot flood host renders. */
 export const CUSTOM_EDITOR_SELECTION_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
@@ -117,6 +118,7 @@ export function readCustomEditorKeyChord(payload: unknown): CustomEditorKeyChord
 }
 
 const SELECTION_ALLOWED_KEYS = new Set(['id', 'label', 'details'])
+const selectionTextEncoder = new TextEncoder()
 
 /** Whether a frame message claims to be a selection change, read before it is admitted. */
 export function isCustomEditorSelectionEvent(data: unknown): boolean {
@@ -155,7 +157,9 @@ export function readCustomEditorSelection(payload: unknown): CustomEditorSelecti
   if (payload.details !== undefined) {
     if (
       typeof payload.details !== 'string' ||
-      payload.details.length > CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH
+      payload.details.length > CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH ||
+      selectionTextEncoder.encode(payload.details).byteLength >
+        CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES
     ) {
       return { valid: false }
     }

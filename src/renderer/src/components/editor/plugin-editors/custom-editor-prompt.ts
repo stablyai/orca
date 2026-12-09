@@ -14,6 +14,10 @@ export type CustomEditorPromptInput = {
 
 export type FormattedCustomEditorPrompt = {
   prompt: string
+  /** Sanitized single-line label safe to display in the host chip, or empty when no selection. */
+  selectionLabel: string
+  /** True only when the user typed visible (non-hidden, non-whitespace) instruction text. */
+  hasInstruction: boolean
   hiddenCharactersRemoved: HiddenCharacterRemoval | null
 }
 
@@ -58,7 +62,7 @@ export function formatCustomEditorPrompt({
   ])
 
   if (!cleanLabel && !cleanInstruction) {
-    return { prompt: '', hiddenCharactersRemoved }
+    return { prompt: '', selectionLabel: '', hasInstruction: false, hiddenCharactersRemoved }
   }
 
   const contextLines: string[] = []
@@ -74,10 +78,17 @@ export function formatCustomEditorPrompt({
 
   const context = contextLines.join('\n')
   if (!cleanInstruction) {
-    return { prompt: context, hiddenCharactersRemoved }
+    return {
+      prompt: context,
+      selectionLabel: cleanLabel,
+      hasInstruction: false,
+      hiddenCharactersRemoved
+    }
   }
   return {
     prompt: context ? `${context}\n\n${cleanInstruction}` : cleanInstruction,
+    selectionLabel: cleanLabel,
+    hasInstruction: true,
     hiddenCharactersRemoved
   }
 }
