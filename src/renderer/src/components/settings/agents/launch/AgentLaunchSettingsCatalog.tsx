@@ -56,6 +56,7 @@ import {
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
 import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
+import { CustomTuiAgentsSection } from '@/components/settings/agents/launch/CustomTuiAgentsSection'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
@@ -379,6 +380,14 @@ export function AgentLaunchSettingsCatalog({
           refreshSettings?.()
         }}
         getRowProps={rowProps}
+        afterInstalled={
+          local ? (
+            <CustomTuiAgentsSection
+              settings={local.settings}
+              updateSettings={local.updateSettings}
+            />
+          ) : null
+        }
       />
     </>
   )
