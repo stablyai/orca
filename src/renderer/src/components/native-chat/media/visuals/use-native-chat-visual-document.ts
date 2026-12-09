@@ -148,7 +148,9 @@ export function useNativeChatVisualDocument(
     environmentId !== null &&
     (state.status === 'loading' ||
       (state.status === 'unavailable' && state.retryable === true) ||
-      (state.status === 'ready' && state.document.hasTransportImageFailure === true))
+      (state.status === 'ready' &&
+        (state.document.hasTransportImageFailure === true ||
+          state.document.hasRetryableImageFailure === true)))
   const remoteContactKey = useRuntimeHostStatusSelector(
     watchRemoteReconnect ? environmentId : null,
     selectRemoteContactKey

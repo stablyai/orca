@@ -81,10 +81,12 @@ export class JournalSqlForkCopy {
             if (item.body.kind !== 'message' || item.body.role !== 'assistant') {
               continue
             }
-            for (const block of item.body.blocks) {
-              if (block.type === 'text') {
-                collectNativeChatVisualFiles(block.text, this.referencedVisuals)
-              }
+            const text = item.body.blocks
+              .filter((block) => block.type === 'text')
+              .map((block) => block.text)
+              .join('\n\n')
+            if (text) {
+              collectNativeChatVisualFiles(text, this.referencedVisuals)
             }
           }
           let consumed = 0

@@ -116,32 +116,30 @@ describe('agentSession.readVisual', () => {
     expect(await files('files.read', root, 'out/x.html')).toMatchObject({ ok: false })
   })
 
-  it('copies only referenced fork visuals safely and scopes lineage fallback to unscoped callers', async () => {
+  it('copies only referenced fork visuals safely and scopes lineage fallback to owner callers', async () => {
     const PNG = Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
       Buffer.alloc(32, 9)
     ])
-    const childId = 'fork-child-session'
-    const cycleId = 'fork-cycle-session'
     const forkRecord = (sessionId: string, parent: string) => ({
       ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId })),
       forkedFrom: { sessionId: parent, itemId: 'item-1', childBoundary: { kind: 'start' as const } }
     })
-    records.set(childId, forkRecord(childId, SESSION))
-    records.set(cycleId, forkRecord(cycleId, cycleId))
+    records.set('fork-child', forkRecord('fork-child', SESSION))
+    records.set('fork-cycle', forkRecord('fork-cycle', 'fork-cycle'))
 
-    const parentFolder = nativeChatScratchFolderFor(stateDirectory, SESSION)
-    const childFolder = nativeChatScratchFolderFor(stateDirectory, childId)
+    const parentDir = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    const childDir = nativeChatScratchFolderFor(stateDirectory, 'fork-child')
     const outside = join(stateDirectory, 'outside.png')
     const html = '<img src="shots/render.png"><img src="linked.png">'
-    await mkdir(join(parentFolder, 'shots'), { recursive: true })
+    await mkdir(join(parentDir, 'shots'), { recursive: true })
     await Promise.all([
-      writeFile(join(parentFolder, 'preview.html'), html),
-      writeFile(join(parentFolder, 'shots', 'render.png'), PNG),
-      writeFile(join(parentFolder, '.secret.html'), 'hidden'),
+      writeFile(join(parentDir, 'preview.html'), html),
+      writeFile(join(parentDir, 'shots', 'render.png'), PNG),
+      writeFile(join(parentDir, '.secret.html'), 'hidden'),
       writeFile(outside, PNG)
     ])
-    await symlink(outside, join(parentFolder, 'linked.png')).catch(() => {})
+    await symlink(outside, join(parentDir, 'linked.png')).catch(() => {})
 
     const paired: CallClient = {
       ...STRUCTURED_CLIENT,
@@ -155,44 +153,41 @@ describe('agentSession.readVisual', () => {
       const reply = await call(method, params, client)
       return reply.ok ? reply.result : reply
     }
-    const readImg = (params: Record<string, unknown>, client = paired) =>
-      rpc('agentSession.readVisualImage', { sessionId: childId, ...params }, client)
-    const readDoc = (sessionId: string, file: string, client = paired) =>
+    const img = (params: Record<string, unknown>, client = paired) =>
+      rpc('agentSession.readVisualImage', { sessionId: 'fork-child', ...params }, client)
+    const doc = (sessionId: string, file: string, client = paired) =>
       rpc('agentSession.readVisual', { sessionId, file }, client)
 
-    // Paired remote owner reads ancestor via lineage fallback; bot-share and sharedCopy stay on child's own folder.
     const notFound = { ok: false, error: 'not_found' }
     const pngOk = { ok: true, mimeType: 'image/png' }
-    expect(await readDoc(childId, 'preview.html')).toMatchObject({ ok: true, html })
-    expect(await readImg({ src: 'shots/render.png' })).toMatchObject(pngOk)
-    expect(await readDoc(childId, 'preview.html', share)).toEqual(notFound)
-    expect(await readImg({ src: 'shots/render.png' }, share)).toEqual(notFound)
-    expect(await readImg({ src: 'shots/render.png', sharedCopy: true })).toEqual(notFound)
-    expect(await readImg({ src: outside, sharedCopy: true })).toEqual({
-      ok: false,
-      error: 'denied'
-    })
-    expect(await readDoc(cycleId, 'missing.html')).toEqual(notFound)
+    expect(await doc('fork-child', 'preview.html')).toMatchObject({ ok: true, html })
+    expect(await img({ src: 'shots/render.png' })).toMatchObject(pngOk)
+    expect([
+      await doc('fork-child', 'preview.html', share),
+      await img({ src: 'shots/render.png' }, share),
+      await img({ src: 'shots/render.png', sharedCopy: true }),
+      await doc('fork-cycle', 'missing.html')
+    ]).toEqual([notFound, notFound, notFound, notFound])
+    expect(await img({ src: outside, sharedCopy: true })).toEqual({ ok: false, error: 'denied' })
 
-    // Fork copy copies only referenced visuals and relative images, skips post-fork/hidden/symlink files, and preserves existing targets.
-    await mkdir(childFolder, { recursive: true })
+    await mkdir(childDir, { recursive: true })
     await Promise.all([
-      writeFile(join(childFolder, 'existing.html'), 'keep-me'),
-      writeFile(join(parentFolder, 'existing.html'), 'do-not-overwrite'),
-      writeFile(join(parentFolder, 'after-fork.html'), '<img src="linked.png">')
+      writeFile(join(childDir, 'existing.html'), 'keep-me'),
+      writeFile(join(parentDir, 'existing.html'), 'do-not-overwrite'),
+      writeFile(join(parentDir, 'after-fork.html'), '<img src="linked.png">')
     ])
     await copyNativeChatScratchFolder(
       stateDirectory,
       SESSION,
-      childId,
+      'fork-child',
       new Set(['preview.html', 'existing.html', '.secret.html'])
     )
-    expect(await readImg({ src: 'shots/render.png', sharedCopy: true })).toMatchObject(pngOk)
-    expect(await readFile(join(childFolder, 'preview.html'), 'utf8')).toBe(html)
-    expect(await readFile(join(childFolder, 'shots', 'render.png'))).toEqual(PNG)
-    expect(await readFile(join(childFolder, 'existing.html'), 'utf8')).toBe('keep-me')
+    expect(await img({ src: 'shots/render.png', sharedCopy: true })).toMatchObject(pngOk)
+    expect(await readFile(join(childDir, 'preview.html'), 'utf8')).toBe(html)
+    expect(await readFile(join(childDir, 'shots', 'render.png'))).toEqual(PNG)
+    expect(await readFile(join(childDir, 'existing.html'), 'utf8')).toBe('keep-me')
     for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {
-      await expect(readFile(join(childFolder, absent))).rejects.toThrow()
+      await expect(readFile(join(childDir, absent))).rejects.toThrow()
     }
   })
 })

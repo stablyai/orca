@@ -178,14 +178,14 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       1024 * 1024,
       () => LABELS
     )
-    const png = (revision: string) => ({
+    const okPng = {
       ok: true as const,
-      revision,
+      revision: 'r',
       mimeType: 'image/png',
       sizeBytes: 8,
       offset: 0,
       base64: TINY_PNG_BASE64
-    })
+    }
     let calls = 0
     const run = async (key: string, html: string, call: Parameters<typeof shown.inline>[3]) => {
       const page = await shown.join(key, undefined, () =>
@@ -196,27 +196,23 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       }
       return page
     }
-    const recovered = await run('blip', '<img src="p03-render3.jpg">', async () =>
-      ++calls === 1 ? 'unreachable' : png('img-rev-1')
-    )
-    const partial = await run('partial', '<img src="a.png"><img src="b.png">', async ({ src }) =>
-      src === 'a.png' ? png('rev-a') : 'unreachable'
-    )
-    const unsupported = await run('old-host', '<img src="a.png">', async () => 'unsupported')
-    const denied = await run('denied', '<img src="a.png">', async () => ({
-      ok: false,
-      error: 'denied'
-    }))
-    expect(calls).toBe(2)
-    expect(recovered.hasRetryableImageFailure).toBe(false)
+    const [recovered, partial, unsupported, denied] = await Promise.all([
+      run('blip', '<img src="p03-render3.jpg">', async () =>
+        ++calls === 1 ? 'unreachable' : okPng
+      ),
+      run('partial', '<img src="a.png"><img src="b.png">', async ({ src }) =>
+        src === 'a.png' ? okPng : 'unreachable'
+      ),
+      run('old-host', '<img src="a.png">', async () => 'unsupported'),
+      run('denied', '<img src="a.png">', async () => ({ ok: false, error: 'denied' }))
+    ])
+    expect([calls, recovered.hasRetryableImageFailure]).toEqual([2, false])
     expect(recovered.html).toContain(`data:image/png;base64,${TINY_PNG_BASE64}`)
-    expect([partial.hasRetryableImageFailure, partial.hasTransportImageFailure]).toEqual([
-      true,
-      true
-    ])
-    expect([unsupported.hasRetryableImageFailure, denied.hasRetryableImageFailure]).toEqual([
-      false,
-      false
-    ])
+    expect([
+      partial.hasRetryableImageFailure,
+      partial.hasTransportImageFailure,
+      unsupported.hasRetryableImageFailure,
+      denied.hasRetryableImageFailure
+    ]).toEqual([true, true, false, false])
   })
 })

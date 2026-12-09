@@ -105,16 +105,20 @@ describe('visual image reads', () => {
   it('inlines query/fragment, trimmed, literal-#, and srcset local images while rejecting traversal and non-local URLs', async () => {
     const hashPath = join(folder, 'C#', 'plot.png')
     await mkdir(join(folder, 'C#'), { recursive: true })
-    await Promise.all([
-      writeFile(join(folder, 'shots', 'a.png'), PNG),
-      writeFile(join(folder, 'b.png'), PNG),
-      writeFile(hashPath, PNG)
-    ])
-    const html = `<img src=" shots/a.png?v=1 "><img src="${hashPath}"><img srcset="shots/a.png?w=400 1x, b.png#top 2x, https://example.com/c.png 3x"><img src="#icon.svg"><img src="../outside.png?v=1"><img src=".hidden.png?v=1">`
+    await Promise.all(
+      [
+        join(folder, 'shots', 'a.png'),
+        join(folder, 'b.png'),
+        join(folder, '.hidden.png'),
+        hashPath
+      ].map((p) => writeFile(p, PNG))
+    )
+    const call = (params: Parameters<typeof readNativeChatVisualImageFile>[0]) =>
+      readNativeChatVisualImageFile({ ...params, folder, store, scratchOnly: true })
+    const html = `<img src=" shots/a.png?v=1 "><img src="C#/plot.png"><img src="${hashPath}"><img srcset="shots/a.png?w=400 1x, b.png#top 2x, https://example.com/c.png 3x"><img src="#icon.svg"><img src="../outside.png?v=1"><img src=".hidden.png?v=1">`
     const images = await readNativeChatVisualImages({
       html,
-      call: (params) =>
-        readNativeChatVisualImageFile({ folder, store, scratchOnly: true, ...params }),
+      call: (p) => call({ ...p, folder, store }),
       previous: () => undefined,
       wanted: () => true
     })
@@ -123,19 +127,18 @@ describe('visual image reads', () => {
     }
     expect([...images.reads.keys()]).toEqual([
       'shots/a.png?v=1',
+      'C#/plot.png',
       hashPath,
       'shots/a.png?w=400',
       'b.png#top'
     ])
     const inlined = composeNativeChatVisualPage(html, images, LABELS)
-    expect(inlined.split(`data:image/png;base64,${PNG.toString('base64')}`)).toHaveLength(5)
-    for (const kept of [
-      'https://example.com/c.png 3x',
-      'src="#icon.svg"',
-      'src="../outside.png?v=1"',
-      'src=".hidden.png?v=1"'
-    ]) {
-      expect(inlined).toContain(kept)
+    expect(inlined.split(`data:image/png;base64,${PNG.toString('base64')}`)).toHaveLength(6)
+    expect(inlined).toMatch(
+      /https:\/\/example\.com\/c\.png 3x.*src="#icon\.svg".*src="\.\.\/outside\.png\?v=1".*src="\.hidden\.png\?v=1"/
+    )
+    for (const src of ['missing.png?/../.hidden.png', 'missing.png#/../.hidden.png']) {
+      expect(await call({ folder, src, store })).toEqual({ ok: false, error: 'not_found' })
     }
   })
 })

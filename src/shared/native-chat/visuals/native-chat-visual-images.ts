@@ -9,8 +9,8 @@ const MAX_REFS = 256
 const SRC_MAX_LENGTH = 1024
 
 const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
-// Segments never start with a dot or space, so `..` and hidden folders can't lead out of the chat's folder; no `#` or `?`, so `#icon.svg` stays a fragment.
-const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:#?]*(?:\/[^\s./\\:#?][^/\\:#?]*)*$/
+// Segments never start with `.` or space (blocking `..` and hidden dirs); no `?` or leading `#` so `#icon.svg` stays a fragment while `C#/plot.png` works.
+const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:?]*(?:\/[^\s./\\:?][^/\\:?]*)*$/
 // Attributes whose value is a URL the page draws; others (alt, title, data) may mention a file without showing it.
 const IMAGE_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'data-src'])
 const NON_IMAGE_HREF_TAGS = new Set(['a', 'link', 'area'])
@@ -37,8 +37,13 @@ export function stripNativeChatVisualImageQuery(src: string): string {
 }
 
 /** A local image path a page may name: absolute, `file:`, Windows drive, or relative inside the chat's folder. */
-function isLocalImagePath(path: string): boolean {
-  if (path.length === 0 || !IMAGE_PATH.test(path)) {
+export function isLocalNativeChatVisualImagePath(path: string): boolean {
+  if (
+    path.length === 0 ||
+    path.includes('?') ||
+    /(?:^|[\\/])\.\.(?:$|[\\/])/.test(path) ||
+    !IMAGE_PATH.test(path)
+  ) {
     return false
   }
   if (/^file:\/\//i.test(path) || /^[A-Za-z]:[\\/]/.test(path)) {
@@ -54,12 +59,12 @@ export function isNativeChatVisualImageSrc(src: string): boolean {
   if (src.length === 0 || src.length > SRC_MAX_LENGTH) {
     return false
   }
-  // Check literal path first so paths containing `#` (e.g. `/src/C#/plot.png`) stay valid.
-  if (isLocalImagePath(src)) {
+  // Check literal path first so paths containing `#` (e.g. `C#/plot.png` or `/src/C#/plot.png`) stay valid.
+  if (isLocalNativeChatVisualImagePath(src)) {
     return true
   }
   const bare = stripNativeChatVisualImageQuery(src)
-  return bare !== src && isLocalImagePath(bare)
+  return bare !== src && isLocalNativeChatVisualImagePath(bare)
 }
 
 /** `start`/`end` bound the path itself, inside any quotes or `url()`. */

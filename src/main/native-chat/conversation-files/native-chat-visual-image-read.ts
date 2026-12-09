@@ -10,6 +10,7 @@ import type {
   AgentSessionVisualImageReadError
 } from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import {
+  isLocalNativeChatVisualImagePath,
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   stripNativeChatVisualImageQuery
 } from '../../../shared/native-chat/visuals/native-chat-visual-images'
@@ -70,7 +71,9 @@ export function nativeChatVisualImageSpellings(src: string): string[] {
       // Not percent-encoded.
     }
   }
-  return [...new Set(out)].filter((value) => value.length > 0 && !value.includes('\0'))
+  return [...new Set(out)].filter(
+    (value) => !value.includes('\0') && isLocalNativeChatVisualImagePath(value)
+  )
 }
 
 /** Paths the page's text may mean, most literal first: literal, `&amp;`, percent-decoded, then query/fragment stripped. */

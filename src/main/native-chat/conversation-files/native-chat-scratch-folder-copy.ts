@@ -1,8 +1,8 @@
 // Best-effort, symlink-safe, atomic copy of forked visuals and their relative scratch images.
 
 import { randomUUID } from 'node:crypto'
-import { constants, type Stats } from 'node:fs'
-import { link, lstat, mkdir, open, realpath, unlink } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { link, lstat, mkdir, open, realpath, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -20,22 +20,16 @@ import {
 import { nativeChatVisualImageSpellings } from './native-chat-visual-image-read'
 
 const SCOPE = 'nativeChatVisuals.forkCopy'
-const MAX_VISUAL_FILES = 64
-const MAX_TOTAL_FILES = 256
-const MAX_TOTAL_BYTES = 64 * 1024 * 1024
+const LIMITS = { visuals: 64, files: 256, bytes: 64 * 1024 * 1024 }
 const TMP_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
 const SKIP_CODES = new Set(['EEXIST', 'ELOOP', 'EMLINK'])
 const NO_LINK_CODES = new Set(['EPERM', 'ENOTSUP', 'ENOSYS'])
 const ABSOLUTE_SRC = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/)/i
 const errCode = (e: unknown): string => (e instanceof Error && 'code' in e ? String(e.code) : '')
-const isDir = (path: string) =>
-  lstat(path).then(
-    (s) => s.isDirectory(),
-    () => false
-  )
+const isDir = async (p: string) => (await lstat(p).catch(() => null))?.isDirectory() === true
 type CopyCtx = {
-  sourceResolved: string
+  source: string
   sourceReal: string
   target: string
   targetReal: string
@@ -67,7 +61,8 @@ async function publishIfAbsent(dst: string, payload: Buffer, ctx: CopyCtx): Prom
     return true
   }
   const tmpPath = join(dirname(dst), `.orca-copy-${randomUUID()}`)
-  let handle: Awaited<ReturnType<typeof open>> | null = null
+  let handle: FileHandle | null = null
+  let createdDst = false
   try {
     handle = await open(tmpPath, TMP_FLAGS, 0o600)
     await handle.writeFile(payload)
@@ -78,11 +73,17 @@ async function publishIfAbsent(dst: string, payload: Buffer, ctx: CopyCtx): Prom
         throw error
       }
       handle = await open(dst, TMP_FLAGS, 0o600)
+      createdDst = true
       await handle.writeFile(payload)
     })
     ctx.bytes -= payload.length
     return true
   } catch (error) {
+    if (createdDst) {
+      await handle?.close().catch(() => undefined)
+      handle = null
+      await unlink(dst).catch(() => undefined)
+    }
     warnCopyError(ctx, error)
     return false
   } finally {
@@ -90,28 +91,36 @@ async function publishIfAbsent(dst: string, payload: Buffer, ctx: CopyCtx): Prom
   }
 }
 
-async function copyImage(ctx: CopyCtx, src: string, before: Stats, dst: string): Promise<boolean> {
-  if (ctx.files <= 0 || ctx.bytes <= 0) {
+async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolean> {
+  const before = await lstat(src).catch(() => null)
+  if (!before?.isFile() || ctx.files <= 0 || ctx.bytes <= 0) {
     return false
   }
   ctx.files -= 1
-  let srcHandle: Awaited<ReturnType<typeof open>> | null = null
+  let srcHandle: FileHandle | null = null
   try {
     if (!isDescendantOrEqualExact(await realpath(src), ctx.sourceReal)) {
       return false
     }
+    const dir = dirname(rel)
+    if (dir !== '.') {
+      let cur = ctx.target
+      for (const seg of dir.split(/[\\/]/).filter(Boolean)) {
+        cur = join(cur, seg)
+        if (seg.startsWith('.') || !(await ensureDir(cur, ctx.targetReal))) {
+          return false
+        }
+      }
+    }
     srcHandle = await open(src, NATIVE_CHAT_VISUAL_OPEN_FLAGS)
     const stats = await srcHandle.stat()
     const limit = Math.min(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES, ctx.bytes)
-    if (
-      !stats.isFile() ||
-      stats.dev !== before.dev ||
-      stats.ino !== before.ino ||
-      stats.size > limit
-    ) {
+    const sameFile = stats.isFile() && stats.dev === before.dev && stats.ino === before.ino
+    if (!sameFile || stats.size > limit) {
       return false
     }
-    return await publishIfAbsent(dst, await readLocalFileBounded(srcHandle, limit, stats.size), ctx)
+    const bytes = await readLocalFileBounded(srcHandle, limit, stats.size)
+    return await publishIfAbsent(join(ctx.target, rel), bytes, ctx)
   } catch (error) {
     warnCopyError(ctx, error)
     return false
@@ -126,11 +135,11 @@ async function copyReferencedImages(ctx: CopyCtx, html: string): Promise<void> {
       continue
     }
     for (const candidate of nativeChatVisualImageSpellings(src)) {
-      const resolvedSrc = resolve(ctx.sourceResolved, candidate)
-      const rel = relative(ctx.sourceResolved, resolvedSrc)
+      const resolvedSrc = resolve(ctx.source, candidate)
+      const rel = relative(ctx.source, resolvedSrc)
       if (
         !rel ||
-        !isDescendantOrEqualExact(resolvedSrc, ctx.sourceResolved) ||
+        !isDescendantOrEqualExact(resolvedSrc, ctx.source) ||
         rel.split(sep).some((p) => p.startsWith('.'))
       ) {
         continue
@@ -138,25 +147,7 @@ async function copyReferencedImages(ctx: CopyCtx, html: string): Promise<void> {
       if (ctx.seen.has(rel)) {
         break
       }
-      const before = await lstat(resolvedSrc).catch(() => null)
-      if (!before?.isFile()) {
-        continue
-      }
-      let cur = ctx.target
-      let okDir = true
-      try {
-        for (const seg of dirname(rel) === '.' ? [] : dirname(rel).split(/[\\/]/).filter(Boolean)) {
-          cur = join(cur, seg)
-          okDir = !seg.startsWith('.') && (await ensureDir(cur, ctx.targetReal))
-          if (!okDir) {
-            break
-          }
-        }
-      } catch (error) {
-        warnCopyError(ctx, error)
-        okDir = false
-      }
-      if (okDir && (await copyImage(ctx, resolvedSrc, before, join(ctx.target, rel)))) {
+      if (await copyImage(ctx, resolvedSrc, rel)) {
         ctx.seen.add(rel)
         break
       }
@@ -176,8 +167,8 @@ export async function copyNativeChatScratchFolder(
     return
   }
   try {
-    const source = nativeChatScratchFolderFor(stateDirectory, sourceSessionId)
-    const target = nativeChatScratchFolderFor(stateDirectory, targetSessionId)
+    const source = resolve(nativeChatScratchFolderFor(stateDirectory, sourceSessionId))
+    const target = resolve(nativeChatScratchFolderFor(stateDirectory, targetSessionId))
     const root = dirname(source)
     if (dirname(target) !== root || !(await isDir(root)) || !(await isDir(source))) {
       return
@@ -187,16 +178,16 @@ export async function copyNativeChatScratchFolder(
       return
     }
     const ctx: CopyCtx = {
-      sourceResolved: resolve(source),
+      source,
       sourceReal,
       target,
       targetReal: await realpath(target),
-      files: MAX_TOTAL_FILES,
-      bytes: MAX_TOTAL_BYTES,
+      files: LIMITS.files,
+      bytes: LIMITS.bytes,
       seen: new Set(),
       logger
     }
-    for (const file of [...visualFiles].slice(-MAX_VISUAL_FILES)) {
+    for (const file of [...visualFiles].slice(-LIMITS.visuals)) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
       }
@@ -217,18 +208,17 @@ export async function copyNativeChatScratchFolder(
   }
 }
 
-export const copyForkedChatScratch = async (
+export const copyForkedChatScratch = (
   deps: { journalDatabase?: { stateDirectory: string }; logger?: StructuredAgentSessionLogger },
   fork: { sessionId: string; prepared?: { visualFiles?: ReadonlySet<string> } } | undefined,
   targetId: string
-): Promise<void> => {
-  if (fork) {
-    await copyNativeChatScratchFolder(
-      deps.journalDatabase?.stateDirectory,
-      fork.sessionId,
-      targetId,
-      fork.prepared?.visualFiles,
-      deps.logger
-    )
-  }
-}
+): Promise<void> =>
+  fork
+    ? copyNativeChatScratchFolder(
+        deps.journalDatabase?.stateDirectory,
+        fork.sessionId,
+        targetId,
+        fork.prepared?.visualFiles,
+        deps.logger
+      )
+    : Promise.resolve()
