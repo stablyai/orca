@@ -2642,15 +2642,6 @@ html.native-shell .app-layout {
   visibility: hidden;
 }
 
-/* Temporarily disable Electron drag regions while xterm owns focus so chrome clicks can release terminal zoom. */
-:root[data-regular-terminal-input-focused] .titlebar,
-:root[data-regular-terminal-input-focused] .titlebar-left,
-:root[data-regular-terminal-input-focused] .window-controls-titlebar-spacer,
-:root[data-regular-terminal-input-focused] .right-sidebar-header-drag,
-:root[data-regular-terminal-input-focused] [data-terminal-focus-release-surface='true'] {
-  -webkit-app-region: no-drag;
-}
-
 .right-sidebar-header-no-drag {
   -webkit-app-region: no-drag;
 }
