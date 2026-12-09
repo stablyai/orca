@@ -2,9 +2,9 @@ import { Check } from 'lucide-react-native'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { CloudElapsed } from './CloudElapsed'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 type CloudProgressPhase =
   | 'creating'
@@ -26,7 +26,8 @@ export function CloudPhaseSteps(props: {
   /** Creating a new workspace replaces "wake" with "create and clone". */
   creating?: boolean
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const steps: Step[] = [
     props.creating
@@ -85,7 +86,7 @@ export function CloudPhaseSteps(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   list: { gap: spacing.sm, paddingTop: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 22 },
   marker: {

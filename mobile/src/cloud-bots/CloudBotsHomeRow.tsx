@@ -2,9 +2,11 @@ import { useRouter } from 'expo-router'
 import { Bot, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { CloudEnrollment } from '../cloud/cloud-device-identity'
-import { homeListStyles as styles } from '../home/home-list-styles'
+import { cloudHomeRowStylesSheet } from '../home/cloud-home-row-styles'
+import { homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useCloudBotRuns, useCloudBots } from './use-cloud-bots'
 
 /**
@@ -14,6 +16,9 @@ import { useCloudBotRuns, useCloudBots } from './use-cloud-bots'
  */
 export function CloudBotsHomeRow(props: { enrollment: CloudEnrollment | null | undefined }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(homeListStylesSheet)
+  const tiles = useThemedStyles(cloudHomeRowStylesSheet)
   const router = useRouter()
   const bots = useCloudBots(props.enrollment)
   const count = bots.data?.length ?? 0
@@ -30,7 +35,7 @@ export function CloudBotsHomeRow(props: { enrollment: CloudEnrollment | null | u
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => router.push('/cloud-bots')}
       >
-        <View style={styles.tile}>
+        <View style={tiles.tile}>
           <Bot size={17} strokeWidth={1.8} color={colors.textPrimary} />
         </View>
         <View style={styles.text}>
@@ -45,7 +50,7 @@ export function CloudBotsHomeRow(props: { enrollment: CloudEnrollment | null | u
           <ChevronRight size={18} color={colors.textMuted} />
         </View>
       </Pressable>
-      <View style={[styles.separator, styles.tileSeparator]} />
+      <View style={tiles.tileSeparator} />
     </>
   )
 }

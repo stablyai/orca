@@ -10,7 +10,7 @@ import { CloudStateGlyph } from '../../../src/cloud/CloudStateGlyph'
 import { setCloudReturnTo } from '../../../src/cloud/cloud-return-to'
 import { cloudNumberLinkState } from '../../../src/cloud/cloud-screen-states'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
-import { colors } from '../../../src/theme/mobile-theme'
+import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
 import { parseCloudWorkspaceLink } from '../../../../src/shared/cloud-workspaces/cloud-workspaces-wire'
 
 type Resolved =
@@ -22,6 +22,7 @@ type Resolved =
 /** Team links with a number (orca://cloud/<org>/W-123, the desktop's "Copy link") open here. */
 export default function CloudWorkspaceNumberLinkRoute() {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const router = useRouter()
   const params = useLocalSearchParams<{ org?: string; number?: string }>()
   const link = `orca://cloud/${params.org ?? ''}/${params.number ?? ''}`

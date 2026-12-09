@@ -6,9 +6,8 @@ import {
 } from '../../../src/shared/hosted-sandbox/orca-cloud-image-agents'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 /** Product names, from the app's one agent-name table. */
 export function cloudAgentLabel(agent: string): string {
@@ -20,7 +19,7 @@ export function CloudAgentPicker(props: {
   onChange: (agent: OrcaCloudImageAgent) => void
   disabled?: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View
@@ -62,7 +61,7 @@ export function CloudAgentPicker(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   chip: {
     flexDirection: 'row',

@@ -5,8 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNavBar } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CloudStateGlyph } from './CloudStateGlyph'
 import { cloudHostGate } from './cloud-screen-states'
 import { cloudWorkspaceIdForHost } from './cloud-workspace-links'
@@ -20,7 +19,7 @@ import { useCloudEnrollment, useCloudWorkspace } from './use-cloud-workspaces'
  * never mounted and then thrown away.
  */
 export function CloudHostAsleepGate(props: { hostId: string; children: ReactNode }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   // The answer is kept with the host it was looked up for: a gate reused for another host waits
