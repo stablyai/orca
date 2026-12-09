@@ -1044,6 +1044,7 @@
     "mcpServers.signIn.start",
     "mcpServers.signIn.wait",
     "mcpServers.signOut",
+    "mcpServers.terminalExec",
     "mcpServers.update",
     "mobileRelay.hosts.list",
     "mobileRelay.hosts.unwatchRows",

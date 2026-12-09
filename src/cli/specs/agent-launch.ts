@@ -58,5 +58,18 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       'orca agent models --agent antigravity --json',
       'orca agent models --agent pi --worktree current'
     ]
+  },
+  {
+    path: ['agent', 'exec'],
+    argumentMode: 'passthrough',
+    summary:
+      "Print the shell command that runs an agent typed in an Orca terminal with Orca's MCP servers",
+    usage: 'orca agent exec <agent> <binary> -- [args...]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Prints nothing when the agent runs as typed (no servers, no Orca terminal, Orca not running).'
+    ],
+    // Orca's agent-named PATH shims in its terminals run and eval it; nobody types it.
+    hidden: true
   }
 ]

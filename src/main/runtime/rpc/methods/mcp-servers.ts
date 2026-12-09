@@ -55,6 +55,7 @@ import {
   listAgentMcpServers,
   moveAgentMcpServer
 } from './mcp-servers-import'
+import { MCP_SERVER_TERMINAL_EXEC_METHOD } from './mcp-servers-terminal-exec'
 
 /** The list's last epoch told to clients: concurrent calls that see the same write tell them once. */
 let announcedEpoch: number | null = null
@@ -308,6 +309,7 @@ export const MCP_SERVER_METHODS = [
         })
       )
   }),
+  MCP_SERVER_TERMINAL_EXEC_METHOD,
   defineMethod({
     name: 'mcpServers.sessions.stale',
     // Terminals that outlived the host's restart count only once it has taken them back.
