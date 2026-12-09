@@ -22,8 +22,8 @@ export function pluginCapabilityDescription(
   switch (kind) {
     case 'workspace:read':
       return t(
-        'auto.components.settings.PluginConsentDialog.capability.workspaceRead',
-        'Read workspace names, branches, and terminals'
+        'auto.components.settings.PluginConsentDialog.capability.workspaceReadLifecycle',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['workspace:read']
       )
     case 'agent:read':
       return t(

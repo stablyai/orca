@@ -6,6 +6,11 @@ import { hostSleepKey, listSleepWorkspaceId } from './worktree-terminal-sleep-ke
 import { OrcaRuntimeWithSleepResolvedWorktreeTerminals } from './worktree-terminal-sleep'
 
 export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWithSleepResolvedWorktreeTerminals {
+  localWorkspaceSleep(workspaceId: string): 'awake' | 'sleeping' | 'unknown' {
+    const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey('local', workspaceId))
+    return !state ? 'awake' : state.phase === 'sleeping' ? 'sleeping' : 'unknown'
+  }
+
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {
     const events: RuntimeClientEvent[] = []
     const sleepStates = [...this.terminalSleepStateByHostWorktree.values()].sort((a, b) =>
