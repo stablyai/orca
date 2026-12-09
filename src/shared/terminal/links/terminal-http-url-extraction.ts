@@ -126,33 +126,38 @@ function trimHttpUrlTrailingPunctuation(
   const minEndIndex =
     startIndex +
     (IPV6_HTTP_AUTHORITY.exec(lineText.slice(startIndex, rawEndIndex))?.[0].length ?? 0)
+  const keepEndIndex = Math.max(
+    minEndIndex,
+    findLastClosedPathBracketEnd(lineText, minEndIndex, rawEndIndex)
+  )
   let endIndex = rawEndIndex
   while (
-    endIndex > minEndIndex &&
-    isHttpUrlTrailingPunctuation(lineText.charCodeAt(endIndex - 1)) &&
-    !closesPathBracket(lineText, minEndIndex, endIndex - 1)
+    endIndex > keepEndIndex &&
+    isHttpUrlTrailingPunctuation(lineText.charCodeAt(endIndex - 1))
   ) {
     endIndex -= 1
   }
   return endIndex
 }
 
-// Why: route folders such as Next.js `app/blog/[slug]` end a path with a balanced `[...]`.
-/** Whether the `]` at closeIndex closes a `[` opened after startIndex, counting nested `[[...]]`. */
-function closesPathBracket(lineText: string, startIndex: number, closeIndex: number): boolean {
-  if (lineText.charCodeAt(closeIndex) !== 0x5d) {
-    return false
-  }
+/** The end of the last `]` in the range that closes a `[` opened in it, counting nested `[[...]]`, or -1. */
+function findLastClosedPathBracketEnd(
+  lineText: string,
+  startIndex: number,
+  endIndex: number
+): number {
   let depth = 0
-  for (let index = startIndex; index < closeIndex; index += 1) {
+  let closedEndIndex = -1
+  for (let index = startIndex; index < endIndex; index += 1) {
     const code = lineText.charCodeAt(index)
     if (code === 0x5b) {
       depth += 1
     } else if (code === 0x5d && depth > 0) {
       depth -= 1
+      closedEndIndex = index + 1
     }
   }
-  return depth > 0
+  return closedEndIndex
 }
 
 function isHttpUrlBodyTerminator(code: number): boolean {
