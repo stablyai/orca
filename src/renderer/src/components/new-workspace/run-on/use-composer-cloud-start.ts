@@ -10,6 +10,8 @@ import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent
 import { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { buildComposerSnapshot } from '../composer-cloud-auto-start'
+import { useOrcaCloudProjectUnavailableReason } from '@/lib/orca-cloud/orca-cloud-project-support'
+import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 type ComposerCardState = Pick<
@@ -18,6 +20,7 @@ type ComposerCardState = Pick<
   | 'selectedEphemeralVmRecipeId'
   | 'onEphemeralVmRecipeChange'
   | 'repoId'
+  | 'selectedProjectId'
   | 'name'
   | 'baseBranch'
   | 'note'
@@ -100,10 +103,14 @@ export function useComposerCloudStart({
     () => cloudStart.view && { ...cloudStart.view, needsGitHubRepo: guard.shown },
     [cloudStart.view, guard.shown]
   )
+  // A multi-repo project can't start on Orca Cloud yet; Run on says why.
+  const cloudBlocked =
+    Boolean(useOrcaCloudProjectUnavailableReason(cardProps.selectedProjectId)) &&
+    cardProps.selectedEphemeralVmRecipeId === ORCA_CLOUD_RECIPE_ID
   return {
     cloudStart: { ...cloudStart, view },
     // Local and Orca Cloud share one button: same label, same rules for when it's enabled.
-    primaryCreateDisabled: createDisabled,
+    primaryCreateDisabled: createDisabled || cloudBlocked,
     onPrimary: guard.onPrimary
   }
 }

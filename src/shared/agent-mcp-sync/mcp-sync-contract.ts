@@ -2,8 +2,9 @@ import { z } from 'zod'
 
 export type McpSyncAgent = 'claude' | 'codex'
 
-/** Where a server came from on this computer: Claude Code user or project (local) scope, or Codex. */
-export type McpSyncSource = 'claude-user' | 'claude-project' | 'codex'
+/** Where a server came from on this computer: Claude Code user or project (local) scope, Codex, or
+ *  Orca's own MCP server list (with the workspace project's overrides). */
+export type McpSyncSource = 'claude-user' | 'claude-project' | 'codex' | 'orca'
 export type McpSyncTransport = 'stdio' | 'http' | 'sse'
 
 /** Agent CLIs and TOML tables both accept these; anything else is skipped rather than quoted. */
@@ -19,6 +20,10 @@ export type McpSyncSkipReason =
   | 'local-path'
   | 'local-url'
   | 'invalid'
+  // Orca's list: values never leave this computer, so a server needing a secret header, secret env or
+  // Orca's own sign-in is left out until Orca Cloud stores them itself.
+  | 'needs-secret'
+  | 'needs-sign-in'
 
 /** What the host did with a server it was sent. */
 export const McpSyncHostOutcome = z.enum([

@@ -29,7 +29,8 @@ export default function RunTargetRowList({
   onSelectRecipe,
   onSelectOrcaCloud,
   onOrcaCloudBlockedAction,
-  orcaCloudSetupAfterStart = false
+  orcaCloudSetupAfterStart = false,
+  orcaCloudUnavailableReason = null
 }: {
   rows: readonly RunTargetRowModel[]
   armedKey: string | null
@@ -52,6 +53,8 @@ export default function RunTargetRowList({
   onOrcaCloudBlockedAction: () => void
   /** Picking Orca Cloud just picks it; setup comes after Start, so the row offers no fixes. */
   orcaCloudSetupAfterStart?: boolean
+  /** Orca Cloud can't run this project; the row shows why and isn't pickable. */
+  orcaCloudUnavailableReason?: string | null
 }): React.JSX.Element {
   const labelCounts = new Map<string, number>()
   for (const row of rows) {
@@ -111,6 +114,7 @@ export default function RunTargetRowList({
               onSelect={() => onSelectOrcaCloud(row.recipe)}
               onBlockedAction={onOrcaCloudBlockedAction}
               setupAfterStart={orcaCloudSetupAfterStart}
+              unavailableReason={orcaCloudUnavailableReason}
             />
           )
         }
