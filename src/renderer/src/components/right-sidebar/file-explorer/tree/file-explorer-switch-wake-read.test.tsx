@@ -166,4 +166,42 @@ describe('a workspace-switch wake read of a stopped WSL distro', () => {
     expect(hook.result.current.dirCache[ROOT].error).toBeUndefined()
     await act(async () => reads.pending.shift()!.resolve(listing(['README.md'])))
   })
+
+  async function refusedRoot(root: string) {
+    const hook = renderHook(() => useFileExplorerTree(root, new Set<string>(), 'folder:g2'))
+    act(() => hook.result.current.resetAndLoad())
+    await act(async () => reads.pending.shift()!.reject(STOPPED))
+    expect(hook.result.current.rootError).toContain('is not running')
+    return hook
+  }
+
+  it("puts a failed wake read's own error back after the clear", async () => {
+    const hook = await refusedRoot(ROOT)
+    act(() => {
+      void hook.result.current.refreshDir(ROOT, { wakeWslDistro: true })
+    })
+    expect(hook.result.current.rootError).toBeNull()
+    await act(async () => reads.pending.shift()!.reject(new Error('Access is denied.')))
+    expect(hook.result.current.rootError).toContain('Access is denied.')
+    expect(hook.result.current.dirCache[ROOT].error).toContain('Access is denied.')
+  })
+
+  it("keeps a non-WSL root's error while its Retry reads", async () => {
+    const local = '/Users/qa/proj'
+    const hook = await refusedRoot(local)
+    act(() => {
+      void hook.result.current.refreshDir(local, { wakeWslDistro: true })
+    })
+    expect(hook.result.current.rootError).toContain('is not running')
+    expect(hook.result.current.dirCache[local].error).toContain('is not running')
+  })
+
+  it("keeps a WSL root's error while a background re-read runs", async () => {
+    const hook = await refusedRoot(ROOT)
+    act(() => {
+      void hook.result.current.refreshDir(ROOT)
+    })
+    expect(hook.result.current.rootError).toContain('is not running')
+    expect(hook.result.current.dirCache[ROOT].error).toContain('is not running')
+  })
 })
