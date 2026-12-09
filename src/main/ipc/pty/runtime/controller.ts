@@ -111,6 +111,8 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     retireRejectedPty: (ptyId, stopConfirmed, incarnationId) =>
       retireRejectedPtyFromRuntimeController(deps, ptyId, stopConfirmed, incarnationId),
     stopAndWait: (ptyId, opts) => stopAndWaitPtyFromRuntimeController(deps, ptyId, opts),
+    discardKeptHistory: (ptyId) =>
+      getProviderForPty(ptyId).discardKeptHistory?.(ptyId) ?? Promise.resolve(),
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
     supportsForegroundObservation: (ptyId) =>
       supportsForegroundObservationFromRuntimeController(ptyId),
