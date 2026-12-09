@@ -57,7 +57,10 @@ export type BotAutomationSessions = {
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
-  release(sessionId: string): Promise<void>
+  release(
+    sessionId: string,
+    reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
+  ): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
@@ -223,8 +226,9 @@ export function createBotAutomationDispatcher(
           return completion
         }
       }
-      const watch = () =>
-        turns
+      const watch = () => {
+        let endedSucceeded: boolean | undefined
+        return turns
           .next(send)
           .then((ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
@@ -233,6 +237,9 @@ export function createBotAutomationDispatcher(
                 status: 'dispatch_failed' as const,
                 error: new AutomationLaunchWithdrawnError().message
               }
+            }
+            if ('outcome' in ended) {
+              endedSucceeded = ended.outcome === 'success'
             }
             return results.deliver({
               automation,
@@ -251,9 +258,22 @@ export function createBotAutomationDispatcher(
           .finally(() => {
             // Only a conversation the run started is its own to release.
             if (route.kind === 'take' && runsIn === 'new') {
-              void sessions.release(send.sessionId)
+              const reconcile =
+                resultsTo !== 'thread' &&
+                run.trigger !== 'event' &&
+                !automation.on?.length &&
+                endedSucceeded !== undefined
+                  ? {
+                      automationId: automation.id,
+                      bot: target.bot,
+                      scheduledFor: run.scheduledFor,
+                      succeeded: endedSucceeded
+                    }
+                  : undefined
+              void sessions.release(send.sessionId, reconcile)
             }
           })
+      }
       return launch
     }
     const fields: BotRunFields = {

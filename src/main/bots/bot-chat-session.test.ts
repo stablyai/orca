@@ -92,7 +92,7 @@ describe('a Home Chat for each person', () => {
       await current.store.setUserConversationName(sessionId, name, write)
       return null
     }
-    const attach = async (sessionId: string) => {
+    const attach = async (sessionId: string, provider: 'codex' | 'claude' = 'codex') => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -108,6 +108,17 @@ describe('a Home Chat for each person', () => {
         })
       )
       expect(attached).toMatchObject({ ok: true })
+      if (provider !== 'codex') {
+        await current.host.close(sessionId, 'evict')
+        await current.store.updateRecord(sessionId, {
+          kind: 'commit-provider-switch',
+          commit: {
+            provider,
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/claude' },
+            now: 1
+          }
+        })
+      }
     }
     await attach(ALICE_HOME)
     if (aliceHomeName) {
@@ -136,8 +147,12 @@ describe('a Home Chat for each person', () => {
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, sessionId) => {
-          save({ ...bot, ...withBotHome(bot, of, sessionId) })
+        setHome: async (_id, of, sessionId, agent) => {
+          save({
+            ...bot,
+            ...(of === 'owner' && agent ? { agent } : {}),
+            ...withBotHome(bot, of, sessionId)
+          })
           return bot
         }
       },
@@ -163,6 +178,7 @@ describe('a Home Chat for each person', () => {
     })
     return {
       chats,
+      attach,
       host,
       created,
       showTab,
@@ -529,6 +545,25 @@ describe('a Home Chat for each person', () => {
     await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     await expect(chats.ensure('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
     expect(created).toEqual([])
+  })
+
+  it('adopts a continuation chat on another bot agent as the new owner Home', async () => {
+    const { chats, attach, host, bot } = await setup()
+    const continued = '00000000-0000-4000-8000-00000000c001'
+    await attach(continued, 'claude')
+    await host.setSessionTabVisibility(continued, true)
+
+    // Refuses adopting a teammate's Home or a mismatched replaced session id.
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, ALICE_HOME)).toBe(
+      false
+    )
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', 'other-session', continued)).toBe(false)
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, continued)).toBe(
+      true
+    )
+    expect(bot().chatSessionId).toBe(continued)
+    expect(bot().agent).toBe('claude')
+    expect(await chats.ensure('bot-1', 'owner')).toBe(continued)
   })
 })
 
