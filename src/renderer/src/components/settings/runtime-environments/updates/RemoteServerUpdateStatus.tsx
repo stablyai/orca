@@ -1,24 +1,60 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Loader2, ServerOff, Wrench } from 'lucide-react'
-import type {
-  RemoteServerUpdateEntry,
-  RemoteServerUpdatePhase
-} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Equal,
+  Info,
+  Loader2,
+  ServerOff,
+  Wrench
+} from 'lucide-react'
+import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getRemoteServerParity } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
+/** Nothing verifies the server's channel or feed, so a row at rest states only version parity. */
+function parityLabel(
+  entry: Pick<RemoteServerUpdateEntry, 'currentVersion' | 'clientVersion'>,
+  t: Translate
+): string {
+  switch (getRemoteServerParity(entry)) {
+    case 'older':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.olderThanClient',
+        'Older than this app'
+      )
+    case 'equal':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.matchesClient',
+        'Matches this app'
+      )
+    case 'newer':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.newerThanClient',
+        'Newer than this app'
+      )
+    case 'unknown':
+      return t(
+        'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
+        'Version unavailable'
+      )
+  }
+}
+
 export function getRemoteServerUpdatePhaseLabel(
-  phase: RemoteServerUpdatePhase,
+  entry: Pick<RemoteServerUpdateEntry, 'phase' | 'currentVersion' | 'clientVersion'>,
   t: Translate = translate
 ): string {
-  switch (phase) {
+  switch (entry.phase) {
     case 'checking':
       return t('auto.components.settings.RemoteServerUpdateStatus.checking', 'Checking…')
     case 'available':
       return t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
     case 'current':
-      return t('auto.components.settings.RemoteServerUpdateStatus.current', 'Up to date')
+      return parityLabel(entry, t)
     case 'manual':
       return t('auto.components.settings.RemoteServerUpdateStatus.manual', 'Manual update')
     case 'offline':
@@ -42,8 +78,8 @@ export function getRemoteServerUpdatePhaseLabel(
   }
 }
 
-function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
-  switch (phase) {
+function phaseIcon(entry: RemoteServerUpdateEntry): React.JSX.Element {
+  switch (entry.phase) {
     case 'checking':
     case 'queued':
     case 'checking-update':
@@ -53,6 +89,7 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
     case 'downloaded':
       return <Download />
     case 'current':
+      return getRemoteServerParity(entry) === 'equal' ? <Equal /> : <Info />
     case 'updated':
       return <CheckCircle2 />
     case 'manual':
@@ -83,8 +120,8 @@ export function RemoteServerUpdateStatus({
       variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {phaseIcon(entry)}
+      {getRemoteServerUpdatePhaseLabel(entry, t)}
       {progress}
     </Badge>
   )

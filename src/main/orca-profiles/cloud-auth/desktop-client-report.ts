@@ -31,7 +31,10 @@ function updateReportFields(status: UpdateStatus | undefined): string[] {
     (status?.state === 'available' && status.externallyManaged) ||
     (status?.state === 'error' &&
       (status.recovery?.reason === 'manual-install-required' ||
-        status.messageCode === 'linuxPackageExternallyManaged'))
+        // Both refusals mean "update this install by hand": a package manager owns it, or
+        // an AppImage-marked copy has no image file the updater can replace.
+        status.messageCode === 'linuxPackageExternallyManaged' ||
+        status.messageCode === 'appImageNotReplaceable'))
   ) {
     return ['upd=manual']
   }

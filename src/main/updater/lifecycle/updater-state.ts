@@ -148,6 +148,12 @@ export abstract class UpdaterState {
   protected teamPolicyCheckPending = false
   protected teamControlledPrerelease = false
   protected implicitInstallOnQuit = false
+  // Linux AppImage-marked copy with no file the native updater can replace (see isAppImageWithoutUpdateTarget).
+  protected appImageUpdateTargetMissing = false
+  // Release tag the active check's preflight pinned; the attempt id keeps an earlier check's tag out.
+  protected pinnedReleaseFeed: { attemptId: number; tag: string } | null = null
+  // A chosen build reported for manual install on such a copy; dismissing it clears the offer.
+  protected manualPinnedOfferVersion: string | null = null
   protected macTeamDownloadDeferred = false
   protected getUpdateDelayDays: (() => number) | null = null
   // Newest release the last release-feed check withheld for the user's delay.

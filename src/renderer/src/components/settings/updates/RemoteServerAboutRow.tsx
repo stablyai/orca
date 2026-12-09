@@ -24,8 +24,9 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
   switch (entry.phase) {
     case 'available':
       return 'bg-theme-accent'
+    // A resting server states only version parity, never "up to date", so its dot stays neutral.
     case 'current':
-      return 'bg-status-success'
+      return 'bg-muted-foreground'
     case 'manual':
       return 'bg-status-warning'
     case 'offline':
@@ -71,10 +72,10 @@ function statusText(
   }
   // Preparing a download is still checking, as far as the row needs to say.
   if (entry.phase === 'checking-update') {
-    return getRemoteServerUpdatePhaseLabel('checking', t)
+    return getRemoteServerUpdatePhaseLabel({ ...entry, phase: 'checking' }, t)
   }
   // The check mark and new version already say it.
-  return entry.phase === 'updated' ? '' : getRemoteServerUpdatePhaseLabel(entry.phase, t)
+  return entry.phase === 'updated' ? '' : getRemoteServerUpdatePhaseLabel(entry, t)
 }
 
 export function RemoteServerAboutRow({

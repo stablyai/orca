@@ -15,7 +15,7 @@ import {
   resolveLinuxPackageDownloadedStatus,
   shouldIgnoreDownloadedUpdateEvent
 } from './linux-package/linux-package-downloaded-status'
-import { isExternallyManagedLinuxInstall } from './linux-package/linux-update-package-type'
+import { getExternallyManagedLinuxInstallReason } from './linux-package/linux-update-package-type'
 import * as linuxPackageRecovery from './linux-package/linux-package-update-recovery'
 import { preExtractDownloadedAppImageUpdate } from '../cli/appimage/appimage-copy-pre-extraction'
 
@@ -173,13 +173,16 @@ export function registerAutoUpdaterHandlers({
           }
         }
 
+        const externallyManagedReason = getExternallyManagedLinuxInstallReason()
         publishUpdateOffer(
           getRetainedLinuxPackageManualInstallStatus() ?? {
             state: 'available',
             version: info.version,
             changelog,
             // Tell clients this host cannot self-update before offering a download.
-            ...(isExternallyManagedLinuxInstall() ? { externallyManaged: true } : {})
+            ...(externallyManagedReason === null
+              ? {}
+              : { externallyManaged: true, externallyManagedReason })
           },
           {
             eligible:

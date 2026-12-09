@@ -9075,7 +9075,6 @@
           "checking": "Verificando servidores pareados…",
           "empty": "Nenhum Servidor Orca Remoto pareado.",
           "updateAll": "Atualizar todos ({{value0}})",
-          "noUpdates": "Todos os servidores estão atualizados.",
           "downloadProgress": "Progresso do download: {{value0}}",
           "liveTabOne": "1 aba ativa",
           "liveTabs": "{{value0}} abas ativas",
@@ -9578,7 +9577,6 @@
         "RemoteServerUpdateStatus": {
           "checking": "Verificando…",
           "available": "Atualização disponível",
-          "current": "Atualizado",
           "manual": "Atualização manual",
           "offline": "Off-line",
           "queued": "Na fila",
@@ -9780,7 +9778,6 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} servidores pareados",
-          "currentCount": "{{value0}} atualizados",
           "manualCount": "{{value0}} manual(is)",
           "offlineCount": "{{value0}} off-line",
           "description": "Verifique e atualize servidores Orca pareados a partir deste cliente.",

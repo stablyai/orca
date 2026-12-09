@@ -55,7 +55,7 @@ export function getRuntimeServerStatusIndicator(
   }
   if (input.remoteUpdate && isRemoteServerUpdateInFlight(input.remoteUpdate)) {
     return {
-      label: getRemoteServerUpdatePhaseLabel(input.remoteUpdate.phase, t),
+      label: getRemoteServerUpdatePhaseLabel(input.remoteUpdate, t),
       tone: 'muted',
       busy: true
     }

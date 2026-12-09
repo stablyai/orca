@@ -4391,9 +4391,6 @@
   "auto.components.settings.GeneralRemoteServerUpdates.serverCount": {
     "ko": "페어링된 서버 {{value0}}개"
   },
-  "auto.components.settings.GeneralRemoteServerUpdates.currentCount": {
-    "ko": "{{value0}}개 최신 상태"
-  },
   "auto.components.settings.GeneralRemoteServerUpdates.manualCount": {
     "ko": "{{value0}}개 수동 업데이트"
   },

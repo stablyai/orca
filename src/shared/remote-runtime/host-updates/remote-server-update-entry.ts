@@ -10,6 +10,7 @@ import type { UpdateCheckOptions } from '../../updater/update-status-types'
 export type RemoteServerUpdatePhase =
   | 'checking'
   | 'available'
+  /** At rest with nothing to run. Unverified: the UI states version parity, never "up to date". */
   | 'current'
   | 'manual'
   | 'offline'

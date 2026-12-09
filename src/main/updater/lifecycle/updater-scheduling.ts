@@ -10,6 +10,10 @@ import {
 } from './updater-state'
 import { UpdaterCheckFailure } from './updater-check-failure'
 import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+import { compareVersions } from '../releases/updater-fallback'
+import { normalizeTagToVersion } from '../releases/updater-prerelease-feed'
+import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 
 export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected getAutomaticRetryInterval(): number {
@@ -195,4 +199,84 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     this.enablePrereleaseManifestChecks()
     this.includePrereleaseActive = true
   }
+
+  // Every release pin passes its own tag first (newest, last-good or stable fallback).
+  protected override pinTeamApprovedReleaseFeed(
+    url: string,
+    policy: TeamUpdatePolicy | undefined,
+    tags: readonly string[]
+  ): void {
+    super.pinTeamApprovedReleaseFeed(url, policy, tags)
+    // A release check replaces any chosen build's manual offer.
+    this.manualPinnedOfferVersion = null
+    const attemptId = this.activeUpdateCheckAttemptId
+    this.pinnedReleaseFeed =
+      attemptId === null || tags[0] === undefined ? null : { attemptId, tag: tags[0] }
+  }
+
+  protected override settleSilentUpdateCheck(
+    attemptId: number,
+    userInitiated: boolean | undefined
+  ): void {
+    if (!this.settleUnreplaceableAppImageCheck(attemptId, userInitiated)) {
+      super.settleSilentUpdateCheck(attemptId, userInitiated)
+    }
+  }
+
+  /**
+   * An AppImage-marked copy without a replaceable $APPIMAGE gets no native result, so the silent
+   * settle would report "not available". Offer the release this same check pinned instead, as an
+   * update the user installs themselves; an older or equal pin falls through to "up to date".
+   */
+  private settleUnreplaceableAppImageCheck(
+    attemptId: number,
+    userInitiated: boolean | undefined
+  ): boolean {
+    const pinned = this.pinnedReleaseFeed
+    if (
+      !this.appImageUpdateTargetMissing ||
+      pinned?.attemptId !== attemptId ||
+      !this.isActiveUpdateCheckAttempt(attemptId) ||
+      this.updateAvailableEventPendingAttemptId === attemptId ||
+      (this.currentStatus.state !== 'checking' && !this.backgroundCheckLaunchPending)
+    ) {
+      return false
+    }
+    const version = normalizeTagToVersion(pinned.tag)
+    if (compareVersions(version, app.getVersion()) <= 0) {
+      return false
+    }
+    this.finishActiveUpdateCheckAttempt()
+    this.clearBackgroundCheckLaunchPending()
+    this.backgroundCheckPromotedToUserInitiated = false
+    this.userInitiatedCheck = false
+    const shortRetry = this.consumeSilentCheckShortRetryReason()
+    if (shortRetry) {
+      // A last-good pin is a release transition; keep probing for the newest release.
+      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
+    } else {
+      this.recordCompletedUpdateCheck()
+      if (!userInitiated) {
+        this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+      }
+    }
+    this.availableVersion = version
+    this.availableReleaseUrl = null
+    this.publishUpdateOffer(
+      {
+        state: 'available',
+        version,
+        changelog: null,
+        externallyManaged: true,
+        externallyManagedReason: 'appimage-not-replaceable'
+      },
+      { eligible: !shortRetry, backgroundCheck: !userInitiated }
+    )
+    return true
+  }
+
+  protected abstract publishUpdateOffer(
+    status: UpdateStatus,
+    options: { eligible: boolean; backgroundCheck: boolean }
+  ): void
 }

@@ -150,11 +150,6 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const eligible = entries.filter(
     (entry) => entry.phase === 'available' || entry.phase === 'failed'
   )
-  const allCurrent =
-    entries.length > 0 &&
-    !checking &&
-    !running &&
-    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated')
   const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
@@ -326,13 +321,6 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
             >
               {t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')}
             </Button>
-          </p>
-        ) : allCurrent ? (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RemoteServerUpdateDialog.noUpdates',
-              'All servers are up to date.'
-            )}
           </p>
         ) : null}
 

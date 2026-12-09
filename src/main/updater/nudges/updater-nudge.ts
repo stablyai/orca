@@ -154,6 +154,18 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
 
   /** Abandon only an unacted local/pinned update and restore the release feed. */
   protected dismissAvailableUpdate(): void {
+    const manualPinned = this.manualPinnedOfferVersion
+    this.manualPinnedOfferVersion = null
+    if (
+      manualPinned !== null &&
+      this.currentStatus.state === 'available' &&
+      this.currentStatus.version === manualPinned
+    ) {
+      // A chosen build offered for manual install owns no feed; only its offer is cleared.
+      this.clearAvailableUpdateContext()
+      this.sendStatus({ state: 'idle' })
+      return
+    }
     if (this.activeUpdateSource === 'release' && !this.isPinnedBuildActive) {
       return
     }

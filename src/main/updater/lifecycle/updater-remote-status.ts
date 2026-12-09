@@ -39,7 +39,9 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       this.updateInstallMode === 'unsupported-headless-serve' ||
       linuxPackageType === 'deb' ||
       linuxPackageType === 'rpm' ||
-      linuxPackageType === 'unusable'
+      linuxPackageType === 'unusable' ||
+      // The native updater has no $APPIMAGE file to replace (set at setup from the same predicate).
+      this.appImageUpdateTargetMissing
     ) {
       return {
         installMode: this.updateInstallMode,
