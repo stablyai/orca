@@ -1597,7 +1597,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost désigne l’ordinateur de ce bot.",
           "headers": "En-têtes",
-          "authHint": "Si le serveur exige une connexion via le navigateur, le bouton « Se connecter » apparaît après sa vérification par Orca.",
+          "authHint": "Si le serveur exige une connexion via le navigateur, le bouton « Se connecter » apparaît après sa vérification native.",
           "executable": "Exécutable",
           "commandPlaceholder": "npx",
           "args": "Arguments",
@@ -1617,7 +1617,7 @@
           "disclosure": "Modifier les détails",
           "nameTaken": "Un outil nommé {{name}} existe déjà. Choisissez un autre nom.",
           "useName": "Utiliser {{name}}",
-          "commandWarning": "La commande s'exécute dans le dossier personnel de ce bot sur cet ordinateur. Lors de l'ajout ou de l'enregistrement, Orca peut la lancer pour vérifier le serveur. N'ajoutez que des logiciels de confiance.",
+          "commandWarning": "La commande s'exécute dans le dossier personnel de ce bot sur cet ordinateur. L'ajout ou l'enregistrement peut la lancer pendant la vérification native. N'ajoutez que des logiciels de confiance.",
           "cancel": "Annuler",
           "saving": "Enregistrement…",
           "save": "Enregistrer les modifications",
@@ -1636,7 +1636,7 @@
           "unconfirmed": "Non confirmé",
           "checkAgain": "Revérifier",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "La commande s'exécute dans le dossier personnel de ce bot sur {{host}}. Lors de l'ajout ou de l'enregistrement, Orca peut la lancer pour vérifier le serveur. N'ajoutez que des logiciels de confiance."
+          "commandWarningOnHost": "La commande s'exécute dans le dossier personnel de ce bot sur {{host}}. L'ajout ou l'enregistrement peut la lancer pendant la vérification native. N'ajoutez que des logiciels de confiance."
         },
         "hostMcpNone": "Aucun sur cet hôte pour l’instant",
         "hostMcp": "Vos serveurs MCP",

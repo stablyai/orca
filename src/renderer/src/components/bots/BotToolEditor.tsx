@@ -20,8 +20,7 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
-  emptyBotToolDraft,
-  type BotToolDraft
+  emptyBotToolDraft
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
@@ -74,8 +73,6 @@ export function BotToolEditor({
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
-  // Typed text not yet read: typing applies on leaving the box or Enter, a paste at once.
-  const [unread, setUnread] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -113,27 +110,26 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const apply = (text: string): BotToolDraft | null => {
+  const apply = (text: string) => {
     setPending(false)
     setManual(false)
     setError(null)
     setFound(null)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
-      setPasteError(null)
       if (servers.length > 1) {
         setFound(servers)
         setChecked(new Set(servers.map((server) => server.name)))
         setDraft(emptyBotToolDraft())
-        return null
+      } else {
+        const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
+        setDraft(nextDraft)
+        if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
+          setExpanded(true)
+          setTouched(true)
+        }
       }
-      const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
-      setDraft(nextDraft)
-      if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
-        setExpanded(true)
-        setTouched(true)
-      }
-      return nextDraft
+      setPasteError(null)
     } catch (caught) {
       setDraft(emptyBotToolDraft())
       setPasteError(
@@ -141,28 +137,15 @@ export function BotToolEditor({
           ? caught.message
           : t('bots.tools.pasteInvalid', 'The paste is invalid.')
       )
-      return null
     }
   }
-  const read = (text: string): void => {
-    setUnread(false)
+  const changeSource = (text: string): void => {
+    setSource(text)
     if (manual) {
       setPending(true)
       setPasteError(null)
     } else {
       apply(text)
-    }
-  }
-  const changeSource = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setSource(event.target.value)
-    if (
-      event.nativeEvent instanceof InputEvent &&
-      event.nativeEvent.inputType.startsWith('insertFrom')
-    ) {
-      read(event.target.value)
-    } else {
-      setUnread(true)
-      setPasteError(null)
     }
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
@@ -171,19 +154,10 @@ export function BotToolEditor({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (unread && manual) {
-          read(source)
+        if (busy || pending || pasteError || collision) {
           return
         }
-        // Add reads typed text and saves it in one step; a paste naming several stops at its checklist.
-        const next = unread ? apply(source) : draft
-        setUnread(false)
-        const unreadBad =
-          !next || taken.has(next.name) || botToolDraftError(next, context.platform, t, saved)
-        if (busy || (unread ? unreadBad : pending || pasteError || collision)) {
-          return
-        }
-        if (!unread && invalid) {
+        if (invalid) {
           setTouched(true)
           return
         }
@@ -191,9 +165,9 @@ export function BotToolEditor({
         onSavingChange?.(true)
         setError(null)
         const saving =
-          many && found && !unread
+          many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(next ?? draft))
+            : onSave(botToolDraftInput(draft))
         void saving
           .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
           .finally(() => {
@@ -218,7 +192,7 @@ export function BotToolEditor({
             <span className="break-all font-mono">{context.folder}</span>
           </p>
         ) : null}
-        {!saved && !expanded ? (
+        {!saved ? (
           <div className="space-y-2">
             <Label htmlFor="bot-tool-source">
               {words?.sourceLabel ??
@@ -235,8 +209,7 @@ export function BotToolEditor({
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
                 className={SOURCE_BOX}
-                onChange={changeSource}
-                onBlur={() => unread && read(source)}
+                onChange={(event) => changeSource(event.target.value)}
               />
             ) : (
               <Input
@@ -245,8 +218,7 @@ export function BotToolEditor({
                 value={source}
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                onChange={changeSource}
-                onBlur={() => unread && read(source)}
+                onChange={(event) => changeSource(event.target.value)}
               />
             )}
             <p hidden={many} className="text-xs text-muted-foreground">
@@ -375,12 +347,12 @@ export function BotToolEditor({
             {host
               ? t(
                   'settings.bots.tools.details.commandWarningOnHost',
-                  'The command runs in this bot’s home folder on {{host}}. Orca may start it to check the server when you add or save. Only add software you trust.',
+                  'The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.',
                   { host }
                 )
               : t(
                   'settings.bots.tools.details.commandWarning',
-                  'The command runs in this bot’s home folder on this computer. Orca may start it to check the server when you add or save. Only add software you trust.'
+                  'The command runs in this bot’s home folder on this computer. Adding or saving can start it during the native check. Only add software you trust.'
                 )}
           </p>
         ) : null}
@@ -397,7 +369,7 @@ export function BotToolEditor({
             pending ||
             Boolean(pasteError) ||
             collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial && !unread)
+            (Boolean(invalid) && !canSubmitUntouchedInitial)
           }
         >
           {busy

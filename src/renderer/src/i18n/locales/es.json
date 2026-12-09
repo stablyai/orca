@@ -1154,7 +1154,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost se refiere al equipo de este bot.",
           "headers": "Encabezados",
-          "authHint": "Si el servidor requiere iniciar sesión en el navegador, aparecerá «Iniciar sesión» después de que Orca lo compruebe.",
+          "authHint": "Si el servidor requiere iniciar sesión en el navegador, aparecerá «Iniciar sesión» después de su comprobación nativa.",
           "executable": "Ejecutable",
           "commandPlaceholder": "npx",
           "args": "Argumentos",
@@ -1174,7 +1174,7 @@
           "disclosure": "Editar detalles",
           "nameTaken": "Ya existe una herramienta llamada {{name}}. Elige otro nombre.",
           "useName": "Usar {{name}}",
-          "commandWarning": "El comando se ejecuta en la carpeta de inicio de este bot en este equipo. Al agregarlo o guardarlo, Orca puede iniciarlo para comprobar el servidor. Agrega solo software de confianza.",
+          "commandWarning": "El comando se ejecuta en la carpeta de inicio de este bot en este equipo. Al agregarlo o guardarlo, puede iniciarse durante la comprobación nativa. Agrega solo software de confianza.",
           "cancel": "Cancelar",
           "saving": "Guardando…",
           "save": "Guardar cambios",
@@ -1193,7 +1193,7 @@
           "unconfirmed": "Sin confirmar",
           "checkAgain": "Verificar de nuevo",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "El comando se ejecuta en la carpeta de inicio de este bot en {{host}}. Al agregarlo o guardarlo, Orca puede iniciarlo para comprobar el servidor. Agrega solo software de confianza."
+          "commandWarningOnHost": "El comando se ejecuta en la carpeta de inicio de este bot en {{host}}. Al agregarlo o guardarlo, puede iniciarse durante la comprobación nativa. Agrega solo software de confianza."
         },
         "hostMcpNone": "Aún no hay ninguno en este host",
         "hostMcp": "Tus servidores MCP",

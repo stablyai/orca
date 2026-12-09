@@ -2028,7 +2028,7 @@
           "disclosure": "Details bearbeiten",
           "nameTaken": "Ein Werkzeug namens {{name}} existiert bereits. Wähle einen anderen Namen.",
           "useName": "{{name}} verwenden",
-          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Beim Hinzufügen oder Speichern kann Orca ihn starten, um den Server zu prüfen. Füge nur Software hinzu, der du vertraust.",
+          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust.",
           "cancel": "Abbrechen",
           "saving": "Wird gespeichert…",
           "save": "Änderungen speichern",
@@ -2047,7 +2047,7 @@
           "unconfirmed": "Nicht bestätigt",
           "checkAgain": "Erneut prüfen",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Beim Hinzufügen oder Speichern kann Orca ihn starten, um den Server zu prüfen. Füge nur Software hinzu, der du vertraust."
+          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust."
         },
         "hostMcpNone": "Auf diesem Host noch keine",
         "hostMcp": "Deine MCP-Server",

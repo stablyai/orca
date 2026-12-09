@@ -9,7 +9,7 @@ import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import type { SecretDraft } from '../../../../shared/bots/bot-tool-draft'
+import { hasSavedValue, type SecretDraft } from '../../../../shared/bots/bot-tool-draft'
 
 // A saved value in a dense row: hidden, but plainly there.
 const SAVED_DOTS = '\u2022'.repeat(16)
@@ -24,7 +24,7 @@ export function BotToolSecretRows({
   rows: SecretDraft[]
   kind: 'header' | 'variable'
   onChange: (rows: SecretDraft[]) => void
-  /** Settings' form: a lock on saved values. */
+  /** Settings' form: a lock on saved values, and no note unless saved rows are present. */
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
@@ -43,13 +43,15 @@ export function BotToolSecretRows({
       }
       return next
     })
-  const hasSaved = rows.some((row) => row.savedKey !== undefined)
+  const hasSaved = rows.some(hasSavedValue)
+  const showHint = !locked || hasSaved
 
   return (
     <div className="space-y-2">
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
-        const showLock = locked && row.configured && row.value === ''
+        const saved = hasSavedValue(row)
+        const showLock = locked && saved && row.value === ''
         return (
           <div
             key={row.id}
@@ -75,12 +77,7 @@ export function BotToolSecretRows({
                   kind === 'header' ? BOT_TOOL_HEADER_NAME_PATTERN : BOT_TOOL_ENV_NAME_PATTERN
                 ).test(row.key)
               }
-              onChange={(event) =>
-                update(index, {
-                  key: event.target.value,
-                  configured: event.target.value === row.savedKey
-                })
-              }
+              onChange={(event) => update(index, { key: event.target.value })}
               placeholder={t('settings.bots.tools.details.keyPlaceholder', 'Name')}
             />
             <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -101,12 +98,12 @@ export function BotToolSecretRows({
                 }
                 value={row.value}
                 maxLength={4096}
-                aria-invalid={row.key !== '' && !row.configured && row.value === ''}
+                aria-invalid={row.key !== '' && !saved && row.value === ''}
                 onChange={(event) => update(index, { value: event.target.value })}
                 placeholder={
-                  row.configured && dense
+                  saved && dense
                     ? SAVED_DOTS
-                    : row.configured
+                    : saved
                       ? t(
                           'settings.bots.tools.details.savedPlaceholder',
                           'Saved value · enter to replace'
@@ -170,15 +167,13 @@ export function BotToolSecretRows({
         type="button"
         variant="link"
         size="inlineText"
-        onClick={() =>
-          onChange([...rows, { id: createBrowserUuid(), key: '', value: '', configured: false }])
-        }
+        onClick={() => onChange([...rows, { id: createBrowserUuid(), key: '', value: '' }])}
       >
         {kind === 'header'
           ? t('settings.bots.tools.details.addHeader', '+ Add header')
           : t('settings.bots.tools.details.addVariable', '+ Add variable')}
       </Button>
-      {hasSaved ? (
+      {showHint ? (
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.bots.tools.details.secretsHint',
