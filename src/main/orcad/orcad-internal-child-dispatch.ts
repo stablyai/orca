@@ -37,17 +37,17 @@ export async function dispatchOrcadInternalMainChild(
       break
     }
     case 'stdio-bridge': {
-      const { runOrcadInternalStdioBridge } = await import('./orcad-internal-remote-helpers')
+      const { runOrcadInternalStdioBridge } = await import('./orcad-internal-remote-probes')
       runOrcadInternalStdioBridge(remainingArgs[0])
       break
     }
     case 'read-readiness-pid': {
-      const { runOrcadInternalReadReadinessPid } = await import('./orcad-internal-remote-helpers')
+      const { runOrcadInternalReadReadinessPid } = await import('./orcad-internal-remote-probes')
       runOrcadInternalReadReadinessPid(remainingArgs[0])
       break
     }
     case 'owner-admission': {
-      const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-helpers')
+      const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-probes')
       runOrcadInternalOwnerAdmission(remainingArgs[0])
       break
     }

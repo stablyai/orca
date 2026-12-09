@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -57,20 +57,24 @@ export function spawnBackendChild(args: {
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
-  const child = desktopAotRuntime
-    ? (createBackendParentIpcBridge(
-        spawn(desktopAotRuntime, buildOrcaInternalChildArgs('backend-entry'), {
+  const bridge = desktopAotRuntime
+    ? createBackendParentIpcBridge(
+        spawnProcess({
+          program: desktopAotRuntime,
+          args: buildOrcaInternalChildArgs('backend-entry'),
           cwd: dirname(desktopAotRuntime),
           stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
           env: (() => {
             const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env
-          })(),
-          ...(process.platform === 'win32' ? { windowsHide: true } : {})
+          })()
         })
-      ) as unknown as UtilityProcess)
+      )
+    : null
+  const child = bridge
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
+      (bridge as unknown as UtilityProcess)
     : utilityProcess.fork(entry, [], {
         serviceName: BACKEND_UTILITY_PROCESS_NAME,
         // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).

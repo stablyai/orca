@@ -21,8 +21,7 @@ function isBackendIpcEnvelope(value: unknown): value is BackendIpcEnvelope {
   return (
     typeof value === 'object' &&
     value !== null &&
-    '__orcaBackendIpc' in value &&
-    typeof (value as { __orcaBackendIpc: unknown }).__orcaBackendIpc === 'string'
+    typeof Object.getOwnPropertyDescriptor(value, '__orcaBackendIpc')?.value === 'string'
   )
 }
 

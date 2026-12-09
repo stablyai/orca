@@ -52,11 +52,12 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
+  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
   const sharedOptions = {
     cwd: dirname(process.execPath),
     env: pluginWorkerEnv(),
     serialization: 'advanced' as const,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'] as ['ignore', 'pipe', 'pipe', 'ipc']
+    stdio
   }
   const child: ChildProcess = isBunAotExecutable()
     ? spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
