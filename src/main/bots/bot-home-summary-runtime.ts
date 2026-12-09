@@ -22,6 +22,7 @@ import { watchBotTurnEnds } from './bot-run-turn-watch'
 import { requireStructuredHostUnlessShuttingDown } from './bot-structured-host'
 import { homeSummaryPrompt, homeSummaryText, type HomeSummarySource } from './bot-home-summary'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { watchHomeSummarySource } from './bot-home-summary-source-watch'
 
 const RETRY_MS = 15 * 60_000
 const RUN_LIMIT_MS = 5 * 60_000
@@ -114,6 +115,7 @@ async function runHomeSummary(
     mayStart: () => sourceCurrent() && !isHostShuttingDown()
   })
   let start: RunStart | undefined
+  let unwatchSource: (() => void) | undefined
   let error = 'Home context summary did not complete.'
   try {
     runtime.lookAround.update(bot.id, (state) => ({
@@ -148,6 +150,8 @@ async function runHomeSummary(
         sameJournalCursor(source.cursor, original.journal.cursor())
       )
     }
+    const sourceWatch = watchHomeSummarySource(host, source.sessionId, sourceCurrent, gate.finish)
+    unwatchSource = sourceWatch.dispose
     const beforeFirstMessage = async () => {
       await gate.beforeFirstMessage()
       const work = await host.currentWork(source.sessionId)
@@ -177,8 +181,12 @@ async function runHomeSummary(
       RUN_LIMIT_MS
     )
     gate.attach(start)
-    const ended = await awaitRunEnd(watch, turnHost, sessionId, start)
+    const ended = await Promise.race([
+      awaitRunEnd(watch, turnHost, sessionId, start),
+      sourceWatch.changed
+    ])
     if (
+      ended === 'stale' ||
       ended === 'timed_out' ||
       !('outcome' in ended) ||
       ended.outcome !== 'success' ||
@@ -196,6 +204,7 @@ async function runHomeSummary(
     return null
   } finally {
     gate.finish()
+    unwatchSource?.()
     try {
       await stopIfKept(gate, turnHost, sessionId, start)
     } finally {
