@@ -20,6 +20,7 @@ import {
   listRecipes,
   type EphemeralVmRecipeListResult
 } from './ephemeral-vm/ephemeral-vm-recipe-context'
+import { registerOrcaCloudProjectHandlers } from './cloud-environments/orca-cloud-project-handlers'
 import { setCloudMcpSyncProjects } from '../agent-mcp-sync/desktop/cloud-mcp-sync-ipc'
 
 export { noteCloudCreatePhase, noteCloudCreateProvisionChunk } from './cloud-create-phase-timing'
@@ -46,6 +47,7 @@ export function registerEphemeralVmCloudHandlers(store: Store): void {
   registerCloudCreatePhaseNotes()
   setCloudMcpSyncProjects(() => store.getProjects())
   installHostedSandbox(store)
+  registerOrcaCloudProjectHandlers(store)
   if (getHostedSandboxControlPlaneClient()) {
     installCloudBotWork(getAppEnvironment().getPath('userData'))
   }

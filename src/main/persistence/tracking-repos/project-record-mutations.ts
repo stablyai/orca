@@ -104,6 +104,15 @@ export function applyProjectRecordUpdates(
     }
     touchedPortableConfig = true
   }
+  if ('cloudTarget' in updates) {
+    // Set only by main's Orca Cloud link; the renderer's update schema never carries it.
+    if (updates.cloudTarget === undefined) {
+      delete project.cloudTarget
+    } else {
+      project.cloudTarget = updates.cloudTarget
+    }
+    touchedPortableConfig = true
+  }
   if ('localWindowsRuntimePreference' in updates) {
     for (const repoId of project.sourceRepoIds) {
       bumpLocalWorktreeScanGeneration(repoId)
