@@ -40,6 +40,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { insertWorkerMailMessage } from './worker-mail-recipient'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -63,7 +64,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   },
   handler: async (
     params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
+    {
+      orchestrationCaller,
+      runtime,
+      recordMutationReceipt,
+      orchestrationMutation,
+      signal,
+      captureWorkerMailRecipients
+    },
     access
   ) => {
     const db = runtime.getOrchestrationDb()
@@ -191,24 +199,31 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(db, original)
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
-    const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
-      refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
-      refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
-      const stored = db.insertMessage({
-        from: replyFrom,
-        senderDispatchId,
-        to: recipient.to,
-        subject: replySubject(original.subject),
-        body: params.body,
-        threadId: original.thread_id ?? original.id,
-        replyTo: original.id,
-        runId: recipient.runId,
-        // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
-      })
-      db.markAsRead([original.id], { kind: 'reply' })
-      return stored
-    })
+    const { value: reply, evidence } = runLifecycleWriteTransaction(
+      db.db,
+      'reply_with_answer',
+      () => {
+        refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
+        refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+        const stored = insertWorkerMailMessage(
+          { runtime, db, captureWorkerMailRecipients: captureWorkerMailRecipients === true },
+          {
+            from: replyFrom,
+            senderDispatchId,
+            to: recipient.to,
+            subject: replySubject(original.subject),
+            body: params.body,
+            threadId: original.thread_id ?? original.id,
+            replyTo: original.id,
+            runId: recipient.runId,
+            // Refuses a group room's second answer, before the original is marked read.
+            payload: botAnswerPayload(db, original, answerTurn !== null)
+          }
+        )
+        db.markAsRead([original.id], { kind: 'reply' })
+        return stored
+      }
+    )
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
       runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
@@ -219,6 +234,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     )
     const receipt = {
       message: exposeMessage(reply),
+      ...evidence,
       ...(warnings.length > 0 ? { warnings } : {})
     }
     return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
