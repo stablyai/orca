@@ -138,45 +138,6 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       ...(open ? {} : { remoteServerUpdateCheckOptions: null })
     })),
 
-  forgetRemoteServerUpdates: (environmentIds) => {
-    const entries = new Map(get().remoteServerUpdates)
-    const restarted: [PublicKnownRuntimeEnvironment, RemoteServerUpdateEntry][] = []
-    for (const id of environmentIds) {
-      if (!entries.has(id)) {
-        continue
-      }
-      const environment = get().runtimeEnvironments.find((item) => item.id === id)
-      if (environment && isListedRemoteServer(environment)) {
-        // Still listed, so re-paired: the new pairing starts from its own check.
-        const placeholder = checkingRemoteServerUpdateEntry(environment)
-        entries.set(id, placeholder)
-        restarted.push([environment, placeholder])
-      } else {
-        entries.delete(id)
-      }
-    }
-    if (entries.size === get().remoteServerUpdates.size && restarted.length === 0) {
-      return
-    }
-    set({ remoteServerUpdates: entries })
-    if (restarted.length > 0) {
-      void window.api.updater
-        .getVersion()
-        .then((clientVersion) =>
-          Promise.all(
-            restarted.map(async ([environment, placeholder]) =>
-              replaceOwnEntry(
-                set,
-                placeholder,
-                await inspectRemoteServerUpdate(environment, clientVersion, transport)
-              )
-            )
-          )
-        )
-        .catch(() => {})
-    }
-  },
-
   refreshRemoteServerUpdates: async (options, behavior) => {
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
@@ -313,6 +274,45 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       )
     } finally {
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+    }
+  },
+
+  forgetRemoteServerUpdates: (environmentIds) => {
+    const entries = new Map(get().remoteServerUpdates)
+    const restarted: [PublicKnownRuntimeEnvironment, RemoteServerUpdateEntry][] = []
+    for (const id of environmentIds) {
+      if (!entries.has(id)) {
+        continue
+      }
+      const environment = get().runtimeEnvironments.find((item) => item.id === id)
+      if (environment && isListedRemoteServer(environment)) {
+        // Still listed, so re-paired: the new pairing starts from its own check.
+        const placeholder = checkingRemoteServerUpdateEntry(environment)
+        entries.set(id, placeholder)
+        restarted.push([environment, placeholder])
+      } else {
+        entries.delete(id)
+      }
+    }
+    if (entries.size === get().remoteServerUpdates.size && restarted.length === 0) {
+      return
+    }
+    set({ remoteServerUpdates: entries })
+    if (restarted.length > 0) {
+      void window.api.updater
+        .getVersion()
+        .then((clientVersion) =>
+          Promise.all(
+            restarted.map(async ([environment, placeholder]) =>
+              replaceOwnEntry(
+                set,
+                placeholder,
+                await inspectRemoteServerUpdate(environment, clientVersion, transport)
+              )
+            )
+          )
+        )
+        .catch(() => {})
     }
   }
 })
