@@ -164,6 +164,54 @@ export function createClaudeBackgroundTaskTurnOpener(
   }
 }
 
+const SHELL_SEP = /^(?:&&|\|\||[;\n|])$/
+const WRAPPER_ARG_FLAGS = new Map<string, RegExp>([
+  ['timeout', /^(?:-[sk]|--(?:signal|kill-after))$/],
+  ['gtimeout', /^(?:-[sk]|--(?:signal|kill-after))$/],
+  ['env', /^-[uC]$/],
+  ['exec', /^-a$/],
+  ['nice', /^-n$/]
+])
+
+const commandBase = (token: string | undefined) =>
+  (token ?? '')
+    .replace(/^['"]|['"]$/g, '')
+    .split(/[\\/]/)
+    .pop() ?? ''
+
+function skipShellPrefixes(parts: readonly string[], start: number): number {
+  let i = start
+  while (i < parts.length && !SHELL_SEP.test(parts[i]!)) {
+    if (/^[A-Za-z_]\w*=/.test(parts[i]!)) {
+      i += 1
+      continue
+    }
+    const wrapper = commandBase(parts[i])
+    if (!/^(?:g?timeout|env|nohup|exec|command|nice)$/.test(wrapper)) {
+      break
+    }
+    const argFlag = WRAPPER_ARG_FLAGS.get(wrapper)
+    i += 1
+    while (i < parts.length && !SHELL_SEP.test(parts[i]!) && parts[i]!.startsWith('-')) {
+      const flag = parts[i]!
+      if (wrapper === 'command' && /^-[vV]$/.test(flag)) {
+        return i
+      }
+      i += 1
+      if (flag === '--') {
+        break
+      }
+      if (argFlag?.test(flag) && i < parts.length && !SHELL_SEP.test(parts[i]!)) {
+        i += 1
+      }
+    }
+    if (/^g?timeout$/.test(wrapper) && i < parts.length && !SHELL_SEP.test(parts[i]!)) {
+      i += 1
+    }
+  }
+  return i
+}
+
 /** True when a Bash command invokes `orca orchestration worker-start` (ignoring quoted args). */
 export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
   if (typeof name !== 'string' || name.toLowerCase() !== 'bash') {
@@ -179,22 +227,20 @@ export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
       /&&|\|\||[;\n|]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&|;\n])+/g
     ) ?? []
   for (let i = 0; i < parts.length;) {
-    while (i < parts.length && /^(?:&&|\|\||[;\n|])$|^[A-Za-z_]\w*=/.test(parts[i]!)) {
+    while (i < parts.length && SHELL_SEP.test(parts[i]!)) {
       i += 1
     }
-    const base =
-      (parts[i] ?? '')
-        .replace(/^['"]|['"]$/g, '')
-        .split(/[\\/]/)
-        .pop() ?? ''
+    i = skipShellPrefixes(parts, i)
     if (
-      /^(?:orca(?:-[a-z0-9-]+)?(?:\.exe)?|\$\{?ORCA_CLI_COMMAND\}?)$/i.test(base) &&
+      /^(?:orca(?:-[a-z0-9-]+)?(?:\.exe)?|\$\{?ORCA_CLI_COMMAND(?::-orca)?\}?)$/i.test(
+        commandBase(parts[i])
+      ) &&
       parts[i + 1] === 'orchestration' &&
       parts[i + 2] === 'worker-start'
     ) {
       return true
     }
-    while (i < parts.length && !/^(?:&&|\|\||[;\n|])$/.test(parts[i]!)) {
+    while (i < parts.length && !SHELL_SEP.test(parts[i]!)) {
       i += 1
     }
   }
