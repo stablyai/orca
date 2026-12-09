@@ -80,10 +80,14 @@ export function useNativeChatOlderHistoryAutoload({
     void loadRecorded()
   }
   // Lane callbacks change identity with their state; the observer must not.
-  const loadPageFromObserver = useEffectEvent(() => {
-    if (shouldObserve) {
-      loadPage()
+  const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
+    if (
+      !shouldObserve ||
+      (!autoLoad && !(root.clientHeight > 0 && root.scrollHeight <= root.clientHeight + 1))
+    ) {
+      return
     }
+    loadPage()
   })
 
   const loadEarlierManually = (): void => {
@@ -100,15 +104,16 @@ export function useNativeChatOlderHistoryAutoload({
       return
     }
     let observing = true
+    let sentinelIntersecting = false
     // Fill an underfilled viewport while following; prefetch 600px only while browsing or on first open.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (
-          observing &&
-          entries.at(-1)?.isIntersecting &&
-          (autoLoad || root.scrollHeight <= root.clientHeight + 1)
-        ) {
-          loadPageFromObserver()
+        if (!observing) {
+          return
+        }
+        sentinelIntersecting = entries.at(-1)?.isIntersecting === true
+        if (sentinelIntersecting) {
+          loadPageFromObserver(root)
         }
       },
       {
@@ -117,9 +122,32 @@ export function useNativeChatOlderHistoryAutoload({
       }
     )
     observer.observe(sentinel)
+
+    let resizeObserver: ResizeObserver | null = null
+    if (!autoLoad && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (observing && sentinelIntersecting) {
+          loadPageFromObserver(root)
+        }
+      })
+      const resizeTargets = new Set<Element>([root])
+      if (sentinel.parentElement && sentinel.parentElement !== root) {
+        resizeTargets.add(sentinel.parentElement)
+      }
+      for (const child of root.children) {
+        if (child !== sentinel) {
+          resizeTargets.add(child)
+        }
+      }
+      for (const target of resizeTargets) {
+        resizeObserver.observe(target)
+      }
+    }
+
     return () => {
       observing = false
       observer.disconnect()
+      resizeObserver?.disconnect()
     }
   }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
 

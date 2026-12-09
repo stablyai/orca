@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useLayoutEffect } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -14,7 +15,15 @@ type RecordedObserver = {
   disconnected: boolean
 }
 
+type RecordedResizeObserver = {
+  instance: ResizeObserver
+  callback: ResizeObserverCallback
+  observed: Element[]
+  disconnected: boolean
+}
+
 const originalIntersectionObserver = globalThis.IntersectionObserver
+const originalResizeObserver = globalThis.ResizeObserver
 
 function installMockIntersectionObserver(): RecordedObserver[] {
   const observers: RecordedObserver[] = []
@@ -52,6 +61,32 @@ function installMockIntersectionObserver(): RecordedObserver[] {
   }
 
   vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+  return observers
+}
+
+function installMockResizeObserver(): RecordedResizeObserver[] {
+  const observers: RecordedResizeObserver[] = []
+
+  class MockResizeObserver implements ResizeObserver {
+    private readonly record: RecordedResizeObserver
+
+    constructor(callback: ResizeObserverCallback) {
+      this.record = { instance: this, callback, observed: [], disconnected: false }
+      observers.push(this.record)
+    }
+
+    observe(target: Element): void {
+      this.record.observed.push(target)
+    }
+
+    unobserve(): void {}
+
+    disconnect(): void {
+      this.record.disconnected = true
+    }
+  }
+
+  vi.stubGlobal('ResizeObserver', MockResizeObserver)
   return observers
 }
 
@@ -96,6 +131,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   globalThis.IntersectionObserver = originalIntersectionObserver
+  globalThis.ResizeObserver = originalResizeObserver
 })
 
 describe('useNativeChatOlderHistoryAutoload', () => {
@@ -191,8 +227,9 @@ describe('useNativeChatOlderHistoryAutoload', () => {
     expect(loadEarlier).toHaveBeenCalledTimes(0)
   })
 
-  it('keeps the 600px prefetch margin when autoLoad is true', () => {
+  it('keeps the 600px prefetch margin and creates no ResizeObserver when autoLoad is true', () => {
     const observers = installMockIntersectionObserver()
+    const resizeObservers = installMockResizeObserver()
     const root = makeScrollRoot(600, 1200)
     const sentinel = document.createElement('div')
     const scrollRef = { current: root }
@@ -215,6 +252,7 @@ describe('useNativeChatOlderHistoryAutoload', () => {
     })
 
     expect(observers).toHaveLength(1)
+    expect(resizeObservers).toHaveLength(0)
     expect(observers[0]?.options?.rootMargin).toBe(
       `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px`
     )
@@ -224,5 +262,120 @@ describe('useNativeChatOlderHistoryAutoload', () => {
     })
 
     expect(loadEarlier).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not load when autoLoad is false and the viewport has zero layout height', () => {
+    const observers = installMockIntersectionObserver()
+    const root = makeScrollRoot(0, 0)
+    const sentinel = document.createElement('div')
+    const scrollRef = { current: root }
+    const loadEarlier = vi.fn(async () => 'applied' as const)
+
+    const { result } = renderHook(() =>
+      useNativeChatOlderHistoryAutoload({
+        scrollRef,
+        historyKey: 'session:1',
+        isVisible: true,
+        hasMore: true,
+        autoLoad: false,
+        loadingEarlier: false,
+        loadEarlier
+      })
+    )
+
+    act(() => {
+      result.current.sentinelRef(sentinel)
+    })
+
+    act(() => {
+      triggerIntersection(observers[0]!, true)
+    })
+
+    expect(loadEarlier).toHaveBeenCalledTimes(0)
+  })
+
+  it('rejects a stale autoLoad=true intersection callback after autoLoad commits to false on an overflowing root', () => {
+    const observers = installMockIntersectionObserver()
+    const root = makeScrollRoot(600, 620)
+    const sentinel = document.createElement('div')
+    const scrollRef = { current: root }
+    const loadEarlier = vi.fn(async () => 'applied' as const)
+    let staleObserver: RecordedObserver | null = null
+
+    const { result, rerender } = renderHook(
+      ({ autoLoad }: { autoLoad: boolean }) => {
+        const hook = useNativeChatOlderHistoryAutoload({
+          scrollRef,
+          historyKey: 'session:1',
+          isVisible: true,
+          hasMore: true,
+          autoLoad,
+          loadingEarlier: false,
+          loadEarlier
+        })
+        useLayoutEffect(() => {
+          if (!autoLoad && staleObserver) {
+            triggerIntersection(staleObserver, true)
+          }
+        }, [autoLoad])
+        return hook
+      },
+      { initialProps: { autoLoad: true } }
+    )
+
+    act(() => {
+      result.current.sentinelRef(sentinel)
+    })
+    expect(observers).toHaveLength(1)
+    staleObserver = observers[0]!
+
+    rerender({ autoLoad: false })
+
+    expect(loadEarlier).toHaveBeenCalledTimes(0)
+  })
+
+  it('rechecks underfill on resize when autoLoad is false and disconnects ResizeObserver on cleanup', () => {
+    const observers = installMockIntersectionObserver()
+    const resizeObservers = installMockResizeObserver()
+    const root = makeScrollRoot(600, 620)
+    const sentinel = document.createElement('div')
+    const content = document.createElement('div')
+    root.append(sentinel, content)
+    const scrollRef = { current: root }
+    const loadEarlier = vi.fn(async () => 'applied' as const)
+
+    const { result, unmount } = renderHook(() =>
+      useNativeChatOlderHistoryAutoload({
+        scrollRef,
+        historyKey: 'session:1',
+        isVisible: true,
+        hasMore: true,
+        autoLoad: false,
+        loadingEarlier: false,
+        loadEarlier
+      })
+    )
+
+    act(() => {
+      result.current.sentinelRef(sentinel)
+    })
+
+    expect(resizeObservers).toHaveLength(1)
+    expect(resizeObservers[0]?.observed).toEqual([root, content])
+
+    act(() => {
+      triggerIntersection(observers[0]!, true)
+    })
+    expect(loadEarlier).toHaveBeenCalledTimes(0)
+
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 700 })
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 700 })
+    act(() => {
+      resizeObservers[0]!.callback([], resizeObservers[0]!.instance)
+    })
+    expect(loadEarlier).toHaveBeenCalledTimes(1)
+
+    unmount()
+    expect(resizeObservers[0]?.disconnected).toBe(true)
   })
 })
