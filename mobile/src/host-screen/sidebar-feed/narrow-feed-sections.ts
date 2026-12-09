@@ -88,7 +88,7 @@ export function narrowFeedSections(
       continue
     }
     const depth = section.projectGroupDepth ?? 0
-    while (groups.length > 0 && groups[groups.length - 1].depth >= depth) {
+    while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
     const matchedByTitle = inMatchedAncestor() || section.title.toLowerCase().includes(query)
