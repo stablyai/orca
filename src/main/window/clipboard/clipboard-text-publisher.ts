@@ -30,6 +30,8 @@ type ClipboardTextPublisherDeps = {
   helperPath: () => string | Promise<string>
   run: typeof runProcess
   clearCache: () => void
+  // Clear before the helper instead of after it (see isWslgSession).
+  clearCacheFirst: () => boolean
   write: (text: string, kind: ClipboardTextWriteKind) => void | Promise<void>
   validate: (text: string) => Promise<string>
 }
@@ -84,12 +86,16 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     count += 1
     queuedCodeUnits += text.length
     const wayland = deps.isWayland()
+    const clearFirst = wayland && deps.clearCacheFirst()
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
         if (!wayland) {
           await deps.write(safeText, kind)
           return
+        }
+        if (clearFirst) {
+          deps.clearCache()
         }
         const result = await deps.run({
           program: await deps.helperPath(),
@@ -101,7 +107,9 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
         }
         // Discard any rejected Chromium source after the helper has established the actual owner.
-        deps.clearCache()
+        if (!clearFirst) {
+          deps.clearCache()
+        }
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
@@ -109,6 +117,14 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     })
   }
   return { publish, publishText }
+}
+
+// Why: WSLg has no data-control protocol, so the helper publishes through
+// Xwayland. A Chromium selection change while the compositor's X bridge is
+// converting the helper's selection can abort the compositor (#61998), taking
+// every WSLg app down. Clearing first leaves the helper as the last owner change.
+export function isWslgSession(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean {
+  return platform === 'linux' && Boolean(env.WSL_DISTRO_NAME?.trim() || env.WSL_INTEROP?.trim())
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -157,6 +173,7 @@ export const { publish: publishClipboardOperation, publishText: publishClipboard
     helperPath: publisherPath,
     run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
     clearCache: () => clipboard.clear(),
+    clearCacheFirst: () => isWslgSession(process.env, process.platform),
     write: (text, kind) =>
       kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
     validate: assertClipboardTextWriteWithinLimitWithYield
