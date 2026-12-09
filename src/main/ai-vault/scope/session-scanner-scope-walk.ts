@@ -18,7 +18,6 @@ import { parseSessionCandidates } from '../parsing/session-scanner-candidate-par
 import { sessionSortTime } from '../parsing/session-scanner-accumulator'
 import { ScannedSessionCollection } from '../parsing/session-root-dedup'
 import { canStopParsingSessions } from '../parsing/session-scan-cutoff'
-import { candidateFileTime } from '../scanners/antigravity/antigravity-transcript-candidates'
 import {
   discoveryFileCandidates,
   dropCodexHardlinkAliases
@@ -50,7 +49,10 @@ import {
   mayBeInScope,
   SCOPE_LOOKUP_BATCH
 } from './session-scanner-scope-cwd-check'
-import { prioritizeAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
+import {
+  candidateFileTime,
+  prioritizeAntigravityTranscriptCandidates
+} from '../scanners/antigravity/antigravity-transcript-candidates'
 
 export type PreparedScopeScan = {
   buckets: CwdBucketInventory[]
