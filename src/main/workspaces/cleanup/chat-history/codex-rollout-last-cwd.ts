@@ -63,7 +63,7 @@ async function readLastArchivedRolloutCwd(filePath: string): Promise<string | nu
   }
 }
 
-function readLastRolloutCwd(filePath: string): Promise<string | null> {
+export function readLastCodexRolloutCwd(filePath: string): Promise<string | null> {
   return isZstdTranscriptPath(filePath)
     ? readLastArchivedRolloutCwd(filePath)
     : readLastRecordedCwd(filePath, codexRecordCwd)
@@ -74,7 +74,7 @@ export function checkCodexRolloutStillIdleInGoneFolder(
   folderKey: string,
   now: number
 ): Promise<IdleInGoneFolderVerdict> {
-  return checkStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
+  return checkStillIdleInGoneFolder(filePath, folderKey, now, readLastCodexRolloutCwd)
 }
 
 /** Re-read right before deletion: idle, and its last turn ran in the gone folder, not where it was resumed. */
@@ -83,5 +83,5 @@ export function isCodexRolloutStillIdleInGoneFolder(
   folderKey: string,
   now: number
 ): Promise<boolean> {
-  return isStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
+  return isStillIdleInGoneFolder(filePath, folderKey, now, readLastCodexRolloutCwd)
 }

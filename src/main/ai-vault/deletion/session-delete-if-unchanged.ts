@@ -6,7 +6,7 @@ import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { isInGoneFolder } from '../../workspaces/cleanup/chat-history/gone-folder-identity'
+import { cwdMatchesTarget } from './session-delete-unchanged-cwd'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
   createAntigravityWorkspaceResolver,
@@ -45,6 +45,7 @@ export type DeleteSessionIfUnchangedTarget = {
   listedModifiedAt: string
   folderKey: string
   cwd: string | null
+  expectedFolderPath?: string
   removedAt?: number
 }
 export type DeleteSessionsIfUnchangedRequest = {
@@ -122,7 +123,7 @@ async function deleteOpenCodeIfUnchanged(
   if (timeIssue) {
     return { outcome: 'kept', reason: timeIssue }
   }
-  if (!(await isInGoneFolder(parsed.cwd, target.folderKey, request.wslMappedDrives))) {
+  if (!(await cwdMatchesTarget(parsed.cwd, target, request.wslMappedDrives))) {
     return { outcome: 'kept', reason: 'resumedElsewhere' }
   }
   signal?.throwIfAborted()
@@ -216,7 +217,7 @@ async function deleteFileTargetIfUnchanged(
   } else if (target.agent === 'cursor' && cwd === null) {
     cwd = await resolveCursorSessionCwd(target.filePath, signal)
   }
-  if (!cwd || !(await isInGoneFolder(cwd, target.folderKey, request.wslMappedDrives))) {
+  if (!cwd || !(await cwdMatchesTarget(cwd, target, request.wslMappedDrives))) {
     return { outcome: 'kept', reason: cwd ? 'resumedElsewhere' : 'unreadable' }
   }
   const [mainAfter, afterSnap] = await Promise.all([

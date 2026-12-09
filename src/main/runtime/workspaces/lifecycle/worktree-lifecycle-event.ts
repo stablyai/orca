@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { CapturedDeletedWorkspaceSession } from '../../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
 
 /** Host-qualified identity of the worktree, when it has one. Captured before a removal purges
  *  the metadata row, since listeners hear `removed` only after. */
@@ -16,6 +17,7 @@ export type RuntimeWorktreeLifecycleEvent =
       worktreeId: string
       path: string
       priorPaths?: string[]
+      capturedSessions?: CapturedDeletedWorkspaceSession[]
       isReplay?: boolean
     } & WorktreeLifecycleIdentity)
 

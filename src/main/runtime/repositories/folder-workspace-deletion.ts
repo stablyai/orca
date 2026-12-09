@@ -1,8 +1,15 @@
+import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   getConnectionExecutionHostId,
   isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  normalizeCapturedDeletedWorkspaceSessions,
+  type CapturedDeletedWorkspaceSession
+} from '../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -114,6 +121,7 @@ export async function deleteFolderWorkspaceRow(
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   let resolvedHostId: ExecutionHostId | undefined
+  let capturedSessions: CapturedDeletedWorkspaceSession[] | undefined
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
@@ -158,6 +166,20 @@ export async function deleteFolderWorkspaceRow(
       resolvedHostId =
         workspace.executionHostId ??
         (connectionId !== undefined ? getConnectionExecutionHostId(connectionId) : undefined)
+      if (resolvedHostId === LOCAL_EXECUTION_HOST_ID && !parseWslUncPath(workspace.folderPath)) {
+        const sleeping =
+          store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey
+        if (sleeping) {
+          const pairs: CapturedDeletedWorkspaceSession[] = []
+          for (const record of Object.values(sleeping)) {
+            const id = record.providerSession.id.trim()
+            if (record.worktreeId === worktreeId && id && isAiVaultAgent(record.agent)) {
+              pairs.push({ agent: record.agent, providerSessionId: id })
+            }
+          }
+          capturedSessions = normalizeCapturedDeletedWorkspaceSessions(pairs)
+        }
+      }
       // Twins share every record keyed by the id, so a twin added during teardown stops the delete here.
       assertUniqueIdWhenRequired(
         store,
@@ -181,8 +203,10 @@ export async function deleteFolderWorkspaceRow(
           kind: 'removed',
           worktreeId: folderWorkspaceKey(folderWorkspaceId),
           path: workspace.folderPath,
-          ...(resolvedHostId ? { hostId: resolvedHostId } : {})
+          ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
+          ...(capturedSessions ? { capturedSessions } : {})
         })
+        await store.flushPendingOrThrowAsync?.().catch(() => {})
       }
     }
     await cleanupState

@@ -14,6 +14,7 @@ import {
 } from './deleted-workspace-other-agents'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
+import { sweepDeletedFolderWorkspaceSessions } from './deleted-workspace-folder-sessions'
 import { mergeTombstoneKeys, readFolderWorkspaceTombstoneIds } from './deleted-workspace-tombstones'
 import {
   sweepGoneWorkspaceFolderGroups,
@@ -194,6 +195,7 @@ export async function sweepDeletedWorkspaceChatHistory(
     },
     deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
   )
+  await sweepDeletedFolderWorkspaceSessions(deps, scope, transcripts, agents, kept)
   const unsupportedAgentCount = await countOtherAgentsInGoneFolders(
     partitioned.otherAgentCwds,
     parents.ids,
