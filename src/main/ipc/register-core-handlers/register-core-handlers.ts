@@ -157,7 +157,8 @@ export async function registerCoreHandlers(
     const hostsReady = registerRuntimeHostHandlers(
       store,
       () => runtime.getConnectorCloud()?.knownAccount() ?? null,
-      lifecycleOptions.hostInitialization
+      lifecycleOptions.hostInitialization,
+      (environmentId) => Boolean(runtime.remoteServerLayouts?.isPureClientOrFrozen(environmentId))
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([

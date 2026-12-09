@@ -63,7 +63,7 @@ import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-sessio
 import {
   completeSecondarySelectionFields,
   isNoopMainOwnedWholePatch,
-  secondaryWindowOwnsPartition,
+  isSkippedMainOwnedPartition,
   withoutNonLocalMainOwnedGlobals,
   withoutNonLocalMainOwnedSnapshotGlobals,
   withoutSecondaryDiscardedPatchFields,
@@ -160,7 +160,7 @@ export function patchWorkspaceSessionByHost(
   )
   const rawRouted = routedSessionHostIds(state, slices)
   const routed = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new Set([...rawRouted].filter(secondaryWindowOwnsPartition))
+    ? new Set([...rawRouted].filter((hostId) => !isSkippedMainOwnedPartition(hostId)))
     : rawRouted
   acknowledged?.retainHosts(routed)
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {

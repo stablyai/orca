@@ -62,6 +62,7 @@ export function splitWorkspaceLayoutPort(
   const pureRemoteOf = (ws: WorkspaceIdentity): RemoteSplitWorkspaceLayouts | null => {
     const remote = deps.remoteLayouts?.() ?? null
     const hostId = remote ? getExecutionHostIdFromWorktreeHostIdentity(ws) : null
+    // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 fall through to runtime:* partitions on disk.
     return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
   }
   return {

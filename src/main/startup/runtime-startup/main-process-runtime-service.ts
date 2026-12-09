@@ -42,6 +42,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layo
 import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
 import type { RuntimeDesktopHostPorts } from '../../backend/runtime-desktop-host-ports'
+import { fullAppWindows, onAppWindowsChanged } from '../../window/app-window-registry'
 import {
   attachSharedRuntimeHostPorts,
   bindSharedRuntimeAgentHooks,
@@ -164,10 +165,23 @@ export function initializeMainProcessRuntime(
     )
     agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
     agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+    runtime.remoteServerLayouts?.partitions.initialize(getProfileUserDataPath(), {
+      getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
+      readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+      onHandBackToStore: (hostId, session) => {
+        store.handBackDowngradedRuntimeSession(hostId, session)
+      }
+    })
+    const detachWindowWatch = onAppWindowsChanged((event) => {
+      if (event.type === 'unregistered' && event.entry.trust === 'full') {
+        runtime.remoteServerLayouts?.onWindowClosed(event.entry.windowKey)
+      }
+    })
     const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
       createRemoteServerLayoutTransport(() => userDataPath)
     )
     deps.registerCleanup(() => {
+      detachWindowWatch()
       detachRemoteLayouts?.()
       runtime.remoteServerLayouts?.dispose()
     })
@@ -184,7 +198,7 @@ export function initializeMainProcessRuntime(
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
-    runtime.remoteServerLayouts?.forgetEnvironment(environmentId)
+    runtime.remoteServerLayouts?.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
   return runtime

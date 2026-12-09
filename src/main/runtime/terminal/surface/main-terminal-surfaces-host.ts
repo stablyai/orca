@@ -27,6 +27,8 @@ export type MainTerminalSurfacesHost = {
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   /** Identity token of the cached worktree listing; a change may alter twin-repo routing. */
   routeListingToken?: () => unknown
+  /** Excludes pure-client paired runtime:* partitions from TerminalSurfaceIndex. */
+  isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
   /** The PTY registry's terminal of that id, or null. */
   registered: (ptyId: string) => BoundTerminal | null
   /** Whether the host certified the terminal exited (not merely disconnected or unverifiable). */

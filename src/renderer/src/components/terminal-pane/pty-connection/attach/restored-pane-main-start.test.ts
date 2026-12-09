@@ -61,7 +61,21 @@ const mocks = vi.hoisted(() => {
     reconcileWorktreeTabModel: () => ({ renderableTabCount: 0 })
   }
   const storeSubscribers = new Set<(state: typeof storeState) => void>()
-  const routing = { routedOrigin: false }
+  const routing: {
+    routedOrigin: boolean
+    deferApply: boolean
+    pendingApply: (() => void) | null
+    flushPendingApply: () => void
+  } = {
+    routedOrigin: false,
+    deferApply: false,
+    pendingApply: null,
+    flushPendingApply() {
+      const fn = this.pendingApply
+      this.pendingApply = null
+      fn?.()
+    }
+  }
   return {
     layoutApplyCalls,
     runtimeRpcCalls,
@@ -110,23 +124,30 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
     }
   ) => {
     mocks.layoutApplyCalls.push({ worktreeId, command })
-    if (
-      command &&
-      typeof command === 'object' &&
-      'type' in command &&
-      (command.type === 'startPane' || command.type === 'restartPane') &&
-      'paneKey' in command &&
-      typeof command.paneKey === 'string'
-    ) {
-      // Main publishes the pane as starting before its layout.apply reply fires apply().
-      mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
+    const finish = (): void => {
+      if (
+        command &&
+        typeof command === 'object' &&
+        'type' in command &&
+        (command.type === 'startPane' || command.type === 'restartPane') &&
+        'paneKey' in command &&
+        typeof command.paneKey === 'string'
+      ) {
+        // Main publishes the pane as starting before its layout.apply reply fires apply().
+        mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
+      }
+      handlers.apply?.(
+        {},
+        mocks.routing.routedOrigin
+          ? { framesKey: 'env-paired-1', routed: true }
+          : { framesKey: 'local', routed: false }
+      )
     }
-    handlers.apply?.(
-      {},
-      mocks.routing.routedOrigin
-        ? { framesKey: 'env-paired-1', routed: true }
-        : { framesKey: 'local', routed: false }
-    )
+    if (mocks.routing.deferApply) {
+      mocks.routing.pendingApply = finish
+    } else {
+      finish()
+    }
     return true
   }
 }))
@@ -690,19 +711,72 @@ describe('restored panes and initial activation tabs start in main, never throug
         expect.objectContaining({ sessionId: 'remote:env-paired-1:h-started' })
       )
 
-      // Timeout path: server never clears starting or binds a handle -> bounded timeout reports failure.
+      // R3-1: time the server reports the pane as `starting` must NOT trip the 15 s timeout;
+      // a slow start (> 15 s) still attaches cleanly once starting clears with its bound handle.
       mocks.reportedErrors.length = 0
-      const stuckSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      const slowSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
       mocks.storeState.terminalLayoutsByTabId = {
         [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
       }
-      runDeferredSessionAttach(stuckSession)
+      runDeferredSessionAttach(slowSession)
+      vi.advanceTimersByTime(ROUTED_START_WAIT_TIMEOUT_MS + 10_000)
+      expect(mocks.reportedErrors).toHaveLength(0)
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-slow' }
+        }
+      }
+      notify()
+      expect(slowSession.transport.connect).toHaveBeenCalledTimes(1)
+      expect(slowSession.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-slow' })
+      )
+
+      // R3-1 + S3 + S7: when the server never reports starting within 15 s, surface failure;
+      // if the start resolves late after timeout, still attach its terminal and clear the failure card.
+      mocks.reportedErrors.length = 0
+      mocks.routing.deferApply = true
+      mocks.routing.pendingApply = null
+      const clearedErrors: [number, string | undefined][] = []
+      const lateSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      lateSession.deps.onPtyErrorClearedRef = {
+        current: (paneId, message) => clearedErrors.push([paneId, message])
+      }
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      runDeferredSessionAttach(lateSession)
       expect(mocks.reportedErrors).toHaveLength(0)
       vi.advanceTimersByTime(ROUTED_START_WAIT_TIMEOUT_MS)
       expect(mocks.reportedErrors).toHaveLength(1)
+      expect(clearedErrors).toHaveLength(0)
+      expect(lateSession.transport.connect).not.toHaveBeenCalled()
+
+      // Late reply arrives with a bound handle -> must still attach and clear the timeout card!
+      mocks.routing.flushPendingApply()
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-late' }
+        }
+      }
+      notify()
+      expect(lateSession.transport.connect).toHaveBeenCalledTimes(1)
+      expect(lateSession.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-late' })
+      )
+      expect(clearedErrors).toEqual([
+        [lateSession.pane.id, 'The terminal could not start: terminal_not_started']
+      ])
     } finally {
       stopRoute()
       mocks.routing.routedOrigin = false
+      mocks.routing.deferApply = false
+      mocks.routing.pendingApply = null
       vi.useRealTimers()
     }
   })

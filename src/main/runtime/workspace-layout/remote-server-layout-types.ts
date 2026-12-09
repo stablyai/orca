@@ -4,6 +4,9 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
@@ -32,6 +35,92 @@ export type RemoteServerLayoutTransport = {
     environmentId: string,
     command: LayoutCommand
   ) => Promise<LayoutApplyReply | null>
+}
+
+export type SubscribeRemoteWindowOptions = {
+  readonly environmentId: string
+  readonly subscriptionId: string
+  readonly windowKey: string
+  readonly wanted?: (key: string) => boolean
+  readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
+  readonly onRefused?: (code: string) => void
+}
+
+export type RemoteLayoutStructuralDelta =
+  | { readonly kind: 'replace' }
+  | {
+      readonly kind: 'delta'
+      readonly updatedKeys: readonly string[]
+      readonly removedKeys: readonly string[]
+    }
+
+/** Extract which workspaces structurally changed in an applied remote layout frame (S4). */
+export function extractRemoteStructuralDelta(
+  applied:
+    | { readonly kind: 'reset' }
+    | { readonly kind: 'workspace'; readonly key: string }
+    | { readonly kind: 'removed'; readonly key: string }
+    | { readonly kind: 'records'; readonly workspaces: readonly WorkspaceLayoutRecordChange[] }
+): RemoteLayoutStructuralDelta | null {
+  if (applied.kind === 'reset') {
+    return { kind: 'replace' }
+  }
+  if (applied.kind === 'workspace') {
+    return { kind: 'delta', updatedKeys: [applied.key], removedKeys: [] }
+  }
+  if (applied.kind === 'removed') {
+    return { kind: 'delta', updatedKeys: [], removedKeys: [applied.key] }
+  }
+  const updatedKeys: string[] = []
+  const removedKeys: string[] = []
+  for (const change of applied.workspaces) {
+    if (change.change === 'removed') {
+      removedKeys.push(change.key)
+    } else if (
+      change.change === 'layout' ||
+      change.workspace !== undefined ||
+      (change.tabs?.set?.length ?? 0) > 0 ||
+      (change.tabs?.removed?.length ?? 0) > 0
+    ) {
+      updatedKeys.push(change.key)
+    }
+  }
+  return updatedKeys.length > 0 || removedKeys.length > 0
+    ? { kind: 'delta', updatedKeys, removedKeys }
+    : null
+}
+
+export type ReadableRemoteLayoutCache = {
+  readonly hadLiveSnapshot: boolean
+  get(key: string): PublishedWorkspaceLayout | undefined
+  snapshot(): { key: string; layout: PublishedWorkspaceLayout }[]
+}
+
+export function snapshotMapFromRemoteCache(
+  cache: ReadableRemoteLayoutCache | undefined
+): Record<string, PublishedWorkspaceLayout> | null {
+  return cache?.hadLiveSnapshot
+    ? Object.fromEntries(cache.snapshot().map((entry) => [entry.key, entry.layout]))
+    : null
+}
+
+export function updatedEntriesFromRemoteCache(
+  cache: ReadableRemoteLayoutCache,
+  keys: readonly string[]
+): { key: string; layout: PublishedWorkspaceLayout }[] {
+  const updated: { key: string; layout: PublishedWorkspaceLayout }[] = []
+  for (const key of keys) {
+    const layout = cache.get(key)
+    if (layout) {
+      updated.push({ key, layout })
+    }
+  }
+  return updated
+}
+
+export type RemoteServerCatalogLookup = {
+  readonly hasWorkspace: (ws: WorkspaceIdentity) => boolean
+  readonly hasWorkspaceForRepo: (hostId: ExecutionHostId, repoId: string) => boolean
 }
 
 export type RemoteSplitWorkspaceLayouts = {

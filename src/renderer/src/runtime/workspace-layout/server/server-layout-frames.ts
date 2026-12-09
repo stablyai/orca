@@ -32,6 +32,7 @@ import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
+import { createPureClientFreezeController } from './pure-client-desktop-overlay-sync'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import {
@@ -72,6 +73,9 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
+  const pureFreeze = createPureClientFreezeController(environmentId, pureClient, () =>
+    store.getState()
+  )
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
@@ -102,6 +106,7 @@ function openServerFrames(
     } else if (pureClient && (live || serverRemoved)) {
       syncPureClientMirrorGate(environmentId, pureClient, true)
     }
+    pureFreeze.settle(live, handover.hasPending())
     return added
   }
   /** The banner shows the held panes of the workspaces these frames draw, when the server can reopen them. */
@@ -120,8 +125,9 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  const handBack = (): void => {
+  const handBack = (notifyMainUnfreeze = false): void => {
     live = false
+    pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
     gate(new Set(), false, true)
@@ -201,9 +207,10 @@ function openServerFrames(
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
-        handBack()
+        handBack(true)
         onRefused()
       } else if (!pureClient && status.state === 'lost') {
+        // COMPAT(paired-legacy-mirror): older servers hand workspaces back to the mirror on disconnect.
         handBack()
       }
     }
@@ -222,6 +229,7 @@ function openServerFrames(
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
       viewReport.update(state, gated, applyingFrames)
+      pureFreeze.onStoreChange(state, live)
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
     const next = [
@@ -259,6 +267,7 @@ function openServerFrames(
     gated: () => gated,
     close: (returnWorkspaces) => {
       handleWaitTimer.stop()
+      pureFreeze.close(returnWorkspaces)
       handover.close()
       stopRoutes()
       stopOwnershipWatch()

@@ -197,10 +197,6 @@ test.describe('multi-window paired-server workspaces on layout.remoteClient.v1',
   test('pop-out workspace window and tab window share 1 upstream subscription, keep independent views, move tabs, and write 0 runtime:* rows', async ({
     testRepoPath
   }, testInfo) => {
-    test.fail(
-      true,
-      'Requires PR 1-4 (layout.remoteClient.v1, desktop-main upstream layout stream, viewId-scoped layout.reportView, and frozen runtime:* writes)'
-    )
     test.setTimeout(420_000)
 
     const secondRepoDir = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-paired-mw-b-'))

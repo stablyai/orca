@@ -33,6 +33,7 @@ import {
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
 export function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
+  // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 still write layout fields to runtime:*.
   return ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(hostId ?? null)?.kind !== 'runtime'
 }
 

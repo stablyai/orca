@@ -21,6 +21,7 @@ import {
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import {
   runLayoutPaneStarts,
+  sleepLayoutCommandRun,
   startsPanes,
   stopReplacedTerminals
 } from '../recovery/layout-command-pane-starts'
@@ -85,6 +86,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
    * statuses in and its effects out. Undefined for any other command, and with the switch off.
    */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
+    const sleepRun = sleepLayoutCommandRun(command, this.paneStartStatuses)
+    if (sleepRun) {
+      return sleepRun
+    }
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || command.type === 'renameTabs' || !startsPanes(command)) {
       return undefined
     }

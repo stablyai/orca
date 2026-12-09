@@ -4,8 +4,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { setPureClientPartitionFrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
@@ -33,6 +36,8 @@ type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
   /** Enumerate actual persisted partitions, including SSH folder-only hosts absent from repos. Optional channel preserves older-main catalog-only startup. */
   listHostIds?: () => Promise<ExecutionHostId[]>
+  /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
+  listPureClientFrozen?: () => Promise<string[]>
 }
 
 export type WorkspaceSessionHostRead = {
@@ -177,6 +182,16 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     ...listKnownRuntimeHostIds(repos),
     ...additionalRuntimeHostIds
   ])
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && api.listPureClientFrozen) {
+    try {
+      for (const envId of await api.listPureClientFrozen()) {
+        setPureClientPartitionFrozen(envId, true)
+        runtimeHostIds.add(toRuntimeExecutionHostId(envId))
+      }
+    } catch {
+      // Older main without listPureClientFrozen falls back to catalog-driven hydration.
+    }
+  }
   const sshHostIds = new Set<ExecutionHostId>(listKnownSshHostIds(repos))
   for (const hostId of await listPersistedSshPartitionHostIds(api)) {
     sshHostIds.add(hostId)

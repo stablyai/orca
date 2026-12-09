@@ -17,6 +17,7 @@ import type { WindowOwnershipSnapshot } from '../../../../../shared/window-owner
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
@@ -112,24 +113,24 @@ export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   return owned === null || owned.has(hostId)
 }
 
-/** Strip non-local slices that this secondary window owns nothing on before diffing or sending IPC. */
-export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): HostSessionSlices {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow()) {
-    return slices
-  }
-  const owned = ownedHostsForSecondaryWindow(
-    currentWindowKey(),
-    getWindowOwnershipSnapshot(),
-    hasWindowOwnershipSnapshotHydrated()
+/** True when a main-owned build skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
+export function isSkippedMainOwnedPartition(hostId: ExecutionHostId): boolean {
+  return (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    (!secondaryWindowOwnsPartition(hostId) || isPureClientPartitionFrozenHost(hostId))
   )
-  if (owned === null) {
+}
+
+/** Strip non-local slices that this window must not write (unowned secondary partitions and frozen pure-client paired hosts). */
+export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): HostSessionSlices {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return slices
   }
   let droppedAny = false
   const kept: HostSessionSlices = {}
   for (const [key, slice] of Object.entries(slices)) {
     const hostId = normalizeExecutionHostId(key)
-    if (hostId && hostId !== LOCAL_EXECUTION_HOST_ID && !owned.has(hostId)) {
+    if (hostId && hostId !== LOCAL_EXECUTION_HOST_ID && isSkippedMainOwnedPartition(hostId)) {
       droppedAny = true
       continue
     }
@@ -140,19 +141,19 @@ export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): Ho
 
 function hasAnyOwnedRuntimePartition(state: HostPersistenceState): boolean {
   for (const hostId of state.hydratedRuntimeSessionHostIds ?? []) {
-    if (secondaryWindowOwnsPartition(hostId)) {
+    if (!isSkippedMainOwnedPartition(hostId)) {
       return true
     }
   }
   for (const repo of state.repos) {
     const hostId = getRepoExecutionHostId(repo)
-    if (parseExecutionHostId(hostId)?.kind === 'runtime' && secondaryWindowOwnsPartition(hostId)) {
+    if (parseExecutionHostId(hostId)?.kind === 'runtime' && !isSkippedMainOwnedPartition(hostId)) {
       return true
     }
   }
   for (const owner of [...(selectFolderWorkspaces(state) ?? []), ...(state.projectGroups ?? [])]) {
     const parsed = parseExecutionHostId(owner.executionHostId)
-    if (parsed?.kind === 'runtime' && secondaryWindowOwnsPartition(parsed.id)) {
+    if (parsed?.kind === 'runtime' && !isSkippedMainOwnedPartition(parsed.id)) {
       return true
     }
   }

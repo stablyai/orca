@@ -6,6 +6,7 @@ import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-p
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
   adoptMainBinding,
+  clearPaneStartFailure,
   showPaneStartFailure,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
@@ -80,17 +81,25 @@ export function startPaneThroughMainThenAttach(
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
-    let settled = false
+    let resolved = false
+    let timedOut = false
+    let attached = false
     let timeout: ReturnType<typeof setTimeout> | null = null
-    const finish = (value: string | null | Promise<string | null>): void => {
-      if (settled) {
-        return
-      }
-      settled = true
+    let stopStartWatch: (() => void) | null = null
+    const clearTimer = (): void => {
       if (timeout !== null) {
         clearTimeout(timeout)
         timeout = null
       }
+    }
+    const finish = (value: string | null | Promise<string | null>): void => {
+      if (resolved) {
+        return
+      }
+      resolved = true
+      clearTimer()
+      stopStartWatch?.()
+      stopStartWatch = null
       const idx = session.waitTeardowns.indexOf(teardown)
       if (idx !== -1) {
         session.waitTeardowns.splice(idx, 1)
@@ -99,25 +108,43 @@ export function startPaneThroughMainThenAttach(
     }
     const teardown = (): void => finish(null)
     session.waitTeardowns.push(teardown)
-    if (session.runtimeEnvironmentId !== null) {
-      timeout = setTimeout(() => {
-        if (!settled) {
-          showPaneStartFailure(session, 'terminal_not_started')
-          finish(null)
-        }
-      }, ROUTED_START_WAIT_TIMEOUT_MS)
+    const syncTimer = (status: string | undefined): void => {
+      if (resolved || session.runtimeEnvironmentId === null) {
+        return
+      }
+      // Do not count time the server actively reports the pane as starting/resuming (R3-1).
+      if (status === 'starting' || status === 'resuming') {
+        clearTimer()
+        return
+      }
+      if (timeout === null) {
+        timeout = setTimeout(() => {
+          timeout = null
+          if (!resolved) {
+            timedOut = true
+            showPaneStartFailure(session, 'terminal_not_started')
+            finish(null)
+          }
+        }, ROUTED_START_WAIT_TIMEOUT_MS)
+      }
     }
     const sent = startPaneThroughMain(session, {
       attach: () => {
-        if (settled) {
+        if (session.disposed || attached) {
           return
         }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
         if (ptyId) {
+          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
+          // and clears the timeout failure card (S7).
+          attached = true
+          if (timedOut) {
+            clearPaneStartFailure(session, 'terminal_not_started')
+          }
           // Main started a fresh terminal: follow its output, as a window start does.
           session.resetFreshSpawnFollowOutput()
           startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
-        } else if (session.runtimeEnvironmentId !== null) {
+        } else if (!resolved && session.runtimeEnvironmentId !== null) {
           showPaneStartFailure(session, 'terminal_not_started')
         }
         finish(ptyId)
@@ -130,6 +157,13 @@ export function startPaneThroughMainThenAttach(
     })
     if (!sent) {
       finish(today())
+      return
+    }
+    if (!resolved && session.runtimeEnvironmentId !== null) {
+      syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
+      stopStartWatch = useAppStore.subscribe((state) => {
+        syncTimer(state.terminalPaneStartsByPaneKey[session.cacheKey]?.status)
+      })
     }
   })
 }

@@ -16,6 +16,7 @@ import type {
   WorkspaceSessionSetResult
 } from '../../../shared/workspace-session/desktop-relay-write'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
 export type WorkspaceSessionApi = {
   session: {
@@ -58,6 +59,15 @@ export type WorkspaceSessionApi = {
     flush: () => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
+    /** Mark a layout.remoteClient.v1 server's runtime:* partition frozen after handover settles. */
+    setPureClientFrozen?: (environmentId: string, frozen: boolean) => Promise<void>
+    /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
+    listPureClientFrozen?: () => Promise<string[]>
+    /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
+    savePureClientDesktopOverlay?: (
+      environmentId: string,
+      patch: PureClientDesktopOverlayPatch
+    ) => Promise<void>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

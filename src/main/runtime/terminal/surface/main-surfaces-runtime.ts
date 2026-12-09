@@ -119,10 +119,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.mainSurfaces().refreshOwnedRows(only)
     }
-    this.mainSurfaces().refreshOwnedRows(only)
   }
 
   private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
@@ -144,10 +143,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
   setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.readBrowserTabLiveRow = reader
     }
-    this.readBrowserTabLiveRow = reader
   }
 
   /** A window page's live row fields changed: main's rows of its workspace take them. */
@@ -158,10 +156,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   protected mainOwnedViewReported = (workspaces: Iterable<string>): void => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.refreshMainOwnedRows(workspaces)
     }
-    this.refreshMainOwnedRows(workspaces)
   }
 
   /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout
@@ -219,6 +216,10 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
   }
 
+  protected isPureClientPartitionExcluded(_hostId: string): boolean {
+    return false
+  }
+
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       throw new Error('layout_owner_disabled')
@@ -228,8 +229,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
       routeListingToken: () => this.getTwinRepoRouteListingToken(),
+      isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
-      // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))

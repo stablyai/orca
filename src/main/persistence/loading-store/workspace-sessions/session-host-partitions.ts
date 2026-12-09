@@ -83,16 +83,11 @@ export class SessionHostPartitionOperations {
 
   getWorkspaceSession(hostId?: string | null): PersistedState['workspaceSession'] {
     const resolved = resolveHostId(hostId)
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      return (
-        this[sessionHostPartitionOperationsContext].runtime.state.workspaceSession ??
-        getDefaultWorkspaceSession()
-      )
-    }
+    const { state } = this[sessionHostPartitionOperationsContext].runtime
     return (
-      this[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId?.[
-        resolved
-      ] ?? getDefaultWorkspaceSession()
+      (resolved === LOCAL_EXECUTION_HOST_ID
+        ? state.workspaceSession
+        : state.workspaceSessionsByHostId?.[resolved]) ?? getDefaultWorkspaceSession()
     )
   }
 
@@ -110,6 +105,12 @@ export class SessionHostPartitionOperations {
   getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[] {
     const { state } = this[sessionHostPartitionOperationsContext].runtime
     return savedSessionPartitionIds(state.workspaceSessionsByHostId)
+  }
+
+  handBackDowngradedRuntimeSession(hostId: ExecutionHostId, session: WorkspaceSessionState): void {
+    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+      setHostWorkspaceSession(this, hostId, { ...this.getWorkspaceSession(hostId), ...session })
+    }
   }
 
   removeWorkspaceSessionHost(hostId: ExecutionHostId): void {
@@ -130,17 +131,15 @@ export class SessionHostPartitionOperations {
   }
 
   readTerminalScrollbackSnapshotAsync(ref: string): Promise<string | null> {
-    return readTerminalScrollbackSnapshot(
-      ref,
+    const storage =
       this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
-    )
+    return readTerminalScrollbackSnapshot(ref, storage)
   }
 
   statTerminalScrollbackSnapshotSize(ref: string): Promise<number | null> {
-    return statTerminalScrollbackSnapshotSize(
-      ref,
+    const storage =
       this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
-    )
+    return statTerminalScrollbackSnapshotSize(ref, storage)
   }
 
   getWorktreeIdForTab(tabId: string): string | undefined {

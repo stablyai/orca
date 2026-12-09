@@ -291,6 +291,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
+    isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     ...this.paneFactSources()
   })

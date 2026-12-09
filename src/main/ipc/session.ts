@@ -3,8 +3,6 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
-import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
-import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
@@ -22,6 +20,7 @@ import {
   registerDesktopRelayHandlers
 } from './session-desktop-relays'
 import {
+  isSessionPartitionFenced,
   recordSessionWriteTrace,
   registerSessionCloseTerminalSurfaceHandler,
   registerSessionReadAndFlushHandlers,
@@ -46,19 +45,13 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
-import {
-  refusesWindowWrites,
-  windowSessionWrite,
-  withoutTeammateWindowView
-} from '../persistence/window-session-write'
+import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
-    refusesWindowWrites(hostId) ||
-    isFrozenOrcadSourceSessionPartition(store, hostId) ||
-    isWslMoveWindowWriteHeld()
+    isSessionPartitionFenced(store, runtime, hostId)
 
   const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null =>
     resolveFullWindowSender(event)?.windowKey ?? null
@@ -69,7 +62,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     typeof runtime.shutdownReconnectFactsFor === 'function'
       ? runtime.shutdownReconnectFactsFor.bind(runtime)
       : undefined
-  // Main owns layout membership: it writes the window's view record into its own layout records.
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
@@ -83,7 +75,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       reconnectFactsFor,
       store
     )
-  /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,
     hostId: string | null | undefined,
@@ -100,7 +91,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       store,
       entries
     )
-    // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
       save: patch,
       written: touched ? windowWrittenWorkspaces(stored, patch, touched, entries) : undefined,
@@ -233,7 +223,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     'session:patch',
     (event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
       const sender = resolveFullWindowSender(event)
-      if (!sender) {
+      if (!sender || isFenced(hostId)) {
         recordSessionWriteTrace({ op: 'patch', hostId, outcome: 'skipped', sender })
         return
       }
@@ -271,7 +261,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
       const sender = resolveFullWindowSender(event)
-      if (!sender) {
+      if (!sender || isFenced(hostId)) {
         recordSessionWriteTrace({ op: 'patch-entries', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
       }

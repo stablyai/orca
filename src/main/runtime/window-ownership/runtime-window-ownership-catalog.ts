@@ -35,6 +35,7 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
+import type { RemoteServerCatalogLookup } from '../workspace-layout/remote-server-layout-types'
 import {
   collectLocalBotGroupHomes,
   collectLocalBotIdsByHome,
@@ -46,6 +47,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
+  readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
   readonly refreshResolvedWorktrees?: () => Promise<void>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
@@ -246,13 +248,11 @@ export function createRuntimeWindowOwnershipCatalog(
 
     hasProject(hostId, repoId) {
       const store = deps.getStore()
-      if (store?.getRepos().some((r) => r.id === repoId && getRepoExecutionHostId(r) === hostId)) {
-        return true
-      }
       const servers = deps.getPairedServerRows()?.peekSnapshot()?.servers
-      return (
-        servers?.some((s) => s.hostId === hostId && s.rows.some((r) => r.repoId === repoId)) ??
-        false
+      return Boolean(
+        store?.getRepos().some((r) => r.id === repoId && getRepoExecutionHostId(r) === hostId) ||
+        servers?.some((s) => s.hostId === hostId && s.rows.some((r) => r.repoId === repoId)) ||
+        deps.getRemoteServerLayouts?.()?.hasWorkspaceForRepo(hostId, repoId)
       )
     },
 
@@ -276,8 +276,17 @@ export function createRuntimeWindowOwnershipCatalog(
         }
       }
       const meta = store?.getWorktreeMetaForHost?.(workspaceKey, hostId)
-      return meta
-        ? { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
+      if (meta) {
+        return { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
+      }
+      return deps
+        .getRemoteServerLayouts?.()
+        ?.hasWorkspace(workspaceIdentityOf(hostId, workspaceKey))
+        ? {
+            exists: true,
+            isArchived: false,
+            ...(parsedScope?.type === 'folder' ? { isFolder: true } : {})
+          }
         : { exists: false, isArchived: false }
     },
 
@@ -292,10 +301,8 @@ export function createRuntimeWindowOwnershipCatalog(
         : null
     },
 
-    getMainActiveRepoId() {
-      return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
-    },
-
+    getMainActiveRepoId: () =>
+      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
     describeClaimTitle: (claim, options) =>
       describeWindowClaimTitle({ claim, ...titleContext(), options }),
     describeClaimTitles: (claims, options) =>
@@ -306,9 +313,7 @@ export function createRuntimeWindowOwnershipCatalog(
         if (producer.resolvedWorktrees() === null) {
           await producer.ready()
         }
-        return
-      }
-      if (deps.getCachedResolvedWorktrees() === undefined) {
+      } else if (deps.getCachedResolvedWorktrees() === undefined) {
         await deps.refreshResolvedWorktrees?.()
       }
     }
