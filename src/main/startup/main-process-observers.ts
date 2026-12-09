@@ -21,7 +21,7 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { initTelemetry, track } from '../telemetry/client'
+import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
   getLastRustPtyHostLaunchStatus,
@@ -31,8 +31,7 @@ import {
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
 import {
   setCodexServerLaunchTelemetry,
-  setCodexSharedServerProblemTelemetry,
-  type CodexSharedServerProblemReason
+  setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -159,11 +158,19 @@ export function initializeMainProcessObservers(store: Store): void {
       codexModesTracked.add(key)
     }
   })
-  const codexProblemsTracked = new Set<CodexSharedServerProblemReason>()
-  setCodexSharedServerProblemTelemetry((reason) => {
-    if (!codexProblemsTracked.has(reason) && track('codex_shared_server_problem', { reason })) {
-      codexProblemsTracked.add(reason)
+  const codexProblemsTracked = new Set<string>()
+  setCodexSharedServerProblemTelemetry((reason, facts) => {
+    const key = `${reason}:${facts.props.stage}`
+    if (codexProblemsTracked.has(key) || !isTelemetryEnabled()) {
+      return
     }
+    codexProblemsTracked.add(key)
+    void facts
+      .readAuthMode()
+      .then((auth_mode) => {
+        track('codex_shared_server_problem', { reason, ...facts.props, auth_mode })
+      })
+      .catch(() => {})
   })
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {

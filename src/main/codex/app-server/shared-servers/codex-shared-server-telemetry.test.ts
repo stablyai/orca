@@ -8,6 +8,7 @@ import { codexConnectionOpener } from '../../structured/acquisition/codex-struct
 import {
   setCodexServerLaunchTelemetry,
   setCodexSharedServerProblemTelemetry,
+  type CodexSharedServerProblemFacts,
   type CodexSharedServerProblemReason
 } from '../codex-server-launch-telemetry'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
@@ -45,7 +46,14 @@ describe('shared Codex server isolation and telemetry', () => {
 
   it('reports shared server problems without reporting planned stops or cancelled opens', async () => {
     const problems: CodexSharedServerProblemReason[] = []
-    setCodexSharedServerProblemTelemetry((reason) => problems.push(reason))
+    const stages: CodexSharedServerProblemFacts['props']['stage'][] = []
+    setCodexSharedServerProblemTelemetry((reason, facts) => {
+      problems.push(reason)
+      stages.push(facts.props.stage)
+      expect(codexSharedServerProblemSchema.safeParse({ reason, ...facts.props }).success).toBe(
+        true
+      )
+    })
 
     // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
     const { servers, pool } = fakeCodex()
@@ -156,12 +164,14 @@ describe('shared Codex server isolation and telemetry', () => {
       'join_failed',
       'system_home_refused'
     ])
+    expect(stages).toEqual(['running', 'request_silent', 'stop', 'other_join', 'other_join'])
   })
 
   it('validates strict enum-only payloads for launch and problem schemas', () => {
     for (const reason of [
       'join_failed',
       'crashed',
+      'protocol_failure',
       'hang_retired',
       'stop_unproven',
       'system_home_refused'
@@ -171,6 +181,18 @@ describe('shared Codex server isolation and telemetry', () => {
     expect(
       codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', path: '/tmp' }).success
     ).toBe(false)
+    for (const [key, value] of Object.entries({
+      stage: 'someone@example.test',
+      error_class: '/tmp/my-codex',
+      exit_signal: 'SIGINT',
+      codex_version: '0.154.0\n',
+      auth_mode: 'account-123',
+      reader_paused: 'false'
+    })) {
+      expect(
+        codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', [key]: value }).success
+      ).toBe(false)
+    }
     for (const reason of [
       'custom_command',
       'windows',
