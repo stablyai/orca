@@ -14,6 +14,7 @@ import {
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
 import { readGraphQLPRCheckPages, prCheckRollupRows } from '../client/check/pr-check-rollup'
 import { readHeadWorkflowRuns } from '../client/check/rest-pr-check-pages'
+import { latestActionsRuns, withoutActionSuites } from '../client/check/pr-check-superseded-runs'
 import { acquire, release } from '../execution/github-operation-slots'
 
 const MAX_CHECK_PAGES = 3
@@ -262,18 +263,18 @@ async function readHeadCI(
   options: WatchReadOptions
 ): Promise<{ fingerprint: string; conclusion: string | null }> {
   // A workflow can wait for approval before it appears in the PR's check contexts.
-  const runs = (
-    await readHeadWorkflowRuns(repository, head, options, true, MAX_CHECK_PAGES)
-  ).filter((run) => run.event === 'pull_request' || run.event === 'push')
+  const { runs, supersededSuites } = latestActionsRuns(
+    (await readHeadWorkflowRuns(repository, head, options, true, MAX_CHECK_PAGES)).filter(
+      (run) => run.event === 'pull_request' || run.event === 'push'
+    )
+  )
   // Confirm the PR is still on this head after reading its Actions runs.
-  const pages = await readGraphQLPRCheckPages(repository, number, options, {
+  const observed = await readGraphQLPRCheckPages(repository, number, options, {
     detailed: true,
     headSha: head,
     pageLimit: MAX_CHECK_PAGES
   })
-  if (pages.headSha !== head) {
-    throw new Error('The pull request head changed while checking CI.')
-  }
+  const pages = withoutActionSuites(observed, supersededSuites)
   const rows = prCheckRollupRows(pages)
   const rollup = classifyPRCheckRollupResult([...rows, ...runs], true)
   const representedSuites = new Set(

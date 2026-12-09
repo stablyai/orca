@@ -69,17 +69,17 @@ export async function botAutomationCreateRules(
     return { on: rules, bot: inChat }
   }
   const resolve = lookups.placeRefs()
+  const subject = input.githubPRWatchSubject?.toLowerCase()
   try {
     const placed = await withPatchPlaceRefs(
       resolve,
       bot.id,
       { on: rules, bot: inChat },
       undefined,
-      input.githubPRWatchSubject
+      subject
     )
     return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
   } catch (error) {
-    const subject = input.githubPRWatchSubject
     if (
       !subject ||
       !input.once?.by ||
@@ -126,6 +126,9 @@ export async function patchBotAutomationUpdate(
   patch: AutomationUpdateInput
 ): Promise<void> {
   if (current.githubPRWatch) {
+    if (updates.once && updates.once.by === undefined) {
+      throw new Error('A local watch-pr needs a deadline. Use --once --by to change it.')
+    }
     if (
       updates.on !== undefined ||
       updates.bot?.resultsTo === 'thread' ||

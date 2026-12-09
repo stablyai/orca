@@ -40,7 +40,7 @@ export function parseWatchedPr(raw: string): string {
       'watch-pr takes one pull request: owner/repo#123 or its https://github.com/owner/repo/pull/123 link'
     )
   }
-  return pr
+  return pr.toLowerCase()
 }
 
 /** Milliseconds in "45m", "2h" or "1h30m", up to a wait's furthest deadline. */

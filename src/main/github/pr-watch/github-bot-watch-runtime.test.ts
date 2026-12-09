@@ -14,6 +14,7 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import { RuntimeAutomationController } from '../../runtime/integrations/automations/runtime-automation-controller'
 import { bindGitHubPRWatchesToAutomations } from './github-bot-watch-runtime'
 import { githubPRWatchEvent } from './github-bot-watch-event'
+import { latestActionsRuns } from '../client/check/pr-check-superseded-runs'
 import { armGitHubPRWatch, observeGitHubPRWatch } from './github-bot-watch-read'
 
 vi.mock('./github-bot-watch-read', () => ({
@@ -59,7 +60,7 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
       bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
       ...EVENT_ONLY_SCHEDULE,
       once: { by: now + 120_000 },
-      githubPRWatchSubject: subject,
+      githubPRWatchSubject: 'Example/Project#12',
       on: ([...PR_WATCH_EVENTS, 'ci_passed', 'ci_failed'] as const).map((event, index) => ({
         id: `rule-${index}`,
         source: 'github' as const,
@@ -68,6 +69,11 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
       }))
     })
     expect(connectorTriggers([pending])).toEqual([])
+    await expect(controller.update(pending.id, { once: {} })).rejects.toThrow(
+      'A local watch-pr needs a deadline'
+    )
+    const extended = await controller.update(pending.id, { once: { by: now + 180_000 } })
+    expect(extended.once?.by).toBe(now + 180_000)
     await closeTestStores()
 
     const reopened = createStore()
@@ -92,11 +98,21 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
       () => true,
       controller.runForEvent.bind(controller)
     )
+    const skippedRun = reopened.createAutomationRun(pending, now + 1000, 'event', {
+      triggerId: 'rule-3',
+      source: 'github',
+      event: 'review',
+      key: 'host-pr:pull-12:review:11',
+      subject,
+      occurredAt: now + 1000
+    })
+    reopened.updateAutomationRun({ runId: skippedRun.id, status: 'skipped_unavailable' })
     const newReview = {
       repositoryId: 'repository-1',
       pullRequestId: 'pull-12',
       snapshot: watch.baseline,
       discussion: [
+        { kind: 'review' as const, key: 'review:11', actor: 'review-bot', at: now + 1000 },
         { kind: 'review' as const, key: 'review:13', actor: 'review-bot', at: now + 1000 }
       ],
       conclusion: null
@@ -105,7 +121,9 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
     vi.setSystemTime(now + 2000)
     service.onTick?.()
     await vi.waitFor(() =>
-      expect(reopened.listAutomationRuns(pending.id)).toMatchObject([
+      expect(
+        reopened.listAutomationRuns(pending.id).filter((run) => run.id !== skippedRun.id)
+      ).toMatchObject([
         { status: 'completed', trigger: 'event', event: { key: 'host-pr:pull-12:review:13' } }
       ])
     )
@@ -121,6 +139,23 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
   }
+})
+
+it('uses the newest run per workflow and event without dropping independent approvals', () => {
+  const { runs, supersededSuites } = latestActionsRuns([
+    { id: 32, workflow_id: 1, event: 'pull_request', check_suite_id: 42, conclusion: 'success' },
+    { id: 30, workflow_id: 1, event: 'pull_request', check_suite_id: 40, conclusion: 'failure' },
+    {
+      id: 31,
+      workflow_id: 2,
+      event: 'pull_request',
+      check_suite_id: 41,
+      conclusion: 'action_required'
+    },
+    { id: 29, workflow_id: 1, event: 'push', check_suite_id: 39, conclusion: 'success' }
+  ])
+  expect(runs.map(({ id }) => id)).toEqual([32, 31, 29])
+  expect([...supersededSuites]).toEqual([40])
 })
 
 it('does not carry a known conflict forward after the PR moves to a different head', () => {

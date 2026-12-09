@@ -114,7 +114,16 @@ export function bindGitHubPRWatchesToAutomations(
           continue
         }
         const watch = row.githubPRWatch
-        const event = githubPRWatchEvent(row, watch, observation, Date.now())
+        const skipped = new Set(
+          store
+            .listAutomationRuns(row.id)
+            .flatMap((run) =>
+              run.trigger === 'event' && run.status.startsWith('skipped_') && run.event
+                ? [run.event.key]
+                : []
+            )
+        )
+        const event = githubPRWatchEvent(row, watch, observation, Date.now(), skipped)
         if (event) {
           await runForEvent(row.id, event, {
             reserve: async () =>

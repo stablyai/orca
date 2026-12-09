@@ -33,6 +33,7 @@ const commitStatusSchema = lazyZodSchema(() =>
 const workflowRunSchema = lazyZodSchema(() =>
   z.object({
     id: z.number(),
+    workflow_id: z.number().optional(),
     run_attempt: z.number().optional(),
     event: z.string().optional(),
     check_suite_id: z.number().nullish(),
