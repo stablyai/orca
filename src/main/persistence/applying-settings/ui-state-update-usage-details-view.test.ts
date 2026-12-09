@@ -23,7 +23,7 @@ it('merges per-agent usageDetailsViewByAgent patches so concurrent clients keep 
   expect(state.ui.usageDetailsViewByAgent).toEqual({ codex: 'ring', claude: 'pace' })
 })
 
-it('heals invalid stored usage details views on an unrelated update so reads and writes agree', () => {
+it('heals invalid stored usage details views on the next real UI update', () => {
   const state = getDefaultPersistedState('/profile')
   Object.assign(state.ui, { usageDetailsView: 'future-mode', usageDetailsViewByAgent: null })
   const ops = {
@@ -35,7 +35,7 @@ it('heals invalid stored usage details views on an unrelated update so reads and
     notifyUIChanged: () => {}
   }
 
-  updatePersistedUI(ops, { sidebarOpen: state.ui.sidebarOpen })
+  updatePersistedUI(ops, { rightSidebarOpen: !state.ui.rightSidebarOpen })
   expect(state.ui.usageDetailsView).toBe('ring')
   expect(state.ui.usageDetailsViewByAgent).toEqual({})
 })
