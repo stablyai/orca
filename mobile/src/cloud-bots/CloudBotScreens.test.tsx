@@ -34,11 +34,20 @@ vi.mock('react-native', () => ({
 }))
 vi.mock('lucide-react-native', () => ({ Bot: 'Icon', ChevronRight: 'Icon' }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push, back: vi.fn() }) }))
-vi.mock('../theme/mobile-theme', () => ({
-  colors: { statusAmber: 'amber', accentBlue: 'blue', textPrimary: 'ink', textMuted: 'grey' }
+vi.mock('../theme/use-mobile-color-scheme', () => ({
+  useMobileColorScheme: () => 'light',
+  useMobileColors: () => ({
+    statusAmber: 'amber',
+    accentBlue: 'blue',
+    textPrimary: 'ink',
+    textMuted: 'grey'
+  })
 }))
-vi.mock('../theme/use-mobile-color-scheme', () => ({ useMobileColorScheme: () => 'light' }))
-vi.mock('../home/home-list-styles', () => ({ homeListStyles: new Proxy({}, { get: () => ({}) }) }))
+vi.mock('../theme/themed-styles', () => ({
+  useThemedStyles: () => new Proxy({}, { get: () => ({}) })
+}))
+vi.mock('../home/home-list-styles', () => ({ homeListStylesSheet: {} }))
+vi.mock('../home/cloud-home-row-styles', () => ({ cloudHomeRowStylesSheet: {} }))
 vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string, options?: Record<string, unknown>) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(options?.[name] ?? ''))

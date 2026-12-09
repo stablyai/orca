@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AccessibilityInfo, Platform, Text } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 import {
   CLOUD_RUN_SLOW_MS,
   CLOUD_WAKE_SLOW_MS,
   cloudWakeSlowMessage
 } from './cloud-wake-slow-message'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 /**
  * Reassurance under the steps once a run goes long; the steps and their timer stay as they are.
@@ -19,7 +19,7 @@ export function CloudWakeSlowNote(props: {
   waking: boolean
   promptQueued: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const [now, setNow] = useState(() => Date.now())
   const [shownBefore, setShownBefore] = useState(false)

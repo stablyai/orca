@@ -8,7 +8,6 @@ import {
   SettingsScreen,
   SettingsSection
 } from '../settings/settings-screen-frame'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { CloudBotComposer } from './CloudBotComposer'
@@ -25,7 +24,6 @@ import { cloudBotsKeys, useCloudBot, useCloudBotRuns, useCloudBotsRequest } from
 
 /** One bot: what the person may do with it, its runs, and (with `ask`) a box to start a run. */
 export function CloudBotRunsScreen(props: { botId: string }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -99,7 +97,7 @@ export function CloudBotRunsScreen(props: { botId: string }) {
             <ListRow
               key={run.runId}
               title={run.title ?? run.repoFullName}
-              subtitle={`${runPhaseLabel(run.phase, t)} · ${formatTimeAgo(run.updatedAt, now)}`}
+              subtitle={`${runPhaseLabel(run.phase, t)} · ${formatTimeAgo(run.updatedAt, now, t)}`}
               navigates
               onPress={() => router.push(`/cloud-bots/runs/${run.runId}`)}
             />

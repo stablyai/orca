@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, View } from 'react-native'
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
-import { colors, radii } from '../theme/mobile-theme'
+import { radii } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { CloudWorkspaceStatus } from './cloud-control-plane-client'
 import { cloudStatusColor, isCloudStatusTransitional } from './cloud-workspace-display'
 
@@ -16,6 +17,7 @@ export function CloudStatusDot({
   /** Filled amber, still: running but unreachable (matches a desktop that can't connect). */
   warn?: boolean
 }) {
+  const colors = useMobileColors()
   const reducedMotion = useReducedMotionEnabled() !== false
   const pulse = useRef(new Animated.Value(1)).current
   const moving = isCloudStatusTransitional(status) && !reducedMotion && !warn
@@ -44,7 +46,7 @@ export function CloudStatusDot({
     loop.start()
     return () => loop.stop()
   }, [moving, pulse])
-  const color = warn ? colors.statusAmber : cloudStatusColor(status)
+  const color = warn ? colors.statusAmber : cloudStatusColor(status, colors)
   // Shapes, not only colors (glossary CloudStateDot): filled running, half waking, hollow asleep,
   // square archived, so state reads without color too.
   const half = isCloudStatusTransitional(status) && !warn

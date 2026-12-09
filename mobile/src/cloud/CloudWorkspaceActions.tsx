@@ -4,10 +4,10 @@ import { View } from 'react-native'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { CloudWorkspace } from './cloud-control-plane-client'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 import { useCloudWorkspacePrefs } from './cloud-workspace-prefs'
 import { useCloudEnrollment } from './use-cloud-workspaces'
 import { setPinned } from '../../../src/shared/cloud-workspaces/cloud-workspace-arrangement'
@@ -15,6 +15,8 @@ import { setPinned } from '../../../src/shared/cloud-workspaces/cloud-workspace-
 /** Pin to the top of the Cloud list on every device of yours (your own pins, not the team's). */
 function CloudWorkspacePinRow(props: { workspace: CloudWorkspace }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const enrollment = useCloudEnrollment()
   const prefs = useCloudWorkspacePrefs(enrollment?.deviceSessionId ?? null)
   const [busy, setBusy] = useState(false)
@@ -52,7 +54,8 @@ export function CloudWorkspaceActions(props: {
   onSleep: () => void
   onArchive: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   // The kind outlives `open` so the dialog keeps its own title while it animates closed.
   const [kind, setKind] = useState<'sleep' | 'archive'>('sleep')

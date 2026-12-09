@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
 // The asleep workspace's read-only "Latest from this workspace" area; scheme-aware like every cloud card.
-export const readSnapshotStyles = themedStyleSheet(() => ({
+export const readSnapshotStylesSheet = themedStyleSheet((colors) => ({
   headingRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   headingText: { flex: 1 },
   headingState: {

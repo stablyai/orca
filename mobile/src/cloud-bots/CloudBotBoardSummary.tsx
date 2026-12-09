@@ -1,7 +1,7 @@
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RunBoard } from '../../../src/shared/cloud-bots/cloud-bots-board-wire'
 import { mergeStateLabel, summarizeBoard, taskStateLabel } from './cloud-bots-display'
 
@@ -11,6 +11,7 @@ import { mergeStateLabel, summarizeBoard, taskStateLabel } from './cloud-bots-di
  */
 export function CloudBotBoardSummary(props: { board: RunBoard }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const summary = summarizeBoard(props.board)
   if (summary.total === 0) {
     return null

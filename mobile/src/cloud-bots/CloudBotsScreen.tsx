@@ -6,8 +6,7 @@ import {
   SettingsScreen,
   SettingsSection
 } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { cloudBotsFailureOf } from './cloud-bots-gateway'
 import {
@@ -21,7 +20,7 @@ import { useCloudBotRuns, useCloudBots } from './use-cloud-bots'
 
 /** The cloud bots this person may use, and the runs waiting on them. Setup is in the Orca app. */
 export function CloudBotsScreen() {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const enrollment = useCloudEnrollment()
