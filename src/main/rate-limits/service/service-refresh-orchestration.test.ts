@@ -190,6 +190,78 @@ describe('RateLimitService', () => {
     expect(service.getState().codex?.session?.usedPercent).toBe(42)
   })
 
+  it('drains an Ollama refresh queued during a Codex-only cycle, then the Codex refresh queued during that Ollama cycle', async () => {
+    const service = new RateLimitService()
+    const codex = deferred<ProviderRateLimits>()
+    const queuedOllamaCycle = deferred<Awaited<ReturnType<typeof prepareOllamaResultPromise>>>()
+    const queuedOllamaStarted = deferred<void>()
+    vi.mocked(fetchCodexRateLimits)
+      .mockReturnValueOnce(codex.promise)
+      .mockResolvedValueOnce(okProvider('codex', 55))
+    vi.mocked(prepareOllamaResultPromise).mockImplementationOnce(() => {
+      queuedOllamaStarted.resolve()
+      return queuedOllamaCycle.promise
+    })
+
+    const codexRefresh = service.refreshForCodexAccountChange()
+    await flushMicrotasks(4)
+    // A save queues Ollama while the Codex cycle runs.
+    const ollamaRefresh = service.refreshOllama()
+
+    codex.resolve(okProvider('codex', 43))
+    await queuedOllamaStarted.promise
+    // A forced switch arrives while the queued Ollama cycle runs; the drain must rerun Codex.
+    const recodexRefresh = service.refreshForCodexAccountChange()
+    // The queued Ollama cycle is still mid-read: its result applies after the requeued Codex cycle.
+    void queuedOllamaCycle.resolve({
+      status: 'fulfilled' as const,
+      value: unavailableProvider('ollama')
+    })
+    await Promise.all([codexRefresh, ollamaRefresh, recodexRefresh])
+    await flushMicrotasks(4)
+
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+    expect(prepareOllamaResultPromise).toHaveBeenCalledTimes(1)
+    expect(service.getState().codex?.session?.usedPercent).toBe(55)
+    expect(service.getState().ollama?.status).toBe('unavailable')
+  })
+
+  it('drains Ollama and Codex queued during a Claude-only cycle', async () => {
+    const service = new RateLimitService()
+    const claude = deferred<ProviderRateLimits>()
+    const queuedOllamaCycle = deferred<Awaited<ReturnType<typeof prepareOllamaResultPromise>>>()
+    const queuedOllamaStarted = deferred<void>()
+    vi.mocked(fetchActiveClaudeRateLimits).mockReturnValueOnce(claude.promise)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 43))
+    vi.mocked(prepareOllamaResultPromise).mockImplementationOnce(() => {
+      queuedOllamaStarted.resolve()
+      return queuedOllamaCycle.promise
+    })
+
+    const claudeRefresh = service.refreshClaudeForTarget()
+    await flushMicrotasks(4)
+    const ollamaRefresh = service.refreshOllama()
+    const codexRefresh = service.refreshForCodexAccountChange()
+
+    claude.resolve(okProvider('claude', 12))
+    // Priority order: the queued Codex cycle must finish before the queued Ollama cycle starts,
+    // so the start barrier below doubles as proof that Codex drained first.
+    await queuedOllamaStarted.promise
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+    void queuedOllamaCycle.resolve({
+      status: 'fulfilled' as const,
+      value: unavailableProvider('ollama')
+    })
+    await Promise.all([claudeRefresh, ollamaRefresh, codexRefresh])
+
+    expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+    expect(prepareOllamaResultPromise).toHaveBeenCalledTimes(1)
+    expect(service.getState().claude?.session?.usedPercent).toBe(12)
+    expect(service.getState().codex?.session?.usedPercent).toBe(43)
+    expect(service.getState().ollama?.status).toBe('unavailable')
+  })
+
   it('reads the account picked by a second switch made during a refresh', async () => {
     const service = new RateLimitService()
     const reads = [deferred<ProviderRateLimits>(), deferred<ProviderRateLimits>()]
