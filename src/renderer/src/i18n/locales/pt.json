@@ -9913,7 +9913,7 @@
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem solicitações de permissão de workers",
           "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale.",
-          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução em {{host}}.",
+          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers que {{host}} inicia.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
           "8a94078d05": "Orquestração de Agentes"
