@@ -9,7 +9,7 @@ import {
   persistedUIWriteFieldsToWireUpdate
 } from '@/store/slices/ui/persisted-ui-write-baseline'
 import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
-import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotPanelMemory } from './use-bot-panel-memory'
 
@@ -34,32 +34,12 @@ function navigate(workspaceId: string): void {
   act(() => useAppStore.setState({ activeWorktreeId: workspaceId }))
 }
 
-const CREATION: PendingWorktreeCreation = {
-  creationId: 'c1',
-  phase: 'creating',
-  status: 'creating',
-  startedAt: 1,
-  indeterminate: false,
-  loaderVisible: true,
-  request: {
-    agent: 'codex',
-    repoId: 'repo',
-    name: 'New',
-    setupDecision: 'skip',
-    pendingFirstAgentMessageRename: false,
-    note: '',
-    startupPlan: null,
-    quickPrompt: '',
-    quickTelemetry: null
-  }
-}
-
 /** Shows the creation surface over the active workspace, as starting a new workspace does. */
 function startCreation(): void {
   act(() =>
     useAppStore.setState({
       activeView: 'terminal',
-      pendingWorktreeCreations: { c1: CREATION },
+      pendingWorktreeCreations: { c1: makeVisiblePendingWorktreeCreation('c1') },
       activePendingCreationId: 'c1'
     })
   )

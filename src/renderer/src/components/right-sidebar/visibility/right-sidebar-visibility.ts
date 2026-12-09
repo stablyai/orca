@@ -3,6 +3,7 @@ import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 type ActiveView = AppState['activeView']
 
@@ -42,6 +43,16 @@ export function showsFloatingRightSidebarToggle(layout: {
     !layout.rightSidebarOpen &&
     canShowRightSidebarForView(layout.activeView)
   )
+}
+
+/** Whether the open sidebar shows the active workspace's panels: creation draws a placeholder over them. */
+export function selectRightSidebarPanelsShown(
+  state: Pick<
+    AppState,
+    'rightSidebarOpen' | 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'
+  >
+): boolean {
+  return state.rightSidebarOpen && !selectWorktreeCreationSurfaceShown(state)
 }
 
 export function rightSidebarShowsPullRequestData(
