@@ -147,22 +147,17 @@ export function mailboxAddresses(header: string | undefined): string[] {
   return splitAddresses(header).flatMap((entry) => mailboxAddress(entry) ?? [])
 }
 
-const QUOTED = /"(?:[^"\\]|\\.)*"/g
-const ANGLE = /<([^<>]+)>/g
-
-// The entry without comments or quoted display names, which may hold anything an address can. A
-// quote or comment that never closes hides nothing, so `O"Brien <a@x.com>` keeps its address.
-function addressSyntax(entry: string): string {
-  return withoutAddressComments(entry).replace(QUOTED, ' ')
-}
-
-function angleTexts(text: string): string[] {
-  return Array.from(text.matchAll(ANGLE), (match) => match[1])
-}
+// A quoted phrase can contain fake brackets. Inside a real angle address its quotes are part of the mailbox.
+const QUOTED_OR_ANGLE = /"(?:[^"\\]|\\.)*"|<((?:[^<>"]|"(?:[^"\\]|\\.)*")+)>/g
 
 /** The `<...>` addresses in an entry, so `"Ops <old@x.com>" <sam@x.com>` gives only sam@x.com. */
 export function angleAddresses(entry: string): string[] {
-  return entry.includes('<') ? angleTexts(addressSyntax(entry)) : []
+  if (!entry.includes('<')) {
+    return []
+  }
+  return Array.from(withoutAddressComments(entry).matchAll(QUOTED_OR_ANGLE)).flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]]
+  )
 }
 
 /**
@@ -176,14 +171,32 @@ export function namesSeveralMailboxes(entry: string): boolean {
     return false
   }
   let mailboxes = 0
-  for (const part of addressSyntax(entry).split(/[,;]/)) {
-    const angles = part.includes('<') ? angleTexts(part) : []
-    // A group name (`Team: a@x.com`) prefixes the bare address.
-    const bare = part.slice(part.lastIndexOf(':') + 1).trim()
-    mailboxes +=
-      angles.length > 0
-        ? angles.filter((address) => address.includes('@')).length
-        : Number(/^[^\s@]+@[^\s@]+$/.test(bare))
+  const syntax = withoutAddressComments(entry).replace(
+    QUOTED_OR_ANGLE,
+    (_token, angle: string | undefined) => {
+      if (angle === undefined) {
+        // Keep a quoted local part countable without exposing commas or @ signs inside a display name.
+        return 'x'
+      }
+      if (angle.includes('@')) {
+        mailboxes++
+      }
+      return '<>'
+    }
+  )
+  for (const part of syntax.split(/[,;]/)) {
+    const angle = part.lastIndexOf('<>')
+    // Text before an angle address is its display name. A bare mailbox after it is another recipient.
+    const bare =
+      angle < 0
+        ? part.slice(part.lastIndexOf(':') + 1).trim()
+        : part
+            .slice(angle + 2)
+            .trim()
+            .split(/\s+/, 1)[0]
+    if (/^[^\s@]+@[^\s@]+$/.test(bare)) {
+      mailboxes++
+    }
     if (mailboxes > 1) {
       return true
     }
