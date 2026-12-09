@@ -183,9 +183,9 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refresh(displayedAccounts),
-      // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
+      // Keep the RPC within the mobile 30s timeout while the shared passes finish and stream results.
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
-      rateLimits.fetchInactiveCodexAccountsOnOpen()
+      withTimeout(rateLimits.fetchInactiveCodexAccountsOnOpen(), 10_000, undefined)
     ])
   }
 
