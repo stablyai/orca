@@ -14,18 +14,19 @@ import {
   emptyClaudeAccountsState,
   emptyCodexAccountsState
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { callAntigravityAccounts } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
-import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
+import {
+  buildUsageDetailsSubmenuData,
+  hasUsageDetailsChart
+} from './usage-details-readings-fallback'
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import { UsageDetailsDialogHeader } from './UsageDetailsControls'
 import { useResetCountdownClock } from './useResetCountdownClock'
-import { hasUsageDetailsChart } from './usage-details-model'
-import { resolveAntigravityTarget } from '../accounts/AntigravitySwitcherMenu'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -109,9 +110,9 @@ export function UsageDetailsDialog({
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
   const wslHostDistro = owner?.wslHostDistro ?? null
-  const antigravityTarget = owner ? resolveAntigravityTarget(owner, ownerUsage) : null
-  const antigravityRuntime = antigravityTarget?.runtime ?? 'host'
-  const antigravityDistro = antigravityTarget?.wslDistro ?? null
+  const antigravityTarget = ownerUsage.rateLimits.antigravityTarget
+  const antigravityRuntime = wslHostDistro ? 'wsl' : (antigravityTarget?.runtime ?? 'host')
+  const antigravityDistro = wslHostDistro ?? antigravityTarget?.wslDistro ?? null
   const antigravityProvider = providers.find((provider) => provider.provider === 'antigravity')
   const streamedRoster = ownerUsage.rateLimits.antigravityAccounts
   const needsAntigravityRoster =
@@ -121,14 +122,15 @@ export function UsageDetailsDialog({
     !ownerUsage.remoteUnreachable
   const [rosterRead, setRosterRead] = useState<{
     key: string
-    accounts: AntigravityAccountUsage[]
+    accounts?: AntigravityAccountUsage[] | null
   } | null>(null)
   const rosterKey = `${antigravityRuntime}:${antigravityDistro ?? ''}`
-  const antigravityRoster = rosterRead?.key === rosterKey ? rosterRead.accounts : undefined
-  if (open && streamedRoster?.length && !antigravityRoster?.length) {
-    setRosterRead({ key: rosterKey, accounts: streamedRoster })
+  const roster = rosterRead?.key === rosterKey ? rosterRead : null
+  const antigravityRoster = roster?.accounts
+  if (open && streamedRoster?.length && (!roster || antigravityRoster)) {
+    setRosterRead({ key: rosterKey })
   }
-  const waitingForRoster = owner !== null && needsAntigravityRoster && !antigravityRoster
+  const waitingForRoster = owner !== null && needsAntigravityRoster && !roster
 
   // Why: the saved roster determines half vs. full width before quota readings arrive.
   useEffect(() => {
@@ -136,23 +138,21 @@ export function UsageDetailsDialog({
       return
     }
     let cancelled = false
-    void callAntigravityAccounts(
+    void callRuntimeRpc<{ accountIds: string[] }>(
       owner.target,
-      antigravityRuntime === 'wsl'
-        ? { runtime: 'wsl', wslDistro: antigravityDistro }
-        : { runtime: 'host' },
-      'List'
+      'accounts.antigravityList',
+      { runtime: antigravityRuntime, wslDistro: antigravityDistro, rosterOnly: true },
+      { timeoutMs: 2_000 }
     )
-      .then((roster) =>
-        roster.accounts.map((account) => ({
-          accountId: account.id,
-          email: account.email,
-          displayName: account.displayName,
-          active: account.id === roster.activeAccountId,
+      .then(({ accountIds }) =>
+        accountIds.map((accountId) => ({
+          accountId,
+          email: null,
+          active: false,
           rateLimits: null
         }))
       )
-      .catch(() => [])
+      .catch(() => null)
       .then((accounts) => {
         if (!cancelled) {
           setRosterRead({ key: rosterKey, accounts })
@@ -306,27 +306,31 @@ export function UsageDetailsDialog({
       : undefined
 
   return (
-    <Dialog open={open && !waitingForRoster} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <UsageDetailsDialogFrame
         view={chartState.view}
         onViewChange={chartState.setView}
-        hasCharts={sections.some(hasUsageDetailsChart)}
+        hasCharts={!waitingForRoster && sections.some(hasUsageDetailsChart)}
         oldestUpdatedAt={oldestUpdatedAt}
-        isUpdating={isUpdating}
+        isUpdating={waitingForRoster || isUpdating}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <UsageDetailsSubContentView
-          sections={sections}
-          display={display}
-          view={chartState.view}
-          readings={chartState.readings}
-          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
-          now={now}
-          canSignIn={canSignIn}
-          onSignIn={onSignIn}
-          onManageAccounts={onManageAccounts}
-          resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
-        />
+        {waitingForRoster ? (
+          <div className="h-24" aria-busy="true" />
+        ) : (
+          <UsageDetailsSubContentView
+            sections={sections}
+            display={display}
+            view={chartState.view}
+            readings={chartState.readings}
+            readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
+            now={now}
+            canSignIn={canSignIn}
+            onSignIn={onSignIn}
+            onManageAccounts={onManageAccounts}
+            resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
+          />
+        )}
       </UsageDetailsDialogFrame>
       {codexProvider ? (
         <CodexResetConfirmation

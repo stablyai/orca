@@ -17,11 +17,8 @@ import { pickTightestWindowPool, UsageDetailsWindowSegmentedControl } from './Us
 import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
-import {
-  hasUsageDetailsChart,
-  type UsageDetailsAgentSection,
-  type UsageDetailsWindowPool
-} from './usage-details-model'
+import { hasUsageDetailsChart } from './usage-details-readings-fallback'
+import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
 

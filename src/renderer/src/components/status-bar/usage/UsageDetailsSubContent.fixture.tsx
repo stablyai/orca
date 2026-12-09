@@ -217,22 +217,26 @@ function SeededUsageDetailsDialog({
   oldestUpdatedAt,
   view: initialView = 'ring',
   ...props
-}: ComponentProps<typeof UsageDetailsSubContentView> & { oldestUpdatedAt: number }) {
-  const [open, setOpen] = useState(true)
+}: Omit<
+  ComponentProps<typeof UsageDetailsSubContentView>,
+  'canSignIn' | 'onSignIn' | 'onManageAccounts'
+> & { oldestUpdatedAt: number }) {
   const [view, setView] = useState(initialView)
   return (
-    <TooltipProvider>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <UsageDetailsDialogFrame
-          view={view}
-          onViewChange={setView}
-          hasCharts={props.sections.some((section) => !section.balanceLabel)}
-          oldestUpdatedAt={oldestUpdatedAt}
-        >
-          <UsageDetailsSubContentView {...props} view={view} />
-        </UsageDetailsDialogFrame>
-      </Dialog>
-    </TooltipProvider>
+    <UsageDetailsDialogFrame
+      view={view}
+      onViewChange={setView}
+      hasCharts={props.sections.some((section) => !section.balanceLabel)}
+      oldestUpdatedAt={oldestUpdatedAt}
+    >
+      <UsageDetailsSubContentView
+        {...props}
+        view={view}
+        canSignIn={() => true}
+        onSignIn={noop}
+        onManageAccounts={noop}
+      />
+    </UsageDetailsDialogFrame>
   )
 }
 
@@ -241,41 +245,46 @@ export const usageDetailsNormal = defineFixture({
   render: () => chartFixture('ring', null)
 })
 
+function resetAction(resetCreditCount: number) {
+  return (
+    <CodexResetActionButton
+      resetCreditCount={resetCreditCount}
+      isRedeemingReset={false}
+      onReset={noop}
+    />
+  )
+}
+
 export const usageDetailsAtLimitReset = defineFixture({
   width: 1024,
   render: () => (
-    <SeededUsageDetailsDialog
-      sections={buildSeededSections('remaining', 'atlimit')}
-      display="remaining"
-      now={NOW}
-      oldestUpdatedAt={NOW - 2 * MIN}
-      canSignIn={() => true}
-      onSignIn={noop}
-      onManageAccounts={noop}
-      resetActionByProvider={{
-        codex: (
-          <CodexResetActionButton resetCreditCount={2} isRedeemingReset={false} onReset={noop} />
-        ),
-        claude: (
-          <CodexResetActionButton resetCreditCount={1} isRedeemingReset={false} onReset={noop} />
-        )
-      }}
-    />
+    <TooltipProvider>
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
+          sections={buildSeededSections('remaining', 'atlimit')}
+          display="remaining"
+          now={NOW}
+          oldestUpdatedAt={NOW - 2 * MIN}
+          resetActionByProvider={{ codex: resetAction(2), claude: resetAction(1) }}
+        />
+      </Dialog>
+    </TooltipProvider>
   )
 })
 
 export const usageDetailsUsedMode = defineFixture({
   width: 1024,
   render: () => (
-    <SeededUsageDetailsDialog
-      sections={buildSeededSections('used', 'stale-missing')}
-      display="used"
-      now={NOW}
-      oldestUpdatedAt={NOW - 190 * MIN}
-      canSignIn={() => true}
-      onSignIn={noop}
-      onManageAccounts={noop}
-    />
+    <TooltipProvider>
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
+          sections={buildSeededSections('used', 'stale-missing')}
+          display="used"
+          now={NOW}
+          oldestUpdatedAt={NOW - 190 * MIN}
+        />
+      </Dialog>
+    </TooltipProvider>
   )
 })
 
@@ -364,17 +373,18 @@ function buildSeededReadings(): UsageReadingsSnapshot {
 
 function chartFixture(view: 'ring' | 'trend' | 'pace', readings: UsageReadingsSnapshot | null) {
   return (
-    <SeededUsageDetailsDialog
-      sections={buildSeededSections('remaining', 'normal')}
-      display="remaining"
-      view={view}
-      readings={readings}
-      now={NOW}
-      oldestUpdatedAt={NOW - 2 * MIN}
-      canSignIn={() => true}
-      onSignIn={noop}
-      onManageAccounts={noop}
-    />
+    <TooltipProvider>
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
+          sections={buildSeededSections('remaining', 'normal')}
+          display="remaining"
+          view={view}
+          readings={readings}
+          now={NOW}
+          oldestUpdatedAt={NOW - 2 * MIN}
+        />
+      </Dialog>
+    </TooltipProvider>
   )
 }
 
@@ -394,7 +404,7 @@ export const usageDetailsDayOne = defineFixture({
 })
 
 export const usageDetailsNarrow = defineFixture({
-  width: 1024,
+  width: 720,
   render: () => chartFixture('trend', buildSeededReadings())
 })
 

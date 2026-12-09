@@ -28,6 +28,10 @@ import {
   type UsageDetailsAgentSection
 } from './usage-details-model'
 
+export function hasUsageDetailsChart(section: UsageDetailsAgentSection): boolean {
+  return section.provider !== 'deepseek' && !section.balanceLabel
+}
+
 /**
  * Rebuild the last known ProviderRateLimits for an account from the persisted readings store
  * so Usage details renders immediately without flashing "Not checked" on cold open.
@@ -144,7 +148,7 @@ function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
-  antigravityRoster?: readonly AntigravityAccountUsage[]
+  antigravityRoster?: readonly AntigravityAccountUsage[] | null
   codexInfo: {
     rosterKnown: boolean
     group?: { targets: readonly CodexGroupTarget[] }
@@ -256,11 +260,12 @@ export function buildUsageDetailsSubmenuData(params: {
     }
     if (provider.provider === 'antigravity' && !provider.usageMetadata?.unverifiableOwner) {
       const stream = ownerUsage.rateLimits.antigravityAccounts
-      const accounts = stream?.length ? stream : (params.antigravityRoster ?? [])
-      if (accounts.length > 0) {
+      const accounts = stream?.length ? stream : params.antigravityRoster
+      if (params.antigravityRoster !== null && accounts?.length) {
         const liveId = provider.usageMetadata?.account?.id ?? null
         const rows = accounts.map((account) => {
-          const showsLive = account.active && (liveId === null || liveId === account.accountId)
+          const active = stream?.length ? account.active : liveId === account.accountId
+          const showsLive = active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
           const limits = hasReadableWindows(liveLimits)
             ? liveLimits
@@ -275,7 +280,7 @@ export function buildUsageDetailsSubmenuData(params: {
             id: account.accountId,
             label,
             sub: account.email && label !== account.email ? account.email : null,
-            active: account.active,
+            active,
             limits,
             isFetching,
             notChecked: !isFetching && !limits,

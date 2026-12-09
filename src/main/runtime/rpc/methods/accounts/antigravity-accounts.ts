@@ -163,7 +163,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
     params: AntigravityAccountTargetParams,
-    handler: accountsAnswer((service) => service.listAccounts())
+    handler: async (target, ctx) =>
+      target.rosterOnly
+        ? (await getAntigravityAccountService(target)).readSelection()
+        : accountsAnswer((service) => service.listAccounts())(target, ctx)
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
@@ -213,6 +216,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
+      const host = agySignInHost(ctx.runtime)
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       if (intent === 'changeAccount') {
@@ -233,18 +237,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
           current && held.activeAccountId && held.activeAccountId === held.selectedAccountId
             ? held.activeAccountId
             : null
-        const started = chatSignIn.startAntigravityChatSignIn(
-          agySignInHost(ctx.runtime),
-          owner,
-          intent
-        )
+        const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
         // A refused request throws above, and one that rejoins the running flow keeps its record.
         if (selectionSignedInOver?.flowId !== started.flowId) {
           selectionSignedInOver = { flowId: started.flowId, replacing }
         }
         return started
       }
-      return chatSignIn.startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
+      return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
     }
   }),
   defineStreamingMethod({

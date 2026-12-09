@@ -54,7 +54,7 @@ type AntigravitySwitcherRow = {
   cachedUsage: ProviderRateLimits | null
 }
 
-export function resolveAntigravityTarget(
+function resolveAntigravityTarget(
   owner: AccountOwner,
   ownerUsage: OwnerUsageRateLimits
 ): AntigravityAccountTarget {

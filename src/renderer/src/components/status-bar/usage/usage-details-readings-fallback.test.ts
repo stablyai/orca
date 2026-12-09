@@ -6,9 +6,9 @@ import {
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import {
   buildUsageDetailsSubmenuData,
+  hasUsageDetailsChart,
   hydrateLimitsFromReadings
 } from './usage-details-readings-fallback'
-import { hasUsageDetailsChart } from './usage-details-model'
 
 const HOUR_SEC = 3600
 const NOW_SEC = Math.floor(Date.UTC(2026, 4, 10, 12, 0, 0) / 1000)
