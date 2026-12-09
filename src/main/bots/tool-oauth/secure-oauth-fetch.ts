@@ -58,8 +58,12 @@ export type SecureOAuthFetchOptions = {
   deadlineMs?: number
 }
 
-const isLiteralPrivateIp = (url: URL): boolean => {
+const isKnownPrivateHost = (url: URL): boolean => {
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
+  // Loopback names stay private when a proxy resolves them to its own loopback.
+  if (/^(.+\.)?localhost\.?$/i.test(host)) {
+    return true
+  }
   return isIP(host) !== 0 && !isPublicIpAddress(host)
 }
 
@@ -93,9 +97,9 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const checkAddress = async (url: URL): Promise<void> => {
     resourcePublic ??= (async () => {
       const resource = new URL(options.resource)
-      // Proxied hostnames skip local DNS; treat them as public unless the resource is a literal private IP.
+      // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
       if (await isProxied(resource)) {
-        return !isLiteralPrivateIp(resource)
+        return !isKnownPrivateHost(resource)
       }
       return hostAddresses(resource, resolve).then(
         // Why: any public record makes the app public; otherwise one private record added beside it
@@ -111,7 +115,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       return
     }
     if (await isProxied(url)) {
-      if (isLiteralPrivateIp(url)) {
+      if (isKnownPrivateHost(url)) {
         throw new OAuthFetchRefused('private-endpoint', url.origin)
       }
       return

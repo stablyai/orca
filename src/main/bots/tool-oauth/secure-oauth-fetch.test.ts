@@ -74,10 +74,19 @@ async function startHttpsServer(
 
 async function startConnectProxy(
   routes: Readonly<Record<string, number>>,
-  cleanups: Cleanups
-): Promise<{ port: number; connects: string[] }> {
+  cleanups: Cleanups,
+  onHttp?: (req: IncomingMessage, res: ServerResponse) => void
+): Promise<{ port: number; connects: string[]; httpUrls: string[] }> {
   const connects: string[] = []
-  const server = createHttpServer((_req, res) => res.writeHead(405).end())
+  const httpUrls: string[] = []
+  const server = createHttpServer((req, res) => {
+    httpUrls.push(req.url ?? '')
+    if (onHttp) {
+      onHttp(req, res)
+    } else {
+      res.writeHead(405).end()
+    }
+  })
   server.on('connect', (req, client: Socket, head) => {
     const authority = req.url ?? ''
     connects.push(authority)
@@ -98,7 +107,7 @@ async function startConnectProxy(
     upstream.on('error', () => client.destroy())
     client.on('error', () => upstream.destroy())
   })
-  return { port: await listen(server, cleanups), connects }
+  return { port: await listen(server, cleanups), connects, httpUrls }
 }
 
 function handleFakeOAuthApp(req: IncomingMessage, res: ServerResponse): void {
@@ -294,6 +303,40 @@ describe('secureOAuthFetch proxy routing', () => {
       '{"ok":true}'
     )
     expect(proxy.connects).toEqual([`${privateIp}:443`])
+  })
+
+  it('refuses proxied localhost endpoints for a public resource while keeping localhost resources allowed', async () => {
+    const proxy = await startConnectProxy({}, cleanups, (_req, res) =>
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
+    )
+    vi.stubEnv('ALL_PROXY', `http://127.0.0.1:${proxy.port}`)
+    vi.stubEnv('NO_PROXY', '<-loopback>')
+
+    const localhostOrigin = 'http://localhost:43123'
+    const publicResourceFetch = secureOAuthFetch({ resource: APP_URL, lookup: failingLookup })
+    await expect(publicResourceFetch(`${localhostOrigin}/token`)).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: localhostOrigin
+    })
+    await expect(publicResourceFetch('https://sub.localhost/token')).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: 'https://sub.localhost'
+    })
+    await expect(publicResourceFetch('https://localhost./token')).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: 'https://localhost.'
+    })
+    expect(proxy.httpUrls).toEqual([])
+    expect(proxy.connects).toEqual([])
+
+    const localhostResourceFetch = secureOAuthFetch({
+      resource: `${localhostOrigin}/mcp`,
+      lookup: failingLookup
+    })
+    expect(await (await localhostResourceFetch(`${localhostOrigin}/token`)).text()).toBe(
+      '{"ok":true}'
+    )
+    expect(proxy.httpUrls).toEqual([`${localhostOrigin}/token`])
   })
 
   it('refuses a direct private redirect from a proxied resource', async () => {
