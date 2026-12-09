@@ -310,7 +310,7 @@ export function createAccountSwitchVerdicts(
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
-    isMoved: (id: string, cut: HostUsageLimitCut | null | undefined) =>
+    isMoved: (id: string, cut: { turnItemId: string; resetsAt: number } | null | undefined) =>
       cut != null && entries.get(automaticSwitchCutIdentity(id, cut))?.verdict === 'moved',
     awaitSwitch,
     recordCandidates,

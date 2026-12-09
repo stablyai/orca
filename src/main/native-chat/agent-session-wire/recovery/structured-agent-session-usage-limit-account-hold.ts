@@ -63,7 +63,7 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private readonly isAutomaticSwitchMoved?: (id: string, cut: HostUsageLimitCut) => boolean
+    private isMoved?: (id: string, cut: { turnItemId: string; resetsAt: number }) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -301,7 +301,7 @@ export class UsageLimitAccountHolds {
   ): boolean {
     const moved = this.movedSince.get(id)
     const movedFree =
-      this.isAutomaticSwitchMoved?.(id, cut as HostUsageLimitCut) === true &&
+      this.isMoved?.(id, cut) === true &&
       moved?.cut === switchFreeIdentity(cut) &&
       moved.limitedUntil === undefined
     return isAccountHoldReady({
