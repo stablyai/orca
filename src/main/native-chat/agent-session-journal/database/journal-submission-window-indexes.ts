@@ -24,6 +24,12 @@ export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(pay
 export const JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};`
 
+/** The fence a send was handed over at, or settled at when it never was: a late acceptance keeps its old one. */
+export const SEND_EFFECTIVE_FENCE_SQL = `COALESCE(handover_fence, dispatch_fence)`
+export const JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_accepted_fence
+  ON journal_submission_attempts(session_id, epoch, ${SEND_EFFECTIVE_FENCE_SQL})
+  WHERE dispatch_state='accepted' AND accepted_sequence IS NOT NULL;`
+
 export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
 
@@ -43,6 +49,7 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 // build them lazily after the host is serving rather than scanning tables during open.
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
+${JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX}
 ${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
 ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status

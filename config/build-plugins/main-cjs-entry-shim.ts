@@ -5,8 +5,9 @@ const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
 const MAIN_RUNTIME_MAP_FILE_NAME = `${MAIN_RUNTIME_FILE_NAME}.map`
 const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
+const MACOS_COMPILE_CACHE_APP_ID = 'com.stablyai.orca'
 
-/** Enable the shipped portable compile cache beside app.asar before requiring main-runtime.js. */
+/** Enable the shipped portable compile cache beside app.asar, or per-user cache on macOS, before requiring main-runtime.js. */
 export function createMainCompileCacheEnableBanner(): string {
   return `;(() => {
   try {
@@ -15,6 +16,16 @@ export function createMainCompileCacheEnableBanner(): string {
     const mod = require('node:module')
     if (typeof mod.enableCompileCache !== 'function') return
     const path = require('node:path')
+    if (process.platform === 'darwin') {
+      if (process.env[${JSON.stringify(GENERATE_COMPILE_CACHE_ENV)}] || process.env.NODE_COMPILE_CACHE) return
+      const home = require('node:os').homedir()
+      const version = typeof app.getVersion === 'function' ? app.getVersion().trim() : ''
+      if (!home || !version || /[\\\\/]/.test(version) || version === '.' || version === '..') return
+      mod.enableCompileCache({
+        directory: path.join(home, 'Library', 'Caches', ${JSON.stringify(MACOS_COMPILE_CACHE_APP_ID)}, ${JSON.stringify(MAIN_COMPILE_CACHE_DIRNAME)}, version)
+      })
+      return
+    }
     const dir = path.resolve(__dirname, '..', '..', '..', ${JSON.stringify(MAIN_COMPILE_CACHE_DIRNAME)})
     const generating = process.env[${JSON.stringify(GENERATE_COMPILE_CACHE_ENV)}] === '1'
     if (!generating) {
