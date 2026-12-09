@@ -1,5 +1,4 @@
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botBudgetTerminalProcessSource } from './bot-budget-terminal-source'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { botOwnerOf } from '../bots/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -33,7 +32,7 @@ export async function reconcileBotBudgetUnsupportedWork(
         await store.botBudgets.endUnavailable({
           sourceId: source,
           now: Date.now(),
-          incarnation: botBudgetRemoteWorkIncarnation(db, source)
+          throughIncarnation: Number(botBudgetRemoteWorkIncarnation(db, source))
         })
       }
     }
@@ -103,7 +102,10 @@ export async function reconcileBotBudgetUnsupportedWork(
       if (!terminal.ptyId || terminal.verdict === 'exited') {
         continue
       }
-      const sourceId = botBudgetTerminalProcessSource(terminal.ptyId, terminal.incarnationId)
+      const sourceId = runtime.activeBotBudgetTerminalSource(terminal.ptyId, terminal.incarnationId)
+      if (!sourceId) {
+        continue
+      }
       await recordBotBudgetUnsupportedWork(runtime, [botId], sourceId, true, observedAt)
     }
   }

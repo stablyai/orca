@@ -1,3 +1,4 @@
+import { BotBudgetTerminalProcessSources } from './bot-budget-terminal-source'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { createRootDispatch } from './orchestration/db/root-dispatch-test-fixture'
@@ -104,4 +105,13 @@ it('retains uncertified dispatch death until durable process-end evidence arrive
   } finally {
     db.close()
   }
+})
+
+it('keeps an unversioned process source stable while separating a successor reusing its PTY id', () => {
+  const sources = new BotBudgetTerminalProcessSources('host-runtime')
+  const exiting = { ptyId: 'pty-reused', incarnationId: null }
+  const successor = { ptyId: 'pty-reused', incarnationId: null }
+  expect(sources.of(exiting, 4)).toBe('terminal-process:["pty-reused","runtime:host-runtime:4"]')
+  expect(sources.of(successor, 5)).toBe('terminal-process:["pty-reused","runtime:host-runtime:5"]')
+  expect(sources.of(exiting, 6)).toBe('terminal-process:["pty-reused","runtime:host-runtime:4"]')
 })

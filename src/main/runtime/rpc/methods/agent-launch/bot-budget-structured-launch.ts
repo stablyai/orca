@@ -135,6 +135,14 @@ export async function createBudgetedStructuredSession(
       result = await commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
     }
   } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'operation_unknown' || error.code === 'agent_session_operation_unknown')
+    ) {
+      throw error
+    }
     await settleRefused(isAgentSessionRefusalError(error) ? error.refusal : undefined)
     throw error
   }

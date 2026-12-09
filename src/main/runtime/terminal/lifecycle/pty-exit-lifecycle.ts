@@ -56,7 +56,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudge
     } = {}
   ): Promise<void> {
     const pty = this.ptysById.get(ptyId)
-    const budgetPty = ptyBudget.captureExit(pty)
+    const budgetPty = this.captureBotBudgetTerminalExit(pty)
     const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
     if (exitIncarnationId && candidateIncarnation && exitIncarnationId !== candidateIncarnation) {

@@ -115,11 +115,12 @@ export async function settlePriorBotBudgetRemoteAttempt(
   }
   const sourceId = `remote-task:${taskId}:${row.request_key}`
   if (botBudgetRemoteWorkEnded(db, sourceId)) {
+    const throughIncarnation = Number(botBudgetRemoteWorkIncarnation(db, sourceId))
     const store = await runtime.openAgentSessionRecordStore()
     await store.botBudgets.endUnavailable({
       sourceId,
       now: observedAt,
-      incarnation: botBudgetRemoteWorkIncarnation(db, sourceId)
+      throughIncarnation
     })
   }
 }
