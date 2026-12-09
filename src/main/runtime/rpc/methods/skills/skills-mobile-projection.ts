@@ -1,4 +1,5 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { isNativeChatSkillForAgent } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { boundPickerText } from '../../../../../shared/native-chat/input/composer/bound-picker-text'
 import {
@@ -54,6 +55,7 @@ export function compactSkillDiscoveryReply(
     return index
   }
 
+  const namePrefix = agent ? (getNativeChatAgentProfile(agent)?.skillNamePrefix ?? '') : ''
   const skills: CompactDiscoveredSkill[] = []
   for (const skill of result.skills) {
     if (!skill.installed) {
@@ -63,7 +65,8 @@ export function compactSkillDiscoveryReply(
       continue
     }
     const description = boundPickerText(skill.description)
-    const needsDirectoryName = Boolean(skill.pluginName) || !isTokenSafe(skill.name)
+    const needsDirectoryName =
+      Boolean(skill.pluginName) || !isTokenSafe(`${namePrefix}${skill.name}`)
     const directoryName = needsDirectoryName ? skillDirectoryName(skill) : ''
     const hasRoot = hasRootPrefix(skill.skillFilePath, skill.rootPath)
     skills.push({
