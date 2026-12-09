@@ -24,6 +24,7 @@ import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
 import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
+import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import {
   acpChildStopCapabilities,
@@ -42,6 +43,7 @@ import { orchestrationMailNotice } from '../../../shared/agent-session/journal/a
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
+  readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -50,6 +52,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    if (deps.spec.reconcileAtRestHistory) {
+      this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
+    }
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
@@ -127,7 +132,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session)
+    const prompt = await acpDispatchPrompt(input.body, session, input.prependedContext)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
@@ -254,8 +259,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   setOption = (input: SetOptionInput) => {
     const s = this.live(input.sessionId)
+    const onSwitch = () => reportAcpModelOptionSwitch(s, this.deps.onEvent)
     // Bound option writes so they cannot hold the session queue indefinitely.
-    return applyAcpSessionOption(s, input, this.writeBound(s, input.signal)).finally(() =>
+    return applyAcpSessionOption(s, input, this.writeBound(s, input.signal), onSwitch).finally(() =>
       trackAcpBackgroundWrite(this.children.pendingBackgroundWrites, s.resumeCursorWrite)
     )
   }
@@ -266,10 +272,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
 
-  readOptions = async (input: { sessionId: string; fence: number }) => {
-    const session = this.live(input.sessionId)
-    return readAcpLiveOptions(session, session.permissionModes)
-  }
+  readOptions = async (input: { sessionId: string; fence: number }) =>
+    readAcpLiveOptions(this.live(input.sessionId))
 
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
   readCommands = (sessionId: string) =>
@@ -285,15 +289,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
-    // One mail at a time: the host keeps later mail until a held steer settles.
+    // The host keeps later messages until a held steer settles, unless the agent takes them now.
     return childState.isAcpReadySession(session) &&
       session.turns.running &&
       session.turns.steersMail &&
-      !session.turns.holdsSteers &&
+      session.turns.takesSteerNow &&
       !this.preparingMail.get(session)
       ? 'inject'
       : 'queue'
   }
+
+  takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
   confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
     relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))

@@ -111,7 +111,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   launchPreparationFailed:
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
-    'Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.',
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -137,6 +137,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
+  permissionCheckUnavailable:
+    "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
   modelNotSelected:
     '{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.',
   modelUnavailableUpdate:
@@ -218,7 +220,14 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sessionRestoredWithHistory:
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
-    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  agentSwitchUnavailable:
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+  agentSwitchNoAccount:
+    "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+  agentSwitchDropsApprovals:
+    "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+  agentSwitchFailed: "Couldn't switch agents, so this chat stays on {{agent}}."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
@@ -229,6 +238,7 @@ export type AgentSessionFailureCopyValues = {
   installedVersion?: string
   minimumVersion?: string
   agent?: string
+  targetAgent?: string
   plugin?: string
   command?: string
   loginCommand?: string

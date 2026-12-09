@@ -1,5 +1,6 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
+import type { IndexShortcutUiApi } from './ui-index-shortcut-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -44,7 +45,7 @@ import type {
   WorktreeStartupLaunch
 } from '../../../shared/worktree/creation/launch-types'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { KeybindingActionId, MainKeyInput } from '../../../shared/keybindings/types'
+import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
 import type {
   BrowserHistoryNavigateCommand,
@@ -130,9 +131,6 @@ export type UiCommandEventApi = {
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void
-  onJumpToWorktreeIndex: (callback: (index: number) => void) => () => void
-  onJumpToTabIndex: (callback: (index: number) => void) => () => void
-  onMainKeyInput: (callback: (input: MainKeyInput) => void) => () => void
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void) => () => void
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void) => () => void
   replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }) => void
@@ -270,6 +268,8 @@ export type UiCommandEventApi = {
       paneKey?: string
       /** A notification click authorizes revealing the tab. */
       userInitiated?: boolean
+      /** The host selects a chat in its own worktree without showing that worktree. */
+      inPlace?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void
@@ -313,4 +313,5 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & SleepingMailUiApi &
+  IndexShortcutUiApi

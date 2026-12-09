@@ -1,5 +1,8 @@
 // Mail restored across a restart goes only to a chat whose agent already runs: recovery starts none.
 // A later ordinary delivery to the mailbox (a new message, a check) may start one again, as before.
+import { liftStructuredQueueRestartHold } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+
 const restoredMailboxes = new Set<string>()
 
 export function offerRestoredMailOnlyToRunningAgent(mailboxHandle: string): void {
@@ -12,4 +15,56 @@ export function offerMailToAnyAgent(mailboxHandle: string): void {
 
 export function restoredMailNeedsRunningAgent(mailboxHandle: string): boolean {
   return restoredMailboxes.has(mailboxHandle)
+}
+
+/** Only an open, awake, cleanly idle-evicted worker (`dispatch:` mailbox) may resume at launch. */
+export function canResumeEvictedIdleWorker(
+  host: Pick<StructuredAgentSessionHost, 'deps'>,
+  sessionId: string,
+  mailboxHandle: string | undefined
+): boolean {
+  if (!mailboxHandle?.startsWith('dispatch:')) {
+    return false
+  }
+  const rec = host.deps.store.getRecord(sessionId)
+  return (
+    rec?.lease.claimStatus === 'released' &&
+    rec.lease.deathEvidence?.evictedIdle === true &&
+    !host.deps.store.isSessionExplicitlyClosed(sessionId) &&
+    !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
+      rec.location.workspaceId,
+      rec.location.executionHostId
+    )
+  )
+}
+
+/** At launch only, open a cold idle-evicted worker, lift its restart hold, and stay in flight through delivery. */
+export async function wakeStructuredMailQueue(
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'wakeQueuedMessages'> | null,
+  sessionId: string,
+  mailboxHandle?: string
+): Promise<void> {
+  if (
+    !host ||
+    !mailboxHandle ||
+    !restoredMailNeedsRunningAgent(mailboxHandle) ||
+    !canResumeEvictedIdleWorker(host, sessionId, mailboxHandle)
+  ) {
+    host?.wakeQueuedMessages(sessionId)
+    return
+  }
+  try {
+    const { journal } = await host.conversation(sessionId)
+    const fence = host.deps.store.getConversation(sessionId)?.currentFence
+    if (fence !== undefined) {
+      await liftStructuredQueueRestartHold(journal, fence)
+    }
+    await host.wakeQueuedMessages.andDeliver(sessionId)
+  } catch (error) {
+    console.warn('[orchestration] waking idle-evicted worker queue failed', {
+      sessionId,
+      mailboxHandle,
+      error
+    })
+  }
 }

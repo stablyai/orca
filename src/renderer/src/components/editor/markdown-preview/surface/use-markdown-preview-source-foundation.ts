@@ -17,6 +17,13 @@ import {
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { usePreserveSectionDuringExternalEdit } from '../viewport/usePreserveSectionDuringExternalEdit'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 
 export function useMarkdownPreviewSourceFoundation({
   content,
@@ -91,9 +98,34 @@ export function useMarkdownPreviewSourceFoundation({
   )
   const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
+  const folderWorkspaceRoot = useAppStore((s) => {
+    if (!sourceRoutingWorktreeId) {
+      return null
+    }
+    const scope = parseWorkspaceKey(sourceRoutingWorktreeId)
+    if (scope?.type !== 'folder') {
+      return null
+    }
+    const hostId = runtimeOwnerId
+      ? toRuntimeExecutionHostId(runtimeOwnerId)
+      : sourceOpenFile?.externalSshTargetId
+        ? toSshExecutionHostId(sourceOpenFile.externalSshTargetId)
+        : (sourceOpenFile?.operationProvenance?.generation.route.executionHostId ??
+          getResolvedExecutionHostIdForWorktree(s, sourceRoutingWorktreeId))
+    if (!hostId) {
+      return null
+    }
+    const resolved = resolveQualifiedIndexedFolderWorkspace(s, scope.folderWorkspaceId, hostId)
+    return resolved.kind === 'selected' ? resolved.value.workspace.folderPath : null
+  })
+  const hasOutsideWorkspaceAuthority = Boolean(
+    sourceOpenFile?.terminalArtifactGrantId ||
+    (sourceOpenFile?.externalSshTargetId && sourceOpenFile.relativePath === filePath)
+  )
   const worktreeRoot =
     sourceWorktree?.path ??
-    (sourceRoutingWorktreeId
+    folderWorkspaceRoot ??
+    (sourceRoutingWorktreeId && !hasOutsideWorkspaceAuthority
       ? deriveMarkdownPreviewSourceRoot(filePath, sourceOpenFile?.relativePath)
       : null)
   const { connectionId: sourceConnectionId, runtimeContext: imageRuntimeContext } =

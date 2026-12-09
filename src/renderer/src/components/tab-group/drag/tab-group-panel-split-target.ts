@@ -85,7 +85,7 @@ export function captureTabGroupPanelGeometrySnapshot(
   }
 }
 
-// Matches --card-gutter: a pointer in the gutter between pane cards drops on the nearest card.
+// A pointer on a seam between groups, or just past one, drops on the nearest group.
 const GUTTER_DROP_REACH_PX = 6
 
 function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): number {

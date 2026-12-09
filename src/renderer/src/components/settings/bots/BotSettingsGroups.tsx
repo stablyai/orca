@@ -11,6 +11,7 @@ import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
@@ -28,7 +29,7 @@ import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botDiscordServers, type Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -117,6 +118,11 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
         account={account.email}
       />
       <LinearAccountSettings hostId={account.hostId} hostName={account.hostName} />
+      <DiscordAccountSettings
+        hostId={account.hostId}
+        botHostIds={account.hostIds}
+        hostName={account.hostName}
+      />
       <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
     </SettingsGroup>
   )
@@ -127,6 +133,11 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
+  if (id === 'discord') {
+    return bots.some((bot) => botDiscordServers(bot).length > 0)
+      ? translate('settings.bots.slackConnected', 'Connected')
+      : translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
+  }
   const connected =
     id === 'linear'
       ? bots.some((bot) => bot.linear)
