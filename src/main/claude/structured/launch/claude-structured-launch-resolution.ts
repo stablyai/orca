@@ -251,16 +251,11 @@ export function claudeStructuredLaunchPart(
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
+    // A failed pin already refuses a fresh spawn: that spawn's history check must not block a reattach.
+    const afterFailedPin = unprepared && leafUuid !== null
     const { resumesTranscript, freshSpawnRefusal: historyElsewhere } =
       resumedWithoutRouter === undefined
-        ? // A pin that failed already refuses a fresh spawn, so that spawn's history check must not
-          // block the reattach or replace the pin's refusal.
-          await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home).catch(
-            (error: unknown) =>
-              unprepared
-                ? { resumesTranscript: leafUuid !== null, freshSpawnRefusal: undefined }
-                : Promise.reject(error)
-          )
+        ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home, afterFailedPin)
         : { resumesTranscript: resumedWithoutRouter }
     const freshSpawnRefusal = unprepared ?? historyElsewhere
     if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
