@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // What a permission choice does: a language pack must never misstate it.
-import { Terminal } from 'lucide-react'
+import { Settings, Terminal } from 'lucide-react'
 import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -28,18 +28,21 @@ function ownDescription(chatOwnSupported: boolean, t: Translate = translate): st
 export function AgentPermissionChoiceName({
   choice,
   ownLabel,
+  ownIcon = 'terminal',
   truncate
 }: {
   choice: AgentPermissionChoice
   ownLabel: string
+  ownIcon?: 'terminal' | 'settings'
   truncate?: boolean
 }): React.JSX.Element {
   if (choice !== 'own') {
     return <NativeChatPermissionModeName mode={choice} truncate={truncate} />
   }
+  const Icon = ownIcon === 'settings' ? Settings : Terminal
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Terminal className="size-3.5 shrink-0" aria-hidden />
+      <Icon className="size-3.5 shrink-0" aria-hidden />
       {truncate ? <span className="truncate">{ownLabel}</span> : <span>{ownLabel}</span>}
     </span>
   )

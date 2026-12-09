@@ -1567,7 +1567,6 @@
       "title": "Bots",
       "description": "你的 AI 隊友，有名字、有記憶，也有自動化。",
       "slackConnected": "已連線",
-      "permissionSameAsChats": "與聊天相同",
       "enable": "啟用機器人",
       "enableDescription": "在這台電腦上顯示機器人（包含你伺服器上的機器人），並讓這台電腦的機器人接收訊息及執行自動化。關閉後會隱藏它們；它們的資料夾、記憶和聊天仍會保留在原處。",
       "slackStatus": {

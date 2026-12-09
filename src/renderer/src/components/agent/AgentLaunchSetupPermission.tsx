@@ -23,7 +23,11 @@ export function AgentLaunchSetupPermission({
     return null
   }
   const picked = permissions.find((mode) => mode === draft.choices.permissionMode)
-  const inherited = entry.structured.permissionMode ?? 'own'
+  const defaultPermission = entry.keptSetup?.defaultPermission
+  const inherited =
+    defaultPermission?.status === 'ready'
+      ? defaultPermission.choice
+      : (entry.structured.permissionMode ?? 'own')
   return (
     <div className="shrink-0">
       <AgentPermissionMenu
@@ -31,6 +35,7 @@ export function AgentLaunchSetupPermission({
         label={entry.label}
         layout="row"
         inheritLabel={entry.keptSetup?.inheritLabel}
+        defaultPermission={defaultPermission}
         disabled={disabled || !permissions.length}
         permission={{
           choice: picked ?? inherited,

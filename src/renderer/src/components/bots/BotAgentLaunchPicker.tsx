@@ -13,16 +13,35 @@ import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-me
 import {
   agentPickerDraft,
   type AgentPickerDraft,
-  type AgentPickerEntry
+  type AgentPickerEntry,
+  type AgentPickerKeptDefaultPermission
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
+  resolveNewChatPermissionForSettings,
   type AgentChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
+import {
+  botDefaultPermissionBadgeLabel,
+  botDefaultPermissionLabel,
+  botDefaultPermissionOfflineLabel,
+  botDefaultPermissionTooltip,
+  botDefaultPermissionUnknownLabel
+} from './bot-default-permission-copy'
+import { useBotComputerLabel, useBotHostLabel } from './use-bot-host-label'
+import {
+  useBotHostPermissionSettings,
+  type BotHostPermissionState
+} from './use-bot-new-chat-permission'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 
 export type BotAgentSetup = {
@@ -87,10 +106,16 @@ function useBotAgentPickerEntries(
   choices: readonly BotAgent[],
   setup: BotAgentSetup,
   carried: AgentChatPermissionMode | undefined,
-  withPermission: boolean
+  withPermission: boolean,
+  hostPermission: BotHostPermissionState,
+  hostLabel: string | null,
+  computerLabel: string | null
 ) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
+  const badgeLabel = botDefaultPermissionBadgeLabel(t)
+  const hostName =
+    computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputer', 'This computer')
   const entries = observed
     .filter(
       (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
@@ -99,7 +124,54 @@ function useBotAgentPickerEntries(
       const own = entry.agent === setup.agent
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
-      const signature = JSON.stringify([own && setup.launch, permissionMode, withPermission])
+      const permissions = withPermission
+        ? (agentChatPermissionModes(entry.agent)?.modes ?? [])
+        : undefined
+      let defaultPermission: AgentPickerKeptDefaultPermission | undefined
+      if (withPermission && permissions && permissions.length > 0 && isBotAgent(entry.agent)) {
+        if (hostPermission.status === 'offline') {
+          defaultPermission = {
+            status: 'unavailable',
+            label: botDefaultPermissionOfflineLabel(hostName, t),
+            badgeLabel
+          }
+        } else if (hostPermission.status === 'ready') {
+          const resolved = resolveNewChatPermissionForSettings(entry.agent, hostPermission.settings)
+          if (resolved) {
+            const resolvedLabel = botDefaultPermissionLabel(resolved.choice, t)
+            defaultPermission = {
+              status: 'ready',
+              choice: resolved.choice,
+              badgeLabel,
+              tooltip: botDefaultPermissionTooltip({
+                agent: entry.agent,
+                fellBackFrom: resolved.fellBackFrom,
+                resolvedLabel,
+                hostLabel,
+                t
+              })
+            }
+          } else {
+            defaultPermission = {
+              status: 'unavailable',
+              label: botDefaultPermissionUnknownLabel(t),
+              badgeLabel
+            }
+          }
+        } else {
+          defaultPermission = {
+            status: 'unavailable',
+            label: botDefaultPermissionUnknownLabel(t),
+            badgeLabel
+          }
+        }
+      }
+      const signature = JSON.stringify([
+        own && setup.launch,
+        permissionMode,
+        withPermission,
+        defaultPermission
+      ])
       const previous = projections.get(entry)
       if (previous && previous.signature === signature) {
         return previous.entry
@@ -113,9 +185,8 @@ function useBotAgentPickerEntries(
         arguments: '',
         keptSetup: withPermission
           ? {
-              permissions: agentChatPermissionModes(entry.agent)?.modes ?? [],
-              // As the bot's Settings names it.
-              inheritLabel: t('settings.bots.permissionSameAsChats', 'Same as chats')
+              permissions,
+              ...(defaultPermission ? { defaultPermission } : {})
             }
           : {}
       }
@@ -156,6 +227,7 @@ export type BotAgentLaunchInherit = {
 
 export function BotAgentLaunchPicker({
   model,
+  hostId,
   choices,
   value,
   worktreeId,
@@ -170,6 +242,8 @@ export function BotAgentLaunchPicker({
 }: {
   /** The host's agent menu (`useBotAgentMenu`). */
   model: NewTabAgentMenuModel
+  /** The host the bot runs on; used to read that host's default permission. */
+  hostId?: ExecutionHostId
   /** The agents the host has. */
   choices: readonly BotAgent[]
   value: BotAgentSetup
@@ -191,6 +265,12 @@ export function BotAgentLaunchPicker({
   onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const effectiveHostId: ExecutionHostId =
+    hostId ??
+    parseExecutionHostId(
+      model.state === 'settled' ? model.pickerContext?.executionHostId : undefined
+    )?.id ??
+    LOCAL_EXECUTION_HOST_ID
   const carried =
     keptPermission === undefined
       ? value.permissionMode
@@ -199,6 +279,9 @@ export function BotAgentLaunchPicker({
         : keptPermission
   const [menuOpen, setMenuOpen] = useState(false)
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
+  const hostPermission = useBotHostPermissionSettings(effectiveHostId, withPermission && menuOpen)
+  const hostLabel = useBotHostLabel(effectiveHostId)
+  const computerLabel = useBotComputerLabel(effectiveHostId)
   const observed = useAgentLaunchPickerInventory(
     worktreeId,
     model,
@@ -210,7 +293,10 @@ export function BotAgentLaunchPicker({
     choices,
     value,
     carried,
-    withPermission
+    withPermission,
+    hostPermission,
+    hostLabel,
+    computerLabel
   )
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined

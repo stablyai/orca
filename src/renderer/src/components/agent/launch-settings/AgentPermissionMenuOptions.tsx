@@ -1,5 +1,7 @@
+import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { AgentPermissionChoiceItems, AgentPermissionChoiceName } from './AgentPermissionChoiceItems'
+import { PermissionDefaultBadge } from './PermissionDefaultBadge'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -9,19 +11,23 @@ import {
 export function AgentPermissionMenuOptions({
   agentId,
   permission,
+  defaultPermission,
   disabled,
   rawValue,
   showInherited,
   followAll,
-  ownLabel
+  ownLabel,
+  ownShortLabel
 }: {
   agentId: string
   permission: AgentPermissionChoiceRow
+  defaultPermission?: AgentPickerKeptDefaultPermission
   disabled?: boolean
   rawValue?: string
   showInherited: boolean
   followAll: string
   ownLabel: string
+  ownShortLabel?: string
 }) {
   return (
     <DropdownMenuRadioGroup
@@ -36,14 +42,41 @@ export function AgentPermissionMenuOptions({
             disabled={disabled}
             onSelect={() => permission.onSelect('default')}
           >
-            <span className="flex min-w-0 items-center gap-1.5 py-0.5">
-              <span className="shrink-0">{followAll} ·</span>
-              <AgentPermissionChoiceName
-                choice={permission.defaultChoice}
-                ownLabel={ownLabel}
-                truncate
-              />
-            </span>
+            {defaultPermission ? (
+              <span className="flex min-w-0 flex-1 items-center justify-between gap-2 py-0.5">
+                {defaultPermission.status === 'ready' ? (
+                  <>
+                    <AgentPermissionChoiceName
+                      choice={defaultPermission.choice}
+                      ownLabel={ownShortLabel ?? ownLabel}
+                      ownIcon="settings"
+                      truncate
+                    />
+                    <PermissionDefaultBadge
+                      label={defaultPermission.badgeLabel}
+                      tooltip={defaultPermission.tooltip}
+                      size="sm"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="truncate text-muted-foreground">
+                      {defaultPermission.label}
+                    </span>
+                    <PermissionDefaultBadge label={defaultPermission.badgeLabel} size="sm" />
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className="flex min-w-0 items-center gap-1.5 py-0.5">
+                <span className="shrink-0">{followAll} ·</span>
+                <AgentPermissionChoiceName
+                  choice={permission.defaultChoice}
+                  ownLabel={ownLabel}
+                  truncate
+                />
+              </span>
+            )}
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
         </>
