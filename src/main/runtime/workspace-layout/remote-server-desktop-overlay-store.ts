@@ -14,7 +14,8 @@ import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
   applyOverlayPatchToEntry,
   mergeOverlayEntry,
-  migrateStoredSessionIntoOverlay
+  migrateStoredSessionIntoOverlay,
+  removeWorkspacesFromOverlayEntry
 } from './remote-server-desktop-overlay-mutate'
 import {
   OVERLAY_VERSION,
@@ -81,10 +82,10 @@ export class RemoteServerDesktopOverlayStore {
     return this.entries.get(environmentId)?.draftsInitialized === true
   }
 
-  /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE (M2). */
+  /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE (M2, R4-2). */
   migrateFromStoredSession(
     environmentId: string,
-    storedSession: WorkspaceSessionState | null | undefined
+    readStoredSession: () => WorkspaceSessionState | null | undefined
   ): void {
     const existing = this.entries.get(environmentId)
     if (existing?.draftsInitialized) {
@@ -92,9 +93,23 @@ export class RemoteServerDesktopOverlayStore {
     }
     this.mutatedEnvs.add(environmentId)
     const entry: PersistedServerOverlay = existing ?? { draftsInitialized: false, byWindow: {} }
-    migrateStoredSessionIntoOverlay(environmentId, entry, storedSession)
+    migrateStoredSessionIntoOverlay(environmentId, entry, readStoredSession())
     this.entries.set(environmentId, entry)
     this.scheduleSave()
+  }
+
+  /** Trim drafts and local browser pages belonging to workspaces deleted on the server. */
+  removeWorkspaces(environmentId: string, removedWorktreeIds: readonly string[]): boolean {
+    const entry = this.entries.get(environmentId)
+    if (!entry || removedWorktreeIds.length === 0) {
+      return false
+    }
+    const changed = removeWorkspacesFromOverlayEntry(entry, removedWorktreeIds)
+    if (changed) {
+      this.mutatedEnvs.add(environmentId)
+      this.scheduleSave()
+    }
+    return changed
   }
 
   /** Apply an incremental per-window patch without overwriting sibling windows (M1, S3). */

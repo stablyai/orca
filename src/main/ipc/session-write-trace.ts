@@ -194,20 +194,23 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (event, environmentId: string, frozen: boolean) => {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && typeof environmentId === 'string' && environmentId) {
-        const sender = resolveFullWindowSender(event)
-        if (!sender) {
-          return
-        }
-        const hostId = toRuntimeExecutionHostId(environmentId)
+    (event, environmentId: string, frozen: boolean): boolean => {
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN || typeof environmentId !== 'string' || !environmentId) {
+        return false
+      }
+      const sender = resolveFullWindowSender(event)
+      if (!sender) {
+        return false
+      }
+      const hostId = toRuntimeExecutionHostId(environmentId)
+      return (
         runtime.remoteServerLayouts?.setHandoverSettled(
           environmentId,
           Boolean(frozen),
           store.getWorkspaceSession(hostId),
           sender.windowKey
-        )
-      }
+        ) ?? false
+      )
     }
   )
   ipcMain.handle('session:list-pure-client-frozen', async () => {

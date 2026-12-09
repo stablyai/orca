@@ -13,21 +13,19 @@ import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-se
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import {
+  mergeDesktopOverlayIntoSession,
   projectLastSeenWorkspaceSession,
   RemoteServerLastSeenStore
 } from './remote-server-last-seen-store'
 import {
   snapshotMapFromRemoteCache,
   updatedEntriesFromRemoteCache,
+  type PureClientPartitionsHooks,
   type ReadableRemoteLayoutCache,
   type RemoteLayoutStructuralDelta
 } from './remote-server-layout-types'
 
-export type PureClientPartitionsHooks = {
-  readonly getLiveWindowKeys?: () => readonly string[]
-  readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
-  readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
-}
+export type { PureClientPartitionsHooks }
 
 const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
   const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
@@ -99,26 +97,29 @@ export class RemoteServerPureClientPartitions {
     liveSnapshot?: Readonly<Record<string, PublishedWorkspaceLayout>> | null,
     storedSession?: WorkspaceSessionState | null,
     windowKey = MAIN_WINDOW_KEY
-  ): void {
+  ): boolean {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
+      return false
     }
     if (!settled) {
       this.settledWindowsByEnv.get(environmentId)?.delete(windowKey)
       if (this.handoverSettledEnvs.delete(environmentId)) {
         this.notifyExclusion(environmentId)
+        this.hooks.onFreezeChanged?.(environmentId, false)
       }
-      return
+      return false
     }
     if (this.verifiedNonPureEnvs.has(environmentId)) {
-      return
+      return false
     }
     const windows = this.settledWindowsByEnv.get(environmentId) ?? new Set<string>()
     windows.add(windowKey)
     this.settledWindowsByEnv.set(environmentId, windows)
     if (this.allLiveWindowsSettled(environmentId, windowKey)) {
       this.promoteFrozen(environmentId, liveSnapshot, storedSession)
+      return true
     }
+    return this.handoverSettledEnvs.has(environmentId)
   }
 
   onWindowClosed(
@@ -144,17 +145,17 @@ export class RemoteServerPureClientPartitions {
   private isKnownPureOrFrozen = (envId: string): boolean =>
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
 
+  private canTrack = (envId: string): boolean =>
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    !this.verifiedNonPureEnvs.has(envId) &&
+    this.isKnownPureOrFrozen(envId)
+
   noteCacheCommit(
     envId: string,
     cache: ReadableRemoteLayoutCache | undefined,
     delta?: RemoteLayoutStructuralDelta
   ): void {
-    if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
-      !cache?.hadLiveSnapshot ||
-      this.verifiedNonPureEnvs.has(envId) ||
-      !this.isKnownPureOrFrozen(envId)
-    ) {
+    if (!cache?.hadLiveSnapshot || !this.canTrack(envId)) {
       return
     }
     if (delta?.kind === 'delta') {
@@ -163,42 +164,31 @@ export class RemoteServerPureClientPartitions {
         updatedEntriesFromRemoteCache(cache, delta.updatedKeys),
         delta.removedKeys
       )
+      this.overlay.removeWorkspaces(envId, delta.removedKeys)
       return
     }
     const snapshot = snapshotMapFromRemoteCache(cache)
     if (snapshot) {
-      this.lastSeen.update(envId, snapshot)
+      this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, snapshot))
     }
   }
 
-  noteStructuralCommit(
-    envId: string,
-    snapshot: Readonly<Record<string, PublishedWorkspaceLayout>>
-  ): void {
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      !this.verifiedNonPureEnvs.has(envId) &&
-      this.isKnownPureOrFrozen(envId)
-    ) {
-      this.lastSeen.update(envId, snapshot)
-    }
+  private activeEnvId(hostId: string | null | undefined): string | null {
+    const envId = ORCA_LAYOUT_OWNER_IS_MAIN ? runtimeEnvIdOf(hostId) : null
+    return envId && !this.verifiedNonPureEnvs.has(envId) ? envId : null
   }
 
   isRuntimePartitionFrozen(hostId: string | null | undefined): boolean {
-    const envId = ORCA_LAYOUT_OWNER_IS_MAIN ? runtimeEnvIdOf(hostId) : null
-    return Boolean(envId && !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId))
+    const envId = this.activeEnvId(hostId)
+    return Boolean(envId && this.isKnownPureOrFrozen(envId))
   }
 
   isPartitionExcludedFromLocalCaches(
     hostId: string | null | undefined,
     isPureClientEnv: (envId: string) => boolean
   ): boolean {
-    const envId = ORCA_LAYOUT_OWNER_IS_MAIN ? runtimeEnvIdOf(hostId) : null
-    return Boolean(
-      envId &&
-      !this.verifiedNonPureEnvs.has(envId) &&
-      (isPureClientEnv(envId) || this.isKnownPureOrFrozen(envId))
-    )
+    const envId = this.activeEnvId(hostId)
+    return Boolean(envId && (isPureClientEnv(envId) || this.isKnownPureOrFrozen(envId)))
   }
 
   applyDesktopOverlayPatch(
@@ -212,6 +202,9 @@ export class RemoteServerPureClientPartitions {
       (!this.activePureEnvs.has(envId) && !this.isKnownPureOrFrozen(envId))
     ) {
       return false
+    }
+    if (this.isKnownPureOrFrozen(envId)) {
+      this.ensureOverlayMigrated(envId)
     }
     const liveKeys = this.hooks.getLiveWindowKeys?.() ?? []
     const liveSet = liveKeys.length > 0 ? new Set(liveKeys) : null
@@ -227,11 +220,17 @@ export class RemoteServerPureClientPartitions {
     hostId: string | null | undefined,
     storedSession?: WorkspaceSessionState | null
   ): WorkspaceSessionState | null {
-    const envId = ORCA_LAYOUT_OWNER_IS_MAIN ? runtimeEnvIdOf(hostId) : null
-    const workspaces =
-      envId && !this.verifiedNonPureEnvs.has(envId) ? this.lastSeen.get(envId) : null
-    if (!envId || !workspaces) {
+    const envId = this.activeEnvId(hostId)
+    if (!envId) {
       return null
+    }
+    const workspaces = this.lastSeen.get(envId)
+    if (!workspaces) {
+      const pendingOverlay = this.overlay.getMerged(envId)
+      const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
+      return pendingOverlay && base
+        ? mergeDesktopOverlayIntoSession(envId, base, pendingOverlay)
+        : null
     }
     this.ensureOverlayMigrated(envId, storedSession)
     return projectLastSeenWorkspaceSession(envId, workspaces, this.overlay.getMerged(envId))
@@ -261,66 +260,64 @@ export class RemoteServerPureClientPartitions {
     this.exclusionListeners.clear()
   }
 
-  private ensureOverlayMigrated(envId: string, storedSession?: WorkspaceSessionState | null): void {
-    if (this.overlay.isInitialized(envId)) {
-      return
-    }
-    const source =
-      storedSession !== undefined
-        ? storedSession
+  private ensureOverlayMigrated(envId: string, stored?: WorkspaceSessionState | null): void {
+    this.overlay.migrateFromStoredSession(envId, () =>
+      stored !== undefined
+        ? stored
         : this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
-    this.overlay.migrateFromStoredSession(envId, source)
+    )
   }
 
-  private clearEnvironment(environmentId: string, markVerifiedNonPure: boolean): void {
-    const wasExcluded =
-      this.activePureEnvs.delete(environmentId) ||
-      this.handoverSettledEnvs.delete(environmentId) ||
-      this.lastSeen.has(environmentId)
-    this.settledWindowsByEnv.delete(environmentId)
+  private clearEnvironment(envId: string, markVerifiedNonPure: boolean): void {
+    const wasFrozen = this.isKnownPureOrFrozen(envId)
+    const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
+    this.handoverSettledEnvs.delete(envId)
+    this.settledWindowsByEnv.delete(envId)
     if (markVerifiedNonPure) {
-      this.verifiedNonPureEnvs.add(environmentId)
+      this.verifiedNonPureEnvs.add(envId)
     } else {
-      this.verifiedNonPureEnvs.delete(environmentId)
+      this.verifiedNonPureEnvs.delete(envId)
     }
-    this.lastSeen.remove(environmentId)
-    this.overlay.remove(environmentId)
+    this.lastSeen.remove(envId)
+    this.overlay.remove(envId)
     if (wasExcluded) {
-      this.notifyExclusion(environmentId)
+      this.notifyExclusion(envId)
+    }
+    if (wasFrozen) {
+      this.hooks.onFreezeChanged?.(envId, false)
     }
   }
 
   private promoteFrozen(
-    environmentId: string,
+    envId: string,
     liveSnapshot?: Readonly<Record<string, PublishedWorkspaceLayout>> | null,
     storedSession?: WorkspaceSessionState | null
   ): void {
-    const added = !this.handoverSettledEnvs.has(environmentId)
-    this.handoverSettledEnvs.add(environmentId)
+    const added = !this.handoverSettledEnvs.has(envId)
+    this.handoverSettledEnvs.add(envId)
     if (liveSnapshot) {
-      this.lastSeen.update(environmentId, liveSnapshot)
+      this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, liveSnapshot))
     }
-    this.ensureOverlayMigrated(environmentId, storedSession)
+    this.ensureOverlayMigrated(envId, storedSession)
     if (added) {
-      this.notifyExclusion(environmentId)
+      this.notifyExclusion(envId)
+      this.hooks.onFreezeChanged?.(envId, true)
     }
   }
 
-  private allLiveWindowsSettled(environmentId: string, reportingWindowKey?: string): boolean {
-    const settled = this.settledWindowsByEnv.get(environmentId)
+  private allLiveWindowsSettled(envId: string, reportingWindowKey?: string): boolean {
+    const settled = this.settledWindowsByEnv.get(envId)
+    const live = this.hooks.getLiveWindowKeys?.() ?? []
     if (!settled || settled.size === 0) {
       return false
     }
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
     return live.length === 0
-      ? reportingWindowKey
-        ? settled.has(reportingWindowKey)
-        : settled.size > 0
+      ? Boolean(reportingWindowKey ? settled.has(reportingWindowKey) : settled.size > 0)
       : live.every((key) => settled.has(key))
   }
 
-  private notifyExclusion(environmentId: string): void {
-    const hostId = toRuntimeExecutionHostId(environmentId)
+  private notifyExclusion(envId: string): void {
+    const hostId = toRuntimeExecutionHostId(envId)
     for (const listener of this.exclusionListeners) {
       listener(hostId)
     }

@@ -59,8 +59,12 @@ export type WorkspaceSessionApi = {
     flush: () => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
-    /** Mark a layout.remoteClient.v1 server's runtime:* partition frozen after handover settles. */
-    setPureClientFrozen?: (environmentId: string, frozen: boolean) => Promise<void>
+    /** Report this window's handover settlement for a layout.remoteClient.v1 server; resolves true once all live windows settle. */
+    setPureClientFrozen?: (environmentId: string, frozen: boolean) => Promise<boolean | void>
+    /** Subscribe to main's broadcast when a pure-client server freezes or unfreezes across all live windows. */
+    onPureClientFrozenChanged?: (
+      callback: (payload: { environmentId: string; frozen: boolean }) => void
+    ) => () => void
     /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
     listPureClientFrozen?: () => Promise<string[]>
     /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */

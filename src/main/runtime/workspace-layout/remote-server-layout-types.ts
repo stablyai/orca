@@ -4,8 +4,12 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import { sameJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type {
+  PublishedPaneTree,
+  WorkspaceLayoutRecordChange
+} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
@@ -13,8 +17,16 @@ import type {
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
+
+export type PureClientPartitionsHooks = {
+  readonly getLiveWindowKeys?: () => readonly string[]
+  readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
+  readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
+}
 
 export type RemoteLayoutUpstreamCallbacks = {
   readonly onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -54,13 +66,51 @@ export type RemoteLayoutStructuralDelta =
       readonly removedKeys: readonly string[]
     }
 
+/** Capture previous pane tree roots for workspaces with incoming paneTrees updates before cache mutation. */
+export function capturePrevPaneRoots(
+  cache: ReadableRemoteLayoutCache,
+  changes: readonly WorkspaceLayoutRecordChange[]
+): Map<string, Map<string, unknown>> | undefined {
+  let byWorkspace: Map<string, Map<string, unknown>> | undefined
+  for (const change of changes) {
+    if (change.change !== 'records' || !(change.paneTrees?.set?.length ?? 0)) {
+      continue
+    }
+    const prev = cache.get(change.key)
+    if (!prev) {
+      continue
+    }
+    const byTab = new Map<string, unknown>()
+    for (const tab of prev.tabs) {
+      if (tab.terminal) {
+        byTab.set(tab.id, tab.terminal.root)
+      }
+    }
+    ;(byWorkspace ??= new Map()).set(change.key, byTab)
+  }
+  return byWorkspace
+}
+
+function hasStructuralPaneTreeChange(
+  paneTrees: readonly PublishedPaneTree[],
+  prevRoots: Map<string, unknown> | undefined
+): boolean {
+  for (const tree of paneTrees) {
+    if (!prevRoots || !sameJson(prevRoots.get(tree.tabId), tree.root)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Extract which workspaces structurally changed in an applied remote layout frame (S4). */
 export function extractRemoteStructuralDelta(
   applied:
     | { readonly kind: 'reset' }
     | { readonly kind: 'workspace'; readonly key: string }
     | { readonly kind: 'removed'; readonly key: string }
-    | { readonly kind: 'records'; readonly workspaces: readonly WorkspaceLayoutRecordChange[] }
+    | { readonly kind: 'records'; readonly workspaces: readonly WorkspaceLayoutRecordChange[] },
+  prevPaneRoots?: Map<string, Map<string, unknown>>
 ): RemoteLayoutStructuralDelta | null {
   if (applied.kind === 'reset') {
     return { kind: 'replace' }
@@ -80,7 +130,14 @@ export function extractRemoteStructuralDelta(
       change.change === 'layout' ||
       change.workspace !== undefined ||
       (change.tabs?.set?.length ?? 0) > 0 ||
-      (change.tabs?.removed?.length ?? 0) > 0
+      (change.tabs?.removed?.length ?? 0) > 0 ||
+      (change.paneTrees?.removed?.length ?? 0) > 0 ||
+      ((change.paneTrees?.set?.length ?? 0) > 0 &&
+        hasStructuralPaneTreeChange(change.paneTrees!.set!, prevPaneRoots?.get(change.key))) ||
+      (change.editorFiles?.set?.length ?? 0) > 0 ||
+      (change.editorFiles?.removed?.length ?? 0) > 0 ||
+      (change.browserTabs?.set?.length ?? 0) > 0 ||
+      (change.browserTabs?.removed?.length ?? 0) > 0
     ) {
       updatedKeys.push(change.key)
     }
