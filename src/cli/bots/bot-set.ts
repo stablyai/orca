@@ -18,8 +18,8 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const launch = applyBotAgentSetupEdit(bot, edit)?.launch
     if (
       !launch ||
-      (edit.model !== undefined && launch.model !== edit.model) ||
-      (edit.effort !== undefined && launch.options?.effort !== edit.effort)
+      (flags.has('model') && launch.model !== flags.get('model')) ||
+      (flags.has('effort') && launch.options?.effort !== flags.get('effort'))
     ) {
       throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
     }

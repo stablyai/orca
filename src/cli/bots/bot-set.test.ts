@@ -91,10 +91,13 @@ it('changes only the requested launch choices and preserves them when an edit is
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('provider/id') }
     })
-    expect(await set('--model', ' ', '--effort', 'medium')).toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument' }
-    })
+    for (const blank of ['', ' ']) {
+      const invalidChoice = { ok: false, error: { code: 'invalid_argument' } }
+      expect(await set('--model', blank, '--effort', 'medium')).toMatchObject(invalidChoice)
+      expect(await set('--model', 'fixture/other-model', '--effort', blank)).toMatchObject(
+        invalidChoice
+      )
+    }
     updateRefused = true
     expect(await set('--effort', 'medium')).toMatchObject({
       ok: false,
