@@ -103,8 +103,7 @@ async function classifiedAsUbuntu(letters: string[], options: { persistent?: boo
 }
 
 /** Background reads of each letter through every gate, every 15 seconds for `minutes`. */
-async function readStorm(minutes: number, letters: string[]): Promise<void> {
-  const from = START
+async function readStorm(minutes: number, letters: string[], from = START): Promise<void> {
   const gate = await import('./wsl-unc-access-gate')
   const lastKnown = await import('./wsl-mapped-drive-last-known')
   for (let at = from; at <= from + minutes * MINUTE; at += 15_000) {
@@ -152,6 +151,47 @@ describe('a drive saved as a running distro share', () => {
     vi.setSystemTime(START + 2 * MINUTE + 1_000)
     expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
     expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('catches a persistent mapping deleted and replaced by a local folder, with one run', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    vi.setSystemTime(START + MINUTE)
+    expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(true)
+    // Outside Orca: `net use L: /delete`, then `subst L: C:\work`.
+    persistent.delete('L')
+    classifierSays('L|Fixed|')
+    vi.setSystemTime(START + MINUTE + 1_000)
+    lastKnown.isWslBackedPath('L:\\repo')
+    await vi.waitFor(() => expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(false))
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses the first read after a persistent mapping is swapped for a session-only one', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    vi.setSystemTime(START + MINUTE)
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: undefined, read: true })
+    // Outside Orca: `net use L: /delete`, `net use L: \\wsl.localhost\Debian /persistent:no`.
+    persistent.delete('L')
+    classifierSays(`L||${DEBIAN}`)
+    vi.setSystemTime(START + MINUTE + 1_000)
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs once, not every read, when a persistent key vanishes but the drive still maps there', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    vi.setSystemTime(START + MINUTE)
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    lastKnown.isWslBackedPath('L:\\repo')
+    // The same share, now mapped for this session only.
+    persistent.delete('L')
+    await readStorm(10, ['L'], START + MINUTE + 1_000)
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(true)
   })
 
   it('reads the registry at most once a second for a sweep over many paths', async () => {

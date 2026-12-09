@@ -39,6 +39,9 @@ let registry: Registry | null | undefined
 const misses = new Map<string, number>()
 let running: Promise<void> | null = null
 const registryReads = new Map<string, { read: RegistryRead; at: number }>()
+// Letters whose persistent mapping was seen since their last run: its key vanishing is a remap
+// (`net use L: /delete`, then a subst or a session-only mapping) even where the timer never runs.
+const seenPersistent = new Set<string>()
 
 /** The persistent mapping's remote path, read in-process (microseconds, no process); never opens the drive. */
 function readRegistryShareUncached(letter: string): RegistryRead {
@@ -114,7 +117,8 @@ function timerIntervalMs(letter: string, savedDistro: string): number | null {
 
 /**
  * Whether `letter`, saved as a distro share, is due a classifier run now: `mismatch` when its
- * persistent mapping names another share, `timer` when it has none and its timer is up.
+ * persistent mapping names another share or has vanished since seen, `timer` when it has none and
+ * its timer is up.
  */
 function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
   const saved = wslMappedDriveLastKnownWslShare(letter)
@@ -131,7 +135,11 @@ function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
   }
   const persistent = readRegistryShare(letter, now)
   if (typeof persistent === 'object') {
+    seenPersistent.add(letter)
     return sameShare(persistent.share, saved) ? null : 'mismatch'
+  }
+  if (persistent === 'absent' && seenPersistent.has(letter)) {
+    return 'mismatch'
   }
   const interval = timerIntervalMs(letter, distro)
   return interval !== null && age >= interval ? 'timer' : null
@@ -148,6 +156,8 @@ function runForAllWslLetters(): Promise<void> {
       return
     }
     for (const letter of letters) {
+      // The classifier's answer now stands; a key seen again re-arms the vanished-key check.
+      seenPersistent.delete(letter)
       const named = kinds.some((kind) => kind.letter === letter && kind.share !== null)
       // Still saved in WSL with no drive named: a dropped mapping, so its timer backs off.
       if (!named && wslMappedDriveLastKnownWslShare(letter) !== null) {
