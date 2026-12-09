@@ -165,6 +165,13 @@ describe('app navigation history', () => {
       useAppStore.getState().closeSettingsPage()
       expect(useAppStore.getState().worktreeNavHistory).toEqual(['skills', pane])
       expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
+
+      // The history cap can evict the origin during a long visit.
+      useAppStore.getState().openSettingsPage()
+      useAppStore.setState({ worktreeNavHistory: [pane], worktreeNavHistoryIndex: 0 })
+      useAppStore.getState().closeSettingsPage()
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([pane, 'skills'])
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(1)
     } finally {
       useAppStore.setState(prev, true)
     }

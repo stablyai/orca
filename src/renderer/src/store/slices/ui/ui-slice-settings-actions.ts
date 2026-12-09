@@ -14,15 +14,20 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     openSettingsPage: () => {
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
-      set((state) => ({
-        activeView: 'settings',
-        settingsHistorySectionRequest: null,
-        historyEntryBeforeSettings:
-          state.activeView === 'settings' ? state.historyEntryBeforeSettings : null,
-        // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
-        previousViewBeforeSettings:
-          state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
-      }))
+      set((state) => {
+        const current = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+        // Why: close restores this once the history cap has evicted it; a pane is never an origin.
+        const origin = typeof current === 'object' && current.kind === 'settings' ? null : current
+        return {
+          activeView: 'settings',
+          settingsHistorySectionRequest: null,
+          historyEntryBeforeSettings:
+            state.activeView === 'settings' ? state.historyEntryBeforeSettings : (origin ?? null),
+          // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
+          previousViewBeforeSettings:
+            state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
+        }
+      })
     },
     closeSettingsPage: () =>
       set((state) => {
@@ -33,7 +38,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
           entry !== undefined &&
           left !== null &&
           getHistoryEntryKey(entry) === getHistoryEntryKey(left)
-        // Why: look past this Settings' panes and the steps Back/Forward skip for the view a replayed Settings left.
+        // Why: look past this Settings' panes and the steps Back/Forward skip for the view Settings left.
         const shown = { ...state, activeView: state.previousViewBeforeSettings }
         const skip = (entry?: WorktreeNavHistoryEntry): boolean =>
           entry !== undefined &&
@@ -48,7 +53,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
         while (skip(entries[ahead])) {
           ahead++
         }
-        // Why: a replayed Settings closes to the view it left, which need not be the entry behind it.
+        // Why: Settings closes to the view it left, which need not be the entry behind it.
         const history =
           left === null
             ? { worktreeNavHistoryIndex: index }
