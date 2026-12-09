@@ -1,7 +1,10 @@
 import { useCallback, useRef } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import {
+  getMobileWorkspaceLineageGroupKey,
+  indexLegacyMobileLineageKeys
+} from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
@@ -48,6 +51,7 @@ export function useHostViewSettings(args: {
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
   const localEditsRef = useRef(0)
+  const legacyLineageKeysRef = useRef<Map<string, string[]>>(new Map())
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
   const pendingChanges = pendingViewChanges?.controls ?? null
 
@@ -98,6 +102,9 @@ export function useHostViewSettings(args: {
         // Why skip after a local edit: this reply may predate it; the edit's own change event re-reads.
         if (localEditsRef.current !== editsAtRequest) {
           return
+        }
+        if (ui) {
+          legacyLineageKeysRef.current = indexLegacyMobileLineageKeys(ui.collapsedGroups)
         }
         let next = ui
           ? withPendingViewChanges(applyDesktopViewSettings(viewRef.current, ui), waiting)
@@ -247,6 +254,12 @@ export function useHostViewSettings(args: {
         const collapsed = !viewRef.current.collapsedGroups.includes(key)
         localEditsRef.current += 1
         applyViewState(applyCollapse(viewRef.current, key, collapsed))
+        if (!collapsed) {
+          for (const legacyKey of legacyLineageKeysRef.current.get(key) ?? []) {
+            void pendingChanges.sendCollapse(legacyKey, false)
+          }
+          legacyLineageKeysRef.current.delete(key)
+        }
         void pendingChanges.sendCollapse(key, collapsed).then((outcome) => {
           if (outcome === 'unavailable') {
             persistViewSettings({ collapsedGroups: [...viewRef.current.collapsedGroups] })

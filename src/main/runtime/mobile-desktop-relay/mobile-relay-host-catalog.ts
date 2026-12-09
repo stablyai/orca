@@ -40,6 +40,11 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import {
+  MobileRelayServerProjectCatalogs,
+  withinFetchBound
+} from './mobile-relay-server-project-catalogs'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
@@ -77,6 +82,9 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
+  private readonly contextMissFetchedAt = new Map<string, number>()
+  private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
+
   constructor(
     private readonly options: {
       hosts: MobileDesktopRelayHosts
@@ -89,8 +97,6 @@ export class MobileRelayHostCatalog {
       now?: () => number
     }
   ) {}
-
-  private readonly contextMissFetchedAt = new Map<string, number>()
 
   /**
    * The focused workspace on a paired server, from the rows the desktop already holds. Only a
@@ -207,29 +213,7 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh,
-          wsl
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {}),
-          ...(wsl ? { wsl } : {})
-        })
+        ({ environmentId: _environmentId, identity: _identity, ...host }) => host
       )
     }
   }
@@ -246,6 +230,16 @@ export class MobileRelayHostCatalog {
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
   releaseRowHolds(connectionId: string): void {
     this.rowsAnnouncer?.release(connectionId)
+  }
+
+  /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+  projectCatalogs(onLateCatalogPopulated?: () => void): Promise<PairedServerCatalog[]> {
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(
+      this.options.hosts,
+      this.options.hostLabelOverrides,
+      this.options.now ?? Date.now
+    )
+    return this.serverCatalogs.read(onLateCatalogPopulated)
   }
 
   /**
@@ -334,18 +328,5 @@ export class MobileRelayHostCatalog {
           )
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

@@ -36,14 +36,17 @@ export function useHostFeedRepoMap(
   }, [repos, desktopRepos, iconIds, iconDataUrls])
 }
 
+const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
+
 // Mirror desktop UI/settings into the shared sidebar builder; resolved all-host scope matches desktop legacy scope.
 export function buildHostFeedView(args: {
   view: MobileViewState
   projectOrderBy: ProjectOrderBy
   desktop: DesktopSidebarFacts | null
   hostPlatform: NodeJS.Platform | null
+  ignoreCollapsed?: boolean
 }): SidebarFeedView {
-  const { view, desktop, hostPlatform } = args
+  const { view, desktop, hostPlatform, ignoreCollapsed } = args
   const hostLabelOverrides = new Map<ExecutionHostId, string>(
     Object.entries(desktop?.hostLabels ?? {}).flatMap(([hostId, label]) => {
       const id = normalizeExecutionHostId(hostId)
@@ -54,7 +57,7 @@ export function buildHostFeedView(args: {
     groupBy: view.groupBy,
     sortBy: view.sortBy,
     projectOrderBy: args.projectOrderBy,
-    collapsedGroups: new Set(view.collapsedGroups),
+    collapsedGroups: ignoreCollapsed ? EMPTY_COLLAPSED_GROUPS : new Set(view.collapsedGroups),
     filters: view.filters,
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     visibleWorkspaceHostIds: view.filters.visibleHostIds,

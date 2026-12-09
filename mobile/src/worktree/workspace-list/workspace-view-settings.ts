@@ -22,6 +22,10 @@ import {
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_SORT_BY_CHOICES
 } from '../../../../src/shared/workspace-view/workspace-view-options'
+import {
+  LEGACY_MOBILE_LINEAGE_GROUP_PREFIX,
+  normalizeLegacyMobileLineageGroupKey
+} from '../agent-lineage/mobile-workspace-lineage'
 
 export type WorkspaceViewSettings = {
   [
@@ -87,9 +91,24 @@ function isGroupBy(value: string | undefined): value is PersistedUIState['groupB
   return value !== undefined && GROUP_BY_VALUES.includes(value)
 }
 
-/** A view remembered by an older build may hold a retired grouping (Host); draw it by project. */
+function normalizeCollapsedGroups(keys: readonly string[]): readonly string[] {
+  if (!keys.some((key) => key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX))) {
+    return keys
+  }
+  const normalized = [...new Set(keys.map(normalizeLegacyMobileLineageGroupKey))]
+  return normalized.length === keys.length && normalized.every((key, i) => key === keys[i])
+    ? keys
+    : normalized
+}
+
+/** A view remembered by an older build may hold a retired grouping (Host) or legacy lineage keys. */
 export function withSupportedGroupBy(view: MobileViewState): MobileViewState {
-  return isGroupBy(view.groupBy) ? view : { ...view, groupBy: INITIAL_MOBILE_VIEW.groupBy }
+  const groupBy = isGroupBy(view.groupBy) ? view.groupBy : INITIAL_MOBILE_VIEW.groupBy
+  const collapsedGroups = normalizeCollapsedGroups(view.collapsedGroups)
+  if (groupBy === view.groupBy && collapsedGroups === view.collapsedGroups) {
+    return view
+  }
+  return { ...view, groupBy, collapsedGroups }
 }
 
 function isSortBy(value: string | undefined): value is PersistedUIState['sortBy'] {
@@ -175,7 +194,9 @@ export function applyDesktopViewSettings(
     groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : current.groupBy,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
-    collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,
+    collapsedGroups: settings.collapsedGroups
+      ? normalizeCollapsedGroups(settings.collapsedGroups)
+      : current.collapsedGroups,
     workspaceStatuses,
     projectOrderBy: settings.projectOrderBy ?? current.projectOrderBy,
     worktreeCardProperties: settings.worktreeCardProperties ?? current.worktreeCardProperties,

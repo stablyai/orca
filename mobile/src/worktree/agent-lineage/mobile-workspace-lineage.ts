@@ -22,11 +22,53 @@ import {
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import {
+  getLineageGroupKey,
+  getWorktreeLineageGroupKey
+} from '../../../../src/shared/sidebar-list/sections/group-keys'
+
+export const LEGACY_MOBILE_LINEAGE_GROUP_PREFIX = 'workspace-lineage:'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 
 export function getMobileWorkspaceLineageGroupKey(worktree: WorktreeLineageIdentitySource): string {
-  return `workspace-lineage:${encodeURIComponent(getWorktreeRowIdentity(worktree))}`
+  return getWorktreeLineageGroupKey({ id: worktree.worktreeId, hostId: worktree.hostId })
+}
+
+/** Translates legacy `workspace-lineage:<encoded>` keys written by older mobile builds to `lineage:...`. */
+export function normalizeLegacyMobileLineageGroupKey(key: string): string {
+  if (!key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+    return key
+  }
+  try {
+    const decoded = decodeURIComponent(key.slice(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX.length))
+    return getLineageGroupKey(decoded.startsWith('|') ? decoded.slice(1) : decoded)
+  } catch {
+    return key
+  }
+}
+
+/** Indexes raw legacy `workspace-lineage:...` keys by their normalized `lineage:...` key for server cleanup. */
+export function indexLegacyMobileLineageKeys(
+  keys: readonly string[] | undefined
+): Map<string, string[]> {
+  const byNormalized = new Map<string, string[]>()
+  if (!keys) {
+    return byNormalized
+  }
+  for (const key of keys) {
+    if (!key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+      continue
+    }
+    const normalized = normalizeLegacyMobileLineageGroupKey(key)
+    const list = byNormalized.get(normalized)
+    if (list) {
+      list.push(key)
+    } else {
+      byNormalized.set(normalized, [key])
+    }
+  }
+  return byNormalized
 }
 
 /** The row fields lineage reads; a caller may resolve over a projection of its rows. */
