@@ -53,8 +53,6 @@ type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
   typeof node === 'object' && node !== null && 'addEventListener' in node
-const domElementOf = (node: unknown): Element | null =>
-  typeof Element !== 'undefined' && node instanceof Element ? node : null
 type Held = {
   rows: readonly NativeChatMessage[]
   footer: ReactElement | null
@@ -117,6 +115,7 @@ export function MobileNativeChatPageList({
   // Hold below-reader growth during a fling: correcting scroll mid-fling stops iOS momentum. Keep the hold in a ref to avoid a render until release.
   const heldRef = useRef<Held | null>(null)
   const [, release] = useState(0)
+  const redraw = useCallback(() => release((n) => n + 1), [])
   const held = heldRef.current?.layoutKey === layoutKey ? heldRef.current : null
   const { rows, heldFrom, heldAt } = useMemo(
     () => resolveMobileNativeChatHeldRows(held?.rows, liveRows, rowKeys.keyOf, runs),
@@ -190,6 +189,7 @@ export function MobileNativeChatPageList({
 
   const settle = useRef(() => {})
   const [growth] = useState(createMobileNativeChatGrowthHold)
+  const [stepGate] = useState(chatWindow.createWindowStepGate)
   const unhold = useCallback(() => {
     const was = heldRef.current
     if (was) {
@@ -197,10 +197,10 @@ export function MobileNativeChatPageList({
       growth.set(false)
       clearTimeout(settleTimer.current)
       if (was !== live.current) {
-        release((n) => n + 1)
+        redraw()
       }
     }
-  }, [growth])
+  }, [growth, redraw])
   const hold = useCallback(() => {
     if (touching.current || !isFollowing()) {
       heldRef.current ??= live.current
@@ -229,12 +229,13 @@ export function MobileNativeChatPageList({
     }
     return () => {
       clearTimeout(settleTimer.current)
+      stepGate.reset()
       touching.current = false
     }
-  }, [])
+  }, [stepGate])
 
   const drawAndFetch = useCallback(
-    (s: Scroller, freshTail = false) => {
+    (s: Scroller, freshTail = false, fromLayout = false) => {
       const cur = latest.current
       const step = chatWindow.stepMobileNativeChatWindow(
         s,
@@ -245,15 +246,19 @@ export function MobileNativeChatPageList({
         !scrollWritesStopMomentum()
       )
       if (step.nextFirst !== cur.first || step.nextLast !== cur.last) {
-        setDrawn(
-          chatWindow.drawnStateFor(cur.rowKeys.scope, cur.keys, step.nextFirst, step.nextLast)
-        )
+        if (stepGate.allow(fromLayout, redraw)) {
+          setDrawn(
+            chatWindow.drawnStateFor(cur.rowKeys.scope, cur.keys, step.nextFirst, step.nextLast)
+          )
+        }
+      } else {
+        stepGate.reset()
       }
       if (step.shouldFetchOlder) {
         ask.current?.()
       }
     },
-    [isFollowing, resting]
+    [isFollowing, redraw, resting, stepGate]
   )
 
   useImperativeHandle(
@@ -307,35 +312,23 @@ export function MobileNativeChatPageList({
     const tailMounted = bottomSpacerHeight < drawnBounds.current.s
     drawnBounds.current.s = bottomSpacerHeight
     const freshTail = keepPlace(s, tailMounted && !scrollWritesStopMomentum())
-    drawAndFetch(s, freshTail)
+    drawAndFetch(s, freshTail, true)
   })
 
   // Content and viewport resizes (e.g. the composer growing) bypass commits; restore nested scroll boxes first.
   useEffect(() => {
     const s = scroller()
-    const viewport = domElementOf(scroll.current?.getScrollableNode())
-    const content = domElementOf(scroll.current?.getInnerViewNode())
-    if (!s || !viewport || !content || typeof ResizeObserver === 'undefined') {
+    if (!s) {
       return
     }
-    const syncWidth = () =>
-      chatWindow.syncViewportWidth(scrollMotion.current, viewport.clientWidth, latest.current, () =>
-        release((n) => n + 1)
-      )
-    syncWidth()
-    const observer = new ResizeObserver(() => {
-      syncWidth()
-      roots?.restoreAll()
-      drawAndFetch(s, keepPlace(s))
-    })
-    observer.observe(viewport)
-    observer.observe(content)
-    roots?.observeWith(observer)
-    return () => {
-      roots?.observeWith(null)
-      observer.disconnect()
-    }
-  }, [scroller, roots, keepPlace, drawAndFetch])
+    return chatWindow.observeMobileNativeChatResize(
+      scroll.current?.getScrollableNode(),
+      scroll.current?.getInnerViewNode(),
+      roots,
+      (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
+      () => drawAndFetch(s, keepPlace(s))
+    )
+  }, [scroller, roots, keepPlace, drawAndFetch, redraw])
 
   useEffect(() => {
     const s = scroller()

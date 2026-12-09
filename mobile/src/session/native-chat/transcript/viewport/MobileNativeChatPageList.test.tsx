@@ -188,7 +188,15 @@ function GrowthProbe() {
   return null
 }
 
-function Harness({ scope, rows }: { scope: string; rows: readonly NativeChatMessage[] }) {
+function Harness({
+  scope,
+  rows,
+  resolveRow
+}: {
+  scope: string
+  rows: readonly NativeChatMessage[]
+  resolveRow?: Parameters<typeof MobileNativeChatPageList>[0]['resolveRow']
+}) {
   const tail = useMobileNativeChatTailFollow({ scopeKey: scope, hasItems: rows.length > 0 })
   latestFollowing = tail.pageListProps.isFollowing
   const rowKeys = useRef({
@@ -207,6 +215,7 @@ function Harness({ scope, rows }: { scope: string; rows: readonly NativeChatMess
       }}
       rows={rows}
       rowKeys={rowKeys}
+      resolveRow={resolveRow}
       layoutKey="1:default:normal"
       contentContainerStyle={undefined}
       header={<GrowthProbe />}
@@ -537,4 +546,32 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
       true
     )
   ).toMatchObject({ nextFirst: 700, nextLast: 724 })
+})
+
+it('yields across frames instead of hitting React nested-update depth over 700 contiguous folded rows', () => {
+  const scope = 'long-folded-run'
+  scopes.add(scope)
+  const rows = Array.from({ length: 700 }, (_, i) => message(`f${i}`))
+  const scroller = createFakeScroller(
+    rows.map((r) => r.id),
+    rows.map((_, i) => (i < 680 ? 0 : 20))
+  )
+  activeScroller = scroller
+  const resolveRow = (index: number) => ({
+    foldedAway: index < 680,
+    turnStatus: null,
+    reasoningExpanded: false,
+    userMessageOpen: false
+  })
+  // Stepping 676->0 across zero-height folded rows takes >50 12-row batches; yielding to rAF avoids Maximum update depth exceeded.
+  act(() => {
+    renderer = create(<Harness scope={scope} rows={rows} resolveRow={resolveRow} />)
+  })
+  expect(drawnTexts(renderer!).length).toBeLessThan(200)
+  for (let frame = 0; frame < 8; frame += 1) {
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
+  }
+  expect(drawnTexts(renderer!)[0]).toBe('f0')
 })

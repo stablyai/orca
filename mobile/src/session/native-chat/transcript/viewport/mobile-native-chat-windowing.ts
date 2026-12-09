@@ -17,6 +17,7 @@ import {
   estimatedRowHeight,
   fallbackRowHeight,
   isTrustedRowHeight,
+  observeMobileNativeChatResize,
   rowDisclosureState,
   sumBottomSpacerHeight,
   syncRowHeights,
@@ -28,6 +29,7 @@ import {
 } from './mobile-native-chat-row-heights'
 
 export {
+  observeMobileNativeChatResize,
   sumBottomSpacerHeight,
   syncRowHeights,
   syncViewportWidth,
@@ -40,10 +42,58 @@ export {
 export const FIRST_ROWS = 24
 const DRAW_BATCH = 12
 const MAX_EXTEND_ROWS = DRAW_BATCH * 3
+// Cap consecutive synchronous layout-effect window steps so long folded runs never hit React's 50 nested-update limit.
+const MAX_SYNC_WINDOW_STEPS = 8
 const TRIM_SCREENS = 6
 // Once scrolled off the tail, keep generous fetch headroom so fast flicks on slow links do not stall at the top.
 const FETCH_AHEAD_ROWS = 40
 const FETCH_REACH_SCREENS = 10
+
+export type WindowStepGate = {
+  allow: (fromLayout: boolean, resume: () => void) => boolean
+  reset: () => void
+}
+
+export function createWindowStepGate(): WindowStepGate {
+  let steps = 0
+  let cancelPending: (() => void) | null = null
+  const clear = () => {
+    cancelPending?.()
+    cancelPending = null
+  }
+  return {
+    allow(fromLayout, resume) {
+      if (!fromLayout) {
+        steps = 0
+        clear()
+        return true
+      }
+      if (steps >= MAX_SYNC_WINDOW_STEPS) {
+        if (!cancelPending) {
+          const run = () => {
+            cancelPending = null
+            steps = 0
+            resume()
+          }
+          if (typeof requestAnimationFrame === 'function') {
+            const id = requestAnimationFrame(run)
+            cancelPending = () => cancelAnimationFrame(id)
+          } else {
+            const id = setTimeout(run, 0)
+            cancelPending = () => clearTimeout(id)
+          }
+        }
+        return false
+      }
+      steps += 1
+      return true
+    },
+    reset() {
+      steps = 0
+      clear()
+    }
+  }
+}
 
 export function syncScrollMotion(motion: ScrollMotion, scope: string): void {
   if (motion.scope !== scope) {
