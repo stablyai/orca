@@ -159,6 +159,7 @@ export class RuntimeTerminalIdlePolls {
       ready: () => buildPtyTerminalWaitResult(handle, 'tui-idle', pty),
       blocked: (reason) => buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, reason),
       isQuiet: (lane) =>
+        !(lane === 'open' && pty.commandPaint?.explicitStartupPaint === 'waiting') &&
         isQuietForQuiescence(outputClockOf(this.deps, pty), this.deps.quiescenceMs, lane, () =>
           this.deps.hasCommandPainted(pty.ptyId)
         )

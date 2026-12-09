@@ -13,7 +13,7 @@ import type { TerminalReportHolder } from './terminal-command-paint-record'
 // eslint-disable-next-line no-control-regex -- control bytes are exactly what is not visible.
 const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
 
-function hasVisibleText(normalizedText: string): boolean {
+export function hasVisibleTerminalText(normalizedText: string): boolean {
   return VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(normalizedText))
 }
 
@@ -39,6 +39,9 @@ export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolea
 
 /** OSC 133;C follows the prompt/echo; only visible bytes after it prove the running command painted. */
 export class TerminalCommandPaint {
+  /** Retained even before fresh launch metadata; reset with this incarnation's paint tracker. */
+  explicitStartupPaint?: 'waiting' | 'seen'
+
   private awaitingPaint = false
   private repaintRequestable = false
   /** Between OSC 133;D and the next 133;C the shell owns the pane: no command is there to paint. */
@@ -108,7 +111,7 @@ export class TerminalCommandPaint {
       // background launch) is at rest; but no agent's composer, nor its ready screen (the evidence
       // source closes screen lanes here), speaks for whatever starts next.
       if (this.markerEndInChunk !== -1) {
-        this.awaitingPaint = !hasVisibleText(
+        this.awaitingPaint = !hasVisibleTerminalText(
           normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text
         )
       }
@@ -137,7 +140,7 @@ export class TerminalCommandPaint {
     if (this.betweenCommands) {
       return marks
     }
-    if (this.awaitingPaint && hasVisibleText(normalizedText)) {
+    if (this.awaitingPaint && hasVisibleTerminalText(normalizedText)) {
       this.awaitingPaint = false
       this.repaintRequestable = false
     }
@@ -161,7 +164,7 @@ export class TerminalCommandPaint {
   private runCommand(commandOutput: string): void {
     this.betweenCommands = false
     this.repaintRequestable = false
-    this.awaitingPaint = !hasVisibleText(normalizeTerminalChunk(commandOutput).text)
+    this.awaitingPaint = !hasVisibleTerminalText(normalizeTerminalChunk(commandOutput).text)
     this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }
