@@ -99,6 +99,7 @@ export class AcpTimelineTranslator {
   dispose(): void {
     this.failures.provisional.dispose()
     this.ownership.dispose()
+    this.children.dispose()
     this.subagents.dispose()
     this.idleWork.clear()
   }
@@ -180,9 +181,8 @@ export class AcpTimelineTranslator {
 
   finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
 
-  reconcileSubagent(id: string, state: NativeChatSubagentState, at: number) {
-    return this.subagents.reconcile(id, state, this.options.sessionId, at)
-  }
+  reconcileSubagent = (id: string, state: NativeChatSubagentState, at: number) =>
+    this.children.reconcile(id, state, at)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
   reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
@@ -321,17 +321,16 @@ export class AcpTimelineTranslator {
     ) {
       return []
     }
+    let preempted: ProviderTimelineEvent[] = []
     if (this.activeTurn && this.activeTurn !== turn) {
-      this.agentTurns.demote(this.activeTurn, at)
+      preempted = this.agentTurns.preempt(this.activeTurn, at, this.options.sessionId)
       this.end(this.activeTurn)
     }
     operation.open(turn)
     // Late frames must not reopen or retarget a prompt.
     this.started.set(turn, true)
     this.activeTurn = turn
-    return turn === this.prompts.current?.turn
-      ? this.prompts.start(turn, at)
-      : [{ type: 'turn.open', turn, at }]
+    return [...preempted, ...this.prompts.startOrOpen(turn, at)]
   }
 
   private end(turn: string): void {
