@@ -34,6 +34,8 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
+export const NATIVE_CHAT_NARRATION_PRESENTATION = 'narration'
+
 export type NativeChatTextBlock = {
   type: 'text'
   text: string

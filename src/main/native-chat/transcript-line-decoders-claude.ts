@@ -17,6 +17,7 @@ import { unwrapClaudePastedContentBlock } from '../../shared/claude-pasted-conte
 import { unwrapClaudeBashInputBlock } from '../../shared/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
 import { claudeStopHookFeedbackRow } from '../claude/claude-stop-hook-feedback'
+import { claudeNarrationBlock, isClaudeNarration } from '../claude/claude-narration'
 import { structuredAgentSessionStatusBlock } from '../../shared/agent-session/view/structured-agent-session-status-block'
 import {
   claudeMessageWithoutSyntheticText,
@@ -106,7 +107,9 @@ export function decodeClaudeTranscriptLine(
   }
   const message = asRecord(record.message)
   const editPatch = claudeEditPatch(record)
-  const contentBlocks = claudeContentBlocks(message?.content)
+  const content = message?.content
+  const narrated = role === 'assistant' ? claudeNarratedContent(content) : null
+  const contentBlocks = narrated ?? claudeContentBlocks(content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
     return null
@@ -129,7 +132,7 @@ export function decodeClaudeTranscriptLine(
   const messageId = extractString(record.uuid) ?? extractString(message?.id)
   return {
     id: messageId ?? fallbackId,
-    role: claudeMessageRole(role, blocks, message?.content),
+    role: narrated ? 'assistant' : claudeMessageRole(role, blocks, content),
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
@@ -139,6 +142,31 @@ export function decodeClaudeTranscriptLine(
     source: 'transcript',
     ...parent
   }
+}
+
+function claudeNarratedContent(content: unknown): NativeChatBlock[] | null {
+  if (!Array.isArray(content)) {
+    return null
+  }
+  const narration = content.map((value) => {
+    const part = asRecord(value)
+    return isClaudeNarration(part)
+      ? (extractString(part?.thinking) ?? extractString(part?.text))
+      : null
+  })
+  if (!narration.some((text) => text?.trim())) {
+    return null
+  }
+  // This decoder returns one row per record. Don't promote real thoughts from a mixed record.
+  return content.flatMap((value, index) => {
+    const text = narration[index]
+    const type = asRecord(value)?.type
+    return text?.trim()
+      ? [claudeNarrationBlock(text)]
+      : type === 'thinking' || type === 'redacted_thinking'
+        ? []
+        : claudeContentBlocks([value])
+  })
 }
 
 /** Mid-turn human prompts exist only as queued_command attachments; decode them to reconcile local echoes. */

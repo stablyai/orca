@@ -16,6 +16,7 @@ function row(overrides: Partial<NativeChatTurnFoldRow> = {}): NativeChatTurnFold
     outlivesTurn: false,
     reportsFailure: false,
     explainsTurn: false,
+    narrationOnly: false,
     sendsBack: false,
     ...overrides
   }
@@ -53,6 +54,17 @@ const WORK: NativeChatMessage = {
   source: 'transcript',
   blocks: [{ type: 'tool-call', name: 'shell', input: { command: 'ls' }, state: 'completed' }]
 }
+
+it('keeps narration visible even when a later answer closes the turn', () => {
+  const narration = message('progress', 'assistant', 'Run the setup script.', 'narration')
+  const rows = [PROMPT, narration, WORK, ANSWER].map((item) =>
+    nativeChatTurnFoldRow(item, 'turn-1', false)
+  )
+  expect([
+    ...nativeChatTurnFold({ rows, settledTurnKeys: SETTLED, expandedTurnKeys: NONE }).foldedRows
+  ]).toEqual([2])
+  expect([...nativeChatTurnAnswerRows(rows.slice(0, 3))]).toEqual([])
+})
 
 describe('rendered plans in collapsed turns', () => {
   it.each([

@@ -53,6 +53,49 @@ function reasoning(text: string, lifecycle: Record<string, unknown>): AgentJourn
 afterEach(() => vi.useRealTimers())
 
 describe('structured Claude reasoning', () => {
+  it('keeps a user-directed narration between tool calls as assistant prose', () => {
+    const { rows, stream, final, translator } = setup()
+    final('first-call', [{ type: 'tool_use', id: 'first', name: 'Bash', input: {} }])
+    stream('start', { type: 'message_start', message: { id: 'message-1' } })
+    stream('narration-text', {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'thinking_delta', thinking: 'Run the setup script in your terminal.' }
+    })
+    translator.flush()
+    final('narration', [
+      { type: 'thinking', thinking: '', signature: 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA=' },
+      { type: 'tool_use', id: 'second', name: 'Bash', input: {} }
+    ])
+    final('thought', [
+      {
+        type: 'thinking',
+        thinking: 'Check the result.',
+        signature: 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
+      }
+    ])
+    expect(
+      [...rows.values()].map((body) =>
+        body.kind === 'message' ? [body.role, body.blocks] : body.kind
+      )
+    ).toEqual([
+      'tool-call',
+      [
+        'assistant',
+        [
+          {
+            type: 'text',
+            text: 'Run the setup script in your terminal.',
+            presentation: 'narration'
+          }
+        ]
+      ],
+      'tool-call',
+      ['reasoning', [{ type: 'text', text: 'Check the result.' }]]
+    ])
+    translator.dispose()
+  })
+
   it('writes final-only thinking closed, with no span it never saw', () => {
     const { rows, final, translator } = setup()
     final('final-only', [{ type: 'thinking', thinking: 'Inspecting the request' }], 5_000)

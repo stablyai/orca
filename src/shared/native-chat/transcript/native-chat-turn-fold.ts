@@ -11,6 +11,7 @@ import { nativeChatRowRendersProse } from '../native-chat-trailing-run'
 import {
   isBackgroundTaskBlock,
   isSubagentGroupBlock,
+  NATIVE_CHAT_NARRATION_PRESENTATION,
   type NativeChatMessage,
   type NativeChatRole
 } from '../native-chat-types'
@@ -30,6 +31,8 @@ export type NativeChatTurnFoldRow = {
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
   explainsTurn: boolean
+  /** An explicit progress message remains visible but is not the final answer. */
+  narrationOnly: boolean
   /** A Stop hook sent the agent back after it answered, so the prose before this row is an answer too. */
   sendsBack: boolean
 }
@@ -55,6 +58,9 @@ function deriveTurnFoldRow(
   turnKey: string | undefined,
   hasReceipt: boolean
 ): NativeChatTurnFoldRow {
+  const hasNarration = message.blocks.some(
+    (block) => block.type === 'text' && block.presentation === NATIVE_CHAT_NARRATION_PRESENTATION
+  )
   return {
     turnKey,
     role: message.role,
@@ -76,16 +82,25 @@ function deriveTurnFoldRow(
         (block.tone === 'error' || block.failure?.kind === 'usageLimitReached') &&
         block.presentation !== AGENT_SESSION_ORCA_STOP_PRESENTATION
     ),
-    explainsTurn: message.blocks.some(
-      (block) =>
-        block.type === 'text' &&
-        (block.presentation === 'plan-document' ||
-          block.presentation === 'compaction' ||
-          block.presentation === AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION ||
-          block.presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION ||
-          block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
-          block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION)
-    ),
+    narrationOnly:
+      hasNarration &&
+      !message.blocks.some(
+        (block) =>
+          block.type === 'image-ref' ||
+          (block.type === 'text' && block.presentation !== NATIVE_CHAT_NARRATION_PRESENTATION)
+      ),
+    explainsTurn:
+      hasNarration ||
+      message.blocks.some(
+        (block) =>
+          block.type === 'text' &&
+          (block.presentation === 'plan-document' ||
+            block.presentation === 'compaction' ||
+            block.presentation === AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION ||
+            block.presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION ||
+            block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
+            block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION)
+      ),
     sendsBack: message.blocks.some(
       (block) =>
         block.type === 'text' && block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
@@ -122,6 +137,7 @@ export function nativeChatTurnAnswerRows(
     }
     const isCandidate =
       row.rendersProse &&
+      !row.narrationOnly &&
       (row.role === 'assistant' || (row.role === 'system' && row.reportsFailure))
     if (isCandidate) {
       latest.set(row.turnKey, index)
