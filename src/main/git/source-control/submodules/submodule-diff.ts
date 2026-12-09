@@ -6,7 +6,7 @@ import { buildDiffResult } from '../diffs/diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
-  readGitBlobAtOidPath,
+  readComparedBlobAtOidPath,
   readWorkingTreeFile,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
@@ -61,56 +61,43 @@ export async function buildSubmoduleInnerDiff(
 ): Promise<GitDiffResult> {
   const mode = toOid === null ? 'checkout' : 'textconv'
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let tooLarge = false
-  let modifiedDeleted = false
-  let workingReadFailed = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
-  try {
-    const left = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      fromOid,
-      innerPath,
-      options,
-      conversion
-    )
-    originalContent = left.content
-    originalIsBinary = left.isBinary
-    const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
-    const right: GitBlobReadResult =
-      toOid !== null
-        ? await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
-        : hostPath
-          ? await readWorkingTreeFile(join(hostPath, innerPath), options)
-          : { content: '', isBinary: false, exists: true, failed: true }
-    // Git tree entries can be valid empty sides of file/directory changes.
-    workingReadFailed = toOid === null && right.failed === true
-    modifiedContent = right.content
-    modifiedIsBinary = right.isBinary
-    tooLarge = left.tooLarge === true || right.tooLarge === true
-    modifiedDeleted = !right.exists && !right.failed
-    modifiedUtf8DiskSignature = right.utf8DiskSignature
-  } catch {}
-  if (workingReadFailed) {
+  const left = await readComparedBlobAtOidPath(
+    submoduleWorktreePath,
+    fromOid,
+    innerPath,
+    options,
+    conversion
+  )
+  const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
+  const right: GitBlobReadResult =
+    toOid !== null
+      ? await readComparedBlobAtOidPath(
+          submoduleWorktreePath,
+          toOid,
+          innerPath,
+          options,
+          conversion
+        )
+      : hostPath
+        ? await readWorkingTreeFile(join(hostPath, innerPath), options)
+        : { content: '', isBinary: false, exists: true, failed: true }
+  if (toOid === null && right.failed) {
     options.signal?.throwIfAborted()
     throw new Error(`Unable to read submodule file for diff: ${innerPath}`)
   }
   const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
+    left.content,
+    right.content,
+    left.isBinary,
+    right.isBinary,
     innerPath,
-    tooLarge
+    left.tooLarge === true || right.tooLarge === true
   )
-  if (result.kind === 'binary' && modifiedDeleted) {
+  if (result.kind === 'binary' && !right.exists && !right.failed) {
     return { ...result, modifiedDeleted: true }
   }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && right.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
   }
   return result
 }
