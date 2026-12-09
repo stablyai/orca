@@ -60,11 +60,10 @@ function paintBox(
   underline = false
 ): void {
   el.textContent = text
-  el.style.cssText =
-    `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;` +
-    `width:${w + 0.75}px;height:${h}px;transform:translate3d(${x}px,${y}px,0);` +
-    `background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};` +
-    (underline ? 'text-decoration:underline;text-decoration-style:dotted' : 'text-decoration:none')
+  const dec = underline
+    ? 'text-decoration:underline;text-decoration-style:dotted'
+    : 'text-decoration:none'
+  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${w + 0.75}px;height:${h}px;transform:translate3d(${x}px,${y}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};${dec}`
 }
 
 /** Lazy cell overlay mounted inside `.xterm-screen` so mobile pan/pinch transforms apply natively. */
