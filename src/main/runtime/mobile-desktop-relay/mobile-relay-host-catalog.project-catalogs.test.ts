@@ -13,6 +13,7 @@ const REMOTE_GROUP = {
   id: 'group-a'
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: health reads only the protocol fields.
 const HEALTHY_STATUS = {
   checkedAt: 1,
   status: {
@@ -21,7 +22,6 @@ const HEALTHY_STATUS = {
     runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
     minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: health reads only the protocol fields.
 } as unknown as RuntimeEnvironmentStatus
 
 const makeListing = (pairingRevision: number): MobileDesktopRelayListing => ({
