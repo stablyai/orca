@@ -1037,6 +1037,11 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.rich-markdown-code-block-wrapper .code-block-copy-label {
+  font-size: 11px;
+  margin-left: 3px;
+  font-family: var(--font-sans, sans-serif);
+}
 
 .mermaid-preview,
 .carousel-preview {
