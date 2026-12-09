@@ -1,7 +1,7 @@
-import type { Match, analyse as chardetAnalyse } from 'chardet'
+import type { Match } from 'chardet'
 
-// Combined diffs guess several sides on the same runtime thread.
-export const ENCODING_SAMPLE_BYTES = 8 * 1024
+export type AnalyseSample = (sample: Buffer) => Promise<Match | undefined>
+
 // ICU/chardet scores 0-100: multi-byte matches hit 100, short SBCS sentences score ~55+, and weak guesses <= 25.
 const MINIMUM_GUESS_CONFIDENCE = 50
 // chardet scores single-byte models by trigrams of the whole sample, so ASCII code lifts its Latin models.
@@ -31,27 +31,30 @@ const MINIMUM_SCRIPT_GUESS_CONFIDENCE = 25
 const MINIMUM_SCRIPT_WORD_BYTES = 32
 
 /** Candidates in order: a confident non-Latin guess alone, else the script guess, then the Latin one. */
-export function guessEncodings(
-  analyse: typeof chardetAnalyse,
+export async function guessEncodings(
+  analyse: AnalyseSample,
   sample: Buffer,
   match: Match | undefined
-): string[] {
+): Promise<string[]> {
   const nonLatin = confidentNonLatinEncoding(match)
   if (nonLatin !== undefined) {
     return [nonLatin]
   }
   // A script guess that leaves bytes undecoded is wrong; the Latin guess still shows readable text.
-  return [guessNonLatinScript(analyse, sample), confidentEncoding(match)].filter(
+  return [await guessNonLatinScript(analyse, sample), confidentEncoding(match)].filter(
     (encoding) => encoding !== undefined
   )
 }
 
-function guessNonLatinScript(analyse: typeof chardetAnalyse, sample: Buffer): string | undefined {
+async function guessNonLatinScript(
+  analyse: AnalyseSample,
+  sample: Buffer
+): Promise<string | undefined> {
   if (!hasNonLatinWords(sample)) {
     return undefined
   }
   const lines = linesWithHighBytes(sample)
-  const [match] = analyse(lines)
+  const match = await analyse(lines)
   const name = match ? normalizeEncodingName(match.name) : ''
   // CJK text tops chardet's multi-byte models; CP866 text reports no model, ASCII or a single-byte one.
   if (!isSingleByteOrAsciiModel(name)) {
@@ -59,7 +62,7 @@ function guessNonLatinScript(analyse: typeof chardetAnalyse, sample: Buffer): st
   }
   // chardet has no CP866 model: CP866 letters moved to their Windows-1251 bytes outscore the shifted read it
   // reports instead (Hebrew, ASCII, Latin), while genuine Windows-1251 moved again scores at or near zero.
-  const [asWindows1251] = analyse(lines.map(cp866ToWindows1251))
+  const asWindows1251 = await analyse(lines.map(cp866ToWindows1251))
   const cp866Confidence =
     asWindows1251 && normalizeEncodingName(asWindows1251.name) === 'windows1251'
       ? asWindows1251.confidence
@@ -86,7 +89,11 @@ function isSingleByteOrAsciiModel(name: string): boolean {
   )
 }
 
-export function confidentNonLatinEncoding(match: Match | undefined): string | undefined {
+export function hasConfidentGuess(match: Match | undefined): boolean {
+  return confidentEncoding(match) !== undefined
+}
+
+function confidentNonLatinEncoding(match: Match | undefined): string | undefined {
   const guess = confidentEncoding(match)
   return guess !== undefined && !LATIN_SINGLE_BYTE_ENCODINGS.has(guess) ? guess : undefined
 }

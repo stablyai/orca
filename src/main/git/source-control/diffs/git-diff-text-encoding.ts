@@ -1,13 +1,12 @@
 import { isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
+import type { Match } from 'chardet'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
-import {
-  ENCODING_SAMPLE_BYTES,
-  confidentNonLatinEncoding,
-  guessEncodings
-} from './git-diff-encoding-guess'
+import { type AnalyseSample, guessEncodings, hasConfidentGuess } from './git-diff-encoding-guess'
 
+// Combined diffs guess several sides on the same runtime thread.
+const ENCODING_SAMPLE_BYTES = 8 * 1024
 const DECODE_CHUNK_BYTES = 256 * 1024
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf])
 const UTF16_LE_BOM = Buffer.from([0xff, 0xfe])
@@ -101,20 +100,25 @@ export function isLegacyGitDiffText(bytes: Buffer): boolean {
   return !beginsWith(bytes, UTF8_BOM) && !utf16BomEncoding(bytes) && !isUtf8(bytes)
 }
 
-/** Decodes one diff's non-UTF-8 sides; guessed sides share an encoding unless their own confident guesses differ. */
+type DiffSides<T> = [T, T]
+
+/** Decodes a diff's non-UTF-8 sides; a side's own confident guess wins, and unsure sides share one guess. */
 export async function decodeLegacyGitDiffTexts(
-  sides: readonly (Buffer | undefined)[],
+  [left, right]: Readonly<DiffSides<Buffer | undefined>>,
   { fileEncoding, guessFileEncoding = true }: GitDiffEncodingOptions
-): Promise<(string | undefined)[]> {
-  const texts = await Promise.all(
-    sides.map(async (bytes) => bytes && decodeWithExplicitEncoding(bytes, fileEncoding))
-  )
+): Promise<DiffSides<string | undefined>> {
+  const [leftText, rightText] = await Promise.all([
+    left && decodeWithExplicitEncoding(left, fileEncoding),
+    right && decodeWithExplicitEncoding(right, fileEncoding)
+  ])
   if (!guessFileEncoding) {
-    return texts
+    return [leftText, rightText]
   }
-  const unread = sides.map((bytes, index) => (texts[index] === undefined ? bytes : undefined))
-  const guessed = await decodeWithGuesses(unread)
-  return texts.map((text, index) => text ?? guessed[index])
+  const [leftGuess, rightGuess] = await decodeWithGuesses([
+    leftText === undefined ? left : undefined,
+    rightText === undefined ? right : undefined
+  ])
+  return [leftText ?? leftGuess, rightText ?? rightGuess]
 }
 
 async function decodeWithExplicitEncoding(
@@ -129,69 +133,92 @@ async function decodeWithExplicitEncoding(
     : decodeWithEncoding(bytes, fileEncoding)
 }
 
-async function decodeWithGuesses(
-  sides: readonly (Buffer | undefined)[]
-): Promise<(string | undefined)[]> {
-  const samples = sides.map((bytes) => bytes?.subarray(0, ENCODING_SAMPLE_BYTES))
-  const present = samples.filter((sample) => sample !== undefined)
-  if (present.length === 0) {
-    return sides.map(() => undefined)
+type SideGuess = { bytes: Buffer; sample: Buffer; match: Match | undefined; confident: boolean }
+
+async function decodeWithGuesses([left, right]: Readonly<DiffSides<Buffer | undefined>>): Promise<
+  DiffSides<string | undefined>
+> {
+  if (!left && !right) {
+    return [undefined, undefined]
   }
-  const { analyse } = await import('chardet')
-  const matches = samples.map((sample) => sample && analyse(sample)[0])
-  // A confident non-Latin guess is final for its side; a Latin one stays open to the script guess.
-  const confident = matches.map(confidentNonLatinEncoding)
-  let texts = await Promise.all(
-    sides.map(async (bytes, index) => {
-      const encoding = confident[index]
-      return bytes && encoding ? decodeWithEncoding(bytes, encoding) : undefined
-    })
-  )
-  const ownGuesses = new Set(confident.filter((encoding) => encoding !== undefined))
-  const undecoded = sides.some((bytes, index) => bytes && texts[index] === undefined)
-  // Sides of one file share a guess so unchanged lines match, unless each side is sure of a different one.
-  if (present.length > 1 && ownGuesses.size <= 1 && undecoded) {
-    const sample = Buffer.concat(present)
-    texts = await decodeWithSharedGuess(
-      sides,
-      texts,
-      guessEncodings(analyse, sample, analyse(sample)[0])
+  const chardet = await import('chardet')
+  let analysedBytes = 0
+  // chardet is synchronous, so a diff analyses at most two samples' worth per task before yielding.
+  const analyse: AnalyseSample = async (sample) => {
+    if (analysedBytes + sample.length > 2 * ENCODING_SAMPLE_BYTES) {
+      await setImmediate()
+      analysedBytes = 0
+    }
+    analysedBytes += sample.length
+    return chardet.analyse(sample)[0]
+  }
+  const leftSide = left && (await guessSide(analyse, left))
+  const rightSide = right && (await guessSide(analyse, right))
+  // A side's own confident guess that reads it is final, so a conversion keeps each side's encoding.
+  const leftOwn = leftSide?.confident ? await decodeWithOwnGuess(analyse, leftSide) : undefined
+  const rightOwn = rightSide?.confident ? await decodeWithOwnGuess(analyse, rightSide) : undefined
+  if (leftSide && rightSide && leftOwn === undefined && rightOwn === undefined) {
+    // Neither side reads with its own confident guess, so both share one and unchanged lines match.
+    const sample = Buffer.concat([leftSide.sample, rightSide.sample])
+    return decodeWithSharedGuess(
+      [leftSide.bytes, rightSide.bytes],
+      await guessEncodings(analyse, sample, await analyse(sample))
     )
   }
-  return Promise.all(
-    texts.map(async (text, index) => {
-      const sample = samples[index]
-      if (text !== undefined || !sample || confident[index] !== undefined) {
-        return text
-      }
-      const [own] = await decodeWithSharedGuess(
-        [sides[index]],
-        [undefined],
-        guessEncodings(analyse, sample, matches[index])
-      )
-      return own
-    })
-  )
+  // A confident side's candidates were already tried; an unsure one next to a decoded side uses its own.
+  return [
+    leftOwn ??
+      (leftSide && !leftSide.confident ? await decodeWithOwnGuess(analyse, leftSide) : undefined),
+    rightOwn ??
+      (rightSide && !rightSide.confident ? await decodeWithOwnGuess(analyse, rightSide) : undefined)
+  ]
 }
 
-/** Decodes the sides without text with the first encoding that reads them all, else each with its first. */
-async function decodeWithSharedGuess(
-  sides: readonly (Buffer | undefined)[],
-  texts: readonly (string | undefined)[],
+async function guessSide(analyse: AnalyseSample, bytes: Buffer): Promise<SideGuess> {
+  const sample = bytes.subarray(0, ENCODING_SAMPLE_BYTES)
+  const match = await analyse(sample)
+  return { bytes, sample, match, confident: hasConfidentGuess(match) }
+}
+
+async function decodeWithOwnGuess(
+  analyse: AnalyseSample,
+  { bytes, sample, match }: SideGuess
+): Promise<string | undefined> {
+  return decodeWithFirstReadable(bytes, await guessEncodings(analyse, sample, match))
+}
+
+async function decodeWithFirstReadable(
+  bytes: Buffer,
   encodings: readonly string[]
-): Promise<(string | undefined)[]> {
-  const open = sides.map((bytes, index) => (texts[index] === undefined ? bytes : undefined))
-  let firstReadable = texts
+): Promise<string | undefined> {
   for (const encoding of encodings) {
-    const decoded = await Promise.all(
-      open.map(async (bytes) => bytes && decodeWithEncoding(bytes, encoding))
-    )
-    if (decoded.every((text, index) => text !== undefined || open[index] === undefined)) {
-      return texts.map((text, index) => text ?? decoded[index])
+    const text = await decodeWithEncoding(bytes, encoding)
+    if (text !== undefined) {
+      return text
     }
-    firstReadable = firstReadable.map((text, index) => text ?? decoded[index])
   }
-  return firstReadable
+  return undefined
+}
+
+/** The first encoding that reads both sides, else each side's first readable one. */
+async function decodeWithSharedGuess(
+  [left, right]: Readonly<DiffSides<Buffer>>,
+  encodings: readonly string[]
+): Promise<DiffSides<string | undefined>> {
+  let leftFirst: string | undefined
+  let rightFirst: string | undefined
+  for (const encoding of encodings) {
+    const [leftText, rightText] = await Promise.all([
+      decodeWithEncoding(left, encoding),
+      decodeWithEncoding(right, encoding)
+    ])
+    if (leftText !== undefined && rightText !== undefined) {
+      return [leftText, rightText]
+    }
+    leftFirst ??= leftText
+    rightFirst ??= rightText
+  }
+  return [leftFirst, rightFirst]
 }
 
 async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<string | undefined> {

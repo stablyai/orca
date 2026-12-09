@@ -80,6 +80,34 @@ const cp866UpperBytes = Buffer.from(
   '2f2f208e9888818a803a209480898b208d85208d808984858d2e208f908e8285909c9285208f93929c208a209480898b932e0a',
   'hex'
 )
+const windows1251ModuleText = [
+  '// Проверяем входные данные',
+  'Процедура Записать(Данные)',
+  '    Если Данные = Неопределено Тогда',
+  '        Возврат;',
+  '    КонецЕсли;',
+  'КонецПроцедуры',
+  ''
+].join('\n')
+const windows1251ModuleBytes = Buffer.from(
+  '2f2f20cff0eee2e5f0ffe5ec20e2f5eee4edfbe520e4e0ededfbe50acff0eef6e5e4f3f0e020c7e0efe8f1e0f2fc28c4e0ededfbe5290a20202020c5f1ebe820c4e0ededfbe5203d20cde5eeeff0e5e4e5ebe5edee20d2eee3e4e00a2020202020202020c2eee7e2f0e0f23b0a20202020caeeede5f6c5f1ebe83b0acaeeede5f6cff0eef6e5e4f3f0fb0a',
+  'hex'
+)
+const windows1251ExcerptText = '        Возврат;\n    КонецЕсли;\n'
+const windows1251ExcerptBytes = Buffer.from(
+  '2020202020202020c2eee7e2f0e0f23b0a20202020caeeede5f6c5f1ebe83b0a',
+  'hex'
+)
+const czechText =
+  'Všichni lidé rodí se svobodní a sobě rovní co do důstojnosti a práv.\nKaždý má právo na svobodu myšlení, svědomí a náboženství.\n'
+const czechIso88592Bytes = Buffer.from(
+  '56b96963686e69206c6964e920726f64ed2073652073766f626f646eed206120736f62ec20726f766eed20636f20646f2064f973746f6a6e6f7374692061207072e1762e0a4b61be64fd206de1207072e1766f206e612073766f626f6475206d79b96c656eed2c207376ec646f6ded2061206ee1626fbe656e737476ed2e0a',
+  'hex'
+)
+const czechWindows1250Bytes = Buffer.from(
+  '569a6963686e69206c6964e920726f64ed2073652073766f626f646eed206120736f62ec20726f766eed20636f20646f2064f973746f6a6e6f7374692061207072e1762e0a4b619e64fd206de1207072e1766f206e612073766f626f6475206d799a6c656eed2c207376ec646f6ded2061206ee1626f9e656e737476ed2e0a',
+  'hex'
+)
 // chardet's Hebrew model outscores its Thai model on these lines but cannot decode Thai bytes.
 const windows874CodeBytes = Buffer.from(
   '2f2f20c3d2a4d20a696e7420746f74616c203d20303b0a666f722028696e742069203d20303b2069203c206e3b20692b2b29207b0a20202020746f74616c202b3d2076616c7565735b695d3b0a7d0a2f2f20a4d7b9a4e8d2bcc5c3c7c1a2cda7cda7a4ecbbc3d0a1cdbae3b9cdd2c3ece0c3c2ec0a72657475726e20746f74616c3b0a2f2f20c2a1e0c5d4a10a',
@@ -289,16 +317,15 @@ it('falls back from a non-Latin script guess that cannot decode the file', async
   expect(result.modifiedContent).toBe(result.originalContent)
 })
 
-it('decodes both sides of a diff with one encoding guess', async () => {
-  await writeFile(join(repo, 'count.c'), windows1251CodeBytes)
-  await git(['add', '--', 'count.c'])
+it('decodes both sides with one encoding guess when neither side is sure of its own', async () => {
+  await writeFile(join(repo, 'module.bsl'), windows1251ModuleBytes)
+  await git(['add', '--', 'module.bsl'])
   await commit('cyrillic')
-  // The remaining comment alone is too short to guess, so a per-side guess shows it as Latin-1.
-  const firstLineEnd = windows1251CodeBytes.indexOf(0x0a) + 1
-  await writeFile(join(repo, 'count.c'), windows1251CodeBytes.subarray(firstLineEnd))
-  expect(await getDiff(repo, 'count.c', false)).toMatchObject({
-    originalContent: windows1251CodeText,
-    modifiedContent: windows1251CodeText.slice(windows1251CodeText.indexOf('\n') + 1)
+  // Both sides score windows-1251 below 50, and the excerpt alone has too few letters to guess.
+  await writeFile(join(repo, 'module.bsl'), windows1251ExcerptBytes)
+  expect(await getDiff(repo, 'module.bsl', false)).toMatchObject({
+    originalContent: windows1251ModuleText,
+    modifiedContent: windows1251ExcerptText
   })
 })
 
@@ -308,6 +335,15 @@ it('decodes each side of an encoding conversion with its own confident guess', a
     kind: 'text',
     originalContent: shiftJisText,
     modifiedContent: shiftJisText
+  })
+  await writeFile(join(repo, 'czech.txt'), czechIso88592Bytes)
+  await git(['add', '--', 'czech.txt'])
+  await commit('czech')
+  // Each side's confident Latin guess (ISO-8859-2, windows-1250) is final, not the joined sample's.
+  await writeFile(join(repo, 'czech.txt'), czechWindows1250Bytes)
+  expect(await getDiff(repo, 'czech.txt', false)).toMatchObject({
+    originalContent: czechText,
+    modifiedContent: czechText
   })
 })
 
