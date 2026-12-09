@@ -29,6 +29,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
+import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
@@ -156,13 +157,20 @@ export function initializeMainProcessRuntime(
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
   bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  // Main records pane resume state from accepted status.
+  // Main records pane resume state from accepted status, and owns paired-server upstream layout streams.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     agentHookServer.subscribeEnrichedStatus((enriched) =>
       runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
     )
     agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
     agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+    const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
+      createRemoteServerLayoutTransport(() => userDataPath)
+    )
+    deps.registerCleanup(() => {
+      detachRemoteLayouts?.()
+      runtime.remoteServerLayouts?.dispose()
+    })
   }
   attachSharedRuntimeHostPorts(runtime, {
     desktopHost: deps.desktopHost,
@@ -175,9 +183,10 @@ export function initializeMainProcessRuntime(
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
-  setAfterRuntimeEnvironmentRemoval(async (environmentId) =>
-    (await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
-  )
+  setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
+    runtime.remoteServerLayouts?.forgetEnvironment(environmentId)
+    ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
+  })
   return runtime
 }
 

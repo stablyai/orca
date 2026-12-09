@@ -485,4 +485,60 @@ describe('layout.remoteClient.v1 server contract', () => {
 
     streamSub.unsubscribe()
   })
+
+  it('allows desktop renderer layout.subscribe({ environmentId }) with windowKey + connectionId, and refuses remote callers without windowKey', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const subscribe = streamingMethod('layout.subscribe')
+    const frames: unknown[] = []
+    const desktopAbort = new AbortController()
+    // Desktop Electron renderers pass both windowKey and connectionId via ipcMain runtime:subscribe.
+    await subscribe.handler(
+      { workspaces: 'all', environmentId: 'env-unknown' },
+      makeContext(fixture.runtime, {
+        windowKey: 'main',
+        connectionId: 'desktop-sender-1',
+        signal: desktopAbort.signal
+      }),
+      (frame) => {
+        frames.push(frame)
+      }
+    )
+    // Unregistered environment ends cleanly rather than throwing forbidden.
+    expect(frames).toEqual([{ type: 'end' }])
+
+    // Remote RPC callers have connectionId without windowKey and must be refused.
+    await expect(
+      subscribe.handler(
+        { workspaces: 'all', environmentId: 'env-unknown' },
+        makeContext(fixture.runtime, { connectionId: 'remote-conn-1' }),
+        () => {}
+      )
+    ).rejects.toThrow('forbidden')
+
+    // S2: when remoteServerLayouts refuses a subscription, layout.subscribe rejects with the refusal code (not silent end).
+    const refusedFrames: unknown[] = []
+    const runtimeWithRefusal = Object.create(fixture.runtime, {
+      remoteServerLayouts: {
+        value: {
+          subscribeForWindow: (opts: { onRefused?: (code: string) => void }) => {
+            opts.onRefused?.('method_not_found')
+            return { unsubscribe: () => {} }
+          }
+        }
+      }
+    })
+    await expect(
+      subscribe.handler(
+        { workspaces: 'all', environmentId: 'env-refused' },
+        makeContext(runtimeWithRefusal, {
+          windowKey: 'main',
+          connectionId: 'desktop-sender-1'
+        }),
+        (frame) => {
+          refusedFrames.push(frame)
+        }
+      )
+    ).rejects.toThrow('method_not_found')
+    expect(refusedFrames).toEqual([])
+  })
 })

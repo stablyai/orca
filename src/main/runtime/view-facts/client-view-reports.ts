@@ -37,14 +37,16 @@ export class ClientViewReports {
   ): { isFirst: boolean; changed: Set<string> } {
     const changed = new Set<string>()
     const closed = this.closedByConnection.get(connectionId)
-    // A late non-refresh report arriving after closed: true must not resurrect a closed window's view.
-    if (!refresh && closed?.has(viewId)) {
+    const liveIncludesView = liveViewIds !== undefined && liveViewIds.includes(viewId)
+    // A late non-refresh report arriving after closed: true must not resurrect a closed window's view,
+    // unless refresh or liveViewIds naming viewId confirms a reopened window reusing that key.
+    if (!refresh && !liveIncludesView && closed?.has(viewId)) {
       if (liveViewIds !== undefined) {
         this.pruneMissingViews(connectionId, new Set(liveViewIds), changed)
       }
       return { isFirst: false, changed }
     }
-    if (refresh && closed) {
+    if (closed && (refresh || liveIncludesView)) {
       closed.delete(viewId)
       if (closed.size === 0) {
         this.closedByConnection.delete(connectionId)

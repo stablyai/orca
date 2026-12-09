@@ -272,7 +272,7 @@ export function openWorkspaceLayoutFrameSync(
       started = true
       // A closed stream's cache is frozen: main may have changed the workspace since. Only this
       // window's own main provides it; a paired server's stream would replace it with its own.
-      if (source.target.kind === 'local') {
+      if (source.target.kind === 'local' && !source.subscribeParams?.environmentId) {
         stopWorkspaceReader = provideLayoutFrameWorkspaces((worktreeId) =>
           streamOpen ? cacheStore.get(worktreeId) : undefined
         )

@@ -74,6 +74,12 @@ export function waitsForMainPaneStart(
       showFailure()
       return
     }
+    // A paired server pane that transitioned to sleeping while waiting for a start must stay sleeping;
+    // firing connect() here would spawn a replacement terminal and immediately undo the sleep.
+    if (found?.status === 'sleeping' && session.runtimeEnvironmentId !== null) {
+      shown = found
+      return
+    }
     // Main's start ended: the pane is bound to its terminal now, or main took it back.
     heldCards.get(session)?.()
     heldCards.delete(session)

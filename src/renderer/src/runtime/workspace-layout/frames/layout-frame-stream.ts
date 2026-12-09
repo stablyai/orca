@@ -17,6 +17,10 @@ import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
 /** Whose layout stream a sync shows, and which of the window's workspaces it draws. */
 export type LayoutFrameSource = {
   target: RuntimeClientTarget
+  /** Optional stream position key (defaults to layoutFramePositionKey(target)). */
+  positionKey?: string
+  /** Optional layout.subscribe params (e.g. { environmentId } for desktop-main paired fanout). */
+  subscribeParams?: { workspaces?: 'all' | string[]; environmentId?: string }
   draws: (state: AppState) => (key: string) => boolean
   /** Which workspaces are this source's, drawn or not; defaults to `draws`. */
   owns?: (state: AppState) => (key: string) => boolean
@@ -38,13 +42,13 @@ export function openLayoutFrameStream(
   receive: (frame: WorkspaceLayoutChangeFrame) => void,
   onOpen: (open: boolean) => void
 ): { close: () => void } {
-  const key = layoutFramePositionKey(source.target)
-  const local = source.target.kind === 'local'
+  const key = source.positionKey ?? layoutFramePositionKey(source.target)
+  const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
   beginLayoutFramePositions(key)
   const stream = subscribeRuntimeLayout(
     source.target,
-    {},
+    source.subscribeParams ?? {},
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,

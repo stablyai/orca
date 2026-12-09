@@ -80,6 +80,21 @@ async function showServerTab(
     .toBe(true)
 }
 
+/** Waits for a live server pane's initial user-intent attach to connect so a following sleep does not race it. */
+async function waitForServerPaneConnected(page: Page, webTabId: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((id) => {
+          const manager = window.__paneManagers?.get(id)
+          const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
+          return pane?.container.dataset.ptyRecoveryState === 'connected'
+        }, webTabId),
+      { timeout: 60_000, message: 'the server tab never finished connecting on the desktop' }
+    )
+    .toBe(true)
+}
+
 /** Sleeps the workspace over the server's local socket, as another client does. */
 async function sleepOnServer(host: HeadlessPairedRuntimeHost, worktreeId: string): Promise<void> {
   // A terminal this new can still be reading its liveness; the sleep is asked again until it answers.
@@ -110,6 +125,7 @@ test.describe('a slept server pane', () => {
       const worktreeId = await waitForWorktree(host, added.result.repo.id)
       const { webTabId, leafId } = await createServerTerminal(host, worktreeId)
       await showServerTab(client.page, client.environmentId, worktreeId, webTabId)
+      await waitForServerPaneConnected(client.page, webTabId)
       await sleepOnServer(host, worktreeId)
       // Inside the 5 s handle wait: only the server's own sleeping mark can show this.
       await expect
@@ -152,12 +168,14 @@ test.describe('a slept server pane wakes on reveal and typing', () => {
         const worktreeId = await waitForWorktree(host, added.result.repo.id)
         const slept = await createServerTerminal(host, worktreeId)
         await showServerTab(client.page, client.environmentId, worktreeId, slept.webTabId)
+        await waitForServerPaneConnected(client.page, slept.webTabId)
         if (sleptBy === 'the desktop sidebar') {
           await sleepFromSidebar(client.page, worktreeId)
         } else {
           // Another client sleeps a pane this desktop is not looking at.
           const other = await createServerTerminal(host, worktreeId)
           await showServerTab(client.page, client.environmentId, worktreeId, other.webTabId)
+          await waitForServerPaneConnected(client.page, other.webTabId)
           await sleepOnServer(host, worktreeId)
         }
         await expect

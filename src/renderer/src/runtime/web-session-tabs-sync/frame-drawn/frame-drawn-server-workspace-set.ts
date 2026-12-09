@@ -3,6 +3,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
+/** Pure-client servers also block legacy mirroring for workspaces owned by other windows (filtered out of this window's frames). */
+const pureClientBlockedWorkspaceByEnvironment = new Map<string, (worktreeId: string) => boolean>()
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
 export function setFrameDrawnServerWorkspaces(
@@ -16,6 +18,18 @@ export function setFrameDrawnServerWorkspaces(
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
 
+/** Mark a pure-client server's non-owned workspace mirror blocker, or clear on downgrade/removal. */
+export function setPureClientServerEnvironment(
+  environmentId: string,
+  blocksMirroring: ((worktreeId: string) => boolean) | null
+): void {
+  if (blocksMirroring === null) {
+    pureClientBlockedWorkspaceByEnvironment.delete(environmentId)
+    return
+  }
+  pureClientBlockedWorkspaceByEnvironment.set(environmentId, blocksMirroring)
+}
+
 export function frameDrawnServerWorkspaceIds(
   environmentId: string
 ): ReadonlySet<string> | undefined {
@@ -23,7 +37,10 @@ export function frameDrawnServerWorkspaceIds(
 }
 
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
-  return frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) ?? false
+  if (frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId)) {
+    return true
+  }
+  return pureClientBlockedWorkspaceByEnvironment.get(environmentId)?.(worktreeId) ?? false
 }
 
 /** Switch point: a desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */

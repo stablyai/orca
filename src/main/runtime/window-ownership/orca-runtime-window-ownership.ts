@@ -9,7 +9,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { Worktree } from '../../../shared/worktree/types'
-import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import { structuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
@@ -18,11 +18,13 @@ import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
   watchBotsDisabledForOwnership,
+  watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
@@ -39,11 +41,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {},
     { onQuitAborted: () => this.restoreHeadlessGraphIfDetached() }
   )
+  readonly remoteServerLayouts = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? new RemoteServerLayoutManager((windowKey, ws) => this.windowOwnership.shareOf(windowKey, ws))
+    : null
   /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
   readonly splitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: this.windowOwnership,
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
+    remoteLayouts: () => this.remoteServerLayouts,
     resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
     apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
@@ -74,8 +80,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
     this.windowOwnership.setPorts({
       layout: {
-        publishOwnerChange: (workspaces) =>
-          this.getOwnershipLayoutStream().publishOwnerChange(workspaces),
+        publishOwnerChange: (workspaces) => {
+          this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
+          this.remoteServerLayouts?.publishOwnerChange(workspaces)
+        },
         ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
@@ -114,49 +122,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         })
         void workspaceRows.ready()
       } else {
-        // Desktop builds without WorkspaceRowsProducer keep ownership synced via resolvedWorktrees + client/store events.
-        let refreshInFlight = false
-        let refreshQueued = false
-        const refreshFallbackRows = (): void => {
-          if (refreshInFlight) {
-            refreshQueued = true
-            return
-          }
-          refreshInFlight = true
-          void this.listResolvedWorktrees()
-            .then(() => {
-              this.prunePendingCreatedWorktreesFromScan()
-              this.windowOwnership.scheduleMembershipReconcile()
-            })
-            .catch(() => {})
-            .finally(() => {
-              refreshInFlight = false
-              if (refreshQueued) {
-                refreshQueued = false
-                refreshFallbackRows()
-              }
-            })
-        }
-        const unsubEvents = this.onClientEvent(
-          (event) => {
-            if (event.type === 'worktreesChanged' || event.type === 'reposChanged') {
-              refreshFallbackRows()
-            }
-          },
-          { consumesTerminalSideEffects: false }
-        )
-        const unsubStore = this.store?.onStateWritten?.((domains, options) => {
-          if (savedWorkspaceMembershipState(domains, options)) {
-            this.windowOwnership.scheduleMembershipReconcile()
-          }
+        unsubRows = watchFallbackOwnershipRows({
+          listResolvedWorktrees: () => this.listResolvedWorktrees(),
+          hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
+          onRefreshed: () => this.prunePendingCreatedWorktreesFromScan(),
+          onScheduleReconcile: () => this.windowOwnership.scheduleMembershipReconcile(),
+          onClientEvent: (listener, options) => this.onClientEvent(listener, options),
+          store: this.store
         })
-        if (!this.resolvedWorktrees.peek()) {
-          refreshFallbackRows()
-        }
-        unsubRows = () => {
-          unsubEvents()
-          unsubStore?.()
-        }
       }
       const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() =>
         this.windowOwnership.scheduleMembershipReconcile()
@@ -173,15 +146,16 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         }
       })
       // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
-      const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(() =>
-        this.windowOwnership.groups.noteLayoutCommitted()
-      )
+      const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
+      const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts?.onLayoutCommitted(onCommitted)
       stopMembershipWatches = () => {
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
         unsubBotsOff()
         unsubLayout()
+        unsubRemoteLayout?.()
       }
     })
   }

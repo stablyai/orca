@@ -51,6 +51,72 @@ export const WORKSPACE_LAYOUT_METHODS = [
         emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
+      const remoteEnvId = params?.environmentId
+      if (remoteEnvId !== undefined) {
+        if (windowKey === undefined) {
+          throw new Error('forbidden')
+        }
+        const remote = runtime.remoteServerLayouts
+        if (!remote) {
+          emit({ type: 'end' })
+          return
+        }
+        let refusedCode: string | null = null
+        await new Promise<void>((resolve) => {
+          const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
+          const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
+          const release = (): void => runtime.cleanupSubscription(cleanupKey)
+          let ended = false
+          const forward = (frame: WorkspaceLayoutStreamFrame): void => {
+            if (frame.type === 'end') {
+              ended = true
+              release()
+              return
+            }
+            emit(frame)
+          }
+          const sub = remote.subscribeForWindow({
+            environmentId: remoteEnvId,
+            subscriptionId,
+            windowKey,
+            wanted,
+            emit: forward,
+            onRefused: (code) => {
+              refusedCode = code
+              ended = true
+              release()
+            }
+          })
+          if (ended) {
+            sub.unsubscribe()
+            if (refusedCode === null) {
+              emit({ type: 'end' })
+            }
+            resolve()
+            return
+          }
+          runtime.registerSubscriptionCleanup(
+            cleanupKey,
+            () => {
+              sub.unsubscribe()
+              signal?.removeEventListener('abort', release)
+              if (refusedCode === null) {
+                emit({ type: 'end' })
+              }
+              resolve()
+            },
+            connectionId
+          )
+          signal?.addEventListener('abort', release, { once: true })
+          if (signal?.aborted) {
+            release()
+          }
+        })
+        if (refusedCode !== null) {
+          throw new Error(refusedCode)
+        }
+        return
+      }
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.
       const teammate = await openTeammateLayoutStream(context)
       await new Promise<void>((resolve) => {

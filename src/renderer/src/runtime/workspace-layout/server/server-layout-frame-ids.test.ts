@@ -195,7 +195,6 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.isUntitled).toBeUndefined()
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.deleteUntouchedOnClose).toBeUndefined()
   })
-
   it('expires an unbound dead-PTY server pane to startable after SERVER_HANDLE_WAIT_MS on an old desktop', () => {
     let clock = 1_000
     const translator = createServerLayoutFrameTranslator(
@@ -226,5 +225,88 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
         bindings: { removed: [LEAF_ID] }
       }
     ])
+  })
+
+  it('consumes PublishedPane.terminalHandle directly and uses a bounded wait when ptyId has no handle yet on layout.remoteClient.v1 frames (S3)', () => {
+    let clock = 5_000
+    const handleLookup = vi.fn(() => 'should-not-be-called')
+    const translator = createServerLayoutFrameTranslator(
+      ENV,
+      () => handleLookup,
+      () => clock,
+      { usesFrameHandles: true }
+    )
+    const withHandle = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'live-handle-1' }]
+        }
+      }
+    ])
+    const snap = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: withHandle }],
+      seq: 1,
+      epoch: 'ep-remote'
+    })
+    expect(snap.type).toBe('snapshot')
+    if (snap.type === 'snapshot') {
+      expect(desktopPanes(snap.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('live-handle-1', ENV) }
+      ])
+    }
+    expect(handleLookup).not.toHaveBeenCalled()
+    expect(translator.handleWaitDeadline()).toBeNull()
+
+    // S3: pane with ptyId but no terminalHandle yet draws starting (preventing duplicate terminal spawn)
+    // and expires to unbound/startable after SERVER_HANDLE_WAIT_MS if no handle ever arrives (dead persisted ptyId).
+    const noHandleYet = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-pending')])
+    const snapPending = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: noHandleYet }],
+      seq: 2,
+      epoch: 'ep-remote-2'
+    })
+    expect(snapPending.type).toBe('snapshot')
+    if (snapPending.type === 'snapshot') {
+      expect(desktopPanes(snapPending.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, status: 'starting' }
+      ])
+    }
+    expect(handleLookup).not.toHaveBeenCalled()
+    expect(translator.handleWaitDeadline()).toBe(5_000 + SERVER_HANDLE_WAIT_MS)
+
+    clock += SERVER_HANDLE_WAIT_MS
+    const expired = translator.rebind(WT)
+    expect(expired?.workspaces).toEqual([
+      { key: WT, change: 'records', bindings: { removed: [LEAF_ID] } }
+    ])
+    expect(translator.handleWaitDeadline()).toBeNull()
+
+    // Explicit sleeping status on a bound pane with no handle draws sleeping immediately and arms no 5s timer.
+    const sleepingLayout = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'pty-slept'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'pty-slept', status: 'sleeping' }]
+        }
+      }
+    ])
+    const snapSlept = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: sleepingLayout }],
+      seq: 3,
+      epoch: 'ep-remote-3'
+    })
+    expect(snapSlept.type).toBe('snapshot')
+    if (snapSlept.type === 'snapshot') {
+      expect(desktopPanes(snapSlept.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, status: 'sleeping' }
+      ])
+    }
+    expect(translator.handleWaitDeadline()).toBeNull()
   })
 })
