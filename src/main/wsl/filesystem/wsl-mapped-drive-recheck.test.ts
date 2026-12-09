@@ -17,11 +17,20 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   readWslDistroRunningState: readState
 }))
 vi.mock('@orca/process-host', () => ({ runProcess }))
-type WslSetup = { installation: 'present' | 'absent'; distros: string[] | null }
-const wsl = vi.hoisted((): WslSetup => ({ installation: 'present', distros: ['Ubuntu'] }))
+type WslSetup = {
+  installation: 'present' | 'absent' | null
+  distros: string[] | null
+  // The service queries' answer, when a test holds them in flight.
+  probe: Promise<'present' | 'absent'> | null
+}
+const wsl = vi.hoisted((): WslSetup => ({
+  installation: 'present',
+  distros: ['Ubuntu'],
+  probe: null
+}))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: () => wsl.installation,
-  readWslInstallation: async () => wsl.installation
+  readWslInstallation: () => wsl.probe ?? Promise.resolve(wsl.installation)
 }))
 vi.mock('../discovery/distro-catalog', () => ({ getCachedWslDistros: () => wsl.distros }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
@@ -55,6 +64,7 @@ beforeEach(async () => {
   classifierSays(`L||${SHARE}`)
   wsl.installation = 'present'
   wsl.distros = ['Ubuntu']
+  wsl.probe = null
   Object.defineProperty(process, 'platform', { value: 'win32' })
   // As main's Windows startup does: the gate's mapped-drive checks.
   const checks = await import('./wsl-mapped-drive-check-install')
@@ -82,6 +92,24 @@ describe('launch classification', () => {
     void classifyProjectDriveLetters(['C:\\src\\app', 'L:\\src\\app']).then(() => (done = true))
     await vi.waitFor(() => expect(done).toBe(true))
     expect(String(runProcess.mock.calls[0]?.[0].args.at(-1))).not.toContain("'C'")
+  })
+
+  it('never waits on the service queries when the registry shows no WSL', async () => {
+    wsl.installation = null
+    let answer: (found: 'present') => void = () => undefined
+    wsl.probe = new Promise((resolve) => (answer = resolve))
+    const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
+    const gate = await import('./wsl-unc-access-gate')
+    await classifyProjectDriveLetters(['E:\\src\\app', 'L:\\src\\app'])
+    expect(runProcess).not.toHaveBeenCalled()
+    // Before any classification: the saved answer alone keeps the mapped project's distro stopped.
+    await expect(gate.assertWslUncPathRunning('L:\\src\\app')).rejects.toBeInstanceOf(
+      gate.WslDistroStoppedError
+    )
+    answer('present')
+    await vi.waitFor(() =>
+      expect(String(runProcess.mock.calls.at(-1)?.[0].args.at(-1))).toContain("'E'")
+    )
   })
 
   it('waits for a letter whose saved lookup failed', async () => {
