@@ -60,6 +60,7 @@ class TestHostUpdater extends UpdaterRemoteStatus {
     this.currentStatus = { state: 'downloaded', version: downloadedVersion }
   }
   protected downloadUpdate(): void {}
+  protected publishUpdateOffer(): void {}
   protected quitAndInstall(): void {
     this.restarted = true
   }
