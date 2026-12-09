@@ -24,3 +24,13 @@ export function isWslDistroNotRunningRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   return NOT_RUNNING_REFUSAL.test(message)
 }
+
+const REFUSING_DISTRO =
+  /WSL distro '([^']+)' is not running\.|WSL didn't answer whether '([^']+)' is running/
+
+/** The distro a stopped or unverifiable refusal names, lower-cased; null for any other error. */
+export function wslNotRunningRefusalDistro(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const match = REFUSING_DISTRO.exec(message)
+  return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
+}

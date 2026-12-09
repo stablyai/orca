@@ -253,7 +253,13 @@ export function useWorktreeGitStatusObservation(
     activeStatusPollScope
   )
 
-  useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)
+  useRefreshOnHostContact(
+    activeExecutionHostId,
+    statusSchedulerRef,
+    canApplyScheduledStatusRef,
+    activeWorktreeId,
+    worktreePath
+  )
 
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, activeExecutionHostId)
   useGitStatusTurnCompletion(
