@@ -42,15 +42,6 @@ export function botEffectiveLaunchOptions(
   )
 }
 
-function normalizedSeedOption(
-  agent: string,
-  options: Readonly<Record<string, string>> | undefined,
-  key: (typeof STRUCTURED_LAUNCH_SEED_OPTION_IDS)[number]
-): string | undefined {
-  const value = options?.[key]
-  return key === 'fastMode' && value === 'false' && unpickedFastModeIsOff(agent) ? undefined : value
-}
-
 export function botLaunchOptionsMatch(
   agent: string,
   recordOptions: Readonly<Record<string, string>> | undefined,
@@ -58,40 +49,36 @@ export function botLaunchOptionsMatch(
 ): boolean {
   const saved = supportedStructuredSeedOptions(agent, recordOptions)
   const expected = supportedStructuredSeedOptions(agent, expectedOptions)
-  return STRUCTURED_LAUNCH_SEED_OPTION_IDS.every(
-    (key) => normalizedSeedOption(agent, saved, key) === normalizedSeedOption(agent, expected, key)
-  )
+  const fastOff = unpickedFastModeIsOff(agent)
+  const norm = (opts: Record<string, string>, k: string) =>
+    k === 'fastMode' && opts[k] === 'false' && fastOff ? undefined : opts[k]
+  return STRUCTURED_LAUNCH_SEED_OPTION_IDS.every((key) => norm(saved, key) === norm(expected, key))
 }
+
+type ReusableChatStore = {
+  isSessionInBackground?: (sessionId: string) => boolean
+  getRecord: (id: string) => { provider: string; options?: Readonly<Record<string, string>> } | null
+} | null
 
 export function findReusableEmptyBotChat(
   chats: readonly { chatId: string; empty: boolean }[],
   tabbed: ReadonlySet<string>,
-  store: {
-    isSessionInBackground?: (sessionId: string) => boolean
-    getRecord: (
-      sessionId: string
-    ) => { provider: string; options?: Readonly<Record<string, string>> } | null
-  } | null,
+  store: ReusableChatStore,
   bot: Pick<Bot, 'agent' | 'launch'>,
   reusable: (chatId: string) => boolean,
   launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
 ): string | null {
-  const expected = launchOptions
-    ? launchOptions(bot)
-    : supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
+  const expected =
+    launchOptions?.(bot) ??
+    supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
   return (
-    chats.find((entry) => {
-      if (
-        !entry.empty ||
-        (!tabbed.has(entry.chatId) && store?.isSessionInBackground?.(entry.chatId) !== true)
-      ) {
-        return false
-      }
-      const record = store?.getRecord(entry.chatId)
+    chats.find((c) => {
+      const open = tabbed.has(c.chatId) || store?.isSessionInBackground?.(c.chatId) === true
+      const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
         botLaunchOptionsMatch(bot.agent, record.options, expected) &&
-        reusable(entry.chatId)
+        reusable(c.chatId)
       )
     })?.chatId ?? null
   )

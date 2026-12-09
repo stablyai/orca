@@ -1,270 +1,302 @@
-// Apply bot-level launch options to an existing structured session using native chat's option path.
+// Apply bot-level launch options to existing structured sessions using native chat's option path.
+import {
+  shallowOptionsEqual,
+  type AtRestAgentSessionOptionsReplacement
+} from '../../../runtime/agent-session/records/agent-session-record-options'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChild
-} from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
+import {
+  beginChildResetUpdate,
+  childResetKeys,
+  pruneResolvedKeys,
+  readPreClearMessageIds,
+  recordPreClearMessageIds,
+  sessionClearedOptions
+} from './structured-agent-session-launch-reset'
 
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
+const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
+let nextSyncId = 0
+type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
+  publishRecordNotes: (sessionId: string) => void
+}
+type LaunchOptionsInput = {
+  provider: string
+  options: Readonly<Record<string, string>>
+  previousOptions?: Readonly<Record<string, string>>
+}
 
-const childResetKeys = new WeakMap<object, Set<string>>()
-const sessionClearedOptions = new WeakMap<
-  StructuredAgentSessionHostSession,
-  { keys: Set<string>; beforeMessageIds: Set<string> }
->()
+const warnSync = (
+  ctx: LaunchOptionsContext,
+  msg: string,
+  sessionId: string,
+  error: unknown,
+  scope = 'bot-launch-sync'
+) => ctx.deps.logger.warn(msg, { scope, sessionId, error })
 
-export function childHasResetLaunchOptions(
-  child: Pick<StructuredAgentSessionProviderChild, 'phase' | 'close'> | null | undefined
-): boolean {
-  return Boolean(
-    child && child.phase !== 'starting' && !child.close && childResetKeys.get(child)?.size
+const readEligibleRecord = (
+  store: LaunchOptionsContext['deps']['store'],
+  id: string,
+  provider: string
+) =>
+  store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)
+    ? null
+    : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
+
+function computeNextLaunchOptions(
+  previous: Readonly<Record<string, string>>,
+  provider: string,
+  def: { restingOptions: { acceptsKey: (key: string) => boolean } },
+  { options, previousOptions: prevLaunch }: LaunchOptionsInput
+) {
+  const accepts = (key: string) => def.restingOptions.acceptsKey(key)
+  const nextModel = options.model !== undefined && accepts('model') ? options.model : undefined
+  const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
+  const modelChanged = nextModel !== undefined && nextModel !== previous.model
+  const nextOptions = Object.fromEntries(
+    Object.entries(previous).filter(([key]) => !LAUNCH_SEED_KEY_SET.has(key))
   )
-}
-
-function addChildResetKeys(child: object, keys: Iterable<string>): void {
-  childResetKeys.set(child, new Set([...(childResetKeys.get(child) ?? []), ...keys]))
-}
-
-function pruneResolvedKeys(
-  set: Set<string>,
-  nextOptions: Readonly<Record<string, string>>,
-  fastHandledInPlace: boolean
-): boolean {
+  const clearedKeys: string[] = []
+  const fastHandledInPlace = unpickedFastModeIsOff(provider) && accepts('fastMode')
   for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    if (nextOptions[key] !== undefined || (key === 'fastMode' && fastHandledInPlace)) {
-      set.delete(key)
+    const next = options[key] !== undefined && accepts(key) ? options[key] : undefined
+    const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
+    if (next !== undefined) {
+      nextOptions[key] = next
+    } else if (wasPinned || (key !== 'model' && (modelCleared || modelChanged))) {
+      if (previous[key] !== undefined && !(key === 'fastMode' && fastHandledInPlace)) {
+        clearedKeys.push(key)
+      }
+    } else if (previous[key] !== undefined) {
+      nextOptions[key] = previous[key]
     }
   }
-  return set.size === 0
+  return shallowOptionsEqual(previous, nextOptions)
+    ? null
+    : { nextOptions, clearedKeys, fastHandledInPlace }
 }
 
-export function notePickedSessionLaunchOption(
-  session: StructuredAgentSessionHostSession | undefined,
-  key: string
-): void {
-  if (!session) {
+async function applySingleLaunchOptions(
+  context: LaunchOptionsContext,
+  sessionId: string,
+  input: LaunchOptionsInput,
+  syncId = (nextSyncId += 1),
+  attempt = 0
+): Promise<boolean> {
+  if (attempt === 0) {
+    // Carry a superseded sync's baseline so unpinned keys are not dropped.
+    const older = pendingSync.get(sessionId)?.input
+    if (older) {
+      const { previousOptions: mine, ...rest } = input
+      input =
+        older.previousOptions && mine
+          ? { ...rest, previousOptions: { ...older.previousOptions, ...mine } }
+          : rest
+    }
+    pendingSync.set(sessionId, { syncId, input })
+  }
+  let deferred = false
+  try {
+    return await context.serialize(sessionId, async () => {
+      if (pendingSync.get(sessionId)?.syncId !== syncId) {
+        return false
+      }
+      const flight = context.startFlights.get(sessionId)
+      if (flight) {
+        if (attempt < 3) {
+          deferred = true
+          // Never hold bots.update on a slow/hung start; re-apply once the flight settles.
+          const retry = flight.outcome
+            .catch(() => {})
+            .then(() =>
+              pendingSync.get(sessionId)?.syncId === syncId
+                ? applySingleLaunchOptions(context, sessionId, input, syncId, attempt + 1)
+                : false
+            )
+            .catch((e: unknown) => warnSync(context, 'deferred launch sync failed', sessionId, e))
+          context.trackProviderOperation?.(retry)
+        } else {
+          warnSync(context, 'launch sync dropped after max retries', sessionId, 'start-flight-busy')
+        }
+        return false
+      }
+      const { store, adapter, agents, logger } = context.deps
+      const raw = readEligibleRecord(store, sessionId, input.provider)
+      const atRest = raw?.lease.claimStatus === 'released' && raw.lease.ownerProcess === null
+      const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
+      const def = record ? agents.definition(record.provider) : undefined
+      const previous = record?.options ?? {}
+      const computed =
+        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+      if (!record || !computed) {
+        return false
+      }
+      const { nextOptions, clearedKeys, fastHandledInPlace } = computed
+      const fence = record.lease.runtimeFence
+      const session = context.sessions.get(sessionId)
+      const preClearIds =
+        session && clearedKeys.length > 0 ? await readPreClearMessageIds(session) : null
+      // Mark live child before awaits so delayed options-reported cannot re-seed cleared keys.
+      const rollbackChild = beginChildResetUpdate(
+        session?.child,
+        nextOptions,
+        clearedKeys,
+        fastHandledInPlace
+      )
+      try {
+        await store.replaceSessionOptions({
+          sessionId,
+          fence,
+          options: nextOptions,
+          now: context.now()
+        })
+      } catch (error) {
+        rollbackChild?.()
+        throw error
+      }
+      if (session) {
+        const modelChanged = Boolean(nextOptions.model && nextOptions.model !== previous.model)
+        if (modelChanged) {
+          adapter.noteModelPick?.({ sessionId, fence })
+        }
+        const existing = sessionClearedOptions.get(session)
+        if (existing && pruneResolvedKeys(existing.keys, nextOptions, fastHandledInPlace)) {
+          sessionClearedOptions.delete(session)
+        }
+        if (preClearIds) {
+          recordPreClearMessageIds(session, clearedKeys, preClearIds)
+        }
+        const nextModel = modelChanged ? nextOptions.model : undefined
+        const child = session.child
+        if (
+          nextModel &&
+          child?.phase === 'ready' &&
+          !child.close &&
+          child.fence === fence &&
+          !childResetKeys.get(child)?.size &&
+          adapter.canSetOptionWhileIdle?.({ sessionId, fence, key: 'model', value: nextModel }) ===
+            true
+        ) {
+          const workHost = { store, sessions: context.sessions }
+          const confirming = confirmIdleStructuredAgentSessionOption(
+            context,
+            {
+              sessionId,
+              journal: session.journal,
+              fence,
+              currentWork: () => hostStructuredAgentSessionCurrentWork(workHost, sessionId),
+              readWork: (op) => readHostStructuredAgentSessionWork(workHost, sessionId, op),
+              adapter,
+              agents,
+              agent: record.provider,
+              logger,
+              persistedOptions: nextOptions,
+              persistOptions: (options) =>
+                store
+                  .replaceSessionOptions({ sessionId, fence, options, now: context.now() })
+                  .then(() => undefined),
+              resolvedBy: 'bot-launch-sync',
+              publish: () => context.publish(sessionId, session.journal),
+              now: context.now
+            },
+            { key: 'model', value: nextModel }
+          )
+          context.trackProviderOperation?.(confirming)
+          void confirming.catch((e) =>
+            warnSync(context, 'idle session metadata confirm failed', sessionId, e, 'idle-option')
+          )
+        }
+      }
+      context.publishRecordNotes(sessionId)
+      return true
+    })
+  } finally {
+    if (!deferred && pendingSync.get(sessionId)?.syncId === syncId) {
+      pendingSync.delete(sessionId)
+    }
+  }
+}
+
+// Batches at-rest records into one store commit; serializes loaded sessions individually.
+export async function applyStructuredAgentSessionLaunchOptionsBatch(
+  context: LaunchOptionsContext,
+  sessionIds: readonly string[],
+  input: LaunchOptionsInput
+): Promise<void> {
+  const { store, agents } = context.deps
+  const def = agents.definition(input.provider)
+  if (!def || sessionIds.length === 0) {
     return
   }
-  const reset = session.child ? childResetKeys.get(session.child) : undefined
-  if (reset && reset.delete(key) && reset.size === 0 && session.child) {
-    childResetKeys.delete(session.child)
-  }
-  const cleared = sessionClearedOptions.get(session)
-  if (cleared && cleared.keys.delete(key) && cleared.keys.size === 0) {
-    sessionClearedOptions.delete(session)
-  }
-}
-
-// Prevents pre-clear turns from re-seeding cleared launch options via ran-options.
-export function suppressRanOptionsAfterLaunchClear(
-  session: StructuredAgentSessionHostSession | undefined,
-  child: StructuredAgentSessionProviderChild,
-  recordOptions: Readonly<Record<string, string>> | undefined,
-  ids?: { clientMessageId?: string; queuedMessageId?: string }
-): boolean {
-  const cleared = session ? sessionClearedOptions.get(session) : undefined
-  const preClear =
-    cleared !== undefined &&
-    ((ids?.clientMessageId !== undefined && cleared.beforeMessageIds.has(ids.clientMessageId)) ||
-      (ids?.queuedMessageId !== undefined && cleared.beforeMessageIds.has(ids.queuedMessageId)))
-  if (preClear) {
-    if (ids?.clientMessageId !== undefined) {
-      cleared.beforeMessageIds.delete(ids.clientMessageId)
+  const now = context.now()
+  const liveIds: string[] = []
+  const atRestBatch: AtRestAgentSessionOptionsReplacement[] = []
+  const atRestCleared = new Map<string, string[]>()
+  for (const sessionId of sessionIds) {
+    if (
+      context.sessions.has(sessionId) ||
+      context.startFlights.get(sessionId) ||
+      pendingSync.has(sessionId)
+    ) {
+      liveIds.push(sessionId)
+      continue
     }
-    if (ids?.queuedMessageId !== undefined) {
-      cleared.beforeMessageIds.delete(ids.queuedMessageId)
+    const record = readEligibleRecord(store, sessionId, input.provider)
+    if (!record) {
+      continue
     }
-    const stale = [...cleared.keys].filter((key) => recordOptions?.[key] === undefined)
-    if (cleared.beforeMessageIds.size === 0 && session) {
-      sessionClearedOptions.delete(session)
-    }
-    if (stale.length > 0) {
-      addChildResetKeys(child, stale)
-      return true
-    }
-  }
-  return (childResetKeys.get(child)?.size ?? 0) > 0
-}
-
-function optionsEqual(
-  left: Readonly<Record<string, string>>,
-  right: Readonly<Record<string, string>>
-): boolean {
-  const leftKeys = Object.keys(left)
-  const rightKeys = Object.keys(right)
-  return leftKeys.length === rightKeys.length && leftKeys.every((key) => left[key] === right[key])
-}
-
-// Keeps per-chat state and unpinned ran-filled keys intact; retires only explicitly cleared keys.
-export function applyStructuredAgentSessionLaunchOptions(
-  context: StructuredAgentSessionMutationContext & {
-    publishRecordNotes: (sessionId: string) => void
-  },
-  sessionId: string,
-  input: {
-    provider: string
-    options: Readonly<Record<string, string>>
-    previousOptions?: Readonly<Record<string, string>>
-  }
-): Promise<boolean> {
-  return context.serialize(sessionId, async () => {
-    const { store, adapter, agents } = context.deps
-    if (store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)) {
-      return false
-    }
-    const record = store.getRecord(sessionId)
-    if (!record || record.provider !== input.provider) {
-      return false
-    }
-    const atRest = record.lease.claimStatus === 'released' && record.lease.ownerProcess === null
-    if (record.lease.claimStatus !== 'live' && !atRest) {
-      return false
-    }
-    const definition = agents.definition(record.provider)
-    if (!definition) {
-      return false
+    if (record.lease.claimStatus !== 'released' || record.lease.ownerProcess !== null) {
+      // Mid-attach/reserve or live: serialize so the update runs once the lease settles.
+      liveIds.push(sessionId)
+      continue
     }
     const previous = record.options ?? {}
-    const prevLaunch = input.previousOptions
-    const nextModel =
-      input.options.model !== undefined && definition.restingOptions.acceptsKey('model')
-        ? input.options.model
-        : undefined
-    const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
-    const modelChanged = nextModel !== undefined && nextModel !== previous.model
-    const nextOptions: Record<string, string> = {}
-    for (const [key, value] of Object.entries(previous)) {
-      if (!LAUNCH_SEED_KEY_SET.has(key)) {
-        nextOptions[key] = value
-      }
-    }
-    const clearedKeys: string[] = []
-    const fastHandledInPlace =
-      unpickedFastModeIsOff(record.provider) && definition.restingOptions.acceptsKey('fastMode')
-    for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-      const next =
-        input.options[key] !== undefined && definition.restingOptions.acceptsKey(key)
-          ? input.options[key]
-          : undefined
-      const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
-      if (next !== undefined) {
-        nextOptions[key] = next
-      } else if (wasPinned || (key !== 'model' && (modelCleared || modelChanged))) {
-        if (previous[key] !== undefined && !(key === 'fastMode' && fastHandledInPlace)) {
-          clearedKeys.push(key)
-        }
-      } else if (previous[key] !== undefined) {
-        nextOptions[key] = previous[key]
-      }
-    }
-    if (optionsEqual(previous, nextOptions)) {
-      return false
-    }
-    const fence = record.lease.runtimeFence
-    const session = context.sessions.get(sessionId)
-    // Mark the live child before any await so a delayed options-reported cannot re-seed cleared keys.
-    const liveChild = session?.child && !session.child.close ? session.child : null
-    const priorResetKeys = liveChild ? childResetKeys.get(liveChild) : undefined
-    const resetSnapshot = priorResetKeys ? new Set(priorResetKeys) : null
-    if (liveChild) {
-      if (priorResetKeys && pruneResolvedKeys(priorResetKeys, nextOptions, fastHandledInPlace)) {
-        childResetKeys.delete(liveChild)
-      }
-      if (clearedKeys.length > 0) {
-        addChildResetKeys(liveChild, clearedKeys)
-      }
-    }
-    try {
-      await store.replaceSessionOptions({
+    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
+    if (computed) {
+      atRestBatch.push({
         sessionId,
-        fence,
-        options: nextOptions,
-        now: context.now()
+        fence: record.lease.runtimeFence,
+        expectedUpdatedAt: record.updatedAt,
+        expectedOptions: previous,
+        options: computed.nextOptions,
+        now
       })
-    } catch (error) {
-      if (liveChild) {
-        if (resetSnapshot) {
-          childResetKeys.set(liveChild, resetSnapshot)
-        } else {
-          childResetKeys.delete(liveChild)
-        }
+      if (computed.clearedKeys.length > 0) {
+        atRestCleared.set(sessionId, computed.clearedKeys)
       }
-      throw error
     }
-    if (session) {
-      if (nextOptions.model && nextOptions.model !== previous.model) {
-        adapter.noteModelPick?.({ sessionId, fence })
-      }
-      const existingCleared = sessionClearedOptions.get(session)
-      if (
-        existingCleared &&
-        pruneResolvedKeys(existingCleared.keys, nextOptions, fastHandledInPlace)
-      ) {
-        sessionClearedOptions.delete(session)
-      }
-      if (clearedKeys.length > 0) {
-        const [queued, recoverable] = await Promise.all([
-          session.journal.queuedMessages.list().catch(() => []),
-          session.journal.reads.input({ kind: 'recoverable-submissions' }).catch(() => null)
-        ])
-        const beforeMessageIds = new Set([
-          ...(sessionClearedOptions.get(session)?.beforeMessageIds ?? []),
-          ...queued.map((card) => card.messageId),
-          ...(recoverable?.submissions ?? []).map((submission) => submission.clientMessageId)
-        ])
-        if (beforeMessageIds.size > 0) {
-          sessionClearedOptions.set(session, {
-            keys: new Set([...(sessionClearedOptions.get(session)?.keys ?? []), ...clearedKeys]),
-            beforeMessageIds
+  }
+  if (atRestBatch.length > 0) {
+    const updated = new Set(await store.replaceAtRestOptions(atRestBatch))
+    for (const id of updated) {
+      const cleared = atRestCleared.get(id)
+      if (cleared && context.sessions.has(id)) {
+        await context
+          .serialize(id, async () => {
+            const cur = context.sessions.get(id)
+            if (cur) {
+              recordPreClearMessageIds(cur, cleared, await readPreClearMessageIds(cur))
+            }
           })
-        }
+          .catch((e: unknown) => warnSync(context, 'recording pre-clear messages failed', id, e))
       }
-      if (
-        !(session.child && childResetKeys.get(session.child)?.size) &&
-        nextOptions.model &&
-        nextOptions.model !== previous.model
-      ) {
-        const workHost = { store, sessions: context.sessions }
-        const confirming = confirmIdleStructuredAgentSessionOption(
-          context,
-          {
-            sessionId,
-            journal: session.journal,
-            fence,
-            currentWork: () => hostStructuredAgentSessionCurrentWork(workHost, sessionId),
-            readWork: (operation) =>
-              readHostStructuredAgentSessionWork(workHost, sessionId, operation),
-            adapter,
-            agents,
-            agent: record.provider,
-            logger: context.deps.logger,
-            persistedOptions: nextOptions,
-            persistOptions: (options) =>
-              store
-                .replaceSessionOptions({ sessionId, fence, options, now: context.now() })
-                .then(() => undefined),
-            resolvedBy: 'bot-launch-sync',
-            publish: () => context.publish(sessionId, session.journal),
-            now: context.now
-          },
-          { key: 'model', value: nextOptions.model }
+      context.publishRecordNotes(id)
+    }
+    liveIds.push(...atRestBatch.filter((e) => !updated.has(e.sessionId)).map((e) => e.sessionId))
+  }
+  for (let i = 0; i < liveIds.length; i += 8) {
+    await Promise.all(
+      liveIds
+        .slice(i, i + 8)
+        .map((id) =>
+          applySingleLaunchOptions(context, id, input).catch((e: unknown) =>
+            warnSync(context, 'applying bot launch options failed', id, e)
+          )
         )
-        context.trackProviderOperation?.(confirming)
-        void confirming.catch((error) => {
-          context.deps.logger.warn('confirming idle session metadata failed', {
-            scope: 'idle-option',
-            sessionId,
-            error
-          })
-        })
-      }
-    }
-    context.publishRecordNotes(sessionId)
-    return true
-  })
+    )
+  }
 }

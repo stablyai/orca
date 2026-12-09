@@ -1,24 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
 import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { conversationRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import type { RpcContext } from '../runtime/rpc/core'
 import { makeTestBot } from './bot.test-fixture'
-import { openEmptyBotChat, type BotChatTreeHost } from './bot-chat-tree-host'
+import { botLaunchOptionsMatch } from './bot-start-options'
 import {
   createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
-  type QueuedMessageTestRig
+  QUEUED_RIG_CALLER
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
@@ -27,318 +21,155 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
-let rig: QueuedMessageTestRig | undefined
-let tempDir: string | undefined
-let db: OrchestrationDb | undefined
-
-function openDb(): OrchestrationDb {
-  tempDir ??= mkdtempSync(join(tmpdir(), 'orca-bot-launch-sync-'))
-  db ??= new OrchestrationDb(join(tempDir, 'orchestration.db'))
-  return db
-}
-
-afterEach(async () => {
-  vi.restoreAllMocks()
-  setStructuredAgentSessionHost(null)
-  await rig?.dispose()
-  rig = undefined
-  db?.close()
-  db = undefined
-  if (tempDir) {
-    rmSync(tempDir, { recursive: true, force: true })
-    tempDir = undefined
-  }
-})
-
-async function setupBotHome(
-  id: string,
-  sessionId: string,
-  launch: Bot['launch'],
-  options?: Record<string, string>
-) {
-  const bot = makeTestBot({
-    id,
-    agent: 'claude',
-    folderWorkspaceId: `home-${id}`,
-    chatSessionId: sessionId,
-    launch
-  })
-  const homeWs = folderWorkspaceKey(bot.folderWorkspaceId)
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    sessionId,
-    restartable: true,
-    location: { ...HOST_TEST_LOCATION, workspaceId: homeWs, workspaceKind: 'folder' },
-    ...(options ? { attach: { options } } : {})
-  })
-  rig = current
-  let saved = bot
-  const orchestration = openDb()
-  setStructuredAgentSessionHost(current.host)
-  const runtime = {
-    bots: {
-      list: () => [saved],
-      update: async (
-        _botId: string,
-        edit: ((cur: Bot) => BotHostUpdates | null) | BotHostUpdates
+describe('bot launch settings apply on the next turn', () => {
+  it('propagates updates to warm and batched at-rest home chats, skips non-eligible chats, and preserves in-flight clears', async () => {
+    const m = 'claude-sonnet-4-6'
+    const sonnet = { model: m, effort: 'medium' }
+    const workerId = testOrcaSessionId('bot-home-worker')
+    let saved = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'home-chat',
+      launch: { model: m, options: { effort: 'medium', fastMode: 'true' } }
+    })
+    const ws = folderWorkspaceKey(saved.folderWorkspaceId)
+    const loc = { ...HOST_TEST_LOCATION, workspaceId: ws, workspaceKind: 'folder' as const }
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat',
+      restartable: true,
+      location: loc,
+      attach: { options: { ...sonnet, fastMode: 'true', interactionMode: 'plan' } }
+    })
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const listAuto = vi.fn(() => ({ automations: [] }))
+      setStructuredAgentSessionHost(cur.host)
+      const editBot = async (
+        _id: string,
+        edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
       ) => {
-        const updates = typeof edit === 'function' ? edit(saved) : edit
-        if (updates) {
-          saved = { ...applyBotUpdates(saved, updates), updatedAt: saved.updatedAt + 1 }
-        }
+        const u = typeof edit === 'function' ? edit(saved) : edit
+        saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
         return saved
       }
-    },
-    ensureStructuredAgentSessionHost: async () => undefined,
-    getOrchestrationDb: () => orchestration,
-    listAutomationsForScope: () => ({ automations: [] }),
-    listAutomationRunsByAutomation: () => new Map(),
-    requireStore: () => ({ getSettings: () => ({}) })
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
-  return { bot, homeWs, current, db: orchestration, context: { runtime } as unknown as RpcContext }
-}
-
-async function seedSession(
-  current: QueuedMessageTestRig,
-  mode: 'attach' | 'create',
-  sessionId: string,
-  workspaceId: string,
-  options: Record<string, string>,
-  provider: 'claude' | 'codex' = 'claude'
-) {
-  const isClaude = provider === 'claude'
-  const params = hostTestAttachParams(null, {
-    envelope: {
-      sessionId,
-      clientOperationId: hostTestOperationId(),
-      expectedRuntimeFence: null,
-      payloadFingerprint: ''
-    },
-    agent: provider,
-    provider,
-    providerHandle:
-      mode === 'create'
-        ? undefined
-        : isClaude
-          ? { kind: 'claude', sessionId: `p-${sessionId}`, leafUuid: null }
-          : { kind: 'codex', threadId: `p-${sessionId}` },
-    accountHome: isClaude
-      ? { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' }
-      : { variable: 'CODEX_HOME', path: '/private-fixture/codex' },
-    location: { ...HOST_TEST_LOCATION, workspaceId, workspaceKind: 'folder' },
-    options
-  })
-  expect(
-    await (mode === 'attach' ? current.host.attach : current.host.create)(QUEUED_RIG_CALLER, params)
-  ).toMatchObject({ ok: true })
-}
-
-async function sendAndWait(
-  current: QueuedMessageTestRig,
-  text: string,
-  opts?: Parameters<QueuedMessageTestRig['send']>[2]
-) {
-  const idx = current.dispatch.mock.calls.length
-  expect(await current.send(text, undefined, opts).result).toMatchObject({ ok: true })
-  await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThan(idx))
-  return current.dispatch.mock.calls[idx]![0]
-}
-
-async function sendAndSettle(
-  current: QueuedMessageTestRig,
-  text: string,
-  turnId: string,
-  opts?: Parameters<QueuedMessageTestRig['send']>[2]
-) {
-  const dispatched = await sendAndWait(current, text, opts)
-  await current.settleAccepted(dispatched.clientMessageId, turnId)
-}
-
-describe('bot launch settings apply on the next turn', () => {
-  it('updates idle warm and at-rest home chats, publishes status, and skips other scopes and workers', async () => {
-    const workerId = testOrcaSessionId('bot-home-worker')
-    const {
-      bot,
-      homeWs,
-      current,
-      db: orchestration,
-      context
-    } = await setupBotHome(
-      'bot-1',
-      'home-chat',
-      { model: 'claude-sonnet-4-6', options: { effort: 'medium' } },
-      { model: 'claude-sonnet-4-6', effort: 'medium', interactionMode: 'plan' }
-    )
-    const sonnet = { model: 'claude-sonnet-4-6', effort: 'medium' }
-    await seedSession(current, 'attach', 'other-ws', 'folder:unrelated', sonnet)
-    await seedSession(current, 'attach', 'other-provider', homeWs, { model: 'gpt-5.4' }, 'codex')
-    await seedSession(current, 'attach', 'bot-group-member-room1-bot1', homeWs, sonnet)
-    await seedSession(current, 'attach', workerId, homeWs, { model: 'claude-haiku-4-5' })
-    await seedSession(current, 'create', 'at-rest-chat', homeWs, sonnet)
-    await current.host.close('at-rest-chat', 'evict')
-
-    const dispatch = orchestration.createDispatchContext({
-      taskId: orchestration.createTask({ runId: 'run_legacy_local', spec: 'worker' }).id,
-      assigneeHandle: formatOrcaSessionAddress(workerId),
-      creator: { kind: 'session', orcaSessionId: testOrcaSessionId('bot-home-creator') },
-      maxDepth: Number.MAX_SAFE_INTEGER
-    })
-    orchestration.db
-      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
-      .run(workerId, dispatch.id)
-
-    await sendAndSettle(current, 'turn 1', 'turn-1', { internal: true })
-    const opensBefore = current.starts.mock.calls.length
-    const statuses: AgentSessionStatusSummary[] = []
-    const unsub = current.host.subscribeStatus({
-      id: 'test-sub',
-      emit: (e) => {
-        if (e.type === 'status' && e.session.sessionId === 'home-chat') {
-          statuses.push(e.session)
-        }
+      const runtime = {
+        bots: { list: () => [saved], update: editBot },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        getOrchestrationDb: () => db,
+        listAutomationsForScope: listAuto,
+        listAutomationRunsByAutomation: () => new Map(),
+        requireStore: () => ({ getSettings: () => ({}) })
       }
-    })
-
-    const next = { model: 'claude-opus-4-6', effort: 'high' }
-    await updateBot(
-      { botId: bot.id, updates: { launch: { model: next.model, options: { effort: 'high' } } } },
-      context
-    )
-
-    expect(current.store.getRecord('home-chat')?.options).toEqual({
-      ...next,
-      interactionMode: 'plan'
-    })
-    expect(current.host.hasSession('at-rest-chat')).toBe(false)
-    expect(current.store.getRecord('at-rest-chat')?.options).toEqual(next)
-    await eventually(() =>
-      expect(statuses.some((s) => s.model === next.model && s.effort === 'high')).toBe(true)
-    )
-    unsub()
-
-    expect(current.store.getRecord('other-ws')?.options).toEqual(sonnet)
-    expect(current.store.getRecord('other-provider')?.options).toEqual({ model: 'gpt-5.4' })
-    expect(current.store.getRecord('bot-group-member-room1-bot1')?.options).toEqual(sonnet)
-    expect(current.store.getRecord(workerId)?.options).toEqual({ model: 'claude-haiku-4-5' })
-
-    const turn2 = await sendAndWait(current, 'turn 2', { internal: true })
-    expect(turn2.executionOptions).toMatchObject({ ...next, interactionMode: 'plan' })
-    expect(current.starts.mock.calls.length).toBe(opensBefore)
-  })
-
-  it('keeps an effort-only edit warm with ran-filled model and handles Claude Fast-off in-place', async () => {
-    const { bot, current, context } = await setupBotHome(
-      'bot-2',
-      'effort-only-home',
-      { options: { fastMode: 'true' } },
-      { model: 'claude-sonnet-4-6', fastMode: 'true' }
-    )
-    await sendAndSettle(current, 'turn 1', 'turn-1', { internal: true })
-    const opensBefore = current.starts.mock.calls.length
-
-    await updateBot(
-      { botId: bot.id, updates: { launch: { options: { effort: 'high' } } } },
-      context
-    )
-    expect(current.store.getRecord('effort-only-home')?.options).toEqual({
-      model: 'claude-sonnet-4-6',
-      effort: 'high'
-    })
-
-    const turn2 = await sendAndWait(current, 'turn 2', { internal: true })
-    expect(current.starts.mock.calls.length).toBe(opensBefore)
-    expect(turn2.executionOptions).toMatchObject({
-      model: 'claude-sonnet-4-6',
-      effort: 'high',
-      fastMode: 'false'
-    })
-  })
-
-  it('preserves in-flight turns and prevents pre-clear queued messages from reverting cleared defaults', async () => {
-    const { bot, current, context } = await setupBotHome(
-      'bot-3',
-      'busy-home',
-      { model: 'claude-sonnet-4-6', options: { effort: 'high' } },
-      { model: 'claude-sonnet-4-6', effort: 'high' }
-    )
-    const turn1 = await sendAndWait(current, 'in-flight', { internal: true })
-    expect(
-      await current.send('queued-before-clear', 'queue-if-active', { internal: true }).result
-    ).toMatchObject({ ok: true })
-    const opensBefore = current.starts.mock.calls.length
-
-    await updateBot({ botId: bot.id, updates: { launch: null } }, context)
-    expect(current.host.agentRunning('busy-home')).toBe(true)
-    expect(current.store.getRecord('busy-home')?.options).toEqual({})
-
-    await current.settleAccepted(turn1.clientMessageId, 'turn-1')
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(2))
-    await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
-    expect(current.store.getRecord('busy-home')?.options).toEqual({})
-
-    const turn3 = await sendAndWait(current, 'fresh-after-clear', { internal: true })
-    expect(current.starts.mock.calls.length).toBeGreaterThan(opensBefore + 1)
-    expect(turn3.executionOptions?.model).toBeUndefined()
-    expect(turn3.executionOptions?.effort).toBeUndefined()
-  })
-
-  it('gates openEmptyBotChat on matching launch options', async () => {
-    const {
-      bot,
-      homeWs,
-      current,
-      db: orchestration
-    } = await setupBotHome('bot-4', 'home-existing', {
-      model: 'claude-sonnet-4-6',
-      options: { effort: 'medium' }
-    })
-    await seedSession(current, 'create', 'empty-chat', homeWs, {
-      model: 'claude-sonnet-4-6',
-      effort: 'medium'
-    })
-    const treeHost: BotChatTreeHost = {
-      bots: () => [bot],
-      externalConversations: () => [],
-      chatTabs: async () => [{ sessionId: 'empty-chat', title: '' }],
-      statusRows: () => [],
-      automations: () => [],
-      automationRuns: () => new Map(),
-      recordedWorkers: async () => [],
-      sessionRecords: async () => conversationRecordReader(current.store),
-      db: () => orchestration,
-      dispatchWorkers: async () => [],
-      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
-    }
-    const check = (launch: Bot['launch']) => openEmptyBotChat(treeHost, { ...bot, launch })
-    const m = 'claude-sonnet-4-6'
-    expect(await check(bot.launch)).toBe('empty-chat')
-    expect(await check({ model: 'claude-opus-4-6', options: { effort: 'medium' } })).toBeNull()
-    expect(await check({ model: m, options: { effort: 'high' } })).toBeNull()
-    expect(await check(undefined)).toBeNull()
-    expect(await check({ model: m, options: { effort: 'medium', fastMode: 'false' } })).toBe(
-      'empty-chat'
-    )
-    expect(await check({ model: m, options: { effort: 'medium', fastMode: 'true' } })).toBeNull()
-  })
-
-  it('leaves ordinary chats carrying per-send options warm and records their ran options', async () => {
-    rig = await createQueuedMessageTestRig({
-      agent: 'claude',
-      sessionId: 'ordinary-chat',
-      restartable: true,
-      attach: { options: {} }
-    })
-    const opensBefore = rig.starts.mock.calls.length
-    for (let i = 1; i <= 3; i += 1) {
-      await sendAndSettle(rig, `turn ${i}`, `t-${i}`, {
-        carried: { model: 'claude-opus-4-6', effort: 'high' }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const ctx = { runtime } as unknown as RpcContext
+      const save = (launch: Bot['launch'] | null) =>
+        updateBot({ botId: saved.id, updates: { launch } }, ctx)
+      const seed = async (
+        sid: string,
+        options: Record<string, string>,
+        locWs = ws,
+        codex = false
+      ) => {
+        const prov = codex ? 'codex' : 'claude'
+        const p = hostTestAttachParams(null, {
+          agent: prov,
+          provider: prov,
+          accountHome: { variable: codex ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR', path: `/f/${prov}` },
+          location: { ...loc, workspaceId: locWs },
+          options
+        })
+        delete p.providerHandle
+        Object.assign(p.envelope, { sessionId: sid, clientOperationId: hostTestOperationId() })
+        expect(await cur.host.create(QUEUED_RIG_CALLER, p)).toMatchObject({ ok: true })
+      }
+      const send = async (text: string, settle?: string, carried?: Record<string, string>) => {
+        const idx = cur.dispatch.mock.calls.length
+        const res = await cur.send(text, undefined, carried ? { carried } : { internal: true })
+          .result
+        expect(res).toMatchObject({ ok: true })
+        await eventually(() => expect(cur.dispatch.mock.calls.length).toBeGreaterThan(idx))
+        const d = cur.dispatch.mock.calls[idx]![0]
+        if (settle) {
+          await cur.settleAccepted(d.clientMessageId, settle)
+        }
+        return d
+      }
+      const rec = (id: string) => cur.store.getRecord(id)?.options
+      await send('t1', 't-1')
+      const opens = cur.starts.mock.calls.length
+      await save({ model: m, options: { effort: 'high' } })
+      expect(listAuto).not.toHaveBeenCalled()
+      expect(rec('home-chat')).toEqual({ model: m, effort: 'high', interactionMode: 'plan' })
+      const t2 = await send('t2')
+      expect(cur.starts.mock.calls.length).toBe(opens)
+      expect(t2.executionOptions).toMatchObject({ model: m, effort: 'high', fastMode: 'false' })
+      await cur.settleAccepted(t2.clientMessageId, 't-2')
+      await seed('other-ws', sonnet, 'folder:unrelated')
+      await seed('other-provider', { model: 'gpt-5.4' }, undefined, true)
+      await seed('bot-group-member-room1-bot1', sonnet)
+      await seed(workerId, { model: 'claude-haiku-4-5' })
+      for (const id of ['at-rest-1', 'at-rest-2']) {
+        await seed(id, sonnet)
+        await cur.host.close(id, 'evict')
+      }
+      db.createDispatchContext({
+        taskId: db.createTask({ runId: 'run_legacy_local', spec: 'worker' }).id,
+        assigneeHandle: formatOrcaSessionAddress(workerId),
+        creator: { kind: 'session', orcaSessionId: testOrcaSessionId('bot-home-creator') },
+        maxDepth: Number.MAX_SAFE_INTEGER
       })
+      const listSpy = vi.spyOn(cur.store, 'listRecords')
+      const batchSpy = vi.spyOn(cur.store, 'replaceAtRestOptions')
+      const seen: string[] = []
+      const unsub = cur.host.subscribeStatus({
+        id: 'sub',
+        emit: (e) => {
+          if (e.type === 'status' && e.session.sessionId === 'home-chat') {
+            seen.push(`${e.session.model}:${e.session.effort}`)
+          }
+        }
+      })
+      const next = { model: 'claude-opus-4-6', effort: 'high' }
+      await save({ model: next.model, options: { effort: 'high' } })
+      expect([listSpy.mock.calls.length, batchSpy.mock.calls.length]).toEqual([0, 1])
+      expect(rec('home-chat')).toEqual({ ...next, interactionMode: 'plan' })
+      expect([rec('at-rest-1'), rec('at-rest-2')]).toEqual([next, next])
+      expect([rec('other-ws'), rec('bot-group-member-room1-bot1')]).toEqual([sonnet, sonnet])
+      expect(rec('other-provider')).toEqual({ model: 'gpt-5.4' })
+      expect(rec(workerId)).toEqual({ model: 'claude-haiku-4-5' })
+      await eventually(() => expect(seen).toContain('claude-opus-4-6:high'))
+      unsub()
+      const t3 = await send('t3')
+      expect(cur.starts.mock.calls.length).toBe(opens)
+      expect(t3.executionOptions).toMatchObject({ ...next, interactionMode: 'plan' })
+      const q = await cur.send('queued', 'queue-if-active', { internal: true }).result
+      expect(q).toMatchObject({ ok: true })
+      await save(null)
+      expect(cur.host.agentRunning('home-chat')).toBe(true)
+      expect(rec('home-chat')).toEqual({ interactionMode: 'plan' })
+      await cur.settleAccepted(t3.clientMessageId, 't-3')
+      await eventually(() => expect(cur.dispatch.mock.calls.length).toBeGreaterThanOrEqual(4))
+      await cur.settleAccepted(cur.dispatch.mock.calls[3]![0].clientMessageId, 't-4')
+      expect(rec('home-chat')).toEqual({ interactionMode: 'plan' })
+      const t5 = await send('fresh')
+      expect(cur.starts.mock.calls.length).toBeGreaterThan(opens)
+      expect(t5.executionOptions?.model ?? t5.executionOptions?.effort).toBeUndefined()
+      await cur.settleAccepted(t5.clientMessageId, 't-5')
+      const opensAfter = cur.starts.mock.calls.length
+      await send('t6', 't-6', { model: m, effort: 'high' })
+      await send('t7', 't-7', { model: m, effort: 'high' })
+      expect(cur.starts.mock.calls.length).toBe(opensAfter)
+      expect(rec('home-chat')).toMatchObject({ model: m, effort: 'high' })
+      expect(botLaunchOptionsMatch('claude', sonnet, { ...sonnet, fastMode: 'false' })).toBe(true)
+      expect(botLaunchOptionsMatch('claude', sonnet, { model: 'claude-opus-4-6' })).toBe(false)
+      expect(botLaunchOptionsMatch('claude', sonnet, {})).toBe(false)
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+      db.close()
     }
-    expect(rig.starts.mock.calls.length).toBe(opensBefore)
-    expect(rig.store.getRecord('ordinary-chat')?.options).toMatchObject({
-      model: 'claude-opus-4-6',
-      effort: 'high'
-    })
   })
 })

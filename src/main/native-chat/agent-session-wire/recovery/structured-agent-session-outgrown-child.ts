@@ -19,7 +19,7 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-options'
+import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,

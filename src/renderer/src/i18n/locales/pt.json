@@ -2912,7 +2912,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Usado para conversas e automações de bots. As alterações são aplicadas aos chats existentes na próxima mensagem.",
+      "agentModelDescription": "Usado para conversas e automações de bots. As alterações de modelo e opções são aplicadas aos Home Chats existentes na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "A permissão inicial para novas sessões. O que for além disso pergunta na sessão.",
       "active": "Ativo",

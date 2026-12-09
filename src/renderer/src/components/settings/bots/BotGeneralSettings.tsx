@@ -80,7 +80,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. Changes apply to existing chats on their next message.'
+              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
             )}
           </p>
         </div>
