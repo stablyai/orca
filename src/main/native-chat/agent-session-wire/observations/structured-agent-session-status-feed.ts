@@ -197,8 +197,8 @@ export class StructuredAgentSessionStatusFeed {
       pendingSwitch ||
       (switchHold === 'moved' &&
         usageLimitContinue?.state === 'scheduled' &&
-        (usageLimitContinue.continueAt === undefined ||
-          usageLimitContinue.continueAt <= this.deps.now()))
+        usageLimitContinue.limitedAccount === undefined &&
+        (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())
     const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
