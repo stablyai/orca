@@ -17,6 +17,7 @@ import {
 
 export const FIRST_ROWS = 24
 const DRAW_BATCH = 12
+const MAX_EXTEND_ROWS = DRAW_BATCH * 3
 const TRIM_SCREENS = 6
 // Once scrolled off the tail, keep generous fetch headroom so fast flicks on slow links do not stall at the top.
 const FETCH_AHEAD_ROWS = 40
@@ -28,7 +29,12 @@ export type RowHeightsState = {
   layoutKey: string
   heights: Map<string, MeasuredRowHeight>
 }
-export type ScrollMotion = { scope: string; top: number; dir: 'up' | 'down' | 'idle' }
+export type ScrollMotion = {
+  scope: string
+  top: number
+  dir: 'up' | 'down' | 'idle'
+  width: number
+}
 
 export function syncScrollMotion(motion: ScrollMotion, scope: string): void {
   if (motion.scope !== scope) {
@@ -48,24 +54,23 @@ export function trackScrollMotion(m: ScrollMotion, scrollTop: number, byReader: 
 export const initialMobileNativeChatDrawn = (scope: string): MobileNativeChatDrawn =>
   savedMobileNativeChatDrawn(scope) ?? { scope, firstKey: null, count: 0 }
 
-export function onViewportWidthResize(
-  lastWidth: number,
+export function syncViewportWidth(
+  motion: ScrollMotion,
   width: number,
-  heights: Map<string, MeasuredRowHeight>,
-  trimmed: boolean,
+  cur: { heights: Map<string, MeasuredRowHeight>; last: number; n: number },
   onSpacerInvalidated: () => void
-): number {
+): void {
   if (width <= 0) {
-    return lastWidth
+    return
   }
-  if (lastWidth > 0 && Math.abs(width - lastWidth) >= 1) {
-    heights.clear()
+  if (motion.width > 0 && Math.abs(width - motion.width) >= 1) {
+    cur.heights.clear()
     clearSavedMobileNativeChatHeights()
-    if (trimmed) {
+    if (cur.last < cur.n) {
       onSpacerInvalidated()
     }
   }
-  return width
+  motion.width = width
 }
 
 export function syncRowHeights(
@@ -149,11 +154,15 @@ export function resolveMobileNativeChatWindow(
   return { first, last }
 }
 
+// Reject near-zero cached heights (e.g. folded interior rows) so expanding a turn cannot trust stale ~0 px entries.
 const isTrusted = (
   heights: ReadonlyMap<string, MeasuredRowHeight>,
   key: string,
   row: NativeChatMessage | undefined
-) => heights.get(key)?.item === row
+) => {
+  const entry = heights.get(key)
+  return entry !== undefined && entry.item === row && entry.height > 1
+}
 
 export function stepMobileNativeChatWindow(
   s: MobileNativeChatScrollNode,
@@ -232,6 +241,7 @@ export function stepMobileNativeChatWindow(
         for (
           let acc = 0, trusted = true;
           cursor < total &&
+          cursor - end < MAX_EXTEND_ROWS &&
           (allowUntrusted
             ? cursor - end < DRAW_BATCH || (trusted && acc < drawAheadPx - belowPx)
             : trusted && acc < drawAheadPx - belowPx);

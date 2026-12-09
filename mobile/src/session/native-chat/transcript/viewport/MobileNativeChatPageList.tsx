@@ -139,7 +139,7 @@ export function MobileNativeChatPageList({
   const heights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
   const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, last, heights)
   const own = useRef<number | null>(null)
-  const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle' })
+  const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
   const touching = useRef(false)
   const readerScrolledAt = useRef(0)
@@ -317,16 +317,13 @@ export function MobileNativeChatPageList({
     if (!s || !viewport || !content || typeof ResizeObserver === 'undefined') {
       return
     }
-    let lastWidth = viewport.clientWidth
-    const observer = new ResizeObserver(() => {
-      const cur = latest.current
-      lastWidth = chatWindow.onViewportWidthResize(
-        lastWidth,
-        viewport.clientWidth,
-        cur.heights,
-        cur.last < cur.n,
-        () => release((n) => n + 1)
+    const syncWidth = () =>
+      chatWindow.syncViewportWidth(scrollMotion.current, viewport.clientWidth, latest.current, () =>
+        release((n) => n + 1)
       )
+    syncWidth()
+    const observer = new ResizeObserver(() => {
+      syncWidth()
       roots?.restoreAll()
       drawAndFetch(s, keepPlace(s))
     })
