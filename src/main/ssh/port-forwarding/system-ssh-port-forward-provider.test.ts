@@ -406,7 +406,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(manager.listForwards('conn-1')).toEqual([])
     })
 
-    it('treats timed-out -O check as inconclusive (keeps entry) and does not resurrect after removeAllForwards', async () => {
+    it('treats timed-out -O check as inconclusive (keeps entry), propagates in-flight close failure on removeAllForwards, and retries cleanup without resurrecting', async () => {
       let checks = 0
       installActiveMasterHandler('/tmp/orca-mux-inconclusive.sock', {
         onCheck: () => (++checks === 1 ? null : { code: 0, delayMs: 500 }),
@@ -421,6 +421,8 @@ describe.skipIf(process.platform === 'win32')(
       muxed!.dispose()
 
       let rejectClose: ((error: Error) => void) | null = null
+      let closeCalls = 0
+      let listenerReleased = false
       const manager = new SshPortForwardManager({}, [
         {
           canHandle: () => true,
@@ -432,10 +434,16 @@ describe.skipIf(process.platform === 'win32')(
               remoteHost: opts.remoteHost,
               remotePort: opts.remotePort
             },
-            close: () =>
-              new Promise<void>((_resolve, reject) => {
-                rejectClose = reject
-              }),
+            close: () => {
+              closeCalls += 1
+              if (closeCalls === 1) {
+                return new Promise<void>((_resolve, reject) => {
+                  rejectClose = reject
+                })
+              }
+              listenerReleased = true
+              return Promise.resolve()
+            },
             dispose: () => undefined
           })
         }
@@ -451,8 +459,16 @@ describe.skipIf(process.platform === 'win32')(
       const teardown = manager.removeAllForwards('conn-1')
       rejectClose!(new Error('cancel failed'))
       await expect(inFlightRemove).rejects.toThrow('cancel failed')
-      await teardown
+      await expect(teardown).rejects.toThrow('cancel failed')
       expect(manager.listForwards('conn-1')).toEqual([])
+      expect(manager.heldLocalPorts()).toEqual([4123])
+      expect(listenerReleased).toBe(false)
+
+      await expect(manager.removeAllForwards('conn-1')).resolves.toBeUndefined()
+      expect(closeCalls).toBe(2)
+      expect(listenerReleased).toBe(true)
+      expect(manager.listForwards('conn-1')).toEqual([])
+      expect(manager.heldLocalPorts()).toEqual([])
     })
 
     it('notifies onUnexpectedClose once when the ControlMaster exits', async () => {

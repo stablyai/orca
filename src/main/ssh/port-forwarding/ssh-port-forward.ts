@@ -36,6 +36,7 @@ type SshPortForwardManagerCallbacks = {
 /** Owns forwards' listeners for any connection kind; each provider bridges one kind. */
 export class SshPortForwardManager<TConnection extends PortForwardConnection = SshConnection> {
   private forwards = new Map<string, StartedPortForward<TConnection>>()
+  private pendingCleanup = new Map<string, StartedPortForward<TConnection>>()
   private inTransit = new Set<ForwardInTransit>()
   private nextId = 1
   private providers: SshPortForwardProvider<TConnection>[]
@@ -202,24 +203,40 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       return Promise.resolve(null)
     }
     this.forwards.delete(id)
+    return this.closeTrackedForward(id, forward, tornDown)
+  }
+
+  private closeTrackedForward(
+    id: string,
+    forward: StartedPortForward<TConnection>,
+    tornDown: boolean
+  ): Promise<PortForwardEntry> {
     const closing: ForwardInTransit = {
       kind: 'closing',
       connectionId: forward.entry.connectionId,
       localPort: forward.entry.localPort,
       closed: true,
       tornDown,
-      settled: forward.close()
+      settled: Promise.resolve()
     }
-    this.inTransit.add(closing)
-    return closing.settled
+    const settled = forward
+      .close()
+      .then(() => {
+        this.pendingCleanup.delete(id)
+        return forward.entry
+      })
       .catch((error) => {
-        if (!closing.tornDown && !this.forwards.has(id)) {
+        if (closing.tornDown) {
+          this.pendingCleanup.set(id, forward)
+        } else if (!this.forwards.has(id)) {
           this.forwards.set(id, forward)
         }
         throw error
       })
       .finally(() => this.inTransit.delete(closing))
-      .then(() => forward.entry)
+    closing.settled = settled
+    this.inTransit.add(closing)
+    return settled
   }
 
   listForwards(connectionId?: string): PortForwardEntry[] {
@@ -238,10 +255,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
-  /** Local ports held by forwards, including ones still starting or closing. */
+  /** Local ports held by forwards, including ones still starting, closing, or awaiting retry cleanup. */
   heldLocalPorts(): number[] {
     return [
-      ...[...this.forwards.values()].map(({ entry }) => entry.localPort),
+      ...[...this.forwards.values(), ...this.pendingCleanup.values()].map(
+        ({ entry }) => entry.localPort
+      ),
       ...[...this.inTransit].map((forward) => forward.localPort).filter((port) => port > 0)
     ]
   }
@@ -269,31 +288,49 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     const toRemove = [...this.forwards.entries()]
       .filter(([, { entry }]) => owned(entry.connectionId))
       .map(([id]) => id)
+    const toRetry = [...this.pendingCleanup.entries()].filter(([, { entry }]) =>
+      owned(entry.connectionId)
+    )
     const inTransit = [...this.inTransit].filter((forward) => owned(forward.connectionId))
     for (const forward of inTransit) {
       forward.closed = true
       forward.tornDown = true
     }
     const removals = toRemove.map((id) => this.removeForwardAsync(id, true))
+    const retries = toRetry.map(([id, forward]) => {
+      this.pendingCleanup.delete(id)
+      return this.closeTrackedForward(id, forward, true)
+    })
     let timer: ReturnType<typeof setTimeout> | undefined
     const startWait = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, TEARDOWN_START_WAIT_MS)
     })
-    const settled = inTransit.map((forward) => {
-      const done = forward.settled.catch(() => undefined)
-      return forward.kind === 'starting' ? Promise.race([done, startWait]) : done
-    })
+    const settled = inTransit.map((forward) =>
+      forward.kind === 'starting'
+        ? Promise.race([forward.settled.catch(() => undefined), startWait])
+        : forward.settled
+    )
+    let results: PromiseSettledResult<unknown>[]
     try {
-      await Promise.all([...removals, ...settled])
+      results = await Promise.allSettled([...removals, ...retries, ...settled])
     } finally {
       clearTimeout(timer)
+    }
+    const firstFailure = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected'
+    )
+    if (firstFailure) {
+      throw firstFailure.reason
     }
   }
 
   dispose(): void {
-    const ids = [...this.forwards.keys()]
-    for (const id of ids) {
+    for (const id of this.forwards.keys()) {
       this.removeForward(id)
     }
+    for (const forward of this.pendingCleanup.values()) {
+      forward.dispose()
+    }
+    this.pendingCleanup.clear()
   }
 }
