@@ -154,11 +154,20 @@ export async function importTerminalHostHandover(
   ) {
     throw new Error('Invalid handover bundle path')
   }
-  const bundle = await validateHandoverBundle(params.bundlePath)
-  const rustClient = await adoptSharedRustPtyHostClient(params.rustHostEndpoint, {
-    claimController: true,
-    startBuffered: true
-  })
+  // Hold one open FileHandle across pre-claim validation and post-claim streaming so an unlink cannot break Pass 2.
+  const bundleHandle = await open(params.bundlePath, 'r')
+  let bundle: TerminalHostHandoverBundle
+  let rustClient: Awaited<ReturnType<typeof adoptSharedRustPtyHostClient>>
+  try {
+    bundle = await validateHandoverBundle(bundleHandle)
+    rustClient = await adoptSharedRustPtyHostClient(params.rustHostEndpoint, {
+      claimController: true,
+      startBuffered: true
+    })
+  } catch (error) {
+    await bundleHandle.close().catch(() => {})
+    throw error
+  }
   const liveById = new Map(rustClient.initialSessions.map((s) => [s.ptyId, s]))
   const exitedById = new Map(rustClient.initialExitedSessions.map((s) => [s.ptyId, s]))
   for (const t of Array.isArray(bundle.killedTombstones) ? bundle.killedTombstones : []) {
@@ -249,7 +258,7 @@ export async function importTerminalHostHandover(
         adoptRecord(record)
       }
     } else {
-      await forEachHandoverBundleLine(params.bundlePath, (line, index) => {
+      await forEachHandoverBundleLine(bundleHandle, (line, index) => {
         if (index > 0) {
           adoptRecord(JSON.parse(line) as HandoverSessionRecord)
         }
@@ -257,6 +266,8 @@ export async function importTerminalHostHandover(
     }
   } catch (error) {
     console.warn('[daemon] Failed reading handover bundle after claim:', error)
+  } finally {
+    await bundleHandle.close().catch(() => {})
   }
 
   try {

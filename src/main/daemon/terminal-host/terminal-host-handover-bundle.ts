@@ -1,6 +1,8 @@
-import { createReadStream } from 'node:fs'
-import { createInterface } from 'node:readline'
+import type { FileHandle } from 'node:fs/promises'
+import { StringDecoder } from 'node:string_decoder'
 import type { HandoverSessionRecord } from '../sessions/session-handover-state'
+
+const READ_CHUNK_BYTES = 64 * 1024
 
 export type TerminalHostHandoverBundle =
   | {
@@ -48,32 +50,47 @@ function isValidHandoverRecord(value: unknown): value is HandoverSessionRecord {
 }
 
 export async function forEachHandoverBundleLine(
-  bundlePath: string,
+  handle: FileHandle,
   onLine: (line: string, index: number) => void
 ): Promise<void> {
-  const input = createReadStream(bundlePath, { encoding: 'utf8' })
-  input.on('error', () => {})
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const buf = Buffer.allocUnsafe(READ_CHUNK_BYTES)
+  const decoder = new StringDecoder('utf8')
+  let offset = 0
+  let carry = ''
   let index = 0
-  try {
-    for await (const line of lines) {
-      if (line) {
-        onLine(line, index)
-        index += 1
-      }
+  const emit = (raw: string): void => {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+    if (line) {
+      onLine(line, index)
+      index += 1
     }
-  } finally {
-    lines.close()
-    input.destroy()
+  }
+  for (;;) {
+    const { bytesRead } = await handle.read(buf, 0, buf.length, offset)
+    if (bytesRead <= 0) {
+      break
+    }
+    offset += bytesRead
+    carry += decoder.write(buf.subarray(0, bytesRead))
+    let nl = carry.indexOf('\n')
+    while (nl !== -1) {
+      emit(carry.slice(0, nl))
+      carry = carry.slice(nl + 1)
+      nl = carry.indexOf('\n')
+    }
+  }
+  carry += decoder.end()
+  if (carry) {
+    emit(carry)
   }
 }
 
 /** Validates header and record metadata in O(1) memory for v2 bundles before claiming the host. */
 export async function validateHandoverBundle(
-  bundlePath: string
+  handle: FileHandle
 ): Promise<TerminalHostHandoverBundle> {
   let header: TerminalHostHandoverBundle | null = null
-  await forEachHandoverBundleLine(bundlePath, (line, index) => {
+  await forEachHandoverBundleLine(handle, (line, index) => {
     const parsed: unknown = JSON.parse(line)
     if (index === 0) {
       if (!isHandoverHeader(parsed)) {

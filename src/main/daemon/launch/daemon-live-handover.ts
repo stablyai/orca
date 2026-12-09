@@ -246,7 +246,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (stagedHandle && !rebound && !incumbentRetired && !keepExportedBundle) {
       await stagedHandle.shutdown().catch(() => {})
     }
-    if (!incumbentRetired) {
+    if (!incumbentRetired && !keepExportedBundle) {
       await cleanupStaging()
     }
     logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
