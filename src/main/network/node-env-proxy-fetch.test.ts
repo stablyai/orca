@@ -6,7 +6,13 @@ import {
   type ServerResponse
 } from 'node:http'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { connect as netConnect, isIP, type Server as NetServer, type Socket } from 'node:net'
+import {
+  connect as netConnect,
+  createServer as createNetServer,
+  isIP,
+  type Server as NetServer,
+  type Socket
+} from 'node:net'
 import * as tls from 'node:tls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGoogleIdentity } from '../antigravity/google-userinfo-identity'
@@ -98,7 +104,10 @@ function listeningPort(server: NetServer): number {
   return address.port
 }
 
-async function closeServer(server: Server | HttpsServer, sockets: Set<Socket>): Promise<void> {
+async function closeServer(
+  server: Server | HttpsServer | NetServer,
+  sockets: Set<Socket>
+): Promise<void> {
   for (const socket of sockets) {
     socket.destroy()
   }
@@ -136,9 +145,11 @@ type RecordedHttpProxyRequest = {
   method: string | undefined
   url: string | undefined
   host: string | undefined
+  userAgent: string | undefined
   authorization: string | undefined
   cookie: string | undefined
   proxyAuthorization: string | undefined
+  contentType: string | undefined
   body: string
 }
 
@@ -175,9 +186,11 @@ async function startProxyServer(options: {
         method: req.method,
         url: req.url,
         host: req.headers.host,
+        userAgent: req.headers['user-agent'],
         authorization: req.headers.authorization,
         cookie: req.headers.cookie,
         proxyAuthorization: req.headers['proxy-authorization'],
+        contentType: req.headers['content-type'],
         body: Buffer.concat(chunks).toString('utf8')
       }
       httpRequests.push(recorded)
@@ -308,6 +321,7 @@ describe('fetchWithNodeEnvProxy', () => {
     ])
     expect(receivedHeaders).toHaveLength(1)
     expect(receivedHeaders[0]?.authorization).toBe('Bearer test-access-token')
+    expect(receivedHeaders[0]?.['user-agent']).toBe('node')
     expect(receivedHeaders[0]?.['proxy-authorization']).toBeUndefined()
   })
 
@@ -458,5 +472,102 @@ describe('fetchWithNodeEnvProxy', () => {
 
     await expect(pending).rejects.toBe(abortError)
     await expect(proxy.clientSocketCloses[0]).resolves.toBeUndefined()
+  })
+
+  it('supplies default node User-Agent when omitted and preserves explicit caller User-Agent', async () => {
+    const proxy = await startProxyServer({})
+    cleanups.push(proxy.close)
+    const env = { HTTP_PROXY: `http://127.0.0.1:${proxy.port}` }
+
+    const defaultUa = await fetchWithNodeEnvProxy('http://ua.example.test/default', {}, env)
+    expect(defaultUa.status).toBe(200)
+    await cancelUnreadResponseBody(defaultUa)
+
+    const explicitUa = await fetchWithNodeEnvProxy(
+      'http://ua.example.test/explicit',
+      { headers: { 'User-Agent': 'custom-client/1.0' } },
+      env
+    )
+    expect(explicitUa.status).toBe(200)
+    await cancelUnreadResponseBody(explicitUa)
+
+    expect(proxy.httpRequests[0]?.userAgent).toBe('node')
+    expect(proxy.httpRequests[1]?.userAgent).toBe('custom-client/1.0')
+  })
+
+  it('rejects cleanly without hanging when upstream returns a non-standard HTTP status code', async () => {
+    const sockets = new Set<Socket>()
+    const rawServer = createNetServer((socket) => {
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+      let buffer = ''
+      socket.on('data', (chunk) => {
+        buffer += chunk.toString('latin1')
+        if (buffer.includes('\r\n\r\n')) {
+          socket.end('HTTP/1.1 600 Custom\r\nContent-Length: 0\r\n\r\n')
+        }
+      })
+    })
+    await new Promise<void>((resolve) => rawServer.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => closeServer(rawServer, sockets))
+
+    await expect(
+      fetchWithNodeEnvProxy(
+        'http://nonstandard.example.test/status',
+        {},
+        { HTTP_PROXY: `http://127.0.0.1:${listeningPort(rawServer)}` }
+      )
+    ).rejects.toThrow(RangeError)
+  })
+
+  it('preserves HEAD across a 303 redirect while still rewriting POST to GET', async () => {
+    const proxy = await startProxyServer({
+      onHttpRequest: (_req, res, recorded) => {
+        if (recorded.url === 'http://redirect303.example.test/start') {
+          res.writeHead(303, { location: 'http://redirect303.example.test/target' })
+          res.end()
+          return
+        }
+        res.writeHead(200, {
+          'content-length': '1234',
+          'x-target-method': recorded.method ?? '',
+          'x-target-content-type': recorded.contentType ?? ''
+        })
+        if (recorded.method === 'HEAD') {
+          res.end()
+        } else {
+          res.end('target-body')
+        }
+      }
+    })
+    cleanups.push(proxy.close)
+    const env = { HTTP_PROXY: `http://127.0.0.1:${proxy.port}` }
+
+    const headResponse = await fetchWithNodeEnvProxy(
+      'http://redirect303.example.test/start',
+      { method: 'HEAD' },
+      env
+    )
+    expect(headResponse.status).toBe(200)
+    expect(headResponse.headers.get('content-length')).toBe('1234')
+    expect(headResponse.headers.get('x-target-method')).toBe('HEAD')
+    expect(headResponse.body).toBeNull()
+
+    const postResponse = await fetchWithNodeEnvProxy(
+      'http://redirect303.example.test/start',
+      { method: 'POST', body: 'payload', headers: { 'content-type': 'text/plain' } },
+      env
+    )
+    expect(postResponse.status).toBe(200)
+    expect(postResponse.headers.get('x-target-method')).toBe('GET')
+    expect(postResponse.headers.get('x-target-content-type')).toBe('')
+    await cancelUnreadResponseBody(postResponse)
+
+    expect(proxy.httpRequests.map((req) => [req.method, req.url, req.body])).toEqual([
+      ['HEAD', 'http://redirect303.example.test/start', ''],
+      ['HEAD', 'http://redirect303.example.test/target', ''],
+      ['POST', 'http://redirect303.example.test/start', 'payload'],
+      ['GET', 'http://redirect303.example.test/target', '']
+    ])
   })
 })

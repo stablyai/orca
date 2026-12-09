@@ -92,9 +92,11 @@ export async function resolvePromptFreeLogin(
         oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
-        email: credential.identity
-          ? credential.identity.email
-          : (matched?.email ?? credential.emailHint ?? null)
+        email:
+          credential.identity?.email ??
+          matched?.email ??
+          (credential.identity ? null : credential.emailHint) ??
+          null
       },
       activeAccountId: matched?.id ?? null
     }

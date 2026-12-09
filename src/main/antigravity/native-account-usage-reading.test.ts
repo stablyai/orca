@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { credential, harness } from './native-account-test-fixtures'
+import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import {
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading
@@ -130,4 +130,57 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   expect((await h.service.listAccounts()).activeAccountId).toBe(b)
   h.setNative(credential('a', 7), '20261208150000Z')
   expect((await h.service.listAccounts()).activeAccountId).toBeNull()
+})
+
+it('preserves saved email for subject-only credentials without falling back to unverified emailHint', async () => {
+  const subjectOnlyCredential = (subject: string, idTokenEmail: string) => {
+    const claims = {
+      iss: 'https://accounts.google.com',
+      sub: subject,
+      email: idTokenEmail,
+      email_verified: false
+    }
+    return JSON.stringify({
+      auth_method: 'consumer',
+      id_token: `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.synthetic`,
+      id_token_email: idTokenEmail,
+      token: {
+        access_token: `synthetic-${subject}`,
+        refresh_token: `refresh-${subject}`,
+        expiry: '2030-01-01T00:00:00Z'
+      }
+    })
+  }
+
+  const h = harness(credential('a', 1))
+  const savedId = (await h.service.addCurrentAccount()).activeAccountId!
+  const readSnapshot = () =>
+    h.service.runPromptFreeUsageOp((deps) => readAntigravityUsageSnapshot(deps, target), 'parallel')
+
+  // Subject-only JWT matching a saved account keeps the saved account's email, ignoring emailHint.
+  h.setNative(subjectOnlyCredential('a', 'spoofed@example.invalid'))
+  const matched = await readSnapshot()
+  expect(matched?.login).toMatchObject({
+    kind: 'credential',
+    accountId: savedId,
+    email: 'a@example.invalid'
+  })
+
+  // Unmatched subject-only JWT does not fall back to unverified emailHint when identity is present.
+  h.setNative(subjectOnlyCredential('b', 'unverified@example.invalid'))
+  const unmatched = await readSnapshot()
+  expect(unmatched?.login).toMatchObject({
+    kind: 'credential',
+    accountId: null,
+    email: null
+  })
+
+  // When identity is absent, emailHint is still used for display when no saved email matches.
+  h.setNative(refreshedWithoutIdToken(2, 'refresh-unmatched', 'hint@example.invalid'))
+  const withoutIdentity = await readSnapshot()
+  expect(withoutIdentity?.login).toMatchObject({
+    kind: 'credential',
+    accountId: null,
+    email: 'hint@example.invalid'
+  })
 })

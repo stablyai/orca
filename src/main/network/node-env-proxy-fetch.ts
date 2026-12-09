@@ -15,6 +15,7 @@ import {
 import { NULL_BODY_STATUSES } from './readable-web-body'
 
 const MAX_REDIRECTS = 20
+const DEFAULT_USER_AGENT = 'node'
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const CROSS_ORIGIN_STRIPPED_HEADERS = ['authorization', 'cookie', 'proxy-authorization'] as const
 const BODY_HEADERS = [
@@ -27,10 +28,6 @@ const BODY_HEADERS = [
 
 const abortReason = (signal: AbortSignal): unknown =>
   signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
-
-function extractUrl(input: RequestInfo | URL): string | URL {
-  return input instanceof URL || typeof input === 'string' ? input : input.url
-}
 
 function resolveHttpProxy(
   targetUrl: string | URL,
@@ -86,13 +83,9 @@ function openProxiedRequest(
   method: string,
   headers: Headers
 ): { req: ClientRequest; agent: HttpConnectProxyAgent | null } {
-  const outgoingHeaders: OutgoingHttpHeaders = {}
-  headers.forEach((value, key) => {
-    outgoingHeaders[key] = value
-  })
-  if (!headers.has('accept-encoding')) {
-    outgoingHeaders['accept-encoding'] = 'identity'
-  }
+  const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
+  outgoingHeaders['accept-encoding'] ??= 'identity'
+  outgoingHeaders['user-agent'] ??= DEFAULT_USER_AGENT
   if (targetUrl.protocol === 'https:') {
     // Proxy credentials belong only on the CONNECT handshake, never inside the tunneled request.
     delete outgoingHeaders['proxy-authorization']
@@ -113,9 +106,7 @@ function openProxiedRequest(
       : 80
   const absoluteTarget = new URL(targetUrl.href)
   absoluteTarget.hash = ''
-  if (!headers.has('host')) {
-    outgoingHeaders.host = targetUrl.host
-  }
+  outgoingHeaders.host ??= targetUrl.host
   const proxyAuth = buildProxyAuthorizationHeader(proxyUrl)
   if (proxyAuth) {
     outgoingHeaders['proxy-authorization'] = proxyAuth
@@ -197,6 +188,14 @@ function sendProxiedRequest(
           responseHeaders.append(response.rawHeaders[i]!, response.rawHeaders[i + 1]!)
         }
         const bodyless = NULL_BODY_STATUSES.has(status) || method === 'HEAD'
+        const webResponse = new Response(
+          bodyless ? null : toManagedWebBody(response, req, cleanup),
+          {
+            headers: responseHeaders,
+            status,
+            statusText: response.statusMessage
+          }
+        )
         if (bodyless) {
           response.once('end', cleanup)
           response.once('close', cleanup)
@@ -204,13 +203,7 @@ function sendProxiedRequest(
           response.resume()
         }
         settled = true
-        resolve(
-          new Response(bodyless ? null : toManagedWebBody(response, req, cleanup), {
-            headers: responseHeaders,
-            status,
-            statusText: response.statusMessage
-          })
-        )
+        resolve(webResponse)
       } catch (error) {
         response.destroy()
         req.destroy()
@@ -227,7 +220,10 @@ export async function fetchWithNodeEnvProxy(
   init?: RequestInit,
   env: Record<string, string | undefined> = process.env
 ): Promise<Response> {
-  const initialResolved = resolveHttpProxy(extractUrl(input), env)
+  const initialResolved = resolveHttpProxy(
+    input instanceof URL || typeof input === 'string' ? input : input.url,
+    env
+  )
   if (!initialResolved) {
     return globalThis.fetch(input, init)
   }
@@ -298,20 +294,16 @@ export async function fetchWithNodeEnvProxy(
       throw new TypeError(`Unsupported redirect protocol: ${nextUrl.protocol}`)
     }
     if (nextUrl.origin !== currentUrl.origin) {
-      for (const name of CROSS_ORIGIN_STRIPPED_HEADERS) {
-        headers.delete(name)
-      }
+      CROSS_ORIGIN_STRIPPED_HEADERS.forEach((name) => headers.delete(name))
     }
     headers.delete('host')
     if (
-      response.status === 303 ||
+      (response.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||
       ((response.status === 301 || response.status === 302) && currentMethod === 'POST')
     ) {
       currentMethod = 'GET'
       body = undefined
-      for (const name of BODY_HEADERS) {
-        headers.delete(name)
-      }
+      BODY_HEADERS.forEach((name) => headers.delete(name))
     }
     currentUrl = nextUrl
     resolved = resolveHttpProxy(currentUrl, env)

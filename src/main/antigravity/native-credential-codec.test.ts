@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { antigravityAccountState } from './native-account-state'
-import {
-  parseAntigravityNativeCredential,
-  readAgyCredentialEmail
-} from './native-credential-codec'
+import { parseAntigravityNativeCredential, readAgyCredentialEmail } from './native-credential-codec'
 
 describe('readAgyCredentialEmail', () => {
   it('reads trimmed top-level id_token_email and rejects invalid or missing values', () => {
