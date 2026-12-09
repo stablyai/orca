@@ -27,6 +27,10 @@ import {
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import {
+  isTabOwnedByThisWindow,
+  routeWorkspaceSelectionToOwner
+} from './workspace/ownership/window-ownership-client'
+import {
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
   routeBotHomeTabToOwner
@@ -55,6 +59,28 @@ export const openBotHome = (bot: Bot): boolean =>
     ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   }) !== false
 
+function selectLocalActiveTabForWorktree(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string,
+  hostId: Bot['hostId']
+) {
+  const activeTab = selectActiveTabForWorktree(state, worktreeId)
+  if (activeTab && isTabOwnedByThisWindow(worktreeId, activeTab.id, hostId)) {
+    return activeTab
+  }
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  for (const group of state.groupsByWorktree[worktreeId] ?? []) {
+    if (!group.activeTabId) {
+      continue
+    }
+    const candidate = tabs.find((tab) => tab.id === group.activeTabId)
+    if (candidate && isTabOwnedByThisWindow(worktreeId, candidate.id, hostId)) {
+      return candidate
+    }
+  }
+  return null
+}
+
 /**
  * Opens the bot's workspace on its last active tab, falling back to Home only when the workspace
  * isn't in the catalog yet or has no live active tab.
@@ -75,11 +101,19 @@ export async function openBotWorkspace(
     return false
   }
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  // Route popped-out bots via workspace selection so the owning window keeps its active chat instead of forcing Home.
+  if (!isFromOwnerRouting() && routeWorkspaceSelectionToOwner(worktreeId, bot.hostId)) {
+    return true
+  }
   const activeTab =
     useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId) && openBotHome(bot)
-      ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId)
+      ? selectLocalActiveTabForWorktree(useAppStore.getState(), worktreeId, bot.hostId)
       : null
   if (activeTab) {
+    const currentState = useAppStore.getState()
+    if (currentState.activeGroupIdByWorktree[worktreeId] !== activeTab.groupId) {
+      currentState.focusGroup(worktreeId, activeTab.groupId)
+    }
     if (activeTab.contentType === 'agent-session') {
       requestNativeChatComposerFocus(activeTab.id)
     }
