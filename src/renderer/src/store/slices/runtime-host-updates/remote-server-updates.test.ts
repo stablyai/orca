@@ -14,31 +14,37 @@ const SUPPORT: RemoteServerUpdateSupport = {
   reason: 'available'
 }
 
+const paired = (pairingRevision: number) => [
+  publicRuntimeEnvironment({ id: HOST, pairingRevision })
+]
+
 function setup() {
   const store = createTestStore()
+  const publish = store.getState().setRuntimeEnvironments
   store.setState({ setRuntimeEnvironments: () => {} })
   const response = createCompatibleRuntimeStatusResponse()
   const call = vi.fn().mockRejectedValue(new Error('Fixture download unavailable'))
   const list = vi.fn().mockResolvedValue([publicRuntimeEnvironment({ id: HOST })])
+  const getStatus = vi.fn(async () => ({
+    ...response,
+    result: {
+      ...response.result,
+      appVersion: '1.4.270',
+      capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: SUPPORT
+    }
+  }))
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: {
         list,
-        getStatus: async () => ({
-          ...response,
-          result: {
-            ...response.result,
-            appVersion: '1.4.270',
-            capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
-            remoteUpdateSupport: SUPPORT
-          }
-        }),
+        getStatus,
         call
       },
       updater: { getVersion: async () => '1.4.276' }
     }
   })
-  return { store, state: store.getState, call, list }
+  return { store, state: store.getState, publish, call, list, getStatus }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -179,15 +185,30 @@ it('does not start an update on a server that has revoked this pairing', async (
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
 })
 
-it('stops recording an update whose server was re-paired, then checks the new pairing', async () => {
-  const { store, state, call } = setup()
-  const paired = (pairingRevision: number) => [
-    publicRuntimeEnvironment({ id: HOST, pairingRevision })
-  ]
-  store.setState({ runtimeEnvironments: paired(1) })
+it('restarts a re-paired server from its own check, dropping the old pairing’s failure', async () => {
+  const { state, publish } = setup()
+  publish(paired(1))
+  const check = await state().refreshRemoteServerUpdates()
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('failed')
+
+  publish(paired(2))
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'checking', error: null })
+  await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
+  expect(state().remoteServerUpdates.get(HOST)?.error).toBeNull()
+
+  publish([])
+  expect(state().remoteServerUpdates.has(HOST)).toBe(false)
+})
+
+it('records nothing more from an update whose server is re-paired while it runs', async () => {
+  const { state, publish, call } = setup()
+  publish(paired(1))
   const check = await state().refreshRemoteServerUpdates()
   call.mockImplementationOnce(async () => {
-    store.setState({ runtimeEnvironments: paired(2) })
+    publish(paired(2))
+    // The new pairing's own check lands first; the old run then fails.
+    await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
     throw new Error('Fixture pairing changed')
   })
 
@@ -195,7 +216,25 @@ it('stops recording an update whose server was re-paired, then checks the new pa
   expect(call).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ method: 'updater.check', expectedEnvironmentPairingRevision: 1 })
   )
-  // The old run's failure is never recorded; the follow-up check describes the new pairing.
-  expect(state().remoteServerUpdates.get(HOST)?.phase).not.toBe('failed')
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
+})
+
+it('drops a check result that arrives after its server was re-paired', async () => {
+  const { state, publish, getStatus } = setup()
+  publish(paired(1))
+  await state().refreshRemoteServerUpdates()
+  let failOldProbe = (): void => {}
+  getStatus.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => (failOldProbe = () => reject(new Error('Fixture old pairing'))))
+  )
+  const oldCheck = state().refreshRemoteServerUpdates()
+  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2))
+
+  publish(paired(2))
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('checking')
   await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
+  failOldProbe()
+  await oldCheck
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
 })

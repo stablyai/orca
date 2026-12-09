@@ -2,7 +2,10 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isListedRemoteServer,
+  type PublicKnownRuntimeEnvironment
+} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -20,9 +23,7 @@ import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-serve
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
 /** With `pairings`, the host refuses updater calls for a server re-paired since they were read. */
-function createTransport(
-  pairings?: ReadonlyMap<string, number | undefined>
-): RemoteServerUpdateTransport {
+function createTransport(pairings?: ReadonlyMap<string, number>): RemoteServerUpdateTransport {
   const callUpdater = <TResult>(
     environmentId: string,
     method: string,
@@ -62,6 +63,29 @@ function createTransport(
 
 const transport = createTransport()
 
+type SetUpdates = (
+  update: (state: AppState) => AppState | Pick<AppState, 'remoteServerUpdates'>
+) => void
+
+/**
+ * A check or update may only replace the entry it put there. A re-pair, a removal or a newer check
+ * swaps that entry, which ends the older writer's say whatever order catalogs arrive in.
+ */
+function replaceOwnEntry(
+  set: SetUpdates,
+  own: RemoteServerUpdateEntry,
+  next: RemoteServerUpdateEntry
+): void {
+  set((state) => {
+    if (state.remoteServerUpdates.get(own.environmentId) !== own) {
+      return state
+    }
+    const entries = new Map(state.remoteServerUpdates)
+    entries.set(own.environmentId, next)
+    return { remoteServerUpdates: entries }
+  })
+}
+
 export type RemoteServerUpdateCheck = {
   revision: number
   options?: UpdateCheckOptions
@@ -78,6 +102,8 @@ export type RemoteServerUpdatesSlice = {
   remoteServerUpdateDialogOpeningId: number
   remoteServerUpdatesLastCheckedAt: number | null
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
+  /** For servers the catalog just dropped or re-paired: their entries described the old pairing. */
+  forgetRemoteServerUpdates: (environmentIds: readonly string[]) => void
   refreshRemoteServerUpdates: (
     options?: UpdateCheckOptions,
     behavior?: { preserveFailureDetails: boolean }
@@ -111,6 +137,45 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         (open === state.remoteServerUpdateDialogOpen ? 0 : 1),
       ...(open ? {} : { remoteServerUpdateCheckOptions: null })
     })),
+
+  forgetRemoteServerUpdates: (environmentIds) => {
+    const entries = new Map(get().remoteServerUpdates)
+    const restarted: [PublicKnownRuntimeEnvironment, RemoteServerUpdateEntry][] = []
+    for (const id of environmentIds) {
+      if (!entries.has(id)) {
+        continue
+      }
+      const environment = get().runtimeEnvironments.find((item) => item.id === id)
+      if (environment && isListedRemoteServer(environment)) {
+        // Still listed, so re-paired: the new pairing starts from its own check.
+        const placeholder = checkingRemoteServerUpdateEntry(environment)
+        entries.set(id, placeholder)
+        restarted.push([environment, placeholder])
+      } else {
+        entries.delete(id)
+      }
+    }
+    if (entries.size === get().remoteServerUpdates.size && restarted.length === 0) {
+      return
+    }
+    set({ remoteServerUpdates: entries })
+    if (restarted.length > 0) {
+      void window.api.updater
+        .getVersion()
+        .then((clientVersion) =>
+          Promise.all(
+            restarted.map(async ([environment, placeholder]) =>
+              replaceOwnEntry(
+                set,
+                placeholder,
+                await inspectRemoteServerUpdate(environment, clientVersion, transport)
+              )
+            )
+          )
+        )
+        .catch(() => {})
+    }
+  },
 
   refreshRemoteServerUpdates: async (options, behavior) => {
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
@@ -165,14 +230,11 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             entry.phase === 'available' &&
             previousEntry?.phase === 'failed' &&
             previousEntry.targetVersion === entry.targetVersion
-          set((state) => {
-            const next = new Map(state.remoteServerUpdates)
-            next.set(
-              environment.id,
-              keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
-            )
-            return { remoteServerUpdates: next }
-          })
+          replaceOwnEntry(
+            set,
+            initial.get(environment.id)!,
+            keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
+          )
         })
       )
       set({
@@ -215,41 +277,35 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     if (entries.length === 0) {
       return
     }
-    const pairingOf = (environmentId: string): number | undefined => {
-      const environment = get().runtimeEnvironments.find((item) => item.id === environmentId)
-      return environment && (environment.pairingRevision ?? environment.createdAt)
-    }
     const pairings = new Map(
-      entries.map((entry) => [entry.environmentId, pairingOf(entry.environmentId)])
+      state.runtimeEnvironments.map((environment) => [
+        environment.id,
+        environment.pairingRevision ?? environment.createdAt
+      ])
     )
     const batchTransport = createTransport(pairings)
-    // False once a server is removed or re-paired: the run no longer describes the listed server.
-    const unchanged = (environmentId: string): boolean =>
-      pairingOf(environmentId) === pairings.get(environmentId)
-    set((state) => {
-      const next = new Map(state.remoteServerUpdates)
-      for (const entry of entries) {
-        next.set(entry.environmentId, { ...entry, phase: 'queued', error: null })
-      }
-      return { remoteServerUpdates: next, remoteServerUpdatesRunning: true }
-    })
+    const queued = new Map(
+      entries.map((entry): [string, RemoteServerUpdateEntry] => [
+        entry.environmentId,
+        { ...entry, phase: 'queued', error: null }
+      ])
+    )
+    set((state) => ({
+      remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
+      remoteServerUpdatesRunning: true
+    }))
     try {
       await runRemoteServerUpdateBatch(
         entries,
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
+          let shown = queued.get(entry.environmentId)!
           await runRemoteServerUpdate(
             entry,
             batchTransport,
             (progress) => {
-              if (!unchanged(entry.environmentId)) {
-                return
-              }
-              set((state) => {
-                const next = new Map(state.remoteServerUpdates)
-                next.set(entry.environmentId, progress)
-                return { remoteServerUpdates: next }
-              })
+              replaceOwnEntry(set, shown, progress)
+              shown = progress
             },
             checkOptions ? { checkOptions } : undefined
           )
@@ -257,20 +313,6 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       )
     } finally {
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
-      const superseded = entries.filter((entry) => !unchanged(entry.environmentId))
-      if (superseded.length > 0) {
-        // Drop what the old runs left, then let a check describe the servers listed now.
-        set((state) => {
-          const next = new Map(state.remoteServerUpdates)
-          for (const entry of superseded) {
-            next.delete(entry.environmentId)
-          }
-          return { remoteServerUpdates: next }
-        })
-        void get()
-          .refreshRemoteServerUpdates()
-          .catch(() => {})
-      }
     }
   }
 })
