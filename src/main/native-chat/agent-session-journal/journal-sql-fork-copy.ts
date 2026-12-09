@@ -1,5 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { collectNativeChatVisualFiles } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import type { JournalSqlReaderPool, JournalSqlForkReader } from './journal-sql-reader-pool'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
@@ -9,6 +10,10 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 export class JournalSqlForkCopy {
   private installation?: JournalForkInstall
   private closing?: Promise<void>
+  private readonly referencedVisuals = new Set<string>()
+  get visualFiles(): ReadonlySet<string> {
+    return this.referencedVisuals
+  }
   private constructor(
     private readonly reader: JournalSqlForkReader,
     readonly input: JournalForkPreparationInput,
@@ -72,6 +77,16 @@ export class JournalSqlForkCopy {
           return this.installation
         }
         if (step.kind === 'page') {
+          for (const item of step.items) {
+            if (item.body.kind !== 'message' || item.body.role !== 'assistant') {
+              continue
+            }
+            for (const block of item.body.blocks) {
+              if (block.type === 'text') {
+                collectNativeChatVisualFiles(block.text, this.referencedVisuals)
+              }
+            }
+          }
           let consumed = 0
           let auxiliary = false
           do {

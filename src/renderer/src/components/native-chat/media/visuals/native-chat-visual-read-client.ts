@@ -26,6 +26,8 @@ export type NativeChatVisualDocument = {
   html: string
   path: string
   hasLocalImages?: boolean
+  hasRetryableImageFailure?: boolean
+  hasTransportImageFailure?: boolean
   staticLinks?: ReadonlySet<string>
 }
 

@@ -101,4 +101,41 @@ describe('visual image reads', () => {
     expect(inlined.html).toContain(`', '${absolute}']</script>`)
     expect(inlined.html).toMatch(/<img src="data:image\/svg\+xml;charset=utf-8,[^"]+">$/)
   })
+
+  it('inlines query/fragment, trimmed, literal-#, and srcset local images while rejecting traversal and non-local URLs', async () => {
+    const hashPath = join(folder, 'C#', 'plot.png')
+    await mkdir(join(folder, 'C#'), { recursive: true })
+    await Promise.all([
+      writeFile(join(folder, 'shots', 'a.png'), PNG),
+      writeFile(join(folder, 'b.png'), PNG),
+      writeFile(hashPath, PNG)
+    ])
+    const html = `<img src=" shots/a.png?v=1 "><img src="${hashPath}"><img srcset="shots/a.png?w=400 1x, b.png#top 2x, https://example.com/c.png 3x"><img src="#icon.svg"><img src="../outside.png?v=1"><img src=".hidden.png?v=1">`
+    const images = await readNativeChatVisualImages({
+      html,
+      call: (params) =>
+        readNativeChatVisualImageFile({ folder, store, scratchOnly: true, ...params }),
+      previous: () => undefined,
+      wanted: () => true
+    })
+    if (images === 'abandoned') {
+      throw new Error('abandoned')
+    }
+    expect([...images.reads.keys()]).toEqual([
+      'shots/a.png?v=1',
+      hashPath,
+      'shots/a.png?w=400',
+      'b.png#top'
+    ])
+    const inlined = composeNativeChatVisualPage(html, images, LABELS)
+    expect(inlined.split(`data:image/png;base64,${PNG.toString('base64')}`)).toHaveLength(5)
+    for (const kept of [
+      'https://example.com/c.png 3x',
+      'src="#icon.svg"',
+      'src="../outside.png?v=1"',
+      'src=".hidden.png?v=1"'
+    ]) {
+      expect(inlined).toContain(kept)
+    }
+  })
 })

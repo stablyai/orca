@@ -1,5 +1,5 @@
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import {
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
+import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
 import { nativeChatVisualRevision } from '../../../../../native-chat/conversation-files/native-chat-visual-file-read'
 import { Store } from '../../../../../persistence/loading-store/store'
 import {
@@ -41,17 +42,21 @@ let stateDirectory: string
 vi.mock('../../../../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => stateDirectory
 }))
-let record: AgentSessionRecord | null
+let records: Map<string, AgentSessionRecord>
 
 beforeEach(async () => {
   stateDirectory = await mkdtemp(join(tmpdir(), 'orca-visual-rpc-'))
-  record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))
+  records = new Map([
+    [SESSION, agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))]
+  ])
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
       deps: {
         store: {
-          getConversation: (id: string) =>
-            record?.sessionId === id ? agentSessionConversationView(record) : null
+          getConversation: (id: string) => {
+            const found = records.get(id)
+            return found ? agentSessionConversationView(found) : null
+          }
         }
       }
     })
@@ -109,5 +114,85 @@ describe('agentSession.readVisual', () => {
     expect(await files('files.open', root, 'chart.html')).toMatchObject(refusal)
     expect(await files('files.read', `path:${foreign}`, 'x.html')).toMatchObject({ ok: false })
     expect(await files('files.read', root, 'out/x.html')).toMatchObject({ ok: false })
+  })
+
+  it('copies only referenced fork visuals safely and scopes lineage fallback to unscoped callers', async () => {
+    const PNG = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(32, 9)
+    ])
+    const childId = 'fork-child-session'
+    const cycleId = 'fork-cycle-session'
+    const forkRecord = (sessionId: string, parent: string) => ({
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId })),
+      forkedFrom: { sessionId: parent, itemId: 'item-1', childBoundary: { kind: 'start' as const } }
+    })
+    records.set(childId, forkRecord(childId, SESSION))
+    records.set(cycleId, forkRecord(cycleId, cycleId))
+
+    const parentFolder = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    const childFolder = nativeChatScratchFolderFor(stateDirectory, childId)
+    const outside = join(stateDirectory, 'outside.png')
+    const html = '<img src="shots/render.png"><img src="linked.png">'
+    await mkdir(join(parentFolder, 'shots'), { recursive: true })
+    await Promise.all([
+      writeFile(join(parentFolder, 'preview.html'), html),
+      writeFile(join(parentFolder, 'shots', 'render.png'), PNG),
+      writeFile(join(parentFolder, '.secret.html'), 'hidden'),
+      writeFile(outside, PNG)
+    ])
+    await symlink(outside, join(parentFolder, 'linked.png')).catch(() => {})
+
+    const paired: CallClient = {
+      ...STRUCTURED_CLIENT,
+      callerScope: { kind: 'runtime-paired', grants: [] }
+    }
+    const share: CallClient = {
+      ...STRUCTURED_CLIENT,
+      callerScope: { kind: 'bot-share', botId: 'b1', accountId: 'a1', workspaceTier: true }
+    }
+    const rpc = async (method: string, params: Record<string, unknown>, client = paired) => {
+      const reply = await call(method, params, client)
+      return reply.ok ? reply.result : reply
+    }
+    const readImg = (params: Record<string, unknown>, client = paired) =>
+      rpc('agentSession.readVisualImage', { sessionId: childId, ...params }, client)
+    const readDoc = (sessionId: string, file: string, client = paired) =>
+      rpc('agentSession.readVisual', { sessionId, file }, client)
+
+    // Paired remote owner reads ancestor via lineage fallback; bot-share and sharedCopy stay on child's own folder.
+    const notFound = { ok: false, error: 'not_found' }
+    const pngOk = { ok: true, mimeType: 'image/png' }
+    expect(await readDoc(childId, 'preview.html')).toMatchObject({ ok: true, html })
+    expect(await readImg({ src: 'shots/render.png' })).toMatchObject(pngOk)
+    expect(await readDoc(childId, 'preview.html', share)).toEqual(notFound)
+    expect(await readImg({ src: 'shots/render.png' }, share)).toEqual(notFound)
+    expect(await readImg({ src: 'shots/render.png', sharedCopy: true })).toEqual(notFound)
+    expect(await readImg({ src: outside, sharedCopy: true })).toEqual({
+      ok: false,
+      error: 'denied'
+    })
+    expect(await readDoc(cycleId, 'missing.html')).toEqual(notFound)
+
+    // Fork copy copies only referenced visuals and relative images, skips post-fork/hidden/symlink files, and preserves existing targets.
+    await mkdir(childFolder, { recursive: true })
+    await Promise.all([
+      writeFile(join(childFolder, 'existing.html'), 'keep-me'),
+      writeFile(join(parentFolder, 'existing.html'), 'do-not-overwrite'),
+      writeFile(join(parentFolder, 'after-fork.html'), '<img src="linked.png">')
+    ])
+    await copyNativeChatScratchFolder(
+      stateDirectory,
+      SESSION,
+      childId,
+      new Set(['preview.html', 'existing.html', '.secret.html'])
+    )
+    expect(await readImg({ src: 'shots/render.png', sharedCopy: true })).toMatchObject(pngOk)
+    expect(await readFile(join(childFolder, 'preview.html'), 'utf8')).toBe(html)
+    expect(await readFile(join(childFolder, 'shots', 'render.png'))).toEqual(PNG)
+    expect(await readFile(join(childFolder, 'existing.html'), 'utf8')).toBe('keep-me')
+    for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {
+      await expect(readFile(join(childFolder, absent))).rejects.toThrow()
+    }
   })
 })

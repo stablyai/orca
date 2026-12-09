@@ -172,4 +172,51 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       'https://docs.example.com/a?x=1&y=2&z=3&w=4'
     ])
   })
+
+  it('retries a transient unreachable image read and flags only retryable image failures', async () => {
+    const shown = createNativeChatVisualShownPages<{ html: string; revision: string }>(
+      1024 * 1024,
+      () => LABELS
+    )
+    const png = (revision: string) => ({
+      ok: true as const,
+      revision,
+      mimeType: 'image/png',
+      sizeBytes: 8,
+      offset: 0,
+      base64: TINY_PNG_BASE64
+    })
+    let calls = 0
+    const run = async (key: string, html: string, call: Parameters<typeof shown.inline>[3]) => {
+      const page = await shown.join(key, undefined, () =>
+        shown.inline(key, 'chat-1', { html, revision: key }, call)
+      )
+      if (page === 'abandoned') {
+        throw new Error('abandoned')
+      }
+      return page
+    }
+    const recovered = await run('blip', '<img src="p03-render3.jpg">', async () =>
+      ++calls === 1 ? 'unreachable' : png('img-rev-1')
+    )
+    const partial = await run('partial', '<img src="a.png"><img src="b.png">', async ({ src }) =>
+      src === 'a.png' ? png('rev-a') : 'unreachable'
+    )
+    const unsupported = await run('old-host', '<img src="a.png">', async () => 'unsupported')
+    const denied = await run('denied', '<img src="a.png">', async () => ({
+      ok: false,
+      error: 'denied'
+    }))
+    expect(calls).toBe(2)
+    expect(recovered.hasRetryableImageFailure).toBe(false)
+    expect(recovered.html).toContain(`data:image/png;base64,${TINY_PNG_BASE64}`)
+    expect([partial.hasRetryableImageFailure, partial.hasTransportImageFailure]).toEqual([
+      true,
+      true
+    ])
+    expect([unsupported.hasRetryableImageFailure, denied.hasRetryableImageFailure]).toEqual([
+      false,
+      false
+    ])
+  })
 })
