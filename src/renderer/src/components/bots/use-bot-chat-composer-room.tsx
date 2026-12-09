@@ -50,7 +50,7 @@ export function useBotChatComposerRoom(
   selfChats = false
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
-  const self = useBotForWorkspace(workspaceId ?? null)
+  const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
   const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
@@ -178,7 +178,7 @@ export function BotWorkspaceChatRoom({
   sessionId: string | null
   children: ReactNode
 }): React.JSX.Element {
-  const self = useBotForWorkspace(workspaceId ?? null)
+  const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
   const bots = useBots(useBotsEnabled() && hostId !== null)
   const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
