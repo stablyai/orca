@@ -32024,5 +32024,10 @@
       "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",
       "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
     }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "No disponible en esta página"
+    }
   }
 }
