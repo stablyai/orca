@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowRight, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -13,6 +13,8 @@ import { jiraListColumnVisibility, type JiraListColumn } from './jira-list-colum
 import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-jira-issue-cells'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { JiraIssueStartButton } from './JiraIssueStartButton'
+import type { JiraStartMode } from './jira-start-mode-storage'
 
 export type TaskPageJiraIssueSection = {
   key: string
@@ -29,6 +31,7 @@ type TaskPageJiraIssueListProps = {
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
+  startMode: JiraStartMode
   selectedIssue: JiraIssue | null
   showSiteContext: boolean
   statusDirection?: 'asc' | 'desc'
@@ -102,6 +105,7 @@ function JiraIssueRow({
   issue,
   onOpenIssue,
   onStartWorkspace,
+  startMode,
   selected,
   showSiteContext
 }: {
@@ -110,6 +114,7 @@ function JiraIssueRow({
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
+  startMode: JiraStartMode
   selected: boolean
   showSiteContext: boolean
   columns: readonly JiraListColumn[]
@@ -118,6 +123,7 @@ function JiraIssueRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const workspaces = getIssueWorkspaces?.(issue) ?? []
+  const linkedWorkspaceAction = workspaces.length > 0 ? onOpenWorkspace : undefined
   const labels = issue.labels.slice(0, 3)
   const contextLabel =
     showSiteContext && issue.siteName
@@ -213,37 +219,21 @@ function JiraIssueRow({
 
         <div className="flex shrink-0 items-center justify-end gap-1">
           <JiraIssueRowCopyMenu issue={issue} />
-          {onOpenWorkspace && workspaces.length > 0 ? (
+          {linkedWorkspaceAction ? (
             <JiraLinkedWorkspaceAction
               issue={issue}
               workspaces={workspaces}
-              onOpenWorkspace={onOpenWorkspace}
+              onOpenWorkspace={linkedWorkspaceAction}
               onStartWorkspace={onStartWorkspace}
             />
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onStartWorkspace(issue)
-                  }}
-                  aria-label={t(
-                    'auto.components.TaskPage.ff90d0abc7',
-                    'Start workspace from {{value0}}',
-                    { value0: issue.key }
-                  )}
-                >
-                  <ArrowRight className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6}>
-                {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-              </TooltipContent>
-            </Tooltip>
-          )}
+          ) : null}
+          {startMode === 'chat' || !linkedWorkspaceAction ? (
+            <JiraIssueStartButton
+              issue={issue}
+              startMode={startMode}
+              onStartWorkspace={onStartWorkspace}
+            />
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -279,6 +269,7 @@ export function TaskPageJiraIssueList({
   issues,
   onOpenIssue,
   onStartWorkspace,
+  startMode,
   selectedIssue,
   showSiteContext,
   statusDirection = 'asc',
@@ -339,6 +330,7 @@ export function TaskPageJiraIssueList({
                   issue={issue}
                   onOpenIssue={onOpenIssue}
                   onStartWorkspace={onStartWorkspace}
+                  startMode={startMode}
                   selected={isSelectedIssue(issue, selectedIssue)}
                   showSiteContext={showSiteContext}
                 />

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowRight, ExternalLink, MoveRight } from 'lucide-react'
+import { ExternalLink, MoveRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,6 +24,8 @@ import {
 } from './task-page-jira-board-sections'
 import { useJiraBoardColumnOrder } from './use-jira-board-column-order'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { JiraIssueStartButton } from '../listing/JiraIssueStartButton'
+import type { JiraStartMode } from '../listing/jira-start-mode-storage'
 
 export function jiraBoardIssueRefKey(issue: Pick<JiraIssue, 'key' | 'siteId'>): string {
   return `${issue.siteId ?? 'site'}:${issue.key}`
@@ -45,6 +47,7 @@ type TaskPageJiraBoardProps = {
   onMoveIssue: (issue: JiraIssue, section: TaskPageJiraBoardSection) => Promise<void>
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
+  startMode?: JiraStartMode
   selectedIssue: JiraIssue | null
   showSiteContext: boolean
   statusDirection?: 'asc' | 'desc'
@@ -66,6 +69,7 @@ export function TaskPageJiraBoard({
   onMoveIssue,
   onOpenIssue,
   onStartWorkspace,
+  startMode = 'workspace',
   selectedIssue,
   showSiteContext,
   statusDirection = 'asc',
@@ -292,28 +296,11 @@ export function TaskPageJiraBoard({
                               ))}
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                onStartWorkspace(issue)
-                              }}
-                              aria-label={t(
-                                'auto.components.TaskPage.ff90d0abc7',
-                                'Start workspace from {{value0}}',
-                                { value0: issue.key }
-                              )}
-                            >
-                              <ArrowRight className="size-3.5" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="bottom" sideOffset={6}>
-                            {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-                          </TooltipContent>
-                        </Tooltip>
+                        <JiraIssueStartButton
+                          issue={issue}
+                          startMode={startMode}
+                          onStartWorkspace={onStartWorkspace}
+                        />
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button

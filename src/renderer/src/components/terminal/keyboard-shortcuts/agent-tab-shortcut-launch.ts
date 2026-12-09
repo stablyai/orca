@@ -11,12 +11,20 @@ import {
   captureAgentTabLaunchContext,
   type AgentTabLaunchContext
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
+import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
+
+/** Lets a caller that is not the shortcut hand the new tab a first message and its own telemetry source. */
+export type AgentTabLaunchOptions = Pick<
+  LaunchAgentInNewTabArgs,
+  'prompt' | 'launchSource' | 'beforeSurfaceOpen'
+>
 
 function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
-  { groupId, focusIntent }: AgentTabLaunchContext
+  { groupId, focusIntent }: AgentTabLaunchContext,
+  options?: AgentTabLaunchOptions
 ): void {
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
@@ -24,7 +32,8 @@ function launchAgentTab(
     agent,
     worktreeId,
     groupId,
-    launchSource: 'shortcut'
+    launchSource: 'shortcut',
+    ...options
   })
 }
 
@@ -32,18 +41,19 @@ function launchAgentTab(
 export function launchAgentTabShortcut(
   worktreeId: string,
   { agent, pendingAgent }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'>,
-  isTargetCurrent: () => boolean
+  isTargetCurrent: () => boolean,
+  options?: AgentTabLaunchOptions
 ): void {
   const context = captureAgentTabLaunchContext(worktreeId)
   if (agent) {
-    launchAgentTab(worktreeId, agent, context)
+    launchAgentTab(worktreeId, agent, context, options)
     return
   }
   void pendingAgent?.then((settledAgent) => {
     // Why: a slow host probe must not open a tab in a pane (or on a host) the user has since left.
     const targetCurrent = isTargetCurrent()
     if (settledAgent && targetCurrent) {
-      launchAgentTab(worktreeId, settledAgent, context)
+      launchAgentTab(worktreeId, settledAgent, context, options)
       return
     }
     context.focusIntent.cancel()

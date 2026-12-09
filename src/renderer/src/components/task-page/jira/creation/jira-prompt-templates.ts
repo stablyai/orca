@@ -1,9 +1,11 @@
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { buildTaskStartPrompt } from '@/lib/work-items/task-start-prompt'
 
 export function buildJiraIssuePrompt(issue: JiraIssue): string {
-  return `Complete Jira issue ${issue.key}: ${issue.title}\n\n${issue.url}${issue.description?.trim() ? `\n\n${issue.description.trim()}` : ''}`
+  const description = issue.description?.trim()
+  return `${buildTaskStartPrompt({ provider: 'jira', ...issue })}${description ? `\n\n${description}` : ''}`
 }
 
 export function getJiraPromptTemplates(t: Translate = translate) {

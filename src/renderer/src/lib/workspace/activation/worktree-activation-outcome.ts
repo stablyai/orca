@@ -46,7 +46,7 @@ export function workspaceActivationResult(
 
 export function reportAgentWorkspaceActivation(
   outcome: WorkspaceActivationOutcome,
-  agent: TuiAgent,
+  agent: TuiAgent | null,
   failureMessage?: string
 ): boolean {
   if ('opened' in outcome) {

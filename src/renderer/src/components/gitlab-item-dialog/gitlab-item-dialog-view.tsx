@@ -25,6 +25,7 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 
 type Props = {
   item: GitLabWorkItem | null
@@ -247,9 +248,16 @@ export function GitLabItemDialogView({
                 </Button>
                 <div className="flex items-center gap-2">
                   {onCreateWorkspace ? (
-                    <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
-                      {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
-                    </Button>
+                    <TaskStartSplitButton
+                      source={{ provider: 'gitlab', ...item }}
+                      variant="outline"
+                      label={t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
+                      ariaLabel={t(
+                        'auto.components.GitLabItemDialog.131865e231',
+                        'Create workspace'
+                      )}
+                      onStartWorkspace={() => onCreateWorkspace(item)}
+                    />
                   ) : null}
                   {canMerge ? (
                     <Button

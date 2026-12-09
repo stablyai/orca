@@ -65,6 +65,8 @@ export function TaskPageJiraContent({
     handleUseJiraItem,
     jiraViewMode,
     setJiraViewMode,
+    jiraStartMode,
+    setJiraStartMode,
     jiraCurrentSprint,
     setJiraCurrentSprint,
     jiraTaskSourceContext,
@@ -120,6 +122,8 @@ export function TaskPageJiraContent({
           <TaskPageJiraViewControls
             mode={jiraViewMode}
             onModeChange={setJiraViewMode}
+            startMode={jiraStartMode}
+            onStartModeChange={setJiraStartMode}
             currentSprint={jiraCurrentSprint}
             onCurrentSprintChange={setJiraCurrentSprint}
             sprintDisabled={jiraHasWorkspace}
@@ -222,6 +226,7 @@ export function TaskPageJiraContent({
               )}
               onOpenIssue={openJiraDetailPage}
               onStartWorkspace={handleUseJiraItem}
+              startMode={jiraStartMode}
               showSiteContext={selectedJiraSiteId === 'all'}
               loading={jiraLoading}
               onRefresh={() => setJiraRefreshNonce((value) => value + 1)}
@@ -248,6 +253,7 @@ export function TaskPageJiraContent({
               issues={sortedJiraIssues}
               onOpenIssue={openJiraDetailPage}
               onStartWorkspace={handleUseJiraItem}
+              startMode={jiraStartMode}
               selectedIssue={selectedJiraIssue}
               showSiteContext={selectedJiraSiteId === 'all'}
               statusDirection={jiraOrderBy === 'status' ? jiraOrderDirection : 'asc'}
@@ -258,6 +264,7 @@ export function TaskPageJiraContent({
         <JiraIssueWorkspace
           issue={selectedJiraIssue}
           onUse={handleUseJiraItem}
+          startMode={jiraStartMode}
           onClose={closeTaskDetailPage}
           sourceContext={jiraDetailSourceContext}
         />

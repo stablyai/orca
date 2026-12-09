@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { ArrowRight, ChevronDown, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronDown, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
@@ -16,6 +15,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
+import { TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { getStateTone } from '../presentation/state-badge'
 import { changeIssueState, toggleIssueAssignee, toggleIssueLabel } from './issue-updates'
@@ -343,15 +343,13 @@ export function GHEditSection({
         </PopoverContent>
       </Popover>
 
-      <Button
-        size="sm"
-        onClick={() => onUse(item)}
-        className="ml-auto gap-2"
-        aria-label={t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
-      >
-        {t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
-        <ArrowRight className="size-4" />
-      </Button>
+      <TaskStartSplitButton
+        source={{ provider: 'github', ...item }}
+        label={t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
+        ariaLabel={t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
+        onStartWorkspace={() => onUse(item)}
+        groupClassName="ml-auto"
+      />
     </div>
   )
 }
