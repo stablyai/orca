@@ -71,10 +71,19 @@ function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetada
     : methods?.includes('client_secret_post') && !methods.includes('client_secret_basic')
       ? 'client_secret_post'
       : undefined
+  // Only the grant types the server offers: the RFC 7591 default is both, and a server that
+  // publishes its list (e.g. Penpot's authorization_code alone) rejects the rest.
+  const grants = ['authorization_code']
+  if (
+    !metadata.grant_types_supported?.length ||
+    metadata.grant_types_supported.includes('refresh_token')
+  ) {
+    grants.push('refresh_token')
+  }
   return {
     client_name: 'Orca',
     redirect_uris: [redirectUri],
-    grant_types: ['authorization_code', 'refresh_token'],
+    grant_types: grants,
     response_types: ['code'],
     ...(method ? { token_endpoint_auth_method: method } : {})
   } satisfies OAuthClientMetadata

@@ -45,6 +45,10 @@ class FakeApp {
   /** Rejects an authorize request for any scope the client wasn't registered with. */
   bindScopes = false
   registeredScope = ''
+  /** Answers `/register` with 400 when the client asks for a grant type the server doesn't offer. */
+  rejectUnknownGrants = false
+  /** Whether the token endpoint ever issues a refresh token. */
+  refreshTokens = true
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => void this.handle(req, res))
@@ -127,6 +131,16 @@ class FakeApp {
         json(400, { error: 'invalid_client_metadata' })
         return
       }
+      if (this.rejectUnknownGrants) {
+        const offered = Array.isArray(this.metadata.grant_types_supported)
+          ? this.metadata.grant_types_supported
+          : ['authorization_code', 'refresh_token']
+        const asked = Array.isArray(rest.grant_types) ? rest.grant_types : []
+        if (asked.some((grant) => !offered.includes(grant))) {
+          json(400, { error: 'invalid_client_metadata' })
+          return
+        }
+      }
       this.registeredScope = (this.registrationScope === 'keep' && scope) || ''
       json(201, {
         ...rest,
@@ -158,7 +172,7 @@ class FakeApp {
         access_token: `access-${this.issued}`,
         token_type: 'Bearer',
         expires_in: 3600,
-        ...(this.rotate || params.get('grant_type') === 'authorization_code'
+        ...(this.refreshTokens && (this.rotate || params.get('grant_type') === 'authorization_code')
           ? { refresh_token: `refresh-${this.issued}` }
           : {})
       })
@@ -249,6 +263,22 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('registers only the grant types a server offers, and signs in without a refresh token', async () => {
+    // Penpot: authorization_code alone; its /register rejects any other grant type.
+    app.metadata.grant_types_supported = ['authorization_code']
+    app.rejectUnknownGrants = true
+    app.refreshTokens = false
+
+    await signIn()
+
+    expect(app.hitsTo('/register')).toHaveLength(1)
+    expect(registration(app.hitsTo('/register')[0]!.body).grant_types).toEqual([
+      'authorization_code'
+    ])
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: true })
+    expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
   })
 
   it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
