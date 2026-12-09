@@ -6,6 +6,7 @@ import {
   botToolNameFrom,
   type BotToolServer
 } from '../bot-tools'
+import { isStreamableHttpTransport } from './mcp-streamable-http-transport'
 
 /**
  * - `mcp-json`: the `mcpServers` family (Claude Code, Cursor, Copilot, Droid, Amp).
@@ -187,9 +188,7 @@ function fieldsSubstitute(fields: ServerFields, dialect: AgentMcpConfigDialect):
 // Only pasted configs read other clients' spellings; agent files keep their agents' documented ones.
 const isStreamableHttp = (type: unknown, dialect: AgentMcpConfigDialect): boolean =>
   type === undefined ||
-  type === 'http' ||
-  type === 'streamable-http' ||
-  (dialect === 'pasted-json' && (type === 'streamableHttp' || type === 'streamable_http'))
+  isStreamableHttpTransport(type, { allowAliases: dialect === 'pasted-json' })
 
 function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
   const type = entry.type ?? entry.transport

@@ -28,7 +28,12 @@ describe('inspectMcpConfigContent', () => {
     [{ type: 'http', url: ' \t ' }, 'http', 'invalid'],
     [{ serverUrl: 'https://example.com/mcp' }, 'unknown', 'invalid'],
     [{ type: 'sse', url: 'https://example.com/sse' }, 'http', 'enabled'],
-    [{ command: 'npx' }, 'stdio', 'enabled']
+    [{ command: 'npx' }, 'stdio', 'enabled'],
+    [{ type: 'streamableHttp' }, 'http', 'invalid'],
+    [{ type: 'streamable_http', url: ' \t ' }, 'http', 'invalid'],
+    [{ transport: 'streamableHttp' }, 'http', 'invalid'],
+    [{ type: 'websocket' }, 'unknown', 'invalid'],
+    [{ type: 'bogus' }, 'unknown', 'invalid']
   ])('summarizes %j as %s/%s', (entry, transport, status) => {
     const inspection = inspectMcpConfigContent(
       workspaceMcpConfig,
@@ -36,6 +41,24 @@ describe('inspectMcpConfigContent', () => {
     )
 
     expect(inspection.servers[0]).toMatchObject({ transport, status })
+  })
+
+  it('reports Missing URL. for streamableHttp / streamable_http entries without a url', () => {
+    for (const entry of [
+      { type: 'streamableHttp' },
+      { type: 'streamable_http', url: ' ' },
+      { transport: 'streamableHttp' }
+    ]) {
+      const inspection = inspectMcpConfigContent(
+        workspaceMcpConfig,
+        JSON.stringify({ mcpServers: { server: entry } })
+      )
+      expect(inspection.servers[0]).toMatchObject({
+        transport: 'http',
+        status: 'invalid',
+        issue: 'Missing URL.'
+      })
+    }
   })
 
   it('keeps only the field used by the declared transport', () => {

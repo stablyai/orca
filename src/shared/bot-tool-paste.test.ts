@@ -46,6 +46,21 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('reads case-insensitive streamable HTTP aliases in paste and drops unknown transports', () => {
+    expect(
+      paste(`{
+        "mcpServers": {
+          "a": { "type": "StreamableHttp", "url": "https://a.example.com/mcp" },
+          "b": { "transport": " STREAMABLE_HTTP ", "url": "https://b.example.com/mcp" },
+          "bad": { "type": "websocket", "url": "wss://bad.example.com/mcp" }
+        }
+      }`)
+    ).toEqual([
+      { name: 'a', url: 'https://a.example.com/mcp' },
+      { name: 'b', url: 'https://b.example.com/mcp' }
+    ])
+  })
+
   it('reads a copied entry fragment and a bare entry', () => {
     expect(paste('"my.server": { "httpUrl": "https://mcp.example.com/mcp" }')).toEqual([
       { name: 'my-server', url: 'https://mcp.example.com/mcp' }

@@ -1,3 +1,4 @@
+import { isStreamableHttpTransport } from '../mcp-streamable-http-transport'
 import {
   isMcpConfigInspectionFieldWithinLimit,
   isMcpConfigInspectionNameWithinLimit,
@@ -134,7 +135,15 @@ function resolveTransport(
   if (type === 'stdio' || type === 'local') {
     return 'stdio'
   }
-  if (type === 'http' || type === 'streamable-http' || type === 'sse' || type === 'remote' || url) {
+  if (
+    isStreamableHttpTransport(type, { allowAliases: true }) ||
+    (type === undefined &&
+      !command &&
+      isStreamableHttpTransport(raw.transport, { allowAliases: true })) ||
+    type === 'sse' ||
+    type === 'remote' ||
+    url
+  ) {
     return 'http'
   }
   return command ? 'stdio' : 'unknown'

@@ -54,6 +54,19 @@ describe('agentMcpConfigEntry', () => {
     }
   )
 
+  it('reads pasted case-insensitive and trimmed streamable HTTP aliases, while rejecting unknown transports', () => {
+    for (const type of ['StreamableHttp', ' STREAMABLE_HTTP ', ' HTTP ']) {
+      expect(agentMcpConfigEntry('docs', { type, url }, 'pasted-json')).toEqual(docsEntry)
+      expect(agentMcpConfigEntry('docs', { transport: type, url }, 'pasted-json')).toEqual(
+        docsEntry
+      )
+    }
+    for (const badType of ['sse', 'websocket', 'bogus']) {
+      expect(agentMcpConfigEntry('docs', { type: badType, url }, 'pasted-json')).toBeNull()
+      expect(agentMcpConfigEntry('docs', { transport: badType, url }, 'pasted-json')).toBeNull()
+    }
+  })
+
   it('reads gemini httpUrl ahead of url, as Gemini does', () => {
     const entry = { type: 'http', url: 'https://b.example.com', httpUrl: url }
     expect(agentMcpConfigEntry('docs', entry, 'gemini')).toEqual(docsEntry)
