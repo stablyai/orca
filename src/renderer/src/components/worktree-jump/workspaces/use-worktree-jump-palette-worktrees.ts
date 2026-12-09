@@ -110,6 +110,7 @@ export function useWorktreeJumpPaletteWorktrees({
         hideDetachedHeadWorkspaces,
         hideWorkspacesFromOtherDevices,
         filterRepoIds: [],
+        filterProjectGroupIds: [],
         visibleHostIds: null
       },
       buildDesktopWorkspaceRowFactReader({
