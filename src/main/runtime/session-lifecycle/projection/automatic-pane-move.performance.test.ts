@@ -33,9 +33,7 @@ async function inventoriesForBurst(n: number): Promise<number> {
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
   })
-  await Promise.all(
-    panes.map((pane) => mover.movePane('claude', terminal, pane, { continueAfterLimit: true }))
-  )
+  await Promise.all(panes.map((pane) => mover.movePane('claude', terminal, pane)))
   return inventories
 }
 

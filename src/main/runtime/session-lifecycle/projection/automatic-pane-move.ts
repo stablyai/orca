@@ -13,7 +13,6 @@ import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
-  beforeIdleMove?: (paneKey: string) => Promise<void>
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   restartAgentPaneInPlace: (
@@ -33,14 +32,13 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
 }
 
-/** Moves a usage-limited local terminal off its spent account once it is idle. */
+/** Moves a local terminal whose own turn hit a usage limit off its spent account once it is idle. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
-  private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
-  /** One pane inventory shared by a burst of queued moves, so N limited panes list panes once. */
-  private readonly burstInventories = new Map<
+  /** Session holder counts shared by a burst of queued moves, so N moves list panes once. */
+  private readonly bursts = new Map<
     AutomaticSwitchProvider,
-    { queued: number; panes?: Promise<readonly AutomaticSwitchTerminalPane[]> }
+    { queued: number; holders?: Promise<Map<string, number>> }
   >()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
@@ -51,30 +49,29 @@ export class AutomaticPaneMover {
     return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
   }
 
-  noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider) ?? new Set()
-    this.notedLimitedByProvider.set(provider, set)
-    set.add(paneKey)
-  }
-
-  unnoteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider)
-    set?.delete(paneKey)
-    if (set?.size === 0) {
-      this.notedLimitedByProvider.delete(provider)
-    }
-  }
-
-  /** Moves one already-idle pane off a spent account onto the host's current account. */
   movePane(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    options?: { continueAfterLimit?: boolean }
+    stillCurrent: () => boolean = () => true
   ): Promise<boolean> {
-    const burst = this.burstInventories.get(provider) ?? { queued: 0 }
-    this.burstInventories.set(provider, burst)
+    const burst = this.bursts.get(provider) ?? { queued: 0 }
+    this.bursts.set(provider, burst)
     burst.queued += 1
+    const sessionHolders = async (sessionId: string, fresh: boolean): Promise<number> => {
+      if (fresh || !burst.holders) {
+        burst.holders = terminal.panes().then((panes) => {
+          const holders = new Map<string, number>()
+          for (const { session } of panes) {
+            if (session) {
+              holders.set(session.id, (holders.get(session.id) ?? 0) + 1)
+            }
+          }
+          return holders
+        })
+      }
+      return (await burst.holders).get(sessionId) ?? 0
+    }
     const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(async () => {
         const target = terminal.hostAccount()
@@ -93,22 +90,17 @@ export class AutomaticPaneMover {
           account === target ||
           !terminal.resumes ||
           pane.cannotFollow ||
+          !stillCurrent() ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
           this.deps.restartRefusalBeforeStop(pane.pty) !== null ||
+          // A burst's shared count may be stale; a refusal re-reads the panes first.
           (pane.session &&
-            (await (burst.panes ??= terminal.panes())).filter(
-              (p) => p.session?.id === pane.session?.id
-            ).length > 1)
+            (await sessionHolders(pane.session.id, false)) > 1 &&
+            (await sessionHolders(pane.session.id, true)) > 1)
         ) {
           return false
         }
-        return this.restartPane(
-          provider,
-          terminal,
-          pane,
-          target,
-          options?.continueAfterLimit === true
-        )
+        return this.restartPane(provider, terminal, pane, target, stillCurrent)
       })
       .catch((error: unknown) => {
         console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -116,8 +108,8 @@ export class AutomaticPaneMover {
       })
       .finally(() => {
         burst.queued -= 1
-        if (burst.queued === 0 && this.burstInventories.get(provider) === burst) {
-          this.burstInventories.delete(provider)
+        if (burst.queued === 0 && this.bursts.get(provider) === burst) {
+          this.bursts.delete(provider)
         }
       })
     this.chains.set(provider, next)
@@ -129,20 +121,17 @@ export class AutomaticPaneMover {
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
     targetAccount: string | null,
-    continueAfterLimit: boolean
+    stillCurrent: () => boolean
   ): Promise<boolean> {
     try {
       const canMoveNow = () =>
+        stillCurrent() &&
         this.deps.isSwitchingEnabled() &&
         terminal.hostAccount() === targetAccount &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
-      const followupPrompt =
-        continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-          : undefined
-      if (!continueAfterLimit && !this.notedLimitedByProvider.get(provider)?.has(pane.paneKey)) {
-        await this.deps.beforeIdleMove?.(pane.paneKey)
-      }
+      const followupPrompt = this.continuesAfterLimit()
+        ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+        : undefined
       const result = await this.deps.restartAgentPaneInPlace(
         pane.pty.ptyId,
         {

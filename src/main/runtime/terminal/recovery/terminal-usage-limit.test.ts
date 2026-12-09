@@ -421,9 +421,23 @@ describe('TerminalUsageLimit', () => {
       lastAssistantMessage: 'RESOURCE_EXHAUSTED (code 429): Individual quota reached.',
       mainAgent: { state: 'done', stateStartedAt: NOW - 500, outcome: 'failure' }
     })
+    const quotaRow = agyRow
+    trigger.observe(movedToDone())
+    // A newer turn before the queued move runs is not the one that hit the limit.
+    agyRow = makeRow({
+      agentType: 'antigravity',
+      stateStartedAt: NOW - 100,
+      mainAgent: { state: 'done', stateStartedAt: NOW - 100 }
+    })
+    await flush()
+    expect(restarted).toEqual([])
+
+    agyRow = { ...quotaRow, stateStartedAt: NOW - 50 }
     trigger.observe(movedToDone())
     await flush()
-    expect(restarted).toEqual([{ ptyId: 'pty-agy', followupPrompt: undefined }])
+    expect(restarted).toEqual([
+      { ptyId: 'pty-agy', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
+    ])
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(
