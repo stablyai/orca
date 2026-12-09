@@ -6,12 +6,22 @@ export async function runChatTemporaryStorage(args, output = console.log) {
   if (args.includes('--restore-record')) {
     const record = args[args.indexOf('--restore-record') + 1]
     const destination = args[args.indexOf('--destination') + 1]
-    if (!record || !args.includes('--destination') || !destination || args.length !== 4) {
+    if (
+      !record ||
+      !args.includes('--destination') ||
+      !destination ||
+      args.length !== (args.includes('--fetch-published') ? 5 : 4)
+    ) {
       throw new Error('Supply --restore-record RECORD --destination NEW_DIRECTORY')
     }
     const { restoreTemporaryCheckoutArchive } =
       await import('../../../src/main/native-chat/conversation-files/native-chat-temporary-checkout-restore.ts')
-    await restoreTemporaryCheckoutArchive(resolve(record), resolve(destination))
+    await restoreTemporaryCheckoutArchive(
+      resolve(record),
+      resolve(destination),
+      undefined,
+      args.includes('--fetch-published')
+    )
     output(`Restored temporary checkout to ${resolve(destination)}`)
     return
   }

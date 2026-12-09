@@ -75,6 +75,13 @@ function setup(completed = false, retained = false): void {
           blocked,
           ...(retained
             ? {
+                recoveryArchive: {
+                  sampledAt: Date.now(),
+                  bytes: 1.4 * 1024 ** 3,
+                  budgetBytes: 10 * 1024 ** 3,
+                  retentionDays: 30,
+                  pending: false
+                },
                 retainedCheckouts: [
                   {
                     path: '/sample/orca-profile/chat-temporary/old-copy/source',

@@ -1579,6 +1579,8 @@
     "components.settings.workspaceCleanup.search.runs",
     "components.settings.workspaceCleanup.search.schedule",
     "components.settings.workspaceCleanup.search.stale",
+    "components.settings.workspaceCleanup.storage.reclaim.archivePending",
+    "components.settings.workspaceCleanup.storage.reclaim.archivePolicy",
     "components.settings.workspaceCleanup.storage.reclaim.blocked",
     "components.settings.workspaceCleanup.storage.reclaim.chatRemovedReason",
     "components.settings.workspaceCleanup.storage.reclaim.checking",

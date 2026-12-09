@@ -1,5 +1,7 @@
+import { openTemporaryCheckoutArchive } from './native-chat-temporary-checkout-archive'
+import { recordTemporaryArchiveRestore } from './native-chat-temporary-restore-leases'
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ownedByOrca } from './native-chat-temporary-folder.ts'
 import {
   restoreTemporaryArchiveFiles,
@@ -14,7 +16,10 @@ import {
 export async function restoreTemporaryCheckoutArchive(
   recordPath: string,
   destination: string,
-  runGit?: TemporaryStorageGit
+  runGit?: TemporaryStorageGit,
+  fetchPublished = false,
+  reserve = 40 * 1024 ** 3,
+  archiveLocked = false
 ): Promise<void> {
   const directory = resolve(recordPath, '..', '..', '..')
   const archiveInfo = await lstat(directory)
@@ -25,7 +30,31 @@ export async function restoreTemporaryCheckoutArchive(
   ) {
     throw new Error('Recovery archive is unverified')
   }
+  if (!archiveLocked) {
+    const archive = await openTemporaryCheckoutArchive(
+      resolve(directory, '..', '..', '..', '..'),
+      basename(dirname(directory)),
+      runGit
+    )
+    try {
+      return await restoreTemporaryCheckoutArchive(
+        recordPath,
+        destination,
+        runGit,
+        fetchPublished,
+        reserve,
+        true
+      )
+    } finally {
+      await archive.release()
+    }
+  }
   const record: unknown = JSON.parse(await readFile(recordPath, 'utf8'))
+  if (record && typeof record === 'object' && 'version' in record && record.version === 2) {
+    const { restoreCompactTemporaryCheckout } =
+      await import('./native-chat-temporary-compact-restore')
+    return restoreCompactTemporaryCheckout(recordPath, destination, runGit, fetchPublished, reserve)
+  }
   if (
     !record ||
     typeof record !== 'object' ||
@@ -100,6 +129,7 @@ export async function restoreTemporaryCheckoutArchive(
     '--no-reflogs',
     record.checkpoint
   ])
+  await recordTemporaryArchiveRestore(directory, destination)
   await restoreTemporaryArchiveFiles(destination, directory, files)
   for (const name of ['config', 'config.worktree']) {
     const config = join(destination, '.git', name)

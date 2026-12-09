@@ -1,3 +1,4 @@
+import { temporaryIgnoredGeneratedPaths } from './native-chat-temporary-recovery-files'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -8,6 +9,7 @@ import {
 import type { TemporaryStorageGit } from './native-chat-temporary-archive-git.ts'
 
 export type TemporaryCheckoutSnapshot = {
+  excludedGenerated: string[]
   files: TemporaryArchiveFile[]
   gitDirectory: string
   commonDirectory: string
@@ -86,7 +88,8 @@ export async function inspectTemporaryCheckoutForArchive(
   ) {
     throw new Error('Recovery of this Git ref storage is unavailable')
   }
-  const files = await scanTemporaryArchiveFiles(path, stopped)
+  const excludedGenerated = await temporaryIgnoredGeneratedPaths(path, git)
+  const files = await scanTemporaryArchiveFiles(path, stopped, excludedGenerated)
   const administrativeFiles = linked ? await scanTemporaryArchiveFiles(gitDirectory, stopped) : null
   for (const file of [...files, ...(administrativeFiles ?? [])]) {
     if (
@@ -124,6 +127,7 @@ export async function inspectTemporaryCheckoutForArchive(
     head = ''
   }
   return {
+    excludedGenerated,
     files,
     gitDirectory,
     commonDirectory,
@@ -138,9 +142,8 @@ export async function temporaryCheckoutUnchanged(
   snapshot: TemporaryCheckoutSnapshot,
   stopped: () => boolean
 ): Promise<boolean> {
-  if (
-    !sameTemporaryArchiveFiles(snapshot.files, await scanTemporaryArchiveFiles(current, stopped))
-  ) {
+  const currentFiles = await scanTemporaryArchiveFiles(current, stopped, snapshot.excludedGenerated)
+  if (!sameTemporaryArchiveFiles(snapshot.files, currentFiles)) {
     return false
   }
   if (snapshot.administrativeFiles) {
@@ -149,11 +152,6 @@ export async function temporaryCheckoutUnchanged(
       await scanTemporaryArchiveFiles(snapshot.gitDirectory, stopped)
     )
   }
-  return (
-    snapshot.objects !== null &&
-    sameTemporaryArchiveFiles(
-      snapshot.objects,
-      await scanTemporaryArchiveFiles(join(current, '.git', 'objects'), stopped)
-    )
-  )
+  const objects = await scanTemporaryArchiveFiles(join(current, '.git', 'objects'), stopped)
+  return snapshot.objects !== null && sameTemporaryArchiveFiles(snapshot.objects, objects)
 }

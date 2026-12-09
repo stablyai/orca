@@ -101,12 +101,13 @@ export async function reclaimTemporaryCheckouts(
     ? await temporaryGitDependents(roots, candidates, undefined, options.signal)
     : new Set<string>()
   const archive = options.apply
-    ? await openTemporaryCheckoutArchive(stateDirectory, key, options.runGit)
+    ? await openTemporaryCheckoutArchive(
+        stateDirectory,
+        key,
+        options.runGit,
+        options.publishedRepositories
+      )
     : null
-  if (archive && options.cursor) {
-    options.cursor.archiveObjects ??= new Set()
-    archive.verifiedObjects = options.cursor.archiveObjects
-  }
   const git =
     archive?.git ??
     (await import('./native-chat-temporary-archive-git.ts')).temporaryArchiveGit(options.runGit)

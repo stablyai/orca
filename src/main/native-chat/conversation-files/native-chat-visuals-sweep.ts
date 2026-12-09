@@ -141,6 +141,7 @@ export async function sweepNativeChatTemporaryFolders(
   const reclaimed = await reclaimChatTemporaryBudget(deps.stateDirectory, {
     apply: true,
     reclaimCheckouts: true,
+    publishedRepositories: deps.protectedTemporaryPaths?.(),
     signal,
     runGit: runTemporaryStorageGit,
     dependencyRoots: deps.temporaryDependencyRoots
@@ -187,7 +188,12 @@ export async function sweepNativeChatTemporaryFolders(
     isGeneratedOutput: proveTemporaryGeneratedOutput
   })
   return {
-    removed: aged.removed + reclaimed.removed + reclaimed.checkoutsRemoved,
+    removed:
+      aged.removed +
+      reclaimed.removed +
+      reclaimed.checkoutsRemoved +
+      reclaimed.archiveMaintenance.migrated +
+      reclaimed.archiveMaintenance.expired,
     failed: aged.failed + reclaimed.failed
   }
 }

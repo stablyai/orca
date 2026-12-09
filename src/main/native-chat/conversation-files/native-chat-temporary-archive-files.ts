@@ -79,7 +79,8 @@ export async function temporaryArchiveDigest(path: string): Promise<string> {
 
 export async function scanTemporaryArchiveFiles(
   root: string,
-  stopped: () => boolean
+  stopped: () => boolean,
+  excluded: readonly string[] = []
 ): Promise<TemporaryArchiveFile[]> {
   const pending = ['']
   const files: TemporaryArchiveFile[] = []
@@ -88,6 +89,9 @@ export async function scanTemporaryArchiveFiles(
       throw new Error('Checkout preservation scan is incomplete')
     }
     const part = pending.pop()!
+    if (excluded.includes(part.split(sep).join('/'))) {
+      continue
+    }
     const path = join(root, part)
     const info = await lstat(path, { bigint: true })
     const kind = info.isSymbolicLink()

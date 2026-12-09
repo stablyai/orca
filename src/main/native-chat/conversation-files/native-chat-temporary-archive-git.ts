@@ -1,13 +1,9 @@
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { randomUUID } from 'node:crypto'
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path.ts'
-import {
-  temporaryArchiveDigest,
-  temporaryArchiveDirectory,
-  copyTemporaryArchivePayload
-} from './native-chat-temporary-archive-files.ts'
 
 export type TemporaryStorageGit = (
   cwd: string,
@@ -104,8 +100,22 @@ export async function temporaryObjectDirectories(objects: string): Promise<strin
       continue
     }
     found.add(root)
+    const directory = await lstat(join(root, 'info')).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    if (directory && (!directory.isDirectory() || directory.isSymbolicLink())) {
+      throw new Error('Git object metadata is not a plain directory')
+    }
     const path = join(root, 'info', 'alternates')
-    const info = await lstat(path).catch(() => null)
+    const info = await lstat(path).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
     if (!info) {
       continue
     }
@@ -122,154 +132,4 @@ export async function temporaryObjectDirectories(objects: string): Promise<strin
     }
   }
   return [...found]
-}
-
-export async function preserveTemporaryGitObjects(
-  objects: string,
-  store: string,
-  reserve: number,
-  stopped: () => boolean,
-  verified: Set<string>
-): Promise<void> {
-  for (const sourceRoot of await temporaryObjectDirectories(objects)) {
-    const pending = ['']
-    while (pending.length) {
-      if (stopped()) {
-        throw new Error('Git preservation was cancelled')
-      }
-      const part = pending.pop()!
-      if (
-        part === 'info' ||
-        part === join('pack', 'multi-pack-index') ||
-        part === join('pack', 'multi-pack-index.d')
-      ) {
-        continue
-      }
-      const source = join(sourceRoot, part)
-      const info = await lstat(source)
-      if (info.isDirectory() && !info.isSymbolicLink()) {
-        await temporaryArchiveDirectory(join(store, 'objects', part))
-        for (const name of await readdir(source)) {
-          pending.push(join(part, name))
-        }
-      } else if (info.isFile() && !info.isSymbolicLink()) {
-        const target = join(store, 'objects', part)
-        const exists = await lstat(target).catch(() => null)
-        const identity = (entry: typeof info) =>
-          `${entry.dev}:${entry.ino}:${entry.size}:${entry.mtimeMs}:${entry.ctimeMs}`
-        const key = `${source}:${identity(info)}:${exists ? identity(exists) : ''}`
-        if (exists && verified.has(key)) {
-          continue
-        }
-        if (!exists) {
-          await copyTemporaryArchivePayload(source, target, reserve)
-        } else if (
-          !exists.isFile() ||
-          exists.isSymbolicLink() ||
-          (await temporaryArchiveDigest(source)) !== (await temporaryArchiveDigest(target))
-        ) {
-          throw new Error(`Git archive object collision or corruption: ${part}`)
-        }
-        const preserved = await lstat(target)
-        verified.add(`${source}:${identity(info)}:${identity(preserved)}`)
-      } else {
-        throw new Error('Git objects contain an unsupported entry')
-      }
-    }
-  }
-}
-
-export async function checkpointTemporaryGitArchive(
-  store: string,
-  verifier: string,
-  bundles: string,
-  git: TemporaryStorageGit,
-  manifest: string,
-  roots: { oid: string; commit?: string }[],
-  id: string
-): Promise<{ checkpoint: string; bundle: string }> {
-  const pendingRefs = (
-    await git(store, [
-      'for-each-ref',
-      '--format=%(refname)',
-      'refs/orca-pending',
-      'refs/heads/pending'
-    ])
-  )
-    .split('\n')
-    .filter(Boolean)
-  if (
-    pendingRefs.some(
-      (ref) => ref !== 'refs/heads/pending' && !/^refs\/orca-pending\/[0-9a-f]{40}$/.test(ref)
-    )
-  ) {
-    throw new Error('Archive pending ref namespace is invalid')
-  }
-  if (pendingRefs.length) {
-    await git(
-      store,
-      ['update-ref', '--stdin'],
-      pendingRefs.map((ref) => `delete ${ref}\n`).join('')
-    )
-  }
-  let previous = ''
-  try {
-    previous = (await git(store, ['rev-parse', '--verify', 'refs/heads/recovery'])).trim()
-  } catch {
-    /* First archive has no predecessor. */
-  }
-  const blob = (await git(store, ['hash-object', '-w', '--stdin'], manifest)).trim()
-  const tree = (await git(store, ['mktree'], `100644 blob ${blob}\tmanifest.json\n`)).trim()
-  const parents = [
-    ...new Set([previous, ...roots.map((root) => root.commit ?? '')].filter(Boolean))
-  ]
-  if (parents.length > 20_000 || parents.some((parent) => !temporaryArchiveOid.test(parent))) {
-    throw new Error('Too many archive history roots')
-  }
-  const commit = (
-    await git(
-      store,
-      ['hash-object', '-t', 'commit', '-w', '--stdin'],
-      `tree ${tree}\n${parents.map((parent) => `parent ${parent}\n`).join('')}author Orca recovery <recovery@orca.invalid> 0 +0000\ncommitter Orca recovery <recovery@orca.invalid> 0 +0000\n\nPreserved temporary checkout ${id}\n`
-    )
-  ).trim()
-  const refs = [...new Set(roots.map((root) => root.oid))]
-  if (refs.some((oid) => !temporaryArchiveOid.test(oid))) {
-    throw new Error('Invalid archive object id')
-  }
-  await git(
-    store,
-    ['update-ref', '--stdin'],
-    `${[
-      `update refs/heads/pending ${commit}`,
-      ...refs.map((oid) => `update refs/orca-pending/${oid} ${oid}`)
-    ].join('\n')}\n`
-  )
-  const bundle = join(bundles, `${id}.bundle`)
-  await git(store, ['bundle', 'create', bundle, '--all', ...(previous ? [`^${previous}`] : [])])
-  const handle = await import('node:fs/promises').then(({ open }) => open(bundle, 'r'))
-  try {
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
-  await git(verifier, ['bundle', 'verify', bundle])
-  await git(verifier, ['bundle', 'unbundle', bundle])
-  await git(verifier, ['fsck', '--connectivity-only', '--no-dangling', '--no-reflogs', commit])
-  await git(verifier, ['update-ref', 'refs/heads/recovery', commit])
-  await git(store, [
-    'update-ref',
-    'refs/heads/recovery',
-    commit,
-    previous || '0'.repeat(commit.length)
-  ])
-  await git(
-    store,
-    ['update-ref', '--stdin'],
-    `${[
-      `delete refs/heads/pending ${commit}`,
-      ...refs.map((oid) => `delete refs/orca-pending/${oid} ${oid}`)
-    ].join('\n')}\n`
-  )
-  return { checkpoint: commit, bundle }
 }

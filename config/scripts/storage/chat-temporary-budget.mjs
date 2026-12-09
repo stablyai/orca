@@ -10,7 +10,8 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
     '--apply',
     '--json',
     '--reclaim-checkouts',
-    '--checkouts-only'
+    '--checkouts-only',
+    '--archives-only'
   ])
   const values = new Set([
     '--state-directory',
@@ -19,7 +20,10 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
     '--minimum-free-gib',
     '--min-age-hours',
     '--passes',
-    '--max-run-seconds'
+    '--max-run-seconds',
+    '--archive-budget-gib',
+    '--archive-retention-days',
+    '--published-repository'
   ])
   const parsed = new Map()
   for (let index = 0; index < args.length; index++) {
@@ -54,11 +58,26 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
   process.once('SIGTERM', abort)
   const options = {
     signal: controller.signal,
+    publishedRepositories: parsed.has('--published-repository')
+      ? [resolve(parsed.get('--published-repository'))]
+      : undefined,
+    archivesOnly: args.includes('--archives-only'),
+    archiveBudgetBytes: number('--archive-budget-gib', 1024 ** 3),
+    archiveRetentionMs: number('--archive-retention-days', 24 * 60 * 60_000),
     cursor: { checkouts: new Map() },
     skipGeneratedReclaim: args.includes('--checkouts-only'),
     maxRunMs: number('--max-run-seconds', 1000),
     reclaimCheckouts: args.includes('--reclaim-checkouts'),
     canRemoveCheckout: createTemporaryGeneratedOutputGate({ cacheMs: 0 }),
+    onArchiveCompacted: (source, record) =>
+      process.stderr.write(
+        `${JSON.stringify({
+          at: new Date().toISOString(),
+          event: 'archive-compacted',
+          source,
+          record
+        })}\n`
+      ),
     onCheckoutArchiveStarted: (path) =>
       process.stderr.write(
         `${JSON.stringify({
@@ -103,7 +122,11 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
     for (let pass = 0; pass < maxPasses; pass++) {
       const run = await reclaimChatTemporaryBudget(resolve(directory), options)
       runs.push(run)
+      if (controller.signal.aborted) {
+        break
+      }
       if (
+        !run.archiveMaintenance.pending &&
         run.removed === 0 &&
         run.checkoutsRemoved === 0 &&
         [...options.cursor.checkouts.values(), ...(options.cursor.clones?.values() ?? [])].every(
@@ -124,6 +147,7 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
     chats: runs.flatMap((run) => run.chats),
     freeBytesBefore: runs[0].freeBytesBefore,
     freeBytesAfter: runs.at(-1).freeBytesAfter,
+    archiveMaintenance: runs.map((run) => run.archiveMaintenance),
     passes: runs.length
   }
   if (args.includes('--json')) {
@@ -143,7 +167,7 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
   } else {
     output(
       options.reclaimCheckouts
-        ? 'Checkout cleanup preserves files and Git data in a verified permanent recovery archive.'
+        ? 'Checkout cleanup preserves files and Git data in a verified recovery archive with a 30-day, 10 GiB profile limit.'
         : 'Generated-only budget cleanup preserves source files, Git history and alternates providers.'
     )
     for (const chat of result.chats) {

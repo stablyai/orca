@@ -1,0 +1,114 @@
+import { copyFile, lstat, open, rm, writeFile } from 'node:fs/promises'
+import { join, sep } from 'node:path'
+import {
+  temporaryArchiveDirectory,
+  temporaryArchiveDigest
+} from './native-chat-temporary-archive-files'
+import {
+  temporaryObjectDirectories,
+  type TemporaryStorageGit
+} from './native-chat-temporary-archive-git'
+import type { TemporaryCheckoutSnapshot } from './native-chat-temporary-checkout-inspection'
+import type { CompactTemporaryRecoveryRecord } from './native-chat-temporary-recovery-record'
+
+export type TemporaryRecoveryMetadata = Omit<
+  CompactTemporaryRecoveryRecord,
+  'checkpoint' | 'bundle' | 'bundleDigest'
+>
+
+export async function createTemporaryRecoveryBundle(
+  directory: string,
+  snapshot: TemporaryCheckoutSnapshot,
+  metadata: TemporaryRecoveryMetadata,
+  git: TemporaryStorageGit
+): Promise<{ checkpoint: string; bundleDigest: string }> {
+  const store = join(directory, '.packing.git')
+  const verifier = join(directory, '.verification.git')
+  const alternates = `${(
+    await temporaryObjectDirectories(join(snapshot.commonDirectory, 'objects'))
+  )
+    .map((path) => path.split(sep).join('/'))
+    .join('\n')}\n`
+  try {
+    for (const path of [store, verifier]) {
+      await temporaryArchiveDirectory(path)
+      await git(path, ['-c', 'init.defaultObjectFormat=sha1', 'init', '--bare', '--template='])
+      if (path === verifier) {
+        await writeFile(join(path, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
+      }
+    }
+    const sourceIndex = join(snapshot.gitDirectory, 'index')
+    await ((await lstat(sourceIndex).catch(() => null))
+      ? copyFile(sourceIndex, join(store, 'index'))
+      : git(store, ['read-tree', '--empty']))
+    const staged = (await git(store, ['write-tree', '--missing-ok'])).trim()
+    await writeFile(join(store, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
+    const blob = (
+      await git(store, ['hash-object', '-w', '--stdin'], JSON.stringify(metadata))
+    ).trim()
+    const tree = (
+      await git(
+        store,
+        ['mktree'],
+        `100644 blob ${blob}\tmanifest.json\n040000 tree ${staged}\tstaging\n`
+      )
+    ).trim()
+    const roots = [
+      ...new Set([
+        ...metadata.refs.map((ref) => ref.oid),
+        ...(snapshot.head ? [snapshot.head] : [])
+      ])
+    ]
+    const parents: string[] = []
+    for (const oid of roots) {
+      const type = (await git(store, ['cat-file', '-t', oid])).trim()
+      if (type === 'commit') {
+        parents.push(oid)
+      } else if (type === 'tag') {
+        try {
+          parents.push((await git(store, ['rev-parse', `${oid}^{commit}`])).trim())
+        } catch {
+          /* Non-commit tag is kept by its explicit bundle ref. */
+        }
+      }
+    }
+    const checkpoint = (
+      await git(
+        store,
+        ['hash-object', '-t', 'commit', '-w', '--stdin'],
+        `tree ${tree}\n${[...new Set(parents)].map((parent) => `parent ${parent}\n`).join('')}author Orca recovery <recovery@orca.invalid> 0 +0000\ncommitter Orca recovery <recovery@orca.invalid> 0 +0000\n\nTemporary recovery\n`
+      )
+    ).trim()
+    await git(
+      store,
+      ['update-ref', '--stdin'],
+      `update refs/heads/recovery ${checkpoint}\n${roots.map((oid) => `update refs/orca-preserved/${oid} ${oid}\n`).join('')}`
+    )
+    const excluded = [...new Set(metadata.bases.flatMap((base) => base.refs.map((ref) => ref.oid)))]
+    const bundle = join(directory, 'work.bundle')
+    await git(
+      store,
+      ['bundle', 'create', bundle, '--all', '--stdin'],
+      excluded.map((oid) => `^${oid}\n`).join('')
+    )
+    const handle = await open(bundle, 'r')
+    try {
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    await git(verifier, ['bundle', 'verify', bundle])
+    await git(verifier, ['bundle', 'unbundle', bundle])
+    await git(verifier, [
+      'fsck',
+      '--connectivity-only',
+      '--no-dangling',
+      '--no-reflogs',
+      checkpoint
+    ])
+    return { checkpoint, bundleDigest: await temporaryArchiveDigest(bundle) }
+  } finally {
+    await rm(store, { recursive: true, force: true })
+    await rm(verifier, { recursive: true, force: true })
+  }
+}

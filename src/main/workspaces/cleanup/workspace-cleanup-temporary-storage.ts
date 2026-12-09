@@ -1,3 +1,4 @@
+import { readTemporaryRecoveryArchiveStatus } from '../../native-chat/conversation-files/native-chat-temporary-archive-policy-status'
 import { readTemporaryCheckoutHolds } from '../../native-chat/conversation-files/native-chat-temporary-archive-status'
 import type { WorkspaceCleanupTerminalRuntime } from './workspace-cleanup-terminal-activity'
 import {
@@ -90,6 +91,7 @@ export async function previewWorkspaceCleanupTemporaryStorage(
     incomplete,
     retainedParks,
     retainedCheckouts: await readTemporaryCheckoutHolds(directory),
+    recoveryArchive: await readTemporaryRecoveryArchiveStatus(directory),
     blocked: {
       activeSessions: blocked.active.size,
       unverifiedSessions: blocked.unknown.size,
@@ -151,6 +153,7 @@ export async function reclaimWorkspaceCleanupTemporaryStorage(
     incomplete,
     retainedParks,
     retainedCheckouts: await readTemporaryCheckoutHolds(directory),
+    recoveryArchive: await readTemporaryRecoveryArchiveStatus(directory),
     blocked: {
       activeSessions: blocked.active.size,
       unverifiedSessions: blocked.unknown.size,

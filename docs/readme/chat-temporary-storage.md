@@ -30,20 +30,32 @@ activity in the standalone command prevents deletion.
 
 The pressure pass first removes only Git-proven ignored and untracked generated directories
 at recognized package roots. It then archives eligible whole clones or linked worktrees,
-including dirty and unpublished work, before removing them. Source files (including ignored,
-untracked and binary files), symlinks, modes, the original index, refs and native Git objects
-are preserved in private profile state, outside agent-writable scratch/temporary directories:
+including dirty and unpublished work, before removing them. Recovery lives in private profile state,
+outside agent-writable scratch/temporary directories:
 `state/temporary-checkout-archives/CHAT_KEY/temporary-checkout-archive`.
 
-Each recovery record has staged/unstaged binary patches, a verified Git bundle/checkpoint,
-a content-addressed file manifest and an entry in `INDEX.jsonl`. A separate self-contained
-verification repository checks every bundle before source deletion. Incremental bundles use
-previous checkpoints; **keep the entire archive**, including `files`, `store.git`, bundles
-and records. Individual bundles do not include untracked files or all dangling native objects.
-Deleting a chat does not delete this profile recovery archive. Restore is explicit and refuses
-an occupied destination; a linked worktree is restored as a standalone copy. Git configuration
-is rebound to that new path. Sources with unsupported Git layouts, filters, locks or failed
-preservation are kept with a reason in Settings → Workspace cleanup → Profile storage.
+Each version-2 record stores a verified bundle of unpublished refs and the staged index tree,
+plus changed/untracked file contents, symlinks and local Git configuration in a shared SHA256 file
+store. Clean tracked files come from Git. Ignored regenerable directories (`node_modules`, build
+output and package caches) are excluded. Other ignored data, including `.env` and local configs,
+is limited to 8 MiB per copy; larger private data keeps the source with a reason. Dangling objects,
+reflogs and history reachable from network remote refs are not archived. Registered repositories
+can supply published bases when a disposable clone's local origin is already gone. Unsupported
+layouts, filters, locks or failed verification retain the source.
+
+Keep the record, its `work.bundle` and referenced `files` payloads together. Published history is
+an explicit recovery prerequisite: restore uses a local published repository if available;
+`--fetch-published` permits retrieving missing history from the recorded HTTPS/SSH remote.
+Without that flag missing prerequisites fail before creating the destination. Restore uses a
+fresh destination, restores staged/unstaged state, and creates an independent standalone Git
+repository, including for former linked worktrees.
+
+The same serialized sweep compacts old version-1 archives, prunes unreferenced file payloads,
+and expires records after 30 days or when the profile archive exceeds 10 GiB (oldest first).
+This recovery archive is bounded storage, not a permanent backup. Incomplete inspection or
+unverified dependencies postpone removal and appear as incomplete maintenance in Workspace Cleanup.
+Deleting a chat does not itself delete its recovery records. Expiration does not touch a copy
+that has already been restored.
 
 A complete reverse-dependency census protects alternates suppliers and live or locked Git
 worktree registrations. Dependents are reclaimed first. The same census runs again after
@@ -130,3 +142,12 @@ a capacity error is a failed scan, not zero usage. Concurrent writers can change
 The scan does not read file contents, tokens, credentials or transcript payloads. APFS clone
 sharing and hardlinks outside the selected profile are not resolved, so allocated bytes do
 not imply reclaimable bytes. The overview does not select files for deletion.
+
+Archive-only maintenance uses the same application mechanism:
+
+```sh
+pnpm reclaim-chat-temp --state-directory "/profile" --reclaim-checkouts --archives-only --apply
+```
+
+For clones whose local origin is gone, `--published-repository /existing/registered/repository`
+provides locally available network remote refs; it does not publish or change that repository.

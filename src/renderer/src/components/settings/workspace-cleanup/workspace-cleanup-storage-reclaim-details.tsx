@@ -46,6 +46,22 @@ export function WorkspaceCleanupStorageReclaimDetails({
         )}
       </p>
       <WorkspaceCleanupStorageHeldSummary blocked={preview.blocked} />
+      {preview.recoveryArchive ? (
+        <p className="py-2 text-sm text-muted-foreground">
+          {t(
+            'components.settings.workspaceCleanup.storage.reclaim.archivePolicy',
+            'Recovery archive: {{used}} GiB of {{budget}} GiB. Records expire after {{days}} days; oldest records expire first when the budget is exceeded.',
+            {
+              used: (preview.recoveryArchive.bytes / 1024 ** 3).toFixed(1),
+              budget: (preview.recoveryArchive.budgetBytes / 1024 ** 3).toFixed(1),
+              days: preview.recoveryArchive.retentionDays
+            }
+          )}
+          {preview.recoveryArchive.pending
+            ? ` ${t('components.settings.workspaceCleanup.storage.reclaim.archivePending', 'Archive maintenance is incomplete; unverified data is retained.')}`
+            : null}
+        </p>
+      ) : null}
       {preview.incomplete ? (
         <p className="text-sm text-muted-foreground">
           {t(

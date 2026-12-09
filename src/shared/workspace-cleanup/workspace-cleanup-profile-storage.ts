@@ -1,3 +1,11 @@
+export type TemporaryRecoveryArchiveStatus = {
+  sampledAt: number
+  bytes: number
+  budgetBytes: number
+  retentionDays: number
+  pending: boolean
+}
+
 export const WORKSPACE_CLEANUP_PROFILE_STORAGE_CAPABILITY =
   'workspace-cleanup.profile-storage.v1' as const
 
@@ -13,6 +21,7 @@ export type WorkspaceCleanupTemporaryPreview = {
   kept: number
   incomplete: boolean
   blocked?: { activeSessions: number; unverifiedSessions: number; retainedParks: number }
+  recoveryArchive?: TemporaryRecoveryArchiveStatus
   retainedCheckouts?: { path: string; reason: string }[]
   retainedParks?: { path: string; originalPath: string; reason: string }[]
 }
@@ -27,6 +36,7 @@ export type WorkspaceCleanupTemporaryJob = {
     failed: number
     incomplete?: boolean
     blocked?: { activeSessions: number; unverifiedSessions: number; retainedParks: number }
+    recoveryArchive?: TemporaryRecoveryArchiveStatus
     retainedCheckouts?: { path: string; reason: string }[]
     retainedParks?: { path: string; originalPath: string; reason: string }[]
   } | null

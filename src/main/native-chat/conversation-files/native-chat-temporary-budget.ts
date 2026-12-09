@@ -1,3 +1,4 @@
+import { maintainTemporaryRecoveryArchives } from './native-chat-temporary-archive-maintenance'
 import {
   reclaimTemporaryCheckouts,
   type TemporaryCheckoutHold
@@ -35,10 +36,16 @@ export type ChatTemporaryBudgetCursor = {
   after?: string
   checkouts: Map<string, TemporaryCheckoutCursor>
   clones?: Map<string, TemporaryCheckoutCursor>
-  archiveObjects?: Set<string>
+  archiveHeld?: Set<string>
 }
 
 export type ChatTemporaryBudgetOptions = ChatTemporaryOptions & {
+  onArchiveCompacted?: (source: string, record: string) => void
+  publishedRepositories?: readonly string[]
+  archiveNow?: number
+  archiveBudgetBytes?: number
+  archiveRetentionMs?: number
+  archivesOnly?: boolean
   skipGeneratedReclaim?: boolean
   reclaimCheckouts?: boolean
   runGit?: TemporaryStorageGit
@@ -66,6 +73,7 @@ export async function reclaimChatTemporaryBudget(
   chats: TemporaryBudgetChat[]
   freeBytesBefore: number
   freeBytesAfter: number
+  archiveMaintenance: { migrated: number; expired: number; pending: boolean; bytes: number }
 }> {
   const maxBytes = options.maxChatBytes ?? CHAT_TEMPORARY_BUDGET_BYTES
   const reserve = options.minimumFreeBytes ?? CHAT_TEMPORARY_FREE_RESERVE_BYTES
@@ -99,8 +107,20 @@ export async function reclaimChatTemporaryBudget(
     checkoutsRemoved: 0,
     failed: 0,
     chats,
+    archiveMaintenance: { migrated: 0, expired: 0, pending: false, bytes: 0 },
     freeBytesBefore: before,
     freeBytesAfter: before
+  }
+  if (options.apply && options.reclaimCheckouts) {
+    result.archiveMaintenance = await maintainTemporaryRecoveryArchives(
+      stateDirectory,
+      options,
+      isStopped
+    )
+  }
+  if (options.archivesOnly) {
+    result.freeBytesAfter = await freeBytes()
+    return result
   }
   const root = chatTemporaryRoot(stateDirectory)
   if (!(await lstat(root).catch(() => null))?.isDirectory()) {

@@ -10,7 +10,7 @@ import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkou
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 
 // Real Git packing and verified filesystem recovery can exceed the default test timeout.
-it('archives a whole dirty shared clone with unpublished refs, staged data, ignored bytes and dangling Git objects before removing it, and restores it without its supplier', async () => {
+it('archives a whole dirty shared clone with unpublished refs, staged data, ignored bytes without dangling Git objects before removing it, and restores it without its supplier', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-checkout-archive-'))
   try {
     const key = 'b'.repeat(32)
@@ -103,7 +103,7 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
     await rm(provider, { recursive: true })
     const record = result.chats[0].archiveRecords[0]
     consumer = join(folder, 'recovered-at-a-different-path')
-    await restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit)
+    await restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit, false, 0)
     expect((await git(consumer, ['rev-parse', '--show-toplevel'])).trim()).toBe(consumer)
     expect(await readFile(join(consumer, 'source.txt'), 'utf8')).toBe('unstaged content')
     expect(await readFile(join(consumer, '.env'))).toEqual(binary)
@@ -112,11 +112,9 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
     expect(await git(consumer, ['for-each-ref', '--format=%(refname) %(objectname)'])).toBe(refs)
     expect((await git(consumer, ['show', ':source.txt'])).trim()).toBe('staged content')
     expect((await git(consumer, ['show', 'HEAD:source.txt'])).trim()).toBe('committed')
-    expect((await git(consumer, ['cat-file', 'blob', dangling])).trim()).toBe(
-      'unreferenced original bytes'
-    )
+    await expect(git(consumer, ['cat-file', 'blob', dangling])).rejects.toThrow()
     await expect(
-      restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit)
+      restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit, false, 0)
     ).rejects.toMatchObject({ code: 'EEXIST' })
     expect(await readFile(join(consumer, 'source.txt'), 'utf8')).toBe('unstaged content')
     const second = await reclaimChatTemporaryBudget(directory, { ...options, apply: true })
@@ -125,14 +123,22 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
     await restoreTemporaryCheckoutArchive(
       second.chats[0].archiveRecords[0],
       consumer,
-      runTemporaryStorageGit
+      runTemporaryStorageGit,
+      false,
+      0
     )
     expect(await readFile(join(consumer, '.env'))).toEqual(binary)
     const payload = JSON.parse(await readFile(record, 'utf8'))
     payload.files[1].path = '../escape'
     await writeFile(record, JSON.stringify(payload))
     await expect(
-      restoreTemporaryCheckoutArchive(record, join(folder, 'escaped'), runTemporaryStorageGit)
+      restoreTemporaryCheckoutArchive(
+        record,
+        join(folder, 'escaped'),
+        runTemporaryStorageGit,
+        false,
+        0
+      )
     ).rejects.toThrow('differs from verified Git checkpoint')
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -274,7 +280,9 @@ it('archives a dirty linked worktree, removes only its private registration and 
     await restoreTemporaryCheckoutArchive(
       result.chats[0].archiveRecords[0],
       recovered,
-      runTemporaryStorageGit
+      runTemporaryStorageGit,
+      false,
+      0
     )
     expect((await git(recovered, ['rev-parse', 'HEAD'])).trim()).toBe(head)
     expect((await git(recovered, ['symbolic-ref', 'HEAD'])).trim()).toBe(
@@ -322,7 +330,9 @@ it('preserves staged and unstaged files in a temporary repository before its fir
     await restoreTemporaryCheckoutArchive(
       result.chats[0].archiveRecords[0],
       restored,
-      runTemporaryStorageGit
+      runTemporaryStorageGit,
+      false,
+      0
     )
     expect(await readFile(join(restored, '.git', 'index'))).toEqual(index)
     expect((await git(restored, ['show', ':source.txt'])).trim()).toBe('staged without commit')
