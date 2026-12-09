@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
 import { withMirroredEvidenceReceipt } from '../../shared/agent-status/contracts/agent-status-freshness'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { makePaneKey, parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../shared/workspace-layout/terminal-surface-id'
@@ -18,9 +19,7 @@ import {
 } from '../runtime/mobile-desktop-relay/mobile-relay-host-descriptions'
 import {
   SERVER_FETCH_TIMEOUT_MS,
-  SERVER_WORKTREE_LIMIT,
-  WorktreePsReplySchema,
-  stampServerWorktreeRows
+  fetchServerWorktreeRows
 } from '../runtime/mobile-desktop-relay/server-worktree-fetch'
 
 // Only the fields the panel reads; a row that does not parse is left out rather than guessed at.
@@ -73,7 +72,9 @@ export function parseServerWorktreeRows(
   receipts: Map<string, ReceiptClocks>,
   now: number
 ): TrayAgentPanelWorktreeRow[] {
-  const parsed: (TrayAgentPanelWorktreeRow & { hostId: string })[] = []
+  // Server-relative local/SSH hosts collapse to the server id, matching the desktop sidebar.
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  const parsed: TrayAgentPanelWorktreeRow[] = []
   for (const raw of rows) {
     const worktree = ServerWorktreeRowSchema.safeParse(raw)
     if (!worktree.success) {
@@ -96,9 +97,9 @@ export function parseServerWorktreeRows(
         serverUnread: activity?.unread === true
       })
     }
-    parsed.push({ ...worktree.data, agents })
+    parsed.push({ ...worktree.data, hostId, agents })
   }
-  return stampServerWorktreeRows(environmentId, parsed)
+  return parsed
 }
 
 /** Agents on paired Orca servers, followed only while the panel is open. */
@@ -219,29 +220,19 @@ export class TrayAgentPanelRemoteRows {
     const request = ++this.requestCount
     this.latestRequest.set(server.environmentId, request)
     try {
-      const response = await hosts.call(
-        server,
-        'worktree.ps',
-        { limit: SERVER_WORKTREE_LIMIT, supportsWorktreeVisibilitySourceDefaults: true },
-        { timeoutMs: SERVER_FETCH_TIMEOUT_MS, expected: server.identity }
+      const fetched = await fetchServerWorktreeRows(server.environmentId, (method, params) =>
+        hosts.call(server, method, params, {
+          timeoutMs: SERVER_FETCH_TIMEOUT_MS,
+          expected: server.identity
+        })
       )
-      const reply = response.ok ? WorktreePsReplySchema.safeParse(response.result) : null
       // A newer request, or the server's removal, makes this reply stale.
-      if (
-        !reply?.success ||
-        !this.onChange ||
-        this.latestRequest.get(server.environmentId) !== request
-      ) {
+      if (!fetched || !this.onChange || this.latestRequest.get(server.environmentId) !== request) {
         return
       }
       this.rowsByServer.set(
         server.environmentId,
-        parseServerWorktreeRows(
-          server.environmentId,
-          reply.data.worktrees,
-          this.receipts,
-          Date.now()
-        )
+        parseServerWorktreeRows(server.environmentId, fetched.rows, this.receipts, Date.now())
       )
       this.onChange()
     } catch (error) {
