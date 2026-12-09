@@ -17,9 +17,11 @@ import {
   type AgentJournalMessageItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
@@ -85,8 +87,8 @@ const taskNotif = (uuid: string, taskId: string, toolUseId: string, summary = 'D
 
 const successResult = (uuid: string) => ({ type: 'result', subtype: 'success', uuid, result: '' })
 
-/** Drives real ClaudeChildWorkDecoder + real ClaudeJournalTranslator + real SQLite journal + watchBotTurnEnds. */
-function createRunHarness() {
+/** Drives real ClaudeChildWorkDecoder + real AgentHookServer + real StatusFeed signal + real SQLite journal + watchBotTurnEnds. */
+function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   const dir = mkdtempSync(join(tmpdir(), 'orca-bot-bg-work-'))
   const db = new Database(join(dir, 'journal.sqlite'))
   migrateJournalDomainSchema(db)
@@ -98,7 +100,7 @@ function createRunHarness() {
     sessionId,
     workspaceId: 'ws-example-1',
     hostId: LOCAL_EXECUTION_HOST_ID,
-    agent: 'claude' as const,
+    agent: provider,
     providerHandle: null
   }
   db.prepare(
@@ -122,24 +124,54 @@ function createRunHarness() {
 
   let clock = NOW
   const childWork = new ClaudeChildWorkDecoder()
-  const liveChildren = new Map<string, AgentChildWorkView>()
+  const server = new AgentHookServer()
+  const location = {
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslDistro: null,
+    workspaceId: 'ws-example-1',
+    workspaceKind: 'git-worktree'
+  } as const
+  const sessions = new Map([
+    [
+      sessionId,
+      {
+        params: { provider, location },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish without opening a worker thread
+        journal: { reads } as never
+      }
+    ]
+  ])
+  const statusFeed = createStructuredAgentSessionHostStatusFeed({
+    sessions,
+    now: () => clock,
+    currentWork: async () => null,
+    deps: () => ({
+      store: {
+        getConversation: () => null,
+        replacedRuntime: () => undefined,
+        listConversations: () => [],
+        isSessionTabRetired: () => false
+      },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      statusSink: {
+        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+        forget: (subject) => server.dropStructuredStatus(subject),
+        publishChildWork: (subject, evidence, p, authority) =>
+          server.ingestStructuredChildWork(subject, evidence, p, authority),
+        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
+        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
+        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+        readCommandDetail: (subject, childWorkId) =>
+          server.getStructuredCommandDetail(subject, childWorkId)
+      }
+    })
+  })
   let operationReads = 0
-  let bgBatches = 0
   let emitCompletion: (event: {
     type: string
     completion?: { sessionId: string }
   }) => void = () => {}
   let emitSub: (event: Record<string, unknown>) => void = () => {}
-
-  const emitBackgroundBatch = () => {
-    bgBatches += 1
-    emitSub({
-      type: 'batch',
-      batch: { items: [], submissions: [], removedItemIds: [] },
-      backgroundTasks:
-        liveChildren.size > 0 ? { state: 'monitoring', children: [...liveChildren.values()] } : null
-    })
-  }
 
   const writeItem = (
     itemIdentity: AgentJournalItemIdentity,
@@ -180,31 +212,14 @@ function createRunHarness() {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  const drainChildWork = (at: number) => {
-    const edges = childWork.drain(at)
-    for (const edge of edges) {
-      if (edge.type === 'live') {
-        const { child } = edge
-        liveChildren.set(child.handle.id, {
-          id: child.handle.id,
-          providerId: child.handle.id,
-          kind: child.kind,
-          state: child.state,
-          membership: 'live',
-          firstObservedAt: at,
-          observedAt: at,
-          stoppable: child.stoppable,
-          invocation: { invocationId: child.handle.runId ?? child.handle.id, generation: 1 }
-        })
-      } else if (edge.type === 'ended') {
-        liveChildren.delete(edge.handle.id)
-      } else if (edge.type === 'session-ended') {
-        liveChildren.clear()
-      }
-    }
+  const admitEvidence = (edges: AgentChildWorkEvidence[]) => {
     if (edges.length > 0) {
-      emitBackgroundBatch()
+      statusFeed.publishChildWork(sessionId, edges)
     }
+  }
+
+  const drainChildWork = (at: number) => {
+    admitEvidence(childWork.drain(at))
   }
 
   const admitPrompt = (clientMessageId: string, text: string, providerUuid: string) => {
@@ -303,8 +318,13 @@ function createRunHarness() {
       return () => {}
     },
     currentWork: async () => null,
-    sessionAgent: () => 'claude' as const,
-    reads: { readChildWork: () => [...liveChildren.values()] },
+    reads: {
+      readBackgroundWork: (id: string) => statusFeed.backgroundWork.read(id),
+      subscribeBackgroundWork: (
+        fn: Parameters<typeof statusFeed.backgroundWork.subscribe>[0],
+        id?: string
+      ) => statusFeed.backgroundWork.subscribe(fn, id)
+    },
     journalReads: async () => ({
       ...reads,
       operationWindow: async (anchors: Parameters<typeof reads.operationWindow>[0]) => {
@@ -316,13 +336,24 @@ function createRunHarness() {
 
   return {
     host,
+    sessionId,
+    childWork,
+    statusFeed,
+    admitEvidence,
+    emitUiBackgroundBatch: () =>
+      emitSub({
+        type: 'batch',
+        batch: { items: [], submissions: [], removedItemIds: [] },
+        backgroundTasks: {
+          state: 'monitoring',
+          children: statusFeed.readChildWork(sessionId) ?? []
+        }
+      }),
     frame,
     openRunPrompt: openUserTurn,
     openUserTurn,
     notifyTurnEnd,
-    liveChildren,
-    emitBackgroundBatch,
-    bgBatchCount: () => bgBatches,
+    backgroundCount: () => statusFeed.backgroundWork.read(sessionId).count,
     readsCount: () => operationReads,
     launchSubagentTurn: (id: string, turn1Text: string) => {
       frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Agent', { prompt: id, run_in_background: true }))
@@ -485,7 +516,7 @@ describe('automation runs with late Claude background work', () => {
       patch: { status: 'completed', end_time: NOW + 5_000 },
       uuid: 'tu-bash-1'
     })
-    expect(h.liveChildren.size).toBe(0)
+    expect(h.backgroundCount()).toBe(0)
     h.notifyTurnEnd()
     await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBeforeUpdate))
     expect(settled).toBe(false)
@@ -586,7 +617,7 @@ describe('automation runs with late Claude background work', () => {
     })
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
-    expect(h.liveChildren.size).toBe(1)
+    expect(h.backgroundCount()).toBe(1)
     expect(settled).toBe(false)
 
     // Cap expires while the second child is still live: failed Turn 2 outcome must be preserved.
@@ -608,16 +639,15 @@ describe('automation runs with late Claude background work', () => {
 
     const mon = createRunHarness()
     const monSend = mon.openRunPrompt('run-mon', 'Watch CI')
-    mon.liveChildren.set('mon-1', {
-      id: 'mon-1',
-      providerId: 'mon-1',
-      kind: 'monitor',
-      state: 'monitoring',
-      membership: 'live',
-      firstObservedAt: NOW,
-      observedAt: NOW,
-      stoppable: true,
-      invocation: { invocationId: 'toolu_mon', generation: 1 }
+    mon.frame({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'mon-1',
+      tool_use_id: 'toolu_mon',
+      task_type: 'monitor',
+      is_backgrounded: true,
+      description: 'Watch CI',
+      uuid: 'ts-mon-1'
     })
     mon.frame(assistantText('a-mon', 'Watching CI now.'))
     mon.frame(successResult('r-mon'))
@@ -717,7 +747,7 @@ describe('automation runs with late Claude background work', () => {
     const bg = createRunHarness()
     const bgSend = bg.openRunPrompt('run-look-1', 'Look around')
     bg.launchSubagentTurn('look', 'Looked around.')
-    expect(bg.liveChildren.size).toBe(1)
+    expect(bg.backgroundCount()).toBe(1)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     expect(await watchBotTurnEnds(bg.host as never).next(bgSend)).toEqual({
       outcome: 'success',
@@ -725,164 +755,77 @@ describe('automation runs with late Claude background work', () => {
     })
   })
 
-  it('skips progress-only and subagent tool-op backgroundTasks batches without extra observations', async () => {
+  it('causes zero signal listener wakes and zero DB reads on progress ticks and UI batches', async () => {
     vi.useFakeTimers()
     const h = createRunHarness()
-    const send = h.openRunPrompt('run-prog-1', 'Audit modules')
+    const send = h.openRunPrompt('run-prog', 'Audit modules')
+    const listenerWakes: { count: number; blocking: boolean }[] = []
+    h.statusFeed.backgroundWork.subscribe((_, summary) => listenerWakes.push(summary), h.sessionId)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
     let settled = false
     const endedPromise = watch.next(send).finally(() => (settled = true))
     await vi.advanceTimersByTimeAsync(0)
 
-    const progress = (tag: string, step: number) => ({
-      type: 'system',
-      subtype: 'task_progress',
-      task_id: 'agent_prog_1',
-      tool_use_id: 'toolu_prog_1',
-      description: `Step ${tag}-${step}`,
-      last_tool_name: 'Read',
-      usage: { total_tokens: step * 1_000, tool_uses: step, duration_ms: step * 500 },
-      uuid: `tp-${tag}-${step}`
-    })
-    const emitToolOp = (toolName: string, input: string, step: number) => {
-      const current = h.liveChildren.get('agent_prog_1')!
-      const at = NOW + 10_000 + step * 500
-      h.liveChildren.set('agent_prog_1', {
-        ...current,
-        observedAt: at,
-        operation: { toolName, input, basis: 'open', observedAt: at }
-      })
-      h.emitBackgroundBatch()
-    }
-
-    // Mid-Turn-1: launching a child and streaming progress + subagent tool-op batches must not wake.
-    h.frame(
-      bgToolUse('a-prog-1', 'toolu_prog_1', 'Agent', {
-        prompt: 'audit modules',
-        run_in_background: true
-      })
-    )
-    h.frame(taskStarted('agent_prog_1', 'toolu_prog_1', 'local_agent'))
-    await vi.advanceTimersByTimeAsync(500)
-    const readsBeforeMid = h.readsCount()
-    const batchesBeforeMid = h.bgBatchCount()
-
-    for (let i = 1; i <= 5; i += 1) {
-      h.frame(progress('mid', i))
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    for (let i = 1; i <= 3; i += 1) {
-      emitToolOp('Grep', `pattern-${i}`, i)
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    await vi.advanceTimersByTimeAsync(2_500)
-    expect(h.bgBatchCount() - batchesBeforeMid).toBe(8)
-    expect(h.readsCount()).toBe(readsBeforeMid)
-
-    // Turn 1 settles into waiting-background.
-    h.frame(assistantText('a-prog-2', 'Audit running in the background.'))
-    h.frame(successResult('r-prog-1'))
+    h.launchSubagentTurn('prog', 'Audit running.')
     h.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(settled).toBe(false)
-    const readsAfterTurn1 = h.readsCount()
-    const batchesBeforeHold = h.bgBatchCount()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(listenerWakes).toEqual([{ count: 1, blocking: true }])
+    const readsAtHold = h.readsCount()
 
-    // Post-Turn-1 hold: 10 progress ticks + 5 subagent tool ops spaced > flushMs must cause 0 wakes.
-    for (let i = 1; i <= 10; i += 1) {
-      h.frame(progress('hold', i + 5))
-      await vi.advanceTimersByTimeAsync(500)
+    for (let i = 1; i <= 30; i += 1) {
+      h.frame({
+        type: 'system',
+        subtype: 'task_progress',
+        task_id: 'agent_prog',
+        tool_use_id: 'toolu_prog',
+        last_tool_name: 'Read',
+        usage: { total_tokens: i * 1_000, tool_uses: i, duration_ms: i * 500 },
+        uuid: `tp-${i}`
+      })
+      h.emitUiBackgroundBatch()
     }
-    for (let i = 1; i <= 5; i += 1) {
-      emitToolOp('Read', `src/example-${i}.ts`, i + 10)
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    await vi.advanceTimersByTimeAsync(2_500)
-    expect(h.bgBatchCount() - batchesBeforeHold).toBe(15)
-    expect(h.readsCount()).toBe(readsAfterTurn1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listenerWakes).toHaveLength(1)
+    expect(h.readsCount()).toBe(readsAtHold)
     expect(settled).toBe(false)
 
-    // Wake turn finishes and settles with Turn 2's final report.
-    h.frame(taskNotif('tn-prog-1', 'agent_prog_1', 'toolu_prog_1', 'Audit complete'))
-    h.frame(assistantText('a-prog-3', 'Final report after progress updates.'))
-    h.frame(successResult('r-prog-2'))
-    h.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(await endedPromise).toEqual({
-      outcome: 'success',
-      message: 'Final report after progress updates.'
-    })
+    h.setAgentExited()
+    expect(await endedPromise).toEqual({ outcome: 'success', message: 'Audit running.' })
+    expect(listenerWakes).toEqual([
+      { count: 1, blocking: true },
+      { count: 0, blocking: false }
+    ])
   })
 
-  it('wakes once and settles when the last blocking child clears without a wake turn', async () => {
-    vi.useFakeTimers()
-    const startHeld = async (id: string, turn1Text: string, monitorId?: string) => {
-      const h = createRunHarness()
-      const send = h.openRunPrompt(`run-clear-${id}`, `Run ${id}`)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-      const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true }).next(send)
-      await vi.advanceTimersByTimeAsync(0)
-      if (monitorId) {
-        h.liveChildren.set(monitorId, {
-          id: monitorId,
-          providerId: monitorId,
-          kind: 'monitor',
-          state: 'monitoring',
-          membership: 'live',
-          firstObservedAt: NOW,
-          observedAt: NOW,
-          stoppable: true,
-          invocation: { invocationId: `toolu_${monitorId}`, generation: 1 }
-        })
+  it('settles immediately across both #62107 race orders (coalesced UI drop and readRunTurn microtask gap)', async () => {
+    const r1a = createRunHarness()
+    const send1a = r1a.openRunPrompt('run-r1a', 'Quick background check')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const p1a = watchBotTurnEnds(r1a.host as never, { waitForBackgroundWork: true }).next(send1a)
+    r1a.launchSubagentTurn('r1a', 'Started quick scan.')
+    r1a.notifyTurnEnd()
+    await vi.waitFor(() => expect(r1a.readsCount()).toBeGreaterThanOrEqual(1))
+    r1a.setAgentExited()
+    expect(await p1a).toEqual({ outcome: 'success', message: 'Started quick scan.' })
+
+    const r1b = createRunHarness()
+    const send1b = r1b.openRunPrompt('run-r1b', 'Race microtask gap')
+    let clearedInGap = false
+    const origReadBg = r1b.host.reads.readBackgroundWork
+    r1b.host.reads.readBackgroundWork = (id: string) => {
+      const result = origReadBg(id)
+      if (!clearedInGap && result.blocking) {
+        clearedInGap = true
+        r1b.setAgentExited()
       }
-      h.launchSubagentTurn(id, turn1Text)
-      h.notifyTurnEnd()
-      await vi.advanceTimersByTimeAsync(500)
-      return { h, ended }
+      return result
     }
-
-    // 1. Agent exit (backgroundTasks: null) wakes once and settles with Turn 1 prose.
-    const exited = await startHeld('cexit', 'Running diagnostics before exit.')
-    const readsBeforeExit = exited.h.readsCount()
-    exited.h.setAgentExited()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(await exited.ended).toEqual({
-      outcome: 'success',
-      message: 'Running diagnostics before exit.'
-    })
-    expect(exited.h.readsCount()).toBe(readsBeforeExit + 1)
-
-    // 2. Child stop leaving only a monitor child wakes once and settles.
-    const stopped = await startHeld('cstop', 'Started lint task.', 'mon-clear-1')
-    const readsBeforeStop = stopped.h.readsCount()
-    stopped.h.liveChildren.delete('agent_cstop')
-    stopped.h.emitBackgroundBatch()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(await stopped.ended).toEqual({ outcome: 'success', message: 'Started lint task.' })
-    expect(stopped.h.readsCount()).toBe(readsBeforeStop + 1)
-
-    // 3. After blocking children clear while a wake turn runs, monitor-only batches cause 0 wakes.
-    const monitored = await startHeld('cmon', 'Started check.', 'mon-only-1')
-    monitored.h.frame(taskNotif('tn-cmon', 'agent_cmon', 'toolu_cmon', 'Subagent done'))
-    await vi.advanceTimersByTimeAsync(500)
-    const readsAfterClear = monitored.h.readsCount()
-    for (let i = 1; i <= 4; i += 1) {
-      monitored.h.liveChildren.set('mon-only-1', {
-        ...monitored.h.liveChildren.get('mon-only-1')!,
-        observedAt: NOW + 20_000 + i * 500
-      })
-      monitored.h.emitBackgroundBatch()
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    expect(monitored.h.readsCount()).toBe(readsAfterClear)
-    monitored.h.frame(assistantText('a-cmon-3', 'Check finished cleanly.'))
-    monitored.h.frame(successResult('r-cmon-2'))
-    monitored.h.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(await monitored.ended).toEqual({
-      outcome: 'success',
-      message: 'Check finished cleanly.'
-    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const p1b = watchBotTurnEnds(r1b.host as never, { waitForBackgroundWork: true }).next(send1b)
+    r1b.launchSubagentTurn('r1b', 'Started gap scan.')
+    r1b.notifyTurnEnd()
+    expect(await p1b).toEqual({ outcome: 'success', message: 'Started gap scan.' })
+    expect(clearedInGap).toBe(true)
   })
 })

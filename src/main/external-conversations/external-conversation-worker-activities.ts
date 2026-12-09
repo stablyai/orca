@@ -27,16 +27,7 @@ export type ConversationWorkersHost = {
 }
 
 /** A conversation's activity and counts as one read found them; `unread` where the worker read failed. */
-export type ConversationWorkerAnswer =
-  | WorkerRead
-  | { tasksOnly: true; tasks: number }
-  | { unread: true; tasks: number }
-  | 'unread'
-
-export type ConversationWorkerReadOptions = {
-  /** Session ids that need an orchestration worker read; others read only in-memory background tasks. */
-  readWorkers?: ReadonlySet<string>
-}
+export type ConversationWorkerAnswer = WorkerRead | { unread: true; tasks: number } | 'unread'
 
 export const NONE_WORKERS: WorkerRead = { activity: 'none', open: 0, active: 0, tasks: 0 }
 export const CLEAR_WORKERS = { running: false, open: 0, active: 0, tasks: 0 } as const
@@ -45,8 +36,7 @@ export const CLEAR_WORKERS = { running: false, open: 0, active: 0, tasks: 0 } as
  *  longer hold its conversation, whether or not the others' read succeeds. Null where none can be read. */
 export async function conversationWorkerActivities(
   host: { workers?: ConversationWorkersHost; bots?: ConversationBots },
-  links: readonly ExternalConversationLink[],
-  options?: ConversationWorkerReadOptions
+  links: readonly ExternalConversationLink[]
 ): Promise<ReadonlyMap<string, ConversationWorkerAnswer> | null> {
   if (!host.workers) {
     return null
@@ -59,12 +49,10 @@ export async function conversationWorkerActivities(
     )
   )
   const unique = [...new Set(links.flatMap((l) => (refused.has(l.sessionId) ? [] : [l.sessionId])))]
-  const readWorkers = options?.readWorkers
-  const workerIds = readWorkers ? unique.filter((id) => readWorkers.has(id)) : unique
   let workers: Awaited<ReturnType<ConversationWorkersHost['read']>> | null = new Map()
-  if (workerIds.length > 0) {
+  if (unique.length > 0) {
     try {
-      workers = await host.workers.read(workerIds)
+      workers = await host.workers.read(unique)
     } catch (error) {
       console.warn('[connector] could not read conversations’ workers', error)
       workers = null
@@ -76,11 +64,9 @@ export async function conversationWorkerActivities(
       link.sessionId,
       refused.has(link.sessionId)
         ? NONE_WORKERS
-        : readWorkers && !readWorkers.has(link.sessionId)
-          ? { tasksOnly: true, tasks: tasks?.get(link.sessionId) ?? 0 }
-          : workers
-            ? workerActivityOf(workers.get(link.sessionId) ?? [], tasks?.get(link.sessionId) ?? 0)
-            : { unread: true, tasks: tasks?.get(link.sessionId) ?? 0 }
+        : workers
+          ? workerActivityOf(workers.get(link.sessionId) ?? [], tasks?.get(link.sessionId) ?? 0)
+          : { unread: true, tasks: tasks?.get(link.sessionId) ?? 0 }
     ])
   )
 }

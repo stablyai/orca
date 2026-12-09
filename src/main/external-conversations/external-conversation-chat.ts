@@ -40,6 +40,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    reads?: Partial<Pick<StructuredAgentSessionHost['reads'], 'subscribeBackgroundWork'>>
     deps: { store: { getConversation(sessionId: string): { currentFence: number } | null } }
   }
 
@@ -72,6 +73,7 @@ export function currentChat(chats: ConversationChatHost | undefined): Conversati
 export type ChatNews =
   | { kind: 'prompt'; sessionId: string }
   | { kind: 'closed'; sessionId: string }
+  | { kind: 'background-work'; sessionId: string; count: number }
   | {
       kind: 'turn-ended'
       sessionId: string
@@ -121,14 +123,24 @@ export function watchChatNews(
         }
       }
     }) ?? (() => {})
+  const subscribeBg = (chat: ConversationChat | null): (() => void) =>
+    includeHeld
+      ? (chat?.reads?.subscribeBackgroundWork?.((sessionId, { count }) =>
+          listener({ kind: 'background-work', sessionId, count })
+        ) ?? (() => {}))
+      : () => {}
   let release = subscribe(chats.current())
+  let releaseBg = subscribeBg(chats.current())
   const stopFollowing = chats.onChanged(() => {
     release()
+    releaseBg()
     release = subscribe(chats.current())
+    releaseBg = subscribeBg(chats.current())
   })
   return () => {
     stopFollowing()
     release()
+    releaseBg()
   }
 }
 

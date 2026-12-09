@@ -162,9 +162,6 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
-      if (this.workers.hasTasks(paneKey)) {
-        void this.workers.check(paneKey, 'tasks')
-      }
       return
     }
     if (
@@ -222,6 +219,9 @@ export class ChatTurns {
   news(news: ChatNews): void {
     const generation = this.generation
     const paneKey = chatPaneKey(news.sessionId)
+    if (news.kind === 'background-work') {
+      return this.workers.observeTasks(paneKey, news.count)
+    }
     if (news.kind === 'closed') {
       // Closed mid-turn, the turn ends with no completion: its delivery owns no later turn.
       this.deps.chatTurnOrigin(news.sessionId, this.startedAt.get(paneKey) ?? null)
