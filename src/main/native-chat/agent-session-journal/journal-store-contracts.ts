@@ -1,3 +1,4 @@
+import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -72,6 +73,7 @@ export type AgentSessionJournalOptions = {
   identity: AgentSessionJournalIdentity
   database: JournalSqlDatabase
   now?: () => number
+  captureBotUsageOwner?: () => AgentJournalBotUsageOwner | null
   mintEpoch?: () => string
   recover?: { fence: number }
   /** The last run's writer is still running (kept by the terminal host), so its live work is too. */

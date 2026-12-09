@@ -44,6 +44,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
+  captureBotUsageOwner?: StructuredAgentSessionHostDeps['captureBotUsageOwner']
 }
 
 /** A chat whose last run ended while no agent of this app held it. */
@@ -121,6 +122,9 @@ export async function openStructuredAgentSessionConversationJournal(
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
+    ...(deps.captureBotUsageOwner
+      ? { captureBotUsageOwner: () => deps.captureBotUsageOwner!(sessionId) }
+      : {}),
     ...(kept ? {} : { recover: { fence } }),
     ...(keptWriter ? { keptWriter: true as const } : {}),
     onRecoveryFailure: ({ step, failure }) => {

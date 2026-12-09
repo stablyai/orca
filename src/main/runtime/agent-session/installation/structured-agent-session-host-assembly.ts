@@ -129,6 +129,7 @@ export async function installOnJournal(
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
+    ...(deps.captureBotUsageOwner ? { captureBotUsageOwner: deps.captureBotUsageOwner } : {}),
     ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),

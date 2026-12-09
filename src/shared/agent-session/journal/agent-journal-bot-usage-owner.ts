@@ -7,6 +7,10 @@ export type AgentJournalBotUsageOwner =
   | { kind: 'none' }
   | { kind: 'unknown'; reason: 'host' | 'worker' | 'lineage' | 'unavailable' }
 
+export type AgentJournalBotUsageOwnerCapture = {
+  captureBotUsageOwner?: (sessionId: string) => AgentJournalBotUsageOwner | null
+}
+
 export const AgentJournalBotUsageOwnerSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({

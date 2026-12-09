@@ -1,4 +1,7 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentJournalBotUsageOwner } from '../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
@@ -70,6 +73,28 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+      captureBotUsageOwner: (sessionId: string): AgentJournalBotUsageOwner | null => {
+        if (!this.bots.enabled() || this.wiredBots().length === 0) {
+          return null
+        }
+        if (
+          resolveStructuredWorkerIdentityForSession(sessionId, this.getExistingOrchestrationDb())
+        ) {
+          return { kind: 'unknown', reason: 'worker' }
+        }
+        const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+        if (!record) {
+          return { kind: 'unknown', reason: 'unavailable' }
+        }
+        const maintenanceBot =
+          this.lookAround.botOfLook(sessionId) ?? this.lookAround.botOfTidyUp(sessionId)
+        const bot = maintenanceBot
+          ? this.wiredBotLookup.byId(maintenanceBot)
+          : this.wiredBotLookup.byHome(record?.location.workspaceId)
+        return bot
+          ? { kind: 'bot', botId: bot.id, chatSessionId: sessionId }
+          : { kind: 'unknown', reason: 'lineage' }
+      },
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
