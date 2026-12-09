@@ -18,7 +18,9 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { pendingSwitchPermission } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
   SessionOptionDescriptor,
@@ -291,14 +293,42 @@ const NO_PENDING_MARK = (): void => {}
 export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
-  agent
+  agent,
+  harnessSwitch
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
+  const pending = harnessSwitch?.pendingSwitch
+  if (pending) {
+    const resolved = pendingSwitchPermission(
+      pending.agent,
+      harnessSwitch.pickedTargetSelection?.permissionMode,
+      current
+    )
+    if (!resolved || resolved.modes.length === 0) {
+      return null
+    }
+    return (
+      <NativeChatPermissionModePicker
+        current={resolved.mode}
+        appearance="icon"
+        modes={resolved.modes}
+        agent={pending.agent}
+        disabled={
+          harnessSwitch.queuedSwitch?.agent === pending.agent ||
+          !harnessSwitch.setPendingPermissionMode
+        }
+        onSelect={(mode) => {
+          harnessSwitch.setPendingPermissionMode?.(mode)
+        }}
+      />
+    )
+  }
   if (!surface || !descriptor || descriptor.kind.type !== 'select') {
     return null
   }

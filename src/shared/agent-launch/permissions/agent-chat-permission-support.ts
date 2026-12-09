@@ -131,3 +131,57 @@ export function savedChatPermissionMode(
   }
   return support.modes.find((mode) => mode === intent) ?? 'ask'
 }
+
+export function resolveCompatiblePermissionMode(
+  provider: string,
+  explicitMode: string | undefined,
+  currentMode: string | undefined
+): string | undefined {
+  const supported = agentChatPermissionModes(provider)
+  if (!supported) {
+    return undefined
+  }
+  const accepts = (mode: string | undefined): mode is string =>
+    typeof mode === 'string' &&
+    mode.length > 0 &&
+    (mode === 'own' || supported.modes.some((candidate) => candidate === mode))
+  if (accepts(explicitMode)) {
+    return explicitMode
+  }
+  // Never silently carry full-access across providers; require per-destination opt-in.
+  if (currentMode === 'full-access') {
+    return accepts('ask') ? 'ask' : undefined
+  }
+  return accepts(currentMode) ? currentMode : undefined
+}
+
+// 'own' defers to the agent's own configuration, which can be unrestricted.
+const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
+
+/** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
+export function queuedPickPermissionMode(
+  agent: string,
+  pickedMode: string | undefined,
+  currentMode: string | undefined
+): string | undefined {
+  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
+  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
+  return breadth(picked) > Math.max(breadth(currentMode), 0)
+    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
+    : picked
+}
+
+/** Destination mode and offered choices for a pending agent switch, matching the host commit rule. */
+export function pendingSwitchPermission(
+  agent: string,
+  picked: string | undefined,
+  current: string | undefined
+): { mode: AgentChatPermissionChoice; modes: readonly AgentChatPermissionMode[] } | null {
+  const support = agentChatPermissionModes(agent)
+  if (!support || support.modes.length === 0) {
+    return null
+  }
+  const mode = savedChatPermissionMode(support, queuedPickPermissionMode(agent, picked, current))
+  const modes = support.modes.filter((m) => queuedPickPermissionMode(agent, m, current) === m)
+  return { mode, modes }
+}

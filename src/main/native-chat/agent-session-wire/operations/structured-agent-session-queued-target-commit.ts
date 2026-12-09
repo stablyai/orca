@@ -1,4 +1,5 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { queuedPickPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -27,8 +28,7 @@ import {
 import {
   filterSupportedSwitchOptions,
   providerDisplayName,
-  queuedPickApprovalRefusal,
-  queuedPickPermissionMode
+  queuedPickApprovalRefusal
 } from './structured-agent-session-provider-handoff'
 
 class QueuedSwitchFailure extends Error {

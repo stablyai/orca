@@ -48,6 +48,8 @@ export type NativeChatHarnessSwitchControl = {
     options?: Readonly<Record<string, string>>,
     modelLabel?: string
   ) => Promise<boolean>
+  /** Sets the permission mode carried by the current pending agent switch. */
+  setPendingPermissionMode?: (mode: string) => void
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Set only while the pick names another agent than the chat runs. */
@@ -123,6 +125,15 @@ export function useNativeChatHarnessSwitch(args: {
         return false
       }
       // A pick of the running agent clears the stored pick; every send carries { agent: activeAgent } by default.
+      // Keep an explicit permission opt-in only when re-picking the same destination agent.
+      const existing = readNativeChatComposerDraft(scopeKey).targetSelection
+      const permissionMode =
+        existing &&
+        existing.agent === agent &&
+        existing.pickedFromAgent === activeAgent &&
+        existing.permissionMode
+          ? existing.permissionMode
+          : undefined
       return setNativeChatComposerTargetSelection(
         scopeKey,
         agent === activeAgent
@@ -130,10 +141,25 @@ export function useNativeChatHarnessSwitch(args: {
           : {
               agent,
               ...(options ? { options } : {}),
+              ...(permissionMode ? { permissionMode } : {}),
               ...(modelLabel ? { modelLabel } : {}),
               pickedFromAgent: activeAgent
             }
       )
+    },
+    [activeAgent, scopeKey, unavailable, transportEnabled]
+  )
+
+  const setPendingPermissionMode = useCallback(
+    (mode: string): void => {
+      if (unavailable || !transportEnabled || !isAgentSessionProviderSwitchReleased()) {
+        return
+      }
+      const current = readNativeChatComposerDraft(scopeKey).targetSelection
+      if (!current || current.agent === activeAgent || current.pickedFromAgent !== activeAgent) {
+        return
+      }
+      setNativeChatComposerTargetSelection(scopeKey, { ...current, permissionMode: mode })
     },
     [activeAgent, scopeKey, unavailable, transportEnabled]
   )
@@ -171,6 +197,7 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
+      setPendingPermissionMode,
       ...(sendReleased
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
@@ -193,6 +220,7 @@ export function useNativeChatHarnessSwitch(args: {
     target,
     worktreeId,
     switchTo,
+    setPendingPermissionMode,
     transportEnabled
   ])
 }

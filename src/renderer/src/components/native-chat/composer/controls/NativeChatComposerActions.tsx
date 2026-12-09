@@ -239,6 +239,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         <NativeChatComposerPermissionPicker
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
+          harnessSwitch={harnessSwitch}
           {...(agent ? { agent } : {})}
         />
       )
