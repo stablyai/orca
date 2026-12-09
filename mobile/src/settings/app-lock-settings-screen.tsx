@@ -65,22 +65,16 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
     }
   }, [t])
 
-  // The phone can gain or lose its PIN while this screen is in the background, so re-check it.
+  // The phone can gain or lose its PIN while the screen is in the background, so re-check it.
+  // Preferences are read on mount only: a refresh racing an edit could restore the older value.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || savingRef.current) {
+      if (state !== 'active') {
         return
       }
       void LocalAuthentication.getEnrolledLevelAsync()
         .catch(() => LocalAuthentication.SecurityLevel.NONE)
         .then((level) => setHasCredential(level !== LocalAuthentication.SecurityLevel.NONE))
-      void loadAppLockPrefs().then((loaded) => {
-        if (loaded === null) {
-          return
-        }
-        setPrefs(loaded)
-        setError(null)
-      })
     })
     return () => subscription.remove()
   }, [])
