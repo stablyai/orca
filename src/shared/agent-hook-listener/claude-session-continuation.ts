@@ -213,7 +213,7 @@ async function readContinuationPointer(
   )?.pointer
 }
 
-function isClaudeSessionId(value: unknown): value is string {
+export function isClaudeSessionId(value: unknown): value is string {
   return typeof value === 'string' && CLAUDE_SESSION_ID.test(value)
 }
 

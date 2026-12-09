@@ -39,6 +39,7 @@ import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { promoteAgentTeamsShimPath } from './path'
 import type { GetSelectedCodexHomePath } from './types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { followSavedClaudeResume } from './claude-saved-resume'
 
 export type PtySpawnCodexResumeDeps = {
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
@@ -73,6 +74,10 @@ type PtySpawnHostEnvArgs = {
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
+  /** `saved`: a restore of the pane's saved facts, the only launch that follows a moved Claude session. */
+  resumeOrigin: unknown
+  connectionId: string | null | undefined
+  paneKey: string | null | undefined
   /** The lane's spawn env before Orca's host env. */
   env: Record<string, string> | undefined
   cwd: string | undefined
@@ -137,8 +142,21 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
-  const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const codexBaseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  // A WSL pane's transcript lives in its distro; reading it on a passive restore could start it (E9).
+  const claudeResume =
+    args.preAdopted || target.runtime === 'wsl'
+      ? null
+      : followSavedClaudeResume(
+          { ...args, command: codexResumeLaunch.command, env: codexBaseEnv },
+          (next) =>
+            deps.runtime
+              ?.getAgentRowsForProviderSession('claude', next)
+              .some((row) => row.paneKey !== args.paneKey) ?? false
+        )
+  const { command: launchCommand, env: baseEnv } = claudeResume
+    ? await claudeResume
+    : { command: codexResumeLaunch.command, env: codexBaseEnv }
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
