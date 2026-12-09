@@ -86,7 +86,6 @@ async function startAndEchoPaneOnDesktop(args: {
   host: HeadlessOracleHost
   worktree: string
   leafId: string
-  preRebootPtyIds: ReadonlySet<string>
   markerExpr: string
   expectedMarker: string
   readDrawn: () => Promise<string | null>
@@ -137,12 +136,9 @@ async function startAndEchoPaneOnDesktop(args: {
   await expect
     .poll(
       async () => {
-        const terminals = await listServerTerminals(args.host, args.worktree)
+        const terminals = await listServerTerminals(args.host, args.worktree, true)
         const match = terminals.find(
-          (terminal) =>
-            terminal.leafId === args.leafId &&
-            typeof terminal.ptyId === 'string' &&
-            !args.preRebootPtyIds.has(terminal.ptyId)
+          (terminal) => terminal.leafId === args.leafId && Boolean(terminal.handle)
         )
         if (!match?.handle) {
           attempts += 1
@@ -220,20 +216,11 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
         const leaves = await drawnLeaves(client.page)
         expect(leaves).toHaveLength(2)
 
-        let preRebootPtyIds = new Set<string>()
         await expect
-          .poll(
-            async () => {
-              const terminals = await listServerTerminals(host, worktree)
-              preRebootPtyIds = new Set(
-                terminals
-                  .map((terminal) => terminal.ptyId)
-                  .filter((id): id is string => typeof id === 'string' && id.length > 0)
-              )
-              return preRebootPtyIds.size
-            },
-            { timeout: 30_000, message: 'Server never had 2 live PTYs before cold reboot' }
-          )
+          .poll(async () => (await listServerTerminals(host, worktree, true)).length, {
+            timeout: 30_000,
+            message: 'Server never had 2 live PTYs before cold reboot'
+          })
           .toBe(2)
 
         // Reboot server and kill its PTY daemon so no PTYs survive.
@@ -249,7 +236,6 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
             host,
             worktree,
             leafId,
-            preRebootPtyIds,
             markerExpr: `COLD_OLD_P${n}_$((40+${n}))`,
             expectedMarker: `COLD_OLD_P${n}_${40 + n}`,
             readDrawn: () =>
@@ -315,23 +301,17 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
       const tab1WebId = toWebTerminalSurfaceTabId(tab1HostId)
       const tab2WebId = toWebTerminalSurfaceTabId(tab2HostId)
 
-      let preRebootPtyIds = new Set<string>()
       let tab1Leaves: string[] = []
       let tab2Leaf = ''
       await expect
         .poll(
           async () => {
-            const terminals = await listServerTerminals(host, worktree)
+            const terminals = await listServerTerminals(host, worktree, true)
             tab1Leaves = terminals
               .filter((terminal) => terminal.tabId === tab1HostId)
               .map((terminal) => terminal.leafId)
             tab2Leaf = terminals.find((terminal) => terminal.tabId === tab2HostId)?.leafId ?? ''
-            preRebootPtyIds = new Set(
-              terminals
-                .map((terminal) => terminal.ptyId)
-                .filter((id): id is string => typeof id === 'string' && id.length > 0)
-            )
-            return tab1Leaves.length === 2 && tab2Leaf !== '' && preRebootPtyIds.size === 3
+            return tab1Leaves.length === 2 && tab2Leaf !== '' && terminals.length === 3
           },
           { timeout: 30_000, message: 'Server never had 3 live PTYs across 2 tabs before reboot' }
         )
@@ -410,7 +390,6 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
           host,
           worktree,
           leafId,
-          preRebootPtyIds,
           markerExpr: `COLD_NEW_P${n}_$((40+${n}))`,
           expectedMarker: `COLD_NEW_P${n}_${40 + n}`,
           readDrawn: () => readPaneSerialized(tab1WebId, leafId)
@@ -424,7 +403,6 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
         host,
         worktree,
         leafId: tab2Leaf,
-        preRebootPtyIds,
         markerExpr: 'COLD_NEW_TAB2_$((40+3))',
         expectedMarker: 'COLD_NEW_TAB2_43',
         readDrawn: () => readPaneSerialized(tab2WebId, tab2Leaf)
