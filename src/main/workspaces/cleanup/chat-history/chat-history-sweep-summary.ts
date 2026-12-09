@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import type {
   ChatHistorySweepResult,
@@ -10,6 +11,7 @@ export type ChatHistorySweepKeptCounts = GoneFolderGroupKeptCounts & {
   openInCodex: number
   forkReferenced: number
   attachedChild: number
+  spawnedChild: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
   archiveRestoredDuringScan: number
@@ -17,6 +19,7 @@ export type ChatHistorySweepKeptCounts = GoneFolderGroupKeptCounts & {
   changedMidCheck: number
   unreadable: number
   invalidStem: number
+  codexReconciliationSkipped: number
 }
 
 export type ChatHistorySweepSummary = {
@@ -28,6 +31,7 @@ export type ChatHistorySweepSummary = {
   transcriptsMs: number
   continued: boolean
   kept: ChatHistorySweepKeptCounts
+  codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
 }
 
 const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
@@ -40,13 +44,15 @@ const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
   'openInCodex',
   'forkReferenced',
   'attachedChild',
+  'spawnedChild',
   'forkIndexIncomplete',
   'emptyPlainWithCompressedSibling',
   'archiveRestoredDuringScan',
   'protectedRoot',
   'changedMidCheck',
   'unreadable',
-  'invalidStem'
+  'invalidStem',
+  'codexReconciliationSkipped'
 ]
 
 export function buildChatHistorySweepSummary(input: {
@@ -77,14 +83,19 @@ export function buildChatHistorySweepSummary(input: {
       openInCodex: codexKept?.openInCodex ?? 0,
       forkReferenced: codexKept?.forkReferenced ?? 0,
       attachedChild: codexKept?.attachedChild ?? 0,
+      spawnedChild: codexKept?.spawnedChild ?? 0,
       forkIndexIncomplete: codexKept?.forkIndexIncomplete ?? 0,
       emptyPlainWithCompressedSibling: codexKept?.emptyPlainWithCompressedSibling ?? 0,
       archiveRestoredDuringScan: codexKept?.archiveRestoredDuringScan ?? 0,
       protectedRoot: codexKept?.protectedRoot ?? 0,
       changedMidCheck: codexKept?.changedMidCheck ?? 0,
       unreadable: input.unreadable + (codexKept?.unreadable ?? 0),
-      invalidStem: codexKept?.invalidStem ?? 0
-    }
+      invalidStem: codexKept?.invalidStem ?? 0,
+      codexReconciliationSkipped: codexKept?.codexReconciliationSkipped ?? 0
+    },
+    ...(input.transcripts.codexReconciliation
+      ? { codexReconciliation: input.transcripts.codexReconciliation }
+      : {})
   }
 }
 
@@ -103,6 +114,7 @@ export function logChatHistorySweepSummary(summary: ChatHistorySweepSummary): vo
     listMs: summary.listMs,
     transcriptsMs: summary.transcriptsMs,
     continued: summary.continued,
-    kept: nonZero
+    kept: nonZero,
+    ...(summary.codexReconciliation ? { codexReconciliation: summary.codexReconciliation } : {})
   })
 }

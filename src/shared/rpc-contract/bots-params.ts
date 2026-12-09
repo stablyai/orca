@@ -100,8 +100,17 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
+  })
+)
+
+/** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
+export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    replacedSessionId: requiredString('Missing replaced session id'),
+    nextSessionId: requiredString('Missing next session id')
   })
 )
 
@@ -124,6 +133,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
