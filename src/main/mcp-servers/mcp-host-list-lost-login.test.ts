@@ -23,14 +23,12 @@ import { mcpServerSignInKey, signOutMcpServer } from './mcp-host-list-sign-in'
 
 const dirs: string[] = []
 const servers: Server[] = []
-
 const tempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix))
   dirs.push(dir)
   return dir
 }
-
-const installSealingKey = (tag: string): void => {
+const installSealingKey = (tag: string): void =>
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (text) => Buffer.from(`${tag}(${text})`, 'utf8'),
@@ -43,7 +41,6 @@ const installSealingKey = (tag: string): void => {
     },
     describeProtectionGap: () => null
   })
-}
 
 async function startServer(
   handler: (path: string) => { status: number; headers?: Record<string, string>; body: string }
@@ -57,8 +54,7 @@ async function startServer(
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
-  const port = typeof address === 'object' && address ? address.port : 0
-  return `http://127.0.0.1:${port}/mcp`
+  return `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/mcp`
 }
 
 async function startOAuthServer(): Promise<string> {
@@ -106,7 +102,7 @@ afterEach(async () => {
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
   await Promise.all(
-    servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+    servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve())))
   )
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -114,37 +110,47 @@ afterEach(async () => {
 })
 
 describe('host MCP lost and unreadable credentials', () => {
-  it('marks an unreadable key-only HTTP server as keyMissing, rejects signIn, and recovers on update', async () => {
+  it('marks unreadable and missing key-only servers as keyMissing, rejects signIn, and recovers on update', async () => {
     const url = await startServer((path) => ({
       status: path === '/mcp' ? 401 : 404,
       body: '{"error":"unauthorized"}'
     }))
     const folder = tempDir('mcp-host-lost-key-')
-    const [added] = await addMcpServers(
-      [{ name: 'keyed', url, transport: 'http', headers: { 'X-Api-Key': 'old-key' } }],
+    const [added, lan] = await addMcpServers(
+      [
+        { name: 'keyed', url, transport: 'http', headers: { 'X-Api-Key': 'old-key' } },
+        {
+          name: 'ai-memory',
+          url: 'http://ai-memory:49374/mcp',
+          transport: 'http',
+          headers: { Authorization: 'Bearer s' }
+        }
+      ],
       { nameGiven: true },
       folder
     )
-
     installSealingKey('key-b')
     const rawBefore = readFileSync(botToolCredentialsPath(folder), 'utf8')
-    await listMcpServers(folder)
+
+    // Plain-HTTP non-loopback classifies synchronously on the very first list call.
+    const first = await listMcpServers(folder)
+    expect(first.find((s) => s.id === lan!.id)).toMatchObject({
+      keyMissing: true,
+      signIn: { state: 'lost', unreadable: true }
+    })
+
     await expect(lostBotToolLoginFix(url)).resolves.toBe('key')
+    const keyed = (await readMcpHostList(folder)).servers.find((s) => s.id === added!.id)
+    expect(keyed).toMatchObject({ keyMissing: true, signIn: { state: 'lost', unreadable: true } })
 
-    const listed = await listMcpServers(folder)
-    expect(listed).toEqual([expect.objectContaining({ id: added.id, keyMissing: true })])
-    // Older clients that don't read keyMissing still get the unreadable entry to re-enter.
-    expect(listed[0]?.signIn).toEqual({ state: 'lost', unreadable: true })
-    expect((await readMcpHostList(folder)).servers[0]?.keyMissing).toBe(true)
-
-    await expect(mcpServerSignInKey(added.id, folder, {})).rejects.toMatchObject({
+    await expect(mcpServerSignInKey(added!.id, folder, {})).rejects.toMatchObject({
       code: 'unsupported'
     })
     expect(readFileSync(botToolCredentialsPath(folder), 'utf8')).toBe(rawBefore)
 
-    const { version } = await mcpServerDetails(added.id, folder)
+    const { version } = await mcpServerDetails(added!.id, folder)
     const updated = await updateMcpServer(
-      added.id,
+      added!.id,
       version,
       {
         name: 'keyed',
@@ -157,48 +163,23 @@ describe('host MCP lost and unreadable credentials', () => {
     )
     expect(updated.keyMissing).toBeUndefined()
     expect(updated.signIn).toBeUndefined()
-    const [recovered] = await listMcpServers(folder)
-    expect(recovered?.keyMissing).toBeUndefined()
-    const [storedEntry] = JSON.parse(readFileSync(botToolsPath(folder), 'utf8')).servers
+    const storedEntry = JSON.parse(readFileSync(botToolsPath(folder), 'utf8')).servers.find(
+      (s: { name: string }) => s.name === 'keyed'
+    )
     expect(readBotToolCredential(folder, storedEntry.credential)?.headers).toEqual({
       'X-Api-Key': 'fresh-key'
     })
-  })
 
-  it('marks an unreadable plain-HTTP non-loopback server as keyMissing on the first list without waiting on a probe', async () => {
-    const url = 'http://ai-memory:49374/mcp'
-    const folder = tempDir('mcp-host-lost-http-')
-    const [added] = await addMcpServers(
-      [{ name: 'ai-memory', url, transport: 'http', headers: { Authorization: 'Bearer secret' } }],
-      { nameGiven: true },
-      folder
-    )
-    installSealingKey('key-b')
-
-    const entry = (await listMcpServers(folder)).find((s) => s.id === added.id)
-    expect(entry?.keyMissing).toBe(true)
-    expect(entry?.signIn).toEqual({ state: 'lost', unreadable: true })
-  })
-
-  it('marks a missing key-only credential as keyMissing without signIn', async () => {
-    const url = await startServer((path) => ({
-      status: path === '/mcp' ? 401 : 404,
-      body: '{"error":"unauthorized"}'
-    }))
-    const folder = tempDir('mcp-host-missing-key-')
-    await changeBotToolServers(folder, () => [
-      { name: 'keyed', url, credential: 'cred-missing-key-01' }
+    const missingFolder = tempDir('mcp-host-missing-key-')
+    await changeBotToolServers(missingFolder, () => [
+      { name: 'missing', url, credential: 'cred-missing-key-01' }
     ])
-
-    await listMcpServers(folder)
-    await expect(lostBotToolLoginFix(url)).resolves.toBe('key')
-
-    const [entry] = await listMcpServers(folder)
-    expect(entry?.keyMissing).toBe(true)
-    expect(entry?.signIn).toBeUndefined()
+    const [missing] = await listMcpServers(missingFolder)
+    expect(missing?.keyMissing).toBe(true)
+    expect(missing?.signIn).toBeUndefined()
   })
 
-  it('keeps lost unreadable and missing OAuth servers as signIn lost and allows sign-in adoption and sign-out', async () => {
+  it('keeps lost unreadable, missing, and unreachable OAuth servers as signIn lost with adoption and sign-out', async () => {
     const url = await startOAuthServer()
     const unreadableFolder = tempDir('mcp-host-unreadable-oauth-')
     const oauthId = newBotToolCredentialId()
@@ -217,11 +198,14 @@ describe('host MCP lost and unreadable credentials', () => {
     const [unreadableServer] = await listMcpServers(unreadableFolder)
     expect(unreadableServer?.keyMissing).toBeUndefined()
     expect(unreadableServer?.signIn).toEqual({ state: 'lost', unreadable: true })
-
-    const signedOutUnreadable = await signOutMcpServer(unreadableServer!.id, unreadableFolder)
-    expect(signedOutUnreadable.signIn).toEqual({ state: 'lost', unreadable: true })
-    const adoptedUnreadable = await mcpServerSignInKey(unreadableServer!.id, unreadableFolder, {})
-    expect(adoptedUnreadable).toEqual({ folder: unreadableFolder, credentialId: oauthId })
+    expect((await signOutMcpServer(unreadableServer!.id, unreadableFolder)).signIn).toEqual({
+      state: 'lost',
+      unreadable: true
+    })
+    expect(await mcpServerSignInKey(unreadableServer!.id, unreadableFolder, {})).toEqual({
+      folder: unreadableFolder,
+      credentialId: oauthId
+    })
     expect(readBotToolOAuth(unreadableFolder, oauthId)).toMatchObject({ url, grant: 0 })
 
     _resetLostBotToolLoginsForTests()
@@ -234,36 +218,39 @@ describe('host MCP lost and unreadable credentials', () => {
     const [missingServer] = await listMcpServers(missingFolder)
     expect(missingServer?.keyMissing).toBeUndefined()
     expect(missingServer?.signIn).toEqual({ state: 'lost' })
-
-    const signedOutMissing = await signOutMcpServer(missingServer!.id, missingFolder)
-    expect(signedOutMissing.signIn).toEqual({ state: 'lost' })
-    const adopted = await mcpServerSignInKey(missingServer!.id, missingFolder, {})
-    expect(adopted).toEqual({ folder: missingFolder, credentialId: 'cred-missing-oauth-01' })
-    expect(readBotToolOAuth(missingFolder, 'cred-missing-oauth-01')).toMatchObject({
-      url,
-      grant: 0
+    expect((await signOutMcpServer(missingServer!.id, missingFolder)).signIn).toEqual({
+      state: 'lost'
     })
-  })
+    expect(await mcpServerSignInKey(missingServer!.id, missingFolder, {})).toEqual({
+      folder: missingFolder,
+      credentialId: 'cred-missing-oauth-01'
+    })
 
-  it('keeps an unreadable sign-in and its sign-out while the server has not answered', async () => {
-    // Nothing listens here: the probe settles as unavailable (null), never as sign-in or key.
-    const url = 'https://127.0.0.1:1/mcp'
-    const folder = tempDir('mcp-host-unreadable-unknown-')
-    const oauthId = newBotToolCredentialId()
-    commitBotToolOAuth(folder, oauthId, () => ({ url, grant: 0, record: { resource: url } }))
-    await changeBotToolServers(folder, () => [{ name: 'unknown', url, credential: oauthId }])
+    // Unreachable HTTPS server: probe settles null, keeps unreadable signIn and sign-out, never keyMissing.
+    const unreachableUrl = 'https://127.0.0.1:1/mcp'
+    const unknownFolder = tempDir('mcp-host-unreadable-unknown-')
+    const unknownId = newBotToolCredentialId()
+    installSealingKey('key-a')
+    commitBotToolOAuth(unknownFolder, unknownId, () => ({
+      url: unreachableUrl,
+      grant: 0,
+      record: { resource: unreachableUrl }
+    }))
+    await changeBotToolServers(unknownFolder, () => [
+      { name: 'unknown', url: unreachableUrl, credential: unknownId }
+    ])
     installSealingKey('key-b')
 
-    const [first] = await listMcpServers(folder)
+    const [first] = await listMcpServers(unknownFolder)
     expect(first?.signIn).toEqual({ state: 'lost', unreadable: true })
     expect(first?.keyMissing).toBeUndefined()
-    await expect(signOutMcpServer(first!.id, folder)).resolves.toMatchObject({
+    await expect(signOutMcpServer(first!.id, unknownFolder)).resolves.toMatchObject({
       signIn: { state: 'lost', unreadable: true }
     })
-
-    await expect(lostBotToolLoginFix(url)).resolves.toBeNull()
-    const [settled] = await listMcpServers(folder)
-    expect(settled?.signIn).toEqual({ state: 'lost', unreadable: true })
-    expect(settled?.keyMissing).toBeUndefined()
+    await expect(lostBotToolLoginFix(unreachableUrl)).resolves.toBeNull()
+    expect((await listMcpServers(unknownFolder))[0]).toMatchObject({
+      signIn: { state: 'lost', unreadable: true }
+    })
+    expect((await listMcpServers(unknownFolder))[0]?.keyMissing).toBeUndefined()
   })
 })

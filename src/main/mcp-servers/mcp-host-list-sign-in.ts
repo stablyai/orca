@@ -3,7 +3,10 @@
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
 import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
-import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
+import {
+  onBotToolSignInChanged,
+  type BotToolSignInChangeMeta
+} from '../bots/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
@@ -69,10 +72,12 @@ export async function signOutMcpServer(
 }
 
 /** Calls `changed` when a sign-in in the host's list changes what its row shows. */
-export function onMcpHostListSignInChanged(changed: () => void): () => void {
-  return onBotToolSignInChanged((folder) => {
+export function onMcpHostListSignInChanged(
+  changed: (meta?: BotToolSignInChangeMeta) => void
+): () => void {
+  return onBotToolSignInChanged((folder, meta) => {
     if (folder === resolve(mcpHostListFolder())) {
-      changed()
+      changed(meta)
     }
   })
 }

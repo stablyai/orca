@@ -178,7 +178,7 @@ export async function setMcpAgentFileAllowed(
   await changeHostEntries(folder, (entries) => entries, {
     topLevel: (file) => ({ ...file, agentFiles: { ...agentFilesOf(file), [agent]: allowed } })
   })
-  return (await readMcpHostList(folder)).agentFiles
+  return agentFilesOf((await readHostEntries(folder)).file)
 }
 
 /**

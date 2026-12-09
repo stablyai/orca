@@ -88,18 +88,6 @@ function cachedFix(url: string): CachedFix {
   if (kept && now() - kept.at < kept.ttl) {
     return kept
   }
-  if (isInsecureOAuthUrl(url)) {
-    const entry: CachedFix = {
-      at: now(),
-      ttl: FIX_TTL_MS,
-      fix: Promise.resolve('key'),
-      answer: 'key',
-      shown: 'key',
-      listed: new Set(kept?.listed)
-    }
-    fixes.set(url, entry)
-    return entry
-  }
   // A settled null is an answer too: only a probe still running falls back to what it showed.
   const shown = !kept ? null : kept.answer !== undefined ? kept.answer : kept.shown
   const entry: CachedFix = {
@@ -117,8 +105,11 @@ function cachedFix(url: string): CachedFix {
       entry.ttl = FAILURE_TTL_MS
     }
     if (answer !== shown) {
-      for (const folder of entry.listed) {
-        announceBotToolSignInChanged(folder)
+      // Folders still showing this lost login re-register on the re-read this triggers.
+      const folders = [...entry.listed]
+      entry.listed.clear()
+      for (const folder of folders) {
+        announceBotToolSignInChanged(folder, { displayOnly: true })
       }
     }
   })
@@ -126,6 +117,9 @@ function cachedFix(url: string): CachedFix {
 }
 
 export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+  if (isInsecureOAuthUrl(url)) {
+    return Promise.resolve('key')
+  }
   return cachedFix(url).fix
 }
 
@@ -165,6 +159,9 @@ export function knownLostBotToolLogins(
 ): Map<string, BotToolLostLoginFix> {
   return new Map(
     lostLogins(reader, servers).map(([id, url]) => {
+      if (isInsecureOAuthUrl(url)) {
+        return [id, 'key' as const]
+      }
       const entry = cachedFix(url)
       entry.listed.add(folder)
       return [id, entry.answer !== undefined ? entry.answer : entry.shown]
