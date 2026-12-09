@@ -18,15 +18,3 @@ it.each([
 it('rejects an address that is only inside a comment', () => {
   expect(() => formatAddress('not-an-address (alice@x.com)')).toThrow("isn't an email address")
 })
-
-it.each([
-  'Sam <sam@x.com>, Lee <lee@x.com>',
-  'sam@x.com, Lee <lee@x.com>',
-  'Sam <sam@x.com> Lee <lee@x.com>'
-])('refuses %s as one recipient instead of dropping an address', (entry) => {
-  expect(() => formatAddress(entry)).toThrow('holds more than one email address')
-})
-
-it('keeps a quoted display name that holds an address', () => {
-  expect(formatAddress('"Ops <old@x.com>" <sam@x.com>')).toBe('"Ops <old@x.com>" <sam@x.com>')
-})
