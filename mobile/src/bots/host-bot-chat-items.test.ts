@@ -85,12 +85,12 @@ function items(activeId: string | null, closedWithChild = false): string[] {
 }
 
 describe('hostBotChatItems', () => {
-  it('lists a running worker only under a listed chat', () => {
-    expect(items(null)).toEqual(['greeting', 'mine'])
+  it('lists a hidden chat with workspaces, its worktree line after its chat', () => {
+    expect(items(null)).toEqual(['greeting', 'mine', 'elsewhere', 'theirs'])
   })
 
-  it('still shows the open workspace when no listed chat has it', () => {
-    expect(items('theirs')).toEqual(['greeting', 'mine', 'theirs'])
+  it('lists the workspace under its chat even when that chat was hidden', () => {
+    expect(items('theirs')).toEqual(['greeting', 'mine', 'elsewhere', 'theirs'])
   })
 
   it('keeps only the branch with the active worker child after its chat closes', () => {

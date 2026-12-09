@@ -6,9 +6,16 @@ import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import {
+  useChatWorktreeLines,
+  chatWorktreeIdsByChat,
+  type ChatWorktreeLine
+} from './use-chat-worktree-lines'
+import { MobileBotChatWorktreeRow } from './MobileBotChatWorktreeRow'
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
@@ -54,6 +61,8 @@ export type BotChatTreeActions = {
   openWorker: (worker: BotChatTreeWorker) => void
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
+  /** Opens a workspace the chat runs in; absent where the host page can't route there. */
+  openWorktree?: (worktreeId: string) => void
 }
 
 function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
@@ -101,7 +110,9 @@ function ChatGroup({
   matches,
   loadMore,
   actions,
-  note
+  note,
+  worktreeIds,
+  worktreeLines
 }: {
   bot: TreeBot
   hostKey: string
@@ -110,6 +121,9 @@ function ChatGroup({
   loadMore: (chatId: string) => void
   actions: BotChatTreeActions
   note: ReturnType<BotChatTreeNote>
+  /** The workspaces the host grouped under this chat, with their reads' lines. */
+  worktreeIds: readonly string[]
+  worktreeLines: ReadonlyMap<string, ChatWorktreeLine>
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -201,6 +215,15 @@ function ChatGroup({
           />
         )}
       </MobileBotChatMenu>
+      {open && worktreeIds.length > 0
+        ? worktreeIds.map((worktreeId) => (
+            <MobileBotChatWorktreeRow
+              key={worktreeId}
+              line={worktreeLines.get(worktreeId)}
+              onPress={actions.openWorktree ? () => actions.openWorktree!(worktreeId) : undefined}
+            />
+          ))
+        : null}
       {open ? slice.running.map(worker) : null}
       {open && slice.moreRunning > 0 ? (
         <StepLink
@@ -277,7 +300,9 @@ export function MobileBotChatTree({
   query,
   actions,
   heading,
-  note
+  note,
+  workspaceChats,
+  client
 }: {
   bot: TreeBot
   /** The phone's key for the bot's host; folds are kept under it. */
@@ -293,12 +318,26 @@ export function MobileBotChatTree({
   /** In place of Chats and its count, with no search: a list of only someone's own chats. */
   heading?: string
   note?: BotChatTreeNote
+  /** Every workspace under the bot, by the chat it sits under, from the tree's read. */
+  workspaceChats?: Readonly<Record<string, string>>
+  /** The host the tree was read from, for a workspace line's own record. */
+  client?: RpcClient | null
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
   const view = botChatListView(chats, { steps, query, search: searchState })
+  // Which chat each grouped workspace belongs to, then one read per id for its name and branch.
+  const linesByChat = useMemo(
+    () => (workspaceChats ? chatWorktreeIdsByChat(workspaceChats) : null),
+    [workspaceChats]
+  )
+  const allWorktreeIds = useMemo(
+    () => (linesByChat ? [...new Set([...linesByChat.values()].flat())] : []),
+    [linesByChat]
+  )
+  const worktreeLines = useChatWorktreeLines(client ?? null, allWorktreeIds)
   const group = ({ chat, matches }: BotChatSearchHit) => (
     <ChatGroup
       key={chat.chatId}
@@ -309,6 +348,8 @@ export function MobileBotChatTree({
       loadMore={loadMore}
       actions={actions}
       note={note?.(chat) ?? null}
+      worktreeIds={linesByChat?.get(chat.chatId) ?? []}
+      worktreeLines={worktreeLines}
     />
   )
   return (

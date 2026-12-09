@@ -144,6 +144,8 @@ export function MobileBotActivityTab({
           search={tree.search}
           query={chatQuery}
           actions={treeActions}
+          workspaceChats={tree.workspaceChats}
+          client={tree.client}
         />
       </>
     )

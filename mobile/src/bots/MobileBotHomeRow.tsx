@@ -137,9 +137,10 @@ export function MobileBotHomeRow({
             <MobileBotNeedsYouCount count={needsYou} />
           ) : null}
           {bot.upNext ? <MobileBotUpNextCount count={bot.upNext} /> : null}
-          {/* Its live chats list under it unfolded, so only a folded bot, or one whose chats this host
-              can't list, keeps a chevron; a down host's bot is its row alone. */}
-          {!down && (view.lineageCollapsed || (!bot.listsChats && count > 0)) && onToggle ? (
+          {/* Every bot with lines under it keeps a chevron, as the desktop's row does: tap it to
+              fold or unfold the bot's chats and workspaces at once; a down host's bot is its row
+              alone. */}
+          {!down && (view.lineageCollapsed || count > 0) && onToggle ? (
             <Pressable
               onPress={(event) => {
                 event.stopPropagation()
@@ -148,10 +149,10 @@ export function MobileBotHomeRow({
               accessibilityRole="button"
               accessibilityLabel={
                 view.lineageCollapsed
-                  ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
+                  ? t('bots.workspaces.show', 'Show {{name}}’s chats and workspaces', {
                       name: item.displayName
                     })
-                  : t('bots.workspaces.hide', 'Hide {{name}}’s workspaces', {
+                  : t('bots.workspaces.hide', 'Hide {{name}}’s chats and workspaces', {
                       name: item.displayName
                     })
               }

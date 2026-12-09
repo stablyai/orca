@@ -300,10 +300,19 @@ describe('MobileBotChatRow', () => {
       steps: {},
       dimmed: false
     })
-    expect(foldedItems).toHaveLength(1)
+    // A folded chat keeps one line per workspace, so its worktrees stay visible; the
+    // waiting-on-user workspace leads, and the workers themselves wait for the unfold.
+    expect(foldedItems).toHaveLength(3)
     const chatFacts = foldedItems![0].view.botChat!
     expect(chatFacts.open).toBe(false)
     expect(chatFacts.trailing).toEqual({ kind: 'summary', counts: { waiting: 1, running: 1 } })
+    expect(
+      foldedItems!
+        .slice(1)
+        .map((entry) => entry.row.worktreeId)
+        .sort()
+    ).toEqual(['wt-run-0', 'wt-wait-0'])
+    expect(foldedItems![1].view.botChatLine).toBeDefined()
 
     const renderer = renderRow(chatFacts, onOpen)
     const summaryPressable = pressableAncestor(findTextNode(renderer, '1 needs you · 1 running'))
