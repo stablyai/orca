@@ -31,9 +31,14 @@ export function BotPersonNameText({
 
 const MARKER = '\u0000person\u0000'
 
+// The sentence's own words give way first, so the name keeps the room the label leaves it.
+const SENTENCE_WORDS = 'min-w-0 shrink-[1000] overflow-hidden text-ellipsis whitespace-pre'
+
 /**
- * A sentence naming a person ("{{person}} asked for access"), in the language's own order, where only the
- * name truncates. Falls back to the whole sentence, truncating, if a translation drops the placeholder.
+ * A sentence naming a person ("{{person}} asked for access"), in the language's own order, on one line:
+ * the label never shrinks, the sentence's words shorten first, and the name shortens last, so who is
+ * asking stays visible. Falls back to the whole sentence, truncating, if a translation drops the
+ * placeholder.
  */
 export function BotPersonSentenceText({
   sentence,
@@ -52,12 +57,13 @@ export function BotPersonSentenceText({
     return <span className={cn('min-w-0 truncate', className)}>{sentence(name + label)}</span>
   }
   const before = text.slice(0, at)
-  const after = label + text.slice(at + MARKER.length)
+  const tail = text.slice(at + MARKER.length)
   return (
     <span className={cn('flex min-w-0', className)}>
-      {before ? <span className="shrink-0 whitespace-pre">{before}</span> : null}
+      {before ? <span className={SENTENCE_WORDS}>{before}</span> : null}
       <span className="min-w-0 truncate">{name}</span>
-      {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
+      {label ? <span className="shrink-0 whitespace-pre">{label}</span> : null}
+      {tail ? <span className={SENTENCE_WORDS}>{tail}</span> : null}
     </span>
   )
 }

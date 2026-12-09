@@ -25,20 +25,21 @@ export function phonePersonParts(
   return connectorPersonParts(person, phonePersonSuffixes(t))
 }
 
-/** A sentence naming a person whose name comes first: the name, then the label and the rest, which a
- *  one-line row keeps whole. Null when the language puts words before the name. */
+/** A sentence naming a person whose name comes first, in parts for a one-line row: the name, its
+ *  label (kept whole) and the sentence's words after it (shortened first). Null when the language
+ *  puts words before the name; the row then shows the whole sentence. */
 export function phonePersonSentenceParts(
   sentence: (person: string) => string,
   t: Translate,
   person: StructuredPersonName
-): { name: string; rest: string } | null {
+): { name: string; label: string; tail: string } | null {
   const marker = '\u0000person\u0000'
   const text = sentence(marker)
   if (!text.startsWith(marker)) {
     return null
   }
   const { name, label } = phonePersonParts(t, person)
-  return { name, rest: label + text.slice(marker.length) }
+  return { name, label, tail: text.slice(marker.length) }
 }
 
 /** A person's name with their standing worded in the phone's language. */
