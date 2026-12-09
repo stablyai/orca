@@ -150,7 +150,11 @@ export function createHostAutomaticSwitchAdapters(
                 return recovery.transcriptPath
               },
               canPrepare: selection.accountMutationIdle,
-              modelFallback: { of: deps.fallbackModel, mark: markModelFallback },
+              modelFallback: {
+                of: deps.fallbackModel,
+                mark: markModelFallback,
+                holds: markModelFallback.holds
+              },
               select: async (id, beforeCommit) => {
                 const fromAccountId = terminal?.hostAccount()
                 const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)

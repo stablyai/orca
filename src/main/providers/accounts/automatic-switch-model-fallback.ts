@@ -20,6 +20,8 @@ export type ModelFallbackDeps = {
     fallback: ChatModelFallback,
     end?: true
   ) => Promise<boolean>
+  /** Whether the chat still holds this fallback of an earlier move; one being taken back is not held. */
+  holds: (cut: Pick<AutomaticAccountSwitchChatCut, 'id'>, fallback: ChatModelFallback) => boolean
 }
 
 /** What one switch may do when no account has room for its chats' model. `offered`: they share a
@@ -47,7 +49,7 @@ export function planModelFallback(
         return select()
       }
       return shared && deps
-        ? commitWithModelFallback(shared, deps.mark, isCurrent, now, select)
+        ? commitWithModelFallback(shared, deps, isCurrent, now, select)
         : undefined
     }
   }
@@ -56,10 +58,11 @@ export function planModelFallback(
 /** Runs `select` with every chat's fallback already saved, so no send after the move starts on the
  *  model the account lacks. Undefined, with the saved ones taken back, when a chat changed, one
  *  could not be saved or `select` moved nothing. A chat still on the fallback of an earlier move
- *  keeps that one: nothing is saved for it, so nothing of it can be taken back. */
+ *  keeps that one: nothing is saved for it, so nothing of it can be taken back. Its cut may be
+ *  older than a take-back, so the held fallback is read again here. */
 async function commitWithModelFallback<T extends object>(
   shared: SharedModelFallback<AutomaticAccountSwitchChatCut>,
-  mark: ModelFallbackDeps['mark'],
+  { mark, holds }: Pick<ModelFallbackDeps, 'mark' | 'holds'>,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   now: number,
   select: () => Promise<T | undefined>
@@ -72,7 +75,11 @@ async function commitWithModelFallback<T extends object>(
       if (!from || !isCurrent(chat)) {
         return undefined
       }
-      if (activeChatModelFallback(chat.record)) {
+      const held = activeChatModelFallback(chat.record)
+      if (held) {
+        if (!holds(chat, held)) {
+          return undefined
+        }
         continue
       }
       const fallback = { from, to: shared.to, turnItemId: chat.cut.turnItemId, at: now }

@@ -16,6 +16,8 @@ type Deps = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue' | 'lau
   store: Pick<StructuredAgentSessionHostDeps['store'], 'updateRecord'>
 }
 
+const accountMoved = new Error('account moved')
+
 /** The model this send runs on while the chat's fallback is in force. The fallback ends here, at
  *  the next send, once a fresh reading of the account the chat launches on shows room for the
  *  chat's own model. Anything short of that keeps the fallback. */
@@ -50,24 +52,30 @@ export async function structuredSendFallbackModel(
       reading.updatedAt >= fallback.at &&
       Boolean(reading[window]) &&
       subscriptionSpentUntil(reading, window, at) === undefined
-    // An account move while the reading was fetched makes it another account's.
-    if (!hasRoom || witness() !== read) {
+    if (!hasRoom) {
       return model
     }
-    const ended = await deps.store.updateRecord(record.sessionId, {
-      kind: 'model-fallback-end',
-      fallback,
-      now: at
-    })
+    const ended = await deps.store.updateRecord(
+      record.sessionId,
+      { kind: 'model-fallback-end', fallback, now: at },
+      // Runs in the store's queue, so an account move up to the write keeps the fallback.
+      () => {
+        if (witness() !== read) {
+          throw accountMoved
+        }
+      }
+    )
     if (!ended) {
       return model
     }
   } catch (error) {
-    ctx.logger.warn('ending the model fallback failed', {
-      scope: 'chat-model-return',
-      sessionId: record.sessionId,
-      error
-    })
+    if (error !== accountMoved) {
+      ctx.logger.warn('ending the model fallback failed', {
+        scope: 'chat-model-return',
+        sessionId: record.sessionId,
+        error
+      })
+    }
     return model
   }
   await ctx.journal

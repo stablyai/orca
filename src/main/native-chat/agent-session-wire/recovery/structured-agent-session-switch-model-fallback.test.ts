@@ -10,6 +10,7 @@ it('takes a saved fallback back once the store accepts writes again', async () =
   let record = agentSessionRecordFixture({ sessionId: 'chat', options: { model: 'fable' } })
   let refuse = false
   const store = {
+    getRecord: () => record,
     updateRecord: async (_id: string, command: AgentSessionModelFallbackCommand) => {
       if (refuse) {
         throw new Error('SQLITE_FULL')
@@ -30,6 +31,8 @@ it('takes a saved fallback back once the store accepts writes again', async () =
   refuse = true
   expect(await mark(cut, fallback, true)).toBe(false)
   expect(record.modelFallback).toEqual(fallback)
+  // A later switch must not count on a fallback that is about to be taken back.
+  expect(mark.holds(cut, fallback)).toBe(false)
 
   refuse = false
   await mark.settle()

@@ -27,7 +27,8 @@ it('takes back only the fallbacks it saved when the account does not move', asyn
       mark: async (cut, _fallback, end) => {
         writes.push(`${end ? 'end' : 'save'}:${cut.id}`)
         return true
-      }
+      },
+      holds: () => true
     },
     () => true,
     9
@@ -38,6 +39,25 @@ it('takes back only the fallbacks it saved when the account does not move', asyn
   expect(writes).toEqual(['save:new', 'end:new'])
 })
 
+it('moves no account for a chat whose earlier fallback has been taken back since its cut', async () => {
+  const selected: string[] = []
+  const plan = planModelFallback(
+    'claude',
+    [chat('held', earlier)],
+    { of: () => 'opus', mark: async () => true, holds: () => false },
+    () => true,
+    9
+  )
+
+  const moved = await plan.commit({ modelFallback: true }, async () => {
+    selected.push('account-b')
+    return {}
+  })
+
+  expect(moved).toBeUndefined()
+  expect(selected).toEqual([])
+})
+
 it('offers no fallback while a terminal on the metered model is stopped with the chats', () => {
   const terminal: AutomaticAccountSwitchCut = {
     id: 'pane',
@@ -45,7 +65,7 @@ it('offers no fallback while a terminal on the metered model is stopped with the
     cut: { chain: 0, turnItemId: 'turn-pane', turnEndedAt: 5, resetsAt: 50 },
     home
   }
-  const deps = { of: () => 'opus', mark: async () => true }
+  const deps = { of: () => 'opus', mark: async () => true, holds: () => true }
 
   expect(planModelFallback('claude', [chat('a'), terminal], deps, () => true, 9).offered).toBe(
     false
