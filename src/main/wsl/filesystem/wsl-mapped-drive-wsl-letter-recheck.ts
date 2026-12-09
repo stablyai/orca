@@ -3,14 +3,14 @@
  * share, or off WSL) without ever opening the drive. A persistent mapping is compared in-process
  * against HKCU\Network\<letter>\RemotePath, the value `net use /persistent:yes` and Explorer's
  * "Reconnect at sign-in" write (and the classifier's script reads first), so no process runs
- * until it differs. A session-only mapping or a subst has no such key: those are caught only by
- * a timed classifier run, and only while some distro may be stopped, since a remap to a running
- * distro boots nothing.
+ * until it differs; a gate then waits for that run. A session-only mapping or a subst has no such
+ * key: those are caught only by a timed classifier run in the background, and only while another
+ * distro may be stopped, since a remap to a running distro boots nothing.
  */
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { getCachedWslDistros } from '../discovery/distro-catalog'
-import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
+import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-running-distro-cache'
 import { peekWslInstallation } from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
 import {
@@ -22,11 +22,10 @@ import { isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 const MINUTE = 60_000
 // After a run, a registry value the classifier still disagrees with waits this long to rerun.
 const MISMATCH_RERUN_MS = 10_000
-// The timer for a letter with no registry key: a minute when another distro may be stopped and
-// could be the remap's target, five otherwise; doubled per run that found no drive there.
-const FALLBACK_MULTI_DISTRO_MS = MINUTE
-const FALLBACK_SINGLE_DISTRO_MS = 5 * MINUTE
-const FALLBACK_MAX_MS = 30 * MINUTE
+// The timer for a letter with no registry key (see timerIntervalMs).
+const TIMER_KNOWN_STOPPED_MS = MINUTE
+const TIMER_UNKNOWN_MS = 5 * MINUTE
+const TIMER_MAX_MS = 30 * MINUTE
 const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 
 type RegistryRead = { share: string } | 'absent' | 'unreadable'
@@ -67,46 +66,58 @@ function sameShare(left: string, right: string): boolean {
   return normalize(left) === normalize(right)
 }
 
-/** Every distro was named by a running list from the last minute (no new wsl.exe). */
-function everyWslDistroSeenRunning(distros: readonly string[] | null): boolean {
-  return (
-    distros !== null &&
-    distros.every((distro) => wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: MINUTE }))
-  )
+/** The last running list, when probed within the last minute; null when none is that fresh. */
+function recentRunningDistros(): readonly string[] | null {
+  const observation = peekConfirmedRunningWslDistrosObservation()
+  return observation && performance.now() - observation.probeStartedAt <= MINUTE
+    ? observation.distros
+    : null
 }
 
-function fallbackIntervalMs(letter: string, distros: readonly string[]): number {
-  const base = distros.length > 1 ? FALLBACK_MULTI_DISTRO_MS : FALLBACK_SINGLE_DISTRO_MS
-  return Math.min(base * 2 ** (misses.get(letter) ?? 0), FALLBACK_MAX_MS)
+const sameDistro = (left: string, right: string): boolean =>
+  left.trim().toLowerCase() === right.trim().toLowerCase()
+
+/**
+ * How long a letter with no registry key waits for a timed run, or null for none: a remap can boot
+ * only another distro that isn't running, so none while every other one ran in a recent list, nor
+ * while the saved one is missing from it (its reads are refused anyway). A minute when another is
+ * known stopped, five when no recent list says; doubled per run that found no drive there.
+ */
+function timerIntervalMs(letter: string, savedDistro: string): number | null {
+  const distros = getCachedWslDistros()
+  const others = (distros ?? []).filter((distro) => !sameDistro(distro, savedDistro))
+  if (peekWslInstallation() === 'absent' || others.length === 0) {
+    return null
+  }
+  const running = recentRunningDistros()
+  const isRunning = (distro: string): boolean =>
+    running?.some((candidate) => sameDistro(candidate, distro)) ?? false
+  if (running && (!isRunning(savedDistro) || others.every(isRunning))) {
+    return null
+  }
+  const base = running ? TIMER_KNOWN_STOPPED_MS : TIMER_UNKNOWN_MS
+  return Math.min(base * 2 ** (misses.get(letter) ?? 0), TIMER_MAX_MS)
 }
 
-/** Whether `letter`, saved as a distro share, is due a classifier run now. */
-function isDue(letter: string, now: number): boolean {
+/**
+ * Whether `letter`, saved as a distro share, is due a classifier run now: `mismatch` when its
+ * persistent mapping names another share, `timer` when it has none and its timer is up.
+ */
+function dueReason(letter: string, now: number): 'mismatch' | 'timer' | null {
   const saved = wslMappedDriveLastKnownWslShare(letter)
   const distro = saved ? parseWslUncPath(saved)?.distro : undefined
   // A held-stopped saved distro is already refused; its refusal re-verifies on its own cadence.
   if (!saved || !distro || isWslDistroStoppedHeld(distro)) {
-    return false
+    return null
   }
   const at = driveLetterClassifiedAt(letter)
   const age = at === undefined ? Number.POSITIVE_INFINITY : now - at
   const persistent = readRegistryShare(letter)
   if (typeof persistent === 'object') {
-    return !sameShare(persistent.share, saved) && age >= MISMATCH_RERUN_MS
+    return !sameShare(persistent.share, saved) && age >= MISMATCH_RERUN_MS ? 'mismatch' : null
   }
-  // The timer only matters while the saved distro runs: a stopped one refuses the read anyway.
-  if (!wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: MINUTE })) {
-    return false
-  }
-  const distros = getCachedWslDistros()
-  if (
-    peekWslInstallation() === 'absent' ||
-    !distros?.length ||
-    everyWslDistroSeenRunning(distros)
-  ) {
-    return false
-  }
-  return age >= fallbackIntervalMs(letter, distros)
+  const interval = timerIntervalMs(letter, distro)
+  return interval !== null && age >= interval ? 'timer' : null
 }
 
 /** One classifier run for every letter saved in WSL; a run in flight is joined, not repeated. */
@@ -134,21 +145,25 @@ function runForAllWslLetters(): Promise<void> {
   return running
 }
 
-function dueLetter(path: string, now: number): string | null {
+function dueReasonForPath(path: string, now: number): 'mismatch' | 'timer' | null {
   const letter = process.platform === 'win32' ? DRIVE_PATH.exec(path)?.[1]?.toUpperCase() : null
-  return letter && letter !== 'C' && isDue(letter, now) ? letter : null
+  return letter && letter !== 'C' ? dueReason(letter, now) : null
 }
 
 /**
- * A gate about to allow a read on a drive saved as a distro share: when the letter is due, waits
- * for its classifier run, so a remap to a stopped distro is refused on this read.
+ * A gate about to allow a read on a drive saved as a distro share. A persistent mapping that names
+ * another share is classified before answering, so a remap to a stopped distro is refused on this
+ * read; a timed run only starts in the background, as the gate fronts editor reads.
  */
 export async function confirmWslMappedDriveLetter(
   path: string,
   now: number = Date.now()
 ): Promise<void> {
-  if (dueLetter(path, now)) {
+  const reason = dueReasonForPath(path, now)
+  if (reason === 'mismatch') {
     await runForAllWslLetters()
+  } else if (reason === 'timer') {
+    void runForAllWslLetters()
   }
 }
 
@@ -157,7 +172,7 @@ export function recheckWslMappedDriveLetterInBackground(
   path: string,
   now: number = Date.now()
 ): void {
-  if (dueLetter(path, now)) {
+  if (dueReasonForPath(path, now)) {
     void runForAllWslLetters()
   }
 }

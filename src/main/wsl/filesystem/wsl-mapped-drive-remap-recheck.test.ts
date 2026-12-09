@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import type * as RunningCache from '../discovery/wsl-running-distro-cache'
 import {
   installMappedDriveClassifierHarness,
   type RunResult,
   type WslSetup
 } from './wsl-mapped-drive-classifier-test-harness'
 
-const { readState, runProcess, seenRunning, persistent } = vi.hoisted(() => ({
+const { readState, runProcess, seenRunning, persistent, listing } = vi.hoisted(() => ({
   // Distros the last running list (the gate's lease) named; no wsl.exe is run to learn it.
   seenRunning: new Set<string>(),
+  // Whether a running list was probed recently; stale when false.
+  listing: { fresh: true },
   // HKCU\Network\<letter>\RemotePath: what a persistent mapping (`net use /persistent:yes`) saves.
   persistent: new Map<string, string>(),
   readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
@@ -24,6 +27,11 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: readState,
   wasWslDistroLastSeenRunningSettled: (distro: string) => seenRunning.has(distro)
+}))
+vi.mock('../discovery/wsl-running-distro-cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof RunningCache>()),
+  peekConfirmedRunningWslDistrosObservation: () =>
+    listing.fresh ? { distros: [...seenRunning], probeStartedAt: performance.now() } : null
 }))
 vi.mock('../../windows/windows-native-registry', () => ({
   loadWindowsNativeRegistry: () => ({
@@ -62,11 +70,16 @@ beforeEach(() => {
   vi.setSystemTime(START)
 })
 
-const { classifierSays } = installMappedDriveClassifierHarness({ readState, runProcess, wsl })
+const { classifierSays, classifierWaits } = installMappedDriveClassifierHarness({
+  readState,
+  runProcess,
+  wsl
+})
 
 beforeEach(() => {
   wsl.distros = ['Ubuntu', 'Debian']
   persistent.clear()
+  listing.fresh = true
   seenRunning.clear()
   seenRunning.add('Ubuntu')
   // Ubuntu, the saved distro, runs; Debian, the one a drive is remapped to, is stopped.
@@ -134,16 +147,28 @@ describe('a drive saved as a running distro share', () => {
     expect(runProcess).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a session-only remap to a stopped distro within a minute', async () => {
+  it('catches a session-only remap to a stopped distro after a minute, never stalling a read', async () => {
     await classifiedAsUbuntu(['L'])
     // Outside Orca: `net use L: \\wsl.localhost\Debian /persistent:no`; no registry key.
-    classifierSays(`L||${DEBIAN}`)
     vi.setSystemTime(START + MINUTE - 1)
     expect(await refusedRead('L:\\src\\app')).toEqual({ distro: undefined, read: true })
     expect(runProcess).not.toHaveBeenCalled()
     vi.setSystemTime(START + MINUTE)
-    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+    // The timed run starts in the background: this read answers while PowerShell is still running.
+    const finish = classifierWaits(`L||${DEBIAN}`)
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: undefined, read: true })
     expect(runProcess).toHaveBeenCalledTimes(1)
+    finish()
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    await vi.waitFor(() => expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Debian'))
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+  })
+
+  it('waits five minutes when no recent running list says which distros run', async () => {
+    listing.fresh = false
+    await classifiedAsUbuntu(['L'])
+    await readStorm(10, ['L'])
+    expect(runProcess).toHaveBeenCalledTimes(2)
   })
 
   it('stops counting as WSL-backed after a remap to a local folder, while a distro is stopped', async () => {
@@ -178,12 +203,31 @@ describe('a drive saved as a running distro share', () => {
 })
 
 describe('a drive saved as a stopped distro share', () => {
-  it('runs no more classifiers over ten minutes than its refusals did before', async () => {
+  it.each([
+    ['a recent running list', true],
+    ['no recent running list', false]
+  ])('runs no more classifiers over ten minutes than before, with %s', async (_, fresh) => {
     readState.mockResolvedValue('stopped')
     seenRunning.clear()
+    listing.fresh = fresh
     await classifiedAsUbuntu(['L', 'M'])
     await readStorm(10, ['L', 'M'])
     // As before this change: each letter's refusal re-verifies once every five minutes, nothing more.
     expect(runProcess.mock.calls.length).toBeLessThanOrEqual(4)
+  })
+
+  it('never rechecks while its distro is held stopped, even with no recent running list', async () => {
+    readState.mockResolvedValue('stopped')
+    seenRunning.clear()
+    listing.fresh = false
+    await classifiedAsUbuntu(['L'])
+    vi.setSystemTime(START + 5 * MINUTE)
+    // A refusal just read Ubuntu stopped.
+    const { holdWslDistroStopped } = await import('./wsl-stopped-distro-hold')
+    holdWslDistroStopped('Ubuntu')
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    lastKnown.isWslBackedPath('L:\\src\\a')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(runProcess).not.toHaveBeenCalled()
   })
 })
