@@ -15,7 +15,7 @@ import {
   RELAY_READINESS_SQL_GRACE_MS
 } from './relay-readiness.js'
 import type { EdgeRelayConfig } from './edge-relay.js'
-import { loadIpCountryTable } from './ip-country.js'
+import { canonicalIp, loadIpCountryTable } from './ip-country.js'
 
 export const RELAY_MAX_CELL_CAPACITY_REQUESTS = 100_000
 export const RELAY_DATABASE_POOL_MAX = 10
@@ -195,6 +195,21 @@ const EnvSchema = z.object({
   // Path of an IP → country table baked into the image (ip-country.ts); unset: every ask's
   // country is unknown, so no country exclusion of director/edge.json removes anyone.
   ORCA_RELAY_IP_COUNTRY_DB: z.preprocess((value) => (value === '' ? undefined : value), z.string().optional()),
+  // Comma-separated addresses of our external HTTPS load balancer(s) in front of the director (set
+  // by Terraform). An ask whose last X-Forwarded-For entry is one of them is geolocated by the entry
+  // before it (`<client>, <load balancer>`); any other ask by its last entry, as on the direct
+  // Cloud Run path (ip-country.ts forwardedClientIp). Unset or empty: the last entry, as before.
+  ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: z
+    .string()
+    .default('')
+    .refine(
+      (value) =>
+        value
+          .split(',')
+          .map((entry) => entry.trim())
+          .every((entry) => entry.length === 0 || canonicalIp(entry) !== undefined),
+      'ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES must list IP addresses'
+    ),
   DATABASE_URL: z.string().optional(),
   ORCA_RELAY_DATA_DIR: z.string().default('./data/relay')
 })
@@ -462,6 +477,23 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
 
 const RELAY_HOST_ID_PATTERN = /^[A-Za-z0-9_-]{16}$/
 
+// ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: canonical addresses (ip-country.ts canonicalIp),
+// or nothing for an empty list. A value that is not an IP address fails the boot.
+function trustedProxyAddresses(value: string): { ipCountryTrustedProxies?: ReadonlySet<string> } {
+  const addresses = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => {
+      const canonical = canonicalIp(entry)
+      if (canonical === undefined) {
+        throw new Error('ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES must list IP addresses')
+      }
+      return canonical
+    })
+  return addresses.length === 0 ? {} : { ipCountryTrustedProxies: new Set(addresses) }
+}
+
 function hostIdList(value: string, name: string): Set<string> {
   const ids = value
     .split(',')
@@ -526,6 +558,7 @@ function parseEdgeConfig(
     ...(parsed.ORCA_RELAY_IP_COUNTRY_DB === undefined
       ? {}
       : { ipCountry: loadIpCountryTable(parsed.ORCA_RELAY_IP_COUNTRY_DB) }),
+    ...trustedProxyAddresses(parsed.ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES),
     ...(parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS === undefined
       ? {}
       : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),

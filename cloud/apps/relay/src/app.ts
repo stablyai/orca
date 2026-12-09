@@ -517,7 +517,13 @@ export function createRelayApp(
     // sticky and reserve lanes would read the edge row as not live and re-place the host.
     const edge = operations.edgeAssignments
     // From the IP table only; the address itself is never kept or logged.
-    const country = edge ? requestCountry(edge.config.ipCountry, context.req.header('x-forwarded-for')) : null
+    const country = edge
+      ? requestCountry(
+          edge.config.ipCountry,
+          context.req.header('x-forwarded-for'),
+          edge.config.ipCountryTrustedProxies
+        )
+      : null
     if (edge?.config.ipCountry) {
       edge.regionCountries.record(requestedRegion, country)
     }

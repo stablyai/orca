@@ -9,26 +9,60 @@ export type IpCountryLookup = {
   country(ip: string): string | undefined
 }
 
-// The client address of a request that reached the director straight through Cloud Run's front
-// end (a domain mapping, no load balancer and no proxy in front): the front end appends the peer
-// it accepted the connection from to X-Forwarded-For, so the last entry is the client and every
-// earlier one is whatever the client sent (forgeable). `trustedProxyHops` skips proxies of ours
-// appended after it (1 behind an external load balancer). Undefined when there is no such hop.
-export function forwardedClientIp(header: string | undefined, trustedProxyHops = 0): string | undefined {
+// The client address of a director request. Reached straight through Cloud Run's front end (the
+// run.app URL or a domain mapping), the front end appends the peer it accepted the connection from
+// to X-Forwarded-For, so the last entry is the client and every earlier one is whatever the client
+// sent (forgeable). Reached through our external HTTPS load balancer, the header ends
+// `<client>, <load balancer>`. `trustedProxies` (ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES,
+// canonical forms from canonicalIp): when the last entry is one of them, the entry before it is the
+// client; otherwise the last entry is, as on the direct path. No caller can connect from the load
+// balancer's address, so that last entry cannot be forged. Undefined when there is no usable hop
+// (also a header that is only the load balancer's address): never an earlier, forgeable entry.
+export function forwardedClientIp(
+  header: string | undefined,
+  trustedProxies?: ReadonlySet<string>
+): string | undefined {
   const hops = (header ?? '')
     .split(',')
     .map((hop) => hop.trim())
     .filter((hop) => hop.length > 0)
-  const client = hops[hops.length - 1 - trustedProxyHops]
+  let at = hops.length - 1
+  if (trustedProxies !== undefined && trustedProxies.size > 0) {
+    const last = hops[at]
+    const canonical = last === undefined ? undefined : canonicalIp(last)
+    if (canonical !== undefined && trustedProxies.has(canonical)) {
+      at -= 1
+    }
+  }
+  const client = hops[at]
   return client !== undefined && (isIPv4(client) || isIPv6(client)) ? client : undefined
 }
 
+// One spelling per address, so a configured load balancer address matches however the header
+// writes it: IPv4 as is, IPv4-mapped IPv6 as its IPv4 address, other IPv6 as eight lower-case
+// hex groups. Undefined for anything that is not an address.
+export function canonicalIp(ip: string): string | undefined {
+  if (isIPv4(ip)) {
+    return ip
+  }
+  if (!isIPv6(ip)) {
+    return undefined
+  }
+  const groups = ipv6Groups(ip)
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return `${groups[6]! >>> 8}.${groups[6]! & 0xff}.${groups[7]! >>> 8}.${groups[7]! & 0xff}`
+  }
+  return groups.map((group) => group.toString(16)).join(':')
+}
+
 // The ask's country: null when unknown (no table, no usable hop, or not in the table).
+// `trustedProxies` as in forwardedClientIp; absent or empty: the last entry, exactly as before.
 export function requestCountry(
   lookup: IpCountryLookup | undefined,
-  forwardedFor: string | undefined
+  forwardedFor: string | undefined,
+  trustedProxies?: ReadonlySet<string>
 ): string | null {
-  const ip = lookup ? forwardedClientIp(forwardedFor) : undefined
+  const ip = lookup ? forwardedClientIp(forwardedFor, trustedProxies) : undefined
   return (ip !== undefined && lookup?.country(ip)) || null
 }
 

@@ -465,4 +465,26 @@ describe('relay edge configuration', () => {
     expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: '1' }).edge?.regionlessDrainCohort).toBe(true)
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: 'yes' })).toThrow()
   })
+
+  it('skips a load balancer hop before the ask country only for ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES (default none)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('ipCountryTrustedProxies')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: '' }).edge).not.toHaveProperty(
+      'ipCountryTrustedProxies'
+    )
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: ' , ' }).edge).not.toHaveProperty(
+      'ipCountryTrustedProxies'
+    )
+    expect(
+      loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: ' 198.51.100.250, 2001:DB8::FE ' }).edge
+        ?.ipCountryTrustedProxies
+    ).toEqual(new Set(['198.51.100.250', '2001:db8:0:0:0:0:0:fe']))
+    for (const bad of ['lb.example.com', '198.51.100.250/32', '198.51.100.250:443', '198.51.100.256']) {
+      expect(() => loadRelayConfig({ ...env, ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES: bad })).toThrow()
+    }
+  })
 })
