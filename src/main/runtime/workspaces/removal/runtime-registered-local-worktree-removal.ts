@@ -27,12 +27,24 @@ import {
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
-import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operation-options'
+import {
+  normalizeLocalBranchRef,
+  type VerifiedMergedBranchHead
+} from '../../../git/worktrees/worktree-operation-options'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+
+// Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
+function withArchiveFields(
+  result: RemoveWorktreeResult,
+  fields: Partial<RemoveWorktreeResult>
+): RemoveWorktreeResult {
+  const warning = [fields.warning, result.warning].filter(Boolean).join(' ')
+  return { ...result, ...fields, ...(warning ? { warning } : {}) }
+}
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
 export function removeRuntimeRegisteredLocalWorktree(
@@ -69,6 +81,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
+  verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
   /** Legacy callers join accepted policy; explicit requests must match it. */
@@ -171,6 +184,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       repoPath: repo.path,
       worktree: registeredWorktree,
       deleteBranch: args.deleteBranch,
+      verifiedMergedBranch: args.verifiedMergedBranch,
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
@@ -185,7 +199,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       await args.finishRemoval(result, true, registeredWorktree.head)
     }
     args.publish()
-    return { ...result, ...acceptedFields }
+    return withArchiveFields(result, acceptedFields)
   }
   const { refreshed, guard, removeLinkedPaths } = prepared
   if (args.isArchive && guard.markerOptions.forbidAnyMarker) {
@@ -221,7 +235,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     if (!background) {
       const { result } = await runFinish()
       args.publish()
-      return { ...result, ...settledArchiveFields }
+      return withArchiveFields(result, settledArchiveFields)
     }
     // After all refusals, detach slow Git deletion so request timeout cannot cancel it; clients follow the removing marker.
     void startBackgroundWorktreeRemoval({
@@ -239,7 +253,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return { ...result, ...settledArchiveFields }
+        return withArchiveFields(result, settledArchiveFields)
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)
@@ -258,6 +272,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'localOptions'
   | 'force'
   | 'deleteBranch'
+  | 'verifiedMergedBranch'
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'

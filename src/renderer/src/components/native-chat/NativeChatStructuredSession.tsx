@@ -75,7 +75,7 @@ import {
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
-  const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId)
+  const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId, props.isVisible)
   const fileLinkContext = useNativeChatFileLinkContext(props.tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
@@ -169,16 +169,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
-  const hostFind = useStructuredNativeChatHostFind(props.target, props.sessionId, controller)
+  const hostFind = useStructuredNativeChatHostFind(
+    props.target,
+    props.sessionId,
+    controller,
+    surface.find.isOpen
+  )
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
-    pendingSwitch: hostExecution.pendingSwitch,
-    controller,
     worktreeId: ownerWorktreeId ?? undefined,
-    transportEnabled: provisionalLaunch.transportEnabled
+    transportEnabled: provisionalLaunch.transportEnabled,
+    queuedCards: submits.queuedMessages.cards
   })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
@@ -372,9 +376,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 chatWorktreeId={ownerWorktreeId ?? null}
                 agentName={agentLabel}
                 statedFailures={startFailures}
-                steerHeld={
-                  bot.stopControls.stopping || hostHeld || hostExecution.pendingSwitch !== null
-                }
+                steerHeld={bot.stopControls.stopping || hostHeld}
                 focusComposer={focusComposer}
                 editAttachTo={{ terminalTabId: props.tabId, agent: activeAgent, transport }}
               />
@@ -389,11 +391,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
-                steerHead={
-                  bot.stopControls.stopping || hostExecution.pendingSwitch !== null
-                    ? undefined
-                    : submits.queuedMessages.steerHead
-                }
+                steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}

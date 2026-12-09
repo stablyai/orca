@@ -115,9 +115,9 @@ export async function statusNoteInstead(
     return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
   }
   const sameBot = target.id === bot.id
-  // A worker reports to its creator, which can reply to the bot request.
-  const askerSessionId = sameBot && !acting.worker ? (receiving.chat ?? target.chatSessionId) : null
-  if (!sameBot || askerSessionId) {
+  const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
+  // Only the creator can reply to an ask (reply-follow-up), so asks hold its status, never its worker's.
+  if (!acting.worker && (!sameBot || askerSessionId)) {
     const store = runtime.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)

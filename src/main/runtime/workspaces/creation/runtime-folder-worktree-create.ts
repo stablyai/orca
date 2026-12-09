@@ -119,10 +119,9 @@ export async function createRuntimeFolderWorktree(args: {
         path: settings.workspaceDir,
         nestWorkspaces: settings.nestWorkspaces
       },
-      ...(request.automationProvenance
-        ? { automationProvenance: request.automationProvenance }
-        : {}),
-      ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
+      automationProvenance: request.automationProvenance,
+      cliProvenance: request.cliProvenance,
+      botOwner: request.botOwner,
       creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
       ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
       ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
