@@ -2303,6 +2303,26 @@
     },
     "checkStatus": {
       "cancelled": "Cancelled"
+    },
+    "gitlabMergeState": {
+      "mergedHint": "This merge request is already merged",
+      "closedHint": "This merge request is closed",
+      "draftHint": "This merge request is still a draft",
+      "conflictsHint": "GitLab reports merge conflicts",
+      "approvalRequiredHint": "GitLab requires approval before this MR can merge",
+      "changesRequestedHint": "A reviewer requested changes on this merge request",
+      "unresolvedThreadsLabel": "Unresolved threads",
+      "unresolvedThreadsHint": "GitLab requires unresolved discussions to be resolved before merge",
+      "checksMustPassLabel": "Checks must pass",
+      "checksMustPassHint": "GitLab requires the pipeline to succeed before this MR can merge",
+      "checksRunningHint": "The pipeline is still running",
+      "checkingHint": "GitLab is still computing this merge request status",
+      "blockedHint": "GitLab reports this merge request is blocked",
+      "unreportedHint": "GitLab has not reported a final merge status",
+      "mergeableChecksFailedHint": "GitLab says this MR can merge, but some pipeline jobs failed",
+      "mergeableChecksPendingHint": "GitLab says this MR can merge, but the pipeline is still pending",
+      "mergeableHint": "GitLab says this MR can merge",
+      "mergeConfirmMessage": "This will merge !{{number}} into its base branch."
     }
   },
   "workspace": {
