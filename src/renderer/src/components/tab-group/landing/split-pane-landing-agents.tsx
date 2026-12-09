@@ -98,7 +98,6 @@ export function LandingDefaultAgentItem({
     <CommandItem value="default-agent" selection="palette" onSelect={launchDefault}>
       {defaultAgent ? <AgentIcon agent={defaultAgent} size={16} /> : <Bot />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <LandingItemShortcut label={shortcut} />
       <DropdownMenu open={pickerOpen} onOpenChange={onPickerOpenChange}>
         <DropdownMenuTrigger asChild>
           <button
@@ -133,6 +132,7 @@ export function LandingDefaultAgentItem({
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>
+      <LandingItemShortcut label={shortcut} />
     </CommandItem>
   )
 }
