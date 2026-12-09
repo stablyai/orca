@@ -24550,7 +24550,6 @@
     "windowMarker": {
       "inAnotherWindow": "在另一窗口中",
       "inOtherWindows": "在其他窗口中",
-      "poppedOutTooltip": "已在独立窗口打开，点击显示",
       "aggregateNeedsYou": "{{count}} 项需要你",
       "aggregateFailed": "{{count}} 项失败",
       "aggregateWorking": "{{count}} 项工作中",

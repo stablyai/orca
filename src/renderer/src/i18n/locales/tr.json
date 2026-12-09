@@ -307,7 +307,6 @@
     "windowMarker": {
       "inAnotherWindow": "Başka bir pencerede",
       "inOtherWindows": "Diğer pencerelerde",
-      "poppedOutTooltip": "Ayrı pencerede, göstermek için tıklayın",
       "aggregateNeedsYou": "{{count}} sizi bekliyor",
       "aggregateFailed": "{{count}} hata verdi",
       "aggregateWorking": "{{count}} çalışıyor",

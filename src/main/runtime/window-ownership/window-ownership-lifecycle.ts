@@ -22,6 +22,7 @@ import {
   desiredOwners,
   diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -65,6 +66,30 @@ export function applyRestoreReserveToState(
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
   state.syncHasClaims()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    ports.windows.broadcastChanged(state.claimsSnapshot())
+  }
+}
+
+/** Recompute restored project/bot membership ownership once initial worktree rows arrive (F2/N2). */
+export function refreshRestoreMembershipToState(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): void {
+  const windowClaims = state.currentWindowClaims()
+  if (windowClaims.length === 0) {
+    return
+  }
+  const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+  const roots = hasMembershipClaim(windowClaims)
+    ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
+    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
+  state.syncParentWindowKeys(roots)
+  state.applied = desiredOwners(windowClaims, rows, roots)
+  state.syncHasClaims()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    ports.windows.broadcastChanged(state.claimsSnapshot())
+  }
 }
 
 function commitImmediateNewProjectWorkspaces(

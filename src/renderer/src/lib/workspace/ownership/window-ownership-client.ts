@@ -38,6 +38,7 @@ import {
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
+import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
 
 export {
   canHidePoppedOut,
@@ -73,6 +74,7 @@ const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
+let ownershipSnapshotHydrated = false
 const snapshotListeners = new Set<() => void>()
 
 function notifySnapshotListeners(): void {
@@ -207,8 +209,26 @@ export const primaryClaimForCurrentWindow = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): WindowClaim | null => claimsForCurrentWindow(snapshot)[0] ?? null
 
-export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {
-  currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT
+export function hasWindowOwnershipSnapshotHydrated(): boolean {
+  return ownershipSnapshotHydrated
+}
+
+export function setWindowOwnershipSnapshot(
+  snapshot: WindowOwnershipSnapshot,
+  options?: { readonly hydrated?: boolean }
+): void {
+  const valid = isValidOwnershipSnapshot(snapshot)
+  currentSnapshot = valid ? snapshot : EMPTY_SNAPSHOT
+  if (options?.hydrated !== undefined) {
+    ownershipSnapshotHydrated = options.hydrated
+  } else if (
+    !valid ||
+    (snapshot.claims.length === 0 &&
+      Object.keys(snapshot.ownerByWorkspace).length === 0 &&
+      Object.keys(snapshot.splitByWorkspace ?? {}).length === 0)
+  ) {
+    ownershipSnapshotHydrated = false
+  }
   notifySnapshotListeners()
 }
 
@@ -308,29 +328,7 @@ export function routeWorkspaceSelectionToOwner(
 
 /** Subscribe to main's ownership snapshot pushes and hydrate on boot. */
 export function startWindowOwnershipClientSync(unsubs: (() => void)[]): void {
-  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
-  if (!ownership) {
-    return
-  }
-  let disposed = false
-  let receivedPush = false
-  const stopChanged = ownership.onChanged((snapshot) => {
-    if (!isValidOwnershipSnapshot(snapshot)) {
-      return
-    }
-    receivedPush = true
-    setWindowOwnershipSnapshot(snapshot)
-  })
-  unsubs.push(() => {
-    disposed = true
-    stopChanged()
-  })
-  void ownership
-    .get()
-    .then((snapshot) => {
-      if (!disposed && !receivedPush && isValidOwnershipSnapshot(snapshot)) {
-        setWindowOwnershipSnapshot(snapshot)
-      }
-    })
-    .catch(() => {})
+  attachWindowOwnershipClientSync(unsubs, (snapshot) =>
+    setWindowOwnershipSnapshot(snapshot, { hydrated: true })
+  )
 }

@@ -50,10 +50,11 @@ export function recordPartialReloadDelta(
   partitionReadRevisions.set(loaded, { log, revision: 1 })
 }
 
-/** Collect keys partially reloaded between `previous` and `current`; null on move, fork, whole reload, or cap overflow. */
+/** Collect keys partially reloaded between `previous` and `current`; null on move (unless `allowMoved`), fork, whole reload, or cap overflow. */
 export function partialReloadKeysBetween(
   previous: LoadedWorkspaceLayoutRead,
-  current: LoadedWorkspaceLayoutRead
+  current: LoadedWorkspaceLayoutRead,
+  options?: { allowMoved?: boolean }
 ): Set<string> | null {
   if (previous === current) {
     return new Set()
@@ -76,6 +77,7 @@ export function partialReloadKeysBetween(
   ) {
     return null
   }
+  const allowMoved = options?.allowMoved === true
   const keys = new Set<string>()
   for (const entry of entries) {
     if (entry.revision <= prevInfo.revision) {
@@ -84,7 +86,7 @@ export function partialReloadKeysBetween(
     if (entry.revision > currInfo.revision) {
       break
     }
-    if (entry.moved) {
+    if (entry.moved && !allowMoved) {
       return null
     }
     for (const key of entry.keys) {

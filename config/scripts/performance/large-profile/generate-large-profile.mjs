@@ -7,18 +7,20 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { launchHiddenOrca, measureProfileDiskBytes, verifyNoStrayPids } from './app-harness.mjs'
 import {
   buildRemoteLayoutSnapshots,
+  buildRuntimeEnvironments,
   buildWorkspaceSessionPartition,
-  deterministicUuid
+  deterministicUuid,
+  injectLegacySpilledEntries,
+  populateSqliteScaleData
 } from './profile-data-builder.mjs'
 import { assertSafeGeneratedDir, makePerRunTempDir, safeResetGeneratedDir } from './rig-safety.mjs'
 
 const execFileAsync = promisify(execFile)
-const GENERATOR_FORMAT = 1
+const GENERATOR_FORMAT = 2
 const SEED_MARKERS = ['.orca-large-profile-seed-marker', '.large-profile-seed.json']
 const CORPUS_MARKERS = ['.orca-large-profile-corpus-marker', '.corpus-receipt.json']
 
@@ -31,6 +33,7 @@ function parseArgs(argv) {
     localWorktrees: 2_800,
     remoteWorktrees: 1_125,
     remotePartitions: 7,
+    pairedPartitions: 2,
     popoutWindows: 2,
     orchestrationMb: 64,
     agentSessionMb: 64,
@@ -55,6 +58,8 @@ function parseArgs(argv) {
       opts.remoteWorktrees = Number(next())
     } else if (arg === '--remote-partitions') {
       opts.remotePartitions = Number(next())
+    } else if (arg === '--paired-partitions') {
+      opts.pairedPartitions = Number(next())
     } else if (arg === '--popout-windows') {
       opts.popoutWindows = Number(next())
     } else if (arg === '--orchestration-mb') {
@@ -191,79 +196,6 @@ async function ensureLocalCorpus(corpusDir, { localRepos, localWorktrees, force 
   return receipt
 }
 
-function populateSqliteScaleData(userDataDir, { orchestrationMb, agentSessionMb }) {
-  const results = {}
-  const orchPath = path.join(userDataDir, 'orchestration.db')
-  if (orchestrationMb > 0 && fs.existsSync(orchPath)) {
-    const db = new DatabaseSync(orchPath)
-    try {
-      const targetBytes = orchestrationMb * 1024 * 1024
-      const currentSize = fs.statSync(orchPath).size
-      const payload = 'x'.repeat(2048)
-      db.exec('BEGIN')
-      db.exec(
-        'CREATE TABLE IF NOT EXISTS _perf_scale_history (id INTEGER PRIMARY KEY AUTOINCREMENT, session_key TEXT NOT NULL, created_at INTEGER NOT NULL, payload TEXT NOT NULL)'
-      )
-      db.exec(
-        'CREATE INDEX IF NOT EXISTS _idx_perf_scale_history_key ON _perf_scale_history (session_key, created_at)'
-      )
-      const stmt = db.prepare(
-        'INSERT INTO _perf_scale_history (session_key, created_at, payload) VALUES (?, ?, ?)'
-      )
-      const neededRows = Math.max(0, Math.ceil((targetBytes - currentSize) / 2400))
-      const now = Date.now()
-      for (let i = 0; i < neededRows; i += 1) {
-        stmt.run(`session-${i % 2000}`, now - i * 1000, `${i}:${payload}`)
-      }
-      db.exec('COMMIT')
-      results.orchestration = {
-        path: orchPath,
-        insertedRows: neededRows,
-        sizeMb: Math.round((fs.statSync(orchPath).size / 1048576) * 10) / 10
-      }
-    } finally {
-      db.close()
-    }
-  }
-
-  const candidates = [
-    path.join(userDataDir, 'agent-session-domain.db'),
-    path.join(userDataDir, 'agent-session-journal.db')
-  ]
-  const sessionDbPath = candidates.find((p) => fs.existsSync(p))
-  if (agentSessionMb > 0 && sessionDbPath) {
-    const db = new DatabaseSync(sessionDbPath)
-    try {
-      const targetBytes = agentSessionMb * 1024 * 1024
-      const currentSize = fs.statSync(sessionDbPath).size
-      const payload = 'assistant turn output chunk — '.repeat(120)
-      db.exec('BEGIN')
-      db.exec(
-        'CREATE TABLE IF NOT EXISTS _perf_scale_turns (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, turn_index INTEGER NOT NULL, body TEXT NOT NULL)'
-      )
-      db.exec(
-        'CREATE INDEX IF NOT EXISTS _idx_perf_scale_turns_chat ON _perf_scale_turns (chat_id, turn_index)'
-      )
-      const stmt = db.prepare(
-        'INSERT INTO _perf_scale_turns (chat_id, turn_index, body) VALUES (?, ?, ?)'
-      )
-      const neededRows = Math.max(0, Math.ceil((targetBytes - currentSize) / 3900))
-      for (let i = 0; i < neededRows; i += 1) {
-        stmt.run(`chat-${i % 3000}`, i, `${i}:${payload}`)
-      }
-      db.exec('COMMIT')
-      results.agentSession = {
-        path: sessionDbPath,
-        insertedRows: neededRows,
-        sizeMb: Math.round((fs.statSync(sessionDbPath).size / 1048576) * 10) / 10
-      }
-    } finally {
-      db.close()
-    }
-  }
-  return results
-}
-
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   const hardTimeout = setTimeout(() => {
@@ -281,7 +213,8 @@ async function main() {
         existing.config?.repos === opts.repos &&
         existing.config?.localWorktrees === opts.localWorktrees &&
         existing.config?.remoteWorktrees === opts.remoteWorktrees &&
-        existing.config?.remotePartitions === opts.remotePartitions
+        existing.config?.remotePartitions === opts.remotePartitions &&
+        existing.config?.pairedPartitions === Math.min(opts.pairedPartitions, opts.remotePartitions)
       ) {
         console.log(`[gen] Reusing cached large profile at ${opts.output}`)
         console.log(JSON.stringify(existing, null, 2))
@@ -335,21 +268,30 @@ async function main() {
   const sshTargets = []
   const remoteRepoCount = Math.max(0, opts.repos - opts.localRepos)
   const remotePartitionsData = []
+  const pairedCount = Math.max(0, Math.min(opts.pairedPartitions, opts.remotePartitions))
+  const sshPartitionCount = Math.max(0, opts.remotePartitions - pairedCount)
 
   for (let p = 0; p < opts.remotePartitions; p += 1) {
-    const targetId = `remote-host-${p + 1}`
-    const hostId = `ssh:${targetId}`
-    sshTargets.push({
-      id: targetId,
-      label: `Remote Host ${p + 1}`,
-      host: `192.0.2.${10 + p}`,
-      port: 22,
-      username: 'dev',
-      source: 'manual',
-      reconnectOnLaunch: false,
-      generation: 1
-    })
-    remotePartitionsData.push({ targetId, hostId, worktrees: [] })
+    if (p < sshPartitionCount) {
+      const targetId = `remote-host-${p + 1}`
+      const hostId = `ssh:${targetId}`
+      sshTargets.push({
+        id: targetId,
+        label: `Remote Host ${p + 1}`,
+        host: `192.0.2.${10 + p}`,
+        port: 22,
+        username: 'dev',
+        source: 'manual',
+        reconnectOnLaunch: false,
+        generation: 1
+      })
+      remotePartitionsData.push({ kind: 'ssh', targetId, hostId, worktrees: [] })
+    } else {
+      const pairedIdx = p - sshPartitionCount + 1
+      const envId = `paired-host-${pairedIdx}`
+      const hostId = `runtime:${envId}`
+      remotePartitionsData.push({ kind: 'runtime', targetId: envId, hostId, worktrees: [] })
+    }
   }
 
   const remoteReposPerPart = Math.max(
@@ -359,8 +301,14 @@ async function main() {
   for (let r = 0; r < remoteRepoCount; r += 1) {
     const pIdx = Math.min(opts.remotePartitions - 1, Math.floor(r / remoteReposPerPart))
     const part = remotePartitionsData[pIdx]
-    const repoName = `remote-repo-${String(r + 1).padStart(3, '0')}`
-    const repoPath = `/srv/remote/${part.targetId}/${repoName}`
+    const repoName =
+      part.kind === 'runtime'
+        ? `paired-repo-${String(r + 1).padStart(3, '0')}`
+        : `remote-repo-${String(r + 1).padStart(3, '0')}`
+    const repoPath =
+      part.kind === 'runtime'
+        ? `/srv/paired/${part.targetId}/${repoName}`
+        : `/srv/remote/${part.targetId}/${repoName}`
     const repoId = deterministicUuid(`remote-repo:${part.targetId}:${repoName}`)
     repos.push({
       id: repoId,
@@ -369,7 +317,7 @@ async function main() {
       badgeColor: badgeColors[(r + 2) % badgeColors.length],
       addedAt: now - r * 5_000,
       kind: 'git',
-      connectionId: part.targetId,
+      ...(part.kind === 'ssh' ? { connectionId: part.targetId } : {}),
       executionHostId: part.hostId,
       externalWorktreeVisibility: 'show'
     })
@@ -381,6 +329,31 @@ async function main() {
       const wtPath = w === 0 ? repoPath : `${repoPath}-wt/${branch}`
       part.worktrees.push({ id: `${repoId}::${wtPath}`, repoId, path: wtPath, branch })
     }
+  }
+
+  // Create 2 local folder workspaces so legacy spilled `folder:*` entries route to `local` (like Jinjing's profile).
+  const localProjectGroupId = deterministicUuid('project-group:local-folders')
+  const projectGroups = [
+    {
+      id: localProjectGroupId,
+      name: 'Local Folders',
+      executionHostId: 'local',
+      createdAt: now - 300_000
+    }
+  ]
+  const folderWorkspaces = []
+  for (let f = 1; f <= 2; f += 1) {
+    const folderId = `legacy-folder-${f}`
+    const folderPath = path.join(corpus.realCorpusDir, 'folders', folderId)
+    fs.mkdirSync(folderPath, { recursive: true })
+    folderWorkspaces.push({
+      id: folderId,
+      projectGroupId: localProjectGroupId,
+      name: `Legacy Folder ${f}`,
+      path: folderPath,
+      executionHostId: 'local',
+      createdAt: now - (3 - f) * 120_000
+    })
   }
 
   const allWorktrees = [
@@ -422,14 +395,44 @@ async function main() {
   })
 
   const workspaceSessionsByHostId = {}
+  const pairedPartitions = remotePartitionsData.filter((p) => p.kind === 'runtime')
+  let spilledEntriesCount = 0
   for (const part of remotePartitionsData) {
-    workspaceSessionsByHostId[part.hostId] = buildWorkspaceSessionPartition({
+    const session = buildWorkspaceSessionPartition({
       hostId: part.hostId,
       worktrees: part.worktrees,
       now,
       includeScrollbackPadding: false,
       includeBrowserHistory: false
     })
+    workspaceSessionsByHostId[part.hostId] = session
+  }
+  // Inject 5 legacy spilled local-routed entries across paired runtime:* partitions (2 folder:* + 3 local worktrees).
+  if (pairedPartitions.length > 0) {
+    const firstPaired = pairedPartitions[0]
+    const folderSpills = folderWorkspaces.map((fw) => ({
+      id: `folder:${fw.id}`,
+      branch: fw.name
+    }))
+    injectLegacySpilledEntries(workspaceSessionsByHostId[firstPaired.hostId], {
+      hostId: firstPaired.hostId,
+      spilledWorktrees: folderSpills,
+      now
+    })
+    spilledEntriesCount += folderSpills.length
+
+    const secondPaired = pairedPartitions[1] ?? firstPaired
+    const localRepoId = repos[0]?.id ?? deterministicUuid('local-repo:legacy-spill')
+    const localSpills = [1, 2, 3].map((idx) => ({
+      id: `${localRepoId}::${path.join(corpus.realCorpusDir, 'legacy-spilled', `wt-${idx}`)}`,
+      branch: `legacy-spilled-${idx}`
+    }))
+    injectLegacySpilledEntries(workspaceSessionsByHostId[secondPaired.hostId], {
+      hostId: secondPaired.hostId,
+      spilledWorktrees: localSpills,
+      now
+    })
+    spilledEntriesCount += localSpills.length
   }
 
   const remoteLayoutSnapshots = buildRemoteLayoutSnapshots(remotePartitionsData, now)
@@ -439,8 +442,8 @@ async function main() {
     repos,
     projects: [],
     projectHostSetups: [],
-    projectGroups: [],
-    folderWorkspaces: [],
+    projectGroups,
+    folderWorkspaces,
     sparsePresetsByRepo: {},
     worktreeMeta,
     worktreeLineageById: {},
@@ -500,6 +503,16 @@ async function main() {
   safeResetGeneratedDir(opts.output, SEED_MARKERS, { label: 'seed output' })
   const dataJsonPath = path.join(opts.output, 'orca-data.json')
   fs.writeFileSync(dataJsonPath, JSON.stringify(profileData))
+
+  // Register paired runtime environments so boot reconciliation preserves runtime:* session partitions
+  // without attempting to dial any network host (connectionDependency: 'ssh-tunnel').
+  const runtimeEnvironments = buildRuntimeEnvironments(remotePartitionsData, now)
+  if (runtimeEnvironments.length > 0) {
+    fs.writeFileSync(
+      path.join(opts.output, 'orca-environments.json'),
+      JSON.stringify({ version: 1, environments: runtimeEnvironments }, null, 2)
+    )
+  }
 
   const domainBytes = {
     workspaceSessionMb:
@@ -585,6 +598,8 @@ async function main() {
       remoteWorktrees: remotePartitionsData.reduce((a, p) => a + p.worktrees.length, 0),
       totalWorktrees: allWorktrees.length,
       remotePartitions: opts.remotePartitions,
+      pairedPartitions: pairedCount,
+      spilledEntries: spilledEntriesCount,
       totalPartitions: opts.remotePartitions + 1,
       popoutWindows: opts.popoutWindows,
       orchestrationMb: opts.orchestrationMb,

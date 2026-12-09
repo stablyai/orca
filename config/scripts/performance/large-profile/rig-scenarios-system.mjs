@@ -7,6 +7,8 @@ import path from 'node:path'
 import { waitForLocalWorktrees } from './rig-scenarios.mjs'
 import { assertSafeGeneratedDir, safeResetGeneratedDir } from './rig-safety.mjs'
 
+export { runScenarioPairedHostUpdates } from './rig-scenario-paired-host.mjs'
+
 const SCRATCH_MARKER = '.orca-large-profile-scratch-marker'
 const GIT_EXEC_TIMEOUT_MS = 30_000
 

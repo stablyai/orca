@@ -92,7 +92,7 @@ export function paneTreeBaseline(
 }
 
 /** Replace the random mkdtemp repo folder name so E′ workspace-folder terminal titles compare deterministically. */
-function normalizeRepoDirTitle(title: string): string {
+export function normalizeRepoDirTitle(title: string): string {
   return title.replace(/^orca-e2e-repo-[A-Za-z0-9_-]+/, '<repo>')
 }
 

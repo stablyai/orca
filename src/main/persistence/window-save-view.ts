@@ -8,6 +8,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -60,6 +61,7 @@ import {
   verifyNarrowedViewSaveOracle,
   verifySlicedViewRecordMergeOracle
 } from './window-save-view-oracle-verify'
+import { runtimePassThroughTouched } from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 
 export const isLayoutField = isLayoutSessionField
 
@@ -168,7 +170,7 @@ export function windowViewSaveForMainWithTouched(
 ): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { session: save, touched: null }
+    return { session: save, touched: runtimePassThroughTouched(stored, save, undefined, true) }
   }
   const own = withoutLayoutSessionFields(save)
   const narrowed =
@@ -240,7 +242,7 @@ function withReconnectFacts<T extends WorkspaceSessionPatch>(
 
 /**
  * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the
- * write changed (layout fields only); null where the window's layout passes through (a paired server's partition).
+ * write changed (layout fields only); null only when a pass-through runtime partition changed a whole-partition field.
  */
 export function windowViewPatchForMain(
   stored: WorkspaceSessionState,
@@ -248,7 +250,8 @@ export function windowViewPatchForMain(
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
   reconnectFacts?: ReconnectFactsFor,
-  cacheOwner?: SavedPartitionCacheOwner | null
+  cacheOwner?: SavedPartitionCacheOwner | null,
+  entries?: WorkspaceSessionEntriesPatch
 ): {
   patch: WorkspaceSessionPatch
   touched: TouchedSessionRecords | null
@@ -257,7 +260,7 @@ export function windowViewPatchForMain(
 } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { patch, touched: null }
+    return { patch, touched: runtimePassThroughTouched(stored, patch, entries) }
   }
   const own = withoutLayoutSessionFields(patch)
   // Narrow against the cached partition whenever warm; on a cold cache only force-load when the

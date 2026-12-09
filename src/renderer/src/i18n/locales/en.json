@@ -333,7 +333,6 @@
     "windowMarker": {
       "inAnotherWindow": "In another window",
       "inOtherWindows": "In other windows",
-      "poppedOutTooltip": "Popped out, click to show",
       "aggregateNeedsYou": "{{count}} needs you",
       "aggregateFailed": "{{count}} failed",
       "aggregateWorking": "{{count}} working",

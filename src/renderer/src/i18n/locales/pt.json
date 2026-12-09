@@ -758,7 +758,6 @@
     "windowMarker": {
       "inAnotherWindow": "Em outra janela",
       "inOtherWindows": "Em outras janelas",
-      "poppedOutTooltip": "Em janela separada, clique para mostrar",
       "aggregateNeedsYou": "{{count}} precisa de você",
       "aggregateFailed": "{{count}} falhou",
       "aggregateWorking": "{{count}} trabalhando",

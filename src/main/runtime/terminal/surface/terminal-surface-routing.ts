@@ -177,47 +177,33 @@ export function pairedRuntimeHostOfBinding(ptyId: string): ExecutionHostId | 'fo
   return isRemoteRuntimePtyId(ptyId) ? getPtyExecutionHost(ptyId) : null
 }
 
+export type RuntimeSpillCandidate = {
+  hostId: WorkspaceSessionPartitionId
+  partition: LoadedWorkspaceLayoutRead
+  key: string
+  workspace: WorkspaceLayout
+}
+
 /** Local workspaces with terminal tabs present in runtime:* partitions that might hold spilled tabs. */
 export function collectRuntimeSpillCandidates(
   hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-): WorkspaceLayout[] {
-  const candidates: WorkspaceLayout[] = []
+): RuntimeSpillCandidate[] {
+  const candidates: RuntimeSpillCandidate[] = []
   for (const [at, hostId] of hostIds.entries()) {
-    if (parseExecutionHostId(hostId)?.kind !== 'runtime') {
+    const partition = loaded[at]
+    if (!partition || parseExecutionHostId(hostId)?.kind !== 'runtime') {
       continue
     }
-    for (const [key, workspace] of Object.entries(loaded[at]?.layout.workspaces ?? {})) {
+    for (const [key, workspace] of Object.entries(partition.layout.workspaces)) {
       if (
         routes.get(key) === LOCAL_EXECUTION_HOST_ID &&
         workspace.tabs.some((tab) => tab.kind === 'terminal')
       ) {
-        candidates.push(workspace)
+        candidates.push({ hostId, partition, key, workspace })
       }
     }
   }
   return candidates
-}
-
-/** True only when a runtime:* partition holds a spilled local terminal tab not already owned by a local partition. */
-export function hasActualRuntimeSpill(
-  candidates: readonly WorkspaceLayout[],
-  tabOwnerByTabId: ReadonlyMap<string, string>,
-  heldPtyIds: ReadonlySet<string>
-): boolean {
-  if (candidates.length === 0) {
-    return false
-  }
-  const held = { tabIds: new Set(tabOwnerByTabId.keys()), ptyIds: heldPtyIds }
-  return candidates.some((workspace) =>
-    workspace.tabs.some((tab) =>
-      spilledTerminalTab(
-        workspace,
-        tab,
-        held,
-        (ptyId) => pairedRuntimeHostOfBinding(ptyId) !== null
-      )
-    )
-  )
 }

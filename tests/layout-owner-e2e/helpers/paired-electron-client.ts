@@ -176,6 +176,7 @@ export async function launchPairedElectronClient(
   name: string,
   // Reuse the stored pairing credential/device id across relaunch, matching a real reopen.
   options: {
+    allowOffline?: boolean
     extraEnv?: Record<string, string>
     reuseUserDataDir?: string
     // One-time tours that would otherwise overlay the controls a spec drives.
@@ -261,7 +262,8 @@ export async function launchPairedElectronClient(
     const environmentId = await selectPairedRuntimeEnvironment(page, {
       name,
       pairingUrl: offer.pairingUrl,
-      reusedProfile
+      reusedProfile,
+      allowOffline: options.allowOffline
     })
     const captureDirectSshAttempts = async (): Promise<void> => {}
     const replacePairingInPlace = async (

@@ -115,7 +115,7 @@ describe('window marker row contrast and surface contract', () => {
       lastActivityAt: 1_700_000_000_000
     })
 
-    // Minimal (v2): line 2 glyph + italic "In another window", no status lane, no time/branch/agents
+    // Minimal (v2): single-line row with right-side window icon, no status lane, no time/branch/agents
     useAppStore.setState({ worktreeCardsIntroChoice: 'v2' })
     const minimal = render(
       <TooltipProvider>
@@ -131,11 +131,14 @@ describe('window marker row contrast and surface contract', () => {
     )
     const minimalSurface = minimal.container.querySelector('[data-worktree-card-marker="true"]')
     expect(minimalSurface).not.toBeNull()
+    expect(minimalSurface?.hasAttribute('data-worktree-card-single-line')).toBe(true)
     expect(minimalSurface?.querySelector('[data-worktree-card-status-slot]')).toBeNull()
     expect(minimalSurface?.querySelector('[data-worktree-card-slot="time"]')).toBeNull()
     expect(minimalSurface?.querySelector('[data-worktree-card-meta-row]')).toBeNull()
-    const minimalLine = minimalSurface?.querySelector('[data-window-marker-line]')
-    expect(minimalLine?.querySelector('[data-window-marker-badge="win-2"]')).not.toBeNull()
+    expect(minimalSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    const minimalBadge = minimalSurface?.querySelector('[data-window-marker-badge="win-2"]')
+    expect(minimalBadge).not.toBeNull()
+    expect(minimalBadge?.getAttribute('aria-label')).toBe('In another window')
     minimal.unmount()
 
     // Owned Minimal row is untouched
@@ -146,11 +149,11 @@ describe('window marker row contrast and surface contract', () => {
     )
     const ownedSurface = owned.container.querySelector('[data-worktree-card-surface="true"]')
     expect(ownedSurface?.getAttribute('data-worktree-card-marker')).toBeNull()
-    expect(ownedSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    expect(ownedSurface?.querySelector('[data-window-marker-badge]')).toBeNull()
     expect(ownedSurface?.querySelector('[data-worktree-card-slot="time"]')).not.toBeNull()
     owned.unmount()
 
-    // Classic Default & PR focused: empty left status lane + line 2 glyph + italic "In another window"
+    // Classic Default & PR focused: empty left status lane + single-line right-side window icon
     for (const style of ['classic', 'v1'] as const) {
       useAppStore.setState({ worktreeCardsIntroChoice: style })
       const view = render(
@@ -167,14 +170,21 @@ describe('window marker row contrast and surface contract', () => {
       )
       const surface = view.container.querySelector('[data-worktree-card-marker="true"]')
       const statusSlot = surface?.querySelector('[data-worktree-card-status-slot]')
+      expect(surface?.hasAttribute('data-worktree-card-single-line'), `${style} single line`).toBe(
+        true
+      )
       expect(statusSlot, `${style} keeps status lane`).not.toBeNull()
       expect(statusSlot?.children.length, `${style} status lane empty`).toBe(0)
-      expect(surface?.querySelector('[data-window-marker-line]'), `${style} line 2`).not.toBeNull()
+      expect(surface?.querySelector('[data-window-marker-line]'), `${style} no line 2`).toBeNull()
+      expect(
+        surface?.querySelector('[data-window-marker-badge="win-2"]')?.getAttribute('aria-label'),
+        `${style} right-side icon`
+      ).toBe('In another window')
       expect(surface?.querySelector('[data-worktree-card-meta-row]'), `${style} no meta`).toBeNull()
       view.unmount()
     }
 
-    // Classic Compact (one line): glyph only in left status column, no label, no line 2
+    // Classic Compact (one line): empty left status lane + right-side window icon, no line 2
     useAppStore.setState({ worktreeCardsIntroChoice: 'classic' })
     const compact = render(
       <TooltipProvider>
@@ -192,11 +202,14 @@ describe('window marker row contrast and surface contract', () => {
     const compactSurface = compact.container.querySelector('[data-worktree-card-marker="true"]')
     expect(compactSurface?.hasAttribute('data-worktree-card-single-line')).toBe(true)
     expect(compactSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    expect(compactSurface?.querySelector('[data-worktree-card-status-slot]')?.children.length).toBe(
+      0
+    )
     expect(
-      compactSurface?.querySelector(
-        '[data-worktree-card-status-slot] [data-window-marker-badge="win-2"]'
-      )
-    ).not.toBeNull()
+      compactSurface
+        ?.querySelector('[data-window-marker-badge="win-2"]')
+        ?.getAttribute('aria-label')
+    ).toBe('In another window')
     compact.unmount()
   })
 

@@ -307,7 +307,6 @@
     "windowMarker": {
       "inAnotherWindow": "In einem anderen Fenster",
       "inOtherWindows": "In anderen Fenstern",
-      "poppedOutTooltip": "Ausgelagert, zum Anzeigen klicken",
       "aggregateNeedsYou": "{{count}} wartet auf dich",
       "aggregateFailed": "{{count}} fehlgeschlagen",
       "aggregateWorking": "{{count}} in Arbeit",

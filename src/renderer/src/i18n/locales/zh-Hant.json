@@ -281,7 +281,6 @@
     "windowMarker": {
       "inAnotherWindow": "在另一個視窗中",
       "inOtherWindows": "在其他視窗中",
-      "poppedOutTooltip": "已在獨立視窗開啟，點擊以顯示",
       "aggregateNeedsYou": "{{count}} 個需要你",
       "aggregateFailed": "{{count}} 個失敗",
       "aggregateWorking": "{{count}} 個執行中",
