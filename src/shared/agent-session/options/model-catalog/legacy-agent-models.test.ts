@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { modelPickerSections } from './legacy-agent-models'
+import {
+  searchAgentPickerModels,
+  searchAgentPickerSetups
+} from '../../../agent-launch/picker/agent-launch-picker-search'
+import type { AgentPickerEntry } from '../../../agent-launch/picker/agent-launch-picker'
+import { nativeChatSessionOptionDescriptors } from '../../../native-chat/input/session-options/native-chat-session-option-snapshot'
+import { getAgentSessionOptionLaunchCatalog } from '../agent-session-option-catalog'
 
 const CLAUDE_MODELS = [
   { id: 'claude-opus-5-5', resolvedModel: 'claude-opus-5-5', isDefault: true },
@@ -100,5 +107,76 @@ describe('modelPickerSections', () => {
     })
     expect(expanded.legacy?.rows).toHaveLength(1)
     expect(labelReads).toBe(1)
+  })
+
+  it('produces the same searched order across modelPickerSections, native chat snapshot, and launch/switcher search', () => {
+    const interleaved = [
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
+      { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+      { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', isDefault: false, efforts: [] }
+    ]
+    const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-5.6-sol']
+
+    // 1. Direct modelPickerSections (launch settings, mobile bot page, single-agent setup)
+    const direct = modelPickerSections({ agent: 'codex', models: interleaved, query: 'gpt' })
+    expect(direct.rows.map((row) => row.id)).toEqual(expectedOrder)
+    expect(direct.rows.filter((row) => row.legacy).map((row) => row.id)).toEqual([
+      'gpt-6.1-sol',
+      'gpt-5.6-sol'
+    ])
+
+    // 2. Native chat session option snapshot -> modelPickerSections (Chat composer pill & Mobile chat search)
+    const catalog = getAgentSessionOptionLaunchCatalog('codex')
+    if (!catalog) {
+      throw new Error('Expected codex launch catalog')
+    }
+    const snapshot = nativeChatSessionOptionDescriptors({
+      agent: 'codex',
+      catalog,
+      models: interleaved.map((m) => ({
+        id: m.id,
+        label: m.label,
+        isDefault: m.isDefault,
+        options: []
+      })),
+      mode: 'live',
+      modelLabel: 'Model',
+      liveTransport: 'agent-session',
+      model: { currentId: 'gpt-6.2-sol', valueSource: 'default', tracked: undefined },
+      controls: [],
+      values: {},
+      modelIsCliDefault: true
+    })
+    const modelDescriptor = snapshot[0]
+    expect(modelDescriptor.kind.type).toBe('select')
+    const chatChoices = modelDescriptor.kind.type === 'select' ? modelDescriptor.kind.choices : []
+    const chatSections = modelPickerSections({ models: chatChoices, query: 'gpt' })
+    expect(chatSections.rows.map((row) => row.value)).toEqual(expectedOrder)
+    expect(chatSections.rows.filter((row) => row.legacy).map((row) => row.value)).toEqual([
+      'gpt-6.1-sol',
+      'gpt-5.6-sol'
+    ])
+
+    // 3. Launch picker / in-chat switcher search & tab-bar omnibox search
+    const entry: AgentPickerEntry = {
+      agent: 'codex',
+      label: 'Codex',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: { origin: 'probe', fetchedAt: 1, models: interleaved },
+      catalogRead: 'settled'
+    }
+    const pickerMatches = searchAgentPickerModels([entry], 'gpt')
+    expect(pickerMatches.map((setup) => setup.model.id)).toEqual(expectedOrder)
+    expect(pickerMatches.filter((setup) => setup.model.isLegacy).map((s) => s.model.id)).toEqual([
+      'gpt-6.1-sol',
+      'gpt-5.6-sol'
+    ])
+    const omniboxMatches = searchAgentPickerSetups([entry], 'gpt')
+    expect(omniboxMatches.map((setup) => setup.model.id)).toEqual(expectedOrder)
   })
 })
