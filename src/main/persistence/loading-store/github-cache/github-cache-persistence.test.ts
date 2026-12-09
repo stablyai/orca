@@ -210,6 +210,46 @@ describe('persistGithubCache routine saves', () => {
     expect(writer).not.toHaveBeenCalled()
   })
 
+  it('an explicit save never overwrites a cache this session could not read', async () => {
+    await saveGithubCacheNow(runtime({ githubCachePersistenceDisabled: true }))
+    expect(writer).not.toHaveBeenCalled()
+  })
+
+  it('an explicit save waits until no save is in flight, not just the first', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const held: (() => void)[] = []
+    writer.mockImplementation(() => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise<void>((resolve) =>
+        held.push(() => {
+          inFlight--
+          resolve()
+        })
+      )
+    })
+    const r = runtime()
+    persistGithubCache(r)
+    // Registered before the explicit save waits: once save A ends, routine save B starts first.
+    void drainGithubCacheWrites(r).then(() => {
+      r.githubCacheDirty = true
+      r.githubCachePersistedAt = 0
+      persistGithubCache(r)
+    })
+    const save = saveGithubCacheNow(r)
+
+    held.shift()?.()
+    await vi.waitFor(() => expect(writer).toHaveBeenCalledTimes(2))
+    // A change during save B leaves something for the explicit save to commit after it.
+    r.githubCacheDirty = true
+    held.shift()?.()
+    await vi.waitFor(() => expect(writer).toHaveBeenCalledTimes(3))
+    held.shift()?.()
+    await save
+    expect(maxInFlight).toBe(1)
+  })
+
   it('an explicit save with nothing dirty writes nothing', async () => {
     await saveGithubCacheNow(runtime({ githubCacheDirty: false }))
     expect(writer).not.toHaveBeenCalled()

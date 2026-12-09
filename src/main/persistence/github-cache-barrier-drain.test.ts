@@ -225,6 +225,24 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
     expect(await ranBesideSave(saving, freeze)).toBe(false)
   })
 
+  it('recovery maintenance waits for a save an aborted flush started after it began', async () => {
+    const saving = await openStoreWithSaveInFlight(2)
+    const controller = new AbortController()
+    const flush = saving.store.flushPendingOrThrowAsync({ signal: controller.signal })
+    flush.catch(() => {})
+    const maintenance = saving.store.beginProfileMaintenance({ flush: false })
+    maintenance.catch(() => {})
+
+    // The first save ends; the waiting flush starts its own, then is aborted.
+    saving.finishSave()
+    await vi.waitFor(() => expect(saving.writer).toHaveBeenCalledTimes(2), {
+      timeout: SETTLE_TIMEOUT_MS
+    })
+    controller.abort()
+
+    expect(await ranBesideSave(saving, maintenance)).toBe(false)
+  })
+
   it('a thrown durable mutation stops persistence only after the save', async () => {
     const saving = await openStoreWithSaveInFlight()
 

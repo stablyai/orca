@@ -74,6 +74,17 @@ export function persistGithubCache(runtime: GitHubCachePersistenceRuntime): void
 }
 
 /**
+ * Freezes profile writes, then waits out any cache save already started. saveGithubCacheNow
+ * starts nothing once frozen, so no save holds the file after this resolves (profile moves).
+ */
+export async function freezeAndDrainGithubCacheWrites(
+  runtime: Pick<StoreRuntimeState, 'writesFrozen' | 'githubCachePersistTimer'>
+): Promise<void> {
+  runtime.writesFrozen = true
+  await drainGithubCacheWrites(runtime)
+}
+
+/**
  * Explicit and final flushes save now, after any save in flight, and wait for the commit. They
  * are best-effort for this disposable cache: a failure (such as another writer's lock) is logged
  * and retried later rather than failing quit or a profile switch, and the cost is stale sidebar

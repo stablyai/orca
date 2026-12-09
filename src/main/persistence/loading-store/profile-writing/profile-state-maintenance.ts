@@ -8,7 +8,8 @@ import { scheduleFullProfileSave } from './write-scheduling'
 import {
   persistGithubCache,
   suspendGithubCachePersistence,
-  drainGithubCacheWrites
+  drainGithubCacheWrites,
+  freezeAndDrainGithubCacheWrites
 } from '../github-cache/github-cache-persistence'
 
 export type ProfileStateMaintenanceOptions = {
@@ -44,10 +45,7 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
       drainProfileFileWork(runtime)
     ])
   } finally {
-    runtime.writesFrozen = true
-    // After freezing, so an explicit flush (even an aborted one) cannot start another cache save
-    // past this drain; the profile may move once its connection closes.
-    await drainGithubCacheWrites(runtime)
+    await freezeAndDrainGithubCacheWrites(runtime)
     await runtime.profileStateAuthority?.close?.()
   }
 }
@@ -101,7 +99,7 @@ export function beginProfileStateMaintenance(
     if (await canResumeFailedMaintenance(runtime, options, error)) {
       resumeScheduling()
     } else {
-      runtime.writesFrozen = true
+      await freezeAndDrainGithubCacheWrites(runtime)
       await runtime.profileStateAuthority?.close?.()
     }
     throw error
@@ -156,7 +154,8 @@ async function pauseProfileState(
     signal?.throwIfAborted()
   }
   signal?.throwIfAborted()
-  runtime.writesFrozen = true
+  // Callers move the profile once this resolves: no cache save may still hold its file.
+  await freezeAndDrainGithubCacheWrites(runtime)
   if (!flush) {
     await authority?.close?.()
     return {
