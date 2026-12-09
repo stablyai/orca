@@ -221,7 +221,7 @@ describe('buildBotSidebarSquadRows layout & sorting', () => {
       entries,
       squads,
       view: DEFAULT_BOT_SIDEBAR_VIEW,
-      activityOf: () => ({ asleep: false, needsYou: false, activityAt: 0 }),
+      activityOf: () => ({ asleep: false, signal: null, activityAt: 0 }),
       factsOf: (entry) =>
         entry.id === 'local/leader'
           ? { status: 'working', unread: false, paused: false }
@@ -249,7 +249,7 @@ describe('buildBotSidebarSquadRows layout & sorting', () => {
       entries,
       squads,
       view: DEFAULT_BOT_SIDEBAR_VIEW,
-      activityOf: () => ({ asleep: false, needsYou: false, activityAt: 0 }),
+      activityOf: () => ({ asleep: false, signal: null, activityAt: 0 }),
       isFolded: () => true
     })
     expect(collapsed.map((row) => [row.kind, row.id])).toEqual([
@@ -276,7 +276,7 @@ describe('buildBotSidebarSquadRows layout & sorting', () => {
       view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
       activityOf: (entry) => ({
         asleep: false,
-        needsYou: entry.id === 'local/alert',
+        signal: entry.id === 'local/alert' ? 'attention' : null,
         activityAt: 0
       }),
       isFolded: () => true

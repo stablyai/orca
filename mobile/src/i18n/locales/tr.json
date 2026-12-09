@@ -37,7 +37,12 @@
       "usageSignInLabel": "Oturum kapalı"
     },
     "usage": {
-      "percentLeft": "%{{value}} kaldı"
+      "percentLeft": "%{{value}} kaldı",
+      "balance": "Bakiye",
+      "balanceBreakdown": "Yüklenen: {{toppedUp}} · Verilen: {{granted}}",
+      "currencyBalance": "Bakiye ({{currency}})",
+      "insufficientBalance": "API çağrıları için bakiye yetersiz",
+      "noBalanceReported": "Bakiye bildirilmedi"
     },
     "hostSignIn": {
       "errors": {
@@ -432,6 +437,8 @@
       "moreActions": "Diğer işlemler"
     },
     "messageActionsSheet": {
+      "editAndResend": "Düzenle ve tekrar gönder",
+      "copyAndStartNewChat": "Kopyala, yeni sohbet aç",
       "clipboardRejected": "Metin panoya kopyalanamadı.",
       "copyFailed": "Kopyalanamadı",
       "copyMessage": "Mesajı kopyala",
@@ -858,7 +865,17 @@
       "textAttachment": "Metin eki",
       "byteSize": "{{size}} bayt",
       "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
-      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek."
+      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
+      "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
+    },
+    "newChat": {
+      "busy": "Başka bir sohbet veya terminal açılıyor. Biraz bekleyip {{agent}} ile sohbet başlatmayı tekrar deneyin.",
+      "fullMessageUnavailable": "Mesajın tamamı yüklenemedi.",
+      "imageCopyFailed": "Bu mesajdaki görsel kopyalanamadı.",
+      "imagesNotCopied": "Bazı görseller yeni sohbete kopyalanamadı.",
+      "terminalImagesNotCopied": "Görseller terminale kopyalanamadı.",
+      "draftAdded": "Mesaj yeni sohbete eklendi.",
+      "draftNotAdded": "Yeni sohbetin giriş alanı zaten dolu. Mesaj eklenmedi."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} çevrimdışı · {{time}} itibarıyla",
@@ -1509,6 +1526,7 @@
     "dictationSetupSheet": {
       "description": "Bir model indirin veya seçin ve eşleştirilmiş bilgisayarda sesli yazmayı etkinleştirin — tümünü buradan yapabilirsiniz.",
       "download": "İndir",
+      "hostUpdateFeature": "Sesli yazma daha yeni bir sürüm gerektirir.",
       "downloadFailed": "İndirme tamamlanamadı",
       "downloadModel": "{{model}} modelini indir",
       "enabled": "Sesli yazma etkin",
@@ -1744,6 +1762,7 @@
       "openGitHubReleases": "GitHub Releases Sayfasını Aç",
       "refreshRecoveryNote": "Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
       "refreshWorkspaceBody": "Bu sunucu için önbelleğe alınan çalışma alanı, sunucunun beklediğinden daha eski. Güncel sürümü indirmek için bu sunucuya yeniden bağlanın.",
+      "desktopUpdateFeature": "Bu telefon için bilgisayarda daha yeni bir Orca sürümü gerekiyor. Orada Orca’yı açın ve güncellemeleri kontrol edin.",
       "refreshWorkspaceTitle": "Mobil çalışma alanını yenileyin",
       "updateMobileTitle": "Orca Mobile'ı güncelleyin",
       "updateRecoveryNote": "Zaten güncellediniz mi? Sunucular bölümüne dönüp bağlantıyı yenileyin. Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
@@ -1904,7 +1923,16 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Yeni bir sohbet başlat",
+        "compactContext": "Sohbet bağlamını sıkıştır",
+        "mcpManage": "MCP sunucularını yönet",
+        "model": "Modeli seç",
+        "effort": "Akıl yürütme düzeyini seç",
+        "planSwitch": "Plan moduna geç"
+      },
       "composer": {
+        "clearDescription": "Konuşma bağlamını temizle",
         "planMode": "Plan",
         "exitPlanMode": "Plan modundan çık",
         "pastedTextLabel": "Yapıştırılan metin",
@@ -2239,6 +2267,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Orca'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
       "desktopUpdateRequired": "Mobil ses ayarlarını kullanmak için eşleştirilmiş bilgisayardaki Orca uygulamasını güncelleyin.",
       "downloadFailed": "İndirme başlatılamadı",
@@ -2683,6 +2712,12 @@
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
       "alreadyCurrent": "Orca güncel",
+      "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
+      "updateAnyway": "Yine de güncelle",
+      "notNow": "Şimdi değil",
+      "updateAnywayUncounted": "Orca bu sunucudaki terminalleri sayamadı. Güncelleme yalnızca sunucuda terminal arka plan hizmeti çalışmıyorsa sürer. Orca sunucusunun doğrudan çalıştırdığı terminaller kapanır.",
+      "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
+      "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
@@ -3468,7 +3503,6 @@
       "compactionFailed": "Bağlam sıkıştırılamadı.",
       "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
       "compactionUnconfirmed": "Bağlam sıkıştırma işleminin tamamlandığı doğrulanamadı.",
-      "conversationOpenElsewhere": "Codex bu sohbeti hâlâ açık tutuyor. Biraz sonra yeniden deneyin veya diğer Codex terminallerini kapatın.",
       "conversationOpenInTerminal": "{{agent}} bu sohbeti zaten başka bir terminalde yürütüyor. Burada devam etmek için o terminalde {{agent}} uygulamasından çıkın veya terminali kapatın.",
       "couldNotRestart": "{{agent}} yeniden başlatılamadı.",
       "couldNotStart": "{{agent}} başlatılamadı.",
@@ -3843,7 +3877,9 @@
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
       "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
-      "chatNameEmpty": "Sohbet adı boş olamaz"
+      "chatNameEmpty": "Sohbet adı boş olamaz",
+      "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
+      "chatRenameNotConfirmed": "Tekrar deneyin."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Tarayıcı komutu çalıştırılamadı",
@@ -4379,7 +4415,8 @@
       "model": "Model",
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
-      "swipeToDelete": "İndirilen modeli silmek için sola kaydırın."
+      "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",
@@ -4885,6 +4922,7 @@
       "planModelWithoutThinking": "“{{model}}” modeli düşünme çabası düzeyini desteklemiyor.",
       "planThinkingLevelInvalid": "“{{level}}” düşünme düzeyi {{model}} için geçerli değil.",
       "commandTemplateEmptyDictationCleanup": "Dikte düzeltmesi için komut şablonu boş.",
+      "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
       "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "promptTooLargeForArgument": "{{label}} istemi tek bir komut satırı argümanı olarak iletilemeyecek kadar büyük. Daha az değişikliği stage'e ekleyip yeniden deneyin.",
@@ -5635,7 +5673,8 @@
       "updateMessage": "Bu ekran için telefonunuzda veya {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor.",
       "updateMessageNoHost": "Bu ekran için daha yeni bir Orca sürümü gerekiyor.",
       "serverTitle": "Bu sunucuya ulaşılamıyor",
-      "serverMessage": "Telefonunuz bu çalışma alanının sunucusuna {{host}} üzerinden ulaşamıyor."
+      "serverMessage": "Telefonunuz bu çalışma alanının sunucusuna {{host}} üzerinden ulaşamıyor.",
+      "updateFeature": "Bu ekran daha yeni bir sürüm gerektirir."
     },
     "downloadProgress": {
       "megabytes": "{{received}} / {{total}} MB"
@@ -6962,6 +7001,8 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "workingCount": "{{count}} çalışıyor"
       },
+      "closeThread": "İleti dizisini kapat",
+      "closedThreads": "Kapatılan ileti dizileri",
       "newThreadTab": "Yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThread": "{{name}} içinde yeni ileti dizisi",
@@ -8279,7 +8320,7 @@
       "toolClaudePrepareFailed": "{{name}}, Claude Code'da hazırlanamadı. Araç yapılandırmasını kontrol edin.",
       "toolNameTaken": "Bu botta zaten {{name}} adlı bir araç var.",
       "toolNameTakenByAgent": "{{agent}} uygulamanızda zaten {{name}} adlı bir araç var ve bu bot da onu alıyor. --name ile başka bir ad seçin.",
-      "toolNameTakenByCodexStdio": "Codex’inizde {{name}} adlı yerel bir araç zaten var; bu nedenle bu botun {{name}} aracı çalışamaz. Bu botun aracını yeniden adlandırın.",
+      "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
       "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",

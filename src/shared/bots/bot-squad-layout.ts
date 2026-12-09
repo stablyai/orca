@@ -1,5 +1,10 @@
 // Arranges bots, group chats, and Squads into a single flat virtualizer-ready row list.
-import { botPreviewSignal, type BotPreviewFacts } from './bot-collapsed-preview'
+import {
+  botPreviewSignal,
+  botPreviewSignalPriority,
+  type BotPreviewFacts,
+  type BotPreviewSignal
+} from './bot-collapsed-preview'
 import { sortBotsBySidebarOrder } from './bot-homes'
 import type { BotSidebarEntry } from './bot-sidebar-entries'
 import {
@@ -55,7 +60,7 @@ type TopLevelBucket<B extends SquadAwareBot, G extends SquadAwareGroup, W> =
       name: string
       sidebarOrder?: unknown
       createdAt?: unknown
-      needsYou: boolean
+      signal: BotPreviewSignal
       activityAt: number
     }
   | {
@@ -68,7 +73,7 @@ type TopLevelBucket<B extends SquadAwareBot, G extends SquadAwareGroup, W> =
       name: string
       sidebarOrder?: unknown
       createdAt?: unknown
-      needsYou: boolean
+      signal: BotPreviewSignal
       activityAt: number
     }
 
@@ -173,12 +178,12 @@ export function buildBotSidebarSquadRows<
     const orderedMembers =
       view.sortBy === 'manual' ? rawMembers : arrangeBotSidebarEntries(rawMembers, view, activityOf)
 
-    let needsYou = false
+    let signal: BotPreviewSignal = null
     let activityAt = squad.createdAt
     for (const child of [...(linkedGroup ? [linkedGroup] : []), ...orderedMembers]) {
       const childActivity = activityOf(child)
-      if (childActivity.needsYou) {
-        needsYou = true
+      if (botPreviewSignalPriority(childActivity.signal) < botPreviewSignalPriority(signal)) {
+        signal = childActivity.signal
       }
       const childRecency = botSidebarEntryRecency(child, childActivity.activityAt)
       if (childRecency > activityAt) {
@@ -196,7 +201,7 @@ export function buildBotSidebarSquadRows<
       name: squad.name,
       sidebarOrder: squad.sidebarOrder,
       createdAt: squad.createdAt,
-      needsYou,
+      signal,
       activityAt
     })
   }
@@ -215,7 +220,7 @@ export function buildBotSidebarSquadRows<
       name: entry.kind === 'bot' ? entry.bot.name : entry.group.name,
       sidebarOrder: entry.kind === 'bot' ? entry.bot.sidebarOrder : entry.group.sidebarOrder,
       createdAt: entry.kind === 'bot' ? entry.bot.createdAt : entry.group.createdAt,
-      needsYou: act.needsYou,
+      signal: act.signal,
       activityAt: botSidebarEntryRecency(entry, act.activityAt)
     })
   }
@@ -238,7 +243,8 @@ export function buildBotSidebarSquadRows<
       .sort(
         (left, right) =>
           (view.sortBy === 'smart'
-            ? Number(right.bucket.needsYou) - Number(left.bucket.needsYou)
+            ? botPreviewSignalPriority(left.bucket.signal) -
+              botPreviewSignalPriority(right.bucket.signal)
             : 0) ||
           right.bucket.activityAt - left.bucket.activityAt ||
           left.index - right.index

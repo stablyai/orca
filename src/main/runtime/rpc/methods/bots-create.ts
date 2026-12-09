@@ -57,6 +57,9 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    if (bot.projectId) {
+      runtime.notifyMcpServersChanged?.()
+    }
     const squadOutcome = squadId ? assignCreatedBotToSquad(runtime, bot.id, squadId) : null
     const squadNotice =
       squadOutcome && squadOutcome.status !== 'assigned'

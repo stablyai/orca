@@ -37,7 +37,12 @@
       "usageSignInLabel": "已退出登录"
     },
     "usage": {
-      "percentLeft": "剩余 {{value}}%"
+      "percentLeft": "剩余 {{value}}%",
+      "balance": "余额",
+      "balanceBreakdown": "充值 {{toppedUp}} · 发放 {{granted}}",
+      "currencyBalance": "余额（{{currency}}）",
+      "insufficientBalance": "余额不足，无法调用 API",
+      "noBalanceReported": "未报告余额"
     },
     "hostSignIn": {
       "errors": {
@@ -430,6 +435,8 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "编辑并重新发送",
+      "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
@@ -486,7 +493,10 @@
       "triedList": "尝试列出",
       "triedRead": "尝试读取",
       "triedSearch": "尝试搜索",
-      "triedSearchWeb": "尝试搜索网页"
+      "triedSearchWeb": "尝试搜索网页",
+      "task": "任务",
+      "scheduling": "正在安排",
+      "scheduled": "已安排"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -886,6 +896,15 @@
         "handedOff": "已移交",
         "task": "任务"
       }
+    },
+    "newChat": {
+      "busy": "另一个聊天或终端正在打开。请稍候，再尝试开启 {{agent}} 聊天。",
+      "fullMessageUnavailable": "无法加载完整消息。",
+      "imageCopyFailed": "无法复制这条消息中的图片。",
+      "imagesNotCopied": "有些图片未能复制到新聊天。",
+      "terminalImagesNotCopied": "无法将图片复制到终端。",
+      "draftAdded": "消息已添加到新聊天。",
+      "draftNotAdded": "新聊天中已有输入内容，未添加这条消息。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 已离线 · 截至 {{time}}",
@@ -1910,6 +1929,14 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "开始新聊天",
+        "compactContext": "压缩对话上下文",
+        "mcpManage": "管理 MCP 服务器",
+        "model": "选择模型",
+        "effort": "选择推理强度",
+        "planSwitch": "切换到计划模式"
+      },
       "turnDiff": {
         "partial": "部分差异",
         "changed_one": "{{count}} 个已更改的文件",
@@ -1917,6 +1944,7 @@
         "showMoreFiles": "再显示 {{count}} 个"
       },
       "composer": {
+        "clearDescription": "清除对话上下文",
         "planMode": "计划",
         "exitPlanMode": "退出计划模式",
         "pastedTextLabel": "粘贴的文本",
@@ -3454,7 +3482,6 @@
       "compactionFailed": "压缩失败",
       "compactionFailedQuoted": "压缩失败：{{detail}}",
       "compactionUnconfirmed": "未确认压缩是否完成",
-      "conversationOpenElsewhere": "Codex 仍占用此对话。请稍后重试，或关闭其他 Codex 终端",
       "conversationOpenInTerminal": "{{agent}} 已在另一个终端中运行此对话。请退出那里的 {{agent}} 或关闭该终端，然后在这里继续",
       "couldNotRestart": "{{agent}} 无法重新启动",
       "couldNotStart": "{{agent}} 无法启动",
@@ -3814,7 +3841,9 @@
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
       "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
-      "chatNameEmpty": "聊天名称不能为空"
+      "chatNameEmpty": "聊天名称不能为空",
+      "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
+      "chatRenameNotConfirmed": "请重试。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -4872,6 +4901,7 @@
       "planModelWithoutThinking": "模型“{{model}}”不支持思考强度设置",
       "planThinkingLevelInvalid": "思考级别“{{level}}”对 {{model}} 无效",
       "commandTemplateEmptyDictationCleanup": "听写整理的命令模板为空",
+      "claudeCliCannotRunToolFree": "Claude Code 需要更新",
       "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
       "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”",
       "promptTooLargeForArgument": "{{label}} 的提示词过大，无法作为单个命令行参数传递。请减少暂存的更改后重试",
@@ -6416,6 +6446,8 @@
         "needsYouCount": "{{count}} 项需要你",
         "workingCount": "{{count}} 个进行中"
       },
+      "closeThread": "关闭话题",
+      "closedThreads": "已关闭的话题",
       "newThreadTab": "新话题",
       "newThreadHint": "全新开始",
       "newThread": "在 {{name}} 中新建话题",
@@ -6454,6 +6486,7 @@
       "memberCount_one": "{{count}} 个 bot",
       "memberCount_other": "{{count}} 个 bot",
       "memberCount": "{{count}} 个 bot",
+      "memberAgents_other": "{{count}} 个智能体",
       "moreCount_one": "还有 {{count}} 个",
       "moreCount_other": "还有 {{count}} 个",
       "moreCount": "还有 {{count}} 个",
@@ -8033,7 +8066,7 @@
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
       "toolNameTakenByAgent": "你的 {{agent}} 已经有名为 {{name}} 的工具，这个机器人也会获得它。请用 --name 换一个名称",
-      "toolNameTakenByCodexStdio": "你的 Codex 已经有名为 {{name}} 的本地工具，所以这个机器人的 {{name}} 无法运行。请重命名这个机器人的工具",
+      "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
       "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",

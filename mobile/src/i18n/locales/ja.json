@@ -37,7 +37,12 @@
       "usageSignInLabel": "サインアウト済み"
     },
     "usage": {
-      "percentLeft": "残り {{value}}%"
+      "percentLeft": "残り {{value}}%",
+      "balance": "残高",
+      "balanceBreakdown": "チャージ分 {{toppedUp}} · 付与分 {{granted}}",
+      "currencyBalance": "残高（{{currency}}）",
+      "insufficientBalance": "API 呼び出しに必要な残高が不足しています",
+      "noBalanceReported": "残高が報告されていません"
     },
     "hostSignIn": {
       "errors": {
@@ -432,6 +437,8 @@
       "moreActions": "その他の操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "編集して再送信",
+      "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピーする",
@@ -860,7 +867,8 @@
       "textAttachment": "テキスト添付ファイル",
       "byteSize": "{{size}} バイト",
       "saveUpdate": "保存はスマートフォンのアップデートで利用可能になります。",
-      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。"
+      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。",
+      "hostUpdateFeature": "テキスト添付ファイルを使用するには新しいバージョンが必要です。"
     },
     "agentMessage": {
       "open": "{{name}} を開く",
@@ -893,6 +901,15 @@
         "handedOff": "引き継ぎ済み",
         "task": "タスク"
       }
+    },
+    "newChat": {
+      "busy": "別のチャットまたはターミナルを開いています。少し待ってから、{{agent}} で新しいチャットを開始し直してください。",
+      "fullMessageUnavailable": "メッセージの全文を読み込めませんでした。",
+      "imageCopyFailed": "このメッセージの画像をコピーできませんでした。",
+      "imagesNotCopied": "一部の画像を新しいチャットにコピーできませんでした。",
+      "terminalImagesNotCopied": "画像をターミナルにコピーできませんでした。",
+      "draftAdded": "メッセージを新しいチャットに追加しました。",
+      "draftNotAdded": "新しいチャットにはすでに入力があるため、メッセージを追加できませんでした。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} はオフラインです · {{time}} 時点",
@@ -1505,6 +1522,7 @@
     "dictationSetupSheet": {
       "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",
       "download": "ダウンロード",
+      "hostUpdateFeature": "音声ディクテーションを使用するには新しいバージョンが必要です。",
       "downloadFailed": "ダウンロードに失敗しました",
       "downloadModel": "{{model}} をダウンロード",
       "enabled": "ディクテーションを有効にする",
@@ -1740,6 +1758,7 @@
       "openGitHubReleases": "GitHub Releases を開く",
       "refreshRecoveryNote": "このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
       "refreshWorkspaceBody": "このホスト用にキャッシュされたワークスペースは、ホストが必要とするバージョンより古くなっています。このホストに再接続して、最新のワークスペースをダウンロードしてください。",
+      "desktopUpdateFeature": "このスマートフォンで使用するには、そのコンピュータに新しいバージョンの Orca が必要です。コンピュータで Orca を開き、アップデートを確認してください。",
       "refreshWorkspaceTitle": "モバイルワークスペースを更新",
       "updateMobileTitle": "Orca Mobile を更新",
       "updateRecoveryNote": "すでに更新済みですか？「ホスト」に戻り、接続を更新してください。このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
@@ -1924,6 +1943,14 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "新しいチャットを開始",
+        "compactContext": "会話のコンテキストを圧縮",
+        "mcpManage": "MCP サーバーを管理",
+        "model": "モデルを選択",
+        "effort": "推論レベルを選択",
+        "planSwitch": "プランモードに切り替え"
+      },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
@@ -1931,6 +1958,7 @@
         "showMoreFiles": "さらに {{count}} 個を表示"
       },
       "composer": {
+        "clearDescription": "会話のコンテキストをクリア",
         "planMode": "プラン",
         "exitPlanMode": "プランモードを終了",
         "pastedTextLabel": "貼り付けたテキスト",
@@ -2234,6 +2262,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
@@ -2673,6 +2702,12 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Orca は最新バージョンです",
+      "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
+      "updateAnyway": "それでも更新",
+      "notNow": "後で",
+      "updateAnywayUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。",
+      "updateAnywayCounted": "このホストでターミナルが実行中です。更新中も実行は続き、Orca のサーバーが再起動するとペインが再接続されます。",
+      "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
@@ -3470,7 +3505,6 @@
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",
-      "conversationOpenElsewhere": "Codex がまだこの会話を開いたままにしています。少し待ってからもう一度試すか、ほかの Codex ターミナルを閉じてください。",
       "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
       "couldNotRestart": "{{agent}} を再起動できませんでした。",
       "couldNotStart": "{{agent}} を起動できませんでした。",
@@ -3831,7 +3865,9 @@
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
       "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
-      "chatNameEmpty": "チャット名を空にすることはできません"
+      "chatNameEmpty": "チャット名を空にすることはできません",
+      "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
+      "chatRenameNotConfirmed": "もう一度お試しください。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "ブラウザコマンドの実行に失敗しました。",
@@ -4384,6 +4420,7 @@
       "runsOn": "{{name}} で実行",
       "dictationOffFooter": "チャットやターミナルで、文字を入力する代わりに話せます。",
       "swipeToDelete": "ダウンロード済みのモデルは、左にスワイプすると削除できます。",
+      "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
       "title": "音声",
       "toggleMode": "トグル",
       "updateFailed": "更新できませんでした"
@@ -4886,6 +4923,7 @@
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
       "planThinkingLevelInvalid": "思考レベル「{{level}}」は {{model}} では無効です。",
       "commandTemplateEmptyDictationCleanup": "音声入力のクリーンアップ用のコマンドテンプレートが空です。",
+      "claudeCliCannotRunToolFree": "Claude Code の更新が必要です。",
       "dictationCleanupAgentUnsupported": "設定 -> 音声 -> クリーンアップ で、AI クリーンアップに対応した Agent を選択してください。対応している Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateDictationCleanup": "Agent「{{agent}}」は音声入力のクリーンアップに対応していません。対応している Agent: {{agents}}、またはカスタムコマンド。",
       "promptTooLargeForArgument": "{{label}} のプロンプトが大きすぎるため、単一のコマンドライン引数として渡せません。ステージする変更を減らして、もう一度お試しください。",
@@ -5623,7 +5661,8 @@
       "updateMessage": "この画面を表示するには、スマートフォンまたは {{host}} の Orca を更新する必要があります。",
       "updateMessageNoHost": "この画面を表示するには、Orca を更新する必要があります。",
       "serverTitle": "このサーバーに接続できません",
-      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。"
+      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。",
+      "updateFeature": "この画面を表示するには新しいバージョンが必要です。"
     },
     "iosTooOld": {
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
@@ -6433,6 +6472,7 @@
       "manageMembers": "メンバーを管理",
       "newGroup": "新規グループ",
       "cancel": "キャンセル",
+      "back": "戻る",
       "group": "グループ",
       "groupActions": "グループの操作",
       "pendingRequests": "保留中のリクエスト",
@@ -6462,6 +6502,8 @@
         "needsYouCount": "{{count}} 件が対応待ち",
         "workingCount": "実行中 {{count}} 件"
       },
+      "closeThread": "スレッドを閉じる",
+      "closedThreads": "閉じたスレッド",
       "newThreadTab": "新規スレッド",
       "newThreadHint": "新しく始まります",
       "newThread": "{{name}} の新規スレッド",
@@ -6498,6 +6540,7 @@
       "workingCount": "{{count}} 個が作業中",
       "memberCount_other": "{{count}} 個のボット",
       "memberCount": "{{count}} 個のボット",
+      "memberAgents_other": "{{count}} 個の Agent",
       "moreCount_other": "他 {{count}} 個",
       "moreCount": "他 {{count}} 個",
       "andNames": "{{names}} と {{last}}",
@@ -7480,7 +7523,7 @@
       "toolClaudePrepareFailed": "Claude Code で {{name}} を準備できませんでした。ツールの設定を確認してください。",
       "toolNameTaken": "このボットにはすでに {{name}} という名前のツールがあります。",
       "toolNameTakenByAgent": "お使いの {{agent}} にはすでに {{name}} という名前のツールがあり、このボットにも渡されます。--name で別の名前を指定してください。",
-      "toolNameTakenByCodexStdio": "お使いの Codex にはすでに {{name}} という名前のローカルツールがあるため、このボットの {{name}} は動きません。このボットのツール名を変更してください。",
+      "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
       "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",

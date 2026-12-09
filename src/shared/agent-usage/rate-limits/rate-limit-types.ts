@@ -1,3 +1,6 @@
+import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+export type * from './claude-reset-grants'
+
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
@@ -113,6 +116,10 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
+  unsupportedUsage?: boolean
+  /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
+  signedOutAt?: number
 }
 
 export type ProviderRateLimits = {
@@ -144,7 +151,7 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned Codex rate-limit reset credits, if reported. */
+  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -157,6 +164,8 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
+  /** Active-account Claude reset grants read while a usage window is at 100%. */
+  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
@@ -172,6 +181,11 @@ export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit'
 export type CodexRateLimitResetResult = {
   outcome: CodexRateLimitResetOutcome
   state: RateLimitState
+}
+
+export type ClaudeRateLimitResetResult = {
+  outcome: ClaudeRateLimitResetOutcome
+  state?: RateLimitState
 }
 
 export type RateLimitRuntimeTarget = {
@@ -203,6 +217,8 @@ export type GrokAccountStatus = {
   email: string | null
   teamId: string | null
   tokenFresh: boolean
+  /** False when signed in via Grok Build 2.0 (`cursor::session`), whose usage endpoint is not yet supported. */
+  usageSupported?: boolean
   error: string | null
 }
 

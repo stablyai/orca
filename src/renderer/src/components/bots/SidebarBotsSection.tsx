@@ -27,14 +27,15 @@ import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bo
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   useBotAsleepIds,
   useBotHomeWorkers,
-  useBotSidebarArrangement,
-  useBotSidebarSquadRows
+  useBotSidebarActivity,
+  useBotSidebarArrangement
 } from './use-bot-sidebar-arrangement'
+import { useBotSidebarSquadRows } from './use-bot-sidebar-squad-rows'
 
 import {
   LazyBotGroupMembersDialog,
@@ -44,7 +45,7 @@ import {
 } from './lazy-bot-dialogs'
 import { BotCollapsedPreview, useBotPreviewFacts } from './BotCollapsedPreview'
 import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
-import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
@@ -122,7 +123,12 @@ export function SidebarBotsSection({
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const asleepIds = useBotAsleepIds(savedFacts, activeWorkspaceId, homeWorkersByHostIdentity)
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const sortSignals = useMemo(
+    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
+    [savedFacts]
+  )
+  const activityOf = useBotSidebarActivity(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
+  const entries = useBotSidebarArrangement(savedEntries, activityOf)
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -149,17 +155,10 @@ export function SidebarBotsSection({
     () => entries.flatMap((entry) => factsByBotKey.get(entry.id) ?? []),
     [factsByBotKey, entries]
   )
-  const displayRows = useBotSidebarSquadRows(
-    savedEntries,
-    savedHomeWorkers,
-    factsByBotKey,
-    asleepIds
-  )
+  const displayRows = useBotSidebarSquadRows(savedEntries, factsByBotKey, activityOf)
   const preview = summarizeBotPreview(facts)
   const { drag, dragIndexById } = useBotSidebarDrag(displayRows, listRef)
-  const { openOrCreateSquadChat, removeSquad } = useBotSquadActions({
-    onOpenBot
-  })
+  const { openOrCreateSquadChat, removeSquad } = useBotSquadActions({ onOpenBot })
   const listShown = !collapsed && displayRows.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback(
@@ -237,13 +236,13 @@ export function SidebarBotsSection({
           collapsed ? null : (
             <>
               {hasEntries ? (
-                <BotSidebarSearchButton
-                  open={searchOpen}
-                  buttonRef={search.buttonRef}
-                  onToggle={search.toggleOpen}
+                <BotSidebarHeaderTools
+                  entries={savedEntries}
+                  searchOpen={searchOpen}
+                  searchButtonRef={search.buttonRef}
+                  onToggleSearch={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}

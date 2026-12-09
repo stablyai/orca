@@ -4,8 +4,11 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import {
   DEFAULT_BOT_SIDEBAR_VIEW,
@@ -19,11 +22,11 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { useBotSidebarActivity, type BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 import {
   useBotSidebarSquadRows,
-  type BotHomeWorkersEntry,
   type DesktopBotSidebarDisplayRow
-} from './use-bot-sidebar-arrangement'
+} from './use-bot-sidebar-squad-rows'
 
 const sharedHostId = toRuntimeExecutionHostId('env-shared-a')
 const secondSharedHostId = toRuntimeExecutionHostId('env-shared-b')
@@ -76,6 +79,7 @@ const homeWorkers: BotHomeWorkersEntry[] = entries.map(() => ({
   workers: [],
   workerStatuses: []
 }))
+const quietActivity = () => ({ asleep: false, signal: null, activityAt: 0 })
 
 function sharedHost(environmentId: string, botId: string) {
   return sharedBotHostView(
@@ -111,8 +115,7 @@ function setFilters(view: Partial<BotSidebarView>, visibleHostIds: ExecutionHost
 }
 
 function renderRows(): DesktopBotSidebarDisplayRow[] {
-  return renderHook(() => useBotSidebarSquadRows(entries, homeWorkers, new Map(), new Set())).result
-    .current
+  return renderHook(() => useBotSidebarSquadRows(entries, new Map(), quietActivity)).result.current
 }
 
 function squadMemberIds(rows: DesktopBotSidebarDisplayRow[], squadId: string): string[] {
@@ -157,9 +160,8 @@ describe('useBotSidebarSquadRows host and sharing filters', () => {
     setFilters({}, [LOCAL_EXECUTION_HOST_ID])
     // Kept identical across rerenders, so only the shared-host catalog can invalidate the rows.
     const factsByBotKey = new Map()
-    const asleepIds = new Set<string>()
     const { result } = renderHook(() =>
-      useBotSidebarSquadRows(entries, homeWorkers, factsByBotKey, asleepIds)
+      useBotSidebarSquadRows(entries, factsByBotKey, quietActivity)
     )
     expect(hasSquad(result.current, 'sq-shared-only')).toBe(false)
 
@@ -176,4 +178,62 @@ describe('useBotSidebarSquadRows host and sharing filters', () => {
     act(() => sharing.publish({ hosts: [hostA], sharing: true }))
     expect(hasSquad(result.current, 'sq-shared-only')).toBe(false)
   })
+})
+
+const group = (id: string, createdAt: number): BotGroup => ({
+  id,
+  name: id,
+  hostId: 'local',
+  revision: 1,
+  createdAt,
+  folder: id,
+  folderWorkspaceId: `home-${id}`,
+  replyMode: { kind: 'mentions' },
+  members: [{ botId: 'idle', sessionId: `room-${id}` }]
+})
+
+it("ranks groups in Agent Activity by their home's unread and their room's turns", () => {
+  useAppStore.setState({
+    botSidebarView: { ...useAppStore.getState().botSidebarView, sortBy: 'smart' }
+  })
+  // Saved and recency order is the reverse of the expected rank.
+  const entries = [
+    {
+      kind: 'bot' as const,
+      id: 'local:idle',
+      bot: makeTestBot({ id: 'idle', hostId: 'local', createdAt: 3000 }),
+      home: makeFolderWorkspace({ id: 'home-idle' })
+    },
+    {
+      kind: 'group' as const,
+      id: 'local:room',
+      group: group('room', 2000),
+      home: makeFolderWorkspace({ id: 'home-room' })
+    },
+    {
+      kind: 'group' as const,
+      id: 'local:unread',
+      group: group('unread', 1000),
+      home: makeFolderWorkspace({ id: 'home-unread', isUnread: true })
+    }
+  ]
+  const asleepIds = new Set<string>()
+  const sortSignals = new Map()
+  const factsByBotKey = new Map()
+  const { result } = renderHook(() => {
+    const activityOf = useBotSidebarActivity(entries, homeWorkers, asleepIds, sortSignals)
+    return useBotSidebarSquadRows(entries, factsByBotKey, activityOf)
+  })
+  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:idle', 'local:room'])
+
+  act(() => {
+    useAppStore
+      .getState()
+      .setAgentStatus(
+        chatPaneKey('room-room'),
+        { state: 'working', prompt: 'ship it', agentType: 'claude' },
+        'Claude'
+      )
+  })
+  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:room', 'local:idle'])
 })

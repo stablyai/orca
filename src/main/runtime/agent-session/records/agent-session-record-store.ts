@@ -60,8 +60,8 @@ import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-ses
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
-  AgentSessionUserNameWrite,
-  CompareAndSetConversationName
+  CompareAndSetConversationName,
+  SetAgentSessionStoreUserName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
@@ -154,6 +154,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   /** The chats answering to `key` under `keys`, in listing order, without walking the history. */
   conversationsKeyedBy = (keys: AgentSessionConversationKeys, key: string) =>
     this.titles.all(this.transactions.keyIndexes.conversations(this.state, keys, key))
+  /** Session ids answering to `key` under `keys`, directly from the index without projecting titles. */
+  conversationIdsKeyedBy = (keys: AgentSessionConversationKeys, key: string): string[] =>
+    this.transactions.keyIndexes.get(this.state, keys).sessionIds(key)
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
   /** Sessions a committed /clear continued into this one. */
@@ -211,8 +214,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
-  setUserConversationName = (sessionId: string, name: string, write: AgentSessionUserNameWrite) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now() })
+  setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
+    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
@@ -297,6 +300,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   cancelUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitContinueIdentity) =>
     this.updateRecord(id, { kind: 'cancel-continue', cut })
 
+  clearUsageLimitContinueCancel = (
+    id: string,
+    cut: usageLimitContinue.UsageLimitContinueIdentity
+  ) => this.updateRecord(id, { kind: 'clear-cancel-continue', cut })
+
   skipAsyncQuestions = (id: string, itemId: string) =>
     this.updateRecord(id, { kind: 'skip-async-questions', itemId })
 
@@ -345,9 +353,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   usageLimitContinueCancelReceipt = (
     id: string,
     cut: usageLimitContinue.UsageLimitContinueIdentity
-  ): JournalOperationReceipt | undefined => {
-    return this.transactions.mutationReceipt({ kind: 'cancel-continue', sessionId: id, cut })
-  }
+  ): JournalOperationReceipt | undefined =>
+    this.transactions.mutationReceipt({ kind: 'cancel-continue', sessionId: id, cut })
 
   /** Automatic queue admission uses the same record transition as a client's send receipt. */
   submissionReceipt = (sessionId: string) =>
@@ -355,9 +362,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   onAcceptedSend = (listener: (sessionId: string) => void): (() => void) => {
     this.transactions.acceptedSendListeners.add(listener)
-    return () => {
-      this.transactions.acceptedSendListeners.delete(listener)
-    }
+    return () => void this.transactions.acceptedSendListeners.delete(listener)
   }
 
   admittedSendCount = (sessionId: string) => this.transactions.admittedSendCount(sessionId)

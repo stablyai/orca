@@ -73,7 +73,7 @@ export function buildMobileBotEntryRows(
     view,
     activityOf: (entry) => ({
       ...entry.home.activity,
-      needsYou: entry.home.activity.needsYou || needsYouCountOf(entry.home) > 0
+      signal: needsYouCountOf(entry.home) > 0 ? 'attention' : entry.home.activity.signal
     }),
     factsOf: (entry) => {
       const preview = entry.home.preview
@@ -125,7 +125,7 @@ export function buildMobileBotEntryRows(
         live: row.summary.workingCount > 0 || attentionCount > 0,
         activity: {
           asleep: false,
-          needsYou: attentionCount > 0,
+          signal: attentionCount > 0 ? 'attention' : null,
           activityAt: row.squad.createdAt
         }
       }

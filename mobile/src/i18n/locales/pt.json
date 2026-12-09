@@ -37,7 +37,12 @@
       "usageSignInLabel": "Desconectado"
     },
     "usage": {
-      "percentLeft": "{{value}}% restante"
+      "percentLeft": "{{value}}% restante",
+      "balance": "Saldo",
+      "balanceBreakdown": "Recarregado: {{toppedUp}} · Concedido: {{granted}}",
+      "currencyBalance": "Saldo ({{currency}})",
+      "insufficientBalance": "Saldo insuficiente para chamadas de API",
+      "noBalanceReported": "Saldo não informado"
     },
     "hostSignIn": {
       "errors": {
@@ -439,6 +444,8 @@
       "moreActions": "Mais ações"
     },
     "messageActionsSheet": {
+      "editAndResend": "Editar e reenviar",
+      "copyAndStartNewChat": "Copiar e abrir novo chat",
       "clipboardRejected": "A área de transferência rejeitou o texto.",
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
@@ -904,7 +911,8 @@
       "textAttachment": "Anexo de texto",
       "byteSize": "{{size}} bytes",
       "saveUpdate": "Salvar estará disponível em uma atualização do celular.",
-      "fullCopySaveUpdate": "Copiar tudo e Salvar para este anexo estarão disponíveis em uma atualização do celular."
+      "fullCopySaveUpdate": "Copiar tudo e Salvar para este anexo estarão disponíveis em uma atualização do celular.",
+      "hostUpdateFeature": "Os anexos de texto requerem uma versão mais recente."
     },
     "agentMessage": {
       "open": "Abrir {{name}}",
@@ -937,6 +945,15 @@
         "handedOff": "Repassado",
         "task": "Tarefa"
       }
+    },
+    "newChat": {
+      "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente abrir o chat com {{agent}} novamente.",
+      "fullMessageUnavailable": "Não foi possível carregar a mensagem completa.",
+      "imageCopyFailed": "Não foi possível copiar a imagem desta mensagem.",
+      "imagesNotCopied": "Não foi possível copiar algumas imagens para o novo chat.",
+      "terminalImagesNotCopied": "Não foi possível copiar as imagens para o terminal.",
+      "draftAdded": "A mensagem foi adicionada ao novo chat.",
+      "draftNotAdded": "O novo chat já tem conteúdo no campo de entrada. A mensagem não foi adicionada."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está off-line · em {{time}}",
@@ -1553,6 +1570,7 @@
     "dictationSetupSheet": {
       "description": "Baixe ou selecione um modelo e ative o ditado no computador pareado — tudo por aqui.",
       "download": "Baixar",
+      "hostUpdateFeature": "O ditado por voz requer uma versão mais recente.",
       "downloadFailed": "Falha no download",
       "downloadModel": "Baixar {{model}}",
       "enabled": "Ditado ativado",
@@ -1794,6 +1812,7 @@
       "openGitHubReleases": "Abrir GitHub Releases",
       "refreshRecoveryNote": "Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
       "refreshWorkspaceBody": "O espaço de trabalho em cache deste host é mais antigo do que o host espera. Reconecte-se a este host para baixar a versão atual.",
+      "desktopUpdateFeature": "Este celular precisa de uma versão mais recente do Orca no computador. Abra o Orca lá e verifique se há atualizações.",
       "refreshWorkspaceTitle": "Atualizar o espaço de trabalho mobile",
       "updateMobileTitle": "Atualizar o Orca Mobile",
       "updateRecoveryNote": "Já atualizou? Volte para Hosts e atualize a conexão. Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
@@ -1955,7 +1974,16 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Iniciar um novo chat",
+        "compactContext": "Compactar o contexto da conversa",
+        "mcpManage": "Gerenciar servidores MCP",
+        "model": "Escolher o modelo",
+        "effort": "Escolher o esforço de raciocínio",
+        "planSwitch": "Mudar para o modo Plan"
+      },
       "composer": {
+        "clearDescription": "Limpar contexto da conversa",
         "planMode": "Plano",
         "exitPlanMode": "Sair do modo de planejamento",
         "pastedTextLabel": "Texto colado",
@@ -2297,6 +2325,7 @@
     "setup": {
       "alreadyActive": "O ditado já está em uso no computador ou em outro celular. Atualize o Orca no computador para ditar em vários dispositivos ao mesmo tempo.",
       "cloudModelNeedsKey": "Requer uma chave da OpenAI",
+      "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Orca ({{update}}).",
       "deleteFailed": "Falha ao excluir o modelo",
       "desktopUpdateRequired": "Atualize o app Orca no desktop pareado para usar as configurações de voz do celular.",
       "downloadFailed": "Falha ao iniciar o download",
@@ -2751,6 +2780,12 @@
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
       "alreadyCurrent": "O Orca está atualizado",
+      "serverUpdateAnyway": "Atualizar {{server}} mesmo assim?",
+      "updateAnyway": "Atualizar mesmo assim",
+      "notNow": "Agora não",
+      "updateAnywayUncounted": "O Orca não conseguiu contar os terminais neste host. A atualização só prossegue se nenhum daemon de terminal estiver em execução lá, e todos os terminais que o próprio servidor do Orca executa serão encerrados.",
+      "updateAnywayCounted": "Há terminais em execução neste host. Eles continuam em execução durante a atualização, e seus painéis se reconectam quando o servidor do Orca reiniciar.",
+      "serverUpdatedTo": "{{server}} atualizado para {{version}}",
       "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
@@ -3595,7 +3630,6 @@
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
       "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
-      "conversationOpenElsewhere": "O Codex ainda está mantendo esta conversa aberta. Tente novamente em instantes ou feche outros terminais do Codex.",
       "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
       "couldNotRestart": "Não foi possível reiniciar {{agent}}.",
       "couldNotStart": "Não foi possível iniciar {{agent}}.",
@@ -3959,7 +3993,9 @@
     "useCloseActions": {
       "closeFailed": "Não foi possível fechar a aba. Tente novamente.",
       "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
-      "chatNameEmpty": "O nome do chat não pode ficar vazio"
+      "chatNameEmpty": "O nome do chat não pode ficar vazio",
+      "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
+      "chatRenameNotConfirmed": "Tente novamente."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Falha no comando do navegador",
@@ -4525,7 +4561,8 @@
       "model": "Modelo",
       "runsOn": "Executado em {{name}}",
       "dictationOffFooter": "Fale em vez de digitar nos chats e terminais.",
-      "swipeToDelete": "Deslize um modelo baixado para a esquerda para excluí-lo."
+      "swipeToDelete": "Deslize um modelo baixado para a esquerda para excluí-lo.",
+      "hostUpdateFeature": "As configurações de voz requerem uma versão mais recente."
     },
     "voiceTranscribeOn": {
       "heading": "Transcrever em",
@@ -5042,6 +5079,7 @@
       "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",
       "planThinkingLevelInvalid": "O nível de raciocínio \"{{level}}\" não é válido para {{model}}.",
       "commandTemplateEmptyDictationCleanup": "O modelo de comando para a revisão do ditado está vazio.",
+      "claudeCliCannotRunToolFree": "O Claude Code precisa de uma atualização.",
       "dictationCleanupAgentUnsupported": "Escolha um agente compatível com a revisão por IA em Configurações -> Voz -> Revisão. Agentes compatíveis: {{agents}}, ou Comando personalizado.",
       "agentCannotGenerateDictationCleanup": "O agente \"{{agent}}\" não é compatível com a revisão do ditado. Agentes compatíveis: {{agents}}, ou Comando personalizado.",
       "promptTooLargeForArgument": "O prompt de {{label}} é grande demais para ser passado como um único argumento de linha de comando. Adicione menos alterações ao stage e tente novamente.",
@@ -5792,7 +5830,8 @@
       "updateMessage": "Esta tela precisa de uma versão mais recente do Orca no seu celular ou em {{host}}.",
       "updateMessageNoHost": "Esta tela precisa de uma versão mais recente do Orca.",
       "serverTitle": "Não foi possível acessar este servidor",
-      "serverMessage": "Seu celular não consegue acessar o servidor deste espaço de trabalho via {{host}}."
+      "serverMessage": "Seu celular não consegue acessar o servidor deste espaço de trabalho via {{host}}.",
+      "updateFeature": "Esta tela requer uma versão mais recente."
     },
     "iosTooOld": {
       "update": "O Orca precisa do iOS {{version}} ou mais recente. Atualize-o em Ajustes > Geral > Atualização de Software.",
@@ -6608,6 +6647,7 @@
       "manageMembers": "Gerenciar membros",
       "newGroup": "Novo grupo",
       "cancel": "Cancelar",
+      "back": "Voltar",
       "group": "Grupo",
       "groupActions": "Ações do grupo",
       "pendingRequests": "Solicitações pendentes",
@@ -6639,6 +6679,8 @@
         "needsYouCount_many": "{{count}} precisam de você",
         "workingCount_many": "{{count}} trabalhando"
       },
+      "closeThread": "Fechar thread",
+      "closedThreads": "Threads fechadas",
       "newThreadTab": "Nova thread",
       "newThreadHint": "recomeça do zero",
       "newThread": "Nova thread em {{name}}",
@@ -7693,7 +7735,7 @@
       "toolClaudePrepareFailed": "Não foi possível preparar {{name}} no Claude Code. Verifique a configuração da ferramenta.",
       "toolNameTaken": "Este bot já tem uma ferramenta chamada {{name}}.",
       "toolNameTakenByAgent": "Seu {{agent}} já tem uma ferramenta chamada {{name}}, que este bot também recebe. Escolha outro nome com --name.",
-      "toolNameTakenByCodexStdio": "Seu Codex já tem uma ferramenta local chamada {{name}}, então {{name}} deste bot não pode ser executada. Renomeie a ferramenta deste bot.",
+      "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
       "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",

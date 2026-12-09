@@ -3,10 +3,19 @@ type PartitionRetirementSlot = {
   done: Promise<void>
   resolveDone: () => void
   count: number
-  lastCleanupSucceeded: boolean | null
+  attemptedCleanup: boolean
+  onReleased?: () => void
 }
 
 const slots = new Map<string, PartitionRetirementSlot>()
+
+export function hasRetiringBrowserRoutePartitions(): boolean {
+  return slots.size > 0
+}
+
+export function listRetiringBrowserRoutePartitions(): string[] {
+  return [...slots.keys()]
+}
 
 export function isBrowserRoutePartitionRetiring(partition: string): boolean {
   return slots.has(partition)
@@ -23,11 +32,11 @@ export async function waitForBrowserRoutePartitionRetirement(partition: string):
   }
 }
 
-export type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed'
+export type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed' | 'aborted'
 
 /**
  * Serializes retirements of `partition` and holds `onReleased` until every overlapping retirement
- * has finished and the latest cleanup succeeded.
+ * has finished whenever any retirement attempted cleanup.
  */
 export function runSerializedRoutePartitionRetirement(
   partition: string,
@@ -45,20 +54,21 @@ export function runSerializedRoutePartitionRetirement(
       done,
       resolveDone,
       count: 0,
-      lastCleanupSucceeded: null
+      attemptedCleanup: false
     }
     slots.set(partition, slot)
   }
   const activeSlot = slot
   activeSlot.count += 1
+  if (onReleased) {
+    activeSlot.onReleased = onReleased
+  }
 
   const execution = activeSlot.tail.then(async (): Promise<RoutePartitionRetirementOutcome> => {
     try {
       const outcome = await run()
-      if (outcome === 'cleared') {
-        activeSlot.lastCleanupSucceeded = true
-      } else if (outcome === 'failed') {
-        activeSlot.lastCleanupSucceeded = false
+      if (outcome !== 'live') {
+        activeSlot.attemptedCleanup = true
       }
       return outcome
     } finally {
@@ -68,8 +78,8 @@ export function runSerializedRoutePartitionRetirement(
           slots.delete(partition)
         }
         try {
-          if (activeSlot.lastCleanupSucceeded === true) {
-            onReleased?.()
+          if (activeSlot.attemptedCleanup) {
+            activeSlot.onReleased?.()
           }
         } finally {
           activeSlot.resolveDone()

@@ -37,7 +37,12 @@
       "usageSignInLabel": "Déconnecté"
     },
     "usage": {
-      "percentLeft": "{{value}} % restant"
+      "percentLeft": "{{value}} % restant",
+      "balance": "Solde",
+      "balanceBreakdown": "Recharge : {{toppedUp}} · Crédit accordé : {{granted}}",
+      "currencyBalance": "Solde ({{currency}})",
+      "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+      "noBalanceReported": "Solde non communiqué"
     },
     "hostSignIn": {
       "errors": {
@@ -439,6 +444,8 @@
       "moreActions": "Plus d’actions"
     },
     "messageActionsSheet": {
+      "editAndResend": "Modifier et renvoyer",
+      "copyAndStartNewChat": "Copier et créer un chat",
       "clipboardRejected": "Le presse-papiers a refusé le texte.",
       "copyFailed": "Échec de la copie",
       "copyMessage": "Copier le message",
@@ -904,7 +911,17 @@
       "textAttachment": "Pièce jointe texte",
       "byteSize": "{{size}} octets",
       "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
-      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone."
+      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
+      "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
+    },
+    "newChat": {
+      "busy": "Une autre conversation ou un terminal s’ouvre. Patientez, puis réessayez d’ouvrir une conversation avec {{agent}}.",
+      "fullMessageUnavailable": "Impossible de charger le message complet.",
+      "imageCopyFailed": "Impossible de copier l’image de ce message.",
+      "imagesNotCopied": "Échec de la copie de certaines images dans la nouvelle conversation.",
+      "terminalImagesNotCopied": "Impossible de copier les images dans le terminal.",
+      "draftAdded": "Le message a été ajouté à la nouvelle conversation.",
+      "draftNotAdded": "La nouvelle conversation contient déjà une saisie. Message non ajouté."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} est hors ligne · état à {{time}}",
@@ -1553,6 +1570,7 @@
     "dictationSetupSheet": {
       "description": "Téléchargez ou choisissez un modèle et activez la dictée sur l'ordinateur appairé, le tout depuis cet écran.",
       "download": "Télécharger",
+      "hostUpdateFeature": "La dictée vocale nécessite une version plus récente.",
       "downloadFailed": "Échec du téléchargement",
       "downloadModel": "Télécharger {{model}}",
       "enabled": "Dictée activée",
@@ -1794,6 +1812,7 @@
       "openGitHubReleases": "Ouvrir GitHub Releases",
       "refreshRecoveryNote": "Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
       "refreshWorkspaceBody": "La version de l'espace de travail en cache pour cet hôte est antérieure à celle attendue par l'hôte. Reconnectez-vous à cet hôte pour télécharger la version actuelle.",
+      "desktopUpdateFeature": "Ce téléphone nécessite une version plus récente d’Orca sur l’ordinateur. Ouvrez-y Orca et recherchez des mises à jour.",
       "refreshWorkspaceTitle": "Actualiser l'espace de travail mobile",
       "updateMobileTitle": "Mettre à jour Orca Mobile",
       "updateRecoveryNote": "Déjà à jour ? Revenez à l'écran Hôtes et actualisez la connexion. Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
@@ -1981,6 +2000,14 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Démarrer un nouveau chat",
+        "compactContext": "Compacter le contexte de la conversation",
+        "mcpManage": "Gérer les serveurs MCP",
+        "model": "Choisir le modèle",
+        "effort": "Choisir l'effort de raisonnement",
+        "planSwitch": "Passer en mode Plan"
+      },
       "turnDiff": {
         "changed_many": "{{count}} fichiers modifiés",
         "changed_one": "{{count}} fichier modifié",
@@ -1989,6 +2016,7 @@
         "showMoreFiles": "Afficher {{count}} de plus"
       },
       "composer": {
+        "clearDescription": "Effacer le contexte de la conversation",
         "planMode": "Planifier",
         "exitPlanMode": "Quitter le mode plan",
         "pastedTextLabel": "Texte collé",
@@ -2297,6 +2325,7 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Orca sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+      "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",
       "desktopUpdateRequired": "Mettez à jour l'application Orca sur l'ordinateur appairé pour utiliser les paramètres vocaux du mobile.",
       "downloadFailed": "Impossible de démarrer le téléchargement",
@@ -2751,6 +2780,12 @@
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
       "alreadyCurrent": "Orca est à jour",
+      "serverUpdateAnyway": "Mettre à jour {{server}} quand même ?",
+      "updateAnyway": "Mettre à jour quand même",
+      "notNow": "Pas maintenant",
+      "updateAnywayUncounted": "Orca n’a pas pu compter les terminaux de cet hôte. La mise à jour n’a lieu que si aucun daemon de terminal n’y est en cours d’exécution, et tous les terminaux exécutés par le serveur d’Orca lui-même seront fermés.",
+      "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
+      "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}"
     },
     "updateNotice": {
@@ -3597,7 +3632,6 @@
       "compactionFailed": "La compaction a échoué.",
       "compactionFailedQuoted": "La compaction a échoué : {{detail}}.",
       "compactionUnconfirmed": "La fin de la compaction n'est pas confirmée.",
-      "conversationOpenElsewhere": "Codex maintient encore cette conversation ouverte. Réessayez dans un instant ou fermez les autres terminaux Codex.",
       "conversationOpenInTerminal": "{{agent}} exécute déjà cette conversation dans un autre terminal. Quittez {{agent}} là-bas ou fermez ce terminal pour continuer ici.",
       "couldNotRestart": "{{agent}} n'a pas pu redémarrer.",
       "couldNotStart": "{{agent}} n'a pas pu démarrer.",
@@ -3959,7 +3993,9 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
-      "chatNameEmpty": "Le nom du chat ne peut pas être vide"
+      "chatNameEmpty": "Le nom du chat ne peut pas être vide",
+      "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
+      "chatRenameNotConfirmed": "Réessayez."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Échec de la commande du navigateur",
@@ -4523,6 +4559,7 @@
       "runsOn": "S'exécute sur {{name}}",
       "dictationOffFooter": "Parlez au lieu de taper dans les chats et les terminaux.",
       "swipeToDelete": "Balayez un modèle téléchargé vers la gauche pour le supprimer.",
+      "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
       "title": "Voix",
       "toggleMode": "Bascule",
       "updateFailed": "Impossible de mettre à jour"
@@ -5042,6 +5079,7 @@
       "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",
       "planThinkingLevelInvalid": "Le niveau de réflexion « {{level}} » n’est pas valide pour {{model}}.",
       "commandTemplateEmptyDictationCleanup": "Le modèle de commande pour la correction de la dictée est vide.",
+      "claudeCliCannotRunToolFree": "Claude Code doit être mis à jour.",
       "dictationCleanupAgentUnsupported": "Choisissez un agent compatible pour la correction par IA dans Paramètres -> Voix -> Correction. Agents compatibles : {{agents}}, ou Commande personnalisée.",
       "agentCannotGenerateDictationCleanup": "L’agent « {{agent}} » ne prend pas en charge la correction de la dictée. Agents compatibles : {{agents}}, ou Commande personnalisée.",
       "promptTooLargeForArgument": "Le prompt de {{label}} est trop volumineux pour être transmis en un seul argument de ligne de commande. Stagez moins de modifications et réessayez.",
@@ -5792,7 +5830,8 @@
       "updateMessage": "Cet écran nécessite une version plus récente d'Orca sur votre téléphone ou sur {{host}}.",
       "updateMessageNoHost": "Cet écran nécessite une version plus récente d'Orca.",
       "serverTitle": "Impossible de joindre ce serveur",
-      "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}."
+      "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}.",
+      "updateFeature": "Cet écran nécessite une version plus récente."
     },
     "iosTooOld": {
       "update": "Orca nécessite iOS {{version}} ou version ultérieure. Mettez-le à jour dans Réglages > Général > Mise à jour logicielle.",
@@ -6608,6 +6647,7 @@
       "manageMembers": "Gérer les membres",
       "newGroup": "Nouveau groupe",
       "cancel": "Annuler",
+      "back": "Retour",
       "group": "Groupe",
       "groupActions": "Actions du groupe",
       "pendingRequests": "Demandes en attente",
@@ -6639,6 +6679,8 @@
         "needsYouCount_many": "{{count}} ont besoin de vous",
         "workingCount_many": "{{count}} en cours"
       },
+      "closeThread": "Fermer le fil",
+      "closedThreads": "Fils fermés",
       "newThreadTab": "Nouveau fil",
       "newThreadHint": "repart de zéro",
       "newThread": "Nouveau fil dans {{name}}",
@@ -7693,7 +7735,7 @@
       "toolClaudePrepareFailed": "Impossible de préparer {{name}} dans Claude Code. Vérifiez la configuration de l’outil.",
       "toolNameTaken": "Ce bot a déjà un outil nommé {{name}}.",
       "toolNameTakenByAgent": "Votre {{agent}} a déjà un outil nommé {{name}}, que ce bot reçoit aussi. Choisissez un autre nom avec --name.",
-      "toolNameTakenByCodexStdio": "Votre Codex a déjà un outil local nommé {{name}}, donc {{name}} de ce bot ne peut pas s’exécuter. Renommez l’outil de ce bot.",
+      "toolNameTakenByCodexStdio": "Codex a déjà un outil nommé {{name}}. Renommez l’outil {{name}} de ce bot.",
       "toolNotUpdated": "L’outil n’a pas été mis à jour.",
       "toolSignInAddressIncomplete": "Collez l’adresse complète sur laquelle la page de connexion s’est terminée.",
       "toolSignInAddressWrong": "Ce n’est pas l’adresse sur laquelle cette connexion se termine. Recommencez avec Connecter, connectez-vous, puis collez l’adresse affichée par votre navigateur.",

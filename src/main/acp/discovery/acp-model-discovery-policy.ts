@@ -1,6 +1,70 @@
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+
+export type AcpModelConfigInput = {
+  env: Readonly<Record<string, string>>
+  homePath: string
+  directory: string
+}
+export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[]
+export type AcpModelConfigEfforts = (
+  input: AcpModelConfigInput
+) => Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>>
+
+export function readAcpModelConfigEfforts(
+  read: AcpModelConfigEfforts | undefined,
+  input: AcpModelConfigInput
+): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]> | undefined> {
+  return read ? read(input).catch(() => undefined) : Promise.resolve(undefined)
+}
+
+export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
+  return {
+    onProgress: publish
+      ? (result: { models: AgentSessionModelOption[]; attemptedModels: string[] }) =>
+          publish({ ...result, origin: 'probe', complete: false }, true)
+      : undefined,
+    deferred:
+      publish?.defer && publish.demanded
+        ? {
+            defer: (
+              read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
+              known: (model: string) => boolean
+            ) => publish.defer?.(() => ({ ...read(), origin: 'probe', complete: false }), known),
+            demanded: publish.demanded
+          }
+        : undefined
+  }
+}
+
+/** Fills unobserved (or empty command-listed) model efforts from config without overriding live menus. */
+export function applyConfigModelEfforts(
+  models: readonly AgentSessionModelOption[],
+  configEfforts: ReadonlyMap<string, readonly AgentSessionOptionChoice[]> | undefined,
+  mode: 'unknown-only' | 'unknown-or-empty'
+): AgentSessionModelOption[] {
+  if (!configEfforts?.size) {
+    return [...models]
+  }
+  return models.map((row) => {
+    const configured = configEfforts.get(row.id)
+    if (!configured || (mode === 'unknown-only' && row.effortsKnown !== false)) {
+      return row
+    }
+    if (
+      mode === 'unknown-or-empty' &&
+      row.effortsKnown !== false &&
+      (row.efforts.length > 0 || configured.length === 0)
+    ) {
+      return row
+    }
+    const { effortsKnown: _known, ...rest } = row
+    return { ...rest, efforts: configured.map((choice) => ({ ...choice })) }
+  })
+}
 
 /** Model discovery never authenticates interactively. */
 export type AcpModelDiscovery =

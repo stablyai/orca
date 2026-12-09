@@ -37,7 +37,12 @@
       "usageSignInLabel": "로그아웃됨"
     },
     "usage": {
-      "percentLeft": "{{value}}% 남음"
+      "percentLeft": "{{value}}% 남음",
+      "balance": "잔액",
+      "balanceBreakdown": "충전액 {{toppedUp}} · 지급액 {{granted}}",
+      "currencyBalance": "잔액 ({{currency}})",
+      "insufficientBalance": "API 호출에 필요한 잔액이 부족합니다",
+      "noBalanceReported": "잔액 정보가 없습니다"
     },
     "hostSignIn": {
       "errors": {
@@ -770,6 +775,8 @@
       "moreActions": "추가 작업"
     },
     "messageActionsSheet": {
+      "editAndResend": "편집 후 다시 보내기",
+      "copyAndStartNewChat": "복사하고 새 채팅 시작",
       "clipboardRejected": "클립보드에서 텍스트를 거부했습니다.",
       "copyFailed": "복사 실패",
       "copyMessage": "메시지 복사",
@@ -1232,6 +1239,15 @@
         "handedOff": "인계됨",
         "task": "작업"
       }
+    },
+    "newChat": {
+      "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 기다렸다가 {{agent}} 채팅을 다시 시작해 보세요.",
+      "fullMessageUnavailable": "전체 메시지를 불러오지 못했습니다.",
+      "imageCopyFailed": "이 메시지의 이미지를 복사하지 못했습니다.",
+      "imagesNotCopied": "일부 이미지를 새 채팅에 복사하지 못했습니다.",
+      "terminalImagesNotCopied": "이미지를 터미널에 복사하지 못했습니다.",
+      "draftAdded": "새 채팅에 메시지를 추가했습니다.",
+      "draftNotAdded": "새 채팅에 이미 입력 내용이 있어 메시지를 추가하지 못했습니다."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 오프라인 · {{time}} 기준",
@@ -1922,6 +1938,14 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "새 채팅 시작",
+        "compactContext": "대화 컨텍스트 압축",
+        "mcpManage": "MCP 서버 관리",
+        "model": "모델 선택",
+        "effort": "추론 수준 선택",
+        "planSwitch": "계획 모드로 전환"
+      },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
         "changed_other": "변경된 파일 {{count}}개",
@@ -1929,6 +1953,7 @@
         "showMoreFiles": "{{count}}개 더 보기"
       },
       "composer": {
+        "clearDescription": "대화 컨텍스트 지우기",
         "planMode": "계획",
         "exitPlanMode": "계획 모드 종료",
         "pastedTextLabel": "붙여넣은 텍스트",
@@ -2750,7 +2775,7 @@
       "unpin": "고정 해제",
       "rename": "이름 변경",
       "markRead": "읽음으로 표시",
-      "markUnread": "읽지 않은 것으로 표시",
+      "markUnread": "읽지 않음으로 표시",
       "muteNotifications": "알림 음소거",
       "unmuteNotifications": "알림 음소거 해제",
       "status": "상태",
@@ -3482,7 +3507,6 @@
       "compactionFailed": "압축에 실패했습니다.",
       "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
       "compactionUnconfirmed": "압축 완료가 확인되지 않았습니다.",
-      "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
       "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
       "couldNotRestart": "{{agent}}을(를) 다시 시작하지 못했습니다.",
       "couldNotStart": "{{agent}}을(를) 시작하지 못했습니다.",
@@ -3851,7 +3875,9 @@
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
       "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
-      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다"
+      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다",
+      "chatRenameChangedElsewhere": "채팅 이름이 다른 곳에서 변경되었습니다.",
+      "chatRenameNotConfirmed": "다시 시도하세요."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "브라우저 명령 실행에 실패했습니다.",
@@ -4910,6 +4936,7 @@
       "planModelWithoutThinking": "\"{{model}}\" 모델은 사고 강도 설정을 지원하지 않습니다.",
       "planThinkingLevelInvalid": "{{model}}에서는 사고 강도 \"{{level}}\" 설정을 사용할 수 없습니다.",
       "commandTemplateEmptyDictationCleanup": "받아쓰기 정리용 명령 템플릿이 비어 있습니다.",
+      "claudeCliCannotRunToolFree": "Claude Code를 업데이트해야 합니다.",
       "dictationCleanupAgentUnsupported": "설정 -> 음성 -> 정리에서 AI 정리를 지원하는 에이전트를 선택하세요. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
       "agentCannotGenerateDictationCleanup": "에이전트 \"{{agent}}\"은(는) 받아쓰기 정리를 지원하지 않습니다. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
       "promptTooLargeForArgument": "{{label}} 프롬프트가 너무 커서 단일 명령줄 인수로 전달할 수 없습니다. 스테이징할 변경 사항을 줄이고 다시 시도하세요.",
@@ -6933,6 +6960,7 @@
       "manageMembers": "멤버 관리",
       "newGroup": "새 그룹",
       "cancel": "취소",
+      "back": "뒤로",
       "group": "그룹",
       "groupActions": "그룹 작업",
       "pendingRequests": "대기 중인 요청",
@@ -6962,6 +6990,8 @@
         "needsYouCount": "확인 필요 {{count}}개",
         "workingCount": "{{count}}개 작업 중"
       },
+      "closeThread": "스레드 닫기",
+      "closedThreads": "닫힌 스레드",
       "newThreadTab": "새 스레드",
       "newThreadHint": "새로 시작",
       "newThread": "{{name}}의 새 스레드",
@@ -8413,7 +8443,7 @@
       "toolClaudePrepareFailed": "Claude Code에서 {{name}}을(를) 준비하지 못했습니다. 도구 구성을 확인하세요.",
       "toolNameTaken": "이 봇에 이미 {{name}}(이)라는 도구가 있습니다.",
       "toolNameTakenByAgent": "사용 중인 {{agent}}에 이미 {{name}}(이)라는 도구가 있으며, 이 봇도 그 도구를 받습니다. --name으로 다른 이름을 고르세요.",
-      "toolNameTakenByCodexStdio": "사용 중인 Codex에 이미 {{name}}(이)라는 로컬 도구가 있어 이 봇의 {{name}}을(를) 실행할 수 없습니다. 이 봇의 도구 이름을 바꾸세요.",
+      "toolNameTakenByCodexStdio": "Codex에 이미 {{name}}(이)라는 도구가 있습니다. 이 봇의 {{name}} 도구 이름을 바꾸세요.",
       "toolNotUpdated": "도구가 업데이트되지 않았습니다.",
       "toolSignInAddressIncomplete": "로그인 페이지가 마지막에 표시한 주소 전체를 붙여 넣으세요.",
       "toolSignInAddressWrong": "이 로그인이 끝나는 주소가 아닙니다. 연결로 다시 시작해 로그인한 다음 브라우저에 표시된 주소를 붙여 넣으세요.",

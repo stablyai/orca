@@ -18,7 +18,7 @@ export function capHostBotEntries(
   now: number
 ): HostBotsCap | null {
   const isPriority = ({ entry, items }: { entry: DrawnBotEntry; items: WorkspaceListItem[] }) =>
-    entry.activity.needsYou ||
+    entry.activity.signal === 'attention' ||
     (entry.preview !== undefined &&
       mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
     entry.live ||
