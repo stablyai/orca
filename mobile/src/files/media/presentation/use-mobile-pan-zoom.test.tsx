@@ -12,12 +12,13 @@ import {
 vi.mock('../../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 
 const viewport = { width: 393, height: 852 }
-const content = { width: 1000, height: 3000 }
+const tall = { width: 1000, height: 3000 }
 const insets = { top: 119, right: 0, bottom: 34, left: 0 }
 
 let renderer: ReactTestRenderer | null = null
 let panZoom: MobilePanZoom | null = null
 let swipe: MobilePanZoomSwipe | null = null
+let content: typeof tall | null = tall
 let clock = 0
 
 afterEach(() => {
@@ -26,6 +27,7 @@ afterEach(() => {
   renderer = null
   panZoom = null
   swipe = null
+  content = tall
 })
 
 function Probe(): null {
@@ -90,7 +92,7 @@ it('double-tap after a drag at fit zooms around the content under the finger', (
   drag(tapAt, tapAt)
   drag(tapAt, tapAt)
 
-  expect(panZoom!.scale).toBeGreaterThan(viewport.height / content.height)
+  expect(panZoom!.scale).toBeGreaterThan(viewport.height / tall.height)
   expect(contentPointAt(tapAt).x).toBeCloseTo(before.x)
   expect(contentPointAt(tapAt).y).toBeCloseTo(before.y)
 })
@@ -117,4 +119,19 @@ it('a sideways swipe steps only at fit, and only toward an image that exists', (
   left()
   expect(panZoom!.offset!.x).toBeLessThan(zoomedLeft)
   expect(onNext).toHaveBeenCalledTimes(1)
+})
+
+it('an image that has not loaded still lets a swipe step away from it', () => {
+  const onPrevious = vi.fn()
+  swipe = { onPrevious, onNext: null }
+  content = null
+  mount()
+  expect(panZoom!.offset).toBeNull()
+
+  drag({ x: 196, y: 300 }, { x: 206, y: 420 })
+  drag({ x: 300, y: 400 }, { x: 180, y: 410 })
+  expect(onPrevious).not.toHaveBeenCalled()
+
+  drag({ x: 100, y: 400 }, { x: 220, y: 410 })
+  expect(onPrevious).toHaveBeenCalledTimes(1)
 })

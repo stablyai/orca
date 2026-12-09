@@ -467,7 +467,9 @@
       "photosAccessDenied": "Permita que o Orca adicione fotos em Ajustes",
       "imageTooLarge": "Esta imagem é grande demais",
       "previousImage": "Imagem anterior",
-      "nextImage": "Próxima imagem"
+      "nextImage": "Próxima imagem",
+      "imageLoading": "Carregando imagem",
+      "imageLoadFailed": "Não foi possível carregar a imagem"
     },
     "nativeChatProse": {
       "attachedImage": "Imagem anexada",

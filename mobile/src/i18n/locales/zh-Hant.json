@@ -455,7 +455,9 @@
       "photosAccessDenied": "請在「設定」中允許 Orca 加入照片",
       "imageTooLarge": "影像過大",
       "previousImage": "上一張圖片",
-      "nextImage": "下一張圖片"
+      "nextImage": "下一張圖片",
+      "imageLoading": "正在載入圖片",
+      "imageLoadFailed": "無法載入圖片"
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",

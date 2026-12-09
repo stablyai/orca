@@ -26,7 +26,20 @@ function byReadingOrder(a: Entry, b: Entry): number {
       : 0
 }
 
-export type MobileNativeChatImageNeighbors = {
+function sameSlot(a: MobileNativeChatViewedImage, b: MobileNativeChatViewedImage): boolean {
+  return a.slot !== undefined && a.slot === b.slot
+}
+
+// A redrawn row registers the same picture under a new slot.
+function samePicture(a: MobileNativeChatViewedImage, b: MobileNativeChatViewedImage): boolean {
+  return (
+    a.label === b.label && (a.slot && b.slot ? a.slot.source === b.slot.source : a.uri === b.uri)
+  )
+}
+
+export type MobileNativeChatImagePlace = {
+  /** The image as its thumbnail has it now: a host image open while still being read gains its bytes here. */
+  current: MobileNativeChatViewedImage
   previous: MobileNativeChatViewedImage | null
   next: MobileNativeChatViewedImage | null
 }
@@ -36,11 +49,11 @@ export type MobileNativeChatImageSet = {
   subscribe: (onChange: () => void) => () => void
   /** Changes whenever the set does. */
   version: () => number
-  /** The images either side of `image` in reading order, null at an end; null for a lone image or one outside the set. */
-  neighbors: (image: MobileNativeChatViewedImage) => MobileNativeChatImageNeighbors | null
+  /** `image` as drawn now and the images either side of it in reading order, null at an end; null for an image outside the set. */
+  place: (image: MobileNativeChatViewedImage) => MobileNativeChatImagePlace | null
 }
 
-/** The images a transcript has drawn, for the viewer to step through. */
+/** The images a transcript has drawn, loaded or still loading, for the viewer to step through. */
 export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
   const entries = new Set<Entry>()
   const listeners = new Set<() => void>()
@@ -66,18 +79,19 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
       return () => listeners.delete(onChange)
     },
     version: () => version,
-    neighbors: (image) => {
-      const images = [...entries].sort(byReadingOrder).map((entry) => entry.image)
-      // A row redrawn while its image is open registers an equal image, not the same one.
-      const exact = images.indexOf(image)
-      const at =
-        exact !== -1
-          ? exact
-          : images.findIndex((other) => other.uri === image.uri && other.label === image.label)
-      if (at === -1 || images.length < 2) {
+    place: (image) => {
+      const drawn = [...entries].sort(byReadingOrder).map((entry) => entry.image)
+      const current =
+        drawn.find((other) => other === image) ??
+        drawn.find((other) => sameSlot(other, image)) ??
+        drawn.find((other) => samePicture(other, image))
+      if (!current) {
         return null
       }
-      return { previous: images[at - 1] ?? null, next: images[at + 1] ?? null }
+      // An image that failed to load is not stepped to, but one that fails while open keeps its place so the reader can step away.
+      const images = drawn.filter((other) => other === current || !other.failed)
+      const at = images.indexOf(current)
+      return { current, previous: images[at - 1] ?? null, next: images[at + 1] ?? null }
     }
   }
 }

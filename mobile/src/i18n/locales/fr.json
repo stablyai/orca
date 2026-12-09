@@ -467,7 +467,9 @@
       "photosAccessDenied": "Autorisez Orca à ajouter des photos dans Réglages",
       "imageTooLarge": "Cette image est trop volumineuse",
       "previousImage": "Image précédente",
-      "nextImage": "Image suivante"
+      "nextImage": "Image suivante",
+      "imageLoading": "Chargement de l'image",
+      "imageLoadFailed": "Impossible de charger l'image"
     },
     "nativeChatProse": {
       "attachedImage": "Image jointe",

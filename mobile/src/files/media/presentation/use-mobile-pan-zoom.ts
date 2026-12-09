@@ -59,7 +59,7 @@ function pinchOf(points: PanZoomPoint[]): Pinch {
   }
 }
 
-/** Fit, pinch zoom at the fingers, drag to pan, double-tap to zoom and, in a set, swipe at fit to step, with pointer events so Android gets it too. */
+/** Fit, pinch zoom at the fingers, drag to pan, double-tap to zoom and, in a set, swipe at fit to step, with pointer events so Android gets it too. Without `content` (an image not loaded yet) only the swipe works. */
 export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
@@ -183,7 +183,8 @@ export function useMobilePanZoom(
     }
     return {
       onPointerDown: (event) => {
-        if (!geometry) {
+        // An image that has not loaded has no geometry, yet must still let the reader swipe away.
+        if (!geometry && !swipeable) {
           return
         }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -198,7 +199,7 @@ export function useMobilePanZoom(
       },
       onPointerMove: (event) => {
         const last = pointers.current.get(event.pointerId)
-        if (!last || !geometry) {
+        if (!last) {
           return
         }
         const point = local(event)
@@ -210,7 +211,7 @@ export function useMobilePanZoom(
           tap.current.moved = true
         }
         const previousPinch = pinch.current
-        if (previousPinch && pointers.current.size === 2) {
+        if (previousPinch && pointers.current.size === 2 && geometry) {
           const next = pinchOf([...pointers.current.values()])
           pinch.current = next
           setManualView((current) => {
@@ -241,6 +242,9 @@ export function useMobilePanZoom(
             setSwipeX(dx)
             return
           }
+        }
+        if (!geometry) {
+          return
         }
         const delta = { x: point.x - last.x, y: point.y - last.y }
         setManualView((current) => {

@@ -6,7 +6,8 @@ import type {
 import { useMobilePanZoom, type MobilePanZoomSwipe } from './use-mobile-pan-zoom'
 
 type Props = {
-  uri: string
+  /** Null draws no image and leaves the surface, so a set can still be swiped. */
+  uri: string | null
   label: string
   /** The drawing's own size; raster images measure themselves on load. */
   size?: PanZoomSize | null
@@ -15,6 +16,7 @@ type Props = {
   insets?: PanZoomInsets
   /** In a set of images: a sideways swipe at fit steps through it. */
   swipe?: MobilePanZoomSwipe | null
+  onLoad?: () => void
   onError?: () => void
 }
 
@@ -26,6 +28,7 @@ export function MobilePanZoomImage({
   upscale = false,
   insets,
   swipe,
+  onLoad: onLoaded,
   onError
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
@@ -34,31 +37,34 @@ export function MobilePanZoomImage({
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-    if (width > 0 && height > 0) {
+    if (uri && width > 0 && height > 0) {
       setLoaded({ uri, size: { width, height } })
     }
+    onLoaded?.()
   }
 
   return (
     <div ref={panZoom.setCanvas} style={CANVAS_STYLE} {...panZoom.handlers}>
-      <img
-        src={uri}
-        alt={label}
-        draggable={false}
-        onLoad={onLoad}
-        onError={onError}
-        style={
-          content && panZoom.offset
-            ? {
-                ...IMAGE_STYLE,
-                left: panZoom.offset.x,
-                top: panZoom.offset.y,
-                width: content.width * panZoom.scale,
-                height: content.height * panZoom.scale
-              }
-            : HIDDEN_IMAGE_STYLE
-        }
-      />
+      {uri ? (
+        <img
+          src={uri}
+          alt={label}
+          draggable={false}
+          onLoad={onLoad}
+          onError={onError}
+          style={
+            content && panZoom.offset
+              ? {
+                  ...IMAGE_STYLE,
+                  left: panZoom.offset.x,
+                  top: panZoom.offset.y,
+                  width: content.width * panZoom.scale,
+                  height: content.height * panZoom.scale
+                }
+              : HIDDEN_IMAGE_STYLE
+          }
+        />
+      ) : null}
     </div>
   )
 }

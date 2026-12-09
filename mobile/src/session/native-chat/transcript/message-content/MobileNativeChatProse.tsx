@@ -20,7 +20,10 @@ import {
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
-import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatViewedImage
+} from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   isRenderableImageUri,
@@ -236,20 +239,27 @@ function ImageAttachmentContent({
   }, [imageSource, hostPath])
   const read =
     hostPath && hostRead?.path === hostPath && hostRead.source === imageSource ? hostRead : null
-  const uri = renderable ?? read?.uri
+  const uri = renderable ?? read?.uri ?? null
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
-  const viewed = useMemo(() => (uri ? { uri, label } : null), [uri, label])
+  const source = renderable ?? hostPath
+  const failed = read !== null && !read.uri
+  const slot = useMemo(() => (source ? { source } : null), [source])
+  const viewed = useMemo<MobileNativeChatViewedImage | null>(
+    () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
+    [slot, uri, label, failed]
+  )
+  // Joins before it loads, so the viewer can step to it and show it once it arrives.
   useEffect(
     () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
     [viewed, registerImage]
   )
   if (hostPath && !read) {
-    return <View style={styles.imageThumb} accessibilityLabel={label} />
+    return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
   }
-  if (!viewed) {
+  if (!viewed || !uri) {
     // Never the host's path (another person's folders on a shared agent): the desktop's label.
     return (
-      <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
+      <Text ref={thumb} style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
         🖼 {mobileNativeChatImageLabel(block, t)}
       </Text>
     )
@@ -264,7 +274,7 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri: viewed.uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
     </Pressable>
   )
 }

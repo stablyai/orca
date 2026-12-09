@@ -14,19 +14,54 @@ it('steps through drawn images in reading order, without wrapping, whatever orde
   const first = { uri: 'data:image/png;base64,AA', label: 'first' }
   const second = { uri: 'data:image/png;base64,BB', label: 'second' }
   const third = { uri: 'data:image/png;base64,CC', label: 'third' }
-  expect(set.neighbors(second)).toBeNull()
+  expect(set.place(second)).toBeNull()
   const removeSecond = set.add(second, nodeAt(2))
-  expect(set.neighbors(second)).toBeNull()
+  expect(set.place(second)).toEqual({ current: second, previous: null, next: null })
   set.add(third, nodeAt(3))
   set.add(first, nodeAt(1))
 
-  expect(set.neighbors(first)).toEqual({ previous: null, next: second })
-  expect(set.neighbors(second)).toEqual({ previous: first, next: third })
-  expect(set.neighbors(third)).toEqual({ previous: second, next: null })
+  expect(set.place(first)).toEqual({ current: first, previous: null, next: second })
+  expect(set.place(second)).toEqual({ current: second, previous: first, next: third })
+  expect(set.place(third)).toEqual({ current: third, previous: second, next: null })
   // A redrawn row registers an equal image under a new identity.
-  expect(set.neighbors({ ...second })).toEqual({ previous: first, next: third })
+  expect(set.place({ ...second })).toEqual({ current: second, previous: first, next: third })
 
   removeSecond()
-  expect(set.neighbors(first)).toEqual({ previous: null, next: third })
-  expect(set.neighbors(second)).toBeNull()
+  expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
+  expect(set.place(second)).toBeNull()
+})
+
+it('keeps an image that is still being read in the set, and hands its viewer the bytes once they arrive', () => {
+  const set = createMobileNativeChatImageSet()
+  const first = { uri: 'data:image/png;base64,AA', label: 'shot' }
+  const slot = { source: '/host/shot.png' }
+  const reading = { uri: null, label: 'shot', slot }
+  // The same host file drawn twice: only the slot tells the two apart.
+  const twin = { uri: null, label: 'shot', slot: { source: '/host/shot.png' } }
+  set.add(first, nodeAt(1))
+  const removeReading = set.add(reading, nodeAt(3))
+  set.add(twin, nodeAt(2))
+
+  expect(set.place(first)?.next).toBe(twin)
+  expect(set.place(twin)?.next).toBe(reading)
+
+  removeReading()
+  const read = { uri: 'data:image/png;base64,BB', label: 'shot', slot }
+  set.add(read, nodeAt(3))
+  expect(set.place(reading)).toEqual({ current: read, previous: twin, next: null })
+})
+
+it('does not step to an image whose read failed, but lets one that failed while open be left', () => {
+  const set = createMobileNativeChatImageSet()
+  const first = { uri: 'data:image/png;base64,AA', label: 'first' }
+  const slot = { source: '/host/gone.png' }
+  const reading = { uri: null, label: 'gone', slot }
+  const failed = { uri: null, label: 'gone', failed: true as const, slot }
+  const third = { uri: 'data:image/png;base64,CC', label: 'third' }
+  set.add(first, nodeAt(1))
+  set.add(failed, nodeAt(2))
+  set.add(third, nodeAt(3))
+
+  expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
+  expect(set.place(reading)).toEqual({ current: failed, previous: first, next: third })
 })
