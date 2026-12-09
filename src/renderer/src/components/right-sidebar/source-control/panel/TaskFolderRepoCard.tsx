@@ -26,6 +26,7 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import { createSourceControlSplitTargetGroup } from '../listing/use-row-opening'
+import { useSourceControlScope } from './worktree-scope'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -99,6 +100,7 @@ export function TaskFolderRepoCard({
   onPushAndPr
 }: TaskFolderRepoCardProps): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
   const [diffByPath, setDiffByPath] = useState<Record<string, string>>({})
@@ -148,8 +150,15 @@ export function TaskFolderRepoCard({
     change: MultiRepoFileChange,
     event: SourceControlRowOpenEvent
   ): void => {
+    // Why: the diff tab resolves a file's member repository only on this computer; elsewhere the inline diff is the correct read.
+    if (route.target.kind !== 'local') {
+      handleToggleFileDiff(change.path, change.untracked)
+      return
+    }
+    // Why: inside a Folder Workspace the tab belongs to the pane showing this card, not the Task Folder's own.
+    const placementWorkspaceId = scope?.placementWorkspaceId
     const targetGroupId = createSourceControlSplitTargetGroup(
-      route.worktreeId,
+      placementWorkspaceId ?? route.worktreeId,
       event,
       navigator.userAgent.includes('Mac')
     )
@@ -158,7 +167,11 @@ export function TaskFolderRepoCard({
       route.worktreeId,
       taskFolderRoot,
       toTaskFolderEntry(repo, change),
-      { targetGroupId, preview: shouldOpenSourceControlRowAsPreview(event, targetGroupId) }
+      {
+        targetGroupId,
+        preview: shouldOpenSourceControlRowAsPreview(event, targetGroupId),
+        placementWorkspaceId
+      }
     )
   }
 
@@ -270,9 +283,11 @@ export function TaskFolderRepoCard({
                       <button
                         type="button"
                         onClick={(e) => handleOpenDiffTab(change, toSourceControlRowOpenEvent(e))}
-                        onDoubleClick={(e) =>
-                          handleOpenDiffTab(change, toPermanentSourceControlRowOpenEvent(e))
-                        }
+                        onDoubleClick={(e) => {
+                          if (route.target.kind === 'local') {
+                            handleOpenDiffTab(change, toPermanentSourceControlRowOpenEvent(e))
+                          }
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-3 text-left"
                       >
                         <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
