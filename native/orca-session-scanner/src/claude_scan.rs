@@ -929,6 +929,7 @@ impl ClaudeScanner {
         options: &Value,
         cancelled: impl Fn() -> bool + Send + Sync,
         mut progress: impl FnMut(Value),
+        mut session_found: impl FnMut(&Value),
     ) -> Result<(Value, Vec<Value>), &'static str> {
         if needs_node(options) {
             return Err(UNSUPPORTED);
@@ -1210,6 +1211,7 @@ impl ClaudeScanner {
                 let batch = &global[at..at + take];
                 for (file, parsed) in batch.iter().zip(parse_batch(self, batch)) {
                     if let Some(row) = Self::scan_file(file, parsed, host, &mut state) {
+                        session_found(&row);
                         rows.add(row);
                     }
                 }
@@ -1249,6 +1251,7 @@ impl ClaudeScanner {
                     if let Some(row) = Self::scan_file(file, parsed, host, &mut state) {
                         if !only || field(&row["cwd"]).is_some_and(|cwd| known_scope(cwd, &scopes))
                         {
+                            session_found(&row);
                             merged.add(row);
                         }
                     }
@@ -1303,6 +1306,7 @@ impl ClaudeScanner {
                         if field(&row["cwd"]).is_some_and(|cwd| known_scope(cwd, &scopes))
                             && row["id"].as_str().is_some_and(|id| !listed.contains(id))
                         {
+                            session_found(&row);
                             found.add(row);
                         }
                     }
@@ -1322,6 +1326,9 @@ impl ClaudeScanner {
             }
             let mut rows = merged.into_rows();
             rows.sort_by(|a, b| sort_time(b).cmp(sort_time(a)));
+            if only {
+                rows.truncate(cap);
+            }
             drop(send);
             Ok((rows, verified))
         })?;

@@ -460,3 +460,14 @@ export function assertParity(actual, expected, path = 'response') {
   }
   assert.deepEqual(actual, expected, path)
 }
+
+export function normalizeScopedWork(work) {
+  // Upstream's sliding pool may complete different candidates before the cutoff.
+  for (const read of [work.read, ...work.agents.map((agent) => agent.read)]) {
+    assert.equal(read.done + (read.skipped ?? 0), read.total)
+    delete read.done
+    delete read.skipped
+  }
+  assert.ok(work.contentBytesRead >= 0)
+  delete work.contentBytesRead
+}

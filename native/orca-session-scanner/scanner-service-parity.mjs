@@ -15,7 +15,8 @@ import {
   seedProviderFixtures,
   seedScopedFixtures,
   scopedProviderScans,
-  assertParity
+  assertParity,
+  normalizeScopedWork
 } from './scanner-provider-fixtures.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -242,7 +243,12 @@ async function run(binary, native, existingDatabase) {
         delete result.value.result.scannedAt
         assert.deepEqual(result.value.result.sessions, [])
         assert.ok(messages.some((message) => message.type === 'progress'))
-        return messages.filter((message) => message.type !== 'progress')
+        if (options.scopePaths?.length) {
+          normalizeScopedWork(result.value.work)
+        }
+        return messages.filter(
+          (message) => message.type !== 'progress' && message.type !== 'partialSessions'
+        )
       }
       answers.scan = await scan(roots)
       if (providers) {
@@ -545,7 +551,7 @@ try {
       )
       assert.equal(node.scan.at(-1).value.result.issues[0]?.messageCode, 'transcriptTooLarge')
       assert.equal(node.scoped[0].sessions.length, 24)
-      assert.equal(node.scopeOnly[0].sessions.length, 24)
+      assert.equal(node.scopeOnly[0].sessions.length, 12)
     }
     assert.equal(node.titles.at(-1).value.titles[0].title, prompt)
     const child = node.subagents.at(-1).value.sessions[0]

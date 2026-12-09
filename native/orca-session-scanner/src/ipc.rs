@@ -1,7 +1,7 @@
 use crate::claude_index::{open, ClaudeIndex, SearchResult};
 use crate::claude_scan::{first_prompt, subagents, ClaudeScanner, UNSUPPORTED};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
@@ -438,11 +438,47 @@ fn scan_jobs(
                     reply(id, operation, scanner.titles(&message["requests"]))
                 } else {
                     let _scan = scan_in_progress.lock().expect("active scan");
-                    let scanned = scanner.scan(&message["options"], cancelled, |work| {
-                        if !cancelled() {
-                            let _ = send(writer, &json!({"type":"progress","id":id,"work":work}));
-                        }
-                    });
+                    let options = &message["options"];
+                    let max_partial = if options["unlimited"] == true {
+                        500
+                    } else {
+                        options["limit"]
+                            .as_u64()
+                            .filter(|limit| *limit > 0)
+                            .unwrap_or(500)
+                            .min(500)
+                    } as usize;
+                    let started = Instant::now();
+                    let mut last_flush: Option<Instant> = None;
+                    let mut partial = Vec::new();
+                    let mut emitted = HashSet::new();
+                    let scanned = scanner.scan(
+                        options,
+                        cancelled,
+                        |work| {
+                            if !cancelled() {
+                                let _ = send(writer, &json!({"type":"progress","id":id,"work":work}));
+                            }
+                        },
+                        |session| {
+                            if cancelled() {
+                                return;
+                            }
+                            if let Some(key) = session["id"].as_str() {
+                                if emitted.len() < max_partial && emitted.insert(key.to_owned()) {
+                                    partial.push(session.clone());
+                                }
+                            }
+                            let flush = match last_flush {
+                                Some(at) => partial.len() >= 25 || at.elapsed() >= Duration::from_millis(250),
+                                None => started.elapsed() >= Duration::from_millis(150),
+                            };
+                            if flush && !partial.is_empty() {
+                                let _ = send(writer, &json!({"type":"partialSessions","id":id,"sessions":std::mem::take(&mut partial)}));
+                                last_flush = Some(Instant::now());
+                            }
+                        },
+                    );
                     match scanned {
                         Ok((value, rows)) => {
                             for sessions in rows.chunks(200) {

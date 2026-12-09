@@ -219,7 +219,8 @@ pub fn discover_rows(
            AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')
            AND i.sequence > COALESCE((SELECT MAX(cc.sequence) FROM journal_items AS cc
              WHERE cc.session_id = r.session_id AND cc.epoch = c.epoch AND cc.hidden = 0
-               AND cc.context_clear = 1), -1))"
+               AND cc.context_clear = 1), -1))
+         ORDER BY c.session_id"
     );
     let mut stmt = conn.prepare(&sql).ok()?;
     let rows = stmt
@@ -495,4 +496,49 @@ pub fn read_session(
     );
     row["resumeCommand"] = "".into();
     Some((row, all_messages))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tied_journal_rows_follow_session_id_order() {
+        let path = std::env::temp_dir().join(format!("orca-order-{}.db", uuid::Uuid::new_v4()));
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE agent_session_records(session_id TEXT, record_json TEXT, adopted_native_id TEXT);
+             CREATE TABLE journal_chat_state(session_id TEXT PRIMARY KEY, epoch TEXT, last_sequence INTEGER, last_activity_at INTEGER);
+             CREATE TABLE journal_items(session_id TEXT, epoch TEXT, hidden INTEGER, root INTEGER, kind TEXT, message_role TEXT, sequence INTEGER, context_clear INTEGER);",
+        )
+        .unwrap();
+        let record = json!({"provider":"claude","location":{"executionHostId":"local"}});
+        for id in ["s01", "s00"] {
+            conn.execute(
+                "INSERT INTO agent_session_records VALUES (?, ?, NULL)",
+                params![id, record.to_string()],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO journal_chat_state VALUES (?, 'epoch', 1, 1)",
+                [id],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO journal_items VALUES (?, 'epoch', 0, 1, 'message', 'user', 1, 0)",
+                [id],
+            )
+            .unwrap();
+        }
+        drop(conn);
+        let rows = discover_rows(&path, |_, _| false);
+        std::fs::remove_file(path).unwrap();
+        let ids: Vec<_> = rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|row| is_orca_journal_path(row.path.to_str().unwrap()).unwrap().1)
+            .collect();
+        assert_eq!(ids, ["s00", "s01"]);
+    }
 }
