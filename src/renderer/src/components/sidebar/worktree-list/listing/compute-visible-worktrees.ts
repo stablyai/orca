@@ -24,6 +24,7 @@ import { getLineageAncestorIndex, getSortedWorktreeRankIndex } from './visible-w
 
 export type VisibleWorktreeOptions = {
   filterRepoIds: readonly string[]
+  filterProjectGroupIds?: readonly string[]
   showSleepingWorkspaces: boolean
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
   ptyIdsByTabId: Record<string, string[]> | null
@@ -43,6 +44,7 @@ export type VisibleWorktreeOptions = {
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
   defaultHostId: ExecutionHostId
   worktreeLineageById: Record<string, WorktreeLineage>
+  folderGroupIdByWorkspaceId?: ReadonlyMap<string, string>
   /** selectSidebarLineageParentIdentities: present only while a store holds a cross-store parent. */
   lineageParentIdentities?: SidebarLineageParentIdentities
   injectLineageAncestors?: boolean

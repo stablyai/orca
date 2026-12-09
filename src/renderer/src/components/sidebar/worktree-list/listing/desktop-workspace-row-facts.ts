@@ -33,6 +33,8 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Folder workspace id to its project group. Missing ids stay visible. */
+  folderGroupIdByWorkspaceId?: ReadonlyMap<string, string>
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -56,6 +58,17 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
+    projectGroupId: (worktree) => {
+      if (worktree.id.startsWith('folder:')) {
+        const folderId = worktree.id.slice('folder:'.length)
+        if (!inputs.folderGroupIdByWorkspaceId?.has(folderId)) {
+          return undefined
+        }
+        return inputs.folderGroupIdByWorkspaceId.get(folderId) ?? null
+      }
+      const repo = inputs.repoMap.get(worktree.repoId)
+      return repo?.projectGroupId
+    },
     isSleeping: (worktree) =>
       inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&
       isInactiveWorkspace(
