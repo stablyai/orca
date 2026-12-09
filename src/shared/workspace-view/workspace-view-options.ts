@@ -116,6 +116,7 @@ export const WORKSPACE_VIEW_SECTION_LABELS: Record<WorkspaceViewSection, string 
 
 export const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hosts', section: 'show', label: 'Hosts' },
+  { key: 'groups', section: 'show', label: 'Groups' },
   { key: 'projects', section: 'show', label: 'Projects' },
   { key: 'groupBy', section: 'group', label: 'Group by' },
   { key: 'sortBy', section: 'arrange', label: 'Sort by' },
@@ -156,12 +157,17 @@ export type WorkspaceViewOptionContext = {
   /** Any host besides this machine; the host picker has nothing to choose otherwise. */
   hasRemoteHosts: boolean
   projectCount: number
+  /** Groups plus Ungrouped, when that row exists. The checklist hides at one choice. */
+  groupChoiceCount: number
+  /** An active group filter stays reachable after the last other group is removed. */
+  hasGroupFilter: boolean
   /** Paired servers exist, or might: other-client workspaces only come from shared servers. */
   mayHaveServerHosts: boolean
 }
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
   hosts: (context) => context.hasRemoteHosts,
+  groups: (context) => context.groupChoiceCount > 1 || context.hasGroupFilter,
   projects: (context) => context.projectCount > 1,
   groupBy: () => true,
   sortBy: () => true,
