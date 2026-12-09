@@ -735,4 +735,86 @@ describe('targeted provider relay liveness lookup', () => {
       vi.doUnmock('../runtime/agent-session/ownership/agent-session-process-identity-probe')
     }
   })
+
+  it('retains a late positive start-time-qualified probe past the 2 s window so the next ask settles gone immediately', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const instance = 'daemon-slow-positive-proof'
+    const slowServerPid = 424_243
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    let serverProbeCalls = 0
+    let resolveServerProbe: ((result: { outcome: 'pid-absent' }) => void) | null = null
+
+    vi.resetModules()
+    vi.doMock('../runtime/agent-session/ownership/agent-session-process-identity-probe', () => ({
+      probeAgentSessionProcessIdentity: vi.fn(
+        async ({ identity }: { identity: { pid: number } }) => {
+          if (identity.pid === slowServerPid) {
+            serverProbeCalls += 1
+            return await new Promise<{ outcome: 'pid-absent' }>((resolve) => {
+              resolveServerProbe = resolve
+            })
+          }
+          return { outcome: 'identity-match' }
+        }
+      )
+    }))
+    try {
+      const relays = await import('./app-provider-relays')
+      relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+      const client = makeFakeClient({
+        instance,
+        startedAtMs,
+        onRelayList: () => {
+          throw new Error('daemon unanswered')
+        }
+      })
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '1.4.290',
+        idleStopMs: () => null
+      })
+
+      const record = {
+        sessionId: 'chat-slow-positive-proof',
+        provider: PROVIDER,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance, pid: process.pid, startedAtMs },
+          relayId: 'r-slow-positive',
+          workload: 'lease-slow-positive',
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: slowServerPid,
+            processStartTimeMs: startedAtMs,
+            spawnToken: 'chat-own-spawn-token'
+          }
+        }
+      }
+
+      // Call 1 exceeds deadlineMs and returns unknown while the probe is still running.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true, waitMs: 20 })).toBe(
+        'unknown'
+      )
+      expect(serverProbeCalls).toBe(1)
+
+      // Probe finishes >2 s later with a positive exit proof.
+      now += 2_500
+      resolveServerProbe!({ outcome: 'pid-absent' })
+      await new Promise((resolve) => setImmediate(resolve))
+
+      // Call 2 immediately settles as gone from the retained positive proof without re-probing.
+      now += 1_000
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true, waitMs: 20 })).toBe(
+        'gone'
+      )
+      expect(serverProbeCalls).toBe(1)
+    } finally {
+      vi.doUnmock('../runtime/agent-session/ownership/agent-session-process-identity-probe')
+    }
+  })
 })

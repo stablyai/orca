@@ -11,9 +11,14 @@ export async function provenGone(identity: AgentSessionProcessIdentity, readToke
   return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
 }
 
-/** One process's start-time-only exit proof, shared by chats asking within 2 s. */
+/** One process's start-time-only exit proof: 2 s while in-flight/negative, 5 min once proven gone. */
 const PROCESS_PROOF_FRESH_MS = 2_000
-const processProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
+const PROCESS_PROOF_KEPT_MS = 5 * 60_000
+const processProofs = new Map<string, { expiresAt: number; gone: Promise<boolean> }>()
+
+function pruneProcessProofs(now: number): void {
+  processProofs.forEach((old, k) => now >= old.expiresAt && processProofs.delete(k))
+}
 
 export function processProvenGone(
   key: string,
@@ -24,14 +29,20 @@ export function processProvenGone(
   }
   const now = Date.now()
   const cached = processProofs.get(key)
-  if (cached && now - cached.at < PROCESS_PROOF_FRESH_MS) {
+  if (cached && now < cached.expiresAt) {
     return cached.gone
   }
   const gone = provenGone(identity, false)
-  processProofs.forEach(
-    (old, k) => now - old.at >= PROCESS_PROOF_FRESH_MS && processProofs.delete(k)
-  )
-  processProofs.set(key, { at: now, gone })
+  pruneProcessProofs(now)
+  processProofs.set(key, { expiresAt: now + PROCESS_PROOF_FRESH_MS, gone })
+  void gone.then((isGone) => {
+    if (!isGone) {
+      return
+    }
+    const settledAt = Date.now()
+    pruneProcessProofs(settledAt)
+    processProofs.set(key, { expiresAt: settledAt + PROCESS_PROOF_KEPT_MS, gone })
+  })
   return gone
 }
 
