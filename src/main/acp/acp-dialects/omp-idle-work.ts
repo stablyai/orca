@@ -153,6 +153,9 @@ function applyCoordinationDetails(
 
 // Classifies OMP async background jobs so promptRequired live-work checks ignore background progress.
 export function ompToolBackgroundState(update: ToolCallUpdate): 'running' | 'settled' | undefined {
+  if (typeof update.rawOutput !== 'object' || update.rawOutput === null) {
+    return undefined
+  }
   const details = detailsEnvelopeSchema.safeParse(update.rawOutput).data?.details
   if (details?.async == null) {
     return undefined
