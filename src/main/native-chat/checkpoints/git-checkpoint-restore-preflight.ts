@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
+import { findBlockingAncestor } from './git-checkpoint-blocking-ancestor'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -82,22 +83,12 @@ export async function preflightRestoreTargets(input: {
     try {
       info = await lstat(resolved.hostPath, { bigint: true })
     } catch (error) {
-      if (fsErrorCode(error) === 'ENOTDIR') {
-        const segments = relPath.split('/')
-        let prefix = ''
-        for (let i = 0; i + 1 < segments.length; i++) {
-          prefix = prefix ? `${prefix}/${segments[i]}` : segments[i]!
-          const anc = resolveContainedHostTarget(input.topLevel, prefix, input.wslDistro)
-          if (!anc) {
-            continue
-          }
-          const ancIsDir = await lstat(anc.hostPath)
-            .then((s) => s.isDirectory())
-            .catch(() => true)
-          if (!ancIsDir) {
-            blockingFiles.add(prefix)
-            break
-          }
+      const code = fsErrorCode(error)
+      // Only ENOTDIR proves a path is under a file on macOS and Linux; Windows reports ENOENT for it.
+      if (code === 'ENOTDIR' || (code === 'ENOENT' && process.platform === 'win32')) {
+        const blocking = await findBlockingAncestor(input.topLevel, relPath, input.wslDistro)
+        if (blocking) {
+          blockingFiles.add(blocking)
         }
       }
       continue
