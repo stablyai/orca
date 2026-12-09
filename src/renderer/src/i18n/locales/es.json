@@ -15873,9 +15873,6 @@
                   "total": {
                     "chip": {
                       "c8d5b21e07": "Fuente",
-                      "daa8e8e59b": "{{value0}} líneas agregadas, {{value1}} líneas eliminadas",
-                      "8a9b97b666": "{{value0}} líneas agregadas",
-                      "52c366d88d": "{{value0}} líneas eliminadas",
                       "4c1f70ba92": "{{value0}} - código de prueba: {{value1}} líneas agregadas, {{value2}} líneas eliminadas",
                       "6b2d0f14a7": "Pruebas",
                       "9e4a3c5081": "No prueba",

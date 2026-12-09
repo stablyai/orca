@@ -17237,9 +17237,11 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} lines added, {{value1}} lines deleted",
-                      "8a9b97b666": "{{value0}} lines added",
-                      "52c366d88d": "{{value0}} lines deleted",
+                      "additions_one": "{{count}} addition",
+                      "additions_other": "{{count}} additions",
+                      "deletions_one": "{{count}} deletion",
+                      "deletions_other": "{{count}} deletions",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — test code: {{value1}} lines added, {{value2}} lines deleted",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Non-test",

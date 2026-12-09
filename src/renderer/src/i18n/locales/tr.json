@@ -16413,9 +16413,6 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} satır eklendi, {{value1}} satır silindi",
-                      "8a9b97b666": "{{value0}} satır eklendi",
-                      "52c366d88d": "{{value0}} satır silindi",
                       "4c1f70ba92": "{{value0}} - test kodu: {{value1}} satır eklendi, {{value2}} satır silindi",
                       "6b2d0f14a7": "Testler",
                       "9e4a3c5081": "Test olmayan",

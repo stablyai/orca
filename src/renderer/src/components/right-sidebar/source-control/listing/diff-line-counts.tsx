@@ -5,25 +5,33 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 // Spoken form of "+12 -3", which screen readers otherwise read as "plus 12 minus 3".
 // Use raw digits; some screen-reader locales split grouped numbers into separate values.
 export function formatDiffLineCountsLabel(added: number, removed: number, t: Translate): string {
+  if (added <= 0 && removed <= 0) {
+    return ''
+  }
+  const additions =
+    added > 0
+      ? t(
+          'auto.components.right.sidebar.source.control.branch.line.total.chip.additions',
+          '{{count}} additions',
+          { count: added, defaultValue_one: '{{count}} addition' }
+        )
+      : ''
+  const deletions =
+    removed > 0
+      ? t(
+          'auto.components.right.sidebar.source.control.branch.line.total.chip.deletions',
+          '{{count}} deletions',
+          { count: removed, defaultValue_one: '{{count}} deletion' }
+        )
+      : ''
   if (added > 0 && removed > 0) {
     return t(
-      'auto.components.right.sidebar.source.control.branch.line.total.chip.daa8e8e59b',
-      '{{value0}} lines added, {{value1}} lines deleted',
-      { value0: added, value1: removed }
+      'auto.components.right.sidebar.source.control.branch.line.total.chip.countsJoin',
+      '{{value0}}, {{value1}}',
+      { value0: additions, value1: deletions }
     )
   }
-  if (added > 0) {
-    return t(
-      'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
-      '{{value0}} lines added',
-      { value0: added }
-    )
-  }
-  return t(
-    'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
-    '{{value0}} lines deleted',
-    { value0: removed }
-  )
+  return additions || deletions
 }
 
 export function DiffLineCounts({

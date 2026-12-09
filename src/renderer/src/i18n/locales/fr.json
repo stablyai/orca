@@ -16283,9 +16283,6 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} lignes ajoutées, {{value1}} lignes supprimées",
-                      "8a9b97b666": "{{value0}} lignes ajoutées",
-                      "52c366d88d": "{{value0}} lignes supprimées",
                       "4c1f70ba92": "{{value0}} — code de test : {{value1}} lignes ajoutées, {{value2}} lignes supprimées",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Hors tests",
