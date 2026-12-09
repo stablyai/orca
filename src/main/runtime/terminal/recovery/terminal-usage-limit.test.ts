@@ -286,10 +286,8 @@ describe('TerminalUsageLimit', () => {
   it('switches, resumes with continue prompt (or none when off), and resolves moved silently', async () => {
     const h = makeClaudeHarness({ continuesAfterLimit: true })
     h.trigger.observe(movedToDone())
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
+    const moved = { outcome: 'moved', continued: true }
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual(moved)
     expect(h.switchSpy).toHaveBeenCalledTimes(1)
     expect(h.restarted).toEqual([
       { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
@@ -511,15 +509,13 @@ describe('TerminalUsageLimit', () => {
     })
     trigger.observe(movedToDone({ paneKey: 't:1' }))
     trigger.observe(movedToDone({ paneKey: 't:2' }))
+    const moved = { outcome: 'moved', continued: true }
     expect(
       await Promise.all([
         trigger.awaitLimitSwitch('t:1', NOW - 1000),
         trigger.awaitLimitSwitch('t:2', NOW - 1000)
       ])
-    ).toEqual([
-      { outcome: 'moved', continued: true },
-      { outcome: 'moved', continued: true }
-    ])
+    ).toEqual([moved, moved])
     expect(switchSpy).toHaveBeenCalledTimes(1)
     expect(restarted).toEqual([
       { ptyId: 'pty-1', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE },

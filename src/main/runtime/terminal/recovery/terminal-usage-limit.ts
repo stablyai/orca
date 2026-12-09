@@ -56,7 +56,6 @@ export class TerminalUsageLimit {
     AutomaticSwitchProvider,
     Promise<AutomaticAccountSwitchResult | undefined>
   >()
-
   constructor(private readonly deps: TerminalUsageLimitDeps) {}
 
   observe(change: AgentPaneChange): void {
@@ -122,7 +121,6 @@ export class TerminalUsageLimit {
     const entry = this.outcomeByPane.get(paneKey)
     return entry?.stateStartedAt === stateStartedAt ? entry.promise : null
   }
-
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
     const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
     const limit = adapter?.terminal?.limit?.(row, now) ?? null

@@ -117,7 +117,7 @@ export class TerminalWorkerTurnStops {
 
   /** A pane restored at rest: its stop came while Orca was down, so no live edge announced it. A turn
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
-  async reportRestingPane(paneKey: string): Promise<void> {
+  async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
     if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
       return
@@ -137,7 +137,7 @@ export class TerminalWorkerTurnStops {
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
       row,
-      true
+      skipLimitSwitch
     )
   }
 
