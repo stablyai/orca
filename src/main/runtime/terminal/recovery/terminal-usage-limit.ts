@@ -107,8 +107,12 @@ export class TerminalUsageLimit {
           }
         }
       })
-    this.settledOutcomeKeys.delete(change.paneKey)
-    this.outcomeByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
+    // A worker's rest report waits on this outcome. A quota stop that will not continue rested,
+    // and its restart would clear the row that report reads, so it reports without waiting.
+    if (limit !== null || this.deps.paneMover().continuesAfterLimit()) {
+      this.settledOutcomeKeys.delete(change.paneKey)
+      this.outcomeByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
+    }
     void promise
   }
 

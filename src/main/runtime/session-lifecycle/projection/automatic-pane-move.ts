@@ -58,8 +58,8 @@ export class AutomaticPaneMover {
     const burst = this.bursts.get(provider) ?? { queued: 0 }
     this.bursts.set(provider, burst)
     burst.queued += 1
-    const sessionHolders = async (sessionId: string, fresh: boolean): Promise<number> => {
-      if (fresh || !burst.holders) {
+    const sessionHolders = async (sessionId: string): Promise<number> => {
+      if (!burst.holders) {
         burst.holders = terminal.panes().then((panes) => {
           const holders = new Map<string, number>()
           for (const { session } of panes) {
@@ -93,10 +93,8 @@ export class AutomaticPaneMover {
           !stillCurrent() ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
           this.deps.restartRefusalBeforeStop(pane.pty) !== null ||
-          // A burst's shared count may be stale; a refusal re-reads the panes first.
-          (pane.session &&
-            (await sessionHolders(pane.session.id, false)) > 1 &&
-            (await sessionHolders(pane.session.id, true)) > 1)
+          // A pane closed during the burst can only over-count, which leaves this pane unmoved.
+          (pane.session && (await sessionHolders(pane.session.id)) > 1)
         ) {
           return false
         }

@@ -374,9 +374,10 @@ describe('TerminalUsageLimit', () => {
       })
     )
     const restarted: { ptyId: string; followupPrompt?: string }[] = []
+    let continues = true
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
+      continuesAfterUsageLimit: () => continues,
       phaseOf: () => 'done',
       restartRefusalBeforeStop: () => null,
       restartAgentPaneInPlace: async (ptyId, session) => {
@@ -438,6 +439,14 @@ describe('TerminalUsageLimit', () => {
     expect(restarted).toEqual([
       { ptyId: 'pty-agy', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
     ])
+    expect(trigger.awaitLimitSwitch(PANE_KEY, NOW - 50)).not.toBeNull()
+
+    // Not continuing, the worker rested: its report must not wait on a restart that clears its row.
+    continues = false
+    agyRow = { ...quotaRow, stateStartedAt: NOW - 25 }
+    trigger.observe(movedToDone())
+    expect(trigger.awaitLimitSwitch(PANE_KEY, NOW - 25)).toBeNull()
+    await flush()
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(
