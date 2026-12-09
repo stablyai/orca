@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { serializeChartToYaml } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import {
   CHART_EDITOR_MAX_HISTORY,
   isShapeDraftDirty,
@@ -100,5 +101,43 @@ describe('orchestration chart draft state invariants', () => {
     const updated =
       useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy.blueprint.seats[0]
     expect(updated?.position).toEqual({ x: 120, y: 240 })
+  })
+
+  it('preserves unfinished invalid YAML and formatted buffer across navigation and clears on external updates or undo', () => {
+    resetStore()
+    const store = useOrchestrationChartEditorStore.getState()
+    const base = serializeChartToYaml(store.draftsByShape.hierarchy.blueprint)
+
+    // Invalid YAML edit is stored on ShapeDraftState and marks draft dirty across unmount/remount.
+    store.setYamlEdit({
+      base,
+      text: 'seats: [broken',
+      errors: [{ path: '$', message: 'Unexpected YAML token', line: 1 }]
+    })
+    const withInvalidYaml = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(withInvalidYaml.yamlEdit?.text).toBe('seats: [broken')
+    expect(isShapeDraftDirty(withInvalidYaml)).toBe(true)
+
+    // External blueprint mutation (without yamlEdit) invalidates stale YAML text and errors.
+    store.updateMeta({ name: 'Canvas Rename' })
+    const afterCanvasEdit = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(afterCanvasEdit.yamlEdit).toBeNull()
+
+    // Valid YAML edit passes yamlEdit buffer; re-stamped updatedAt stays aligned with serialized base.
+    const nextBlueprint = { ...afterCanvasEdit.blueprint, name: 'YAML Rename' }
+    store.applyBlueprint(nextBlueprint, {
+      yamlEdit: {
+        base: serializeChartToYaml(nextBlueprint),
+        text: '# preserved formatting\nname: YAML Rename\n',
+        errors: []
+      }
+    })
+    const afterYamlApply = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(afterYamlApply.yamlEdit?.text).toBe('# preserved formatting\nname: YAML Rename\n')
+    expect(afterYamlApply.yamlEdit?.base).toBe(serializeChartToYaml(afterYamlApply.blueprint))
+
+    // Undo clears any buffered YAML edit.
+    useOrchestrationChartEditorStore.getState().undo()
+    expect(useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy.yamlEdit).toBeNull()
   })
 })

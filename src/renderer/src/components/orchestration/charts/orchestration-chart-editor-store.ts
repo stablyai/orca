@@ -14,7 +14,9 @@ import {
   applyDraftUpdate,
   makeInitialChartDraft,
   reconcileSavedDraft,
+  setDraftYamlEdit,
   stepDraftHistory,
+  type ChartYamlDraftEdit,
   type ShapeDraftState
 } from './chart-editor-draft-state'
 import type { ChartSetupProgressState } from './chart-rpc-client'
@@ -42,8 +44,9 @@ export type OrchestrationChartEditorState = {
   convertShape: (targetShape: ChartShape) => void
   applyBlueprint: (
     next: OrchestrationChartBlueprint,
-    options?: { recordHistory?: boolean; markSaved?: boolean }
+    options?: { recordHistory?: boolean; markSaved?: boolean; yamlEdit?: ChartYamlDraftEdit | null }
   ) => void
+  setYamlEdit: (yamlEdit: ChartYamlDraftEdit | null) => void
   reconcileSavedChart: (
     shape: ChartShape,
     expectedRevision: number,
@@ -72,245 +75,246 @@ export type OrchestrationChartEditorState = {
 }
 
 export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorState>(
-  (set, get) => ({
-    activeShape: 'hierarchy',
-    draftsByShape: {
-      hierarchy: makeInitialChartDraft('hierarchy'),
-      pipeline: makeInitialChartDraft('pipeline')
-    },
-    selectedSeatId: null,
-    selectedEdgeId: null,
-    viewMode: 'edit',
-    yamlOpen: false,
-    savedCharts: [],
-    chartsLoading: false,
-    setupState: null,
-
-    setShape: (shape) => set({ activeShape: shape, selectedSeatId: null, selectedEdgeId: null }),
-
-    convertShape: (targetShape) =>
-      set((state) => ({
-        activeShape: targetShape,
-        selectedSeatId: null,
-        selectedEdgeId: null,
-        draftsByShape: applyDraftUpdate(
-          state.draftsByShape,
-          targetShape,
-          convertChartBlueprintShape(state.draftsByShape[state.activeShape].blueprint, targetShape)
-        )
-      })),
-
-    applyBlueprint: (next, options) =>
-      set((state) => ({
-        activeShape: next.shape,
-        draftsByShape: applyDraftUpdate(state.draftsByShape, next.shape, next, options)
-      })),
-
-    reconcileSavedChart: (shape, expectedRevision, submittedSignature, savedBlueprint) =>
-      set((state) => ({
-        draftsByShape: reconcileSavedDraft(
-          state.draftsByShape,
-          shape,
-          expectedRevision,
-          submittedSignature,
-          savedBlueprint
-        )
-      })),
-
-    loadSavedChart: (blueprint) =>
+  (set, get) => {
+    const applyHistoryStep = (direction: 'undo' | 'redo') =>
       set((state) => {
-        const sig = blueprintSignature(blueprint)
-        const current = state.draftsByShape[blueprint.shape]
+        const next = stepDraftHistory(state.draftsByShape[state.activeShape], direction)
+        if (!next) {
+          return state
+        }
         return {
-          activeShape: blueprint.shape,
           selectedSeatId: null,
           selectedEdgeId: null,
-          draftsByShape: {
-            ...state.draftsByShape,
-            [blueprint.shape]: {
-              blueprint,
-              baselineSignature: sig,
-              savedSignature: sig,
-              revision: current.revision + 1,
-              past: [],
-              future: []
+          draftsByShape: { ...state.draftsByShape, [state.activeShape]: next }
+        }
+      })
+
+    return {
+      activeShape: 'hierarchy',
+      draftsByShape: {
+        hierarchy: makeInitialChartDraft('hierarchy'),
+        pipeline: makeInitialChartDraft('pipeline')
+      },
+      selectedSeatId: null,
+      selectedEdgeId: null,
+      viewMode: 'edit',
+      yamlOpen: false,
+      savedCharts: [],
+      chartsLoading: false,
+      setupState: null,
+
+      setShape: (shape) => set({ activeShape: shape, selectedSeatId: null, selectedEdgeId: null }),
+
+      convertShape: (targetShape) =>
+        set((state) => ({
+          activeShape: targetShape,
+          selectedSeatId: null,
+          selectedEdgeId: null,
+          draftsByShape: applyDraftUpdate(
+            state.draftsByShape,
+            targetShape,
+            convertChartBlueprintShape(
+              state.draftsByShape[state.activeShape].blueprint,
+              targetShape
+            )
+          )
+        })),
+
+      applyBlueprint: (next, options) =>
+        set((state) => ({
+          activeShape: next.shape,
+          draftsByShape: applyDraftUpdate(state.draftsByShape, next.shape, next, options)
+        })),
+
+      setYamlEdit: (yamlEdit) =>
+        set((state) => ({
+          draftsByShape: setDraftYamlEdit(state.draftsByShape, state.activeShape, yamlEdit)
+        })),
+
+      reconcileSavedChart: (shape, expectedRevision, submittedSignature, savedBlueprint) =>
+        set((state) => ({
+          draftsByShape: reconcileSavedDraft(
+            state.draftsByShape,
+            shape,
+            expectedRevision,
+            submittedSignature,
+            savedBlueprint
+          )
+        })),
+
+      loadSavedChart: (blueprint) =>
+        set((state) => {
+          const sig = blueprintSignature(blueprint)
+          const current = state.draftsByShape[blueprint.shape]
+          return {
+            activeShape: blueprint.shape,
+            selectedSeatId: null,
+            selectedEdgeId: null,
+            draftsByShape: {
+              ...state.draftsByShape,
+              [blueprint.shape]: {
+                blueprint,
+                baselineSignature: sig,
+                savedSignature: sig,
+                revision: current.revision + 1,
+                past: [],
+                future: [],
+                yamlEdit: null
+              }
             }
           }
-        }
-      }),
+        }),
 
-    updateMeta: (patch) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        const name = patch.name ?? bp.name
-        const autoSlug =
-          patch.name !== undefined && bp.slug === normalizeChartSlug(bp.name)
-            ? normalizeChartSlug(name)
-            : bp.slug
-        return {
-          draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+      updateMeta: (patch) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          const name = patch.name ?? bp.name
+          const autoSlug =
+            patch.name !== undefined && bp.slug === normalizeChartSlug(bp.name)
+              ? normalizeChartSlug(name)
+              : bp.slug
+          return {
+            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+              ...bp,
+              ...patch,
+              name,
+              slug: patch.slug ?? autoSlug
+            })
+          }
+        }),
+
+      updateSeat: (seatId, patch) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          return {
+            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+              ...bp,
+              seats: bp.seats.map((seat) => (seat.id === seatId ? { ...seat, ...patch } : seat))
+            })
+          }
+        }),
+
+      addSeat: (template, position) => {
+        const bp = get().draftsByShape[get().activeShape].blueprint
+        const id = nextSeatId(bp, template.role)
+        const fallback = {
+          x: 80 + (bp.seats.length % 4) * 240,
+          y: 80 + Math.floor(bp.seats.length / 4) * 150
+        }
+        const newSeat: ChartSeat = {
+          id,
+          role: template.role,
+          agentId: template.agentId,
+          brief: template.brief,
+          workspaceMode: template.workspaceMode,
+          position: position ?? fallback
+        }
+        set((prev) => ({
+          selectedSeatId: id,
+          selectedEdgeId: null,
+          draftsByShape: applyDraftUpdate(prev.draftsByShape, prev.activeShape, {
             ...bp,
-            ...patch,
-            name,
-            slug: patch.slug ?? autoSlug
+            seats: [...bp.seats, newSeat]
           })
-        }
-      }),
+        }))
+        return id
+      },
 
-    updateSeat: (seatId, patch) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        return {
-          draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+      removeSeat: (seatId) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          return {
+            selectedSeatId: state.selectedSeatId === seatId ? null : state.selectedSeatId,
+            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+              ...bp,
+              seats: bp.seats.filter((seat) => seat.id !== seatId),
+              edges: bp.edges.filter((edge) => edge.source !== seatId && edge.target !== seatId)
+            })
+          }
+        }),
+
+      connectSeats: (sourceId, targetId) => {
+        const bp = get().draftsByShape[get().activeShape].blueprint
+        if (!canConnectChartSeats(bp, sourceId, targetId).valid) {
+          return false
+        }
+        const edge: ChartEdge = {
+          id: `e_${sourceId}_${targetId}_${Math.random().toString(36).slice(2, 6)}`,
+          source: sourceId,
+          target: targetId,
+          kind: expectedEdgeKindForShape(bp.shape)
+        }
+        set((prev) => ({
+          selectedSeatId: null,
+          selectedEdgeId: edge.id,
+          draftsByShape: applyDraftUpdate(prev.draftsByShape, prev.activeShape, {
             ...bp,
-            seats: bp.seats.map((seat) => (seat.id === seatId ? { ...seat, ...patch } : seat))
+            edges: [...bp.edges, edge]
           })
-        }
-      }),
+        }))
+        return true
+      },
 
-    addSeat: (template, position) => {
-      const bp = get().draftsByShape[get().activeShape].blueprint
-      const id = nextSeatId(bp, template.role)
-      const fallback = {
-        x: 80 + (bp.seats.length % 4) * 240,
-        y: 80 + Math.floor(bp.seats.length / 4) * 150
-      }
-      const newSeat: ChartSeat = {
-        id,
-        role: template.role,
-        agentId: template.agentId,
-        brief: template.brief,
-        workspaceMode: template.workspaceMode,
-        position: position ?? fallback
-      }
-      set((prev) => ({
-        selectedSeatId: id,
-        selectedEdgeId: null,
-        draftsByShape: applyDraftUpdate(prev.draftsByShape, prev.activeShape, {
-          ...bp,
-          seats: [...bp.seats, newSeat]
-        })
-      }))
-      return id
-    },
+      updateEdge: (edgeId, patch) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          return {
+            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+              ...bp,
+              edges: bp.edges.map((edge) => (edge.id === edgeId ? { ...edge, ...patch } : edge))
+            })
+          }
+        }),
 
-    removeSeat: (seatId) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        return {
-          selectedSeatId: state.selectedSeatId === seatId ? null : state.selectedSeatId,
-          draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
-            ...bp,
-            seats: bp.seats.filter((seat) => seat.id !== seatId),
-            edges: bp.edges.filter((edge) => edge.source !== seatId && edge.target !== seatId)
-          })
-        }
-      }),
+      removeEdge: (edgeId) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          return {
+            selectedEdgeId: state.selectedEdgeId === edgeId ? null : state.selectedEdgeId,
+            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
+              ...bp,
+              edges: bp.edges.filter((edge) => edge.id !== edgeId)
+            })
+          }
+        }),
 
-    connectSeats: (sourceId, targetId) => {
-      const bp = get().draftsByShape[get().activeShape].blueprint
-      if (!canConnectChartSeats(bp, sourceId, targetId).valid) {
-        return false
-      }
-      const edge: ChartEdge = {
-        id: `e_${sourceId}_${targetId}_${Math.random().toString(36).slice(2, 6)}`,
-        source: sourceId,
-        target: targetId,
-        kind: expectedEdgeKindForShape(bp.shape)
-      }
-      set((prev) => ({
-        selectedSeatId: null,
-        selectedEdgeId: edge.id,
-        draftsByShape: applyDraftUpdate(prev.draftsByShape, prev.activeShape, {
-          ...bp,
-          edges: [...bp.edges, edge]
-        })
-      }))
-      return true
-    },
+      moveSeats: (positions, recordHistory = true) =>
+        set((state) => {
+          const bp = state.draftsByShape[state.activeShape].blueprint
+          return {
+            draftsByShape: applyDraftUpdate(
+              state.draftsByShape,
+              state.activeShape,
+              {
+                ...bp,
+                seats: bp.seats.map((s) =>
+                  Object.hasOwn(positions, s.id) && positions[s.id]
+                    ? { ...s, position: positions[s.id]! }
+                    : s
+                )
+              },
+              { recordHistory }
+            )
+          }
+        }),
 
-    updateEdge: (edgeId, patch) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        return {
-          draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
-            ...bp,
-            edges: bp.edges.map((edge) => (edge.id === edgeId ? { ...edge, ...patch } : edge))
-          })
-        }
-      }),
-
-    removeEdge: (edgeId) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        return {
-          selectedEdgeId: state.selectedEdgeId === edgeId ? null : state.selectedEdgeId,
-          draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
-            ...bp,
-            edges: bp.edges.filter((edge) => edge.id !== edgeId)
-          })
-        }
-      }),
-
-    moveSeats: (positions, recordHistory = true) =>
-      set((state) => {
-        const bp = state.draftsByShape[state.activeShape].blueprint
-        return {
+      autoLayout: () =>
+        set((state) => ({
           draftsByShape: applyDraftUpdate(
             state.draftsByShape,
             state.activeShape,
-            {
-              ...bp,
-              seats: bp.seats.map((s) =>
-                Object.hasOwn(positions, s.id) && positions[s.id]
-                  ? { ...s, position: positions[s.id]! }
-                  : s
-              )
-            },
-            { recordHistory }
+            autoLayoutChartBlueprint(state.draftsByShape[state.activeShape].blueprint)
           )
-        }
-      }),
+        })),
 
-    autoLayout: () =>
-      set((state) => ({
-        draftsByShape: applyDraftUpdate(
-          state.draftsByShape,
-          state.activeShape,
-          autoLayoutChartBlueprint(state.draftsByShape[state.activeShape].blueprint)
-        )
-      })),
+      undo: () => applyHistoryStep('undo'),
+      redo: () => applyHistoryStep('redo'),
 
-    undo: () =>
-      set((state) => {
-        const next = stepDraftHistory(state.draftsByShape[state.activeShape], 'undo')
-        if (!next) {
-          return state
-        }
-        return {
-          selectedSeatId: null,
-          selectedEdgeId: null,
-          draftsByShape: { ...state.draftsByShape, [state.activeShape]: next }
-        }
-      }),
-
-    redo: () =>
-      set((state) => {
-        const next = stepDraftHistory(state.draftsByShape[state.activeShape], 'redo')
-        if (!next) {
-          return state
-        }
-        return {
-          selectedSeatId: null,
-          selectedEdgeId: null,
-          draftsByShape: { ...state.draftsByShape, [state.activeShape]: next }
-        }
-      }),
-
-    setSelection: (seatId, edgeId) => set({ selectedSeatId: seatId, selectedEdgeId: edgeId }),
-    setViewMode: (viewMode) => set({ viewMode }),
-    setYamlOpen: (yamlOpen) => set({ yamlOpen }),
-    setSavedCharts: (savedCharts, chartsLoading = false) => set({ savedCharts, chartsLoading }),
-    setSetupState: (setupState) => set({ setupState })
-  })
+      setSelection: (seatId, edgeId) => set({ selectedSeatId: seatId, selectedEdgeId: edgeId }),
+      setViewMode: (viewMode) => set({ viewMode }),
+      setYamlOpen: (yamlOpen) => set({ yamlOpen }),
+      setSavedCharts: (savedCharts, chartsLoading = false) => set({ savedCharts, chartsLoading }),
+      setSetupState: (setupState) => set({ setupState })
+    }
+  }
 )

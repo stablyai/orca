@@ -315,7 +315,7 @@
     "@xterm/headless": "6.1.0-beta.338",
     "@xterm/xterm": "6.1.0-beta.340",
     "@xyflow/react": "^13.0.3",
-    "agent-browser": "~0.43.0",
+    "agent-browser": "0.43.0",
     "bun": "1.4.4",
     "chardet": "2.2.0",
     "class-variance-authority": "^0.7.1",

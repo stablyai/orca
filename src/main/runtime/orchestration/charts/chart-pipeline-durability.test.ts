@@ -571,4 +571,180 @@ describe('chart pipeline durability, remote validation & recovery', () => {
       vi.useRealTimers()
     }
   })
+
+  it('does not emit rejected removal settlement after remote task already completed in a join pipeline', async () => {
+    const db = new OrchestrationDb(':memory:')
+    openDbs.push(db)
+    const runtime = makeStubRuntime(db)
+    const blueprint: OrchestrationChartBlueprint = {
+      schemaVersion: 1,
+      id: 'chart_remote_reset_join',
+      slug: 'remote-reset-join',
+      name: 'Remote Reset After Completion Join',
+      shape: 'pipeline',
+      scope: 'profile',
+      seats: [
+        {
+          id: 'upstream_a',
+          role: 'Remote A',
+          agentId: 'claude',
+          brief: 'A',
+          workspaceMode: 'current',
+          position: { x: 0, y: 0 }
+        },
+        {
+          id: 'upstream_b',
+          role: 'Local B',
+          agentId: 'claude',
+          brief: 'B',
+          workspaceMode: 'current',
+          position: { x: 0, y: 120 }
+        },
+        {
+          id: 'join_seat',
+          role: 'Join',
+          agentId: 'claude',
+          brief: 'Join A + B',
+          workspaceMode: 'current',
+          position: { x: 240, y: 60 }
+        }
+      ],
+      edges: [
+        { id: 'e_aj', source: 'upstream_a', target: 'join_seat', kind: 'handoff' },
+        { id: 'e_bj', source: 'upstream_b', target: 'join_seat', kind: 'handoff' }
+      ],
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+
+    const serverConfig: OrchestrationWorkerServer = {
+      environmentId: 'env_r_join',
+      name: 'Paired Box',
+      peerFingerprint: 'fp_r_join_srv',
+      homePeerFingerprint: 'fp_r_join_home',
+      pairingRevision: 1
+    }
+    const server = remoteServerPin(serverConfig)
+    let link: ReturnType<typeof openRemoteRunLink> | undefined
+    let launches = 0
+    const launcher: ChartSeatWorkerLauncher = async ({ params, chartRunLaunch }) => {
+      launches += 1
+      if (launches === 1) {
+        link = openRemoteRunLink(db, chartRunLaunch.run.id, serverConfig)
+        reserveRemotePlacement(db, {
+          link,
+          taskId: params.task!,
+          requestKey: 'req_rem_a',
+          creator: { kind: 'system' }
+        })
+        recordRemoteStart(db, {
+          conversationId: link.conversation_id,
+          taskId: params.task!,
+          dispatchId: 'rem_disp_a',
+          requestKey: 'req_rem_a',
+          peerRunId: 'peer_join_1',
+          agent: 'claude'
+        })
+        return { state: 'ready', dispatchId: 'rem_disp_a' }
+      }
+      const d = db.createDispatchContext({
+        taskId: params.task!,
+        assigneeHandle: `w_${launches}`,
+        creator: { kind: 'system' },
+        maxDepth: 10
+      })
+      return { state: 'ready', dispatchId: d.id, assigneeHandle: d.assignee_handle }
+    }
+
+    const started = await startChartRun(
+      { blueprint, worktree: 'id:wt_root', objective: 'Remote reset join check' },
+      { runtime },
+      { launcher }
+    )
+    const seatA = db.getSeatBinding(started.runId, 'upstream_a')!
+    const seatB = db.getSeatBinding(started.runId, 'upstream_b')!
+
+    const onAttemptSettled = vi.fn((s) => notifySettledRemoteWorker(runtime, db, s))
+    importRemoteOwnedItem(
+      db,
+      server,
+      {
+        conversationId: link!.conversation_id,
+        sequence: 1,
+        messageId: 'state_done_a',
+        kind: 'worker_state',
+        payload: JSON.stringify({
+          v: 1,
+          id: 'state_done_a',
+          homeRunId: started.runId,
+          peerRunId: 'peer_join_1',
+          dispatch: {
+            id: seatA.dispatchId!,
+            taskId: seatA.taskId!,
+            agent: 'claude',
+            status: 'completed',
+            workerState: 'completed',
+            lastFailure: null
+          },
+          task: { status: 'completed', result: 'A finished cleanly' },
+          correctedUnobservedPrompt: false,
+          removed: null
+        })
+      },
+      { name: 'Paired Box', onAttemptSettled }
+    )
+    await vi.waitFor(() => {
+      expect(db.getSeatBinding(started.runId, 'upstream_a')?.status).toBe('done')
+    })
+    expect(onAttemptSettled).toHaveBeenCalledTimes(1)
+
+    // Paired server reset queues a removal snapshot for the already-completed dispatch.
+    onAttemptSettled.mockClear()
+    importRemoteOwnedItem(
+      db,
+      server,
+      {
+        conversationId: link!.conversation_id,
+        sequence: 2,
+        messageId: 'state_removed_after_done_a',
+        kind: 'worker_state',
+        payload: JSON.stringify({
+          v: 1,
+          id: 'state_removed_after_done_a',
+          homeRunId: started.runId,
+          peerRunId: 'peer_join_1',
+          dispatch: {
+            id: seatA.dispatchId!,
+            taskId: seatA.taskId!,
+            agent: 'claude',
+            status: 'failed',
+            workerState: 'failed',
+            lastFailure: 'Removed on server reset'
+          },
+          task: { status: 'failed', result: 'Removed on server reset' },
+          correctedUnobservedPrompt: false,
+          removed: { reason: 'Removed on server reset' }
+        })
+      },
+      { name: 'Paired Box', onAttemptSettled }
+    )
+    expect(onAttemptSettled).not.toHaveBeenCalled()
+    expect(db.getTask(seatA.taskId!)?.status).toBe('completed')
+    expect(db.getSeatBinding(started.runId, 'upstream_a')?.status).toBe('done')
+
+    // Completing upstream_b advances into join_seat without being blocked by the reset removal.
+    db.completeDispatch(seatB.dispatchId!)
+    await onWorkerDonePipelineAdvance(
+      runtime,
+      db,
+      {
+        runId: started.runId,
+        dispatchId: seatB.dispatchId!,
+        taskId: seatB.taskId!,
+        outcome: 'succeeded',
+        summary: 'B ok'
+      },
+      { launcher }
+    )
+    expect(db.getSeatBinding(started.runId, 'join_seat')?.status).toBe('running')
+  })
 })

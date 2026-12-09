@@ -1,38 +1,37 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { AlertCircle, Check } from 'lucide-react'
 import type { OrchestrationChartBlueprint } from '../../../../../shared/orchestration/charts/chart-schema'
 import {
   parseChartFromYaml,
-  serializeChartToYaml,
-  type ChartYamlParseError
+  serializeChartToYaml
 } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ChartYamlDraftEdit } from './chart-editor-draft-state'
 
 type ChartYamlPaneProps = {
   blueprint: OrchestrationChartBlueprint
   readOnly: boolean
-  onApplyYaml: (next: OrchestrationChartBlueprint) => void
+  yamlEdit: ChartYamlDraftEdit | null
+  onYamlEditChange: (next: ChartYamlDraftEdit | null) => void
+  onApplyYaml: (next: OrchestrationChartBlueprint, yamlEdit: ChartYamlDraftEdit) => void
   onClose: () => void
 }
 
 export function ChartYamlPane({
   blueprint,
   readOnly,
+  yamlEdit,
+  onYamlEditChange,
   onApplyYaml,
   onClose
 }: ChartYamlPaneProps): React.JSX.Element {
   const t = useTranslate()
   const serialized = serializeChartToYaml(blueprint)
-  const [localEdit, setLocalEdit] = useState<{
-    base: string
-    text: string
-    errors: ChartYamlParseError[]
-  } | null>(null)
-  const dirtyLocal = localEdit !== null && localEdit.base === serialized
-  const draftText = dirtyLocal ? localEdit.text : serialized
-  const errors = dirtyLocal ? localEdit.errors : []
+  const dirtyLocal = yamlEdit !== null && yamlEdit.base === serialized
+  const draftText = dirtyLocal ? yamlEdit.text : serialized
+  const errors = dirtyLocal ? yamlEdit.errors : []
 
   const handleChange = (nextRaw: string) => {
     const parsed = parseChartFromYaml(nextRaw, {
@@ -45,12 +44,11 @@ export function ChartYamlPane({
       }
     })
     if (!parsed.ok) {
-      setLocalEdit({ base: serialized, text: nextRaw, errors: parsed.errors })
+      onYamlEditChange({ base: serialized, text: nextRaw, errors: parsed.errors })
       return
     }
     const nextSerialized = serializeChartToYaml(parsed.blueprint)
-    setLocalEdit({ base: nextSerialized, text: nextRaw, errors: [] })
-    onApplyYaml(parsed.blueprint)
+    onApplyYaml(parsed.blueprint, { base: nextSerialized, text: nextRaw, errors: [] })
   }
 
   return (
@@ -72,7 +70,7 @@ export function ChartYamlPane({
         </div>
         <div className="flex items-center gap-1">
           {dirtyLocal ? (
-            <Button type="button" size="xs" variant="ghost" onClick={() => setLocalEdit(null)}>
+            <Button type="button" size="xs" variant="ghost" onClick={() => onYamlEditChange(null)}>
               {t('orchestrationCharts.yaml.reset', 'Reset')}
             </Button>
           ) : null}
@@ -89,8 +87,8 @@ export function ChartYamlPane({
           value={draftText}
           onChange={(e) => handleChange(e.target.value)}
           onBlur={() => {
-            if (errors.length === 0) {
-              setLocalEdit(null)
+            if (errors.length === 0 && yamlEdit !== null) {
+              onYamlEditChange(null)
             }
           }}
           aria-invalid={errors.length > 0 || undefined}

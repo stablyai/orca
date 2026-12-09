@@ -97,6 +97,7 @@ export default function OrchestrationChartsPage({
       setShape: s.setShape,
       convertShape: s.convertShape,
       applyBlueprint: s.applyBlueprint,
+      setYamlEdit: s.setYamlEdit,
       loadSavedChart: s.loadSavedChart,
       updateMeta: s.updateMeta,
       updateSeat: s.updateSeat,
@@ -340,7 +341,11 @@ export default function OrchestrationChartsPage({
           <ChartYamlPane
             blueprint={displayBlueprint}
             readOnly={isLiveMode}
-            onApplyYaml={(bp) => editor.applyBlueprint(bp)}
+            yamlEdit={isLiveMode ? null : activeDraft.yamlEdit}
+            onYamlEditChange={editor.setYamlEdit}
+            onApplyYaml={(bp, nextYamlEdit) =>
+              editor.applyBlueprint(bp, { yamlEdit: nextYamlEdit })
+            }
             onClose={() => editor.setYamlOpen(false)}
           />
         ) : null}

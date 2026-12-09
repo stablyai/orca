@@ -82,7 +82,9 @@ export function importRemoteOwnedItem(
     if (item.sequence <= link.last_imported_sequence) {
       return undefined
     }
-    advanceImportPosition(db, link, item.sequence)
+    db.db
+      .prepare('UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?')
+      .run(item.sequence, link.conversation_id)
     // A reset or re-pair since then: the item is read and acknowledged, and records nothing.
     if (link.state === 'open' && !remoteRunLinkPinMatches(link, server)) {
       closeRemoteRunLink(
@@ -177,16 +179,6 @@ function unreadable(item: PulledRemoteOwnedItem, why: string): OrchestrationErro
   )
 }
 
-function advanceImportPosition(
-  db: OrchestrationDb,
-  link: RemoteRunLinkRow,
-  sequence: number
-): void {
-  db.db
-    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
-    .run(sequence, link.conversation_id)
-}
-
 function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
@@ -201,9 +193,7 @@ function importWorkerMail(
     if (mail.message.type === 'question') {
       db.db
         .prepare(
-          `INSERT OR IGNORE INTO remote_owned_questions (
-             message_id, conversation_id, run_id, environment_id, dispatch_id
-           ) VALUES (?, ?, ?, ?, ?)`
+          'INSERT OR IGNORE INTO remote_owned_questions (message_id, conversation_id, run_id, environment_id, dispatch_id) VALUES (?, ?, ?, ?, ?)'
         )
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
@@ -265,24 +255,13 @@ function importWorkerState(
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
-  const record = recordRemoteDispatchState(
-    db,
-    dispatch.id,
-    state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
-        {
-          status: 'failed',
-          worker_state: 'abandoned',
-          last_failure: state.removed.reason,
-          agent: dispatch.agent
-        }
-      : {
-          status: dispatch.status,
-          worker_state: dispatch.workerState,
-          last_failure: dispatch.lastFailure,
-          agent: dispatch.agent
-        }
-  )
+  const record = recordRemoteDispatchState(db, dispatch.id, {
+    // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+    status: state.removed ? 'failed' : dispatch.status,
+    worker_state: state.removed ? 'abandoned' : dispatch.workerState,
+    last_failure: state.removed ? state.removed.reason : dispatch.lastFailure,
+    agent: dispatch.agent
+  })
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
@@ -304,20 +283,22 @@ function importWorkerState(
     return undefined
   }
   const settle = (outcome: 'failed' | 'succeeded', summary: string, corrected: boolean) => {
-    db.settleRemoteAttemptResult({
+    const settlement = db.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome,
       result: summary,
       correctedUnobservedPrompt: corrected
     })
-    onSettled?.({
-      runId: link.run_id,
-      dispatchId: dispatch.id,
-      taskId: dispatch.taskId,
-      outcome,
-      summary
-    })
+    if (settlement.action === 'settled' && !settlement.duplicate) {
+      onSettled?.({
+        runId: link.run_id,
+        dispatchId: dispatch.id,
+        taskId: dispatch.taskId,
+        outcome: settlement.outcome,
+        summary
+      })
+    }
   }
   if (state.removed || task.status === 'failed') {
     settle(

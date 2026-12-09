@@ -2,9 +2,19 @@ import type {
   ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
+import {
+  serializeChartToYaml,
+  type ChartYamlParseError
+} from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import { blueprintSignature, createDefaultChartBlueprint } from './orchestration-chart-defaults'
 
 export const CHART_EDITOR_MAX_HISTORY = 50
+
+export type ChartYamlDraftEdit = {
+  base: string
+  text: string
+  errors: ChartYamlParseError[]
+}
 
 export type ShapeDraftState = {
   blueprint: OrchestrationChartBlueprint
@@ -13,6 +23,7 @@ export type ShapeDraftState = {
   revision: number
   past: OrchestrationChartBlueprint[]
   future: OrchestrationChartBlueprint[]
+  yamlEdit: ChartYamlDraftEdit | null
 }
 
 export function makeInitialChartDraft(shape: ChartShape): ShapeDraftState {
@@ -23,7 +34,8 @@ export function makeInitialChartDraft(shape: ChartShape): ShapeDraftState {
     savedSignature: null,
     revision: 0,
     past: [],
-    future: []
+    future: [],
+    yamlEdit: null
   }
 }
 
@@ -31,7 +43,7 @@ export function applyDraftUpdate(
   draftsByShape: Record<ChartShape, ShapeDraftState>,
   shape: ChartShape,
   nextBlueprint: OrchestrationChartBlueprint,
-  options?: { recordHistory?: boolean; markSaved?: boolean }
+  options?: { recordHistory?: boolean; markSaved?: boolean; yamlEdit?: ChartYamlDraftEdit | null }
 ): Record<ChartShape, ShapeDraftState> {
   const current = draftsByShape[shape]
   const recordHistory = options?.recordHistory !== false
@@ -44,6 +56,9 @@ export function applyDraftUpdate(
       ? [...current.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), current.blueprint]
       : current.past
   const nextSig = options?.markSaved ? blueprintSignature(stamped) : null
+  const nextYamlEdit = options?.yamlEdit
+    ? { ...options.yamlEdit, base: serializeChartToYaml(stamped) }
+    : null
   return {
     ...draftsByShape,
     [shape]: {
@@ -52,7 +67,22 @@ export function applyDraftUpdate(
       savedSignature: nextSig ?? current.savedSignature,
       revision: current.revision + 1,
       past: nextPast,
-      future: recordHistory ? [] : current.future
+      future: recordHistory ? [] : current.future,
+      yamlEdit: nextYamlEdit
+    }
+  }
+}
+
+export function setDraftYamlEdit(
+  draftsByShape: Record<ChartShape, ShapeDraftState>,
+  shape: ChartShape,
+  yamlEdit: ChartYamlDraftEdit | null
+): Record<ChartShape, ShapeDraftState> {
+  return {
+    ...draftsByShape,
+    [shape]: {
+      ...draftsByShape[shape],
+      yamlEdit
     }
   }
 }
@@ -66,7 +96,10 @@ export function selectActiveChartDraft(state: {
 
 export function isShapeDraftDirty(draft: ShapeDraftState): boolean {
   const reference = draft.savedSignature ?? draft.baselineSignature
-  return blueprintSignature(draft.blueprint) !== reference
+  return (
+    blueprintSignature(draft.blueprint) !== reference ||
+    (draft.yamlEdit !== null && draft.yamlEdit.errors.length > 0)
+  )
 }
 
 export function isActiveChartDirty(state: {
@@ -114,7 +147,8 @@ export function stepDraftHistory(
       blueprint: previous,
       revision: draft.revision + 1,
       past: draft.past.slice(0, -1),
-      future: [draft.blueprint, ...draft.future].slice(0, CHART_EDITOR_MAX_HISTORY)
+      future: [draft.blueprint, ...draft.future].slice(0, CHART_EDITOR_MAX_HISTORY),
+      yamlEdit: null
     }
   }
   const next = draft.future[0]
@@ -126,6 +160,7 @@ export function stepDraftHistory(
     blueprint: next,
     revision: draft.revision + 1,
     past: [...draft.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), draft.blueprint],
-    future: draft.future.slice(1)
+    future: draft.future.slice(1),
+    yamlEdit: null
   }
 }

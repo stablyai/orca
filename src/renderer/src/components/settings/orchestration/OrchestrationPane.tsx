@@ -53,6 +53,10 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
+  const appRailVisible = settings.experimentalAppRail === true
+  const orchestrationButtonVisible = appRailVisible
+    ? settings.showOrchestrationButton === true
+    : settings.showOrchestrationSidebarButton !== false
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
@@ -163,11 +167,13 @@ export function OrchestrationPane({
             'orchestrationCharts.settings.showButtonDescription',
             'Show the Orchestration button in navigation. Charts remain available from Settings and the command palette.'
           )}
-          checked={settings.showOrchestrationButton === true}
+          checked={orchestrationButtonVisible}
           onChange={() =>
-            void updateSettings({
-              showOrchestrationButton: settings.showOrchestrationButton !== true
-            })
+            void updateSettings(
+              appRailVisible
+                ? { showOrchestrationButton: !orchestrationButtonVisible }
+                : { showOrchestrationSidebarButton: !orchestrationButtonVisible }
+            )
           }
         />
         <div className="py-3">
