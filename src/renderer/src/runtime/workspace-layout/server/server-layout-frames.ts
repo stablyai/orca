@@ -5,15 +5,13 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import {
-  LAYOUT_EMPTY_GROUPS_CAPABILITY,
-  LAYOUT_REOPEN_HELD_PANES_CAPABILITY
-} from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
+  createServerLayoutApplyRoute,
   resolveWantedServerStreams,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
@@ -248,13 +246,14 @@ function openServerFrames(
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
     live && gated.has(worktreeId)
-      ? {
+      ? createServerLayoutApplyRoute({
           environmentId,
-          serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
-          desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
+          worktreeId,
+          translator,
           redraw: () => sync.redraw([worktreeId]),
-          holdsEmptyGroups: serverCapabilities().includes(LAYOUT_EMPTY_GROUPS_CAPABILITY)
-        }
+          capabilities: serverCapabilities(),
+          pureClient
+        })
       : null
   )
   releaseShown = sync.release

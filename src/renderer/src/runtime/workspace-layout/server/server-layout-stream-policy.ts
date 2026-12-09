@@ -8,6 +8,7 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
+  LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
@@ -28,6 +29,7 @@ import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
@@ -144,6 +146,29 @@ export function syncPureClientMirrorGate(
       !isWorkspaceOwnedByThisWindow(worktreeId, hostId) &&
       !isCurrentTabWindowWorkspace(worktreeId, hostId)
   )
+}
+
+export function createServerLayoutApplyRoute(options: {
+  readonly environmentId: string
+  readonly worktreeId: string
+  readonly translator: Pick<
+    ServerLayoutFrameTranslator,
+    'serverTabId' | 'desktopTabId' | 'serverLayout'
+  >
+  readonly redraw: () => void
+  readonly capabilities: readonly string[]
+  readonly pureClient: boolean
+}): ServerLayoutApplyRoute {
+  const { environmentId, worktreeId, translator, redraw, capabilities, pureClient } = options
+  return {
+    environmentId,
+    serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
+    desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
+    redraw,
+    holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
+    supportsRemoteClient: pureClient,
+    serverLayout: () => translator.serverLayout(worktreeId)
+  }
 }
 
 export function resyncReturnedServerWorkspaces(

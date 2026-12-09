@@ -16,7 +16,12 @@ import {
   isAgentStatusStartupSnapshotReady
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import {
+  adoptMainBinding,
+  showPaneStartFailure,
+  waitsForMainPaneStart
+} from '../spawn/main-pane-start-wait'
+import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -129,10 +134,15 @@ export function restartMainStartedPane(
       session.deps.worktreeId,
       { type: 'restartPane', tabId, paneKey: session.cacheKey },
       {
-        apply: () => {
-          if (!session.disposed) {
-            attachMainStartedPane(session)
+        apply: (_result, origin) => {
+          if (session.disposed) {
+            return
           }
+          if (origin?.routed) {
+            reattachRoutedPaneAfterStart(session, replaced)
+            return
+          }
+          attachMainStartedPane(session)
         },
         asToday: today,
         refused: (code) => showPaneStartFailure(session, code)
@@ -140,6 +150,60 @@ export function restartMainStartedPane(
     )
   if (!sent) {
     today()
+  }
+}
+
+function reattachRoutedPaneAfterStart(
+  session: ConnectPanePtySession,
+  replacedPtyId: string | null
+): void {
+  const attach = (): void => {
+    if (session.disposed) {
+      return
+    }
+    adoptMainBinding(session, useAppStore.getState())
+    const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
+    if (ptyId && ptyId !== replacedPtyId) {
+      session.resetFreshSpawnFollowOutput()
+      startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
+      return
+    }
+    const unsubscribe = useAppStore.subscribe((state) => {
+      const nextPtyId =
+        state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
+        null
+      const status = state.terminalPaneStartsByPaneKey[session.cacheKey]?.status
+      if (status === 'failed') {
+        unsubscribe()
+        const idx = session.waitTeardowns.indexOf(unsubscribe)
+        if (idx !== -1) {
+          session.waitTeardowns.splice(idx, 1)
+        }
+        return
+      }
+      if (
+        !nextPtyId ||
+        nextPtyId === replacedPtyId ||
+        status === 'starting' ||
+        status === 'resuming'
+      ) {
+        return
+      }
+      unsubscribe()
+      const idx = session.waitTeardowns.indexOf(unsubscribe)
+      if (idx !== -1) {
+        session.waitTeardowns.splice(idx, 1)
+      }
+      if (!session.disposed) {
+        adoptMainBinding(session, state)
+        session.resetFreshSpawnFollowOutput()
+        startDeferredSessionReattach(session, nextPtyId, { afterMainStart: true })
+      }
+    })
+    session.waitTeardowns.push(unsubscribe)
+  }
+  if (!waitsForMainPaneStart(session, attach)) {
+    attach()
   }
 }
 

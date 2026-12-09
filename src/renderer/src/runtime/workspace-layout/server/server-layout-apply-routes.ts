@@ -1,5 +1,7 @@
 // Leaf ownership registry for store-free senders: only paired workspaces currently drawn by server-layout-frames take server intents.
 
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
 /** A workspace a server's frames draw, as `layout.apply` reaches that server's main. */
 export type ServerLayoutApplyRoute = {
   environmentId: string
@@ -11,6 +13,10 @@ export type ServerLayoutApplyRoute = {
   redraw: () => void
   /** The server's main takes empty-group commands (LAYOUT_EMPTY_GROUPS_CAPABILITY). */
   holdsEmptyGroups?: boolean
+  /** The server advertises layout.remoteClient.v1 (full remote command set + server-owned starts/sleep). */
+  supportsRemoteClient?: boolean
+  /** Latest server-native published layout for this workspace (used for server entityId lookup). */
+  serverLayout?: () => PublishedWorkspaceLayout | undefined
 }
 
 /** Whose main answered a layout intent, and whose frames show the answer. */
@@ -45,6 +51,11 @@ export function serverLayoutApplyRoute(
   worktreeId: string
 ): ServerLayoutApplyRoute | null {
   return providers.get(environmentId)?.(worktreeId) ?? null
+}
+
+/** True when `worktreeId` is currently drawn from a `layout.remoteClient.v1` paired server. */
+export function isRemoteClientLayoutWorkspace(environmentId: string, worktreeId: string): boolean {
+  return serverLayoutApplyRoute(environmentId, worktreeId)?.supportsRemoteClient === true
 }
 
 /** Draws a workspace from its server's frames again, over what the window drew; false when no

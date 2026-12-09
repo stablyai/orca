@@ -2,10 +2,7 @@
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 
-import type {
-  LayoutApplyReply,
-  LayoutCommandResult
-} from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -15,11 +12,16 @@ import {
   parseOwnedEditorFileId,
   reownedDiffEditorFileId
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-own-browser-tab'
 import {
-  areDesktopOwnBrowserEntries,
-  isDesktopOwnBrowserTab,
-  type DesktopBrowserPages
-} from './desktop-own-browser-tab'
+  desktopResultForServerCommand,
+  isRemoteClientRoutedCommand,
+  SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS,
+  translateRemoteClientLayoutCommand,
+  type ServerRemoteClientDrawn
+} from './server-remote-client-apply'
+
+export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
 
 /** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens and a desktop's own browser tabs (open, pages, close). Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
@@ -85,7 +87,8 @@ export type ServerLayoutApply = {
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
-export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> & DesktopBrowserPages
+export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
+  ServerRemoteClientDrawn
 
 /** Null when the intent keeps today's path: off the list, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
@@ -95,17 +98,26 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
-  if (!isServerRouted(command, drawn, worktreeId)) {
+  const baseRouted = isServerRouted(command, drawn, worktreeId)
+  const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
+  if (!baseRouted && !remoteClientRouted) {
     return null
   }
   const route = serverLayoutApplyRoute(environmentId, worktreeId)
   if (!route) {
     return null
   }
+  if (remoteClientRouted && !route.supportsRemoteClient) {
+    return null
+  }
   if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
     // away: they stay the window's, as today.
     return null
+  }
+  if (remoteClientRouted) {
+    const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
+    return translated ? { route, command: translated } : null
   }
   if (
     command.type === 'setGroupRatios' ||
@@ -166,7 +178,7 @@ function namesWindowEmptyGroup(
     return true
   }
   const groupId =
-    command.type === 'moveTab'
+    command.type === 'moveTab' || command.type === 'moveTabs'
       ? command.toGroupId
       : command.type === 'splitGroup'
         ? command.besideGroupId
@@ -260,7 +272,7 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
-    handlers.apply(resultForDesktop(reply.result, server.route), {
+    handlers.apply(desktopResultForServerCommand(reply.result, server.route, server.command), {
       framesKey: server.route.environmentId,
       routed: true
     })
@@ -270,13 +282,4 @@ export function handleServerLayoutReply(
   console.warn(`[layout-owner] ${type} refused by the server:`, code)
   server.route.redraw()
   handlers.refused?.(code)
-}
-
-function resultForDesktop(
-  result: LayoutCommandResult,
-  route: ServerLayoutApplyRoute
-): LayoutCommandResult {
-  return result.tabId === undefined
-    ? result
-    : { ...result, tabId: route.desktopTabId(result.tabId) }
 }
