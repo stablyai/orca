@@ -57,33 +57,36 @@ export function NavBarButton({
   const onSheet = useContext(NavBarButtonOnSheetContext)
   return (
     <Pressable
-      style={[styles.target, size >= 44 && styles.targetExact]}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.target,
+        size >= 44 && styles.targetExact,
+        pressed && styles.pressed,
+        disabled && styles.disabled
+      ]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected: active, busy }}
     >
-      {({ pressed }) => (
-        <View
-          ref={ref}
-          style={[
-            styles.button,
-            size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
-            onSheet && styles.onSheet,
-            active && styles.active,
-            pressed && styles.pressed,
-            disabled && styles.disabled
-          ]}
-        >
-          <Icon
-            size={size / 2}
-            color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
-            strokeWidth={2.1}
-          />
-          {badge ? <NavBarBadge count={badge.count} color={badge.color} /> : null}
-        </View>
-      )}
+      <View
+        ref={ref}
+        collapsable={false}
+        style={[
+          styles.button,
+          size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
+          onSheet && styles.onSheet,
+          active && styles.active
+        ]}
+      >
+        <Icon
+          size={size / 2}
+          color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
+          strokeWidth={2.1}
+        />
+        {badge ? <NavBarBadge count={badge.count} color={badge.color} /> : null}
+      </View>
     </Pressable>
   )
 }

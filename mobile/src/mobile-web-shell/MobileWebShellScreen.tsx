@@ -27,7 +27,7 @@ import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
-import { usePageOpenTarget } from './routing/page-open-target'
+import { stripOpenIntentParam, usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageAndSideRelease } from './page-storage/use-shell-page-storage-refresh'
@@ -279,7 +279,7 @@ export function MobileWebShellScreen({
       openTarget.recordLocation(href)
       usageRail.recordLocation(href)
       return onPageLocation === undefined
-        ? holdPageLocation(href, ownsHostArea)
+        ? holdPageLocation(stripOpenIntentParam(href), ownsHostArea)
         : onPageLocation(href)
     },
     // A newer build swaps in only on a resume where the page has nothing to lose (no draft, upload or open sheet).
