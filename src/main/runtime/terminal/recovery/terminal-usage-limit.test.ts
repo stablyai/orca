@@ -699,4 +699,137 @@ describe('TerminalUsageLimit', () => {
     moveResults.push(await mover2.movePane('codex', terminal, paneForMove))
     expect(moveResults).toEqual([false, false])
   })
+
+  it('switches and resumes an Antigravity terminal on a quota Stop, and ignores non-quota, prose, and unknown-account panes', async () => {
+    const pty = makePty('pty-agy-limit')
+    let [hostAccount, reattached, currentPty]: [string | null, boolean, RuntimePtyWorktreeRecord] =
+      ['agy-a', false, pty]
+    const notes = new Map([
+      [pty.ptyId, { account: 'agy-a', conversationId: 'conv-agy-1', exit: () => {} }]
+    ])
+    const agyRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
+      makeRow({
+        agentType: 'antigravity',
+        model: 'gemini-4-neon-high',
+        providerSession: { key: 'conversation_id', id: 'conv-agy-1' },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: NOW - 1000,
+          failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
+        },
+        ...overrides
+      })
+    let currentRow = agyRow()
+    const realAgy = createAntigravityAutomaticTerminalAdapter(
+      makeMockRuntime(pty, {
+        ptysById: new Map([[pty.ptyId, pty]]),
+        agyTerminalNotes: notes,
+        isReattachedPty: () => reattached,
+        getPtyRecordForPaneKey: () => currentPty,
+        snapshotAgyHostPtys: () => [currentPty],
+        getAgentStatusRowsForPane: () => [currentRow],
+        agyTerminalOf: (c) => ({ pty: c, session: { key: 'conversation_id', id: 'conv-agy-1' } })
+      })
+    )
+    const expectedReset = NOW - 1000 + 2.5 * 3600_000
+    for (const [model, group] of [
+      ['gemini-4-neon-high', 'gemini'],
+      ['claude-opus-5-5-high', '3p'],
+      [undefined, 'all']
+    ] as const) {
+      expect(realAgy.limit?.(agyRow({ model }), NOW)).toEqual({ resetsAt: expectedReset, group })
+    }
+    expect(
+      realAgy.limit?.(
+        agyRow({
+          mainAgent: {
+            state: 'done',
+            outcome: 'failure',
+            stateStartedAt: NOW - 1000,
+            failure: { error: 'error', message: 'Upstream reset' }
+          }
+        }),
+        NOW
+      )
+    ).toBeNull()
+    expect(
+      realAgy.limit?.(
+        agyRow({
+          lastAssistantMessage: 'Individual quota reached. Resets in 2h30m0s.',
+          mainAgent: undefined
+        }),
+        NOW
+      )
+    ).toBeNull()
+
+    const restarted: { ptyId: string; followupPrompt?: string }[] = []
+    const paneMover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, s) => {
+        restarted.push({ ptyId, followupPrompt: s.followupPrompt })
+        currentPty = makePty(`${ptyId}-next`)
+        return { ok: true, ptyId: currentPty.ptyId }
+      }
+    })
+    const terminal = { ...realAgy, hostAccount: () => hostAccount, paneStillMoves: () => true }
+    const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
+      hostAccount = 'agy-b'
+      void paneMover.moveAfterSwitch('antigravity', terminal, 'agy-a')
+      return { ...req.cuts[0], movedTo: 'Agy B' }
+    })
+    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+      [
+        'antigravity',
+        {
+          provider: 'antigravity',
+          label: 'Antigravity',
+          after: () => 0,
+          idle: () => true,
+          stateKey: () => 'k',
+          terminal,
+          switch: switchSpy
+        }
+      ]
+    ])
+    const trigger = new TerminalUsageLimit({
+      isSwitchingEnabled: () => true,
+      adapters: () => adapters,
+      paneMover: () => paneMover,
+      hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/agy-home' }),
+      readHookRow: () => currentRow,
+      phaseOf: () => 'done',
+      readCooldowns: () => undefined,
+      now: () => NOW
+    })
+
+    reattached = true
+    trigger.observe(movedToDone())
+    await flush()
+    expect(switchSpy).not.toHaveBeenCalled()
+
+    reattached = false
+    currentRow = agyRow({ stateStartedAt: NOW - 500 })
+    trigger.observe(movedToDone())
+    expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW - 500)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(switchSpy.mock.calls[0]?.[0].cuts[0]).toMatchObject({
+      id: `terminal:${PANE_KEY}`,
+      launchedAccountId: 'agy-a',
+      subject: {
+        kind: 'terminal',
+        paneKey: PANE_KEY,
+        ptyId: pty.ptyId,
+        model: 'gemini-4-neon-high'
+      }
+    })
+    expect(restarted).toEqual([
+      { ptyId: pty.ptyId, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
+    ])
+  })
 })

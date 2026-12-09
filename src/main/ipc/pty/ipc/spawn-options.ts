@@ -76,7 +76,10 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
         env: launch.env,
         envToDelete: ctx.combinedEnvToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
-        spawnOptions: launch.spawnOptions
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId) => {
+          ctx.antigravityLaunchAccountId = accountId
+        }
       })
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.effectiveSessionId,

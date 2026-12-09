@@ -499,3 +499,59 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
     skippedReasons: [{ cut: blockedGemini, reason: 'all-cooling-down' }]
   })
 })
+
+it('switches on a terminal pane cut with group-scoped cooldown and deduplicates concurrent chat + terminal cuts (d2)', async () => {
+  const h = await createAgyHarness()
+  const home = antigravityHostAccountHome(root)
+  const makeTerminalCut = (
+    id: string,
+    accountId: string,
+    model?: string,
+    resetsAt: number | null = RESET
+  ): HostAutomaticAccountSwitchRequest['cuts'][number] => ({
+    id: `terminal:${id}`,
+    subject: {
+      kind: 'terminal',
+      paneKey: id,
+      ptyId: `pty-${id}`,
+      ...(model ? { model } : {}),
+      resumes: true
+    },
+    home,
+    launchedAccountId: accountId,
+    cut: {
+      chain: 0,
+      turnItemId: String(NOW - 1),
+      turnEndedAt: NOW - 1,
+      ...(resetsAt !== null ? { resetsAt } : {})
+    }
+  })
+
+  // Concurrent chat cut and terminal cut on account a in the same second: exactly one switch (a -> b, never a -> b -> c).
+  const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
+  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'gemini-4-neon-high')
+  const [chatOutcome, paneOutcome] = await Promise.all([
+    h.runSwitch([chatCutOnA]),
+    h.runSwitch([paneCutOnA])
+  ])
+  const movedOutcomes = [chatOutcome, paneOutcome].filter(
+    (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
+  )
+  expect(movedOutcomes).toHaveLength(1)
+  expect(
+    movedOutcomes[0] && 'movedTo' in movedOutcomes[0] ? movedOutcomes[0].movedTo : undefined
+  ).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+
+  // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
+  const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
+  const second = await h.runSwitch([paneCutOnB])
+  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'b:all': RESET
+  })
+})

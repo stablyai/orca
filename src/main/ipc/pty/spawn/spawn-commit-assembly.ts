@@ -82,6 +82,7 @@ export type PtySpawnCommitState = {
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
+  antigravityLaunchAccountId?: string
 }
 
 /** Process facts for the common commit; hidden delivery remains transport-owned. */
@@ -214,6 +215,13 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       state.pendingRegistrationClaim
     )
     state.pendingRegistrationPtyId = null
+  }
+  if (result.isReattach !== true && state.antigravityLaunchAccountId) {
+    runtime?.noteAntigravityTerminalLaunched?.(
+      result.id,
+      state.antigravityLaunchAccountId,
+      state.args.resumeProviderSession?.id ?? null
+    )
   }
   return publishCommittedPtySpawn(input)
 }
