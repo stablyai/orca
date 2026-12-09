@@ -1,5 +1,5 @@
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   statRuntimeReadTarget,
   type RuntimeFileSnapshot
@@ -55,5 +55,5 @@ export async function readEditorCsvFileContent(
       return { content: '', isBinary: false, csvPreview: { readArgs: args, snapshot } }
     }
   }
-  return readRuntimeFileContent(args)
+  return readEditorRuntimeFileContent(args)
 }

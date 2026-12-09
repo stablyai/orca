@@ -8,7 +8,7 @@ import {
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
 import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
@@ -114,7 +114,7 @@ export async function readDisk(
   const clientLocal = isClientLocalReadOnlyTab(file) && file.runtimeEnvironmentId === undefined
   // Route exactly like the content loader: the file's captured owner, not the workspace's current host.
   const acquisition = clientLocal ? null : acquireEditorFileOperation(useAppStore.getState, file)
-  const result = await readRuntimeFileContent({
+  const result = await readEditorRuntimeFileContent({
     target: acquisition ? acquisition.context.target : { kind: 'local' },
     filePath: file.filePath,
     relativePath: file.relativePath,

@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -98,7 +98,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     return
   }
   // Track the read so an immediate save compares against the disk the user chose to overwrite.
-  const restamp = readRuntimeFileContent({
+  const restamp = readEditorRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,

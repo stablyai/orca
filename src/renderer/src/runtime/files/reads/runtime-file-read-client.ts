@@ -48,6 +48,14 @@ export async function readRuntimeFileContent(
   }
 }
 
+/** Text-editor reads decode BOM-marked UTF-16 text; every other reader keeps the stored bytes, so
+ *  it can never write a UTF-16 file back as UTF-8. Remote reads stay binary for now. */
+export function readEditorRuntimeFileContent(
+  args: RuntimeFileReadArgs
+): Promise<RuntimeReadableFileContent> {
+  return readRuntimeFileContent({ ...args, decodeUtf16Bom: true })
+}
+
 /** Reads a file of the worktree behind a file-operation context. */
 export function readWorktreeFileContent(
   context: RuntimeFileOperationArgs,
@@ -75,7 +83,8 @@ async function readRuntimeFileContentAsStored({
   terminalArtifactGrantId,
   expectedEnvironmentPairingRevision,
   pageOversizedBinary,
-  wakeWslDistro
+  wakeWslDistro,
+  decodeUtf16Bom
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
   if (target.kind !== 'environment' || !worktreeId) {
@@ -86,6 +95,7 @@ async function readRuntimeFileContentAsStored({
         includeLocalLogMetadata,
         ...localAccess(connectionId, access),
         ...(wakeWslDistro && !connectionId ? { wakeWslDistro } : {}),
+        ...(decodeUtf16Bom ? { decodeUtf16Bom: true } : {}),
         // A viewer reads images and PDFs by URL; baseline checks keep base64.
         ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
       })

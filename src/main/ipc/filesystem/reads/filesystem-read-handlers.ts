@@ -117,6 +117,8 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+        decodeUtf16Bom?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
@@ -139,7 +141,8 @@ export function registerFilesystemReadHandlers(
           return args.includeLocalLogMetadata === true
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
-                imageBySignature: args.access?.kind === 'chat-image'
+                imageBySignature: args.access?.kind === 'chat-image',
+                decodeUtf16Bom: args.decodeUtf16Bom === true
               })
         },
         { wake: args.wakeWslDistro === true }

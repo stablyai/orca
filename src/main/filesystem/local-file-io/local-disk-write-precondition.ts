@@ -1,13 +1,9 @@
 import { isUtf8 } from 'node:buffer'
 import {
   diskBaselineSignatureLength,
-  getDiskBaselineSignature,
   utf8ByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
-import {
-  decodeTextWithByteOrderMark,
-  hasUtf16ByteOrderMark
-} from '../../../shared/text/byte-order-mark'
+import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   compareDiskWritePrecondition,
   FILE_WRITE_OK,
@@ -30,6 +26,7 @@ import {
 } from './local-regular-file-read'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
+import { diskSignatureOfUtf16Text } from './utf16-disk-signature'
 
 /** Larger than any text the editor opens; a UTF-16 compare beyond it refuses without reading. */
 const MAX_UTF16_SAVE_COMPARE_BYTES = 64 * 1024 * 1024
@@ -85,12 +82,12 @@ export async function checkLocalDiskWritePrecondition(
       throw error
     }
     if (utf16) {
-      const decoded = decodeTextWithByteOrderMark(buffer)
-      const matches =
-        decoded !== undefined &&
-        (getDiskBaselineSignature(decoded) === precondition.expectedSignature ||
-          (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature)
-      if (!matches) {
+      // The raw-bytes signature is cheaper and fits diff tabs; only an editor tab's text baseline
+      // needs the decoded signature, which yields between slices.
+      if ((await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature) {
+        return precondition.requireLosslessUtf8 ? 'not-utf8' : null
+      }
+      if ((await diskSignatureOfUtf16Text(buffer)) !== precondition.expectedSignature) {
         return 'changed'
       }
       return precondition.requireLosslessUtf8 ? 'not-utf8' : null

@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
@@ -100,7 +100,7 @@ async function readDiskText(fileId: string): Promise<string | null> {
   if (!file || !target) {
     return null
   }
-  const result = await readRuntimeFileContent({
+  const result = await readEditorRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
