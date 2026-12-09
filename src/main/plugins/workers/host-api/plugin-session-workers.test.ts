@@ -27,38 +27,38 @@ describe('verified native session workers', () => {
   const reader = {
     getRecord: (id: string) => records.find((r) => r.sessionId === id) ?? null,
     listRecords: () => records,
-    isSessionTabRetired: (id: string) => id === retired
+    isSessionTabRetired: (id: string) => id === retired || id === child,
+    isSessionInBackground: (id: string) => id === child
   }
-  const link = (creator: string, assignee: string | null, server: string | null = null) => ({
-    creatorOrcaSessionId: creator,
-    assigneeOrcaSessionId: assignee,
-    serverEnvironmentId: server
-  })
   function lookup(session: string) {
+    const link = (id: string, created: string | null = id) => ({
+      child: id,
+      effects:
+        created &&
+        JSON.stringify([{ kind: 'terminal', role: 'agent', action: 'created', sessionId: created }])
+    })
     return readPluginSessionWorkers(
       session,
       reader,
       () => ({
-        listDispatchIdsCreatedBySession: (id) => (id === parent ? ['a', 'b', 'c', 'd'] : []),
-        listDispatchLinksByIds: (ids) =>
-          ids.length
+        listSessionWorkerCandidates: (id) =>
+          id === parent
             ? [
-                link(parent, child),
-                link(parent, child),
-                link(sibling, other),
-                link(parent, null),
-                link(parent, 'missing_id'),
-                link(parent, remote),
-                link(parent, privateChat),
-                link(parent, retired),
-                link(parent, other, 'remote')
+                link(child),
+                link(child),
+                link(other, null),
+                link(other, child),
+                link('missing_id'),
+                link(remote),
+                link(privateChat),
+                link(retired)
               ]
             : []
       }),
       (id) => id !== privateChat
     )
   }
-  it('joins only exact dispatch endpoints; siblings in the same workspace, retired, teammate and unreachable chats have no speculative links', () => {
+  it('retains a live background worker but not assignments, mismatched launches, retired, teammate or remote chats', () => {
     expect(lookup(parent)).toEqual({
       workers: [
         {

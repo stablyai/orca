@@ -322,10 +322,9 @@ class OrchestrationDbCore {
 
   close(): void {
     this.closed = true
+    this.sessionWorkersListener = undefined
     this.idleShrink.clear()
-    for (const listener of this.closeListeners) {
-      listener()
-    }
+    this.closeListeners.forEach((listener) => listener())
     this.closeListeners.clear()
     this.briefFetchedListeners.clear()
     this.armedAutoReleasePaneKeys = null

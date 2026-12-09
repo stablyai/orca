@@ -6,14 +6,39 @@ import {
   type AgentSessionRecordReader
 } from '../../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
-type WorkerLink = {
-  creatorOrcaSessionId: string | null
-  assigneeOrcaSessionId: string | null
-  serverEnvironmentId: string | null
-}
 type Dispatches = {
-  listDispatchIdsCreatedBySession(session: string, limit: number): string[]
-  listDispatchLinksByIds(ids: string[]): WorkerLink[]
+  listSessionWorkerCandidates(
+    session: string,
+    limit: number
+  ): { child: string | null; effects: string | null }[]
+}
+
+// A dispatch can assign an existing chat; only native worker start records a created agent session.
+function createdAgentSession(serialized: string | null, root: string): boolean {
+  if (!serialized) {
+    return false
+  }
+  try {
+    const effects: unknown = JSON.parse(serialized)
+    return (
+      Array.isArray(effects) &&
+      effects.some(
+        (e: unknown) =>
+          typeof e === 'object' &&
+          e !== null &&
+          'kind' in e &&
+          e.kind === 'terminal' &&
+          'role' in e &&
+          e.role === 'agent' &&
+          'action' in e &&
+          e.action === 'created' &&
+          'sessionId' in e &&
+          e.sessionId === root
+      )
+    )
+  } catch {
+    return false
+  }
 }
 
 /** Direct, supervised Dispatches only: provider subagents, terminal handles and pane addresses are not native session identities. */
@@ -36,12 +61,14 @@ export function readPluginSessionWorkers(
     if (
       live.kind !== 'here' ||
       live.record.location.executionHostId !== 'local' ||
+      live.record.location.wslDistro ||
       live.record.ownerObservation.claimStatus === 'conflicted' ||
       live.lineage.some(
         (id) => records.isSessionUnreadable?.(id) || (records.listClearedFrom?.(id).length ?? 0) > 1
       ) ||
       !ownerCanSee(live.sessionId, live.record.location.workspaceId) ||
-      records.isSessionTabRetired?.(live.sessionId) ||
+      (records.isSessionTabRetired?.(live.sessionId) &&
+        !records.isSessionInBackground?.(live.sessionId)) ||
       canonicalOrcaSessionId(root, records) !== root
     ) {
       return null
@@ -52,19 +79,16 @@ export function readPluginSessionWorkers(
   if (!parent || (sessionId !== parentRoot && parent.sessionId !== sessionId)) {
     return empty
   }
-  const db = getDispatches()
-  const ids = db.listDispatchIdsCreatedBySession(parentRoot, 51)
-  const rows = db.listDispatchLinksByIds(ids.slice(0, 50))
   const workers: PluginHostResult<'agent.listSessionWorkers'>['workers'] = []
   const seen = new Set<string>()
-  for (const row of rows) {
-    const childRoot = row.assigneeOrcaSessionId
+  const rows = getDispatches().listSessionWorkerCandidates(parentRoot, 51)
+  for (const row of rows.slice(0, 50)) {
+    const childRoot = row.child
     if (
-      row.creatorOrcaSessionId !== parentRoot ||
-      row.serverEnvironmentId !== null ||
       !childRoot ||
       childRoot === parentRoot ||
-      seen.has(childRoot)
+      seen.has(childRoot) ||
+      !createdAgentSession(row.effects, childRoot)
     ) {
       continue
     }
@@ -81,5 +105,5 @@ export function readPluginSessionWorkers(
       childOrcaSessionId: childRoot
     })
   }
-  return { workers, truncated: ids.length > 50 }
+  return { workers, truncated: rows.length > 50 }
 }

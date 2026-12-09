@@ -6,7 +6,7 @@ import { WORKER_ONLY, spec } from './plugin-host-method-spec'
 export const PLUGIN_SESSION_WORKERS_API = {
   'agent.listSessionWorkers': spec({
     summary:
-      'Lists the verified direct native Chat workers of one native conversation on this Orca host. Both endpoints have a current Orca session ID and a stable /clear root; omitted if unavailable. Never provider subagents or terminal panes.',
+      'Lists verified native Chat workers started directly by a local conversation. Pass a bare Orca session ID, not an orca_session_id:<id> address. After /clear pass the root or current ID; an intermediate predecessor returns no workers. parentSessionId and childSessionId are current IDs; parentOrcaSessionId and childOrcaSessionId are stable roots. Only the newest 50 dispatches are inspected. truncated means another dispatch exists, not another verified worker. Assignments to existing chats, provider subagents and terminal panes are excluded.',
     since: 11,
     scope: 'any-workspace',
     capability: 'conversation:lineage',

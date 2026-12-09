@@ -176,6 +176,32 @@ export function listDispatchIdsCreatedBySession(
   )
 }
 
+// Retain assignments without a launch row: the window counts dispatches, not verified workers.
+export function listSessionWorkerCandidates(this: OrchestrationDb, session: string, limit: number) {
+  return this.db
+    .prepare(`
+    SELECT d.assignee_orca_session_id AS child, w.effects AS effects
+    FROM dispatch_contexts d
+    LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
+    WHERE d.creator_orca_session_id = ?
+    ORDER BY d.rowid DESC LIMIT ?
+  `)
+    .all(session, limit)
+    .map((row) => ({
+      child:
+        typeof row === 'object' && row !== null && 'child' in row && typeof row.child === 'string'
+          ? row.child
+          : null,
+      effects:
+        typeof row === 'object' &&
+        row !== null &&
+        'effects' in row &&
+        typeof row.effects === 'string'
+          ? row.effects
+          : null
+    }))
+}
+
 // UNION ALL avoids 4 temp B-tree sorts across all joined columns; pane branches skip rows already matched by session.
 export const DISPATCH_LINKS_CREATED_BY_ANY_SQL = `
   SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
@@ -258,6 +284,7 @@ export type DispatchContextStoreMethods = {
   createDispatchContext: typeof createDispatchContext
   getDispatchContext: typeof getDispatchContext
   getDispatchContextById: typeof getDispatchContextById
+  listSessionWorkerCandidates: typeof listSessionWorkerCandidates
   listDispatchIdsCreatedBySession: typeof listDispatchIdsCreatedBySession
   listDispatchesCreatedByAny: typeof listDispatchesCreatedByAny
   listDispatchLinksCreatedByAny: typeof listDispatchLinksCreatedByAny
@@ -269,6 +296,7 @@ export function attachDispatchContextStore(ctor: { prototype: object }): void {
     createDispatchContext,
     getDispatchContext,
     getDispatchContextById,
+    listSessionWorkerCandidates,
     listDispatchIdsCreatedBySession,
     listDispatchesCreatedByAny,
     listDispatchLinksCreatedByAny,
