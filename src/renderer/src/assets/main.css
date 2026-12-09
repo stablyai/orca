@@ -1081,6 +1081,27 @@ body[data-modal-overlay-open]
   }
 }
 
+@property --activity-count {
+  syntax: '<integer>';
+  initial-value: 0;
+  inherits: false;
+}
+
+.activity-count-tween {
+  counter-reset: activity-count var(--activity-count);
+  transition: --activity-count 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-count-tween::after {
+  content: counter(activity-count);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-count-tween {
+    transition: none;
+  }
+}
+
 /* Re-evaluate chat colors where the appearance producer supplies their source colors. */
 :root,
 .dark,
