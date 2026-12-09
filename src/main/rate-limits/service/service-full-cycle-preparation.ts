@@ -194,11 +194,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
       })
     )
-    this.updateState({
-      ...this.state,
-      ollama: this.withFetchingStatus(this.state.ollama, 'ollama')
-    })
     const ollamaResultPromise = prepareOllamaResultPromise(signal)
+    this.updateState({ ...this.state, ollama: this.withFetchingStatus(this.state.ollama, 'ollama') })
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
     // Live display does not waive automated Retry-After gates.
@@ -280,8 +277,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       openCodeGoConfig.apiKeyError
     )
     return {
-      ollamaResultPromise,
-      ollamaGeneration: this.ollamaFetchGeneration,
+      ollamaResultPromise, ollamaGeneration: this.ollamaFetchGeneration,
       claudeTarget,
       claudeGeneration,
       claudeAuthPreparation,
