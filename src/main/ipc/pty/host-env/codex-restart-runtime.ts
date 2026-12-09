@@ -43,9 +43,8 @@ export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   }
   return entry
 }
-export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void => {
-  runtimeWindowsFallbackSpawns.add(ctx)
-}
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void =>
+  void runtimeWindowsFallbackSpawns.add(ctx)
 export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
   runtimeWindowsFallbackSpawns.delete(ctx)
 
@@ -69,8 +68,7 @@ export async function readCodexRestartOwner(ptyId: string) {
     isCurrent() &&
     (record
       ? record.selectionKey.startsWith('wsl:')
-      : // Older panes can lack a record. Read launch facts their owner already has.
-        provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
+      : provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
   return { record, isCurrent, wsl }
 }
 
@@ -91,62 +89,58 @@ export async function prepareWindowsCodexAccountRestart(args: {
     await args.stop()
   }
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
-  if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts || !providerSession) {
+  const owner =
+    process.platform === 'win32' && args.shareHistoryAcrossAccounts && providerSession
+      ? await readCodexRestartOwner(args.replacesPtyId)
+      : null
+  if (!owner || owner.wsl || !providerSession) {
     await runStop()
     return null
   }
-  const owner = await readCodexRestartOwner(args.replacesPtyId)
-  if (owner.wsl) {
-    await runStop()
-    return null
-  }
-  const hasDroppedResume =
-    args.command !== undefined &&
-    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
-      .status === 'dropped'
   if (
     !providerSession.transcriptPath ||
     !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
-    !hasDroppedResume
+    !args.command ||
+    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
+      .status !== 'dropped'
   ) {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
-  const baseResumeArgs = {
-    launchAgent: 'codex' as const,
-    providerSession,
-    target: { runtime: 'host' as const },
-    launchEnv: args.launchEnv
-  }
-  const prepared = args.prepareCodexResumeHome({
-    ...baseResumeArgs,
-    useSelectedAccount: true,
-    accountRestart: {
-      ptyId: args.replacesPtyId,
-      homeRoute: owner.record?.homeRoute,
-      allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-      stop: async () => {
-        if (!owner.isCurrent()) {
-          throw new Error('terminal_pane_owner_changed')
-        }
-        args.beforeStop?.()
-        windowsFallbackLockProvenPtyIds.delete(args.replacesPtyId)
-        await runStop()
+  const prepareHome = (
+    useSelectedAccount: boolean,
+    accountRestart?: PrepareCodexResumeHomeArgs['accountRestart']
+  ) =>
+    args.prepareCodexResumeHome({
+      launchAgent: 'codex',
+      providerSession,
+      target: { runtime: 'host' },
+      launchEnv: args.launchEnv,
+      useSelectedAccount,
+      ...(accountRestart && { accountRestart })
+    })
+  const prepared = prepareHome(true, {
+    ptyId: args.replacesPtyId,
+    homeRoute: owner.record?.homeRoute,
+    allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
+    stop: async () => {
+      if (!owner.isCurrent()) {
+        throw new Error('terminal_pane_owner_changed')
       }
+      args.beforeStop?.()
+      windowsFallbackLockProvenPtyIds.delete(args.replacesPtyId)
+      await runStop()
     }
   })
-  const fallbackOldSession = () => ({
-    keptOldAccount: true as const,
-    prepared: args.prepareCodexResumeHome({ ...baseResumeArgs, useSelectedAccount: false })
-  })
-  let resolved: Awaited<PreparedCodexResumeHome['preparation']> = null
+  const fallbackOldSession = () => ({ keptOldAccount: true as const, prepared: prepareHome(false) })
   try {
-    resolved = prepared ? await prepared.preparation : null
+    const resolved = prepared ? await prepared.preparation : null
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
       if (stopStarted) {
         return fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
+    return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
   } catch (error) {
     if (stopStarted) {
       return fallbackOldSession()
@@ -155,21 +149,17 @@ export async function prepareWindowsCodexAccountRestart(args: {
       ? new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
       : error
   }
-  return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
 }
 
 export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends string>(args: {
-  ptyController: Pick<
-    RuntimePtyController,
-    'claimStablePaneCreate' | 'stopAndWait' | 'prepareCodexAccountRestart'
-  >
+  ptyController: RuntimePtyController
   useCodexAccountPrep: boolean
   intentionalPtyStops: {
     mark: (
       ptyId: string,
       reason: 'replaced-resume' | 'replaced',
-      incarnationId: string | null
-    ) => (stopped: boolean) => void
+      inc: string | null
+    ) => (s: boolean) => void
   }
   pty: { ptyId: string; worktreeId: string; incarnationId?: string | null }
   tabId: string
@@ -180,6 +170,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   checkBeforeStop: () => Refusal | null
 }) {
+  const { ptyController, pty, tabId, leafId, paneKey, providerSession, checkBeforeStop } = args
   let preStopRefusal: Refusal | null = null
   let stopAttempted = false
   let stopped = false
@@ -202,38 +193,36 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     release
   })
   const runStop = async () => {
-    const refusal = args.checkBeforeStop()
+    const refusal = checkBeforeStop()
     if (refusal) {
       preStopRefusal = refusal
       return false
     }
-    releasePaneCreate = args.ptyController.claimStablePaneCreate?.({
-      worktreeId: args.pty.worktreeId,
+    releasePaneCreate = ptyController.claimStablePaneCreate?.({
+      worktreeId: pty.worktreeId,
       connectionId: null,
-      tabId: args.tabId,
-      leafId: args.leafId
+      tabId,
+      leafId
     })
     const settleStop = args.intentionalPtyStops.mark(
-      args.pty.ptyId,
-      args.providerSession ? 'replaced-resume' : 'replaced',
-      args.pty.incarnationId ?? null
+      pty.ptyId,
+      providerSession ? 'replaced-resume' : 'replaced',
+      pty.incarnationId ?? null
     )
     stopAttempted = true
     try {
-      stopped = (await args.ptyController.stopAndWait?.(args.pty.ptyId)) === true
+      stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true
     } finally {
       settleStop(stopped)
     }
     return stopped
   }
-  const initialRefusal = args.checkBeforeStop()
+  const initialRefusal = checkBeforeStop()
   if (initialRefusal) {
     return fail(initialRefusal)
   }
-  const prepare = args.useCodexAccountPrep
-    ? args.ptyController.prepareCodexAccountRestart
-    : undefined
-  if (!prepare || !args.providerSession) {
+  const prepare = args.useCodexAccountPrep ? ptyController.prepareCodexAccountRestart : undefined
+  if (!prepare || !providerSession) {
     try {
       return (await runStop()) ? okResult() : fail(preStopRefusal ?? 'stop_failed')
     } catch (error) {
@@ -243,13 +232,13 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   }
   try {
     const prepared = await prepare({
-      paneKey: args.paneKey,
-      replacesPtyId: args.pty.ptyId,
-      resumeProviderSession: args.providerSession,
+      paneKey,
+      replacesPtyId: pty.ptyId,
+      resumeProviderSession: providerSession,
       command: args.command,
       launchEnv: args.launchEnv,
       beforeStop: () => {
-        const refusal = args.checkBeforeStop()
+        const refusal = checkBeforeStop()
         if (refusal) {
           preStopRefusal = refusal
           throw new Error(refusal)

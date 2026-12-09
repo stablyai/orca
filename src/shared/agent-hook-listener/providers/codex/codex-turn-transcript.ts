@@ -91,41 +91,36 @@ export function mergeCodexRolloutRateLimits(
   }
   const primary = readRateLimitWindow(limits.primary)
   const secondary = readRateLimitWindow(limits.secondary)
-  if (primary === undefined && secondary === undefined) {
-    return current
-  }
-  return {
-    ...current,
-    ...(primary !== undefined && { primary }),
-    ...(secondary !== undefined && { secondary })
-  }
+  return primary === undefined && secondary === undefined
+    ? current
+    : {
+        ...current,
+        ...(primary !== undefined && { primary }),
+        ...(secondary !== undefined && { secondary })
+      }
 }
 
 export function codexRolloutRateLimitResetsAt(
   snapshot: CodexRolloutRateLimitsSnapshot | undefined,
   referenceNow: number
 ): number | undefined {
-  const reported = [snapshot?.primary, snapshot?.secondary].filter(
-    (entry): entry is CodexRolloutRateLimitWindow => entry != null
+  const live = [snapshot?.primary, snapshot?.secondary].filter(
+    (w): w is CodexRolloutRateLimitWindow =>
+      w != null && (typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > referenceNow)
   )
-  const live = reported.filter(
-    (entry) => typeof entry.resetsAt !== 'number' || entry.resetsAt * 1000 > referenceNow
-  )
-  const liveAtLimit = live.filter((entry) => entry.usedPercent >= 100)
-  const fullest = live.length > 0 ? Math.max(...live.map((entry) => entry.usedPercent)) : -1
+  const liveAtLimit = live.filter((w) => w.usedPercent >= 100)
+  const fullest = live.length > 0 ? Math.max(...live.map((w) => w.usedPercent)) : -1
   const spent =
     liveAtLimit.length > 0
       ? liveAtLimit
       : fullest >= NEARLY_SPENT_PERCENT
-        ? live.filter((entry) => entry.usedPercent >= fullest)
+        ? live.filter((w) => w.usedPercent >= fullest)
         : []
-  const resets = spent.flatMap((entry) =>
-    typeof entry.resetsAt === 'number' ? [entry.resetsAt * 1000] : []
-  )
+  const resets = spent.flatMap((w) => (typeof w.resetsAt === 'number' ? [w.resetsAt * 1000] : []))
   return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
 }
 
-function readCodexRolloutErrorCode(value: unknown): string | undefined {
+const readCodexRolloutErrorCode = (value: unknown): string | undefined => {
   const code = typeof value === 'string' ? value : Object.keys(record(value) ?? {})[0]
   return code && SAFE_ERROR_CODE.test(code) ? code : undefined
 }

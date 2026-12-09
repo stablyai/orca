@@ -133,14 +133,15 @@ function isPaneAccountRecord(value: unknown): value is CodexPaneAccountRecord {
 
 // Older builds called shared-home panes with pane-local CODEX_HOME 'custom-home'.
 function readPaneHomeRoute(value: unknown): CodexPaneHomeRoute | undefined {
-  return value === 'custom-home'
-    ? 'shared-home'
-    : value === 'real-home' ||
-        value === 'shared-home' ||
-        value === 'account-home' ||
-        value === 'wsl-home'
-      ? value
-      : undefined
+  if (value === 'custom-home') {
+    return 'shared-home'
+  }
+  return value === 'real-home' ||
+    value === 'shared-home' ||
+    value === 'account-home' ||
+    value === 'wsl-home'
+    ? value
+    : undefined
 }
 
 function writeRegistry(registry: CodexPaneAccountRegistryFile): boolean {
@@ -197,7 +198,7 @@ export async function warmCodexPaneAccounts(): Promise<void> {
     await (registryReadInFlight ??= warmRegistryAsync())
   }
   if (cachedRegistry && mutations.getPendingRegistry()) {
-    mutations.flush()
+    await mutations.flushAsync(getRegistryPath(), () => (cachedRegistryIsAuthoritative = true))
   }
 }
 
@@ -237,13 +238,9 @@ function warmRegistryAsync(): Promise<void> {
 // Use actual spawn lanes for account-switch prompts; edited settings no longer describe retained panes.
 export function listRecordedCodexPaneLanes(ptyIds: readonly string[]): Record<string, string> {
   const { panes } = readRegistryOrThrow()
-  const lanesByPtyId: Record<string, string> = {}
-  for (const ptyId of ptyIds) {
-    if (panes[ptyId]) {
-      lanesByPtyId[ptyId] = panes[ptyId].selectionKey
-    }
-  }
-  return lanesByPtyId
+  return Object.fromEntries(
+    ptyIds.flatMap((id) => (panes[id] ? [[id, panes[id].selectionKey]] : []))
+  )
 }
 
 /** Restart decisions require authoritative attribution, not an unavailable-file fallback. */
@@ -256,7 +253,9 @@ export function listRecordedCodexPaneAccounts(
 
 export function hasRecordedLegacySharedCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
-    (r) => r.selectionKey === 'host' && (r.homeRoute === undefined || r.homeRoute === 'shared-home')
+    (record) =>
+      record.selectionKey === 'host' &&
+      (record.homeRoute === undefined || record.homeRoute === 'shared-home')
   )
 }
 
@@ -265,10 +264,10 @@ export function hasRecordedLegacyWslCodexPane(selectionKey: string): boolean {
   return (
     Boolean(registry.legacyWslAttributionUnknown) ||
     Object.values(registry.panes).some(
-      (r) =>
-        (wslSelectionKeysMatch(r.selectionKey, selectionKey) ||
-          r.selectionKey === 'wsl:__default__') &&
-        (r.homeRoute === undefined || r.homeRoute === 'wsl-home')
+      (record) =>
+        (wslSelectionKeysMatch(record.selectionKey, selectionKey) ||
+          record.selectionKey === 'wsl:__default__') &&
+        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
     )
   )
 }
@@ -277,7 +276,7 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
   return (
     left.startsWith('wsl:') &&
     right.startsWith('wsl:') &&
-    left.slice(4).toLowerCase() === right.slice(4).toLowerCase()
+    left.slice('wsl:'.length).toLowerCase() === right.slice('wsl:'.length).toLowerCase()
   )
 }
 
@@ -286,20 +285,20 @@ export function hasAnyRecordedLegacyWslCodexPane(): boolean {
   return (
     Boolean(registry.legacyWslAttributionUnknown) ||
     Object.values(registry.panes).some(
-      (r) =>
-        r.selectionKey.startsWith('wsl:') &&
-        (r.homeRoute === undefined || r.homeRoute === 'wsl-home')
+      (record) =>
+        record.selectionKey.startsWith('wsl:') &&
+        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
     )
   )
 }
 
 export function hasRecordedManagedHostCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
-    (r) =>
-      r.selectionKey === 'host' &&
-      (r.homeRoute === undefined ||
-        r.homeRoute === 'shared-home' ||
-        (r.homeRoute === 'account-home' && r.accountId !== null))
+    (record) =>
+      record.selectionKey === 'host' &&
+      (record.homeRoute === undefined ||
+        record.homeRoute === 'shared-home' ||
+        (record.homeRoute === 'account-home' && record.accountId !== null))
   )
 }
 

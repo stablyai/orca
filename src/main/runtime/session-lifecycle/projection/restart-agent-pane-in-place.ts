@@ -157,17 +157,19 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       let stopped = false
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
+        // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
         const bound = this.storedPaneBinding({
           worktreeId: pty.worktreeId,
           tabId,
           leafId: pane.leafId
         })
-        if (bound !== null && (bound === undefined || bound === ptyId)) {
-          if (resumeRecord) {
-            await this.sleepResumeRecords.persist(pty.worktreeId, resumeRecord, [ptyId])
-          }
-          this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
+        if (bound === null || (bound !== undefined && bound !== ptyId)) {
+          return { ok: false, reason: 'create_failed' }
         }
+        if (resumeRecord) {
+          await this.sleepResumeRecords.persist(pty.worktreeId, resumeRecord, [ptyId])
+        }
+        this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
       }
       let releaseRestart: (() => void) | undefined
@@ -273,7 +275,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     const recorded = this.paneOfPty(pty)
     const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId
     const saved = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
-    return saved !== undefined &&
+    const taken =
+      saved !== undefined &&
       recorded.tabId !== null &&
       leafId !== undefined &&
       replacedPaneBindingState(saved, {
@@ -282,8 +285,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         leafId,
         ptyId: pty.ptyId
       }) === 'taken'
-      ? 'saved_layout_differs'
-      : null
+    return taken ? 'saved_layout_differs' : null
   }
 
   /** The terminal service refuses to reattach a terminal it was told to kill, so the pane's row
@@ -297,13 +299,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     let changed = false
     const tabs = snapshot?.tabs.map((tab) => {
-      const own =
-        tab.type === 'terminal' &&
-        tab.parentTabId === tabId &&
-        tab.leafId === leafId &&
-        tab.ptyId === ptyId
-      const layout =
-        tab.type === 'terminal' && tab.parentTabId === tabId ? tab.parentLayout : undefined
+      if (tab.type !== 'terminal' || tab.parentTabId !== tabId) {
+        return tab
+      }
+      const own = tab.leafId === leafId && tab.ptyId === ptyId
+      const layout = tab.parentLayout
       const inLayout = layout?.ptyIdsByLeafId?.[leafId] === ptyId
       if (!own && !inLayout) {
         return tab
@@ -312,8 +312,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       const { [leafId]: _stopped, ...ptyIdsByLeafId } = layout?.ptyIdsByLeafId ?? {}
       return {
         ...tab,
-        ...(own && { ptyId: null, incarnationId: null }),
-        ...(layout && inLayout && { parentLayout: { ...layout, ptyIdsByLeafId } })
+        ...(own ? { ptyId: null, incarnationId: null } : {}),
+        ...(layout && inLayout ? { parentLayout: { ...layout, ptyIdsByLeafId } } : {})
       }
     })
     if (snapshot && tabs && changed) {
