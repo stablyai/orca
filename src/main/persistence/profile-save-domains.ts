@@ -59,6 +59,7 @@ export const WORKSPACE_CATALOG_SAVE_DOMAINS: readonly string[] = [
   'sshTargetGenerationCounter',
   'deletedSshConfigAliases',
   'removedSshTargetTombstones',
+  'deletedWorkspaceFolders',
   'sshPtyConsumerRecoveries',
   'orcadMigrationStagedCatalogs'
 ]

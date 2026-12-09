@@ -12,6 +12,8 @@ export type RuntimeStore = {
   updateRepo: Store['updateRepo']
   addRetiredWorktreeName?: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']
+  getDeletedWorkspaceFolders?: Store['getDeletedWorkspaceFolders']
+  recordDeletedWorkspaceFolder?: Store['recordDeletedWorkspaceFolder']
   getRetiredWorktreeNameRegistry?: Store['getRetiredWorktreeNameRegistry']
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
   getProjects?: Store['getProjects']

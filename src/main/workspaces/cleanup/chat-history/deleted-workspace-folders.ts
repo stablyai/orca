@@ -9,6 +9,7 @@ import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
 import { listedBotHomePaths, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
+import { collectTombstoneScope } from './deleted-workspace-tombstones'
 import {
   foldName,
   goneFolderKey,
@@ -65,7 +66,8 @@ export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string 
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
-    workspaceDirHistory
+    workspaceDirHistory,
+    store.getDeletedWorkspaceFolders?.() ?? []
   ])
 }
 
@@ -228,8 +230,14 @@ export async function readWorkspaceParents(
   store: RuntimeStore,
   listed: ListedFolders,
   signal?: AbortSignal,
+  now = Date.now(),
   botsRoot?: string | null
-): Promise<{ scopePaths: string[]; ids: Set<Identity>; botsRootPaths: string[] }> {
+): Promise<{
+  scopePaths: string[]
+  ids: Set<Identity>
+  botsRootPaths: string[]
+  tombstoneKeys: Map<string, number>
+}> {
   const settings = store.getSettings()
   const scopePaths: string[] = []
   const botsRootPaths: string[] = []
@@ -269,7 +277,9 @@ export async function readWorkspaceParents(
     signal?.throwIfAborted()
     await addParent(resolvedBotsRoot, botsRootPaths)
   }
-  return { scopePaths, ids, botsRootPaths }
+  const scopePathSet = new Set(scopePaths)
+  const tombstoneKeys = await collectTombstoneScope(store, now, scopePathSet, signal)
+  return { scopePaths: [...scopePathSet], ids, botsRootPaths, tombstoneKeys }
 }
 
 /**

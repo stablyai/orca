@@ -9,6 +9,7 @@ import {
   handleCodexHomePtySpawned,
   handlePtyExit
 } from '../pty-startup/main-process-pty-startup'
+import { recordDeletedWorkspaceTombstoneFromLifecycle } from '../../workspaces/cleanup/chat-history/deleted-workspace-tombstones'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
@@ -182,7 +183,10 @@ async function installMainWindowCoreServices(
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
-      onWorktreeLifecycle: emitPluginWorktreeLifecycle
+      onWorktreeLifecycle: (event) => {
+        emitPluginWorktreeLifecycle(event)
+        recordDeletedWorkspaceTombstoneFromLifecycle(store, event)
+      }
     }
   )
   if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
