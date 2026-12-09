@@ -45,7 +45,10 @@ export type AntigravityJournalView = {
   conversationFloorPosition: PositionedJournalItem | null
   queuedSubmissionIds: ReadonlySet<string>
   journalTurns: readonly AntigravityJournalTurn[]
-  keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
+  keptStepRevisions: ReadonlyMap<
+    string,
+    { revision: number; bodyDigest: string; position: PositionedJournalItem }
+  >
 }
 
 function emptyView(
@@ -104,7 +107,10 @@ export async function readAntigravityJournalView(input: {
 
       const namespacePrefix = `p:${providerTimelineKeyPart(input.providerSessionId)}:`
       const rootItems: CompactRootJournalItem[] = []
-      const keptStepRevisions = new Map<string, { revision: number; bodyDigest: string }>()
+      const keptStepRevisions = new Map<
+        string,
+        { revision: number; bodyDigest: string; position: PositionedJournalItem }
+      >()
       let priorBoundaryPosition: PositionedJournalItem | null = null
       let visitedRows = 0
       let retainedTextBytes = 0
@@ -147,7 +153,8 @@ export async function readAntigravityJournalView(input: {
             if (ownLegacyStep && body.kind === 'message') {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
-                bodyDigest: digestAntigravityText(JSON.stringify(body))
+                bodyDigest: digestAntigravityText(JSON.stringify(body)),
+                position: positionOfJournalItem(item)
               })
             }
             const turn = readAgentJournalTurn(body)

@@ -21,6 +21,10 @@ import {
   type AntigravityJournalView
 } from './antigravity-transcript-journal-view'
 import {
+  antigravityImportedStepMutation,
+  planMatchedImportedStepRevisions
+} from './antigravity-transcript-reconcile-normalize'
+import {
   captureOptimisticJournalSnapshot,
   findRewoundTurnGroup,
   isContinuedOutsideDivider,
@@ -237,11 +241,25 @@ export async function planAntigravityReconcileBatches(input: {
       }
     }
 
+    // Plan group 1.5: normalize already-imported steps in the matched prefix when their cleaned body changed.
+    plans.push(
+      ...(await planMatchedImportedStepRevisions({
+        providerSessionId: input.providerSessionId,
+        baseline,
+        transcriptTurns,
+        matchedPrefix,
+        tombstonedKeys,
+        check
+      }))
+    )
+
     // Plan group 2: append post-rewind or externally-continued transcript steps in order.
     if (matchedPrefix < transcriptTurns.length) {
       const stepsToInsert = transcriptTurns
         .slice(matchedPrefix)
-        .flatMap((turn) => (turn.user ? [turn.user, ...turn.assistants] : turn.assistants))
+        .flatMap((turn) =>
+          turn.user && !turn.user.hidden ? [turn.user, ...turn.assistants] : turn.assistants
+        )
       if (stepsToInsert.length > 0) {
         const insertBatches = createHistoryCatchUpBatches(() => {})
         const hasKeptRows =
@@ -267,23 +285,8 @@ export async function planAntigravityReconcileBatches(input: {
         }
         for (const step of stepsToInsert) {
           check()
-          const identity = {
-            provider: 'legacy',
-            agent: 'antigravity',
-            sessionId: input.providerSessionId,
-            recordId: step.recordId
-          } as const
-          const key = agentJournalItemKey(identity)
+          const { key, mutation } = antigravityImportedStepMutation(input.providerSessionId, step)
           const kept = !tombstonedKeys.has(key) ? baseline.keptStepRevisions.get(key) : undefined
-          const mutation = {
-            kind: 'item' as const,
-            identity,
-            body: step.body,
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            ownerFence: 0,
-            ...(step.observedAt !== undefined ? { observedAt: step.observedAt } : {}),
-            ...(step.role === 'user' ? { echoOf: null } : {})
-          }
           if (!kept) {
             insertBatches.push(mutation)
           } else if (kept.bodyDigest !== step.bodyDigest) {

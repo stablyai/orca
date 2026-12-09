@@ -38,8 +38,14 @@ export function scanSkipNewlines(text: string, pos: number): number {
 }
 
 export function scanExactLineEnd(text: string, pos: number, expected: string): number {
-  return text.startsWith(expected, pos) && scanLineEnd(text, pos) === pos + expected.length
-    ? pos + expected.length
+  if (!text.startsWith(expected, pos)) {
+    return -1
+  }
+  const end = pos + expected.length
+  return end === text.length ||
+    text.charCodeAt(end) === LF ||
+    (text.charCodeAt(end) === CR && text.charCodeAt(end + 1) === LF)
+    ? end
     : -1
 }
 

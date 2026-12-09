@@ -16,9 +16,23 @@ export function decodeAntigravityTranscriptLine(
   return record ? decodeAntigravityTranscriptRecord(record) : null
 }
 
+export type DecodedAntigravityReconcileRecord =
+  | { recordId: string; message: NativeChatMessage; rawText: string; hidden?: false }
+  | { recordId: string; rawText: string; timestamp: number | null; hidden: true }
+
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
 ): { recordId: string; message: NativeChatMessage } | null {
+  const decoded = decodeAntigravityTranscriptRecordForReconcile(record)
+  return decoded && !decoded.hidden
+    ? { recordId: decoded.recordId, message: decoded.message }
+    : null
+}
+
+/** Decodes an agy step for reconciliation, retaining raw text and hidden context-only user boundaries. */
+export function decodeAntigravityTranscriptRecordForReconcile(
+  record: Record<string, unknown>
+): DecodedAntigravityReconcileRecord | null {
   // Some agy builds write the step index as a string.
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
@@ -35,19 +49,24 @@ export function decodeAntigravityTranscriptRecord(
     (type === 'USER_INPUT' || type === 'REQUEST')
   ) {
     const raw = extractAntigravityUserRequest(content)
-    const text = raw ? stripAntigravityOrcaContextPrefix(raw) : ''
-    return text
-      ? {
-          recordId,
-          message: {
-            id: recordId,
-            role: 'user',
-            blocks: [{ type: 'text', text }],
-            timestamp,
-            source: 'transcript'
-          }
-        }
-      : null
+    if (!raw) {
+      return null
+    }
+    const text = stripAntigravityOrcaContextPrefix(raw)
+    if (!text) {
+      return { recordId, rawText: raw, timestamp, hidden: true }
+    }
+    return {
+      recordId,
+      rawText: raw,
+      message: {
+        id: recordId,
+        role: 'user',
+        blocks: [{ type: 'text', text }],
+        timestamp,
+        source: 'transcript'
+      }
+    }
   }
   if (
     source === 'MODEL' &&
@@ -58,6 +77,7 @@ export function decodeAntigravityTranscriptRecord(
     const model = extractString(record.model)
     return {
       recordId,
+      rawText: content,
       message: {
         id: recordId,
         role: 'assistant',
@@ -69,18 +89,4 @@ export function decodeAntigravityTranscriptRecord(
     }
   }
   return null
-}
-
-/** Raw unstripped text of a decoded record so reconciliation digests stay aligned with native prompts. */
-export function rawAntigravityTranscriptText(
-  record: Record<string, unknown>,
-  message: NativeChatMessage
-): string {
-  if (message.role === 'user' && typeof record.content === 'string') {
-    const raw = extractAntigravityUserRequest(record.content)
-    if (raw !== undefined) {
-      return raw
-    }
-  }
-  return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }

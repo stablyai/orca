@@ -2,9 +2,7 @@
 
 import { extractString } from '../../shared/text/trimmed-string'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
-import { legacyItemBody } from '../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
-import { LEGACY_IMPORT_BLOCK_LIMITS } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import * as antigravityDecoder from '../native-chat/transcript-decoding/transcript-line-decoders-antigravity'
 import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
@@ -13,15 +11,9 @@ import {
   revalidateAntigravitySourceStamp,
   type AntigravityTranscriptSource
 } from './antigravity-transcript-source-discovery'
-import {
-  digestAntigravityText,
-  extractAntigravityMessageText,
-  normalizeAntigravityText
-} from './antigravity-transcript-prompt-digests'
-import type {
-  AntigravityTranscriptTurn,
-  DecodedAntigravityStep
-} from './antigravity-transcript-turn-matching'
+import { normalizeAntigravityText } from './antigravity-transcript-prompt-digests'
+import { buildDecodedAntigravityStep } from './antigravity-transcript-reconcile-normalize'
+import type { AntigravityTranscriptTurn } from './antigravity-transcript-turn-matching'
 import * as turnCheckpoint from './antigravity-transcript-turn-checkpoint'
 import * as turnOverlay from './antigravity-transcript-turn-overlay'
 
@@ -280,30 +272,19 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
-  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
-  if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
+  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecordForReconcile(parsedRecord)
+  if (!decoded) {
     return null
   }
-  const fullText = normalizeAntigravityText(
-    antigravityDecoder.rawAntigravityTranscriptText(parsedRecord, decoded.message)
-  )
-  const body = legacyItemBody(decoded.message, LEGACY_IMPORT_BLOCK_LIMITS)
-  const serializedBody = JSON.stringify(body)
   const altFullText =
-    decoded.message.role === 'user'
+    decoded.hidden === true || decoded.message.role === 'user'
       ? extractFirstCloserAntigravityUserRequest(parsedRecord.content)
       : undefined
-  const step: DecodedAntigravityStep = {
-    recordId: decoded.recordId,
-    role: decoded.message.role,
-    body,
-    bodyDigest: digestAntigravityText(serializedBody),
-    fullText,
-    boundedText: extractAntigravityMessageText(body).text,
-    ...(altFullText !== undefined ? { altFullText } : {}),
-    ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
+  const built = buildDecodedAntigravityStep(decoded, altFullText)
+  if (!built) {
+    return null
   }
-  const serializedBytes = Buffer.byteLength(serializedBody, 'utf8')
+  const { step, serializedBytes } = built
   overlay.retainedBytes += serializedBytes + 128
   if (overlay.retainedBytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES) {
     return { ok: false, reason: 'too-large' }
@@ -311,7 +292,7 @@ function applyTranscriptLine(
   // Account for V8 sliced-string retention of `line`, plus copied text fields and long recordIds.
   overlay.heapBytes +=
     serializedBytes +
-    2 * (line.length + fullText.length + (altFullText?.length ?? 0) + step.recordId.length) +
+    2 * (line.length + step.fullText.length + (altFullText?.length ?? 0) + step.recordId.length) +
     256
   turnOverlay.recordTranscriptStep(overlay, step)
   return null

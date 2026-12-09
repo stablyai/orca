@@ -22,6 +22,7 @@ export type DecodedAntigravityStep = {
   bodyDigest: string
   fullText: string
   boundedText: string
+  hidden?: boolean
   altFullText?: string
   observedAt?: number
 }
@@ -70,7 +71,7 @@ export type AntigravityJournalTurn = {
   unansweredSteer: boolean
 }
 
-function antigravityUserPromptsMatch(
+export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -160,10 +161,17 @@ export function findAntigravityReconcileMatchedPrefix(
 /** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
 export function withoutUnrecordedAntigravitySteers(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  resolveTranscriptTurns?: (
+    turns: readonly AntigravityJournalTurn[]
+  ) => readonly AntigravityTranscriptTurn[]
 ): readonly AntigravityJournalTurn[] {
   const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
-    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
+    turns.length -
+    findAntigravityReconcileMatchedPrefix(
+      turns,
+      resolveTranscriptTurns ? resolveTranscriptTurns(turns) : transcriptTurns
+    )
   const steers = journalTurns.filter((turn) => turn.unansweredSteer)
   let kept = journalTurns
   let keptRewound = steers.length > 0 ? rewound(kept) : 0

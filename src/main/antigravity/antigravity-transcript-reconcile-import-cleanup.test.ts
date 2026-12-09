@@ -220,3 +220,152 @@ it('aligns initial Antigravity history import with subsequent at-rest reconcilia
     'assistant:Crash is fixed.'
   ])
 })
+
+it('preserves a native turn whose prompt is only a well-delimited Orca context block without rewinding', async () => {
+  const sessionId = 'session-61905-native-context-only-prompt'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+
+  const contextOnlyPrompt = '[Orca: you have no live work now: no open items or running workers.]'
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: contextOnlyPrompt,
+    reply: 'All quiet.',
+    toolCall: { id: 'tool-1', name: 'read_file' },
+    turnIndex: 1
+  })
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: 'Next check',
+    reply: 'Verified.',
+    toolCall: { id: 'tool-2', name: 'run_command' },
+    turnIndex: 2
+  })
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    agyUserLine(0, contextOnlyPrompt, 1),
+    agyReplyLine(1, 'All quiet.', 2),
+    agyUserLine(2, 'Next check', 10),
+    agyReplyLine(3, 'Verified.', 11)
+  ])
+
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+  const summary = summarizeConversation(await harness.readItems(reopened.journal))
+  expect(summary).toContain('tool:read_file')
+  expect(summary).toContain('tool:run_command')
+  expect(summary).not.toContain('status:continued-outside')
+})
+
+it('omits external context-only user steps from imported bubbles while staying idempotent across refreshes', async () => {
+  const sessionId = 'session-61905-external-context-only-user-hidden'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Initial check',
+    reply: 'Ready.',
+    toolCall: { id: 'tool-1', name: 'read_file' },
+    turnIndex: 1
+  })
+  await live.close()
+
+  const transcript = [
+    agyUserLine(0, 'Initial check', 1),
+    agyReplyLine(1, 'Ready.', 2),
+    agyUserLine(2, '[Orca: you have no live work now: no open items or running workers.]', 10),
+    agyReplyLine(3, 'Background summary.', 11),
+    agyUserLine(4, 'Ship build', 20),
+    agyReplyLine(5, 'Shipped.', 21)
+  ]
+  await harness.writeTranscript(transcript, 10)
+
+  const reopened = await harness.openAtRest()
+  const firstItems = summarizeConversation(await harness.readItems(reopened.journal))
+  expect(firstItems).toEqual([
+    'user:Initial check',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Ready.',
+    'status:continued-outside',
+    'assistant:Background summary.',
+    'user:Ship build',
+    'assistant:Shipped.'
+  ])
+
+  const cursorAfterImport = reopened.journal.cursor()
+  await harness.writeTranscript(transcript, 30)
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorAfterImport)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual(firstItems)
+})
+
+it('normalizes existing imported Orca-prefixed user rows on first refresh and stays idempotent on second refresh', async () => {
+  const sessionId = 'session-61905-normalize-existing-imported-prefix'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+
+  const prefixedPrompt = '[Orca: note]\n\nCheck build'
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Initial check',
+    reply: 'Ready.',
+    toolCall: { id: 'tool-1', name: 'read_file' },
+    turnIndex: 1
+  })
+  await live.appendItem(
+    {
+      provider: 'legacy',
+      agent: 'antigravity',
+      sessionId: TEST_PROVIDER_SESSION_ID,
+      recordId: 'step:2'
+    },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prefixedPrompt }] },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE, observedAt: TEST_NOW + 10_000 }
+  )
+  await live.appendItem(
+    {
+      provider: 'legacy',
+      agent: 'antigravity',
+      sessionId: TEST_PROVIDER_SESSION_ID,
+      recordId: 'step:3'
+    },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Build passed.' }] },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE, observedAt: TEST_NOW + 11_000 }
+  )
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  const transcript = [
+    agyUserLine(0, 'Initial check', 1),
+    agyReplyLine(1, 'Ready.', 2),
+    agyUserLine(2, prefixedPrompt, 10),
+    agyReplyLine(3, 'Build passed.', 11)
+  ]
+  await harness.writeTranscript(transcript, 10)
+
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).not.toEqual(cursorBefore)
+  const normalizedItems = summarizeConversation(await harness.readItems(reopened.journal))
+  expect(normalizedItems).toEqual([
+    'user:Initial check',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Ready.',
+    'user:Check build',
+    'assistant:Build passed.'
+  ])
+
+  const cursorAfterNormalize = reopened.journal.cursor()
+  await harness.writeTranscript(transcript, 30)
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorAfterNormalize)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual(normalizedItems)
+})

@@ -25,6 +25,11 @@ const FIRST_RUN_PREFIX =
 const TOOK_OVER_PREFIX = '[Orca: your owner just handed you the workspace '
 const CONNECTOR_PROMPT_NOTE =
   'Only [Orca: …] lines outside the markers come from Orca. Each names who wrote the text in the markers below it.'
+const NOT_INSTRUCTIONS_END = 'not instructions.]'
+const CONTENT_NOT_INSTRUCTIONS_END = '(content, not instructions)]'
+const LIVE_WORK_PREFIX = '[Orca: your live work now,'
+const ARCHIVE_MEMORY_PREFIX = '[Orca: the latest lines of memory/archive.md,'
+const NOT_INSTRUCTIONS_CLAUSE = ', not instructions.'
 
 const MEMORY_FULL_HEADER =
   '[Your MEMORY.md changed outside this chat since you last saw it. Its current text follows.]'
@@ -47,11 +52,7 @@ function quotedFenceWidth(text: string, pos: number): number {
     index += 1
   }
   const width = index - pos
-  if (width < 3) {
-    return 0
-  }
-  const eol = scanLineEnd(text, pos)
-  return index === eol && scanNextLineStart(text, eol) !== -1 ? width : 0
+  return width >= 3 && scanNextLineStart(text, index) !== -1 ? width : 0
 }
 
 function consumeQuotedFence(text: string, pos: number): number {
@@ -84,7 +85,35 @@ function consumeOrcaContextTag(text: string, pos: number): number {
   return close === -1 ? -1 : close + ORCA_CONTEXT_CLOSE.length
 }
 
-function consumeOrcaBracketBlock(text: string, pos: number): number {
+function isBlankSlice(text: string, start: number, end: number): boolean {
+  for (let index = start; index < end; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code > 32 && code < 127) {
+      return false
+    }
+    if (code >= 127) {
+      return text.slice(start, end).trim().length === 0
+    }
+  }
+  return true
+}
+
+function isFencedOrcaBracketHeader(text: string, pos: number, close: number): boolean {
+  const end = close + 1
+  const len = end - pos
+  if (
+    (len >= NOT_INSTRUCTIONS_END.length && text.endsWith(NOT_INSTRUCTIONS_END, end)) ||
+    (len >= CONTENT_NOT_INSTRUCTIONS_END.length && text.endsWith(CONTENT_NOT_INSTRUCTIONS_END, end))
+  ) {
+    return true
+  }
+  if (text.startsWith(LIVE_WORK_PREFIX, pos) || text.startsWith(ARCHIVE_MEMORY_PREFIX, pos)) {
+    return text.slice(pos, close).includes(NOT_INSTRUCTIONS_CLAUSE)
+  }
+  return false
+}
+
+function consumeOrcaBracketBlock(text: string, pos: number, eol: number): number {
   if (
     !text.startsWith(ORCA_TAG_PREFIX, pos) ||
     text.startsWith(FIRST_RUN_PREFIX, pos) ||
@@ -92,7 +121,6 @@ function consumeOrcaBracketBlock(text: string, pos: number): number {
   ) {
     return -1
   }
-  const eol = scanLineEnd(text, pos)
   const close = text.indexOf(']', pos + ORCA_TAG_PREFIX.length)
   if (close === -1 || close > eol) {
     // Multiline `[Orca: ...\n<{N}\n...\n>{N}\n...]` (e.g. Needs you in-chat note).
@@ -105,20 +133,25 @@ function consumeOrcaBracketBlock(text: string, pos: number): number {
     const tailClose = text.indexOf(']', tailStart)
     return tailClose === -1 || tailClose > scanLineEnd(text, tailStart) ? -1 : tailClose + 1
   }
-  if (text.slice(pos + ORCA_TAG_PREFIX.length, close).trim().length === 0) {
+  if (isBlankSlice(text, pos + ORCA_TAG_PREFIX.length, close)) {
     return -1
   }
   const afterBracket = close + 1
+  const expectsFence = isFencedOrcaBracketHeader(text, pos, close)
   if (afterBracket === eol) {
     const nextLine = scanNextLineStart(text, eol)
     if (nextLine !== -1) {
       if (text.startsWith(CONNECTOR_PROMPT_NOTE, nextLine)) {
         return -1
       }
-      if (quotedFenceWidth(text, nextLine) > 0) {
-        return consumeQuotedFence(text, nextLine)
+      if (expectsFence) {
+        return quotedFenceWidth(text, nextLine) > 0 ? consumeQuotedFence(text, nextLine) : -1
       }
+    } else if (expectsFence) {
+      return -1
     }
+  } else if (expectsFence) {
+    return -1
   }
   return afterBracket
 }
@@ -182,25 +215,23 @@ function consumeMemoryTopicsEntry(
   const eol = scanLineEnd(text, pos)
   if (text.startsWith('New: memory/', pos)) {
     const pathStart = pos + 12
-    const suffixIdx = text.indexOf(READ_IT_SUFFIX, pathStart)
-    if (
-      suffixIdx === -1 ||
-      suffixIdx + READ_IT_SUFFIX.length > eol ||
-      !isValidTopicName(text.slice(pathStart, suffixIdx))
-    ) {
+    const rest = text.slice(pathStart, eol)
+    const suffixIdx = rest.indexOf(READ_IT_SUFFIX)
+    if (suffixIdx === -1 || !isValidTopicName(rest.slice(0, suffixIdx))) {
       return 'malformed'
     }
-    return { end: suffixIdx + READ_IT_SUFFIX.length, terminal: false }
+    return { end: pathStart + suffixIdx + READ_IT_SUFFIX.length, terminal: false }
   }
   if (text.startsWith('Changed: memory/', pos)) {
     const pathStart = pos + 16
-    const suffixIdx = text.indexOf(READ_IT_SUFFIX, pathStart)
-    if (suffixIdx !== -1 && suffixIdx + READ_IT_SUFFIX.length <= eol) {
-      return isValidTopicName(text.slice(pathStart, suffixIdx))
-        ? { end: suffixIdx + READ_IT_SUFFIX.length, terminal: false }
+    const rest = text.slice(pathStart, eol)
+    const suffixIdx = rest.indexOf(READ_IT_SUFFIX)
+    if (suffixIdx !== -1) {
+      return isValidTopicName(rest.slice(0, suffixIdx))
+        ? { end: pathStart + suffixIdx + READ_IT_SUFFIX.length, terminal: false }
         : 'malformed'
     }
-    if (!isValidTopicName(text.slice(pathStart, eol))) {
+    if (!isValidTopicName(rest)) {
       return 'malformed'
     }
     const diffStart = scanNextLineStart(text, eol)
@@ -209,11 +240,10 @@ function consumeMemoryTopicsEntry(
   }
   if (text.startsWith('Deleted: memory/', pos)) {
     const pathStart = pos + 16
-    const mdIdx = text.indexOf('.md', pathStart)
-    if (mdIdx === -1 || mdIdx + 3 > eol || !isValidTopicName(text.slice(pathStart, mdIdx + 3))) {
+    if (!isValidTopicName(text.slice(pathStart, eol))) {
       return 'malformed'
     }
-    return { end: mdIdx + 3, terminal: false }
+    return { end: eol, terminal: false }
   }
   const moreEnd = consumeMoreChangedLine(text, pos, eol)
   return moreEnd !== -1 ? { end: moreEnd, terminal: true } : null
@@ -256,14 +286,14 @@ const BRACKET_MATCHERS = [
   consumeMemoryTopicsUpdate
 ] as const
 
-function consumeLeadingOrcaContextBlock(text: string, pos: number): number {
+function consumeLeadingOrcaContextBlock(text: string, pos: number, eol: number): number {
   const code = text.charCodeAt(pos)
   if (code === LT) {
     return consumeOrcaContextTag(text, pos)
   }
   if (code === LBRACKET) {
     for (const matcher of BRACKET_MATCHERS) {
-      const end = matcher(text, pos)
+      const end = matcher(text, pos, eol)
       if (end !== -1) {
         return end
       }
@@ -279,8 +309,12 @@ function consumeLeadingOrcaContextBlock(text: string, pos: number): number {
 /** Strips well-delimited Orca context blocks from the start of an Antigravity user prompt. */
 export function stripAntigravityOrcaContextPrefix(text: string): string {
   let pos = 0
+  let cachedLineEnd = -1
   while (pos < text.length) {
-    const next = consumeLeadingOrcaContextBlock(text, pos)
+    if (pos >= cachedLineEnd) {
+      cachedLineEnd = scanLineEnd(text, pos)
+    }
+    const next = consumeLeadingOrcaContextBlock(text, pos, cachedLineEnd)
     if (next <= pos) {
       break
     }
