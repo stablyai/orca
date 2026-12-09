@@ -9,6 +9,7 @@ import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -132,6 +133,47 @@ export function closeableBotChat(
     : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds, backgroundRun }
 }
 
+/** When the newest of `ids`' closed items closed; null when none has a close time. */
+export function newestItemCloseAt(
+  ids: readonly string[],
+  lastClosedAt: Readonly<Record<string, number>>
+): number | null {
+  const closedAt = ids.flatMap((id) => lastClosedAt[id] ?? [])
+  return closedAt.length === 0 ? null : Math.max(...closedAt)
+}
+
+/** Any reopen counts, also one Orca makes to deliver a prompt to a closed chat: the chat then stays
+ *  until a later item closes in it. Closing its tab backgrounds a bot chat rather than closing it,
+ *  so it then waits in the bot's Activity until the 7-day quiet close. */
+const reopenedSince = (record: Pick<AgentSessionRecord, 'reopenedAt'>, closedAt: number) =>
+  (record.reopenedAt ?? 0) > closedAt
+
+/** Whether a finished task chat whose newest item closed at `closedAt` is in use again: since then
+ *  its tab was reopened or the agent took a person's send. */
+export async function taskChatInUse(
+  host: StructuredAgentSessionHost,
+  store: AgentSessionRecordReader,
+  sessionId: OrcaSessionId,
+  closedAt: number
+): Promise<boolean> {
+  const live = resolveLineageRunningSession(store, sessionId)
+  if (live.kind === 'here' && reopenedSince(live.record, closedAt)) {
+    return true
+  }
+  try {
+    // A reader-pool read: host.journalReads would open an unloaded conversation.
+    const sentAt = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).latestPersonAcceptedAt()
+    return sentAt !== null && sentAt > closedAt
+  } catch {
+    // Also a legacy chat not yet converted to SQL ("needs conversion"): its sends are unknown, so
+    // it stays open until conversion.
+    return true
+  }
+}
+
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
  *  and nobody is viewing it. Returns true only when the chat was closed. */
 export async function closeFinishedBotChat(
@@ -174,14 +216,20 @@ export async function closeIdleFinishedChat(
 ): Promise<boolean> {
   const chatIds = [...matchIds]
   const itemsRev = runtime.botItems?.itemWrites?.value
+  let taskClosedAt: number | null = null
   if (why === 'task') {
     const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
     if (!itemsStore) {
       return false
     }
     try {
-      const { withItems, withOpenItems } = await itemsStore.chatsHoldingItems(bot.id, chatIds)
-      if (withItems.length === 0 || withOpenItems.length > 0) {
+      const { withOpenItems, lastClosedAt } = await itemsStore.chatsHoldingItems(bot.id, chatIds)
+      taskClosedAt = newestItemCloseAt(chatIds, lastClosedAt)
+      if (
+        withOpenItems.length > 0 ||
+        taskClosedAt === null ||
+        (await taskChatInUse(host, store, sessionId, taskClosedAt))
+      ) {
         return false
       }
     } catch {
@@ -209,6 +257,8 @@ export async function closeIdleFinishedChat(
       live.kind === 'here' &&
       live.sessionId === sessionId &&
       closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
+      // A reopen during the reads above keeps a task chat.
+      (taskClosedAt === null || !reopenedSince(live.record, taskClosedAt)) &&
       (why !== 'quiet' || runtime.chatTabPeople(sessionId).every((person) => person === 'owner')) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
