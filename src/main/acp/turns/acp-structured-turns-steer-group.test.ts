@@ -37,7 +37,8 @@ describe('several messages sent while agy is replying', () => {
       expect([...h.turns.heldSends]).toEqual(expect.arrayContaining(ids))
 
       await reachReadPoint(h)
-      expect([...h.turns.heldSends]).toEqual([ids[0]])
+      // The first message's turn opening accepts it; the rest join that turn.
+      expect(h.turns.heldSends.size).toBe(0)
       h.usage()
       h.agent.reply(h.prompts.at(-1)!, { stopReason: 'end_turn' })
       await tick()
@@ -95,8 +96,8 @@ describe('several messages sent while agy is replying', () => {
     h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
     h.agent.fail(h.prompts[1]!, -32602, 'Invalid prompt')
     await tick()
-    expect(h.settled()).toEqual({ m2: 'rejected' })
-    expect([...h.turns.heldSends]).toEqual(['m1', 'm3'])
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'rejected' })
+    expect([...h.turns.heldSends]).toEqual(['m3'])
 
     await reachReadPoint(h)
     expect(h.endedTurns()).toEqual(['m1'])
@@ -139,8 +140,8 @@ describe('several messages sent while agy is replying', () => {
 
     h.reply('One answer to all.')
     await tick()
-    expect([...h.turns.heldSends]).toEqual(['m2'])
-    expect(h.settled()).toEqual({ m1: 'sent', m3: 'in m2' })
+    expect(h.turns.heldSends.size).toBe(0)
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'in m2' })
   })
 
   it('sends messages that waited behind an answered one in order, as soon as it can', async () => {
@@ -184,7 +185,7 @@ describe('Stop with several messages waiting', () => {
     h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
     await tick()
     expect(h.cancels()).toBe(1)
-    expect(h.settled()).toEqual({ m1: 'sent', m3: 'sent', m4: 'sent' })
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'sent', m4: 'sent' })
 
     h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
     h.agent.reply(h.prompts[2]!, { stopReason: 'end_turn' })

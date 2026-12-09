@@ -332,7 +332,7 @@ describe('ACP concurrent session/prompt steering', () => {
     expect(await chat.drawn()).toEqual(unmarked)
   })
 
-  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {
+  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {
     const chat = await openAntigravityChat()
     const firstMail = await chat.mail()
     const steer1 = await chat.request(PROMPT, 1)
@@ -340,16 +340,10 @@ describe('ACP concurrent session/prompt steering', () => {
       sessionId: SESSION,
       prompt: [{ type: 'text', text: MAIL_TEXT }]
     })
-    expect(chat.methods()).toEqual([PROMPT, PROMPT])
 
-    // A second mail waits in the host queue while the first concurrent steer is still in flight.
+    // The agent reads every waiting message together, so a second mail goes out at once.
     const secondMailText = 'Follow-up coordinator instructions.'
     const secondMail = await chat.mail(secondMailText)
-    expect(await chat.submissions(secondMail)).toEqual([])
-    expect(chat.methods()).toEqual([PROMPT, PROMPT])
-
-    // When the first turn yields, steer 1 promotes and the host immediately injects steer 2.
-    await chat.finish()
     const steer2 = await chat.request(PROMPT, 2)
     expect(steer2.params).toEqual({
       sessionId: SESSION,
@@ -357,6 +351,7 @@ describe('ACP concurrent session/prompt steering', () => {
     })
     expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
 
+    await chat.finish()
     chat.agent.reply(steer1, { stopReason: 'end_turn' })
     chat.agent.reply(steer2, { stopReason: 'end_turn' })
     await eventually(async () => {

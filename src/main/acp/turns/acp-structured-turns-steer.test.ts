@@ -364,7 +364,8 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       idle = true
     })
 
-    expect(h.turns.stop(5_000)).toBe(true)
+    // Both are on the wire, so Stop has nothing queued to withdraw.
+    expect(h.turns.stop(5_000)).toBe(false)
     await h.child.cancel()
     await tick()
 

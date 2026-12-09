@@ -289,11 +289,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
-    // One mail at a time: the host keeps later mail until a held steer settles.
+    // The host keeps later messages until a held steer settles, unless the agent takes them now.
     return childState.isAcpReadySession(session) &&
       session.turns.running &&
       session.turns.steersMail &&
-      !session.turns.holdsSteers &&
+      session.turns.takesSteerNow &&
       !this.preparingMail.get(session)
       ? 'inject'
       : 'queue'
