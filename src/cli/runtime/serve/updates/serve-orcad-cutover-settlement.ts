@@ -1,9 +1,5 @@
 /** Ends a cutover on one proven slot. Collection is never run here: the generation that serves next owns it. */
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
 import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type {
@@ -25,7 +21,7 @@ import {
   writeOrcadActivationRecord,
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
-import { readBaseTarballManifest } from './serve-orcad-slot-selection'
+import { baseOutranksActiveSlot, readBaseTarballManifest } from './serve-orcad-slot-selection'
 import { supervisedOrcadRecoveryOptions } from './serve-orcad-recovery-options'
 import {
   clearOrcadUpdateFailureNotice,
@@ -38,17 +34,14 @@ export async function resolveCutoverIncumbent(options: {
   fromVersion: string
   recordBefore: OrcadActivationRecord
   slotOpts: OrcadSlotOptions
-}): Promise<{ incumbent: OrcadSlotIdentity; previousBase?: OrcadBaseIdentity }> {
+}): Promise<{
+  incumbent: OrcadSlotIdentity
+  previousBase?: OrcadBaseIdentity
+  effectiveRecordBefore: OrcadActivationRecord
+}> {
   const { recordBefore, slotOpts } = options
   const base = await readBaseTarballManifest(options.appRoot)
-  const newerBase =
-    base !== null &&
-    recordBefore.active !== null &&
-    recordBefore.activeAppVersion !== undefined &&
-    isValidAppVersion(recordBefore.activeAppVersion) &&
-    isValidAppVersion(base.appVersion) &&
-    compareAppVersions(recordBefore.activeAppVersion, base.appVersion) < 0
-  const incumbentIsBase = !recordBefore.active || newerBase
+  const incumbentIsBase = !recordBefore.active || baseOutranksActiveSlot(base, recordBefore)
   const recorded = incumbentIsBase ? base?.appVersion : recordBefore.activeAppVersion
   if (recorded !== options.fromVersion) {
     throw new Error(
@@ -56,7 +49,10 @@ export async function resolveCutoverIncumbent(options: {
     )
   }
   if (!incumbentIsBase && recordBefore.active) {
-    return { incumbent: await resolveOrcadSlotIdentity(slotOpts, recordBefore.active) }
+    return {
+      incumbent: await resolveOrcadSlotIdentity(slotOpts, recordBefore.active),
+      effectiveRecordBefore: recordBefore
+    }
   }
   if (!base) {
     throw new Error('the base tarball manifest is missing.')
@@ -65,7 +61,8 @@ export async function resolveCutoverIncumbent(options: {
   const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
   return {
     incumbent: { version: base.orcadVersion, remoteDir, buildHash },
-    previousBase: { orcadVersion: base.orcadVersion, buildHash }
+    previousBase: { orcadVersion: base.orcadVersion, buildHash },
+    effectiveRecordBefore: { ...recordBefore, active: null, activeAppVersion: undefined }
   }
 }
 

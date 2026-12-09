@@ -486,7 +486,8 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
       active: CANDIDATE,
       activeAppVersion: '1.4.306',
       previous: null,
-      previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: expect.any(String) }
+      previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: expect.any(String) },
+      snapshot: { readableByVersion: null }
     })
     expect(after.previousAppVersion).toBeUndefined()
     expect(existsSync(profile.paths.fence)).toBe(false)

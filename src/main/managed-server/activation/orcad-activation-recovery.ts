@@ -201,9 +201,9 @@ async function reconcileOrcadTransaction(
   const recovery = await recoverOrcadIncumbent(options, {
     transactionStartedAt: transaction.startedAt,
     launchedVersion: plan.launchedVersion,
-    incumbent: plan.activeVersion
-      ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
-      : ((await options.fallbackIncumbent?.()) ?? null),
+    incumbent:
+      (await options.fallbackIncumbent?.(transaction.recordBefore)) ??
+      (plan.activeVersion ? await resolveOrcadSlotIdentity(options, plan.activeVersion) : null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState,
     candidateProcess:

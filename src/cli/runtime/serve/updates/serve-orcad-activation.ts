@@ -5,8 +5,6 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import type { OrcadBaseIdentity } from '../../../../main/managed-server/activation/orcad-activation-record'
-import type { OrcadSlotIdentity } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   captureOrcadActivationSnapshot,
@@ -132,18 +130,18 @@ export async function executeSupervisedOrcadCutover(options: {
           return refuse(`candidate slot ${candidateVersion} is missing its runtime executable.`)
         }
         // Without a provable way back the incumbent is restarted rather than replaced.
-        let incumbent: OrcadSlotIdentity
-        let previousBase: OrcadBaseIdentity | undefined
+        let resolved
         try {
-          ;({ incumbent, previousBase } = await resolveCutoverIncumbent({
+          resolved = await resolveCutoverIncumbent({
             appRoot: options.appRoot,
             fromVersion: intent.fromVersion,
             recordBefore,
             slotOpts
-          }))
+          })
         } catch (error) {
           return refuse(`the build to return to could not be identified: ${errorMessage(error)}`)
         }
+        const { incumbent, previousBase, effectiveRecordBefore } = resolved
         if (isStopped()) {
           await refuse('the server was stopped before the cutover.')
           return { kind: 'interrupted' }
@@ -212,7 +210,11 @@ export async function executeSupervisedOrcadCutover(options: {
         } catch (error) {
           return settle(`the profile is in use: ${errorMessage(error)}`, false, rolledBack)
         }
-        const captured = await captureOrcadActivationSnapshot(slotOpts, transaction, recordBefore)
+        const captured = await captureOrcadActivationSnapshot(
+          slotOpts,
+          transaction,
+          effectiveRecordBefore
+        )
         if (captured.state === 'failed') {
           const detail = captured.reason ? `: ${captured.reason}` : ''
           return settle(`profile state could not be snapshotted${detail}.`, false, rolledBack)
@@ -272,9 +274,7 @@ export async function executeSupervisedOrcadCutover(options: {
                 slotOpts,
                 userDataPath,
                 intent,
-                recordBefore: previousBase
-                  ? { ...recordBefore, active: null, activeAppVersion: undefined }
-                  : recordBefore,
+                recordBefore: effectiveRecordBefore,
                 snapshot: captured.snapshot,
                 transaction,
                 previousBase

@@ -71,6 +71,9 @@ describe('classifyStandaloneOrcadInstall', () => {
       'activated-slot'
     )
   })
+})
+
+describe('orcadRemoteUpdaterLaunchArch', () => {
   it('allows supervised Linux x64 launches and gates arm64 off', () => {
     expect(
       orcadRemoteUpdaterLaunchArch({

@@ -3,7 +3,7 @@ import { execOrcadStateMutation } from '../host-state/orcad-state-mutation-exec'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
-import { ORCAD_STATE_SNAPSHOT_DIR } from './orcad-activation-record'
+import { ORCAD_STATE_SNAPSHOT_DIR, type OrcadActivationRecord } from './orcad-activation-record'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type {
   OrcadCandidateProcess,
@@ -33,8 +33,8 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   acceptChangedState?: boolean
   /** A foreground supervisor starts the recovered slot itself. */
   skipIncumbentLaunch?: boolean
-  /** The base tarball a first standalone cutover replaced; resolved only when an undo needs it. */
-  fallbackIncumbent?: () => Promise<OrcadSlotIdentity | null>
+  /** The base tarball a standalone cutover started from (including a newer manual base over an older record); resolved only when an undo needs it. */
+  fallbackIncumbent?: (recordBefore: OrcadActivationRecord) => Promise<OrcadSlotIdentity | null>
   /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
   stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
   /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
