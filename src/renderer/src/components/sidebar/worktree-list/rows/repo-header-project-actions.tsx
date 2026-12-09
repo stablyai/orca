@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -60,12 +60,27 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   useTranslation()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  // Right-clicking the project name opens the same menu as its "…" button.
+  useEffect(() => {
+    const header = triggerRef.current?.closest('[data-repo-header-id]')
+    if (!header) {
+      return
+    }
+    const openFromContextMenu = (event: Event): void => {
+      event.preventDefault()
+      setOpen(true)
+    }
+    header.addEventListener('contextmenu', openFromContextMenu)
+    return () => header.removeEventListener('contextmenu', openFromContextMenu)
+  }, [])
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               type="button"
               variant="ghost"
               size="icon-xs"

@@ -1,6 +1,7 @@
 import type { AppState } from '../../types'
 import { workspaceEditorFiles } from '../editor/tabs/workspace-editor-files'
 import { hasSplitLandingGroup } from './split-landing-groups'
+import { gridViewStore, shownGridColumns } from '@/lib/workspace/grid-view/grid-view-core-store'
 
 // Last user-close lands on welcome; failed-create cleanup preserves selection.
 type LandingState = Pick<
@@ -26,6 +27,8 @@ export function landsOnEmptiedWorktree(
   return (
     current.activeWorktreeId === worktreeId &&
     remainingTabs === 0 &&
+    // A grid cell stays on screen, empty; the close reaction then makes a neighbour cell active.
+    !shownGridColumns(gridViewStore.getState(), worktreeId) &&
     (current.tabsByWorktree[worktreeId] ?? []).length === 0 &&
     (current.browserTabsByWorktree[worktreeId] ?? []).length === 0 &&
     workspaceEditorFiles(current.openFiles, current.unifiedTabsByWorktree[worktreeId]).length ===

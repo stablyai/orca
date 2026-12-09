@@ -27818,6 +27818,35 @@
   "mediaPreview": {
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
+  "gridView": {
+    "menu": {
+      "addToView": "Add to View",
+      "viewFull": "View Is Full"
+    },
+    "palette": {
+      "closeView": "Close View",
+      "closeViewDescription": "End the grid view; its workspaces keep running.",
+      "verbs": {
+        "closeGrid": "close grid",
+        "closeView": "close view"
+      }
+    },
+    "cell": {
+      "focus": "Show alone",
+      "remove": "Remove from view",
+      "back": "Back to view"
+    },
+    "settings": {
+      "title": "Grid view",
+      "description": "Shows several projects side by side. Drag a project from the sidebar onto the workspace, or use Add to View on its menu.",
+      "copy": "Shows several projects side by side, each with its own tabs. Drag a project from the sidebar onto the workspace, or use Add to View on its menu. Desktop only; turning this off closes the view.",
+      "keywords": {
+        "grid": "grid",
+        "split": "side by side",
+        "projects": "projects"
+      }
+    }
+  },
   "workspace": {
     "branchChoice": {
       "title": "Branch for this worktree",
@@ -28784,6 +28813,13 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
+      "gridViewActivateCell": "Make grid cell 1–9 active",
+      "gridViewToggleFocus": "Show active grid cell alone / back to view",
+      "gridViewActivateLeft": "Make the grid cell to the left active",
+      "gridViewActivateRight": "Make the grid cell to the right active",
+      "gridViewActivateUp": "Make the grid cell above active",
+      "gridViewActivateDown": "Make the grid cell below active",
+      "gridViewClose": "Close grid view",
       "pageSearch": "Search this page"
     },
     "group": {

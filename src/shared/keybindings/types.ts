@@ -12,6 +12,7 @@ export type KeybindingScope =
   | 'chat'
   | 'settings'
   | 'botItem'
+  | 'gridView'
 
 export type KeybindingContext = 'app' | 'terminal' | 'browser'
 
@@ -53,6 +54,13 @@ export type KeybindingActionId =
   | 'sidebar.sleepingWorkspaces.toggle'
   | 'sidebar.childWorkspaces.toggle'
   | 'sidebar.projects.toggleCollapse'
+  | 'gridView.focusCellByIndex'
+  | 'gridView.toggleFocus'
+  | 'gridView.activateLeft'
+  | 'gridView.activateRight'
+  | 'gridView.activateUp'
+  | 'gridView.activateDown'
+  | 'gridView.close'
   | 'sidebar.focusWorktreeList'
   | 'floatingTerminal.toggle'
   | 'floatingWorkspace.maximize'

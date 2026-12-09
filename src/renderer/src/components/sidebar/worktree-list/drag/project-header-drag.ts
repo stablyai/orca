@@ -1,8 +1,14 @@
 import {
+  dropProjectIntoGridView,
+  endGridViewSidebarDrag,
+  trackGridViewSidebarDrag
+} from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
+import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { measureRootProjectHeaderDragRects } from './root-project-header-drop'
+import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import {
@@ -132,6 +138,7 @@ export function useRepoHeaderDrag({
   const endDrag = useCallback(
     (commit: boolean) => {
       cancelAutoscroll()
+      endGridViewSidebarDrag()
       const session = dragSessionRef.current
       if (!session) {
         setState(INITIAL_REPO_DRAG_STATE)
@@ -249,12 +256,18 @@ export function useRepoHeaderDrag({
       }
       refreshHeaderRects()
       applyDrop(session.repo.id, computeDrop(e.clientY))
+      trackGridViewSidebarDrag(e.clientX, e.clientY)
       ensureAutoscroll()
     }
     const onPointerEnd = (e: PointerEvent): void => {
       const session = dragSessionRef.current
       if (session && e.pointerId === session.pointerId) {
-        endDrag(e.type === 'pointerup')
+        // A project released over the grid view goes there instead of being reordered.
+        const intoGrid =
+          e.type === 'pointerup' &&
+          session.promoted &&
+          dropProjectIntoGridView(session.repo.id, e.clientX, e.clientY)
+        endDrag(e.type === 'pointerup' && !intoGrid)
       }
     }
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -291,19 +304,7 @@ export function useRepoHeaderDrag({
     sessionArmed
   ])
 
-  useEffect(() => {
-    if (state.draggingRepoId === null) {
-      return
-    }
-    const body = document.body
-    const { cursor: prevCursor, userSelect: prevUserSelect } = body.style
-    body.style.cursor = 'grabbing'
-    body.style.userSelect = 'none'
-    return () => {
-      body.style.cursor = prevCursor
-      body.style.userSelect = prevUserSelect
-    }
-  }, [state.draggingRepoId])
+  useHeaderDragBodyCursor(state.draggingRepoId !== null)
 
   const onHandlePointerDown = useCallback((event: React.PointerEvent<HTMLElement>, repo: Repo) => {
     const session = createProjectHeaderDragSession({

@@ -1,3 +1,4 @@
+import { GRID_VIEW_YIELDING_ACTION_IDS } from './definitions-grid-view'
 import type {
   FindKeybindingConflictOptions,
   KeybindingActionId,
@@ -225,6 +226,10 @@ export function findKeybindingConflictsForDefinitions(
         )
       })
     }))
+    .map((conflict) => ({
+      ...conflict,
+      actionIds: withoutYieldingGridOverlap(conflict.actionIds)
+    }))
     .filter((conflict) => {
       if (conflict.actionIds.length < 2) {
         return false
@@ -236,6 +241,22 @@ export function findKeybindingConflictsForDefinitions(
       seenConflictKeys.add(key)
       return true
     })
+}
+
+/**
+ * A grid arrow sharing its chord with only what it yields to outside the grid (worktree history, bot items)
+ * is scoped, not a conflict: it leaves the conflict, and whatever else collides there is still reported.
+ */
+function withoutYieldingGridOverlap(actionIds: KeybindingActionId[]): KeybindingActionId[] {
+  const others = actionIds.filter((id) => !isGridArrow(id))
+  return others.length === actionIds.length - 1 &&
+    others.every((id) => GRID_VIEW_YIELDING_ACTION_IDS.has(id))
+    ? others
+    : actionIds
+}
+
+function isGridArrow(actionId: KeybindingActionId): boolean {
+  return actionId.startsWith('gridView.activate')
 }
 
 function setIntersects<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {

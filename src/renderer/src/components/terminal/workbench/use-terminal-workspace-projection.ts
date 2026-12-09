@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
@@ -9,6 +10,10 @@ import { useContextualTour } from '../../contextual-tours/use-contextual-tour'
 import { findFocusedSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import type { TerminalWorkspaceStoreController } from './use-terminal-workspace-store-bindings'
 import { useWorktreeFiles } from '../workspace-files/use-worktree-files'
+import { useGridViewState, getShownWorkspaceIds } from '@/lib/workspace/grid-view/grid-view-store'
+import { shownCellTerminalTabIds } from './shown-cell-terminal-tabs'
+
+const EMPTY_TAB_IDS: string[] = []
 
 // Read every render: the titlebar strip can mount after this host. A hook result is never memoized.
 function useTitlebarTabsTarget(): HTMLElement | null {
@@ -33,8 +38,22 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     tabsByWorktree,
     workspaceSessionReady
   } = controller
+  const gridViewState = useGridViewState()
+  const shownWorkspaceIds = getShownWorkspaceIds(gridViewState, activeWorktreeId)
+  // Every grid cell is on screen, so its visible terminals stay foreground even before their panes mount.
+  const shownCellTabIds = useAppStore(
+    useShallow((state) =>
+      activeView === 'terminal' && shownWorkspaceIds.length > 1
+        ? shownCellTerminalTabIds(
+            shownWorkspaceIds,
+            state.groupsByWorktree,
+            state.unifiedTabsByWorktree
+          )
+        : EMPTY_TAB_IDS
+    )
+  )
   const foregroundTerminalTabIds = useMemo(() => {
-    const ids = new Set<string>()
+    const ids = new Set<string>(shownCellTabIds)
     if (activeView === 'terminal' && activeTabType === 'terminal' && activeTabId) {
       ids.add(activeTabId)
     }
@@ -42,7 +61,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
       ids.add(portal.tabId)
     }
     return Array.from(ids)
-  }, [activeTabId, activeTabType, activeView, activityTerminalPortals])
+  }, [activeTabId, activeTabType, activeView, activityTerminalPortals, shownCellTabIds])
 
   useEffect(() => {
     setForegroundTerminalTabIds(foregroundTerminalTabIds)
@@ -67,6 +86,14 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     }
     ensureWorktreeRootGroup(activeWorktreeId)
   }, [activeWorktreeId, ensureWorktreeRootGroup])
+
+  // Grid cells beside it need a root group too, or a restored cell without a saved layout draws nothing.
+  const shownCellsKey = shownWorkspaceIds.join('\n')
+  useEffect(() => {
+    for (const workspaceId of shownCellsKey ? shownCellsKey.split('\n') : []) {
+      ensureWorktreeRootGroup(workspaceId)
+    }
+  }, [shownCellsKey, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
   const worktreeBrowserTabs = renderedActiveWorktreeId

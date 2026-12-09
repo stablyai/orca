@@ -1,3 +1,4 @@
+import { gridViewProjectGroupDrag } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -241,6 +242,7 @@ export function useProjectGroupHeaderDrag({
       }
       refreshHeaderRects()
       applyDrop(session.groupId, computeDrop(event.clientY))
+      gridViewProjectGroupDrag.track(event)
       ensureAutoscroll()
     }
     const onPointerUp = (event: PointerEvent): void => {
@@ -248,7 +250,8 @@ export function useProjectGroupHeaderDrag({
       if (!session || event.pointerId !== session.pointerId) {
         return
       }
-      endDrag(true)
+      // A folder project released over the grid view goes there instead of being reordered.
+      endDrag(!gridViewProjectGroupDrag.drop(session, event))
     }
     const onPointerCancel = (event: PointerEvent): void => {
       const session = dragSessionRef.current

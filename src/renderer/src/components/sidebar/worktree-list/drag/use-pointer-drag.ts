@@ -18,6 +18,7 @@ import type {
 import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
+import { hasGridViewDropTarget } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
 import { flushWorktreePointerDragFrame } from './pointer-flush'
 import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, type WorktreePointerDrag } from './row-state'
@@ -182,7 +183,8 @@ export function useWorktreePointerDrag(args: {
         (session.getWorktreeDragGroups().find((group) => group.key === sourceGroupKey)?.worktreeIds
           .length ?? 0) <= 1 &&
         !hasWorkspaceKanbanSidebarDropBoard() &&
-        !canPreviewWorkspaceBoardOnDrag
+        !canPreviewWorkspaceBoardOnDrag &&
+        !hasGridViewDropTarget()
       ) {
         return
       }

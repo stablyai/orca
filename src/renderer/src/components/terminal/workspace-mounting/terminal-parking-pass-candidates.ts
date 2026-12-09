@@ -46,7 +46,7 @@ export function collectTerminalParkingPassCandidates(
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
-    renderedActiveWorktreeId,
+    shownWorktreeIds,
     tabsByWorktree,
     terminalParkingEnabled,
     terminalSshParkingEnabled,
@@ -96,7 +96,7 @@ export function collectTerminalParkingPassCandidates(
       owner.budget.delete(worktreeId)
       continue
     }
-    const isVisible = activeView === 'terminal' && renderedActiveWorktreeId === worktreeId
+    const isVisible = activeView === 'terminal' && shownWorktreeIds.has(worktreeId)
     const shouldMeasureHiddenWorktree =
       !isVisible && measurableBackgroundWorktreeIdsRef.current.has(worktreeId)
     const hasActivityTerminalPortal = activityTerminalPortals.some(

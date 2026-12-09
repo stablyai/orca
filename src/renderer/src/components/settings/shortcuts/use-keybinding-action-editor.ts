@@ -1,3 +1,4 @@
+import { useCanUseGridView } from '@/lib/workspace/grid-view/grid-view-store'
 import { useMemo, useState } from 'react'
 import {
   findKeybindingConflictsForDefinitions,
@@ -61,6 +62,7 @@ export function useKeybindingActionEditor() {
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
+  const gridViewAvailable = useCanUseGridView()
   const missionControlConflictMessage = t(
     'auto.components.settings.shortcutDefinitionCatalog.missionControlConflict',
     'Blocked by Mission Control. Remap here or change it in System Settings.'
@@ -77,11 +79,13 @@ export function useKeybindingActionEditor() {
           macCapturedDigitChords,
           missionControlConflictMessage,
           floatingWorkspaceShortcutsActive,
-          workspaceBoardAvailable
+          workspaceBoardAvailable,
+          gridViewAvailable
         },
         t
       ),
     [
+      gridViewAvailable,
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,

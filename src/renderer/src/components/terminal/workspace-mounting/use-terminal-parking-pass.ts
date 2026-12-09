@@ -1,4 +1,5 @@
 import { MountedTerminalWorktrees } from './split-group-mount'
+import { addShownWorktreeTransitions } from './shown-worktree-transitions'
 import { useEffect, useRef } from 'react'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
 import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
@@ -29,6 +30,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     setEvictionExemptTerminalTabIds,
     setForceParkedTerminalWorktreeIds,
     setParkedTerminalWorktreeIds,
@@ -61,17 +63,11 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
       }
     }
     if (previous) {
-      if (
-        previous.activeView !== activeView ||
-        previous.renderedActiveWorktreeId !== renderedActiveWorktreeId
-      ) {
-        if (previous.renderedActiveWorktreeId) {
-          dirty.add(previous.renderedActiveWorktreeId)
-        }
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
-      }
+      addShownWorktreeTransitions(dirty, previous, {
+        activeView,
+        renderedActiveWorktreeId,
+        shownWorktreeIds
+      })
       if (previous.activityTerminalPortals !== activityTerminalPortals) {
         for (const portal of [...previous.activityTerminalPortals, ...activityTerminalPortals]) {
           dirty.add(portal.worktreeId)
@@ -290,6 +286,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     pendingStartupByTabId,
     pairedRuntimeParkingEnvironmentIds,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     setEvictionExemptTerminalTabIds,
     setForceParkedTerminalWorktreeIds,
     setParkedTerminalWorktreeIds,

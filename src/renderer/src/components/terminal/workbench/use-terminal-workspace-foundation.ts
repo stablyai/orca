@@ -1,4 +1,6 @@
 import { useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
+import { gridViewStore } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-mount'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -23,6 +25,7 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '../../../store/types'
+import { useShownWorkspaceIds } from '@/lib/workspace/grid-view/grid-view-store'
 
 /** Activation admits detected rows the sidebar hides; without a surface the active workspace renders blank. */
 function selectUnlistedActiveWorktreePath(state: AppState): string | null {
@@ -54,6 +57,8 @@ export function useTerminalWorkspaceFoundation() {
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   const renderedActiveWorktreeId = activeWorktreeId
+  // On screen in the workbench: the active workspace, or every grid cell while the grid shows.
+  const shownWorktreeIds = useShownWorkspaceIds(renderedActiveWorktreeId)
   const activeWorktreeDeferralHostId = useAppStore((state) =>
     getResolvedExecutionHostIdForWorktree(state, renderedActiveWorktreeId)
   )
@@ -64,6 +69,7 @@ export function useTerminalWorkspaceFoundation() {
       : null
   // Without a resolved host, active workspace cannot affect projection; omit it to avoid rebuilding every surface on switches.
   const activeFolderSurfaceId = activeFolderSurfaceHostId ? renderedActiveWorktreeId : null
+  const gridCellHosts = useStore(gridViewStore, (state) => state.hostByWorkspaceId)
   const wslMovedSurfacesKey = useAppStore(selectWslMovedSurfacesKey)
   const unlistedActivePath = useAppStore(selectUnlistedActiveWorktreePath)
   // Null while a listed workspace is active, so ordinary switches keep the projection.
@@ -73,7 +79,8 @@ export function useTerminalWorkspaceFoundation() {
       worktreesById,
       folderWorkspaces,
       activeWorkspaceId: activeFolderSurfaceId,
-      activeWorkspaceResolvedHostId: activeFolderSurfaceHostId
+      activeWorkspaceResolvedHostId: activeFolderSurfaceHostId,
+      cellHosts: gridCellHosts
     })
     // WSL-moved chats and a hidden active worktree mount beside the catalog, which lists neither.
     const unlisted = parseWslMovedSurfacesKey(wslMovedSurfacesKey)
@@ -90,6 +97,7 @@ export function useTerminalWorkspaceFoundation() {
     folderWorkspaces,
     activeFolderSurfaceId,
     activeFolderSurfaceHostId,
+    gridCellHosts,
     wslMovedSurfacesKey,
     unlistedActiveId,
     unlistedActivePath
@@ -138,6 +146,7 @@ export function useTerminalWorkspaceFoundation() {
     workspaceSurfaceIdSet,
     activeWorktreeId,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     activeWorktreeDeferralHostId,
     activeView,
     tabsByWorktree,

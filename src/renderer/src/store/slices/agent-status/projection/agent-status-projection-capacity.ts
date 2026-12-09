@@ -1,4 +1,5 @@
 import type { AppState } from '../../../types'
+import { onScreenWorkspaceIds } from '@/lib/workspace/grid-view/grid-view-core-store'
 import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import {
   classifyEvictionCandidate,
@@ -137,6 +138,8 @@ export function projectionEvictionKeys(
   if (candidates.length >= needed) {
     return candidates
   }
+  // Every workspace on screen (each drawn grid cell, else the active one) is kept before the rest.
+  const onScreen = new Set(onScreenWorkspaceIds(activeWorktreeId))
   const isActiveWorkspaceKey = (key: string): boolean => {
     if (!activeWorktreeId) {
       return false
@@ -150,7 +153,7 @@ export function projectionEvictionKeys(
         const tabId = row?.tabId ?? getTabIdFromPaneKey(key)
         return tabId ? data.tabWorktrees.get(tabId) : undefined
       })()
-    return worktreeId === activeWorktreeId
+    return worktreeId !== undefined && onScreen.has(worktreeId)
   }
   const selectLive = (
     heap: KeyedDeadlines,
