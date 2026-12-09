@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
@@ -20,14 +20,12 @@ export function LazyAutomationsPageEditorDialog({
   const { createOpen } = controller.local
   const [hasOpened, setHasOpened] = useState(createOpen)
 
-  useEffect(() => {
-    if (createOpen && !hasOpened) {
-      setHasOpened(true)
-    }
-  }, [createOpen, hasOpened])
+  if (createOpen && !hasOpened) {
+    setHasOpened(true)
+  }
 
   // Stay mounted once opened so Radix Presence runs the dialog's exit animation on close.
-  if (!hasOpened && !createOpen) {
+  if (!hasOpened) {
     return null
   }
   return (

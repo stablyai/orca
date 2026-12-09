@@ -108,7 +108,13 @@ export function AutomationDetailActions({
           </TooltipContent>
         ) : null}
       </Tooltip>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) {
+            preloadAutomationsEditorDialog()
+          }
+        }}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
