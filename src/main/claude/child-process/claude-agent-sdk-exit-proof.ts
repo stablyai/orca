@@ -7,6 +7,7 @@ import {
   captureDescendantSnapshot,
   type DescendantSnapshot
 } from '../../pty/process-retirement/pty-descendant-termination'
+import type { TaskkillRoot } from '../../git/command-runner/process-capture/spawned-command-tree-kill'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import {
   createWindowsProcessTreeJudge,
@@ -29,7 +30,7 @@ const TREE_VERDICT_TRUST: Record<DescendantTreeVerdict, number> = {
   exited: 2
 }
 
-type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited'>
+type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited'> & TaskkillRoot
 
 // A missing or exited root may have reparented descendants; its walk cannot prove an empty tree.
 function admissibleTree(
@@ -108,7 +109,7 @@ export function createClaudeChildTreeReaper(
     exited,
     terminateTree:
       deps.terminateWindowsTree ??
-      ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site })),
+      ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site, root: child })),
     terminateRoot: () => terminateClaudeRoot({ child, exited }),
     job: deps.windowsJob,
     rootIdentity: deps.windowsRootIdentity,

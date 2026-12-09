@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import type { DescendantSnapshot } from '../../pty/process-retirement/pty-descendant-termination'
 import { createClaudeChildTreeReaper } from './claude-agent-sdk-exit-proof'
@@ -13,17 +14,23 @@ const LIVE_ROOT_TREE: DescendantSnapshot = {
 
 const CHILD = { pid: 42_421, ppid: ROOT_PID, pgid: ROOT_PID, startedAt: 'Sun Dec  6 11:00:01 2026' }
 
+function createLiveRoot() {
+  return Object.assign(new EventEmitter(), {
+    pid: ROOT_PID,
+    exitCode: null,
+    signalCode: null,
+    kill: () => true
+  })
+}
+
 function reaperOver(capture: () => Promise<DescendantSnapshot | null>) {
   const root = { exited: false }
-  const reaper = createClaudeChildTreeReaper(
-    { pid: ROOT_PID, kill: () => true },
-    {
-      site: 'test',
-      platform: 'linux',
-      exited: () => root.exited,
-      captureDescendants: capture
-    }
-  )
+  const reaper = createClaudeChildTreeReaper(createLiveRoot(), {
+    site: 'test',
+    platform: 'linux',
+    exited: () => root.exited,
+    captureDescendants: capture
+  })
   return { reaper, root }
 }
 
@@ -88,19 +95,16 @@ describe('a tree reaper whose root exited', () => {
     ]
     const seenSnapshots: DescendantSnapshot[] = []
     const root = { exited: false }
-    const reaper = createClaudeChildTreeReaper(
-      { pid: ROOT_PID, kill: () => true },
-      {
-        site: 'test',
-        platform: 'linux',
-        exited: () => root.exited,
-        captureDescendants: async () => captures.shift() ?? null,
-        terminateDescendants: async (snapshot) => {
-          seenSnapshots.push(snapshot)
-          return 'exited'
-        }
+    const reaper = createClaudeChildTreeReaper(createLiveRoot(), {
+      site: 'test',
+      platform: 'linux',
+      exited: () => root.exited,
+      captureDescendants: async () => captures.shift() ?? null,
+      terminateDescendants: async (snapshot) => {
+        seenSnapshots.push(snapshot)
+        return 'exited'
       }
-    )
+    })
 
     await reaper.capture()
     await reaper.refresh?.()

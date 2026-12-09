@@ -13,7 +13,22 @@ export type WorkerThreadChildSpec = {
   /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted. */
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
+  /** Over a SharedArrayBuffer: once [0] is set, the launch is withdrawn when dequeued, whatever messages are in flight.
+   * The worker claims it at dequeue by moving [0] from 0 to LAUNCH_CLAIMED, so main can tell a withdrawal came too late. */
+  withdrawWhenSet?: Int32Array
+  /** A child on this worker: when dequeued, the launch is withdrawn unless that child is still running here, its handle holding its pid. */
+  withdrawUnlessLive?: number
+  /** Windows pids bound to their creation times: when dequeued, the launch is withdrawn unless each still names that process. */
+  withdrawUnlessIdentity?: readonly WindowsProcessIdentity[]
 }
+
+export type WindowsProcessIdentity = { pid: number; creationTimeMs: number }
+
+/** withdrawWhenSet[0] once the worker has taken the launch off its queue to start it. */
+export const LAUNCH_CLAIMED = 2
+
+/** A launch bound to pid identities on a worker that can't read creation times; main may recheck and run it. */
+export const WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE = 'ERR_ORCA_WORKER_IDENTITY_UNVERIFIABLE'
 
 export type WorkerThreadProviderOwnerSpec = {
   nonce: string

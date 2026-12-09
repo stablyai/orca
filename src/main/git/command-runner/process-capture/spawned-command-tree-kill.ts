@@ -27,6 +27,8 @@ import {
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
+export { runWindowsTaskkill, type TaskkillRoot } from './windows-taskkill-launch'
+
 const WINDOWS_TREE_KILL_WAIT_MS = 2_000
 const WORKER_PID_WAIT_MS = 5_000
 type TreeKillHandle = {

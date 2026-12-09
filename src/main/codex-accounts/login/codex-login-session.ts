@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { TaskkillRoot } from '../../git/command-runner/process-capture/spawned-command-tree-kill'
 import type { WindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -28,12 +29,10 @@ type LoginOutputStream = {
   off(event: 'data', listener: (chunk: Buffer) => void): unknown
 }
 
-export type CodexLoginChild = {
+export type CodexLoginChild = TaskkillRoot & {
   stdout: LoginOutputStream | null
   stderr: LoginOutputStream | null
   pid?: number
-  exitCode: number | null
-  signalCode: string | null
   kill(): boolean
   on(event: 'error', listener: (error: Error) => void): unknown
   on(event: 'close', listener: (code: number | null) => void): unknown
@@ -54,7 +53,7 @@ type CodexLoginSessionDependencies = {
   killProcessTree: (
     child: CodexLoginChild,
     interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-  ) => void
+  ) => Promise<void>
   /** Registers the handle that abandons this login; the caller clears it. */
   setCancel: (cancel: () => boolean) => void
   /** The browser link codex printed, published as soon as it is complete. */
@@ -152,7 +151,8 @@ async function runCodexLoginProcess(
       let text = ''
       return (chunk) => {
         appendOutput(chunk)
-        if (publishedAuthUrl) {
+        // A cancelled or finished login never opens or offers its link.
+        if (publishedAuthUrl || settled) {
           return
         }
         text = `${text}${chunk.toString()}`.slice(-MAX_LOGIN_OUTPUT_CHARS)
@@ -177,21 +177,20 @@ async function runCodexLoginProcess(
     let timeout: ReturnType<typeof setTimeout> | null = null
     let authWatchInterval: ReturnType<typeof setInterval> | null = null
     let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
-    let loginTreeKilledAfterAuth = false
+    let postAuthKillStarted = false
+    let treeKill: Promise<void> | null = null
     const authJsonPath = join(managedHomePath, 'auth.json')
+    // One tree kill per login: a second would overlap the first, or walk a pid the first freed.
+    const killTree = (): Promise<void> =>
+      (treeKill ??= dependencies.killProcessTree(child, spawnConfig.interactiveLogin))
+    const stopTimers = (): void => {
+      clearTimeout(timeout ?? undefined)
+      clearInterval(authWatchInterval ?? undefined)
+      clearTimeout(postAuthExitTimeout ?? undefined)
+      timeout = authWatchInterval = postAuthExitTimeout = null
+    }
     const cleanupListeners = (): void => {
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
-      if (authWatchInterval) {
-        clearInterval(authWatchInterval)
-        authWatchInterval = null
-      }
-      if (postAuthExitTimeout) {
-        clearTimeout(postAuthExitTimeout)
-        postAuthExitTimeout = null
-      }
+      stopTimers()
       child.stdout?.off('data', readStdout)
       child.stderr?.off('data', readStderr)
       child.off('error', onError)
@@ -199,13 +198,19 @@ async function runCodexLoginProcess(
       void spawnConfig.interactiveLogin?.cleanup()
     }
 
-    const settle = (callback: () => void): void => {
+    // A tree kill settles once it ends (rollback must not meet open files); onError absorbs late errors.
+    const settle = (callback: () => void, killTreeFirst = false): void => {
       if (settled) {
         return
       }
       settled = true
-      cleanupListeners()
-      callback()
+      // No timer may start another kill while this one settles.
+      stopTimers()
+      const treeStopped = killTreeFirst ? killTree() : (treeKill ?? Promise.resolve())
+      void treeStopped.then(() => {
+        cleanupListeners()
+        callback()
+      })
     }
 
     cancellation.setSpawnedCancel(() => {
@@ -217,16 +222,12 @@ async function runCodexLoginProcess(
       if (settled || alreadyAuthenticated) {
         return false
       }
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-      settle(() => rejectPromise(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)))
+      settle(() => rejectPromise(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)), true)
       return true
     })
 
     const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
-    timeout = setTimeout(() => {
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-      settle(() => rejectPromise(timeoutError))
-    }, loginTimeoutMs)
+    timeout = setTimeout(() => settle(() => rejectPromise(timeoutError), true), loginTimeoutMs)
 
     // After credentials change, stop lingering Windows login processes that hold home files open.
     if (process.platform === 'win32' && !wslInfo) {
@@ -239,8 +240,9 @@ async function runCodexLoginProcess(
           authWatchInterval = null
         }
         postAuthExitTimeout = setTimeout(() => {
-          loginTreeKilledAfterAuth = true
-          dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+          postAuthExitTimeout = null
+          postAuthKillStarted = true
+          void killTree()
         }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
       }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
     }
@@ -261,10 +263,7 @@ async function runCodexLoginProcess(
       settle(() => {
         // A forced post-auth exit remains successful unless credentials are definitively absent.
         // An unreadable snapshot cannot revoke success and trigger destructive rollback.
-        if (
-          code === 0 ||
-          (loginTreeKilledAfterAuth && readLoginAuthSnapshot(authJsonPath) !== null)
-        ) {
+        if (code === 0 || (postAuthKillStarted && readLoginAuthSnapshot(authJsonPath) !== null)) {
           resolvePromise()
           return
         }
