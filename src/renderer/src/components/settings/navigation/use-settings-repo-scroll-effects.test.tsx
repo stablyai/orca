@@ -29,9 +29,11 @@ function renderAgentsDeepLink(options?: {
   const setHighlightedSettingsTarget = vi.fn()
   const setActiveSectionId = vi.fn()
   const setPendingNavRequestTick = vi.fn()
-  const pendingNavSectionRef = { current: 'agents' as string | null }
-  const pendingScrollTargetRef = { current: (options?.targetId ?? TARGET_ID) as string | null }
-  const pendingFocusTargetRef = { current: null as string | null }
+  const pendingNavSectionRef: { current: string | null } = { current: 'agents' }
+  const pendingScrollTargetRef: { current: string | null } = {
+    current: options?.targetId ?? TARGET_ID
+  }
+  const pendingFocusTargetRef: { current: string | null } = { current: null }
 
   function Harness({
     inventoryState,
@@ -46,9 +48,22 @@ function renderAgentsDeepLink(options?: {
     const pendingFocusWatchRef = useRef<{ cancel: () => void } | null>(null)
     const repoHooksRequestSeqRef = useRef(0)
 
-    const model = {
+    const partialModel: Pick<
+      SettingsStoreModel,
+      | 'activeSectionId'
+      | 'generalSubPage'
+      | 'setGeneralSubPage'
+      | 'setHighlightedSettingsTarget'
+      | 'pendingNavRequestTick'
+      | 'repos'
+      | 'setActiveSectionId'
+      | 'setPendingNavRequestTick'
+      | 'setRepoHooksMap'
+      | 'setSettingsSearchQuery'
+      | 'settingsSearchQuery'
+    > = {
       activeSectionId: 'agents',
-      generalSubPage: 'general',
+      generalSubPage: null,
       setGeneralSubPage: vi.fn(),
       setHighlightedSettingsTarget,
       pendingNavRequestTick: tick,
@@ -58,9 +73,19 @@ function renderAgentsDeepLink(options?: {
       setRepoHooksMap: vi.fn(),
       setSettingsSearchQuery: vi.fn(),
       settingsSearchQuery: ''
-    } as unknown as SettingsStoreModel
+    }
 
-    const interactions = {
+    const partialInteractions: Pick<
+      SettingsInteractionController,
+      | 'contentScrollRef'
+      | 'pendingNavSectionRef'
+      | 'pendingScrollTargetRef'
+      | 'pendingScrollTargetWatchRef'
+      | 'pendingSubsectionScrollFrameRef'
+      | 'pendingFocusTargetRef'
+      | 'pendingFocusWatchRef'
+      | 'repoHooksRequestSeqRef'
+    > = {
       contentScrollRef,
       pendingNavSectionRef,
       pendingScrollTargetRef,
@@ -69,14 +94,26 @@ function renderAgentsDeepLink(options?: {
       pendingFocusTargetRef,
       pendingFocusWatchRef,
       repoHooksRequestSeqRef
-    } as unknown as SettingsInteractionController
+    }
 
-    const navigation = {
-      visibleNavSections: [{ id: 'agents', group: 'capabilities' }],
+    const partialNavigation: Pick<
+      SettingsNavigationModel,
+      'visibleNavSections' | 'visibleSectionIds'
+    > = {
+      visibleNavSections: [],
       visibleSectionIds: new Set(['agents'])
-    } as unknown as SettingsNavigationModel
+    }
 
-    const terminal = { neededRepos: [] } as unknown as SettingsTerminalModel
+    const partialTerminal: Pick<SettingsTerminalModel, 'neededRepos'> = { neededRepos: [] }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness supplies every field read by useSettingsRepoScrollEffects
+    const model = partialModel as SettingsStoreModel
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness supplies every field read by useSettingsRepoScrollEffects
+    const interactions = partialInteractions as SettingsInteractionController
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness supplies every field read by useSettingsRepoScrollEffects
+    const navigation = partialNavigation as SettingsNavigationModel
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness supplies every field read by useSettingsRepoScrollEffects
+    const terminal = partialTerminal as SettingsTerminalModel
 
     useSettingsRepoScrollEffects(model, interactions, navigation, terminal)
 
@@ -87,13 +124,15 @@ function renderAgentsDeepLink(options?: {
           if (node) {
             Object.defineProperty(node, 'scrollHeight', { value: 2400, configurable: true })
             Object.defineProperty(node, 'clientHeight', { value: 600, configurable: true })
-            node.getBoundingClientRect = () =>
-              ({ top: 0, bottom: 600, left: 0, right: 800, width: 800, height: 600 }) as DOMRect
-            node.scrollTo = ((arg?: ScrollToOptions | number) => {
-              const top = typeof arg === 'number' ? arg : (arg?.top ?? 0)
-              node.scrollTop = top
-              scrollToCalls.push(top)
-            }) as typeof node.scrollTo
+            node.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+            Object.defineProperty(node, 'scrollTo', {
+              configurable: true,
+              value: (arg?: ScrollToOptions | number) => {
+                const top = typeof arg === 'number' ? arg : (arg?.top ?? 0)
+                node.scrollTop = top
+                scrollToCalls.push(top)
+              }
+            })
           }
         }}
       >
@@ -102,17 +141,8 @@ function renderAgentsDeepLink(options?: {
           data-settings-search-title={TARGET_TITLE}
           ref={(node) => {
             if (node) {
-              node.getBoundingClientRect = () => {
-                const top = currentTop - (contentScrollRef.current?.scrollTop ?? 0)
-                return {
-                  top,
-                  bottom: top + 48,
-                  left: 0,
-                  right: 760,
-                  width: 760,
-                  height: 48
-                } as DOMRect
-              }
+              node.getBoundingClientRect = () =>
+                new DOMRect(0, currentTop - (contentScrollRef.current?.scrollTop ?? 0), 760, 48)
             }
           }}
         >
