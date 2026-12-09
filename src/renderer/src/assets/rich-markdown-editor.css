@@ -1438,17 +1438,6 @@
   color: var(--muted-foreground);
 }
 
-.rich-markdown-emoji-menu .EmojiPickerReact {
-  --epr-bg-color: var(--popover);
-  --epr-category-label-bg-color: var(--popover);
-  --epr-text-color: var(--popover-foreground);
-  --epr-search-input-bg-color: transparent;
-  --epr-search-input-border-color: var(--border);
-  --epr-hover-bg-color: var(--accent);
-  border: none;
-  font-family: Geist, sans-serif;
-}
-
 .rich-markdown-doc-link-menu[data-slot='popover-content'] {
   position: relative;
   display: flex;

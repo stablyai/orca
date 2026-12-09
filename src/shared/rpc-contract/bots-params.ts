@@ -101,7 +101,9 @@ export const BotChats = lazyZodSchema(() =>
     botId: OptionalString,
     callerSessionId: OptionalString,
     /** Closed chats (earlier Home Chats) too. */
-    all: OptionalBoolean
+    all: OptionalBoolean,
+    /** Only the chats idle at least this long (milliseconds), longest idle first. */
+    idleSinceMs: z.number().int().nonnegative().optional()
   })
 )
 
@@ -237,6 +239,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    chatIdleStopMinutes,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -254,6 +257,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     (updates.avatarColor !== undefined || updates.avatarOutfit !== undefined)
   ) {
     next.avatar = bot.generatedOverMascot
+  }
+  if (chatIdleStopMinutes === null) {
+    delete next.chatIdleStopMinutes
+  } else if (chatIdleStopMinutes !== undefined) {
+    next.chatIdleStopMinutes = chatIdleStopMinutes
   }
   if (offerAnswer) {
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)

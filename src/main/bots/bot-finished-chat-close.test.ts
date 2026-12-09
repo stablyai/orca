@@ -292,6 +292,37 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
   })
 
+  it('leaves a finished task chat open while its bot has auto-close off', async () => {
+    const { store, bot, runtime } = await setup(TASK_CHAT)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    bot.chatAutoClose = 'off'
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+
+    bot.chatAutoClose = 'on-item-done'
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+  })
+
+  it('closes a chat that reported done even when it never held an item', async () => {
+    const { bot, runtime } = await setup(TASK_CHAT)
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'report')).toBe(true)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('closed')
+  })
+
+  it('keeps a chat that reported done open while an item of it is open or auto-close is off', async () => {
+    const { store, bot, runtime } = await setup(TASK_CHAT)
+    addOpenItem(store, bot.id, TASK_CHAT)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'report')).toBe(false)
+
+    const { bot: other, runtime: otherRuntime } = await setup(TASK_CHAT)
+    other.chatAutoClose = 'off'
+    expect(await closeFinishedBotChat(otherRuntime, other.id, TASK_CHAT, 'report')).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
   it('commits retirement cleanly for a tabless background task chat', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg')).toMatchObject({ ok: true })

@@ -34,6 +34,25 @@ type ChatAccountSettings = Partial<
   >
 >
 
+/** The account settings `orca bot chats` labels accounts from; absent when the store is not up. */
+function readChatAccountSettings(
+  runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>
+): ChatAccountSettings | undefined {
+  try {
+    return runtime.requireStore?.().getSettings()
+  } catch {
+    return undefined
+  }
+}
+
+/** Labels a chat's account for `orca bot chats` from the runtime's settings. */
+export function chatAccountResolver(
+  runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>
+): (record: AgentSessionConversationView) => string | undefined {
+  const settings = readChatAccountSettings(runtime)
+  return (record) => resolveChatAccountLabel(record, settings)
+}
+
 /** Resolves a displayable account label for `orca bot chats` from session record + settings. */
 export function resolveChatAccountLabel(
   record: AgentSessionConversationView,
