@@ -109,10 +109,8 @@ export function codexSharedServerProblemFacts(
               : 'none'
       }),
       codex_version: version && CODEX_PROBLEM_VERSION_PATTERN.test(version) ? version : 'unknown',
-      ...(server && {
-        relayed: Boolean(server.relayed),
-        server_age: serverAge(Date.now() - server.startedAt)
-      }),
+      ...(server?.physicalConnection && { relayed: Boolean(server.relay) }),
+      ...(server && { server_age: serverAge(Date.now() - server.startedAt) }),
       ...(leases > 0 && {
         chats_on_server: leases === 1 ? '1' : leases === 2 ? '2' : leases <= 5 ? '3_5' : '6_plus'
       }),

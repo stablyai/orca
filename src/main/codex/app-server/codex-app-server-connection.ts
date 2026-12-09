@@ -101,7 +101,7 @@ async function connectCodexAppServer(
   // its call; the owner is notified only once root exit is proven.
   function handleUnexpectedEnd(cause?: Error, trigger?: CodexAppServerExit['endedBy']): void {
     if (!terminalError) {
-      endedBy = trigger
+      endedBy = closing || managed.rootVerdict === 'exited' ? undefined : trigger
       const error = buildExitError(cause, trigger === 'protocol')
       terminalError = error
       handlers.onClose?.(error)

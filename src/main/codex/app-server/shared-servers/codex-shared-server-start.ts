@@ -95,7 +95,7 @@ export async function startCodexSharedServer(
     onExit: (error, exit) => {
       if (
         initialized &&
-        exit?.expected !== true &&
+        (exit?.expected !== true || exit.endedBy !== undefined) &&
         !server.exited &&
         !providerRelayQuitting() &&
         !server.keep.toDaemon &&
