@@ -15,6 +15,7 @@ import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/vie
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
 import { resetClientAppVersionForTests } from './NativeChatHarnessSwitcherPopover'
 import { TooltipProvider } from '../../../../ui/tooltip'
+import type { NewTabAgentMenuRow } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type {
   NativeChatHarnessSwitchControl,
   NativeChatHarnessSwitchUnavailable
@@ -26,9 +27,45 @@ vi.mock(
   () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
 )
 
+const observedRows = vi.hoisted((): { rows: NewTabAgentMenuRow[] } => ({ rows: [] }))
+const inventoryAgentsSeen = vi.hoisted((): { agents: string[] } => ({ agents: [] }))
+vi.mock('@/lib/agent-session/launch/inventory/useAgentDetectionTarget', () => ({
+  useAgentDetectionTargetForWorktree: () => undefined
+}))
+vi.mock('../../../../agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
+  useAgentMenuObservation: () => ({
+    model: { state: 'settled' as const, rows: observedRows.rows }
+  })
+}))
+vi.mock('../../../../agent/use-agent-launch-picker-inventory', () => ({
+  useAgentLaunchPickerInventory: (_worktreeId: unknown, model: { rows?: NewTabAgentMenuRow[] }) => {
+    const rows = model.rows ?? []
+    inventoryAgentsSeen.agents = rows.map((row) => row.agent)
+    return rows.map((row) => ({
+      agent: row.agent,
+      label: row.agent === 'claude' ? 'Claude' : 'Codex',
+      rows: [row],
+      surfaces: ['chat' as const],
+      defaultSurface: 'chat' as const,
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe' as const,
+        fetchedAt: 1,
+        models: (row.agent === 'claude' ? ['Opus 5.5', 'Sonnet 5.5'] : ['GPT-6.2-Sol']).map(
+          (id) => ({ id, label: id, isDefault: false, efforts: [] })
+        )
+      },
+      catalogRead: 'settled' as const
+    }))
+  }
+}))
+
 afterEach(() => {
   cleanup()
   release.on = true
+  observedRows.rows = []
+  inventoryAgentsSeen.agents = []
   resetClientAppVersionForTests()
   useAppStore.setState({ runtimeEnvironments: [], runtimeStatusByEnvironmentId: new Map() })
   vi.restoreAllMocks()
@@ -111,7 +148,7 @@ function Harness({
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSet?: (id: string, value: unknown) => void
-  entries?: AgentPickerEntry[]
+  entries?: AgentPickerEntry[] | null
   snapshot?: SessionOptionDescriptor[]
   initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
   unavailable?: NativeChatHarnessSwitchUnavailable
@@ -136,7 +173,7 @@ function Harness({
       ? { agent: pick.agent, ...(pickedOptions && { options: pickedOptions }) }
       : undefined,
     switching: false,
-    entries,
+    ...(entries ? { entries } : {}),
     ...(unavailable ? { unavailable } : {}),
     switchTo: async (agent, options) => {
       onSwitch(agent, options)
@@ -338,4 +375,66 @@ it('adds zero host-status listeners while closed and updates all three unavailab
       })
     ).toBeTruthy()
   })
+})
+
+it('keeps ready disabled stubs in the rail on an older remote host without surfacing their models in search', async () => {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { updater: { getVersion: vi.fn(() => Promise.resolve('1.4.295')) } }
+  })
+  const hostEnv: PublicKnownRuntimeEnvironment = {
+    id: 'env-old',
+    name: 'Build Box',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: ''
+  }
+  const hostStatus: RuntimeEnvironmentStatus = {
+    checkedAt: 1,
+    appVersion: '1.4.294',
+    status: {
+      runtimeId: 'rt-old',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      appVersion: '1.4.294'
+    }
+  }
+  useAppStore.setState({
+    runtimeEnvironments: [hostEnv],
+    runtimeStatusByEnvironmentId: new Map([['env-old', hostStatus]])
+  })
+  observedRows.rows = [
+    { kind: 'chat', agent: 'claude' },
+    { kind: 'chat', agent: 'codex' },
+    { kind: 'chat', agent: 'grok', setup: true }
+  ]
+
+  render(
+    <Harness
+      entries={null}
+      unavailable={{ environmentId: 'env-old', reason: 'host-unsupported' }}
+    />
+  )
+
+  expect(inventoryAgentsSeen.agents).toEqual(['claude'])
+  const claudeTab = screen.getByRole('tab', { name: 'Claude' })
+  expect(claudeTab.getAttribute('aria-selected')).toBe('true')
+  expect(claudeTab.getAttribute('aria-disabled')).toBeNull()
+
+  const codexTab = await waitFor(() =>
+    screen.getByRole('tab', { name: 'Update Orca on Build Box to switch to Codex' })
+  )
+  expect(codexTab.getAttribute('aria-disabled')).toBe('true')
+  expect(screen.queryByRole('tab', { name: /Grok/ })).toBeNull()
+
+  await act(async () => fireEvent.change(search(), { target: { value: 'codex' } }))
+  expect(screen.getByText('No models match your search.')).toBeTruthy()
+  await act(async () => fireEvent.change(search(), { target: { value: 'gpt' } }))
+  expect(screen.getByText('No models match your search.')).toBeTruthy()
 })

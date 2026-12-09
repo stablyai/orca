@@ -16,6 +16,7 @@ import {
 } from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../bots/sharing/bot-share-service'
@@ -112,7 +113,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
+      await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
+      void hostSalvageStore()
+        .forget(botId)
+        .catch(() => undefined)
       await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
@@ -223,6 +228,26 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+
+  protected readonly botItemDispatchHolds = {
+    writeRevision: () => this.botItems.itemWrites.value,
+    readHeldDispatches: async (dispatchIds: readonly string[]) => {
+      try {
+        const store = await this.botItems.existingStore(false)
+        if (!store) {
+          return new Set<string>()
+        }
+        const holds = await store.activeCleanupHolds({
+          dispatches: dispatchIds,
+          prs: [],
+          automations: []
+        })
+        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
+      } catch {
+        return 'unverified' as const
+      }
+    }
+  }
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>

@@ -1,43 +1,66 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
 import { botItemEventId } from '../../../../shared/bots/bot-items'
-import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
+import type { BotChatPerson } from '../../../../shared/bots/bot-chat-tree'
+import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
+import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
 import type { RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
 const REFUSAL = 'Only your owner changes items this way, in Orca.'
 
-/** The panel's person: the owner, or the teammate whose share device calls, by their account. */
+function pairedPersonOf(context: RpcContext): BotChatPerson | null {
+  const { caller } = context
+  if (caller?.kind !== 'paired-device' || isOwnersView(context.callerScope)) {
+    return null
+  }
+  const connectionClaim =
+    context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
+  const claim = context.runtime.pairedDeviceAccount?.(caller.deviceId, connectionClaim)
+  if (!claim?.id) {
+    return null
+  }
+  const hostAccountId = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+  if (hostAccountId && claim.id === hostAccountId) {
+    return null
+  }
+  return { accountId: claim.id, name: claim.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME }
+}
+
+/** The panel's person: the owner, or the teammate / paired account acting on the item. */
 export function ownerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, REFUSAL)
   context.runtime.bots.assertEnabled()
   const share = actingTeammateOf(context)
+  const person = share
+    ? {
+        accountId: share.accountId,
+        name: botShareGivenName(
+          context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
+          share.accountId
+        )
+      }
+    : pairedPersonOf(context)
   return {
     kind: 'owner',
     ...(context.pairedDeviceId ? { device: context.pairedDeviceId } : {}),
-    ...(share
-      ? {
-          person: {
-            accountId: share.accountId,
-            name: botShareGivenName(
-              context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
-              share.accountId
-            )
-          }
-        }
-      : {})
+    ...(person ? { person } : {})
   }
 }
 
-/** The caller as an unseen mark's viewer: the owner, or the teammate by account. */
+/** The caller as an unseen mark's viewer: the owner, or the teammate / paired account. */
 export function itemsViewerOf(context: RpcContext): string {
-  return actingTeammateOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
+  return (
+    actingTeammateOf(context)?.accountId ??
+    pairedPersonOf(context)?.accountId ??
+    BOT_ITEM_OWNER_VIEWER
+  )
 }
 
 /** Items a call names must be its named bot's (the shared bot, on a teammate's call). */
@@ -51,10 +74,10 @@ export function assertItemsOfBot(
   }
 }
 
-/** The caller's own seen mark on the bot: the owner's, or the teammate's. */
+/** The caller's own seen mark on the bot: the owner's, or the teammate / paired account's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const share = actingTeammateOf(context)
-  return (share ? bot?.itemsSeenBy?.[share.accountId] : bot?.itemsSeen) ?? 0
+  const viewer = itemsViewerOf(context)
+  return (viewer !== BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeenBy?.[viewer] : bot?.itemsSeen) ?? 0
 }
 
 /** Moves the caller's own seen mark up to `latest`; the mark as saved. */
@@ -71,14 +94,14 @@ export async function markItemsSeen(
   if (latest <= saved) {
     return botItemEventId(saved)
   }
-  const share = actingTeammateOf(context)
+  const viewer = itemsViewerOf(context)
   // One cursor per person in the bot's settings, so their desktop and paired phone agree.
   const updated = await bots.update(botId, (bot) =>
-    share
+    viewer !== BOT_ITEM_OWNER_VIEWER
       ? {
           itemsSeenBy: {
             ...bot.itemsSeenBy,
-            [share.accountId]: Math.max(bot.itemsSeenBy?.[share.accountId] ?? 0, latest)
+            [viewer]: Math.max(bot.itemsSeenBy?.[viewer] ?? 0, latest)
           }
         }
       : { itemsSeen: Math.max(bot.itemsSeen ?? 0, latest) }
