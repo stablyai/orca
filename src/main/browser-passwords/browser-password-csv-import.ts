@@ -42,7 +42,7 @@ const HEADER_ALIASES: Record<CsvColumn, readonly string[]> = {
 
 const COLUMNS: readonly CsvColumn[] = ['url', 'username', 'password', 'note', 'name']
 const HTTP_SCHEME = /^https?:\/\//i
-const NEXT_SCHEME_URL = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/i
+const NEXT_SCHEME_URL = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/gi
 const COMPLETE_HOST = /^(?:\[[0-9a-f:.]+\]|localhost|[^.\s@:/?#\\,]+\.[^/\s@:?#\\,]+)$/i
 const NON_HIERARCHICAL_SCHEME =
   /^(?:mailto|ssh|otpauth|sip|sips|xmpp|acct|tel|sms|urn|news|data|javascript|about|cid|mid|im|pres|geo|magnet|bitcoin):/i
@@ -131,8 +131,21 @@ function trimHttpAuthorityComma(candidate: string): string | null {
     if (isCompleteHostPort(beforeHost) && isLaterAuthorityItem(authority, rest, hostComma + 1)) {
       return candidate.slice(0, schemeLength + hostComma).trimEnd()
     }
+    // Untrimmed comma in the host is always rejected by `parseWebUrl`; skip parsing this segment.
+    return ''
   }
   return candidate
+}
+
+function resolveCandidateUrl(raw: string): string | null {
+  if (!HTTP_SCHEME.test(raw)) {
+    return ''
+  }
+  const cleaned = trimHttpAuthorityComma(raw)
+  if (cleaned === null) {
+    return null
+  }
+  return cleaned.length > 0 && toBrowserPasswordOrigin(cleaned) !== null ? cleaned : ''
 }
 
 /** Bitwarden and Proton Pass join multiple URIs with `,` or `, `; pick the first valid http(s) URL. */
@@ -140,20 +153,18 @@ function extractFirstWebUrl(cell: string): string {
   if (!cell.includes(',')) {
     return cell
   }
-  for (const rawPart of cell.split(NEXT_SCHEME_URL)) {
-    const raw = rawPart.trim()
-    if (!HTTP_SCHEME.test(raw)) {
-      continue
-    }
-    const cleaned = trimHttpAuthorityComma(raw)
-    if (cleaned === null) {
+  let start = 0
+  for (const match of cell.matchAll(NEXT_SCHEME_URL)) {
+    const resolved = resolveCandidateUrl(cell.slice(start, match.index).trim())
+    if (resolved === null) {
       return ''
     }
-    if (toBrowserPasswordOrigin(cleaned) !== null) {
-      return cleaned
+    if (resolved.length > 0) {
+      return resolved
     }
+    start = match.index + 1
   }
-  return ''
+  return resolveCandidateUrl(cell.slice(start).trim()) ?? ''
 }
 
 /**

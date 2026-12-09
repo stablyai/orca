@@ -9,13 +9,9 @@ export type BrowserPasswordMatchable = {
 export type BrowserPasswordMatches<T> = { exact: T[]; sameSite: T[] }
 
 function parseWebUrl(url: string): URL | null {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return null
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  // `URL.parse` avoids stack-capturing exceptions on invalid segments during CSV import.
+  const parsed = URL.parse(url)
+  if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
     return null
   }
   // WHATWG URL parsing allows commas in hostnames, which lets comma-joined addresses parse as a bogus site.
