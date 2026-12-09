@@ -8,6 +8,7 @@ import {
   type WorkspaceLayoutStreamFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { darkSwitchRuntimeCapabilities } from '../../../construction/dark-switch-runtime-capabilities'
+import { tagUpstreamReplyFrameSeq } from '../../../terminal/surface/workspace-layout-stream-hydration'
 import {
   LEAF_A,
   LEAF_B,
@@ -573,15 +574,21 @@ describe('layout.remoteClient.v1 server contract', () => {
     }
 
     // M1: drive layout.apply through the real defineLayoutWriteMethod -> answerLayoutWrite -> replyAfterCommit
-    // with server frameSeq both BELOW (2) and ABOVE (9) desktop main's local window seq (5).
+    // with upstream-tagged server frameSeq both BELOW (2) and ABOVE (9) desktop main's local window seq (5),
+    // while untagged nested local replies (e.g. tab window calling applyRoutedLayoutCommand whose inner
+    // answerLayoutWrite stamps the workspace owner's seq) MUST still resolve to the caller window's local seq.
     let nextServerSeq = 2
+    let tagUpstream = true
     const applyClientSpy = vi
       .spyOn(fixture.runtime.splitWorkspaces, 'applyClient')
-      .mockImplementation(async () => ({
-        ok: true as const,
-        result: { groupId: 'g-s4' },
-        frameSeq: nextServerSeq
-      }))
+      .mockImplementation(async () => {
+        const reply = {
+          ok: true as const,
+          result: { groupId: 'g-s4' },
+          frameSeq: nextServerSeq
+        }
+        return tagUpstream ? tagUpstreamReplyFrameSeq(reply) : reply
+      })
     try {
       const belowLocal = await applyMethod.handler(
         {
@@ -609,6 +616,22 @@ describe('layout.remoteClient.v1 server contract', () => {
         makeContext(fixture.runtime, { windowKey: 'main' })
       )
       expect(aboveLocal).toMatchObject({ ok: true, frameSeq: 9 })
+
+      // Untagged nested local reply (owner window seq 99 != caller window seq 5): must overwrite with caller's seq 5.
+      tagUpstream = false
+      nextServerSeq = 99
+      const nestedLocal = await applyMethod.handler(
+        {
+          command: {
+            type: 'createEmptyGroup',
+            workspace: WS,
+            groupId: 'g-local-nested',
+            split: { besideGroupId: groupId, direction: 'right' }
+          }
+        },
+        makeContext(fixture.runtime, { windowKey: 'main' })
+      )
+      expect(nestedLocal).toMatchObject({ ok: true, frameSeq: 5 })
     } finally {
       applyClientSpy.mockRestore()
     }

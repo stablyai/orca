@@ -28,6 +28,7 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import { serverTabIdOf } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
+import { tagUpstreamReplyFrameSeq } from '../terminal/surface/workspace-layout-stream-hydration'
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
 import type { RemoteServerUpstreamSession } from './remote-server-upstream-session'
@@ -245,7 +246,7 @@ export async function applyRemoteOwnershipCommand(
       holdReleased = true
       releaseHold(false)
       session.fanout.publishOwnerChange([ws])
-      return { ...reply, result: desktopResult }
+      return tagUpstreamReplyFrameSeq({ ...reply, result: desktopResult })
     }
     return { ok: false, code: 'group_set_changed' }
   } finally {
@@ -269,12 +270,12 @@ export async function applyRemoteDirectCommand(
   if (!reply.ok) {
     return reply
   }
-  return {
+  return tagUpstreamReplyFrameSeq({
     ...reply,
     result: translateServerResultForDesktop(
       session.cache,
       getWorktreeIdFromHostIdentity(ws),
       reply.result
     )
-  }
+  })
 }
