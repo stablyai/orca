@@ -494,10 +494,11 @@ it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is 
     AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
     runtime.noteAntigravityTerminalLaunched(AGY, 'a', null)
     AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: invokes protected prune method in unit test
-    ;(
-      runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
-    ).dropDisconnectedPtyRecord(AGY)
+    const prune: unknown = Reflect.get(runtime, 'dropDisconnectedPtyRecord')
+    expect(typeof prune).toBe('function')
+    if (typeof prune === 'function') {
+      Reflect.apply(prune, runtime, [AGY])
+    }
     expect(gone).toHaveBeenCalledTimes(1)
   } finally {
     unsubscribe()
