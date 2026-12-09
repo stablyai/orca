@@ -279,6 +279,7 @@ describe('app navigation history', () => {
     store.getState().goBackWorktree()
     expect(store.getState().worktreeNavHistoryIndex).toBe(0)
     expect(store.getState().groupsByWorktree[WT]?.[0]?.activeTabId).toBe('tab-1')
+    expect(store.getState().activeTabId).toBe('tab-1')
 
     // Forward skips closed tab-2 straight back to tab-3.
     expect(canGoForwardWorktreeHistory(store.getState())).toBe(true)
