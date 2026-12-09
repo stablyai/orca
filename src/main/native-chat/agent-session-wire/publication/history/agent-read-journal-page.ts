@@ -10,6 +10,7 @@ import type { AgentStatusState } from '../../../../../shared/agent-status/contra
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'
+import { ELLIPSIS } from './json-string-shortening'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem
@@ -215,7 +216,12 @@ function entryOf(
   if (!entry) {
     return null
   }
-  const shown: AgentReadEntry = item.shortened ? { ...entry, shortened: true } : entry
+  // A tool entry shows only the tool's name and state, never the output the wire form cut; its
+  // name ends with the wire form's mark once that cut it.
+  const shown: AgentReadEntry =
+    item.shortened && (entry.kind !== 'tool' || entry.name.endsWith(ELLIPSIS))
+      ? { ...entry, shortened: true }
+      : entry
   if (entryBytes(shown) <= HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
     return shown
   }

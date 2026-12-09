@@ -188,7 +188,7 @@ function formatAgentRead(
   const lines = result.entries.map((entry) =>
     escapeTerminalControlCharacters(
       (entry.shortened
-        ? `${formatEntry(entry)}\n[shortened to fit; open it in Orca to see it whole]`
+        ? `${formatEntry(entry)}\n[shortened: this entry was too large to show whole; the rest is missing]`
         : formatEntry(entry)
       ).replace(/\r\n|[\r\u2028\u2029\u0085]/g, '\n')
     ).replaceAll('\n', '\n  ')

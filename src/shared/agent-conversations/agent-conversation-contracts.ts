@@ -38,7 +38,8 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
-/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole.
+/** Every entry may say `shortened`: its text was too large to return whole, and the rest is
+ *  missing; the agent's own history keeps it whole.
  *  `unreadable`: it stands in for a transcript record longer than one read's scan window, which no
  *  view shows. */
 export type AgentReadEntry = AgentReadEntryBody & { shortened?: true; unreadable?: true }
