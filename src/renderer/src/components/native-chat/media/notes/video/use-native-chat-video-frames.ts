@@ -125,7 +125,7 @@ async function captureVideoFrame({
         if (!(await nativeChatPictureSettled(target))) {
           return { result: 'failed' }
         }
-        // The marks, focus ring and overlays hidden, and the picture in its place: read only once
+        // The marks and overlays hidden, and the picture in its place: read only once
         // that has painted. With no paint, the screen may still show the marks.
         if (!(await nextVideoFrame(element))) {
           return { result: 'failed' }
@@ -160,7 +160,7 @@ async function captureVideoFrame({
 }
 
 /** Clean frames of a video for its notes. Each frame is captured from the window once, with the
- *  marks and focus ring hidden, before a mark is placed on it; Close draws every note on its own
+ *  marks hidden, before a mark is placed on it; Close draws every note on its own
  *  frame. Captures share the window's media-work queue, so one never overlaps drawing a marked
  *  image, and a capture is kept only if the video is still paused on its frame when it lands. */
 export function useNativeChatVideoFrames({
@@ -174,7 +174,7 @@ export function useNativeChatVideoFrames({
   /** The frames notes are on, including one still being written: always kept. */
   keepTimes: readonly number[]
 }): {
-  /** True while a capture runs: marks and the focus ring are hidden so they aren't in the frame. */
+  /** True while a capture runs: marks are hidden so they aren't in the frame. */
   capturing: boolean
   /** The frame at `time` is held, capturing the picture shown now if it isn't: held at that
    *  picture's own time, which the playhead moves to. */
@@ -232,9 +232,10 @@ export function useNativeChatVideoFrames({
   // One capture at a time: a second click waits for the first, then finds its frame held.
   const ensure = useCallback(
     (time: number): Promise<NativeChatVideoCapture> => {
-      const run = queue.current.then((): Promise<NativeChatVideoCapture> | NativeChatVideoCapture =>
-        // A frame already held keeps its label: notes on it stay with it.
-        snapshots.current.find(time) ? { result: 'held', time } : capture()
+      const run = queue.current.then(
+        (): Promise<NativeChatVideoCapture> | NativeChatVideoCapture =>
+          // A frame already held keeps its label: notes on it stay with it.
+          snapshots.current.find(time) ? { result: 'held', time } : capture()
       )
       queue.current = run.catch(() => undefined)
       return run
