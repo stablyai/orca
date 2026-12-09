@@ -386,7 +386,6 @@
     "windowMarker": {
       "inAnotherWindow": "В другом окне",
       "inOtherWindows": "В других окнах",
-      "poppedOutTooltip": "В отдельном окне, нажмите, чтобы показать",
       "aggregateNeedsYou": "{{count}} ждёт вас",
       "aggregateFailed": "{{count}} с ошибкой",
       "aggregateWorking": "{{count}} в работе",

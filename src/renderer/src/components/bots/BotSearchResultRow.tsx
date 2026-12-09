@@ -5,8 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
   WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
-  WindowMarkerBadge,
-  WindowMarkerLine
+  WindowMarkerBadge
 } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,
@@ -158,7 +157,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           >
             <Marked text={name} ranges={nameRanges} />
           </span>
-          {markerWindowKey && (paused || detail) ? (
+          {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
               <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
             </span>
@@ -170,8 +169,6 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             {paused && detail ? ' · ' : null}
             {detail}
           </span>
-        ) : markerWindowKey ? (
-          <WindowMarkerLine windowKey={markerWindowKey} />
         ) : null}
       </span>
     </button>

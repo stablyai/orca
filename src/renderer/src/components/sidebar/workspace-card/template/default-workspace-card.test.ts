@@ -185,8 +185,9 @@ describe('default workspace card', () => {
       expect(fullElements, `${style} display-settings invariant`).toEqual(leanElements)
       expect(fullPopped.frame, `${style} frame invariant`).toEqual(leanPopped.frame)
 
-      expect(fullPopped.frame.singleLine, `${style} singleLine`).toBe(style === 'compact')
-      expect(fullElements.includes('WindowMarkerLine'), `${style} line 2`).toBe(style !== 'compact')
+      expect(fullPopped.frame.singleLine, `${style} singleLine`).toBe(true)
+      expect(fullElements.includes('WindowMarkerIcon'), `${style} right-side icon`).toBe(true)
+      expect(fullElements.includes('WindowMarkerLine'), `${style} no line 2`).toBe(false)
       expect(fullElements.includes('StatusLane'), `${style} status lane`).toBe(style !== 'v2')
       for (const hidden of [
         'TitleStatus',
@@ -217,8 +218,8 @@ describe('default workspace card', () => {
         ).content
       )
       expect(
-        ownedDrawn.some(({ node }) => node.el === 'WindowMarkerLine'),
-        `${style} owned has no marker line`
+        ownedDrawn.some(({ node }) => node.el === 'WindowMarkerIcon'),
+        `${style} owned has no marker icon`
       ).toBe(false)
       expect(
         ownedDrawn.some(({ node }) => node.el === 'TitleStatus'),

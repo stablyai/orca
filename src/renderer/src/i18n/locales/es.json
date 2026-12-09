@@ -25873,7 +25873,6 @@
     "windowMarker": {
       "inAnotherWindow": "En otra ventana",
       "inOtherWindows": "En otras ventanas",
-      "poppedOutTooltip": "En ventana aparte, haz clic para mostrar",
       "aggregateNeedsYou": "{{count}} te necesita",
       "aggregateFailed": "{{count}} fallido",
       "aggregateWorking": "{{count}} trabajando",
