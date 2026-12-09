@@ -8,7 +8,9 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
@@ -36,8 +38,16 @@ export async function collectRecoveryHistorySubjects(
   affected: readonly AutomaticAccountSwitchCut[],
   transcript: RecoveryTranscriptReader,
   launchEnv: NodeJS.ProcessEnv,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  codexSettings?: Pick<GlobalSettings, 'codexShareHistoryAcrossAccounts'>
 ): Promise<RecoveryHistorySubject[] | null> {
+  if (
+    codexSettings &&
+    affected.some((entry) => entry.subject?.kind === 'terminal') &&
+    !isCodexHistorySharedAcrossAccounts(codexSettings)
+  ) {
+    return null
+  }
   const subjects: RecoveryHistorySubject[] = []
   for (const { record, subject, home } of affected) {
     assertCurrent()
