@@ -178,7 +178,7 @@ describe('an automation link', () => {
     expect(view('gone')).toEqual({ kind: 'automation', ref: 'gone', name: null, active: false })
   })
 
-  it('derives wakesAt from once.by or a real schedule only while enabled, ignoring EVENT_ONLY_SCHEDULE', () => {
+  it('derives wakesAt from actual wake deadlines while ignoring expiry without a run and schedule sentinels', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an automation link reads no worker state.
     const runtime = {} as unknown as BotWorkRuntime
     const deadline = 1_765_000_000_000
@@ -210,6 +210,18 @@ describe('an automation link', () => {
           enabled: true,
           on: [{ id: 't2', source: 'slack', event: 'message' }],
           once: {},
+          bot: { botId: 'bot', runsIn: 'new', resultsTo: 'chat' },
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'expires-unrun',
+          name: 'Wait on Slack without a bot',
+          enabled: true,
+          on: [{ id: 't4', source: 'slack', event: 'message' }],
+          once: {},
+          createdAt: 1_764_000_000_000,
           ...EVENT_ONLY_SCHEDULE,
           nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
         },
@@ -248,7 +260,8 @@ describe('an automation link', () => {
 
     expect(view('reminder')).toMatchObject({ active: true, wakesAt: deadline })
     expect(view('event-with-by')).toMatchObject({ active: true, wakesAt: deadline })
-    expect(view('event-no-by')).not.toHaveProperty('wakesAt')
+    expect(view('event-no-by')).toMatchObject({ active: true, wakesAt: 1_764_604_800_000 })
+    expect(view('expires-unrun')).not.toHaveProperty('wakesAt')
     expect(view('scheduled')).toMatchObject({ active: true, wakesAt: nextRun })
     expect(view('scheduled-never')).not.toHaveProperty('wakesAt')
     expect(view('event-only-recurring')).not.toHaveProperty('wakesAt')

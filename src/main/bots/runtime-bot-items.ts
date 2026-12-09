@@ -1,12 +1,12 @@
 // The runtime's items host, wired to its stores, chat records and bots.
 import type { Bot } from '../../shared/bot-types'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
+import { botItemsChangeScope, type BotChangeScope } from '../../shared/bots/bot-change-scope'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { allLinks } from '../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   disposePrRefreshPool,
@@ -27,10 +27,12 @@ export function runtimeBotItems(runtime: {
   bots: () => readonly Bot[]
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
+  notifyAutomationLinks: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+  automationChanged: (ids: readonly string[]) => Promise<void>
 } {
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
@@ -82,5 +84,35 @@ export function runtimeBotItems(runtime: {
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
-  return Object.assign(host, { numbers, refreshPrState })
+  return Object.assign(host, {
+    numbers,
+    refreshPrState,
+    automationChanged: (ids: readonly string[]) =>
+      notifyItemsOfAutomationChange(host, ids, runtime.notifyAutomationLinks)
+  })
+}
+
+/** A live link changed without an item write, so re-read just its Waiting rows. */
+export async function notifyItemsOfAutomationChange(
+  host: Pick<BotItemsHost, 'openedStore'>,
+  ids: readonly string[],
+  notify: (scope: BotChangeScope) => void
+): Promise<void> {
+  const store = host.openedStore()
+  if (!store || ids.length === 0) {
+    return
+  }
+  try {
+    const uids = await store.itemsLinking('automation', ids)
+    if (uids.length === 0 || store !== host.openedStore()) {
+      return
+    }
+    const { items } = await store.viewRows(uids)
+    const scope = botItemsChangeScope(items.filter((item) => item.status === 'waiting'))
+    if (scope && store === host.openedStore()) {
+      notify({ ...scope, kinds: ['automations'] })
+    }
+  } catch (error) {
+    warn(error)
+  }
 }

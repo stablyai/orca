@@ -41,6 +41,8 @@ export function botItemsNoticeParts(
       return null
     }
     parts.push(...named)
+  } else if (concerns('automations')) {
+    parts.push(...(scope.itemUids?.[botId] ?? []))
   }
   return parts
 }

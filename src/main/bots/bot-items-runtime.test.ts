@@ -7,6 +7,9 @@ import { BotItemsHost } from './bot-items-runtime'
 import { botItemsStoreFile } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
+import { botItemsNoticeParts } from '../../shared/bots/bot-items-notice-parts'
+import { notifyItemsOfAutomationChange } from './runtime-bot-items'
 
 const state = vi.hoisted(() => ({ directory: '/profile' }))
 const directories: string[] = []
@@ -36,6 +39,52 @@ function hostWith(deps: Partial<BotItemsHostDeps>): BotItemsHost {
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })))
+})
+
+it('invalidates just the Waiting rows linked to a changed automation', async () => {
+  const store = BotItemsStore.open(':memory:')
+  const notices: BotChangeScope[] = []
+  const actor = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
+  const add = (title: string, ref: string, waiting: boolean) => {
+    const { uid } = store.add(
+      {
+        ownerBotId: actor.botId,
+        chatId: actor.chatId,
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: [{ kind: 'automation', ref }]
+      },
+      actor
+    )
+    if (waiting) {
+      store.set(uid, { status: 'waiting', note: 'Waiting for a check' }, actor)
+    }
+    return uid
+  }
+  try {
+    const changed = add('Linked Waiting', 'changed', true)
+    add('Linked working', 'changed', false)
+    add('Unrelated Waiting', 'other', true)
+    const remote: Pick<BotItemsRemote, 'itemsLinking' | 'viewRows'> = {
+      itemsLinking: async (...args) => store.itemsLinking(...args),
+      viewRows: async (...args) => store.viewRows(...args)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: invalidation only reads these two worker operations.
+    const host = { openedStore: () => remote as BotItemsRemote }
+    const notify = (notice: BotChangeScope) => notices.push(notice)
+
+    await notifyItemsOfAutomationChange(host, ['unlinked'], notify)
+    await notifyItemsOfAutomationChange(host, ['changed'], notify)
+
+    expect(notices).toEqual([
+      { kinds: ['automations'], botIds: ['bot'], itemUids: { bot: [changed] } }
+    ])
+    expect(botItemsNoticeParts(notices[0], 'bot')).toEqual([changed])
+    expect(botItemsNoticeParts({ kinds: ['automations'] }, 'bot')).toEqual([])
+  } finally {
+    store.dispose()
+  }
 })
 
 it('counts old unanswered items on the host and refreshes at the next snooze expiry', async () => {

@@ -68,14 +68,14 @@ describe('botItemWaitingCard', () => {
     })
   })
 
-  it('formats a timed reminder without wakesAt (older host) cleanly', () => {
+  it('uses the older host’s automation name when it supplies no trigger or wake time', () => {
     const item = waitingItem(
-      [{ kind: 'automation', ref: 'a1', name: 'Usage check', active: true }],
-      'Usage resets at 4:20 AM.'
+      [{ kind: 'automation', ref: 'a1', name: 'PR acme/app#42', active: true }],
+      'Checks are running.'
     )
     expect(botItemWaitingCard(item, NOW, t, formatTime)).toEqual({
-      heading: 'Waiting on reminder',
-      note: 'Usage resets at 4:20 AM.'
+      heading: 'Waiting on PR acme/app#42',
+      note: 'Checks are running.'
     })
   })
 

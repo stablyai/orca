@@ -32628,7 +32628,8 @@
           "email": "email",
           "calendarEvent": "calendar event",
           "webhook": "webhook",
-          "event": "event"
+          "event": "event",
+          "automation": "automation"
         },
         "waitingOnReminder": "Waiting on reminder",
         "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
