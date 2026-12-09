@@ -271,7 +271,7 @@ export class Store {
     return authority.quarantineDatabase(quarantineRoot, reason)
   }
 
-  isAutomationRunsStorageUnverified(): boolean {
+  isAutomationStorageUnverified(): boolean {
     return this.runtime.automationRunsChanges.isLoadUnverified()
   }
 

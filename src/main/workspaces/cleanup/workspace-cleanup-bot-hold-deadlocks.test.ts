@@ -152,21 +152,21 @@ describe('bot workspace cleanup hold deadlocks', () => {
         scheduledFor: t,
         terminalPtyId: p ?? null
       }) as never
-    const pruned = pruneAutomationRuns(
-      [
-        run('active', 'dispatched', 1),
-        ...Array.from({ length: 150 }, (_, i) => run(`r-${i}`, 'completed', i + 2, 'p1'))
-      ],
-      100
-    )
+    const extra = Array.from({ length: 150 }, (_, i) => run(`r-${i}`, 'completed', i + 2, 'p1'))
+    const pruned = pruneAutomationRuns([run('active', 'dispatched', 1), ...extra], 100)
     const ids = new Set(pruned.map((r) => r.id))
     expect(pruned).toHaveLength(100)
     expect([ids.has('active'), ids.has('r-149'), ids.has('r-0')]).toEqual([true, true, false])
 
-    const okI = buildBotAutomationIndex(new Store({ serializedState: '{}' }))
-    const badS = new Store({ serializedState: JSON.stringify({ automationRuns: {} }) })
-    expect(okI.readRun('old').status).toBe('ok')
-    expect(buildBotAutomationIndex(badS).readRun('old').status).toBe('unverified')
+    const sOf = (o: Record<string, unknown>) => new Store({ serializedState: JSON.stringify(o) })
+    const [badR, badD] = [sOf({ automationRuns: {} }), sOf({ automations: {}, automationRuns: [] })]
+    const iOf = (s: Store) => buildBotAutomationIndex(s)
+    expect([
+      iOf(sOf({})).status,
+      iOf(sOf({ automations: [], automationRuns: [] })).readRun('old').status,
+      iOf(badR).readRun('old').status,
+      iOf(badD).status
+    ]).toEqual(['ok', 'ok', 'unverified', 'unverified'])
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read id, bot, workspaceMode, enabled.
     const auto = { id: 'a1', bot: botOwner, workspaceMode: 'new_per_run', enabled: true } as never
@@ -182,7 +182,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
         getWorktreeMeta: () => meta,
         listAutomations: () => autos,
         listAutomationRuns,
-        isAutomationRunsStorageUnverified: () => unverified
+        isAutomationStorageUnverified: () => unverified
       })
       return evaluateBotWorkspaceEvidence({
         summary,
@@ -210,8 +210,9 @@ describe('bot workspace cleanup hold deadlocks', () => {
       e([auto], () => [run('old', 'dispatched', 1)]).blockers,
       e([auto], err).blockers,
       e([auto], undefined).blockers,
-      e([auto], () => [], badS.isAutomationRunsStorageUnverified()).blockers
-    ]).toEqual([['bot-work-active'], unv, unv, unv])
+      e([auto], () => [], badR.isAutomationStorageUnverified()).blockers,
+      e([], () => [], badD.isAutomationStorageUnverified()).blockers
+    ]).toEqual([['bot-work-active'], unv, unv, unv, unv])
   })
 
   it('releases certified-exited stopped/abandoned worker terminals while preserving uncertified, shutdown-acknowledged, user_kept, user_owned, live, and retained succeeded rows', async () => {
@@ -235,43 +236,33 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const inc = (d: string) =>
       `pty-${d}:${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`
     const seed = (d: string, st: string, opt?: [string, string] | false) => {
-      const wt = `r1::/tmp/w-${d}`,
-        fx = JSON.stringify([{ kind: 'worktree', id: wt, action: 'created_child' }])
+      const wt = `r1::/tmp/w-${d}`
       const [own, rsn] = Array.isArray(opt) ? opt : ['owned', 'user_requested']
-      const rSql =
-        opt === false
-          ? ''
-          : `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, process_incarnation, host_scope, ownership_state, release_state, retained_reason, updated_at) VALUES ('res_${d}', 'd-${d}', 'd-${d}', '${wt}', 'term_${d}', '${inc(d)}', '{"kind":"local","hostId":"local"}', '${own}', 'retained', '${rsn}', datetime('now', '-2 minutes'));`
       db.db.exec(
-        `INSERT INTO dispatch_contexts (id, run_id, task_id, status) VALUES ('d-${d}', 'run-1', 't_${d}', '${st === 'succeeded' ? 'completed' : 'failed'}'); INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES ('d-${d}', '${st}', 'awaiting_agent', '${wt}', ${opt === false ? 'NULL' : `'term_${d}'`}, '${fx}'); ${rSql}`
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status) VALUES ('d-${d}', 'run-1', 't_${d}', '${st === 'succeeded' ? 'completed' : 'failed'}'); INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, effects) VALUES ('d-${d}', '${st}', 'awaiting_agent', '${wt}', ${opt === false ? 'NULL' : `'term_${d}'`}, '[{"kind":"worktree","id":"${wt}","action":"created_child"}]'); ${opt === false ? '' : `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, process_incarnation, host_scope, ownership_state, release_state, retained_reason, updated_at) VALUES ('res_${d}', 'd-${d}', 'd-${d}', '${wt}', 'term_${d}', '${inc(d)}', '{"kind":"local","hostId":"local"}', '${own}', 'retained', '${rsn}', datetime('now', '-2 minutes'));`}`
       )
       return `res_${d}`
     }
-    const [a, u, o] = [
-      seed('1', 'abandoned'),
-      seed('2', 'abandoned', ['owned', 'user_kept']),
-      seed('3', 'abandoned', ['user_owned', 'user_takeover'])
-    ]
+    const a = seed('1', 'abandoned')
+    const u = seed('2', 'abandoned', ['owned', 'user_kept'])
+    const o = seed('3', 'abandoned', ['user_owned', 'user_takeover'])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exit path reads only getDb and notify.
     const fDeps = { getDb: () => db, notify: noop } as never
-    const fire = (d: string, c: boolean) =>
-      observeTerminalWorkerExit(
-        db,
-        'e1',
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exit path reads handle, incarnation, exited/certified flags.
-        {
-          handle: `term_${d}`,
-          processIncarnation: inc(d),
-          processExited: true,
-          processDeathCertified: c
-        } as never,
-        fDeps
-      )
+    const ex = (d: string, processDeathCertified: boolean) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exit path reads handle, incarnation, exited/certified flags.
+      ({
+        handle: `term_${d}`,
+        processIncarnation: inc(d),
+        processExited: true,
+        processDeathCertified
+      }) as never
+    const fire = (d: string, c: boolean) => observeTerminalWorkerExit(db, 'e1', ex(d, c), fDeps)
     const r = (id: string) => db.getWorkerTerminalResource(id)
+    const rs = (id: string) => r(id)?.release_state
     fire('1', false)
-    expect(r(a)?.release_state).toBe('retained')
+    expect(rs(a)).toBe('retained')
     ;['1', '2', '3'].forEach((d) => fire(d, true))
-    expect([r(a)?.release_state, r(u)?.retained_reason, r(o)?.ownership_state]).toEqual([
+    expect([rs(a), r(u)?.retained_reason, r(o)?.ownership_state]).toEqual([
       'released',
       'user_kept',
       'user_owned'
@@ -286,18 +277,15 @@ describe('bot workspace cleanup hold deadlocks', () => {
       inspectTerminalProcessIncarnationLiveness: live
     } as never
     await sweepStoppedWorkerTerminals(sRt, () => false)
-    expect(swept.map((id) => r(id)?.release_state)).toEqual(['released', 'retained', 'retained'])
+    expect(swept.map(rs)).toEqual(['released', 'retained', 'retained'])
 
     seed('tl', 'stopping', false)
     db.settleWorkerStop('d-tl')
     expect(db.getWorkerDispatch('d-tl')?.stage).toBe('released')
 
     const w = ['r1::/tmp/w-1', 'r1::/tmp/w-4', 'r1::/tmp/w-tl']
-    const s = readBotOrchestrationSnapshot({
-      getOrchestrationDb: () => db,
-      worktreeIds: w,
-      bots: []
-    })
+    const getOrchestrationDb = () => db
+    const s = readBotOrchestrationSnapshot({ getOrchestrationDb, worktreeIds: w, bots: [] })
     expect(
       s.status === 'ok' && w.map((id) => s.byWorktreeId.get(id)?.hasActiveOrRetainedWorker)
     ).toEqual([false, false, false])

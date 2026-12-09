@@ -29,7 +29,7 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
   const automationsById = new Map<string, Automation>()
   const recurringTargetWorktreeIds = new Set<string>()
   const recurringBotTargetWorktreeIds = new Set<string>()
-  let status: 'ok' | 'unverified' = 'ok'
+  let status: 'ok' | 'unverified' = store.isAutomationStorageUnverified?.() ? 'unverified' : 'ok'
   if (typeof store.listAutomations === 'function') {
     try {
       const automations = store.listAutomations()
@@ -78,7 +78,7 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
     automationsById,
     getRun: (runId) => loadRunsOrThrow()?.get(runId),
     readRun: (runId) => {
-      if (store.isAutomationRunsStorageUnverified?.()) {
+      if (store.isAutomationStorageUnverified?.()) {
         return { status: 'unverified' }
       }
       try {
