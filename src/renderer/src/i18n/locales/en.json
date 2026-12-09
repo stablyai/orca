@@ -32970,6 +32970,12 @@
         "close": "Close",
         "retry": "Try again",
         "tryIt": "Try it in any channel Orca can see",
+        "preview": {
+          "label": "Mention {{command}} in a Discord channel to ask {{name}}. For example, “{{example}}”.",
+          "now": "now",
+          "you": "You",
+          "ask": "summarize today’s deploy"
+        },
         "doneNote": "Only you can ask {{name}} right now. Add people or Discord roles anytime in Connectors.",
         "finish": "Done",
         "copyInvite": "Copy invite link",

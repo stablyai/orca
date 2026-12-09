@@ -102,6 +102,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-brand-mark: var(--brand-mark);
   --color-brand-mark-foreground: var(--brand-mark-foreground);
+  --color-discord-mention: var(--discord-mention);
+  --color-discord-mention-foreground: var(--discord-mention-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -356,6 +358,9 @@
   /* Why: another product's logo is drawn for a white backdrop in both themes. */
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  /* Why: Discord's mention chip tint and label, paired for contrast in both themes. */
+  --discord-mention: rgb(88 101 242 / 0.12);
+  --discord-mention-foreground: #4752c4;
   --popover: #fff;
   --popover-foreground: #0a0a0a;
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
@@ -545,6 +550,8 @@
   --card-foreground: #f0f0f0;
   --brand-mark: #fff;
   --brand-mark-foreground: #0a0a0a;
+  --discord-mention: rgb(88 101 242 / 0.2);
+  --discord-mention-foreground: #a5b0ff;
   --popover: #171717;
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
