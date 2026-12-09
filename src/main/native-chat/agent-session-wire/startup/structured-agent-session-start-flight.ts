@@ -31,6 +31,8 @@ export class StructuredAgentSessionStartFlights {
   private readonly flying = new Map<string, StructuredAgentSessionStartFlight>()
   /** Buffer exits before child publication. */
   private readonly exits = new Map<string, StructuredAgentSessionEndedEvent[]>()
+  /** Record lost-outcome marks observed before child publication (while recoveryChain lags). */
+  private readonly lost = new Map<string, Set<string>>()
   /** Attempts still unwinding: a decided start's provider work may still be acquiring. */
   private readonly attempts = new Map<string, Set<Promise<unknown>>>()
 
@@ -106,8 +108,30 @@ export class StructuredAgentSessionStartFlights {
     if (this.isCurrent(sessionId, attemptId)) {
       this.flying.delete(sessionId)
       this.exits.delete(sessionId)
+      this.lost.delete(sessionId)
       this.workChanged?.(sessionId)
     }
+  }
+
+  noteLost(sessionId: string, fence: number, generation: string): void {
+    if (!this.flying.has(sessionId)) {
+      return
+    }
+    const entries = this.lost.get(sessionId) ?? new Set()
+    entries.add(`${fence}:${generation}`)
+    this.lost.set(sessionId, entries)
+  }
+
+  takeLost(sessionId: string, child: { generation: string | null; fence: number }): boolean {
+    const entries = this.lost.get(sessionId)
+    if (!entries || child.generation === null) {
+      return false
+    }
+    const found = entries.delete(`${child.fence}:${child.generation}`)
+    if (entries.size === 0) {
+      this.lost.delete(sessionId)
+    }
+    return found
   }
 
   deferExit(event: StructuredAgentSessionEndedEvent): boolean {
