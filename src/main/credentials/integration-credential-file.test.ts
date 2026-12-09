@@ -10,7 +10,9 @@ import {
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
-  DESKTOP_SECRETS_UNSEAL_METHOD
+  DESKTOP_SECRETS_UNSEAL_METHOD,
+  DesktopSecretsSealParamsSchema,
+  DesktopSecretsUnsealParamsSchema
 } from '../../shared/backend/desktop-secrets-contract'
 import { createOrcadSecretStore } from '../orcad/credentials/orcad-secret-store'
 import {
@@ -46,11 +48,11 @@ describe('integration-credential-file async secret sealing', () => {
     const backendStore = new DesktopBackendSecretStore(
       async (method, params) => {
         if (method === DESKTOP_SECRETS_SEAL_METHOD) {
-          const { plaintext } = params as { plaintext: string }
+          const { plaintext } = DesktopSecretsSealParamsSchema.parse(params)
           return { ciphertext: syncStore.encryptString(plaintext).toString('base64') }
         }
         if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
-          const { ciphertext } = params as { ciphertext: string }
+          const { ciphertext } = DesktopSecretsUnsealParamsSchema.parse(params)
           return {
             plaintext: syncStore.decryptString(Buffer.from(ciphertext, 'base64')),
             shouldReEncrypt: false
@@ -87,7 +89,7 @@ describe('integration-credential-file async secret sealing', () => {
     const backendStore = new DesktopBackendSecretStore(
       async (method, params) => {
         if (method === DESKTOP_SECRETS_SEAL_METHOD) {
-          const { plaintext } = params as { plaintext: string }
+          const { plaintext } = DesktopSecretsSealParamsSchema.parse(params)
           return { ciphertext: syncStore.encryptString(plaintext).toString('base64') }
         }
         if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
@@ -110,7 +112,7 @@ describe('integration-credential-file async secret sealing', () => {
           if (mode === 'corrupt') {
             throw new Error('secrets_unseal_failed')
           }
-          const { ciphertext } = params as { ciphertext: string }
+          const { ciphertext } = DesktopSecretsUnsealParamsSchema.parse(params)
           return {
             plaintext: syncStore.decryptString(Buffer.from(ciphertext, 'base64')),
             shouldReEncrypt: false
@@ -143,9 +145,9 @@ describe('integration-credential-file async secret sealing', () => {
         if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
           inFlight += 1
           maxInFlight = Math.max(maxInFlight, inFlight)
-          await new Promise((resolve) => setTimeout(resolve, 1))
+          await Promise.resolve()
           inFlight -= 1
-          const { ciphertext } = params as { ciphertext: string }
+          const { ciphertext } = DesktopSecretsUnsealParamsSchema.parse(params)
           return {
             plaintext: syncStore.decryptString(Buffer.from(ciphertext, 'base64')),
             shouldReEncrypt: false
