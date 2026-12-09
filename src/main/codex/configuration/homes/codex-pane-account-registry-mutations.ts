@@ -52,13 +52,13 @@ export class CodexPaneAccountRegistryMutations {
       return
     }
     const changed = applyEntries(registry, this.pending)
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = true
     if ((changed || this.needsPersistence) && !this.dependencies.write(registry)) {
       this.needsPersistence = true
       this.scheduleRetry()
       return
     }
-    this.writeEpoch += 1
-    this.hadWriteSinceReset = true
     this.needsPersistence = false
     this.pending.clear()
     this.clearRetryState()
@@ -150,13 +150,13 @@ export class CodexPaneAccountRegistryMutations {
     if (!changed) {
       return
     }
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = true
     if (!this.dependencies.write(registry)) {
       this.needsPersistence = true
       this.scheduleRetry()
       return
     }
-    this.writeEpoch += 1
-    this.hadWriteSinceReset = true
     this.needsPersistence = false
     this.pending.clear()
     this.clearRetryState()
