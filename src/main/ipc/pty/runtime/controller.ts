@@ -72,26 +72,24 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
     },
     prepareCodexAccountRestart: async (args) => {
-      const shareHistoryAcrossAccounts =
-        deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
+      const isSharing = () => deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
       const prepared = await prepareWindowsCodexAccountRestart({
         ...args,
-        shareHistoryAcrossAccounts,
+        shareHistoryAcrossAccounts: isSharing(),
         prepareCodexResumeHome: deps.prepareCodexResumeHome
       })
-      const keptOldAccount = prepared?.keptOldAccount === true
-      const release =
-        shareHistoryAcrossAccounts && !keptOldAccount
+      const keptOldAccount = prepared?.keptOldAccount === true || !isSharing()
+      const release = !keptOldAccount
+        ? armRuntimeCodexAccountRestart(args.paneKey, {
+            resumeOnSelectedAccount: true,
+            ...(prepared ? { prepared: prepared.prepared } : {})
+          })
+        : prepared?.keptOldAccount
           ? armRuntimeCodexAccountRestart(args.paneKey, {
-              resumeOnSelectedAccount: true,
-              ...(prepared ? { prepared: prepared.prepared } : {})
+              resumeOnSelectedAccount: false,
+              prepared: prepared.prepared
             })
-          : prepared
-            ? armRuntimeCodexAccountRestart(args.paneKey, {
-                resumeOnSelectedAccount: false,
-                prepared: prepared.prepared
-              })
-            : () => {}
+          : () => {}
       return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
     },
     adoptStablePane: async (args) => {
