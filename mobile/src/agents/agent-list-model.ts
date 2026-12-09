@@ -15,6 +15,8 @@ import {
   type HostAgents
 } from './agent-list-rows'
 
+export const AGENT_LIST_READ_GRACE_MS = 5 * 60_000
+
 export const AGENT_LIST_GROUP_BY_CHOICES = [
   'status',
   'workspace',
@@ -29,12 +31,14 @@ export type AgentListView = Readonly<{
   groupBy: AgentListGroupBy
   showWorkers: boolean
   unreadOnly: boolean
+  workingOnly: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   groupBy: 'status',
   showWorkers: true,
-  unreadOnly: false
+  unreadOnly: false,
+  workingOnly: false
 }
 
 export type AgentListSectionKind = AgentStatusGroup | 'workspace' | 'project' | 'agent' | 'desktop'
@@ -101,13 +105,19 @@ export function buildAgentList(
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
   const query = options.query.trim().toLowerCase()
 
-  // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
-  // were read. A coordinator stays for its unread worker.
-  const shown = (row: AgentListRow) =>
-    !view.unreadOnly ||
-    row.unread === true ||
-    (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
-    row.workers.some((worker) => worker.unread)
+  const filtered = view.workingOnly || view.unreadOnly
+  const shown = (row: AgentListRow): boolean => {
+    if (!filtered || (view.workingOnly && agentStatusGroup(row.dotState) === 'working')) {
+      return true
+    }
+    const readAt = input.readGrace?.[row.key]
+    return (
+      view.unreadOnly &&
+      (row.unread === true ||
+        (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
+        (readAt !== undefined && input.now - readAt < AGENT_LIST_READ_GRACE_MS))
+    )
+  }
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
     if (query) {
@@ -128,12 +138,16 @@ export function buildAgentList(
         .map(asTopLevel)
         .filter(shown)
     }
-    if (flat) {
-      return everyRow(host.roots).map(asTopLevel).filter(shown)
+    // A matching worker stays visible even when its coordinator is collapsed or filtered out.
+    if (flat || filtered) {
+      return everyRow(host.roots).filter(shown).map(asTopLevel)
     }
-    // A worker that needs the user can't hide inside a folded coordinator.
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
-    return [...host.roots, ...surfaced].filter(shown)
+    const roots = host.roots.map((root) => ({
+      ...root,
+      workers: root.workers.filter((worker) => !rowNeedsYou(worker))
+    }))
+    return [...roots, ...surfaced]
   }
 
   const section = (

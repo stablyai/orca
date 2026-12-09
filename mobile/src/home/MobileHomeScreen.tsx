@@ -13,6 +13,7 @@ import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
+import { useAgentListReadGrace } from '../agents/agent-list-read-grace'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -86,10 +87,12 @@ export function MobileHomeScreen() {
     tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
+  const readGrace = useAgentListReadGrace()
   const agentActions = useAgentListRowActions(
     bottomCovered,
     data.sortedHosts,
-    data.applyAgentActivity
+    data.applyAgentActivity,
+    readGrace.markRead
   )
 
   const selectTab = useCallback((next: HomeTabId) => {
@@ -266,6 +269,7 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    readGrace={readGrace}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
