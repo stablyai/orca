@@ -11,6 +11,9 @@ export const ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX =
 export const ORCA_DISPATCH_STATUS_TASK_MARKER = '=== TASK ==='
 // Type this lead: Claude follows pasted briefs only when user prose explicitly asks; bare pasted_content was refused (STA-8200).
 export const ORCA_DISPATCH_PROMPT_LEAD_LINE =
+  'Please carry out this task from the Orca coordinator by following the brief pasted below.'
+// Why: stored prompts and older hosts wrote the first-person lead; detection only, never written.
+const ORCA_DISPATCH_PROMPT_LEGACY_LEAD_LINE =
   'Please carry out this task from my Orca coordinator by following the brief I pasted below.'
 const ORCA_DISPATCH_STATUS_TASK_ID_MARKER = 'Your task ID is:'
 // Real task markers follow 4KB+ preambles; scan beyond the one-line preview budget to reach the body.
@@ -24,8 +27,11 @@ export function findOrcaDispatchPreambleStart(value: string): number {
   // Bound trusted-shape detection too: arbitrary leading whitespace must not bypass the status normalizer’s scan cap.
   const scanEnd = Math.min(value.length, ORCA_DISPATCH_STATUS_SOURCE_SCAN_LIMIT)
   let start = skipTrimWhitespace(value, 0, scanEnd)
-  if (value.startsWith(ORCA_DISPATCH_PROMPT_LEAD_LINE, start)) {
-    start = skipTrimWhitespace(value, start + ORCA_DISPATCH_PROMPT_LEAD_LINE.length, scanEnd)
+  const lead = [ORCA_DISPATCH_PROMPT_LEAD_LINE, ORCA_DISPATCH_PROMPT_LEGACY_LEAD_LINE].find(
+    (line) => value.startsWith(line, start)
+  )
+  if (lead !== undefined) {
+    start = skipTrimWhitespace(value, start + lead.length, scanEnd)
   }
   if (value.startsWith(PASTED_CONTENT_OPEN_TAG, start)) {
     const tagLength = value.slice(start, start + PASTED_CONTENT_OPEN_TAG_MAX_LENGTH).indexOf('>')
