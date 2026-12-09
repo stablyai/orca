@@ -86,6 +86,9 @@ vi.mock('../../updater/lifecycle/updater-ipc-handlers', () => ({
 vi.mock('../../window/clipboard/lazy-clipboard-ipc-handlers', () => ({
   registerLazyClipboardHandlers: vi.fn()
 }))
+vi.mock('../../window/capture/lazy-native-chat-frame-capture', () => ({
+  registerLazyNativeChatFrameCaptureHandler: vi.fn()
+}))
 vi.mock('../../window/clipboard/clipboard-ipc-sender-trust', () => ({
   setTrustedClipboardRendererWebContentsId: vi.fn()
 }))
