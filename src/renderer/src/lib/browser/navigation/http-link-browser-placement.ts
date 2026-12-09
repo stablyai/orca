@@ -146,6 +146,21 @@ export function resolveBrowserLinkTargetPlacement(input: {
     (intent?.placement ?? normalizeFileLinkOpenPlacement(state.settings?.fileLinkOpenPlacement)) ===
       'current-group'
   let groupId = intent?.targetGroupId
+  if (!groupId && resourceKind !== 'website' && intent?.placement === 'split') {
+    return (
+      resolveLinkOpenSidePlacement({
+        layout: state.layoutByWorktree[worktreeId],
+        groups,
+        sourceGroupId: resolveSourceGroup(),
+        facts: new Map(
+          [...matchingGroups].map((id) => [
+            id,
+            { hasMatchingDestination: true, showsDestinationSurface: false }
+          ])
+        )
+      }) ?? {}
+    )
+  }
   if (!groupId && prefersCurrentGroup) {
     groupId = resolveSourceGroup()
   }

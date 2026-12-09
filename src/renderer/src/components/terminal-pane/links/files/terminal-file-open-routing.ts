@@ -69,8 +69,8 @@ export function openDetectedFilePath(
       ...(deps.placement ? { placement: deps.placement } : {})
     }
   )
-  const refuseExplicitNonEditorRoute = (): boolean =>
-    refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest)
+  const refuseExplicitNonEditorRoute = (placement?: TerminalFileOpenDeps['placement']): boolean =>
+    refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest, placement)
   const explicitBrowser = deps.explicitDestination === 'orca-browser'
   const explicitEditor = deps.explicitDestination === 'editor'
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
@@ -207,7 +207,7 @@ export function openDetectedFilePath(
     }
 
     if (statResult.isDirectory) {
-      if (refuseExplicitNonEditorRoute()) {
+      if (refuseExplicitNonEditorRoute(deps.placement)) {
         return
       }
       await openDetectedFolder({

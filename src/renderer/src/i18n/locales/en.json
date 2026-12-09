@@ -5976,6 +5976,7 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
+            "openToSideRefused": "Couldn't open {{value0}} to the side",
             "openInNewTab": "Open in new tab"
           },
           "TerminalSessionStateSaveFailureDialog": {

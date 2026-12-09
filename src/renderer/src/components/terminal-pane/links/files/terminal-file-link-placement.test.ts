@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
 import type { FileLinkOpenPlacement } from '../../../../../../shared/file-links/file-link-open-placement'
@@ -119,7 +120,103 @@ beforeEach(() => {
   seedWorkspace({})
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('file link open placement routing', () => {
+  it('opens a resolved directory only for an ordinary folder open', async () => {
+    const openFilePath = vi.fn(async () => true)
+    vi.stubGlobal('window', {
+      api: {
+        fs: { stat: async () => ({ size: 0, isDirectory: true, mtime: 0 }) },
+        shell: { openFilePath }
+      }
+    })
+    const deps = { worktreeId: WT, worktreePath: WT_PATH, sourceTabId: 'src-tab' }
+    fileOpenRouting.openDetectedFilePath('/repo/src', null, null, deps)
+    await setImmediate()
+    expect(openFilePath).toHaveBeenCalledExactlyOnceWith('/repo/src', 'local')
+
+    openFilePath.mockClear()
+    fileOpenRouting.openDetectedFilePath('/repo/src', null, null, {
+      ...deps,
+      placement: 'split'
+    })
+    await setImmediate()
+    expect(openFilePath).not.toHaveBeenCalled()
+  })
+
+  it('opens a second editor view beside a matching source-group tab', () => {
+    seedWorkspace({ placement: 'split', sourceKind: 'chat' })
+    const state = useAppStore.getState()
+    const currentGroup = captureEditorOpenLinkIntent(state, WT, 'src-tab', {
+      explicitSourceGroup: true
+    })!
+    const automatic = captureEditorOpenLinkIntent(state, WT, 'src-tab')!
+    const side = captureEditorOpenLinkIntent(state, WT, 'src-tab', { placement: 'split' })!
+    const openFile = (intent: typeof side): boolean =>
+      openLinkedFile(FILE, intent, { line: null, column: null }, () => true, false)
+    const fileGroups = (): string[] =>
+      useAppStore
+        .getState()
+        .unifiedTabsByWorktree[WT].filter((tab) => tab.entityId === FILE.filePath)
+        .map((tab) => tab.groupId)
+
+    expect(openFile(currentGroup)).toBe(true)
+    expect(openFile(automatic)).toBe(true)
+    expect(fileGroups()).toEqual(['a'])
+    expect(openFile(side)).toBe(true)
+    const groups = useAppStore.getState().groupsByWorktree[WT]
+    expect(groups).toHaveLength(2)
+    expect(fileGroups()).toEqual(['a', groups[1].id])
+    expect(openFile(side)).toBe(true)
+    expect(fileGroups()).toEqual(['a', groups[1].id])
+  })
+
+  it('splits beside a matching source-group HTML page and reuses an adjacent match', () => {
+    seedWorkspace({ placement: 'current-group' })
+    const url = 'file:///repo/index.html'
+    const destination = {
+      worktreeId: WT,
+      executionHostId: 'local' as const,
+      browserRuntimeEnvironmentId: null,
+      profileHostId: 'local' as const,
+      sessionProfileId: null,
+      sessionPartition: null,
+      resource: { kind: 'local-file' as const, url }
+    }
+    const state = useAppStore.getState()
+    const sourcePage = state.createBrowserTab(WT, url, {
+      targetGroupId: 'a',
+      activate: false,
+      sessionProfileId: null
+    })
+    const automatic = captureLinkOpenIntent(state, WT, 'src-tab')
+    const side = captureLinkOpenIntent(state, WT, 'src-tab', { placement: 'split' })
+    const select = (intent: typeof side): ReturnType<typeof selectBrowserLinkDestination> =>
+      selectBrowserLinkDestination(useAppStore.getState(), destination, intent)
+
+    expect(select(automatic)).toMatchObject({
+      status: 'ready',
+      groupId: 'a',
+      match: { browserWorkspaceId: sourcePage.id }
+    })
+    const split = { sourceGroupId: 'a', splitDirection: 'right', activate: false } as const
+    expect(select(side)).toEqual({ status: 'ready', split, match: null })
+
+    const adjacentPage = state.createBrowserTab(WT, url, {
+      split,
+      activate: false,
+      sessionProfileId: null
+    })
+    expect(select(side)).toMatchObject({
+      status: 'ready',
+      groupId: useAppStore.getState().groupsByWorktree[WT][1].id,
+      match: { browserWorkspaceId: adjacentPage.id }
+    })
+  })
+
   it('splits right with one group and uses an adjacent group with two groups under default split placement', () => {
     const state = useAppStore.getState()
     const intent = captureEditorOpenLinkIntent(state, WT, 'src-tab')!

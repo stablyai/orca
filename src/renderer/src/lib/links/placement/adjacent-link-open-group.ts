@@ -17,6 +17,10 @@ type Candidate = {
   layoutOrder: number
 }
 type Rank = readonly [number, number, number, number]
+type GroupFacts = ReadonlyMap<
+  string,
+  { hasMatchingDestination: boolean; showsDestinationSurface: boolean }
+>
 
 const EPSILON = 1e-9
 const SIDE_ORDER = { right: 0, left: 1, below: 2, above: 3 } as const
@@ -97,7 +101,8 @@ export function pickAdjacentLinkOpenGroupId(input: {
   layout: TabGroupLayoutNode
   groups: readonly Pick<TabGroup, 'id'>[]
   sourceGroupId: string
-  facts?: ReadonlyMap<string, { hasMatchingDestination: boolean; showsDestinationSurface: boolean }>
+  facts?: GroupFacts
+  neighborsOnly?: boolean
 }): string | null {
   const leaves = projectLayoutLeaves(input.layout)
   const liveGroups = new Set(input.groups.map((group) => group.id))
@@ -111,11 +116,15 @@ export function pickAdjacentLinkOpenGroupId(input: {
     if (!liveGroups.has(leaf.groupId)) {
       continue
     }
+    const neighbor = findNeighbor(source.rect, leaf.rect)
+    if (input.neighborsOnly && !neighbor) {
+      continue
+    }
     const facts = input.facts?.get(leaf.groupId)
     const rank = rankCandidate(
       {
         id: leaf.groupId,
-        neighbor: leaf.groupId === source.groupId ? null : findNeighbor(source.rect, leaf.rect),
+        neighbor,
         hasMatchingDestination: facts?.hasMatchingDestination ?? false,
         showsDestinationSurface: facts?.showsDestinationSurface ?? false,
         layoutOrder: leaf.layoutOrder
@@ -135,6 +144,7 @@ export function resolveLinkOpenSidePlacement(input: {
   layout?: TabGroupLayoutNode
   groups: readonly Pick<TabGroup, 'id' | 'activeTabId'>[]
   sourceGroupId: string | undefined
+  facts?: GroupFacts
 }): { groupId: string } | { split: TabSplitTarget } | null {
   const { layout, groups, sourceGroupId } = input
   const groupIds = new Set(groups.map((group) => group.id))
@@ -152,7 +162,15 @@ export function resolveLinkOpenSidePlacement(input: {
     return { groupId: sourceGroupId }
   }
   if (liveGroups.size > 1) {
-    const neighbor = layout ? pickAdjacentLinkOpenGroupId({ layout, groups, sourceGroupId }) : null
+    const neighbor = layout
+      ? pickAdjacentLinkOpenGroupId({
+          layout,
+          groups,
+          sourceGroupId,
+          facts: input.facts,
+          neighborsOnly: true
+        })
+      : null
     return {
       groupId: neighbor ?? [...liveGroups].find((id) => id !== sourceGroupId) ?? sourceGroupId
     }

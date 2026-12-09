@@ -168,30 +168,34 @@ export function resolveEditorLinkOpenPlacement(
   if (!layout) {
     return { kind: 'default' }
   }
+  const groups = state.groupsByWorktree?.[worktreeId] ?? []
+  const explicitSide = intent.placement === 'split'
+  const contentType = editorTabContentTypeForMode(mode)
   const groupId = pickAdjacentEditorOpenGroupId({
     layout,
-    groups: state.groupsByWorktree?.[worktreeId] ?? [],
+    groups,
     tabs,
     sourceGroupId: source.groupId,
     fileId,
-    contentType: editorTabContentTypeForMode(mode)
+    contentType,
+    neighborsOnly: explicitSide
   })
-  if (
+  const needsAutomaticSplit =
     groupId === source.groupId &&
     !tabs.some(
-      (tab) =>
-        tab.groupId === groupId &&
-        tab.entityId === fileId &&
-        tab.contentType === editorTabContentTypeForMode(mode)
+      (tab) => tab.groupId === groupId && tab.entityId === fileId && tab.contentType === contentType
     )
-  ) {
+  if (needsAutomaticSplit || (explicitSide && !groupId)) {
     const placement = resolveLinkOpenSidePlacement({
       layout,
-      groups: state.groupsByWorktree?.[worktreeId] ?? [],
+      groups,
       sourceGroupId: source.groupId
     })
     if (placement && 'split' in placement) {
       return { kind: 'split', split: placement.split }
+    }
+    if (placement && explicitSide) {
+      return { kind: 'group', groupId: placement.groupId }
     }
   }
   return groupId ? { kind: 'group', groupId } : { kind: 'default' }
