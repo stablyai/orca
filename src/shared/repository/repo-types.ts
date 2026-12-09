@@ -19,6 +19,7 @@ export type RepoKind = 'git' | 'folder'
  * Explicit upstream falls back to origin with a toast if that remote vanishes. */
 export type IssueSourcePreference = 'upstream' | 'origin' | 'auto'
 export type ExternalWorktreeVisibility = 'hide' | 'show'
+export type NewWorkspaceTarget = 'worktree' | 'main-checkout'
 
 export type BuiltInWorktreeVisibilitySourceId = 'claude' | 'gsd'
 
@@ -73,6 +74,8 @@ export type Repo = {
   ghAccount?: GhAccountBinding
   /** Controls Orca's fork-default-branch sync offer for repos with upstream metadata. */
   forkSyncMode?: ForkSyncMode
+  /** Where new workspaces start for git repos; absent means 'worktree'. */
+  newWorkspaceTarget?: NewWorkspaceTarget
   /** Whether Orca pre-trusts this repo's worktrees for agents. Absent means undecided: desktop launches ask once. */
   agentWorkspaceTrust?: AgentWorkspaceTrustDecision
   /** Canonical identity for the repo remote Orca should use for provider-level grouping. */

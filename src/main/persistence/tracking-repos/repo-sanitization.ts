@@ -69,6 +69,10 @@ export function sanitizeForkSyncMode(value: unknown): Repo['forkSyncMode'] | und
   return value === 'ask' || value === 'safe-auto' || value === 'off' ? value : undefined
 }
 
+export function sanitizeNewWorkspaceTarget(value: unknown): Repo['newWorkspaceTarget'] | undefined {
+  return value === 'worktree' || value === 'main-checkout' ? value : undefined
+}
+
 export function sanitizeRepoUpdatesForPersistence<
   T extends Partial<
     Pick<
@@ -81,6 +85,7 @@ export function sanitizeRepoUpdatesForPersistence<
       | 'worktreeBasePath'
       | 'projectHostSetupMethod'
       | 'forkSyncMode'
+      | 'newWorkspaceTarget'
       | 'agentWorkspaceTrust'
       | 'defaultJiraProject'
       | 'customWorktreeVisibilitySources'
@@ -157,6 +162,14 @@ export function sanitizeRepoUpdatesForPersistence<
       delete sanitized.forkSyncMode
     } else {
       sanitized.forkSyncMode = forkSyncMode
+    }
+  }
+  if ('newWorkspaceTarget' in sanitized) {
+    const newWorkspaceTarget = sanitizeNewWorkspaceTarget(sanitized.newWorkspaceTarget)
+    if (newWorkspaceTarget === undefined) {
+      delete sanitized.newWorkspaceTarget
+    } else {
+      sanitized.newWorkspaceTarget = newWorkspaceTarget
     }
   }
   if ('agentWorkspaceTrust' in sanitized) {

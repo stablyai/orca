@@ -58,6 +58,14 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
     delete sanitized.forkSyncMode
   }
   if (
+    'newWorkspaceTarget' in sanitized &&
+    sanitized.newWorkspaceTarget !== undefined &&
+    sanitized.newWorkspaceTarget !== 'worktree' &&
+    sanitized.newWorkspaceTarget !== 'main-checkout'
+  ) {
+    delete sanitized.newWorkspaceTarget
+  }
+  if (
     'agentWorkspaceTrust' in sanitized &&
     sanitizeAgentWorkspaceTrustDecision(sanitized.agentWorkspaceTrust) === undefined
   ) {

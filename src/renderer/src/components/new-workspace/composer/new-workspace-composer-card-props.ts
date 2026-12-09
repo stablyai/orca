@@ -17,6 +17,7 @@ import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { NewWorkspaceTarget } from '../../../../../shared/repository/repo-types'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -64,6 +65,9 @@ export type NewWorkspaceComposerCardProps = {
   projectOptions?: NewWorkspaceProjectOption[]
   selectedProjectId?: string | null
   selectedRepoIsGit: boolean
+  showStartIn?: boolean
+  startIn?: NewWorkspaceTarget
+  onStartInChange?: (value: NewWorkspaceTarget) => void
   onRepoChange: (value: string) => void
   onProjectChange: (value: string) => void
   projectHostSetupOptions?: ProjectHostSetupOption[]

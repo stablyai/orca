@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { NewWorkspaceTarget, Repo } from '../../../../../../shared/repository/repo-types'
+import { SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -13,7 +14,10 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 
-type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
+type RepositoryWorktreeDefaultsUpdate = Pick<
+  Repo,
+  'worktreeBasePath' | 'worktreeBaseRef' | 'newWorkspaceTarget'
+> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
 }
 
@@ -56,6 +60,56 @@ export function RepositoryWorktreeDefaultsSection({
   }
   return (
     <>
+      <SearchableSetting
+        title={t(
+          'auto.components.settings.RepositoryPane.newWorkspaceTarget',
+          'New workspaces start in'
+        )}
+        description={t(
+          'auto.components.settings.RepositoryPane.newWorkspaceTargetDescription',
+          "Main checkout starts the agent in this project's original folder instead of creating a git worktree."
+        )}
+        keywords={[repo.displayName, 'new workspace', 'main checkout', 'worktree', 'folder']}
+        className="space-y-2 py-3"
+        forceVisible={forceVisible}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <Label className="text-sm font-semibold">
+              {t(
+                'auto.components.settings.RepositoryPane.newWorkspaceTarget',
+                'New workspaces start in'
+              )}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryPane.newWorkspaceTargetDescription',
+                "Main checkout starts the agent in this project's original folder instead of creating a git worktree."
+              )}
+            </p>
+          </div>
+          <SettingsSegmentedControl<NewWorkspaceTarget>
+            value={repo.newWorkspaceTarget ?? 'worktree'}
+            onChange={(value) => void updateRepo(repo.id, { newWorkspaceTarget: value })}
+            ariaLabel={t(
+              'auto.components.settings.RepositoryPane.newWorkspaceTarget',
+              'New workspaces start in'
+            )}
+            size="sm"
+            options={[
+              {
+                value: 'worktree',
+                label: t('auto.components.settings.RepositoryPane.newWorktree', 'New worktree')
+              },
+              {
+                value: 'main-checkout',
+                label: t('auto.components.settings.RepositoryPane.mainCheckout', 'Main checkout')
+              }
+            ]}
+          />
+        </div>
+      </SearchableSetting>
+
       <SearchableSetting
         title={t('auto.components.settings.RepositoryPane.externalWorktrees', 'External worktrees')}
         description={t(

@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { NewWorkspaceComposerStartInSection } from './NewWorkspaceComposerStartInSection'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -70,6 +71,9 @@ export default function NewWorkspaceComposerCard(
     eligibleRepos,
     repoId,
     selectedRepoIsGit,
+    showStartIn = false,
+    startIn = 'worktree',
+    onStartInChange,
     onProjectHostSetupChange,
     selectedRepoSshStatus,
     setupConfig,
@@ -335,12 +339,17 @@ export default function NewWorkspaceComposerCard(
           selectedProjectName={selectedProjectName}
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
-        <ComposerMemberBaseBranchesSection
-          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
-          projectId={selectedProjectId ?? selectedRepoProjectId}
-          repoId={repoId}
-          executionHostId={selectedRepoExecutionHostId}
-        />
+        {showStartIn && onStartInChange ? (
+          <NewWorkspaceComposerStartInSection value={startIn} onChange={onStartInChange} />
+        ) : null}
+        {startIn === 'main-checkout' ? null : (
+          <ComposerMemberBaseBranchesSection
+            key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+            projectId={selectedProjectId ?? selectedRepoProjectId}
+            repoId={repoId}
+            executionHostId={selectedRepoExecutionHostId}
+          />
+        )}
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

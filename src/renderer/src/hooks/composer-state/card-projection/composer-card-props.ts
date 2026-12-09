@@ -11,6 +11,7 @@ import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalo
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store/index'
 import { composerPickerRepos } from '../workspace-target/composer-picker-repos'
+import { canStartInMainCheckout } from '@/lib/workspace/creation/main-checkout/start-in-main-checkout'
 
 export function buildComposerCardProps(state: ComposerModel) {
   const attachmentTarget = resolveComposerAttachmentTarget(state)
@@ -127,6 +128,13 @@ export function buildComposerCardProps(state: ComposerModel) {
     tuiAgent
   } = state
 
+  const showStartIn = canStartInMainCheckout({
+    selectedRepoIsGit,
+    isProjectGroupTarget,
+    ephemeralVmRecipeId: ephemeralVmsEnabled ? selectedEphemeralVmRecipeId : null,
+    repoTargetKind: state.selectedRepoTarget?.kind
+  })
+  const startIn = showStartIn ? state.startIn : 'worktree'
   const repoCreateDisabled = getQuickComposerCreateDisabled({
     repoId,
     workspaceSeedName,
@@ -134,7 +142,7 @@ export function buildComposerCardProps(state: ComposerModel) {
     sourceIntentBlocksCreate,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    sparseError
+    sparseError: startIn === 'main-checkout' ? null : sparseError
   })
   const createDisabled = isProjectGroupTarget ? folderCreateDisabled : repoCreateDisabled
   const cardProps: ComposerCardSourceProps & ComposerCardActionProps = {
@@ -183,6 +191,9 @@ export function buildComposerCardProps(state: ComposerModel) {
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,
+    showStartIn,
+    startIn,
+    onStartInChange: state.setStartIn,
     reuseEligibleBranch: isProjectGroupTarget ? null : reuseEligibleBranch,
     canReuseSelectedBranch:
       !isProjectGroupTarget &&

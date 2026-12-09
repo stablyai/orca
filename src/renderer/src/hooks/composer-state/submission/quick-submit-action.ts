@@ -45,7 +45,9 @@ type QuickSubmitActionInput = Pick<
   | 'submitFolderTarget'
   | 'taskSourceContext'
   | 'telemetrySource'
->
+> & {
+  startsInMainCheckout: boolean
+}
 
 export function useQuickSubmitAction(input: QuickSubmitActionInput) {
   const {
@@ -73,6 +75,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     showProjectRequiredError,
     sourceIntentBlocksCreate,
     sparseError,
+    startsInMainCheckout,
     submitFolderTarget,
     taskSourceContext,
     telemetrySource
@@ -122,15 +125,15 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
 
       const liveStore = useAppStore.getState()
 
-      const pendingCreationId = findPendingLinkedWorkItemCreationId(
-        liveStore.pendingWorktreeCreations,
-        {
-          repoId,
-          ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
-          ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
-          workspaceRunContext
-        }
-      )
+      // Why: a main-checkout start creates nothing, so an in-flight worktree creation must not capture it.
+      const pendingCreationId = startsInMainCheckout
+        ? null
+        : findPendingLinkedWorkItemCreationId(liveStore.pendingWorktreeCreations, {
+            repoId,
+            ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
+            ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
+            workspaceRunContext
+          })
 
       if (pendingCreationId) {
         liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
@@ -162,33 +165,36 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       const snapshottedMemberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
 
       setCreating(true)
-      const handoff = scheduleComposerCreateHandoff({
-        stagingRequest: {
-          repoId,
-          workspaceRunContext,
-          name: workspaceNameSeed,
-          ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
-          ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
-          setupDecision: setupDecision ?? 'inherit',
-          agent: requestedAgent,
-          pendingFirstAgentMessageRename: false,
-          note: '',
-          startupPlan: null,
-          quickPrompt: '',
-          quickTelemetry: null
-        },
-        // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
-        onHandOff: () => onCreated?.(),
-        isCancelled: isSubmissionCancelled,
-        reopenComposer: () =>
-          useAppStore.getState().openModal('new-workspace-composer', {
-            prefilledName: name,
-            initialRepoId: repoId,
-            linkedWorkItem,
-            taskSourceContext,
-            telemetrySource
+      // Why: the main checkout already exists, so there is no worktree row to stage.
+      const handoff = startsInMainCheckout
+        ? undefined
+        : scheduleComposerCreateHandoff({
+            stagingRequest: {
+              repoId,
+              workspaceRunContext,
+              name: workspaceNameSeed,
+              ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
+              ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
+              setupDecision: setupDecision ?? 'inherit',
+              agent: requestedAgent,
+              pendingFirstAgentMessageRename: false,
+              note: '',
+              startupPlan: null,
+              quickPrompt: '',
+              quickTelemetry: null
+            },
+            // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
+            onHandOff: () => onCreated?.(),
+            isCancelled: isSubmissionCancelled,
+            reopenComposer: () =>
+              useAppStore.getState().openModal('new-workspace-composer', {
+                prefilledName: name,
+                initialRepoId: repoId,
+                linkedWorkItem,
+                taskSourceContext,
+                telemetrySource
+              })
           })
-      })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
           resolvePendingSmartGitHubSubmit(),
@@ -212,13 +218,13 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           return
         }
         const formattedError = formatWorkspaceCreateError(error)
-        if (handoff.fail(getWorkspaceCreateErrorToastMessage(formattedError))) {
+        if (handoff?.fail(getWorkspaceCreateErrorToastMessage(formattedError))) {
           return
         }
         setCreateError(formattedError)
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
-        handoff.dispose()
+        handoff?.dispose()
         setCreating(false)
       }
     },
@@ -247,6 +253,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,
+      startsInMainCheckout,
       submitFolderTarget,
       taskSourceContext,
       telemetrySource
