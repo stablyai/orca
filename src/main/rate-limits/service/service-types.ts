@@ -21,6 +21,25 @@ export type InactiveCodexAccountInfo = {
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
 
+export type SwitchAccountCheckResult =
+  | { kind: 'ok'; reading: ProviderRateLimits }
+  | { kind: 'rejected'; signedOutAt: number }
+  | { kind: 'unchecked' }
+  | { kind: 'skipped' }
+
+export type SwitchAccountCheckEntry =
+  | {
+      status: 'in-flight'
+      lastAuthenticatedAt: number
+      promise: Promise<SwitchAccountCheckResult>
+    }
+  | {
+      status: 'settled'
+      lastAuthenticatedAt: number
+      result: SwitchAccountCheckResult
+      settledAt: number
+    }
+
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
 ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
@@ -79,7 +98,7 @@ export type DeepSeekResolvedConfig = {
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type GatedUsageProvider = ProviderRateLimits['provider']
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean

@@ -43,6 +43,8 @@ describe('SharedMcpProcesses', () => {
   let spawned: number
   let started: Promise<void>
   let processes: SharedMcpProcesses
+  /** The relay's cut for every call, and the last call's handling. */
+  let relay: { cut: AbortController; handling: Promise<void> }
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'shared-mcp-'))
@@ -51,6 +53,7 @@ describe('SharedMcpProcesses', () => {
     stored = { name: 'pid', command: 'node', args, env: { MARK: 'one' } }
     spawned = 0
     started = Promise.resolve()
+    relay = { cut: new AbortController(), handling: Promise.resolve() }
     processes = new SharedMcpProcesses({
       servers: async () => new Map(stored ? [[ID, stored]] : []),
       prepare: async (server) => {
@@ -72,8 +75,9 @@ describe('SharedMcpProcesses', () => {
         const normalizeArrayItems =
           new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('normalize') ===
           'array-items'
-        processes
-          .handle({ folder: dir, serverId: ID, req, res, body, normalizeArrayItems })
+        const signal = relay.cut.signal
+        relay.handling = processes
+          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeArrayItems })
           .catch((error) => {
             res.writeHead(typeof error?.status === 'number' ? error.status : 500)
             res.end()
@@ -110,6 +114,26 @@ describe('SharedMcpProcesses', () => {
     const [pid, mark] = first?.type === 'text' ? first.text.split(':') : []
     return { pid: Number(pid), mark: mark ?? '' }
   }
+
+  const postInitialize = (signal?: AbortSignal): Promise<Response> =>
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'a', version: '1' }
+        }
+      }),
+      signal
+    })
 
   const alive = (pid: number): boolean => {
     try {
@@ -176,30 +200,29 @@ describe('SharedMcpProcesses', () => {
     let release = (): void => {}
     started = new Promise((resolve) => (release = resolve))
     const gaveUp = new AbortController()
-    const initialize = fetch(url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream'
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion: '2025-06-18',
-          capabilities: {},
-          clientInfo: { name: 'a', version: '1' }
-        }
-      }),
-      signal: gaveUp.signal
-    })
+    const initialize = postInitialize(gaveUp.signal)
     await expect.poll(() => spawned, POLL).toBe(1)
     gaveUp.abort()
     await expect(initialize).rejects.toThrow()
     release()
     await expect.poll(() => readPids().length, POLL).toBe(1)
     await stopped(readPids()[0]!)
+  })
+
+  it('starts no new child for an initialize cut by the relay closing while its child started', async () => {
+    let release = (): void => {}
+    started = new Promise((resolve) => (release = resolve))
+    const initialize = postInitialize()
+    await expect.poll(() => spawned, POLL).toBe(1)
+    // As BotToolRelay.close(): the children stop, then every open call is cut.
+    processes.close()
+    relay.cut.abort()
+    // Bun's node:http answers a destroyed response with an empty 200, so the fetch may resolve.
+    await initialize.then((r) => r.text()).catch(() => {})
+    release()
+    await relay.handling
+    expect(spawned).toBe(1)
+    expect(readPids()).toEqual([])
   })
 
   it('holds one child subscription per resource until its last agent lets go', async () => {

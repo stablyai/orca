@@ -1,6 +1,7 @@
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { providerRelayQuitting } from '../../../provider-relay/app-provider-relays'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 
 type UnansweredWatch = {
   readonly threadId: string | null
@@ -34,6 +35,7 @@ export function retireUnansweredCodexServer(server: UnansweredServerTarget, meth
   console.warn(
     `[codex-shared-server] pid ${server.pid ?? '?'} left ${method} unanswered for ${CODEX_SHARED_SERVER_HUNG_MS} ms; retiring it`
   )
+  reportCodexSharedServerProblem('hang_retired')
   void server.physicalConnection?.close()
 }
 

@@ -48,6 +48,7 @@ setAppEnvironment({
   getAppMetrics: () => []
 })
 
+let echoLaneStarts = 0
 const STREAM = 5
 const CHANNEL = 3
 
@@ -58,6 +59,7 @@ const ECHO_LANE = defineStreamingMethod({
   share: 'not-shared',
   params: null,
   handler: async (_params, { registerBinaryStreamHandler, sendBinary, signal }, emit) => {
+    echoLaneStarts += 1
     registerBinaryStreamHandler!(STREAM, (frame) => {
       sendBinary!(encodeTerminalStreamFrame({ ...frame, opcode: TerminalStreamOpcode.Output }))
     })
@@ -107,7 +109,7 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
     return server
   }
 
-  async function startTopology() {
+  async function startTopology(ownsHost: () => Promise<void> = async () => {}) {
     const host = await startServer()
     const desktop = await startServer()
     const pairing = pair(host, 'runtime', 'Windows desktop')
@@ -118,7 +120,7 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
         sshTargetLabels: new Map(),
         sshConnectionStates: new Map()
       }),
-      isOwnWslHost: async (environmentId) => environmentId === 'env-1',
+      isOwnWslHost: async (environmentId) => (await ownsHost(), environmentId === 'env-1'),
       resolve: async (environmentId) =>
         environmentId === 'env-1' ? { environmentId, fence: pairing.endpoint, pairing } : null,
       call: (_host, method, params) =>
@@ -238,5 +240,61 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
     })
     expect(await laptop.next('check')).toMatchObject({ ok: true, result: { checked: 'by-policy' } })
     await vi.waitFor(() => expect(relayLinks().map((link) => link.channels.size)).toEqual([0]))
+  })
+
+  it('never sends up a call whose channel the client closed before its lane was claimed', async () => {
+    let admitting!: () => void
+    const reachedAdmission = new Promise<void>((resolve) => (admitting = resolve))
+    let admit!: () => void
+    const admitted = new Promise<void>((resolve) => (admit = resolve))
+    const { client, relayLinks } = await startTopology(() => (admitting(), admitted))
+    const laptop = await client('Laptop')
+    echoLaneStarts = 0
+    laptop.send('dropped', 'test.echoLane', null, TARGET, undefined, undefined, {
+      binaryChannel: CHANNEL
+    })
+    await reachedAdmission
+    laptop.sendBinary(
+      encodeBinaryChannelFrame({
+        opcode: BinaryChannelOpcode.Close,
+        channel: CHANNEL,
+        payload: new Uint8Array()
+      })
+    )
+    // A local call answered after it proves the desktop handled the Close before admission ends.
+    laptop.send('after-close', 'status.get', null, null)
+    await laptop.next('after-close')
+    admit()
+
+    laptop.send('kept', 'test.echoLane', null, TARGET, undefined, undefined, {
+      binaryChannel: CHANNEL + 1
+    })
+    await laptop.next('kept', ready)
+    expect(echoLaneStarts).toBe(1)
+    expect(relayLinks().map((link) => [...link.channels])).toEqual([[CHANNEL + 1]])
+    expect(laptop.frames.some((frame) => frame.id === 'dropped')).toBe(false)
+  })
+
+  it('opens no link for a client whose socket closed while its call was admitted', async () => {
+    let admitting!: () => void
+    const reachedAdmission = new Promise<void>((resolve) => (admitting = resolve))
+    let admit!: () => void
+    const admitted = new Promise<void>((resolve) => (admit = resolve))
+    const { desktop, client, relayLinks } = await startTopology(() => (admitting(), admitted))
+    const relay = desktop['mobileDesktopRelay']!
+    const forward = vi.spyOn(relay, 'forward')
+    const closed = vi.spyOn(relay, 'closePhoneConnection')
+    const laptop = await client('Laptop')
+    laptop.send('orphan', 'test.echoLane', null, TARGET, undefined, undefined, {
+      binaryChannel: CHANNEL
+    })
+    await reachedAdmission
+    laptop.close()
+    await vi.waitFor(() => expect(closed).toHaveBeenCalled())
+    admit()
+
+    await vi.waitFor(() => expect(forward).toHaveBeenCalled())
+    await forward.mock.results[0]!.value
+    expect(relayLinks()).toEqual([])
   })
 })

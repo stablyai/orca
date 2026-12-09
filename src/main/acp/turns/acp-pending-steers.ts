@@ -80,8 +80,13 @@ export class AcpPendingSteers {
       this.turns.start(next.send)
     } else if (this.turns.canPromptSteer?.()) {
       this.clearPromptRequiredTimer()
-      this.queue.shift()
-      this.turns.launchPromptSteer?.(next.send)
+      // Every waiting message goes out, in order, while the agent takes them.
+      let steer: Steer | undefined = next
+      do {
+        this.queue.shift()
+        this.turns.launchPromptSteer?.(steer.send)
+        steer = this.queue[0]
+      } while (steer && this.turns.canPromptSteer?.())
     } else if (next.mode === 'cancel') {
       this.clearPromptRequiredTimer()
       this.turns.cancel()

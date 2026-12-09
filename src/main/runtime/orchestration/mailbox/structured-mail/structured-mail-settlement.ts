@@ -99,7 +99,9 @@ export async function settleStructuredMailSends(input: {
       return state?.kind === 'waiting' && state.handingOver === true ? rows : []
     })
   )
-  wake.forEach((sessionId) => host.wakeQueue(sessionId))
+  await Promise.all(
+    [...wake].map((sessionId) => Promise.resolve(host.wakeQueue(sessionId, mailboxHandle)))
+  )
   return { outstanding, resend, released }
 }
 

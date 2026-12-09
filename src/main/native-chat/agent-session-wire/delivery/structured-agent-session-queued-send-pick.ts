@@ -1,11 +1,16 @@
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import {
+  filterSupportedSwitchOptions,
+  providerDisplayName
+} from '../operations/structured-agent-session-provider-handoff'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
@@ -62,7 +67,8 @@ export function queuedSendPickRefusal(
 ): string | null {
   const agent = row.targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
-    return `This device can't use ${agent}. Send this message from a device that can.`
+    const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
+    return `This device can't use ${label}. Send this message from a device that can.`
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   return row.state === 'returned' && busy
@@ -86,5 +92,22 @@ export function queuedSendOptions(
     )
   }
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
-  return queuedCardTurnOptions(row, context.deps.isProviderSwitchReleased?.(), record ?? undefined)
+  const base = queuedCardTurnOptions(
+    row,
+    context.deps.isProviderSwitchReleased?.(),
+    record ?? undefined
+  )
+  if (
+    row.state !== 'returned' ||
+    readAgentSessionFailureFact(row.returnedRejection)?.kind !== 'modelUnavailable'
+  ) {
+    return base
+  }
+  const { model: _model, effort: _effort, ...rest } = base ?? {}
+  const next: Record<string, string> = {
+    ...rest,
+    ...(record?.options?.model ? { model: record.options.model } : {}),
+    ...(record?.options?.effort ? { effort: record.options.effort } : {})
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }

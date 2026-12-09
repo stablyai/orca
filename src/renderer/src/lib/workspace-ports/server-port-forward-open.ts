@@ -20,6 +20,7 @@ import type { RestoredPortForwardMove } from '../../../../shared/remote-runtime/
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
 import { openForwardedUrlInSystemBrowser } from './forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openWslHostLoopbackDirectly } from './wsl-host-loopback-open'
 import {
   serverForwardsPorts,
   serverSshForwardTargetId,
@@ -87,6 +88,9 @@ export async function openServerLoopbackInSystemBrowser(
       showPortForwardFailure(port, host, readIpcErrorMessage(error))
       return
     }
+  }
+  if (await openWslHostLoopbackDirectly(rawUrl, environmentId)) {
+    return
   }
   const api = window.api.runtimeEnvironments.portForwards
   let supported = false
