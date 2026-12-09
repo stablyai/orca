@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { copyMarkdownMathSelection } from '../../../markdown/markdown-math-selection'
 import {
   copyNativeChatSelection,
+  hasNativeChatSelectionInRoot,
   isSelectionChangeFromCopyClamp,
-  nativeChatSelectionText
+  nativeChatSelectionText,
+  readNativeChatQuotableSelection
 } from './native-chat-quote-selection'
 
 afterEach(() => {
@@ -16,6 +19,14 @@ function firstText(element: Element): Text {
   const node = element.firstChild
   if (!(node instanceof Text)) {
     throw new Error('Expected element to start with a Text node')
+  }
+  return node
+}
+
+function lastText(element: Element): Text {
+  const node = element.lastChild
+  if (!(node instanceof Text)) {
+    throw new Error('Expected element to end with a Text node')
   }
   return node
 }
@@ -44,7 +55,7 @@ function setDocumentSelection(
   return selection
 }
 
-function makeCopyEvent(target?: EventTarget | null) {
+function makeCopyEvent(target?: EventTarget | null, nativeEvent?: Event) {
   const data = new Map<string, string>()
   let prevented = false
   return {
@@ -53,6 +64,7 @@ function makeCopyEvent(target?: EventTarget | null) {
         return prevented
       },
       target: target ?? null,
+      nativeEvent,
       clipboardData: {
         setData: (type: string, value: string) => {
           data.set(type, value)
@@ -426,5 +438,283 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     copyNativeChatSelection(copy.event, root)
     expect(copy.prevented).toBe(false)
     expect(outSel.getRangeAt(0).endContainer).toBe(outside)
+  })
+
+  it('leaves normal multi-message copy untouched while still clamping closed-<details> overshoot', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div class="msg-1"><p>First message body</p><p>Second paragraph</p></div>
+      <div class="msg-2"><p>Third paragraph</p></div>
+      <details><summary>Summary</summary><p class="hidden-body">Hidden details body</p></details>
+    `
+    document.body.append(root)
+
+    const p1 = firstText(root.querySelector('.msg-1 p')!)
+    const p3 = firstText(root.querySelector('.msg-2 p')!)
+    const crossRange = document.createRange()
+    crossRange.setStart(p1, 6)
+    crossRange.setEnd(p3, 5)
+    const sel = setDocumentSelection(crossRange, 'message body\n\nSecond paragraph\n\nThird')
+    const copy = makeCopyEvent(root.querySelector('.msg-1'))
+    copyNativeChatSelection(copy.event, root)
+    expect(copy.prevented).toBe(false)
+    expect(sel.getRangeAt(0).startContainer).toBe(p1)
+    expect(sel.getRangeAt(0).startOffset).toBe(6)
+    expect(sel.getRangeAt(0).endContainer).toBe(p3)
+    expect(sel.getRangeAt(0).endOffset).toBe(5)
+
+    // Selection ending inside a closed <details> body must NOT take the fast path and must clamp back to <summary>.
+    const summaryText = firstText(root.querySelector('summary')!)
+    const hiddenBodyText = firstText(root.querySelector('.hidden-body')!)
+    const detailsOvershoot = document.createRange()
+    detailsOvershoot.setStart(summaryText, 0)
+    detailsOvershoot.setEnd(hiddenBodyText, 6)
+    const detailsSel = setDocumentSelection(detailsOvershoot, () =>
+      document.getSelection()?.getRangeAt(0).endContainer === summaryText ? 'Summary' : 'Summary\n'
+    )
+    const detailsCopy = makeCopyEvent(root.querySelector('summary'))
+    copyNativeChatSelection(detailsCopy.event, root)
+    expect(detailsCopy.prevented).toBe(false)
+    expect(detailsSel.getRangeAt(0).endContainer).toBe(summaryText)
+    expect(detailsSel.getRangeAt(0).endOffset).toBe(summaryText.length)
+  })
+
+  it('strips secrets inside the selected range without letting unselected sibling secrets affect other messages', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div class="msg-1"><p>Clean message one</p></div>
+      <div class="msg-2"><p>Prefix <span data-native-chat-secret>sk-live-secret</span> suffix</p></div>
+      <div class="msg-3"><p>Clean message three</p></div>
+    `
+    document.body.append(root)
+
+    const msg1Text = firstText(root.querySelector('.msg-1 p')!)
+    const secretSpan = root.querySelector('[data-native-chat-secret]')!
+    const secretText = firstText(secretSpan)
+    const msg2P = root.querySelector('.msg-2 p')!
+    const msg2Tail = lastText(msg2P)
+    const msg3Text = firstText(root.querySelector('.msg-3 p')!)
+
+    // Wholly inside a secret -> empty string.
+    const insideSecret = document.createRange()
+    insideSecret.setStart(secretText, 0)
+    insideSecret.setEnd(secretText, secretText.length)
+    expect(
+      nativeChatSelectionText(setDocumentSelection(insideSecret, 'sk-live-secret'), root)
+    ).toBe('')
+
+    // Spanning across a secret -> secret omitted, surrounding visible text kept.
+    const acrossSecret = document.createRange()
+    acrossSecret.setStart(firstText(msg2P), 0)
+    acrossSecret.setEnd(msg2Tail, msg2Tail.length)
+    expect(
+      nativeChatSelectionText(
+        setDocumentSelection(acrossSecret, 'Prefix sk-live-secret suffix'),
+        root
+      )
+    ).toBe('Prefix suffix')
+
+    // Unselected sibling message containing a secret does not affect selecting clean messages.
+    const cleanOnly = document.createRange()
+    cleanOnly.setStart(msg1Text, 0)
+    cleanOnly.setEnd(msg1Text, msg1Text.length)
+    expect(
+      nativeChatSelectionText(setDocumentSelection(cleanOnly, 'Clean message one'), root)
+    ).toBe('Clean message one')
+
+    const msg3Only = document.createRange()
+    msg3Only.setStart(msg3Text, 0)
+    msg3Only.setEnd(msg3Text, msg3Text.length)
+    expect(
+      nativeChatSelectionText(setDocumentSelection(msg3Only, 'Clean message three'), root)
+    ).toBe('Clean message three')
+  })
+
+  it('deduplicates inner copyMarkdownMathSelection and outer copyNativeChatSelection on the same native copy event without breaking math or overshoot', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div class="markdown">
+        <p class="plain">Hello plain</p>
+        <p class="next">Next line</p>
+        <p class="math">See <span data-math-source="$x^2$">x2</span></p>
+      </div>
+    `
+    document.body.append(root)
+
+    const markdown = root.querySelector('.markdown')!
+    const plainText = firstText(root.querySelector('.plain')!)
+    const nextText = firstText(root.querySelector('.next')!)
+
+    // Plain selection with overshoot: inner markdown copy finds no math, outer transcript copy still clamps overshoot.
+    const overshoot = document.createRange()
+    overshoot.setStart(plainText, 0)
+    overshoot.setEnd(nextText, 0)
+    const sel = setDocumentSelection(overshoot, () =>
+      document.getSelection()?.getRangeAt(0).endContainer === plainText
+        ? 'Hello plain'
+        : 'Hello plain\n\n'
+    )
+    const nativeCopy = new Event('copy')
+    const innerCopy = makeCopyEvent(root.querySelector('.plain'), nativeCopy)
+    const outerCopy = makeCopyEvent(root.querySelector('.plain'), nativeCopy)
+    copyMarkdownMathSelection(innerCopy.event, markdown)
+    expect(innerCopy.prevented).toBe(false)
+    copyNativeChatSelection(outerCopy.event, root)
+    expect(outerCopy.prevented).toBe(false)
+    expect(sel.getRangeAt(0).endContainer).toBe(plainText)
+    expect(sel.getRangeAt(0).endOffset).toBe(plainText.length)
+
+    // Math selection: inner markdown copy extracts TeX and prevents default, outer transcript copy exits early.
+    const mathP = root.querySelector('.math')!
+    const mathRange = document.createRange()
+    mathRange.setStart(firstText(mathP), 0)
+    mathRange.setEndAfter(mathP.querySelector('[data-math-source]')!)
+    setDocumentSelection(mathRange, 'See x2')
+    const mathCopy = makeCopyEvent(mathP, new Event('copy'))
+    copyMarkdownMathSelection(mathCopy.event, markdown)
+    expect(mathCopy.prevented).toBe(true)
+    expect(mathCopy.data.get('text/plain')).toBe('See $x^2$')
+    copyNativeChatSelection(mathCopy.event, root)
+    expect(mathCopy.data.get('text/plain')).toBe('See $x^2$')
+  })
+
+  it('hasNativeChatSelectionInRoot handles in-root, overshoot, outside, collapsed, and shadow selections, and readNativeChatQuotableSelection preserves untrimmed rawText', () => {
+    const wrapper = document.createElement('div')
+    wrapper.innerHTML = `
+      <div class="scroller">
+        <div data-native-chat-quote-source>
+          <p class="first">Alpha</p>
+          <pre class="code" style="white-space: pre">  indented line</pre>
+          <div class="shadow-in-root"></div>
+        </div>
+        <p class="last">Omega</p>
+      </div>
+      <div class="outside">
+        <p>Outside text</p>
+        <div class="shadow-outside"></div>
+      </div>
+    `
+    document.body.append(wrapper)
+
+    const root = wrapper.querySelector('.scroller')
+    if (!(root instanceof HTMLElement)) {
+      throw new Error('Expected .scroller to be an HTMLElement')
+    }
+    const first = firstText(wrapper.querySelector('.first')!)
+    const code = firstText(wrapper.querySelector('.code')!)
+    const last = firstText(wrapper.querySelector('.last')!)
+    const outside = firstText(wrapper.querySelector('.outside p')!)
+
+    // Null or collapsed -> false.
+    expect(hasNativeChatSelectionInRoot(root, null)).toBe(false)
+    const collapsed = document.createRange()
+    collapsed.setStart(first, 2)
+    collapsed.setEnd(first, 2)
+    const collapsedSel = setDocumentSelection(collapsed, '')
+    expect(hasNativeChatSelectionInRoot(root, collapsedSel)).toBe(false)
+
+    // Normal in-root selection -> true.
+    const inRoot = document.createRange()
+    inRoot.setStart(first, 0)
+    inRoot.setEnd(last, 5)
+    const inRootSel = setDocumentSelection(inRoot, 'Alpha\n\nOmega')
+    expect(hasNativeChatSelectionInRoot(root, inRootSel)).toBe(true)
+
+    // readNativeChatQuotableSelection preserves leading indentation in rawText while trimming text.
+    const codeRange = document.createRange()
+    codeRange.setStart(code, 0)
+    codeRange.setEnd(code, code.length)
+    setDocumentSelection(codeRange, '  indented line')
+    const quotable = readNativeChatQuotableSelection(root)
+    expect(quotable?.text).toBe('indented line')
+    expect(quotable?.rawText).toBe('  indented line')
+
+    // Final-paragraph overshoot onto offset 0 outside root -> true.
+    const overshoot = document.createRange()
+    overshoot.setStart(last, 0)
+    overshoot.setEnd(outside, 0)
+    expect(hasNativeChatSelectionInRoot(root, setDocumentSelection(overshoot, 'Omega\n\n'))).toBe(
+      true
+    )
+
+    // Selection covering visible outside text -> false.
+    const crossesOutside = document.createRange()
+    crossesOutside.setStart(last, 0)
+    crossesOutside.setEnd(outside, 4)
+    expect(
+      hasNativeChatSelectionInRoot(root, setDocumentSelection(crossesOutside, 'Omega\nOuts'))
+    ).toBe(false)
+
+    // Selection wholly outside root -> false.
+    const outsideOnly = document.createRange()
+    outsideOnly.setStart(outside, 0)
+    outsideOnly.setEnd(outside, 7)
+    expect(hasNativeChatSelectionInRoot(root, setDocumentSelection(outsideOnly, 'Outside'))).toBe(
+      false
+    )
+
+    // Open shadow-root selection inside root -> true (and preserves rawText on readNativeChatQuotableSelection).
+    const inRootShadowHost = wrapper.querySelector('.shadow-in-root')!
+    const inRootShadow = inRootShadowHost.attachShadow({ mode: 'open' })
+    const inRootShadowP = document.createElement('p')
+    inRootShadowP.textContent = '  shadow line'
+    inRootShadow.append(inRootShadowP)
+    const inRootShadowText = firstText(inRootShadowP)
+
+    const shadowCollapsed = document.createRange()
+    shadowCollapsed.setStart(inRootShadowHost, 0)
+    shadowCollapsed.setEnd(inRootShadowHost, 0)
+    const shadowSel = setDocumentSelection(shadowCollapsed, '  shadow line')
+    const prevGetComposedRanges = Object.getOwnPropertyDescriptor(shadowSel, 'getComposedRanges')
+    try {
+      Object.defineProperty(shadowSel, 'getComposedRanges', {
+        configurable: true,
+        value: () => [
+          {
+            collapsed: false,
+            startContainer: inRootShadowText,
+            startOffset: 0,
+            endContainer: inRootShadowText,
+            endOffset: inRootShadowText.length
+          }
+        ]
+      })
+      expect(hasNativeChatSelectionInRoot(root, shadowSel)).toBe(true)
+      const shadowQuotable = readNativeChatQuotableSelection(root)
+      expect(shadowQuotable?.text).toBe('shadow line')
+      expect(shadowQuotable?.rawText).toBe('  shadow line')
+
+      // Open shadow-root selection hosted outside root -> false.
+      const outsideShadowHost = wrapper.querySelector('.shadow-outside')!
+      const outsideShadow = outsideShadowHost.attachShadow({ mode: 'open' })
+      const outsideShadowP = document.createElement('p')
+      outsideShadowP.textContent = 'outside shadow'
+      outsideShadow.append(outsideShadowP)
+      const outsideShadowText = firstText(outsideShadowP)
+
+      const outsideShadowCollapsed = document.createRange()
+      outsideShadowCollapsed.setStart(outsideShadowHost, 0)
+      outsideShadowCollapsed.setEnd(outsideShadowHost, 0)
+      const outsideShadowSel = setDocumentSelection(outsideShadowCollapsed, 'outside shadow')
+      Object.defineProperty(outsideShadowSel, 'getComposedRanges', {
+        configurable: true,
+        value: () => [
+          {
+            collapsed: false,
+            startContainer: outsideShadowText,
+            startOffset: 0,
+            endContainer: outsideShadowText,
+            endOffset: outsideShadowText.length
+          }
+        ]
+      })
+      expect(hasNativeChatSelectionInRoot(root, outsideShadowSel)).toBe(false)
+    } finally {
+      if (prevGetComposedRanges) {
+        Object.defineProperty(shadowSel, 'getComposedRanges', prevGetComposedRanges)
+      } else {
+        Reflect.deleteProperty(shadowSel, 'getComposedRanges')
+      }
+    }
   })
 })

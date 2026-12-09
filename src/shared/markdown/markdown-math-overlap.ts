@@ -46,8 +46,8 @@ export function collectSelectedFormulas(
   caches: StyleCaches
 ): HTMLElement[] {
   if (
-    !container.hasAttribute('data-math-source') &&
-    !container.querySelector('[data-math-source]')
+    range.commonAncestorContainer instanceof Text &&
+    !container.hasAttribute('data-math-source')
   ) {
     return []
   }
@@ -77,10 +77,10 @@ export function collectSelectedFormulas(
       }
       return
     }
-    if (node !== container && !node.querySelector('[data-math-source]')) {
-      return
-    }
     if (contained) {
+      if (!node.querySelector('[data-math-source]')) {
+        return
+      }
       for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
         visit(child, true)
       }
@@ -161,6 +161,64 @@ export function trimZeroOverlapFormulaEndpoints(range: Range): FormulaEndpointTr
     changed = true
   }
   return changed ? { empty: false, startNode, startOffset, endNode, endOffset } : null
+}
+
+const mathCheckedCopyEvents = new WeakMap<object, Set<Element>>()
+
+/** True when an inner `copyMarkdownMathSelection` already verified `range` has no formulas or zero-overlap formula endpoints on this native copy event. */
+export function wasCopyEventMathChecked(event: { nativeEvent?: Event }, range: Range): boolean {
+  const checkedRoots = mathCheckedCopyEvents.get(event.nativeEvent ?? event)
+  if (!checkedRoots) {
+    return false
+  }
+  for (const checkedRoot of checkedRoots) {
+    if (checkedRoot.contains(range.commonAncestorContainer)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function recordMathCheckedRoot(event: { nativeEvent?: Event }, root: Element): void {
+  const key: object = event.nativeEvent ?? event
+  let roots = mathCheckedCopyEvents.get(key)
+  if (!roots) {
+    roots = new Set()
+    mathCheckedCopyEvents.set(key, roots)
+  }
+  roots.add(root)
+}
+
+/** True when any element matching `selector` intersects `range`, walking only the selected child slice. */
+export function hasIntersectingSelector(
+  container: Element,
+  range: Range,
+  selector: string
+): boolean {
+  const visit = (node: Node, contained: boolean): boolean => {
+    if (!(node instanceof Element)) {
+      return false
+    }
+    if (node.matches(selector)) {
+      return contained || range.intersectsNode(node)
+    }
+    if (contained) {
+      return node.querySelector(selector) !== null
+    }
+    const start = boundaryChild(node, range.startContainer, range.startOffset)
+    const end = boundaryChild(node, range.endContainer, range.endOffset)
+    const stop = end && !end.partial ? end.child : null
+    for (let child = start ? start.child : node.firstChild; child && child !== stop;) {
+      const isStart = start?.partial === true && child === start.child
+      const isEnd = end?.partial === true && child === end.child
+      if (visit(child, !isStart && !isEnd)) {
+        return true
+      }
+      child = isEnd ? null : child.nextSibling
+    }
+    return false
+  }
+  return visit(container, false)
 }
 
 function childIndex(node: Node): number {

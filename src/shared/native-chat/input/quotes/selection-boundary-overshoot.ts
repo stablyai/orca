@@ -1,5 +1,13 @@
 import { trimZeroOverlapFormulaEndpoints } from '../../../markdown/markdown-math-selection'
 import {
+  elementPreservesNewlines,
+  enclosingClosedDetailsBody,
+  isAdjacentAfterNode,
+  isAdjacentBeforeNode,
+  stepLeadingLineBreaks,
+  stepTrailingLineBreaks
+} from './selection-dom-visibility'
+import {
   createStyleCaches,
   edgeFromNode,
   findFirstEdge,
@@ -24,7 +32,9 @@ type OvershootPlan = {
 /** Clamps a single-range overshoot selection for native copy; restores original endpoints and returns intended text if clamping dropped an authored break. */
 export function clampSelectionForCopy(
   selection: Selection,
-  root: Element
+  root: Element,
+  caches: StyleCaches = createStyleCaches(),
+  skipFormulaTrim = false
 ): { clamped: boolean; fallbackText: string | null } {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return { clamped: false, fallbackText: null }
@@ -35,11 +45,15 @@ export function clampSelectionForCopy(
   }
   // Check zero-overlap formula endpoints BEFORE the single-Text-node fast path so a range wholly
   // inside clipped `.katex-mathml` or `.vlist-s` returns empty without reversing endpoints.
-  const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
+  const formulaTrim = skipFormulaTrim ? null : trimZeroOverlapFormulaEndpoints(range)
   if (formulaTrim?.empty) {
     return { clamped: true, fallbackText: '' }
   }
-  if (!formulaTrim && range.commonAncestorContainer instanceof Text) {
+  if (
+    !formulaTrim &&
+    (range.commonAncestorContainer instanceof Text ||
+      hasExactTextEndpointsInRoot(range, root, caches))
+  ) {
     return { clamped: false, fallbackText: null }
   }
   const original = {
@@ -57,7 +71,7 @@ export function clampSelectionForCopy(
       return { clamped: true, fallbackText: null }
     }
   }
-  const plan = planOvershootCleanup(active, root, selection.toString())
+  const plan = planOvershootCleanup(active, root, selection.toString(), caches)
   if (!plan) {
     return { clamped: formulaTrim !== null, fallbackText: null }
   }
@@ -75,7 +89,8 @@ export function clampSelectionForCopy(
 export function trimmedOvershootSelectionText(
   selection: Selection,
   root: Element,
-  raw: string
+  raw: string,
+  caches: StyleCaches = createStyleCaches()
 ): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
@@ -84,16 +99,47 @@ export function trimmedOvershootSelectionText(
   if (range.commonAncestorContainer instanceof Text || !rangeTouchesRoot(range, root)) {
     return null
   }
-  return planOvershootCleanup(range, root, raw)?.intended ?? null
+  return planOvershootCleanup(range, root, raw, caches)?.intended ?? null
 }
 
-function planOvershootCleanup(range: Range, root: Element, raw: string): OvershootPlan | null {
+// Fast path: when both endpoints already sit on visible selectable Text inside `root`, overshoot cleanup is a no-op.
+function hasExactTextEndpointsInRoot(range: Range, root: Element, caches: StyleCaches): boolean {
+  const { startContainer, startOffset, endContainer, endOffset } = range
+  if (
+    !(startContainer instanceof Text) ||
+    !(endContainer instanceof Text) ||
+    startOffset >= startContainer.length ||
+    endOffset <= 0 ||
+    !root.contains(startContainer) ||
+    !root.contains(endContainer)
+  ) {
+    return false
+  }
+  if (
+    enclosingClosedDetailsBody(startContainer, caches) !== null ||
+    enclosingClosedDetailsBody(endContainer, caches) !== null
+  ) {
+    return false
+  }
+  const first = edgeFromNode(startContainer, range, caches, 'start', false, false)
+  if (!first || first.node !== startContainer || first.textOffset !== startOffset) {
+    return false
+  }
+  const last = edgeFromNode(endContainer, range, caches, 'end', false, false)
+  return last !== null && last.node === endContainer && last.textOffset === endOffset
+}
+
+function planOvershootCleanup(
+  range: Range,
+  root: Element,
+  raw: string,
+  caches: StyleCaches
+): OvershootPlan | null {
   const leading = stepLeadingLineBreaks(raw, raw.length)
   const trailing = stepTrailingLineBreaks(raw, raw.length)
   if (leading.breaks === 0 && trailing.breaks === 0) {
     return null
   }
-  const caches = createStyleCaches()
   const first = findFirstEdge(range, caches, true, true)
   if (!first || !root.contains(first.element)) {
     return null
@@ -177,28 +223,6 @@ function rangeEndsAfterEdge(range: Range, last: BoundaryEdge): boolean {
   )
 }
 
-function isAdjacentBeforeNode(container: Node, offset: number, target: Node): boolean {
-  if (!(container instanceof Text) || offset !== container.length || !target.parentNode) {
-    return false
-  }
-  let cur: Node | null = container
-  while (cur && cur.parentNode !== target.parentNode && cur.nextSibling === null) {
-    cur = cur.parentNode
-  }
-  return cur !== null && cur.nextSibling === target
-}
-
-function isAdjacentAfterNode(container: Node, offset: number, target: Node): boolean {
-  if (offset !== 0 || !target.parentNode) {
-    return false
-  }
-  let cur: Node | null = container
-  while (cur && cur.parentNode !== target.parentNode && cur.previousSibling === null) {
-    cur = cur.parentNode
-  }
-  return cur !== null && target.nextSibling === cur
-}
-
 function isSelectionBackwards(selection: Selection, range: Range): boolean {
   return (
     selection.anchorNode === range.endContainer &&
@@ -248,7 +272,7 @@ function intentionalBoundaryLineBreaks(
     if (!edge) {
       return false
     }
-    const added = countEdgeLineBreaks(edge, side)
+    const added = countEdgeLineBreaks(edge, side, caches)
     if (added === null) {
       return true
     }
@@ -265,54 +289,26 @@ function intentionalBoundaryLineBreaks(
 
 function countEdgeLineBreaks(
   edge: BoundaryEdge,
-  side: 'start' | 'end'
+  side: 'start' | 'end',
+  caches: StyleCaches
 ): { breaks: number; stop: boolean } | null {
   if (edge.node instanceof Element) {
     return edge.node.tagName === 'BR' ? { breaks: 1, stop: false } : null
   }
-  if (!edge.preservesNewlines) {
-    return null
-  }
+  let breaks: number
+  let stop: boolean
   if (side === 'start') {
     const scan = stepLeadingLineBreaks(edge.slice, edge.slice.length)
-    return scan.breaks === 0
-      ? null
-      : { breaks: scan.breaks, stop: scan.endIndex < edge.slice.length }
+    breaks = scan.breaks
+    stop = scan.endIndex < edge.slice.length
+  } else {
+    const scan = stepTrailingLineBreaks(edge.slice, edge.slice.length)
+    breaks = scan.breaks
+    stop = scan.startIndex > 0
   }
-  const scan = stepTrailingLineBreaks(edge.slice, edge.slice.length)
-  return scan.breaks === 0 ? null : { breaks: scan.breaks, stop: scan.startIndex > 0 }
-}
-
-function stepLeadingLineBreaks(
-  text: string,
-  maxBreaks: number
-): { breaks: number; endIndex: number } {
-  let i = 0
-  let breaks = 0
-  while (breaks < maxBreaks && i < text.length) {
-    const ch = text.charCodeAt(i)
-    if (ch !== 13 && ch !== 10) {
-      break
-    }
-    i += ch === 13 && text.charCodeAt(i + 1) === 10 ? 2 : 1
-    breaks += 1
+  if (breaks === 0) {
+    return null
   }
-  return { breaks, endIndex: i }
-}
-
-function stepTrailingLineBreaks(
-  text: string,
-  maxBreaks: number
-): { breaks: number; startIndex: number } {
-  let i = text.length
-  let breaks = 0
-  while (breaks < maxBreaks && i > 0) {
-    const ch = text.charCodeAt(i - 1)
-    if (ch !== 10 && ch !== 13) {
-      break
-    }
-    i -= ch === 10 && i >= 2 && text.charCodeAt(i - 2) === 13 ? 2 : 1
-    breaks += 1
-  }
-  return { breaks, startIndex: i }
+  const preservesNewlines = edge.preservesNewlines ?? elementPreservesNewlines(edge.element, caches)
+  return preservesNewlines ? { breaks, stop } : null
 }

@@ -11,62 +11,81 @@ import {
   boundaryChild,
   collectSelectedFormulas,
   formulaHasVisibleOverlap,
-  trimZeroOverlapFormulaEndpoints
+  recordMathCheckedRoot,
+  trimZeroOverlapFormulaEndpoints,
+  wasCopyEventMathChecked
 } from './markdown-math-overlap'
 
-export { trimZeroOverlapFormulaEndpoints }
+export { trimZeroOverlapFormulaEndpoints, wasCopyEventMathChecked }
 
 /** A selection's text with each `[data-math-source]` formula as its TeX, not KaTeX's duplicated
  *  visual and MathML text; null when the selection holds no formula. Desktop and mobile chat copy it. */
-export function markdownMathSelectionText(selection: Selection, root: Element): string | null {
+export function markdownMathSelectionText(
+  selection: Selection,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
-  return markdownMathRangeText(selection.getRangeAt(0), root)
+  return markdownMathRangeText(selection.getRangeAt(0), root, caches)
 }
 
 /** Range-level entry point for callers that already bounded an overshoot range without mutating `Selection`. */
-export function markdownMathRangeText(sourceRange: Range, root: Element): string | null {
-  return serializeSelectionRange(sourceRange, root, true)
+export function markdownMathRangeText(
+  sourceRange: Range,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): string | null {
+  return serializeSelectionRange(sourceRange, root, true, caches)
 }
 
 /** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
-export function serializeVisibleRangeText(sourceRange: Range, root: Element): string {
-  return serializeSelectionRange(sourceRange, root, false) ?? ''
+export function serializeVisibleRangeText(
+  sourceRange: Range,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): string {
+  return serializeSelectionRange(sourceRange, root, false, caches) ?? ''
 }
 
 function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
-  requireFormula: boolean
+  requireFormula: boolean,
+  caches: StyleCaches
 ): string | null {
   if (sourceRange.collapsed) {
     return null
   }
-  const range = sourceRange.cloneRange()
-  const ancestor = range.commonAncestorContainer
+  const ancestor = sourceRange.commonAncestorContainer
   const container = ancestor instanceof Element ? ancestor : ancestor.parentElement
   if (!container || !root.contains(container)) {
     return null
   }
-  const caches = createStyleCaches()
   const containingFormula = container.closest<HTMLElement>('[data-math-source]')
   if (containingFormula && root.contains(containingFormula)) {
     return !isHiddenLeaf(containingFormula, caches) &&
-      formulaHasVisibleOverlap(range, containingFormula)
+      formulaHasVisibleOverlap(sourceRange, containingFormula)
       ? (containingFormula.dataset.mathSource ?? '')
       : null
   }
-  const formulas = collectSelectedFormulas(container, range, caches)
+  const formulas =
+    ancestor instanceof Text ? [] : collectSelectedFormulas(container, sourceRange, caches)
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  return serializeRangeWithFormulas(sourceRange.cloneRange(), container, formulas, caches)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
 export function copyMarkdownMathSelection(
-  event: { defaultPrevented: boolean; clipboardData: DataTransfer | null; preventDefault(): void },
+  event: {
+    defaultPrevented: boolean
+    clipboardData: Pick<DataTransfer, 'setData'> | null
+    preventDefault(): void
+    nativeEvent?: Event
+  },
   root: Element
 ): void {
   if (event.defaultPrevented || !event.clipboardData) {
@@ -76,7 +95,12 @@ export function copyMarkdownMathSelection(
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return
   }
-  const text = markdownMathSelectionText(selection, root)
+  const range = selection.getRangeAt(0)
+  if (!root.contains(range.commonAncestorContainer)) {
+    return
+  }
+  const caches = createStyleCaches()
+  const text = markdownMathRangeText(range, root, caches)
   if (text !== null) {
     event.clipboardData.setData('text/plain', text)
     event.clipboardData.setData('text/html', '')
@@ -85,12 +109,11 @@ export function copyMarkdownMathSelection(
   }
   // When an endpoint drifted into an adjacent formula without selecting a visible glyph (e.g. clipped
   // `.katex-mathml`), rewrite the copy without that formula so native copy cannot leak MathML.
-  const range = selection.getRangeAt(0)
-  if (!root.contains(range.commonAncestorContainer)) {
-    return
-  }
   const trim = trimZeroOverlapFormulaEndpoints(range)
   if (!trim) {
+    if (!root.closest('[data-math-source]')) {
+      recordMathCheckedRoot(event, root)
+    }
     return
   }
   if (trim.empty) {
@@ -102,7 +125,7 @@ export function copyMarkdownMathSelection(
   const trimmed = range.cloneRange()
   trimmed.setStart(trim.startNode, trim.startOffset)
   trimmed.setEnd(trim.endNode, trim.endOffset)
-  event.clipboardData.setData('text/plain', serializeVisibleRangeText(trimmed, root))
+  event.clipboardData.setData('text/plain', serializeVisibleRangeText(trimmed, root, caches))
   event.clipboardData.setData('text/html', '')
   event.preventDefault()
 }

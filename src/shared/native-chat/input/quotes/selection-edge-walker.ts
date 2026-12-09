@@ -1,6 +1,7 @@
 import {
   createStyleCaches,
   elementPreservesNewlines,
+  enclosingClosedDetailsBody,
   isClosedDetails,
   isCollapsibleWhitespaceOnly,
   isHiddenLeaf,
@@ -22,7 +23,7 @@ export type BoundaryEdge = {
   node: Text | Element
   textOffset: number
   element: Element
-  preservesNewlines: boolean
+  preservesNewlines?: boolean
   slice: string
 }
 
@@ -53,8 +54,10 @@ export function resolveEdgeClampPoint(
 }
 
 // Triple-click ranges can end outside the reply; check selected text edges instead of range endpoints.
-export function selectedTextEdges(range: Range): { first: Text; last: Text } | null {
-  const caches = createStyleCaches()
+export function selectedTextEdges(
+  range: Range,
+  caches: StyleCaches = createStyleCaches()
+): { first: Text; last: Text } | null {
   const first = findFirstEdge(range, caches, false, false)
   if (!first || !(first.node instanceof Text)) {
     return null
@@ -64,7 +67,11 @@ export function selectedTextEdges(range: Range): { first: Text; last: Text } | n
 }
 
 /** True when all visible selected content lies inside `root`, even if a range endpoint overshot outside it. */
-export function selectionContentBelongsToRoot(selection: Selection, root: Element): boolean {
+export function selectionContentBelongsToRoot(
+  selection: Selection,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): boolean {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return false
   }
@@ -75,7 +82,6 @@ export function selectionContentBelongsToRoot(selection: Selection, root: Elemen
   if (!rangeTouchesRoot(range, root)) {
     return false
   }
-  const caches = createStyleCaches()
   const first = findFirstEdge(range, caches, true, false)
   if (!first || !root.contains(first.element)) {
     return false
@@ -85,11 +91,14 @@ export function selectionContentBelongsToRoot(selection: Selection, root: Elemen
 }
 
 /** Cloned range intersected with `root`'s contents once all visible selected content is verified inside `root`, preserving in-root endpoints (SVG equations, trailing empty table cells). */
-export function boundedRangeInRoot(range: Range, root: Element): Range | null {
+export function boundedRangeInRoot(
+  range: Range,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): Range | null {
   if (range.collapsed || !rangeTouchesRoot(range, root)) {
     return null
   }
-  const caches = createStyleCaches()
   const first = findFirstEdge(range, caches, true, false)
   if (!first || !root.contains(first.element)) {
     return null
@@ -114,9 +123,22 @@ export function findFirstEdge(
   includeNonText: boolean,
   allowLeadingEmptyCell: boolean
 ): BoundaryEdge | null {
+  if (range.collapsed) {
+    return null
+  }
   const container = range.commonAncestorContainer
   if (container instanceof Text) {
     return edgeFromNode(container, range, caches, 'start', includeNonText, false)
+  }
+  if (
+    range.startContainer instanceof Text &&
+    range.startOffset < range.startContainer.length &&
+    enclosingClosedDetailsBody(range.startContainer, caches) === null
+  ) {
+    const direct = edgeFromNode(range.startContainer, range, caches, 'start', false, false)
+    if (direct) {
+      return direct
+    }
   }
   const startNode = firstCandidateFromStart(range, container)
   if (!startNode) {
@@ -140,9 +162,22 @@ export function findLastEdge(
   includeNonText: boolean,
   allowTrailingEmptyCell: boolean
 ): BoundaryEdge | null {
+  if (range.collapsed) {
+    return null
+  }
   const container = range.commonAncestorContainer
   if (container instanceof Text) {
     return edgeFromNode(container, range, caches, 'end', includeNonText, false)
+  }
+  if (
+    range.endContainer instanceof Text &&
+    range.endOffset > 0 &&
+    enclosingClosedDetailsBody(range.endContainer, caches) === null
+  ) {
+    const direct = edgeFromNode(range.endContainer, range, caches, 'end', false, false)
+    if (direct) {
+      return direct
+    }
   }
   const end = lastCandidateFromEnd(range, container)
   if (!end) {
@@ -184,9 +219,12 @@ export function edgeFromNode(
       return null
     }
     const slice = node.data.slice(start, end)
-    const preservesNewlines = elementPreservesNewlines(parent, caches)
-    if (!preservesNewlines && isCollapsibleWhitespaceOnly(slice)) {
-      return null
+    let preservesNewlines: boolean | undefined
+    if (isCollapsibleWhitespaceOnly(slice)) {
+      preservesNewlines = elementPreservesNewlines(parent, caches)
+      if (!preservesNewlines) {
+        return null
+      }
     }
     return {
       node,

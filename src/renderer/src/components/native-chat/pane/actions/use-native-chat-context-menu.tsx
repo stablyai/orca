@@ -9,10 +9,11 @@ import {
 import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
+  hasNativeChatSelectionInRoot,
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
-import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
+import { hasNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -204,17 +205,20 @@ export function useNativeChatContextMenu({
       }
       menuOpenedAtRef.current = Date.now()
       const root = rootRef.current
-      const selectedText = getNativeChatSelectedText(root)
+      const hasRootSelection =
+        root !== null && hasNativeChatSelectionInRoot(root, window.getSelection())
       const missesSelection =
-        selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
+        hasRootSelection && menuPointMissesSelection(event.clientX, event.clientY)
       // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
-      if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
+      if (missesSelection && root && hasNativeChatTranscriptSelection(root)) {
         window.getSelection()?.removeAllRanges()
       }
+      const selectedText =
+        hasRootSelection && !missesSelection ? getNativeChatSelectedText(root) : ''
       setState({
         open: true,
         point: { x: event.clientX, y: event.clientY },
-        selectedText: missesSelection ? '' : selectedText,
+        selectedText,
         canPaste: isEditableTarget(event.target),
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
@@ -250,7 +254,8 @@ export function useNativeChatContextMenu({
         <NativeChatSelectionQuote
           rootRef={rootRef}
           composerRef={composerRef}
-          enabled={enabled && !(state.open && hasItems)}
+          enabled={enabled}
+          suspended={state.open && hasItems}
         />
         <DropdownMenuTrigger asChild>
           <button
@@ -410,15 +415,8 @@ function getNativeChatSelectedText(root: HTMLElement | null): string {
   }
   const anchor = selection.anchorNode
   const focus = selection.focusNode
-  if (!nodeBelongsToRoot(anchor, root) || !nodeBelongsToRoot(focus, root)) {
+  if (!anchor || !focus || !root.contains(anchor) || !root.contains(focus)) {
     return ''
   }
   return nativeChatSelectionText(selection, root)
-}
-
-function nodeBelongsToRoot(node: Node | null, root: HTMLElement): boolean {
-  if (!node) {
-    return false
-  }
-  return root.contains(node)
 }

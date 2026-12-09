@@ -16,6 +16,7 @@ export type StyleCaches = {
   detailsSummary: Map<Element, Element | null>
   closedDetailsBody: Map<Node, Element | null>
   rowHasText: Map<Element, boolean>
+  preservesNewlines: Map<Element, boolean>
 }
 
 export function createStyleCaches(): StyleCaches {
@@ -25,7 +26,8 @@ export function createStyleCaches(): StyleCaches {
     hiddenRoot: new Map(),
     detailsSummary: new Map(),
     closedDetailsBody: new Map(),
-    rowHasText: new Map()
+    rowHasText: new Map(),
+    preservesNewlines: new Map()
   }
 }
 
@@ -141,8 +143,16 @@ export function findHiddenSubtreeRoot(element: Element, caches: StyleCaches): El
 }
 
 export function elementPreservesNewlines(element: Element, caches: StyleCaches): boolean {
+  const cached = caches.preservesNewlines.get(element)
+  if (cached !== undefined) {
+    return cached
+  }
   const whiteSpace = computedStyle(element, caches)?.whiteSpace ?? ''
-  return whiteSpace ? /^(pre|break-spaces)/.test(whiteSpace) : element.closest('pre') !== null
+  const preserves = whiteSpace
+    ? /^(pre|break-spaces)/.test(whiteSpace)
+    : element.closest('pre') !== null
+  caches.preservesNewlines.set(element, preserves)
+  return preserves
 }
 
 function computedStyle(element: Element, caches: StyleCaches): CSSStyleDeclaration | null {
@@ -154,4 +164,60 @@ function computedStyle(element: Element, caches: StyleCaches): CSSStyleDeclarati
   const style = typeof view.getComputedStyle === 'function' ? view.getComputedStyle(element) : null
   caches.style.set(element, style)
   return style
+}
+
+export function isAdjacentBeforeNode(container: Node, offset: number, target: Node): boolean {
+  if (!(container instanceof Text) || offset !== container.length || !target.parentNode) {
+    return false
+  }
+  let cur: Node | null = container
+  while (cur && cur.parentNode !== target.parentNode && cur.nextSibling === null) {
+    cur = cur.parentNode
+  }
+  return cur !== null && cur.nextSibling === target
+}
+
+export function isAdjacentAfterNode(container: Node, offset: number, target: Node): boolean {
+  if (offset !== 0 || !target.parentNode) {
+    return false
+  }
+  let cur: Node | null = container
+  while (cur && cur.parentNode !== target.parentNode && cur.previousSibling === null) {
+    cur = cur.parentNode
+  }
+  return cur !== null && target.nextSibling === cur
+}
+
+export function stepLeadingLineBreaks(
+  text: string,
+  maxBreaks: number
+): { breaks: number; endIndex: number } {
+  let i = 0
+  let breaks = 0
+  while (breaks < maxBreaks && i < text.length) {
+    const ch = text.charCodeAt(i)
+    if (ch !== 13 && ch !== 10) {
+      break
+    }
+    i += ch === 13 && text.charCodeAt(i + 1) === 10 ? 2 : 1
+    breaks += 1
+  }
+  return { breaks, endIndex: i }
+}
+
+export function stepTrailingLineBreaks(
+  text: string,
+  maxBreaks: number
+): { breaks: number; startIndex: number } {
+  let i = text.length
+  let breaks = 0
+  while (breaks < maxBreaks && i > 0) {
+    const ch = text.charCodeAt(i - 1)
+    if (ch !== 10 && ch !== 13) {
+      break
+    }
+    i -= ch === 10 && i >= 2 && text.charCodeAt(i - 2) === 13 ? 2 : 1
+    breaks += 1
+  }
+  return { breaks, startIndex: i }
 }

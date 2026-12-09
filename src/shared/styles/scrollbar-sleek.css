@@ -43,25 +43,17 @@
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .scrollbar-sleek,
-.scrollbar-sleek:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
-}
+/* Keep scrollbar-color static on :hover: it is inherited, so toggling it recalculates style across every descendant. */
 
 /* Opt-in: thumb drawn at rest. Chromium draws ::-webkit-scrollbar only while the standard
    properties are auto; set, macOS draws overlay bars that fade out and hide the overflow. */
-.scrollbar-sleek.scrollbar-sleek-persistent,
-.scrollbar-sleek.scrollbar-sleek-persistent:hover,
-.scrollbar-sleek-parent:hover .scrollbar-sleek.scrollbar-sleek-persistent {
+.scrollbar-sleek.scrollbar-sleek-persistent {
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
 
 /* Opt-in: keep the thumb invisible at rest (including hover and classic scrollbars) until scrolling. */
-.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']),
-.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']):hover,
-.scrollbar-sleek-parent:hover
-  .scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']) {
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']) {
   scrollbar-color: transparent transparent;
 }
 

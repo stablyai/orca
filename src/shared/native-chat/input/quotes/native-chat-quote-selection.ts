@@ -1,8 +1,10 @@
+import { hasIntersectingSelector } from '../../../markdown/markdown-math-overlap'
 import {
   markdownMathRangeText,
   markdownMathSelectionText,
   serializeVisibleRangeText,
-  trimZeroOverlapFormulaEndpoints
+  trimZeroOverlapFormulaEndpoints,
+  wasCopyEventMathChecked
 } from '../../../markdown/markdown-math-selection'
 import {
   clampSelectionForCopy,
@@ -10,8 +12,11 @@ import {
 } from './selection-boundary-overshoot'
 import {
   boundedRangeInRoot,
+  createStyleCaches,
+  rangeTouchesRoot,
   selectedTextEdges,
-  selectionContentBelongsToRoot
+  selectionContentBelongsToRoot,
+  type StyleCaches
 } from './selection-edge-walker'
 
 const copyClampSnapshots = new WeakMap<
@@ -73,7 +78,11 @@ export const NATIVE_CHAT_SECRET_PROPS = {
 const SECRET_SELECTOR = '[data-native-chat-secret]'
 
 /** The selection's text as the transcript reads it, with any secret-bearing control left out. */
-export function nativeChatSelectionText(selection: Selection, root: Element): string {
+export function nativeChatSelectionText(
+  selection: Selection,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): string {
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
   const common = range?.commonAncestorContainer
   const commonElement = common instanceof Element ? common : (common?.parentElement ?? null)
@@ -81,19 +90,23 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   if (commonElement?.closest(SECRET_SELECTOR)) {
     return ''
   }
-  const secrets = range
-    ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
-    : []
-  if (range && secrets.length > 0) {
+  if (
+    range &&
+    !range.collapsed &&
+    !(common instanceof Text) &&
+    (commonElement && root.contains(commonElement)
+      ? hasIntersectingSelector(commonElement, range, SECRET_SELECTOR)
+      : rangeTouchesRoot(range, root) && hasIntersectingSelector(root, range, SECRET_SELECTOR))
+  ) {
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
-      : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root)
+      : (boundedRangeInRoot(range, root, caches) ?? range)
+    return serializeVisibleRangeText(bounded, root, caches)
   }
   if (!range) {
     return selection.toString()
   }
-  const math = readMathSelectionText(selection, root)
+  const math = readMathSelectionText(selection, root, caches)
   if (math !== null) {
     return math
   }
@@ -107,11 +120,11 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
     trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
     const bounded = root.contains(trimmed.commonAncestorContainer)
       ? trimmed
-      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
-    return serializeVisibleRangeText(bounded, root)
+      : (boundedRangeInRoot(trimmed, root, caches) ?? trimmed)
+    return serializeVisibleRangeText(bounded, root, caches)
   }
   const raw = selection.toString()
-  return trimmedOvershootSelectionText(selection, root, raw) ?? raw
+  return trimmedOvershootSelectionText(selection, root, raw, caches) ?? raw
 }
 
 /** Handles `copy` in a transcript: extracts TeX for math, or clamps range overshoot so native copy keeps CRLF and HTML. */
@@ -121,6 +134,7 @@ export function copyNativeChatSelection(
     target?: EventTarget | null
     clipboardData: Pick<DataTransfer, 'setData'> | null
     preventDefault(): void
+    nativeEvent?: Event
   },
   root: Element
 ): void {
@@ -131,14 +145,19 @@ export function copyNativeChatSelection(
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return
   }
-  const math = readMathSelectionText(selection, root)
-  if (math !== null) {
-    event.clipboardData.setData('text/plain', math)
-    event.clipboardData.setData('text/html', '')
-    event.preventDefault()
-    return
+  const caches = createStyleCaches()
+  const range = selection.getRangeAt(0)
+  const mathChecked = wasCopyEventMathChecked(event, range)
+  if (!mathChecked) {
+    const math = readMathSelectionText(selection, root, caches)
+    if (math !== null) {
+      event.clipboardData.setData('text/plain', math)
+      event.clipboardData.setData('text/html', '')
+      event.preventDefault()
+      return
+    }
   }
-  const { clamped, fallbackText } = clampSelectionForCopy(selection, root)
+  const { clamped, fallbackText } = clampSelectionForCopy(selection, root, caches, mathChecked)
   if (!clamped) {
     return
   }
@@ -160,6 +179,30 @@ export function copyNativeChatSelection(
     event.clipboardData.setData('text/html', '')
     event.preventDefault()
   }
+}
+
+/** Lightweight presence check for non-collapsed selections in `root` without serializing text or scanning secrets/math. */
+export function hasNativeChatSelectionInRoot(
+  root: ParentNode,
+  selection: Selection | null = typeof window !== 'undefined' ? window.getSelection() : null
+): boolean {
+  if (!selection) {
+    return false
+  }
+  const shadow = shadowTreeSelection(selection)
+  if (shadow) {
+    return root instanceof Node && root.contains(shadow.host)
+  }
+  if (selection.isCollapsed || selection.rangeCount !== 1) {
+    return false
+  }
+  if (root instanceof Element) {
+    return selectionContentBelongsToRoot(selection, root)
+  }
+  const range = selection.getRangeAt(0)
+  return (
+    root instanceof Node && root.contains(range.startContainer) && root.contains(range.endContainer)
+  )
 }
 
 /**
@@ -202,15 +245,16 @@ export function shadowTreeSelection(selection: Selection): { host: Element; rang
 
 export function readNativeChatQuotableSelection(
   root: HTMLElement
-): { text: string; range: Range } | null {
+): { text: string; rawText: string; range: Range } | null {
   const selection = window.getSelection()
   const shadow = selection ? shadowTreeSelection(selection) : null
   if (selection && shadow) {
     if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
       return null
     }
-    const text = selection.toString().trim()
-    return text ? { text, range: shadow.range } : null
+    const rawText = selection.toString()
+    const text = rawText.trim()
+    return text === '' ? null : { text, rawText, range: shadow.range }
   }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null
@@ -219,13 +263,15 @@ export function readNativeChatQuotableSelection(
   if (!root.contains(range.commonAncestorContainer)) {
     return null
   }
-  const edges = selectedTextEdges(range)
+  const caches = createStyleCaches()
+  const edges = selectedTextEdges(range, caches)
   const source = edges?.first.parentElement?.closest(QUOTE_SOURCE_SELECTOR)
   if (!edges || !source || !source.contains(edges.last)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
-  return text === '' ? null : { text, range }
+  const rawText = nativeChatSelectionText(selection, root, caches)
+  const text = rawText.trim()
+  return text === '' ? null : { text, rawText, range }
 }
 
 export function formatNativeChatQuote(text: string): string {
@@ -240,16 +286,20 @@ export function appendNativeChatQuote(draft: string, quote: string): string {
   return kept === '' ? quote : `${kept}\n\n${quote}`
 }
 
-function readMathSelectionText(selection: Selection, root: Element): string | null {
+function readMathSelectionText(
+  selection: Selection,
+  root: Element,
+  caches: StyleCaches = createStyleCaches()
+): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
   const range = selection.getRangeAt(0)
   if (root.contains(range.commonAncestorContainer)) {
-    return markdownMathSelectionText(selection, root)
+    return markdownMathSelectionText(selection, root, caches)
   }
-  const bounded = boundedRangeInRoot(range, root)
-  return bounded ? markdownMathRangeText(bounded, root) : null
+  const bounded = boundedRangeInRoot(range, root, caches)
+  return bounded ? markdownMathRangeText(bounded, root, caches) : null
 }
 
 function toNativePlainClipboardText(text: string, doc: Document): string {

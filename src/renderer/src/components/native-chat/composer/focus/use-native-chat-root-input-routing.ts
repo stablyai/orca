@@ -17,6 +17,7 @@ import {
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
+const SCROLLER_SELECTOR = '[data-native-chat-scroll][tabindex]'
 
 /** A subagent sheet covers the composer, so typing must not reach it. */
 function sheetCoversComposer(root: HTMLElement | null): boolean {
@@ -78,17 +79,32 @@ export function useNativeChatRootInputRouting(
 
   const onPointerDownCapture = useCallback(
     (event: ReactPointerEvent) => {
+      const root = rootRef.current
       // Portaled popovers bubble through React too; focusing the root would close them.
       // A press inside the sheet keeps focus in it rather than on the pane behind.
       if (
         !event.defaultPrevented &&
         event.button === 0 &&
         event.target instanceof Node &&
-        rootRef.current?.contains(event.target) &&
-        shouldFocusNativeChatPaneFromPointerTarget(event.target) &&
-        !(event.target instanceof Element && event.target.closest(SHEET_SELECTOR))
+        root?.contains(event.target) &&
+        shouldFocusNativeChatPaneFromPointerTarget(event.target)
       ) {
-        rootRef.current?.focus({ preventScroll: true })
+        const targetElement =
+          event.target instanceof Element ? event.target : event.target.parentElement
+        if (targetElement?.closest(SHEET_SELECTOR)) {
+          return
+        }
+        // Focus the scrollable transcript directly so native mousedown does not blur rootRef to refocus it.
+        const scroller = targetElement?.closest(SCROLLER_SELECTOR)
+        if (scroller instanceof HTMLElement && root.contains(scroller)) {
+          if (scroller.ownerDocument.activeElement !== scroller) {
+            scroller.focus({ preventScroll: true })
+          }
+          return
+        }
+        if (root.ownerDocument.activeElement !== root) {
+          root.focus({ preventScroll: true })
+        }
       }
     },
     [rootRef]

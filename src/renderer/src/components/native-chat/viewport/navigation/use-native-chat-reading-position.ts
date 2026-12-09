@@ -30,16 +30,59 @@ function readingPositionOf(
 ): NativeChatReadingPosition | null {
   const top = container.getBoundingClientRect().top
   let anchor: HTMLElement | null = null
-  // Only the transcript's own rows: tool runs index their members with `data-index` too.
-  for (const row of container.querySelectorAll<HTMLElement>(
-    '[data-native-chat-window] > [data-index], [data-native-chat-waiting-index]'
-  )) {
-    anchor = row
-    if (row.getBoundingClientRect().bottom > top) {
-      break
+  let anchorRect: DOMRect | null = null
+  let hit = false
+  // Stops at the shallow window container (depth 1-3) without scanning message body descendants.
+  const windowEl = container.querySelector('[data-native-chat-window]')
+  if (windowEl) {
+    // Only the transcript's own rows: tool runs index their members with `data-index` too.
+    for (const child of windowEl.children) {
+      if (!(child instanceof HTMLElement) || child.dataset.index === undefined) {
+        continue
+      }
+      const rect = child.getBoundingClientRect()
+      anchor = child
+      anchorRect = rect
+      if (rect.bottom > top) {
+        hit = true
+        break
+      }
+    }
+    if (!hit) {
+      for (
+        let sibling = windowEl.nextElementSibling;
+        sibling !== null;
+        sibling = sibling.nextElementSibling
+      ) {
+        if (
+          !(sibling instanceof HTMLElement) ||
+          sibling.dataset.nativeChatWaitingIndex === undefined
+        ) {
+          continue
+        }
+        const rect = sibling.getBoundingClientRect()
+        anchor = sibling
+        anchorRect = rect
+        if (rect.bottom > top) {
+          break
+        }
+      }
+    }
+  } else {
+    const column = container.querySelector('[data-native-chat-transcript-column]') ?? container
+    for (const child of column.children) {
+      if (!(child instanceof HTMLElement) || child.dataset.nativeChatWaitingIndex === undefined) {
+        continue
+      }
+      const rect = child.getBoundingClientRect()
+      anchor = child
+      anchorRect = rect
+      if (rect.bottom > top) {
+        break
+      }
     }
   }
-  if (!anchor) {
+  if (!anchor || !anchorRect) {
     return null
   }
   const { index, nativeChatWaitingIndex } = anchor.dataset
@@ -48,7 +91,7 @@ function readingPositionOf(
       ? waitingMessageIdAt(Number.parseInt(nativeChatWaitingIndex ?? '', 10))
       : messageIdAt(Number.parseInt(index, 10))
   // Measured from where the row draws, as a landing aligns it: a continuing row draws above its own top.
-  const drawnTop = anchor.getBoundingClientRect().top - nativeChatRowDrawnAbove(anchor)
+  const drawnTop = anchorRect.top - nativeChatRowDrawnAbove(anchor)
   return messageId ? { messageId, offset: Math.max(0, top - drawnTop) } : null
 }
 
