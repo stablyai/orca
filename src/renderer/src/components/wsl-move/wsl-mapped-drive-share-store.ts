@@ -3,7 +3,7 @@
  * reads only the stored answer; an effect refreshes it, so a menu opened again shows its item at
  * once while a stale answer is checked in the background.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 const REFRESH_AFTER_MS = 60_000
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
@@ -53,4 +53,33 @@ export function useWslMappedDriveShare(path: string | null): string | null {
     }
   }, [letter])
   return letter ? (current.get(letter)?.share ?? null) : null
+}
+
+/** The drive letter a drive-letter `path` sits on, upper-cased; null for any other path. */
+export function wslMappedDriveLetterOf(path: string): string | null {
+  return DRIVE_PATH.exec(path)?.[1].toUpperCase() ?? null
+}
+
+/**
+ * The stored share of each of `letters`, as last answered. Like the one-path hook, render reads only
+ * the stored answers and an effect asks main about a letter at most once a minute.
+ */
+export function useWslMappedDriveShares(
+  letters: readonly string[]
+): ReadonlyMap<string, string | null> {
+  const current = useSyncExternalStore(subscribe, snapshot)
+  const key = letters.join(',')
+  useEffect(() => {
+    for (const letter of key ? key.split(',') : []) {
+      refreshWslMappedDriveShare(letter)
+    }
+  }, [key])
+  // Built from `key`, which spells `letters`, so callers need not memoize the array.
+  return useMemo(
+    () =>
+      new Map(
+        (key ? key.split(',') : []).map((letter) => [letter, current.get(letter)?.share ?? null])
+      ),
+    [current, key]
+  )
 }

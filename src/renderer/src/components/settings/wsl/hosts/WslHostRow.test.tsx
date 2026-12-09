@@ -17,6 +17,7 @@ vi.mock('../../../wsl-move/wsl-move-dialog-store', async (importOriginal) => ({
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   useAppStore.setState(useAppStore.getInitialState(), true)
   openWslMoveDialog.mockClear()
@@ -132,6 +133,34 @@ describe('a WSL host row with projects still opened from Windows', () => {
   ])('shows no Move button when %s', (_name, rowProps, path) => {
     useAppStore.setState({ repos: [repo('a', path)] })
     renderRow(null, rowProps)
+    expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
+  })
+
+  it('counts a drive-letter project whose drive maps into the distro, as the move preview does', async () => {
+    const mappedDrives = vi.fn(async (letters: string[]) =>
+      letters.map((letter) => ({
+        letter,
+        share: letter === 'W' ? '\\\\wsl.localhost\\Ubuntu\\home\\me' : null
+      }))
+    )
+    vi.stubGlobal('api', { ...window.api, wslDriveProject: { mappedDrives } })
+    useAppStore.setState({
+      repos: [repo('mapped', 'W:\\api'), repo('unmapped', 'V:\\web')]
+    })
+    renderRow(null)
+    expect(await screen.findByRole('button', { name: 'Move 1 project…' })).toBeTruthy()
+    // One ask per letter, from the store's own refresh; a re-render asks nothing more.
+    expect(mappedDrives.mock.calls.flat(2).sort()).toEqual(['V', 'W'])
+  })
+
+  it("leaves the footer to a running move's status line", () => {
+    useAppStore.setState({ repos: [repo('a', '\\\\wsl.localhost\\Ubuntu\\home\\me\\a')] })
+    renderRow({
+      ...done([]),
+      state: { kind: 'deferred', blockers: [], rechecks: 0 },
+      newDistroProjects: undefined
+    })
+    expect(screen.getByTestId('wsl-move-orchestrator-status')).toBeTruthy()
     expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
   })
 })
