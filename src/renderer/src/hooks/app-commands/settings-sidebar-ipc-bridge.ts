@@ -34,9 +34,9 @@ function clearDeferredMobilePairing(): void {
   deferredMobilePairingUnsub = null
 }
 
-function openMobilePairingFromMain(environmentId?: string): void {
+function openMobilePairingFromMain(environmentId?: string, resumedSeq?: number): void {
   clearDeferredMobilePairing()
-  const seq = ++mobilePairingOpenSeq
+  const seq = resumedSeq ?? ++mobilePairingOpenSeq
   const store = useAppStore.getState()
   const requested = environmentId?.trim()
   if (
@@ -55,7 +55,7 @@ function openMobilePairingFromMain(environmentId?: string): void {
       }
       if (state.runtimeEnvironmentCatalogSettled || state.runtimeEnvironments.length > 0) {
         clearDeferredMobilePairing()
-        openMobilePairingFromMain(environmentId)
+        openMobilePairingFromMain(environmentId, seq)
       }
     })
     return
