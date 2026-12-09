@@ -114,8 +114,10 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
           exited,
           shutdown: () => {
             kernel.shutdown()
-            // A requested shutdown sends no exit frame, so tell the window this kernel is gone.
-            sendFrame({ type: 'exit', detail: 'Its workspace is being removed.' })
+            // A requested shutdown sends no exit frame; a superseded kernel must not mark its replacement dead.
+            if (kernels.get(args.filePath) === kernel) {
+              sendFrame({ type: 'exit', detail: '' })
+            }
           }
         })
         void exited.then(() => {

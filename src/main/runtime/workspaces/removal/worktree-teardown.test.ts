@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
+import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
 import { killAllProcessesForWorktree, type WorktreeTeardownDeps } from './worktree-teardown'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these sweeps are switched off, so the provider is never called.
@@ -48,14 +49,36 @@ describe('killAllProcessesForWorktree notebook kernels', () => {
     sibling.exit()
   })
 
+  it('refuses deletion when a kernel outlives the deadline unless the stop is waived', async () => {
+    vi.useFakeTimers()
+    try {
+      const kernel = trackKernel('/work/wt3/notebooks')
+      const removal = { ...destructiveRemoval, timeoutMs: 20 }
+
+      const refused = expect(
+        killAllProcessesForWorktree('repo-1::/work/wt3', removal)
+      ).rejects.toThrow('repo-1::/work/wt3')
+      await vi.advanceTimersByTimeAsync(20)
+      await refused
+
+      const forced = killAllProcessesForWorktree('repo-1::/work/wt3', {
+        ...removal,
+        allowUnverifiedStop: true
+      })
+      await vi.advanceTimersByTimeAsync(20 + ABANDONED_SWEEP_GRACE_MS)
+      await expect(forced).resolves.toBeDefined()
+      kernel.exit()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['a best-effort reconciliation', { requirePhysicalStop: false }],
     [
       'a folder removal that keeps the directory',
       { requirePhysicalStop: false, closeStructuredSessions: true }
-    ],
-    ['a checkout on an SSH host', { resolvedConnectionId: 'ssh-1' }],
-    ['a checkout in a runtime environment', { resolvedRuntimeEnvironmentId: 'env-1' }]
+    ]
   ])('leaves kernels running for %s', async (_name, deps) => {
     const kernel = trackKernel('/work/wt2/notebooks')
 

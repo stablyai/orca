@@ -103,10 +103,49 @@ describe('notebook:startKernel', () => {
       expect(kernel.shutdown).toHaveBeenCalledTimes(1)
       expect(sender.send).toHaveBeenCalledWith('notebook:kernelFrame', {
         filePath: notebookPath,
-        frame: { type: 'exit', detail: expect.any(String) }
+        frame: { type: 'exit', detail: '' }
       })
     } finally {
       await rm(workspace, { recursive: true, force: true })
+    }
+  })
+
+  it('does not mark the replacement kernel dead when removal stops the one it superseded', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-notebook-'))
+    try {
+      const notebookPath = join(base, 'a.ipynb')
+      await writeFile(notebookPath, '{}')
+      resolveUserNamedRegularFile.mockResolvedValue(notebookPath)
+      const { listeners, sender, event } = registerHandlers()
+      let exitOlder: () => void = () => {}
+      const older = { execute: vi.fn(), interrupt: vi.fn(), shutdown: vi.fn() }
+      const newer = { execute: vi.fn(), interrupt: vi.fn(), shutdown: vi.fn() }
+      startNotebookKernel
+        .mockReturnValueOnce({
+          kernel: older,
+          ready: Promise.resolve({ status: 'ready' }),
+          exited: new Promise<void>((resolve) => {
+            exitOlder = resolve
+          })
+        })
+        .mockReturnValueOnce({
+          kernel: newer,
+          ready: Promise.resolve({ status: 'ready' }),
+          exited: new Promise<void>(() => {})
+        })
+      const start = listeners.get('notebook:startKernel')
+      const workspace = join(base, 'wt')
+      await start?.(event, { filePath: notebookPath, python: join(workspace, '.venv/bin/python') })
+      await start?.(event, { filePath: notebookPath, python: 'python3' })
+      older.shutdown.mockImplementation(() => exitOlder())
+
+      await shutdownNotebookKernelsUnder(workspace)
+
+      expect(older.shutdown).toHaveBeenCalledTimes(2)
+      expect(newer.shutdown).not.toHaveBeenCalled()
+      expect(sender.send).not.toHaveBeenCalled()
+    } finally {
+      await rm(base, { recursive: true, force: true })
     }
   })
 })

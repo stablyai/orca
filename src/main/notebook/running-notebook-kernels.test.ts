@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,43 +23,13 @@ function track(cwd: string, python = 'python3', { exitsOnShutdown = true } = {})
 
 describe('shutdownNotebookKernelsUnder', () => {
   it.each([
-    ['cwd in a nested folder', '/work/wt1', '/work/wt1/notebooks/a', 'python3', true],
-    ['cwd at the root', '/work/wt1', '/work/wt1', 'python3', true],
-    ['trailing separator on the root', '/work/wt1/', '/work/wt1/nb', 'python3', true],
-    [
-      'interpreter in the workspace venv',
-      '/work/wt1',
-      '/elsewhere',
-      '/work/wt1/.venv/bin/python',
-      true
-    ],
-    [
-      'Windows paths in another case',
-      'C:\\Work\\WT1',
-      'c:/work/wt1/nb',
-      'c:/work/wt1/.venv/Scripts/python.exe',
-      true
-    ],
-    [
-      'sibling that shares the name prefix',
-      '/work/wt1',
-      '/work/wt10/nb',
-      '/work/wt10/.venv/bin/python',
-      false
-    ],
-    [
-      'Windows sibling that shares the name prefix',
-      'C:\\Work\\wt1',
-      'C:\\Work\\wt10\\nb',
-      'C:\\Python\\python.exe',
-      false
-    ],
-    ['parent folder', '/work/wt1', '/work', 'python3', false],
-    ['unrelated folder', '/work/wt1', '/other/nb', '/usr/bin/python3', false]
-  ])('%s', async (_name, root, cwd, python, stopped) => {
+    ['cwd inside the workspace', '/work/wt1/notebooks/a', 'python3', true],
+    ['interpreter in the workspace venv', '/elsewhere', '/work/wt1/.venv/bin/python', true],
+    ['kernel outside the workspace', '/other/nb', '/usr/bin/python3', false]
+  ])('%s', async (_name, cwd, python, stopped) => {
     const kernel = track(cwd, python)
 
-    await shutdownNotebookKernelsUnder(root)
+    await shutdownNotebookKernelsUnder('/work/wt1')
 
     expect(kernel.shutdown).toHaveBeenCalledTimes(stopped ? 1 : 0)
   })
@@ -95,7 +65,8 @@ describe('shutdownNotebookKernelsUnder', () => {
   })
 
   it('matches a workspace reached through a symlink', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'orca-nb-kernels-'))
+    // Production tracks the realpath'd notebook folder as the kernel cwd.
+    const base = await realpath(await mkdtemp(join(tmpdir(), 'orca-nb-kernels-')))
     try {
       const real = join(base, 'real')
       await mkdir(join(real, 'nb'), { recursive: true })

@@ -85,7 +85,14 @@ export async function killAllProcessesForWorktree(
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
-  const notebookSweep = sweepNotebookKernelsForWorktree(worktreeId, deps, deadline, sweeps)
+  const notebookSweep = sweepNotebookKernelsForWorktree(
+    worktreeId,
+    deps,
+    deadline,
+    deadlineError,
+    sweeps
+  )
+  void notebookSweep.catch(() => undefined)
   const stopAttempts = new Map<string, Promise<boolean>>()
   const stopPty = (
     ptyId: string,
