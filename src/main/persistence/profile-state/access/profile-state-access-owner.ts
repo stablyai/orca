@@ -144,13 +144,7 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
-  if (
-    sameHost &&
-    sameMachine &&
-    owner.bootIdentity &&
-    currentBoot &&
-    owner.bootIdentity !== currentBoot
-  ) {
+  if (sameHost && sameMachine && owner.bootIdentity && currentBoot && !sameBoot) {
     // Clones repeat machine-id and hostname; only a record older than this boot is this machine's.
     return !profileStateAccessWrittenThisBoot(path)
   }
@@ -171,16 +165,21 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   }
   const recordedStart = owner.processStartIdentity
   // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
-  const win32Machine = sameMachine || owner.machineIdentity == null
-  const canCompare = sameBoot || (process.platform === 'win32' && sameHost && win32Machine)
+  const canCompareStart =
+    sameBoot ||
+    (process.platform === 'win32' && sameHost && (sameMachine || owner.machineIdentity == null))
   const actualStart =
-    !canCompare || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
-  const [kind, actual] = actualStart ? actualStart.split(':') : []
-  const [recordedKind, recorded] = recordedStart ? recordedStart.split(':') : []
+    !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (
-    Boolean(actualStart && recordedStart && kind === recordedKind) &&
-    (kind === 'darwin-utc-start-ms'
-      ? !startTimesWithinTolerance(Number(actual), Number(recorded), START_TIME_TOLERANCE_MS)
+    actualStart !== null &&
+    recordedStart != null &&
+    actualStart.split(':')[0] === recordedStart.split(':')[0] &&
+    (actualStart.startsWith('darwin-utc-start-ms:')
+      ? !startTimesWithinTolerance(
+          Number(actualStart.split(':')[1]),
+          Number(recordedStart.split(':')[1]),
+          START_TIME_TOLERANCE_MS
+        )
       : actualStart !== recordedStart)
   )
 }

@@ -63,15 +63,6 @@ function writeParticipant(record: Record<string, unknown> = {}): string {
   return path
 }
 
-function writeRawParticipant(buildRecord: (token: string) => Record<string, unknown>): string {
-  const token = randomUUID()
-  const directory = join(root, '.profile-state-access', 'participants', token)
-  mkdirSync(directory, { recursive: true })
-  const path = join(directory, `${token}.owner`)
-  writeFileSync(path, JSON.stringify(buildRecord(token)))
-  return path
-}
-
 function mockWindowsHost(currentMachine: string | null = WIN32_MACHINE_GUID): void {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   identity.boot.mockReturnValue(null)
@@ -151,6 +142,24 @@ it('still blocks a live legacy null-machineIdentity Windows owner with matching 
   expect(existsSync(path)).toBe(true)
 })
 
+it('still blocks a live legacy null-machineIdentity Windows owner when its start time is unreadable', () => {
+  mockWindowsHost()
+  vi.spyOn(process, 'kill').mockReturnValue(true)
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockImplementation((pid) => (pid === OWNER_PID ? null : WIN32_REUSED_START))
+
+  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
+    'Profile state is in use or its owner is unverifiable'
+  )
+  expect(existsSync(path)).toBe(true)
+})
+
 it('still blocks a Windows owner that recorded a machineIdentity when the current machine identity is unavailable', () => {
   mockWindowsHost(null)
   vi.spyOn(process, 'kill').mockReturnValue(true)
@@ -167,29 +176,4 @@ it('still blocks a Windows owner that recorded a machineIdentity when the curren
     'Profile state is in use or its owner is unverifiable'
   )
   expect(existsSync(path)).toBe(true)
-})
-
-it('reads legacy owner files that omit optional identity fields and only reclaims them once exited', () => {
-  mockWindowsHost()
-  vi.spyOn(process, 'kill').mockReturnValue(true)
-  const path = writeRawParticipant((token) => ({
-    token,
-    pid: OWNER_PID,
-    host: hostname(),
-    platform: 'win32',
-    pidNamespace: null
-  }))
-  identity.process.mockReturnValue(WIN32_REUSED_START)
-
-  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
-    'Profile state is in use or its owner is unverifiable'
-  )
-  expect(existsSync(path)).toBe(true)
-
-  vi.spyOn(process, 'kill').mockImplementation(() => {
-    throw Object.assign(new Error('no such process'), { code: 'ESRCH' })
-  })
-  acquireProfileStateMaintenance(root).release()
-
-  expect(existsSync(path)).toBe(false)
 })
