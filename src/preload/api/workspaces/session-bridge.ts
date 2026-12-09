@@ -14,5 +14,8 @@ export const sessionApi = {
   flush: () => ipcRenderer.invoke('session:flush'),
   releaseRehydrationBarrier: (hostId) =>
     ipcRenderer.invoke('session:release-rehydration-barrier', hostId),
+  setPureClientFrozen: (environmentId, frozen) =>
+    ipcRenderer.invoke('session:set-pure-client-frozen', environmentId, frozen),
+  listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)
 } satisfies PreloadApi['session']

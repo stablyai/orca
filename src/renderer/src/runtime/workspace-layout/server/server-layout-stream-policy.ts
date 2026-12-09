@@ -24,7 +24,10 @@ import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '../../hosts/connections/runtime-host-connection-state'
-import { setPureClientServerEnvironment } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  setPureClientPartitionFrozen,
+  setPureClientServerEnvironment
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
@@ -68,6 +71,7 @@ export function resolveWantedServerStreams(
       }
       continue
     }
+    // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 use direct per-window layout streams + mirror fallback.
     if (!isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
       wanted.set(environment.id, {
         identity: `${status?.runtimeId ?? ''}|${pairingRevision}|${entry?.connectionGeneration ?? 0}`,
@@ -148,6 +152,17 @@ export function syncPureClientMirrorGate(
   )
 }
 
+export function syncPureClientPartitionFreeze(
+  environmentId: string,
+  frozen: boolean,
+  notifyMain = true
+): void {
+  setPureClientPartitionFrozen(environmentId, frozen)
+  if (notifyMain) {
+    void window.api?.session?.setPureClientFrozen?.(environmentId, frozen)?.catch?.(() => {})
+  }
+}
+
 export function createServerLayoutApplyRoute(options: {
   readonly environmentId: string
   readonly worktreeId: string
@@ -199,6 +214,13 @@ export function createServerStreamReconciler(
     lastVerifiedRuntimeStatus(statuses.get(environmentId))?.runtimeId ?? ''
   return {
     reconcile: (environments, statuses) => {
+      for (const environment of environments) {
+        const status = lastVerifiedRuntimeStatus(statuses.get(environment.id))
+        if (status && !status.capabilities?.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)) {
+          // Verified downgrade/old server: lift pure-client freeze so legacy runtime:* resumes.
+          setPureClientPartitionFrozen(environment.id, false)
+        }
+      }
       const wanted = resolveWantedServerStreams(environments, statuses)
       const replaced = new Map<string, ReadonlySet<string>>()
       for (const [environmentId, entry] of open) {

@@ -76,7 +76,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
+  protected override isPureClientPartitionExcluded(hostId: string): boolean {
+    return this.remoteServerLayouts?.isPartitionExcludedFromLocalCaches(hostId) ?? false
+  }
+
   protected wireWindowOwnership(getLocalBotGroups?: () => readonly CatalogBotGroupRef[]): void {
+    this.remoteServerLayouts?.partitions.onExclusionChanged((hostId) =>
+      this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
+    )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
     this.windowOwnership.setPorts({
       layout: {

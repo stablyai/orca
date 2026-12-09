@@ -47,6 +47,7 @@ import {
   withoutNonLocalMainOwnedGlobals,
   withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
+import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 type OracleSnapshotCandidate = {
   readonly openFiles?: unknown
@@ -189,7 +190,7 @@ export function verifyKeyedSessionWriteOracle(
     if (
       ORCA_LAYOUT_OWNER_IS_MAIN &&
       !Object.hasOwn(actualByHost, hostId) &&
-      independentSecondaryMaySkipHost(hostId)
+      (independentSecondaryMaySkipHost(hostId) || isPureClientPartitionFrozenHost(hostId))
     ) {
       continue
     }

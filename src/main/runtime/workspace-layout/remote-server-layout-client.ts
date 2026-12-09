@@ -1,7 +1,10 @@
 // Coordinates one upstream layout.subscribe per layout.remoteClient.v1 paired server in desktop main.
 // Fans out window-scoped frames via RemoteServerWindowFanout and backs splitWorkspaceLayoutPort from memory.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
@@ -32,6 +35,7 @@ import type {
   RemoteSplitWorkspaceLayouts
 } from './remote-server-layout-types'
 import { RemoteServerUpstreamSession } from './remote-server-upstream-session'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 
 export type {
   RemoteLayoutUpstreamCallbacks,
@@ -39,7 +43,10 @@ export type {
   RemoteSplitWorkspaceLayouts
 } from './remote-server-layout-types'
 
+const NOOP_UNSUB = { unsubscribe: () => {} }
+
 export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
+  readonly partitions = new RemoteServerPureClientPartitions()
   private readonly sessions = new Map<string, RemoteServerUpstreamSession>()
   private readonly pureClientEnvs = new Map<string, { pairingRevision: number; identity: string }>()
   private readonly refusedByEnv = new Map<string, { identity: string; code: string }>()
@@ -66,24 +73,35 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     }
   }
 
-  isPureClientEnvironment(environmentId: string): boolean {
-    return this.pureClientEnvs.has(environmentId)
-  }
+  isPureClientEnvironment = (environmentId: string): boolean =>
+    this.pureClientEnvs.has(environmentId)
 
-  isPureClientHost(hostId: ExecutionHostId): boolean {
-    const envId = environmentIdOfHost(hostId)
-    return envId !== null && this.pureClientEnvs.has(envId)
-  }
+  isPureClientHost = (hostId: ExecutionHostId): boolean =>
+    this.isPureClientEnvironment(environmentIdOfHost(hostId) ?? '')
 
-  cacheFor(environmentId: string): RemoteServerLayoutCache | undefined {
-    return this.sessions.get(environmentId)?.cache
-  }
+  isRuntimePartitionFrozen = (hostId: string | null | undefined): boolean =>
+    this.partitions.isRuntimePartitionFrozen(hostId)
+
+  isPureClientOrFrozen = (environmentId: string): boolean =>
+    this.pureClientEnvs.has(environmentId) ||
+    this.partitions.isRuntimePartitionFrozen(toRuntimeExecutionHostId(environmentId))
+
+  isPartitionExcludedFromLocalCaches = (hostId: string | null | undefined): boolean =>
+    this.partitions.isPartitionExcludedFromLocalCaches(hostId, this.isPureClientEnvironment)
+
+  setHandoverSettled = (environmentId: string, settled: boolean): void =>
+    this.partitions.setHandoverSettledFromCache(
+      environmentId,
+      settled,
+      this.cacheFor(environmentId)
+    )
+
+  cacheFor = (environmentId: string): RemoteServerLayoutCache | undefined =>
+    this.sessions.get(environmentId)?.cache
 
   onLayoutCommitted(listener: (environmentId: string) => void): () => void {
     this.commitListeners.add(listener)
-    return () => {
-      this.commitListeners.delete(listener)
-    }
+    return () => void this.commitListeners.delete(listener)
   }
 
   subscribeForWindow(options: {
@@ -96,7 +114,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   }): { unsubscribe: () => void } {
     if (!this.transport) {
       options.emit({ type: 'end' })
-      return { unsubscribe: () => {} }
+      return NOOP_UNSUB
     }
     if (!this.pureClientEnvs.has(options.environmentId)) {
       const current = this.transport.getStatus(options.environmentId)
@@ -111,25 +129,19 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       } else {
         options.emit({ type: 'end' })
       }
-      return { unsubscribe: () => {} }
+      return NOOP_UNSUB
     }
     const active = this.pureClientEnvs.get(options.environmentId)
     if (!active) {
       options.emit({ type: 'end' })
-      return { unsubscribe: () => {} }
+      return NOOP_UNSUB
     }
     const session = this.getOrCreateSession(
       options.environmentId,
       active.pairingRevision,
       active.identity
     )
-    const sub = session.fanout.subscribe({
-      subscriptionId: options.subscriptionId,
-      windowKey: options.windowKey,
-      wanted: options.wanted,
-      emit: options.emit,
-      onRefused: options.onRefused
-    })
+    const sub = session.fanout.subscribe(options)
     session.ensureUpstream()
     return sub
   }
@@ -150,36 +162,31 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     }
   }
 
-  readWorkspace(ws: WorkspaceIdentity): WorkspaceLayout | undefined {
-    const session = this.activeSessionOf(ws)
-    return session?.cache.desktopLayout(getWorktreeIdFromHostIdentity(ws))?.layout
-  }
+  readWorkspace = (ws: WorkspaceIdentity): WorkspaceLayout | undefined =>
+    this.activeSessionOf(ws)?.cache.desktopLayout(getWorktreeIdFromHostIdentity(ws))?.layout
 
-  hasLayoutPartition(ws: WorkspaceIdentity): boolean {
-    const session = this.activeSessionOf(ws)
-    return Boolean(session && session.cache.hadLiveSnapshot)
-  }
+  hasLayoutPartition = (ws: WorkspaceIdentity): boolean =>
+    Boolean(this.activeSessionOf(ws)?.cache.hadLiveSnapshot)
 
-  tabLabel(ws: WorkspaceIdentity, tabId: string): string | null {
+  tabLabel = (ws: WorkspaceIdentity, tabId: string): string | null => {
     const session = this.activeSessionOf(ws)
     return session ? remoteTabLabel(session.cache, getWorktreeIdFromHostIdentity(ws), tabId) : null
   }
 
-  readWorkspaceTabOverview(ws: WorkspaceIdentity): WorkspaceTabOverviewEntry[] {
+  readWorkspaceTabOverview = (ws: WorkspaceIdentity): WorkspaceTabOverviewEntry[] => {
     const session = this.activeSessionOf(ws)
     return session ? buildRemoteWorkspaceTabOverview(ws, session.cache) : []
   }
 
-  async applyInCommit(
+  applyInCommit = async (
     ws: WorkspaceIdentity,
     command: GroupLayoutCommand,
     commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
-  ): Promise<LayoutApplyReply> {
+  ): Promise<LayoutApplyReply> => {
     const session = this.activeSessionOf(ws)
-    if (!session || !this.transport) {
-      return { ok: false, code: 'workspace_not_found' }
-    }
-    return applyRemoteOwnershipCommand(session, this.transport, ws, command, commit)
+    return session && this.transport
+      ? applyRemoteOwnershipCommand(session, this.transport, ws, command, commit)
+      : { ok: false, code: 'workspace_not_found' }
   }
 
   /** Forward an ownership-validated group command that did not require a cross-owner transfer. */
@@ -201,7 +208,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       : Promise.resolve({ ok: false, code: 'workspace_not_found' })
   }
 
-  forgetEnvironment(environmentId: string): void {
+  forgetEnvironment(environmentId: string, options?: { removeLastSeen?: boolean }): void {
     this.pureClientEnvs.delete(environmentId)
     this.refusedByEnv.delete(environmentId)
     const session = this.sessions.get(environmentId)
@@ -209,17 +216,21 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       this.sessions.delete(environmentId)
       session.teardown()
     }
+    if (options?.removeLastSeen) {
+      this.partitions.onEnvironmentRemoved(environmentId)
+    }
   }
 
-  dispose(): void {
+  dispose = (): void => {
     this.detachTransport()
     this.commitListeners.clear()
+    this.partitions.dispose()
   }
 
   handleStatus(snapshot: RuntimeHostStatusSnapshot): void {
     const { environmentId } = snapshot
     if (snapshot.retired || snapshot.verification === 'blocked') {
-      this.forgetEnvironment(environmentId)
+      this.forgetEnvironment(environmentId, { removeLastSeen: snapshot.retired })
       return
     }
     const identity = statusIdentityOf(snapshot)
@@ -230,16 +241,17 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       }
       this.refusedByEnv.delete(environmentId)
     }
-    if (snapshot.verification === 'verified') {
-      if (!hasRemoteClientCapability(snapshot)) {
-        this.forgetEnvironment(environmentId)
-        return
-      }
-      this.activatePureClient(environmentId, snapshot.pairingRevision, identity, snapshot.transport)
+    const capable = hasRemoteClientCapability(snapshot)
+    if (snapshot.verification === 'verified' && !capable) {
+      this.forgetEnvironment(environmentId)
+      this.partitions.onPureClientDowngraded(environmentId)
       return
     }
-    if (!this.pureClientEnvs.has(environmentId) && hasRemoteClientCapability(snapshot)) {
-      this.activatePureClient(environmentId, snapshot.pairingRevision, identity, snapshot.transport)
+    if (
+      capable &&
+      (snapshot.verification === 'verified' || !this.pureClientEnvs.has(environmentId))
+    ) {
+      this.activatePureClient(snapshot, identity)
       return
     }
     if (snapshot.transport === 'ready') {
@@ -247,23 +259,20 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     }
   }
 
-  private activatePureClient(
-    environmentId: string,
-    pairingRevision: number,
-    identity: string,
-    transportState: RuntimeHostStatusSnapshot['transport']
-  ): void {
+  private activatePureClient(snapshot: RuntimeHostStatusSnapshot, identity: string): void {
+    const { environmentId, pairingRevision, transport } = snapshot
     const prev = this.pureClientEnvs.get(environmentId)
     this.pureClientEnvs.set(environmentId, { pairingRevision, identity })
+    this.partitions.onPureClientActivated(environmentId)
     const session = this.getOrCreateSession(environmentId, pairingRevision, identity)
     session.statusIdentity = identity
     if (prev && (prev.pairingRevision !== pairingRevision || prev.identity !== identity)) {
-      if (transportState === 'ready') {
+      if (transport === 'ready') {
         session.restart(pairingRevision, identity)
       } else {
         session.pairingRevision = pairingRevision
       }
-    } else if (transportState === 'ready') {
+    } else if (transport === 'ready') {
       session.reconnectNowIfIdle()
     }
   }
@@ -278,22 +287,24 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     pairingRevision: number,
     identity: string
   ): RemoteServerUpstreamSession {
-    let session = this.sessions.get(environmentId)
-    if (!session) {
-      session = new RemoteServerUpstreamSession(environmentId, pairingRevision, identity, {
-        getTransport: () => this.transport,
-        isActive: () => this.pureClientEnvs.has(environmentId),
-        shareForWindow: this.shareForWindow,
-        logFailure: this.logFailure,
-        onRefused: (code) => {
-          this.refusedByEnv.set(environmentId, { identity: session!.statusIdentity, code })
-          this.pureClientEnvs.delete(environmentId)
-          this.sessions.delete(environmentId)
-        },
-        onCommitted: () => this.notifyLayoutCommitted(environmentId)
-      })
-      this.sessions.set(environmentId, session)
+    const existing = this.sessions.get(environmentId)
+    if (existing) {
+      return existing
     }
+    const session = new RemoteServerUpstreamSession(environmentId, pairingRevision, identity, {
+      getTransport: () => this.transport,
+      isActive: () => this.pureClientEnvs.has(environmentId),
+      shareForWindow: this.shareForWindow,
+      logFailure: this.logFailure,
+      onRefused: (code) => {
+        this.refusedByEnv.set(environmentId, { identity: session.statusIdentity, code })
+        this.pureClientEnvs.delete(environmentId)
+        this.sessions.delete(environmentId)
+        this.partitions.onPureClientDowngraded(environmentId)
+      },
+      onCommitted: () => this.notifyLayoutCommitted(environmentId)
+    })
+    this.sessions.set(environmentId, session)
     return session
   }
 
@@ -309,6 +320,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   }
 
   private notifyLayoutCommitted(environmentId: string): void {
+    this.partitions.noteCacheCommit(environmentId, this.sessions.get(environmentId)?.cache)
     for (const listener of this.commitListeners) {
       try {
         listener(environmentId)

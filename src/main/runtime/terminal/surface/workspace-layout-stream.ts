@@ -88,6 +88,7 @@ export class WorkspaceLayoutStream {
       homeHostId: (key: string) => WorkspaceSessionPartitionId | null
       liveTitle: (ptyId: string) => string | null
       routeListingToken?: () => unknown
+      isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
       remoteTerminalHandle?: RemotePaneHandleResolver
     }
   ) {
@@ -162,7 +163,6 @@ export class WorkspaceLayoutStream {
     this.watch()
   }
 
-  /** Observe committed operations/tasks even without layout subscribers. */
   onLayoutOperationCommitted(listener: (commit: LayoutOperationCommit) => void): () => void {
     this.commitListeners.add(listener)
     this.watch()
@@ -172,7 +172,6 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  /** Shared read-only partition while subscribed, otherwise loaded per call; tests freeze it. Null without a Store. */
   readPartition(hostId: WorkspaceSessionPartitionId): LoadedWorkspaceLayoutRead | null {
     const loaded = this.projection.loaded(hostId, this.watcher.active)
     if (loaded) {
@@ -181,30 +180,22 @@ export class WorkspaceLayoutStream {
     return loaded
   }
 
-  /** Mark cached workspace-to-host routing dirty after non-catalog changes (terminal registration, listing refresh). */
   invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
-
-  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
+  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void =>
+    this.markDirty(hostId)
   markLiveTitlesDirty(ref: string): void {
     if (this.projecting) {
       this.liveRefs.add(ref)
       this.schedule()
     }
   }
-
-  /** `ref` is the ptyId whose remote handle/liveness changed; omit to recheck all remote workspaces. */
   markRemoteHandlesDirty(ref?: string): void {
     if (this.projecting && this.remotePool.markDirty(ref)) {
       this.schedule()
     }
   }
-
-  /** Per-window subscription with gapless local sequence (D7). */
-  subscribeForWindow(options: WindowLayoutSubscriptionOptions) {
-    return this.windowPool.subscribe(options, (listener) => this.subscribe(listener))
-  }
-
-  /** Publish ownership transfers synchronously: new owner gets full layout, old owner gets removed. */
+  subscribeForWindow = (options: WindowLayoutSubscriptionOptions) =>
+    this.windowPool.subscribe(options, (listener) => this.subscribe(listener))
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void {
     if (this.projecting && workspaces.length > 0) {
       this.flush()
@@ -336,7 +327,6 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private deliver(event: WorkspaceLayoutStreamEvent): void {
+  private deliver = (event: WorkspaceLayoutStreamEvent): void =>
     notifyStreamListeners(this.listeners, event, 'listener', this.logFailure)
-  }
 }

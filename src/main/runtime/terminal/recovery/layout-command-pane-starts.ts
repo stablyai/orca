@@ -8,8 +8,27 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import { markPaneSleeping, type PaneStartStatuses } from '../surface/pane-start-statuses'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
+
+/** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
+export function sleepLayoutCommandRun(
+  command: WindowLayoutCommand,
+  paneStartStatuses: PaneStartStatuses | null
+): LayoutCommandRunOptions | undefined {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || command.type !== 'sleep' || command.recordOnly) {
+    return undefined
+  }
+  const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
+  return {
+    onEffects: () => {
+      for (const paneKey of sleptPaneKeys) {
+        markPaneSleeping(paneStartStatuses, paneKey)
+      }
+    }
+  }
+}
 
 /** Main's restored-pane starter: the pane's terminal, or null once main no longer holds it. */
 export type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>

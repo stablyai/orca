@@ -40,7 +40,7 @@ import { routingTeammateViews } from './workspace-session-view-routing'
 import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   completeSecondarySelectionFields,
-  secondaryWindowOwnsPartition
+  isSkippedMainOwnedPartition
 } from './secondary-window-session-patch'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
@@ -77,6 +77,33 @@ const declineKeyedWrite = (): null => {
   return null
 }
 
+function onlySkippedMainOwnedHosts(
+  built: WorkspaceSessionKeyedWrite,
+  hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
+): boolean {
+  if (built.fields && Object.keys(built.fields).length > 0) {
+    return false
+  }
+  for (const [field, values] of Object.entries(built.entries ?? {})) {
+    if (!values) {
+      continue
+    }
+    for (const key of Object.keys(values)) {
+      if (!isSkippedMainOwnedPartition(hostIdForKeyedEntry(field, key, hostIdByWorktreeId))) {
+        return false
+      }
+    }
+  }
+  for (const [field, keys] of Object.entries(built.removals ?? {})) {
+    for (const key of keys) {
+      if (!isSkippedMainOwnedPartition(hostIdForKeyedEntry(field, key, hostIdByWorktreeId))) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
 export function patchWorkspaceSessionEntriesByHost(
   api: SessionApi,
   fields: readonly SessionRelevantField[],
@@ -89,8 +116,15 @@ export function patchWorkspaceSessionEntriesByHost(
     return declineKeyedWrite()
   }
   const routing = buildHostSessionRouting(state, true)
+  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const hostIds = acknowledged.settledHosts(routing, fields)
   if (!hostIds) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const built = build()
+      if (built && onlySkippedMainOwnedHosts(built, hostIdByWorktreeId)) {
+        return Promise.resolve(undefined)
+      }
+    }
     return declineKeyedWrite()
   }
   const built = build()
@@ -99,7 +133,6 @@ export function patchWorkspaceSessionEntriesByHost(
   }
   const globalFields = built.fields
   const hasGlobals = Boolean(globalFields && Object.keys(globalFields).length > 0)
-  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const entriesByHost = new Map<ExecutionHostId, WorkspaceSessionFieldEntries>()
   const removalsByHost = new Map<ExecutionHostId, Record<string, string[]>>()
   const touchedHosts = new Set<ExecutionHostId>()
@@ -110,7 +143,7 @@ export function patchWorkspaceSessionEntriesByHost(
     }
     for (const [key, value] of Object.entries(values)) {
       const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
+      if (isSkippedMainOwnedPartition(hostId)) {
         continue
       }
       if (
@@ -132,7 +165,7 @@ export function patchWorkspaceSessionEntriesByHost(
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
       const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
+      if (isSkippedMainOwnedPartition(hostId)) {
         continue
       }
       if (

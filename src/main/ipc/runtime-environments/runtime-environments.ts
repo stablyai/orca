@@ -10,6 +10,7 @@ import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
@@ -180,7 +181,8 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
-  hostInitialization?: Promise<void>
+  hostInitialization?: Promise<void>,
+  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
@@ -251,8 +253,13 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     remoteRuntimeSubscriptions,
     pendingSubscriptions,
-    recordLayoutFrame: (environmentId, method, response) =>
+    recordLayoutFrame: (environmentId, method, response) => {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && shouldSkipRemoteLayoutFrame?.(environmentId)) {
+        return
+      }
+      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
       recordRemoteLayoutFrame(store, environmentId, method, response)
+    }
   })
   await hostInitialization
   await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])

@@ -15,6 +15,7 @@ import {
   createServerStreamReconciler,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
+  syncPureClientPartitionFreeze,
   watchPairedServerOwnershipChanges,
   type ServerLayoutStreamHandle
 } from './server-layout-stream-policy'
@@ -72,6 +73,13 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
+  let frozenNotified = false
+  const settlePureClientFreeze = (): void => {
+    if (pureClient && live && !handover.hasPending() && !frozenNotified) {
+      frozenNotified = true
+      syncPureClientPartitionFreeze(environmentId, true)
+    }
+  }
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
@@ -102,6 +110,7 @@ function openServerFrames(
     } else if (pureClient && (live || serverRemoved)) {
       syncPureClientMirrorGate(environmentId, pureClient, true)
     }
+    settlePureClientFreeze()
     return added
   }
   /** The banner shows the held panes of the workspaces these frames draw, when the server can reopen them. */
@@ -120,8 +129,12 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  const handBack = (): void => {
+  const handBack = (notifyMainUnfreeze = false): void => {
     live = false
+    if (pureClient && frozenNotified) {
+      frozenNotified = false
+      syncPureClientPartitionFreeze(environmentId, false, notifyMainUnfreeze)
+    }
     handover.close()
     handover = startHandover()
     gate(new Set(), false, true)
@@ -201,9 +214,10 @@ function openServerFrames(
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
-        handBack()
+        handBack(true)
         onRefused()
       } else if (!pureClient && status.state === 'lost') {
+        // COMPAT(paired-legacy-mirror): older servers hand workspaces back to the mirror on disconnect.
         handBack()
       }
     }

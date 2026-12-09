@@ -242,9 +242,13 @@ export function scopedRoutesMatchPublished(
 export function projectFreshStorePartitions(
   store: ProjectionStore | null,
   previousPublished: ReadonlyMap<string, ProjectedLayout>,
-  homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null
+  homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null,
+  isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
 ): Map<string, ProjectedLayout> {
-  const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+  const allHostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+  const hostIds = isExcludedPartition
+    ? allHostIds.filter((hostId) => !isExcludedPartition(hostId))
+    : allHostIds
   const projected = new Map<string, ProjectedLayout>()
   const unroutable = new Set<string>()
   for (const hostId of hostIds) {

@@ -55,6 +55,8 @@ export class WorkspaceLayoutProjection {
       homeHostId: (key: string) => WorkspaceSessionPartitionId | null
       /** Opaque token that changes whenever worktree listings change (e.g. twin-repo re-homes). */
       routeListingToken?: () => unknown
+      /** Excludes pure-client paired runtime:* partitions so local caches never index display-only copies. */
+      isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
     }
   ) {}
 
@@ -137,9 +139,12 @@ export class WorkspaceLayoutProjection {
     changedKeys: ReadonlySet<string> | null
   } {
     const store = this.syncStore()
-    const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+    const rawHostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+    const hostIds = this.deps.isExcludedPartition
+      ? rawHostIds.filter((hostId) => !this.deps.isExcludedPartition?.(hostId))
+      : rawHostIds
     if (store) {
-      const allPartitionIds = store.getAllWorkspaceSessionPartitionIds?.() ?? hostIds
+      const allPartitionIds = store.getAllWorkspaceSessionPartitionIds?.() ?? rawHostIds
       pruneSavedPartitionHosts(store, allPartitionIds)
       const active = new Set<WorkspaceSessionPartitionId>(allPartitionIds)
       for (const hostId of this.unwatchedOverlays.keys()) {
@@ -207,8 +212,11 @@ export class WorkspaceLayoutProjection {
   }
 
   projectFresh(): Map<string, ProjectedLayout> {
-    return projectFreshStorePartitions(this.deps.store(), this.published, (k, u) =>
-      this.homeOf(k, u)
+    return projectFreshStorePartitions(
+      this.deps.store(),
+      this.published,
+      (k, u) => this.homeOf(k, u),
+      this.deps.isExcludedPartition
     )
   }
 

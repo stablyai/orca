@@ -58,6 +58,10 @@ export type WorkspaceSessionApi = {
     flush: () => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
+    /** Mark a layout.remoteClient.v1 server's runtime:* partition frozen after handover settles. */
+    setPureClientFrozen?: (environmentId: string, frozen: boolean) => Promise<void>
+    /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
+    listPureClientFrozen?: () => Promise<string[]>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

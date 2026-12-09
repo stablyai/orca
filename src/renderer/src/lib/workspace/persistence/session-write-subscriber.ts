@@ -22,6 +22,7 @@ import {
   type PersistResult,
   type WorkspaceSessionWrite
 } from './session-write-flush-runner'
+import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
 
 export type { WorkspaceSessionWrite }
 
@@ -158,10 +159,26 @@ export function createSessionWriteSubscriber({
       return
     }
     const projected = projectState(state)
-    const changedFields =
+    const rawChangedFields =
       prev === null
         ? [...SESSION_RELEVANT_FIELDS]
         : SESSION_RELEVANT_FIELDS.filter((key) => prev?.[key] !== projected.next[key])
+    const changedFields =
+      prev === null
+        ? rawChangedFields
+        : rawChangedFields.filter(
+            (field) =>
+              !isFrozenPureClientOnlyFieldChange({
+                field,
+                prevFields: prev,
+                nextFields: projected.next,
+                prevTabsSource,
+                tabsSource: state.tabsByWorktree,
+                prevUnifiedTabsSource,
+                unifiedTabsSource: state.unifiedTabsByWorktree,
+                state
+              })
+          )
     for (const field of changedFields) {
       runner.markPending(
         field,
@@ -184,6 +201,7 @@ export function createSessionWriteSubscriber({
     // Equivalent projections still consume the new source identities.
     recordBaselineSources(state, projected)
     if (changedFields.length === 0 && !runner.hasPending()) {
+      prev = projected.next
       return
     }
     prev = projected.next

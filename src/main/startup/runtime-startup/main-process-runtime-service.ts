@@ -164,6 +164,7 @@ export function initializeMainProcessRuntime(
     )
     agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
     agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+    runtime.remoteServerLayouts?.partitions.initialize(getProfileUserDataPath())
     const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
       createRemoteServerLayoutTransport(() => userDataPath)
     )
@@ -184,7 +185,7 @@ export function initializeMainProcessRuntime(
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
-    runtime.remoteServerLayouts?.forgetEnvironment(environmentId)
+    runtime.remoteServerLayouts?.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
   return runtime

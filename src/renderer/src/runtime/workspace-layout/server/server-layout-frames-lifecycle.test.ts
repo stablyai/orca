@@ -14,6 +14,8 @@ import type {
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isFrameDrawnServerWorkspace,
+  isPureClientPartitionFrozenHost,
+  resetPureClientPartitionFrozenForTests,
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -541,12 +543,15 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     await settle()
     expect(mocks.resyncCalls).toEqual([])
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+    // Pure-client freeze stays active across transient disconnects, and lifts on downgrade.
+    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
 
     // Server downgrade (drops capabilities) closes stream, sends closed: true view cleanup, and returns to mirror.
     harness.setServers(store, [{ ...CAPABLE, capable: false, remoteClient: false }])
     await settle()
     expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
     expect(
       mocks.rpcCalls.some(
         (call) =>
@@ -571,9 +576,11 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
 
     // Refusal hands back to the mirror; repeated status ticks with the same runtimeId must NOT reopen.
+    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
     initial.onStatus({ state: 'refused', code: 'method_not_found' })
     await settle()
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
     const countAfterRefusal = mocks.streams!.all.length
     harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-1' }])
     await settle()
@@ -591,5 +598,7 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.streams!.send(reopened, senderSnapshot(sender2, { [WT]: SERVER_LAYOUT }, 1))
     await settle()
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
+    resetPureClientPartitionFrozenForTests()
   })
 })

@@ -6,6 +6,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
@@ -16,8 +17,24 @@ import {
 } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
 import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export function isSessionPartitionFenced(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  hostId?: string | null
+): boolean {
+  return (
+    refusesWindowWrites(hostId) ||
+    isFrozenOrcadSourceSessionPartition(store, hostId) ||
+    (ORCA_LAYOUT_OWNER_IS_MAIN &&
+      Boolean(runtime.remoteServerLayouts?.isRuntimePartitionFrozen(hostId))) ||
+    isWslMoveWindowWriteHeld()
+  )
+}
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 
@@ -135,7 +152,10 @@ export function registerSessionReadAndFlushHandlers(
     if (refusesWindowWrites(hostId)) {
       return getDefaultWorkspaceSession()
     }
-    const session = store.getWorkspaceSession(hostId)
+    const lastSeen = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId)
+      : null
+    const session = lastSeen ?? store.getWorkspaceSession(hostId)
     const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
     if (!senderWindowKey || !runtime.windowOwnership) {
       return session
@@ -154,8 +174,27 @@ export function registerSessionReadAndFlushHandlers(
   })
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
-  ipcMain.handle('session:list-host-ids', () =>
-    visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
+  ipcMain.handle('session:list-host-ids', () => {
+    const hostIds = store.getWorkspaceSessionHostIds()
+    const lastSeenHostIds = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? (runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? [])
+      : []
+    const combined =
+      lastSeenHostIds.length > 0 ? [...new Set([...hostIds, ...lastSeenHostIds])] : hostIds
+    return visibleSessionHostIds(store, combined)
+  })
+  ipcMain.handle(
+    'session:set-pure-client-frozen',
+    (_event, environmentId: string, frozen: boolean) => {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && typeof environmentId === 'string' && environmentId) {
+        runtime.remoteServerLayouts?.setHandoverSettled(environmentId, Boolean(frozen))
+      }
+    }
+  )
+  ipcMain.handle('session:list-pure-client-frozen', () =>
+    ORCA_LAYOUT_OWNER_IS_MAIN
+      ? (runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? [])
+      : []
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
