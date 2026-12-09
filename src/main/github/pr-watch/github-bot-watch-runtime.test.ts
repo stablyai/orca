@@ -12,6 +12,9 @@ import { GitHubAppRepositoryNotFoundError } from '../../connector-cloud/connecto
 import { connectorTriggers } from '../../connector-cloud/connector-triggers'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { RuntimeAutomationController } from '../../runtime/integrations/automations/runtime-automation-controller'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { bindGitHubPRWatchesToAutomations } from './github-bot-watch-runtime'
 import { githubPRWatchEvent } from './github-bot-watch-event'
 import { latestActionsRuns } from '../client/check/pr-check-superseded-runs'
@@ -53,11 +56,18 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
     }
     controller.cloudTriggers = () => ({ ...NO_CLOUD_TRIGGERS, github2: true })
     vi.mocked(armGitHubPRWatch).mockResolvedValue(watch)
-    const pending = await controller.create({
+    const runtimeFields = {
+      getRuntimeId: () => 'test-runtime',
+      createAutomation: controller.create.bind(controller)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The dispatcher reads the runtime ID and the create method delegates to the real controller.
+    const runtime = runtimeFields as unknown as OrcaRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const params = {
       name: 'PR 12',
       prompt: 'Read the new feedback',
       agentId: bot.agent,
-      bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
       ...EVENT_ONLY_SCHEDULE,
       once: { by: now + 120_000 },
       githubPRWatchSubject: 'Example/Project#12',
@@ -65,9 +75,35 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
         id: `rule-${index}`,
         source: 'github' as const,
         event,
-        subject
+        subject: 'Example/Project#12'
       }))
+    }
+    const create = (on: typeof params.on) =>
+      dispatcher.dispatch({
+        id: 'watch',
+        authToken: 'test',
+        method: 'automation.create',
+        params: { ...params, on }
+      })
+    const unrelated = params.on.map((rule) =>
+      rule.event === 'review' ? { ...rule, subject: 'Example/Project#13' } : rule
+    )
+    expect(await create(unrelated)).toMatchObject({
+      ok: false,
+      error: {
+        message: 'Only the native one-shot watch-pr rules can use the local GitHub fallback.'
+      }
     })
+    expect(original.listAutomations()).toEqual([])
+    expect(await create(params.on)).toMatchObject({
+      ok: true,
+      result: {
+        automation: {
+          on: expect.arrayContaining([{ id: 'rule-3', source: 'github', event: 'review', subject }])
+        }
+      }
+    })
+    const pending = original.listAutomations()[0]!
     expect(connectorTriggers([pending])).toEqual([])
     await expect(controller.update(pending.id, { once: {} })).rejects.toThrow(
       'A local watch-pr needs a deadline'

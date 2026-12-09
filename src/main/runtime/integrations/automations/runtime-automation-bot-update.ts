@@ -63,13 +63,20 @@ export async function botAutomationCreateRules(
         },
     input.on
   )
-  const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
+  const subject = input.githubPRWatchSubject?.toLowerCase()
+  const requestedRules = subject
+    ? input.on?.map((rule) =>
+        rule.source === 'github' && rule.subject?.toLowerCase() === subject
+          ? { ...rule, subject }
+          : rule
+      )
+    : input.on
+  const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), requestedRules) : input.on
   const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
   if (!bot) {
     return { on: rules, bot: inChat }
   }
   const resolve = lookups.placeRefs()
-  const subject = input.githubPRWatchSubject?.toLowerCase()
   try {
     const placed = await withPatchPlaceRefs(
       resolve,
