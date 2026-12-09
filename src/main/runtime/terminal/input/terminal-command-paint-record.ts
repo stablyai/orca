@@ -1,10 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { commandMarkAgent } from '../output/command-finish-arbiter'
-import {
-  hasVisibleTerminalText,
-  TerminalCommandPaint,
-  type CommandPaintMarks
-} from './terminal-command-paint'
+import { TerminalCommandPaint, type CommandPaintMarks } from './terminal-command-paint'
 import { agentPaintSignal } from './terminal-agent-paint-signal'
 
 /** The pane's latest agent reports, as its record holds them. */
@@ -25,22 +21,12 @@ export function observeTerminalCommandPaint(
   at: number
 ): CommandPaintMarks {
   record.commandPaint ??= new TerminalCommandPaint()
-  const marks = record.commandPaint.observe(data, normalizedText, at, record)
-  if (
-    record.commandPaint.explicitStartupPaint !== 'seen' &&
-    record.commandPaint.hasPainted() &&
-    hasVisibleTerminalText(normalizedText)
-  ) {
-    record.commandPaint.explicitStartupPaint = 'seen'
-  }
-  return marks
+  return record.commandPaint.observe(data, normalizedText, at, record)
 }
 
 export function waitForExplicitTerminalStartupPaint(record: TerminalCommandPaintRecord): void {
   record.commandPaint ??= new TerminalCommandPaint()
-  if (record.commandPaint.explicitStartupPaint !== 'seen') {
-    record.commandPaint.explicitStartupPaint = 'waiting'
-  }
+  record.commandPaint.waitForExplicitStartupPaint()
 }
 
 export function awaitReattachedTerminalPaint(
