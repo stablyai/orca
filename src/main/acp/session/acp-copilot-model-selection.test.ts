@@ -26,8 +26,6 @@ const SESSION = 'copilot-session-1'
 const SOL = 'gpt-6.2-sol'
 const OTHER = 'gpt-6.1-sol'
 const UNAVAILABLE_DEFAULT = 'claude-sonnet-5.5'
-const AGENT_MODE = 'https://agentclientprotocol.com/protocol/session-modes#agent'
-const PLAN_MODE = 'https://agentclientprotocol.com/protocol/session-modes#plan'
 const setConfigSchema = z.object({ configId: z.string(), value: z.string() })
 const setModelSchema = z.object({ modelId: z.string() })
 const disposals: (() => Promise<void>)[] = []
@@ -44,55 +42,34 @@ type CopilotBehavior = {
   omitModelControls?: boolean
   legacyModelControlOnly?: boolean
   driftDuringEffort?: boolean
+  batchDriftAfterModelWrite?: boolean
   holdNextPrompt?: boolean
 }
 
-function selectOption(
+const opt = (
   id: string,
   category: string,
   currentValue: string,
-  options: [string, string][]
-): SessionConfigOption {
-  return {
-    id,
-    name: id,
-    category,
-    type: 'select',
-    currentValue,
-    options: options.map(([value, name]) => ({ value, name }))
-  }
-}
+  values: string[]
+): SessionConfigOption => ({
+  id,
+  name: id,
+  category,
+  type: 'select',
+  currentValue,
+  options: values.map((value) => ({ value, name: value }))
+})
 
-function copilotConfig(
-  model: string,
-  effort: string,
-  permission = 'auto',
-  omitModel = false
-): SessionConfigOption[] {
-  return [
-    selectOption('mode', 'mode', AGENT_MODE, [
-      [AGENT_MODE, 'Agent'],
-      [PLAN_MODE, 'Plan']
-    ]),
-    selectOption('allow_all', 'permissions', permission, [
-      ['off', 'Manual'],
-      ['auto', 'Assisted'],
-      ['on', 'Allow All']
-    ]),
-    ...(omitModel
-      ? []
-      : [
-          selectOption('model', 'model', model, [
-            [SOL, 'GPT-6.2 Sol'],
-            [OTHER, 'GPT-6.1 Sol']
-          ])
-        ]),
-    selectOption('reasoning_effort', 'thought_level', effort, [
-      ['high', 'High'],
-      ['low', 'Low']
-    ])
-  ]
-}
+const copilotConfig = (model: string, effort: string, permission = 'auto', omitModel = false) => [
+  opt('allow_all', 'permissions', permission, ['off', 'auto', 'on']),
+  ...(omitModel ? [] : [opt('model', 'model', model, [SOL, OTHER])]),
+  opt('reasoning_effort', 'thought_level', effort, ['high', 'low'])
+]
+
+const configUpdateParams = (configOptions: SessionConfigOption[]) => ({
+  sessionId: SESSION,
+  update: { sessionUpdate: 'config_option_update', configOptions }
+})
 
 async function openCopilotChat(behavior: CopilotBehavior = {}) {
   const spec = { ...acpLaunchSpecFor('copilot')!, resumePreference: 'resume' as const }
@@ -106,6 +83,9 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
     identity?: { providerHandle?: { nativeId: string } | null }
   }) => {
     const id = input?.identity?.providerHandle?.nativeId
+    const resume = id
+      ? { sessionId: id, key: id, mayBeUnsaved: async () => false, lossKeys: [] }
+      : null
     return {
       spec,
       command: spec.command,
@@ -116,7 +96,7 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
       envToDelete: [],
       fullAccess: false,
       version: '1.0.122',
-      resume: id ? { sessionId: id, key: id, mayBeUnsaved: async () => false, lossKeys: [] } : null
+      resume
     }
   }
 
@@ -135,12 +115,14 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
       let permission = 'auto'
       const omitConfigModel = () =>
         Boolean(behavior.legacyModelControlOnly || behavior.omitModelControls)
+      const config = (model = advertisedModel) =>
+        copilotConfig(model, effort, permission, omitConfigModel())
       const openResult = () =>
         behavior.omitModelControls
           ? { sessionId: SESSION, configOptions: copilotConfig(SOL, effort, permission, true) }
           : {
               sessionId: SESSION,
-              configOptions: copilotConfig(advertisedModel, effort, permission, omitConfigModel()),
+              configOptions: config(),
               models: {
                 currentModelId: advertisedModel,
                 availableModels: [
@@ -173,6 +155,19 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
           }
           advertisedModel = behavior.clampModelTo ?? value
           executionModel = advertisedModel
+          if (behavior.batchDriftAfterModelWrite) {
+            behavior.batchDriftAfterModelWrite = false
+            const reply = { jsonrpc: '2.0', id: req.id, result: { configOptions: config() } }
+            advertisedModel = OTHER
+            executionModel = OTHER
+            const drift = {
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: configUpdateParams(config(OTHER))
+            }
+            agent.stdout.write(`${JSON.stringify(reply)}\n${JSON.stringify(drift)}\n`)
+            return
+          }
         } else if (configId === 'reasoning_effort') {
           effort = value
           if (behavior.driftDuringEffort) {
@@ -182,9 +177,7 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
         } else if (configId === 'allow_all') {
           permission = value
         }
-        agent.reply(req, {
-          configOptions: copilotConfig(advertisedModel, effort, permission, omitConfigModel())
-        })
+        agent.reply(req, { configOptions: config() })
       })
       agent.on('session/set_model', (req) => {
         const { modelId } = setModelSchema.parse(req.params)
@@ -203,18 +196,8 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
           agent.fail(req, -32602, `Model "${UNAVAILABLE_DEFAULT}" is not available.`)
           return
         }
-        const finish = (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
-          if (stopReason === 'end_turn') {
-            agent.notify('session/update', {
-              sessionId: SESSION,
-              update: {
-                sessionUpdate: 'agent_message_chunk',
-                content: { type: 'text', text: `ok:${executionModel}` }
-              }
-            })
-          }
+        const finish = (stopReason: 'end_turn' | 'cancelled' = 'end_turn') =>
           agent.reply(req, { stopReason })
-        }
         if (behavior.holdNextPrompt) {
           behavior.holdNextPrompt = false
           releaseHeldPrompt = () => finish('cancelled')
@@ -227,13 +210,10 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
         setModel: (model: string) => {
           advertisedModel = model
           executionModel = model
-          agent.notify('session/update', {
-            sessionId: SESSION,
-            update: {
-              sessionUpdate: 'config_option_update',
-              configOptions: copilotConfig(model, effort, permission)
-            }
-          })
+          agent.notify(
+            'session/update',
+            configUpdateParams(copilotConfig(model, effort, permission))
+          )
         }
       })
       return new FakeAcpChild(input, options, agent)
@@ -263,6 +243,8 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
   })
 
   const fence = () => rig.store.getRecord(HOST_TEST_SESSION)?.lease.runtimeFence ?? 1
+  const readModel = async () =>
+    (await adapter.readOptions({ sessionId: HOST_TEST_SESSION, fence: fence() })).current.model
   const send = (model?: string, delivery?: 'queue-if-active') =>
     rig.send(`prompt-${hostTestOperationId()}`, delivery, {
       fence: fence(),
@@ -309,18 +291,26 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
   }
   const notifyModelChange = async (model: string) => {
     agents.at(-1)!.setModel(model)
-    await eventually(async () => {
-      const opts = await adapter.readOptions({ sessionId: HOST_TEST_SESSION, fence: fence() })
-      expect(opts.current.model).toBe(model)
-    })
+    await eventually(async () => expect(await readModel()).toBe(model))
   }
+
+  const dispatchAtCommit = (beforeDispatch: () => Promise<void>, model?: string) =>
+    adapter.dispatch({
+      sessionId: HOST_TEST_SESSION,
+      fence: fence(),
+      clientMessageId: hostTestOperationId(),
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'race' }] },
+      ...(model ? { executionOptions: { model } } : {}),
+      beforeDispatch
+    })
 
   return {
     rig,
-    adapter,
     executions,
     modelWrites,
-    fence,
+    readModel,
+    heldCount: () => adapter.heldSends(HOST_TEST_SESSION)?.size ?? 0,
+    dispatchAtCommit,
     send,
     compact,
     complete,
@@ -328,9 +318,8 @@ async function openCopilotChat(behavior: CopilotBehavior = {}) {
     pickOption,
     notifyModelChange,
     releasePrompt: () => {
-      const release = releaseHeldPrompt
+      releaseHeldPrompt?.()
       releaseHeldPrompt = null
-      release?.()
     }
   }
 }
@@ -401,11 +390,7 @@ describe('Copilot ACP model confirmation before execution', () => {
     const chat = await openCopilotChat({ clampModelTo: OTHER })
     await chat.expectRejected(chat.send(SOL), SOL)
     expect(chat.executions).toEqual([])
-    const live = await chat.adapter.readOptions({
-      sessionId: HOST_TEST_SESSION,
-      fence: chat.fence()
-    })
-    expect(live.current.model).toBe(OTHER)
+    expect(await chat.readModel()).toBe(OTHER)
   })
 
   it('allows unpicked sessions without model controls while rejecting picked models or late-appearing models', async () => {
@@ -413,16 +398,9 @@ describe('Copilot ACP model confirmation before execution', () => {
     await chat.complete(chat.send())
     expect(chat.executions).toEqual([UNAVAILABLE_DEFAULT])
 
-    // If a model appears after model-less preparation, commit must reject instead of running unconfirmed.
-    await expect(
-      chat.adapter.dispatch({
-        sessionId: HOST_TEST_SESSION,
-        fence: chat.fence(),
-        clientMessageId: hostTestOperationId(),
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'late-model' }] },
-        beforeDispatch: () => chat.notifyModelChange(SOL)
-      })
-    ).rejects.toMatchObject({ name: 'AgentSessionOptionRejectedError' })
+    await expect(chat.dispatchAtCommit(() => chat.notifyModelChange(SOL))).rejects.toMatchObject({
+      name: 'AgentSessionOptionRejectedError'
+    })
     expect(chat.executions).toEqual([UNAVAILABLE_DEFAULT])
 
     await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
@@ -432,7 +410,7 @@ describe('Copilot ACP model confirmation before execution', () => {
     expect(chat.executions).toEqual([UNAVAILABLE_DEFAULT])
   })
 
-  it('invalidates confirmation on drift and rejects at commit or queued Send-now release', async () => {
+  it('invalidates confirmation on drift and rejects at commit, queued Send-now release, or batched update', async () => {
     const behavior: CopilotBehavior = {}
     const chat = await openCopilotChat(behavior)
     await chat.complete(chat.send())
@@ -449,20 +427,13 @@ describe('Copilot ACP model confirmation before execution', () => {
     behavior.driftDuringEffort = false
     await chat.complete(chat.send(SOL))
     await expect(
-      chat.adapter.dispatch({
-        sessionId: HOST_TEST_SESSION,
-        fence: chat.fence(),
-        clientMessageId: hostTestOperationId(),
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'race' }] },
-        executionOptions: { model: SOL },
-        beforeDispatch: () => chat.notifyModelChange(OTHER)
-      })
+      chat.dispatchAtCommit(() => chat.notifyModelChange(OTHER), SOL)
     ).rejects.toMatchObject({
       name: 'AgentSessionOptionRejectedError',
       message: expect.stringContaining('Try again to confirm the selected model')
     })
 
-    // Queued Send-now steer must be rejected on release if model drifts while the active turn finishes.
+    // Queued Send-now steer must reject on release if model drifts while the active turn finishes.
     await chat.complete(chat.send(SOL))
     behavior.holdNextPrompt = true
     const active = chat.send(SOL)
@@ -474,7 +445,7 @@ describe('Copilot ACP model confirmation before execution', () => {
     }
     const draftId = queuedRes.value.queued.messageId
     expect(await chat.rig.sendNow(draftId)).toMatchObject({ ok: true })
-    await eventually(() => expect(chat.adapter.heldSends(HOST_TEST_SESSION)?.size).toBe(1))
+    await eventually(() => expect(chat.heldCount()).toBe(1))
     await chat.notifyModelChange(OTHER)
     chat.releasePrompt()
     await chat.complete(active)
@@ -484,5 +455,11 @@ describe('Copilot ACP model confirmation before execution', () => {
       expect(sub?.reason).toContain('Try again to confirm the selected model')
     })
     expect(chat.executions).toEqual([SOL, SOL, SOL, SOL, SOL])
+
+    // Batched setter reply + newer config_option_update must not overwrite the newer model.
+    behavior.batchDriftAfterModelWrite = true
+    await chat.expectRejected(chat.send(SOL), 'Try again to confirm the selected model')
+    expect(chat.executions).toEqual([SOL, SOL, SOL, SOL, SOL])
+    expect(await chat.readModel()).toBe(OTHER)
   })
 })
