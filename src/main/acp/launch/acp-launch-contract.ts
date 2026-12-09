@@ -21,6 +21,7 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpPrepareConfigArgs } from './acp-config-args'
 import type {
   Implementation,
   InitializeResponse,
@@ -143,6 +144,7 @@ export type AcpLaunchSpec = {
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
   args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  prepareConfigArgs?: AcpPrepareConfigArgs
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],

@@ -48,7 +48,8 @@ function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoi
 }
 
 function disambiguateGroupedModelLabels(
-  choices: readonly GroupedSelectChoice[]
+  choices: readonly GroupedSelectChoice[],
+  modelLabel?: AcpDialect['modelLabel']
 ): ListedModelChoice[] {
   const nameCounts = new Map<string, number>()
   for (const choice of choices) {
@@ -56,8 +57,9 @@ function disambiguateGroupedModelLabels(
   }
   return choices.map((choice) => ({
     id: choice.value,
-    label:
-      choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
+    label: modelLabel
+      ? modelLabel(choice.value, choice.name, choice.groupName)
+      : choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
         ? `${choice.name} (${choice.groupName})`
         : choice.name,
     ...(choice.description ? { description: choice.description } : {})
@@ -67,14 +69,15 @@ function disambiguateGroupedModelLabels(
 /** The model select's choices, or the legacy model list when the agent offers no select. */
 export function acpListedModels(
   modelOption: SelectOption | null,
-  models: SessionModelState | null
+  models: SessionModelState | null,
+  modelLabel?: AcpDialect['modelLabel']
 ): ListedModelChoice[] {
   return uniqueListedModels(
     modelOption
-      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
+      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption), modelLabel)
       : (models?.availableModels.map((model) => ({
           id: model.modelId,
-          label: model.name,
+          label: modelLabel?.(model.modelId, model.name) ?? model.name,
           ...(model.description ? { description: model.description } : {})
         })) ?? [])
   )

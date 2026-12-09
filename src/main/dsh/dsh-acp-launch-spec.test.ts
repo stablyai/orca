@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -167,5 +167,43 @@ describe('DSH ACP environment isolation (#58846)', () => {
     )
     expect(posixEnv).toEqual({ dsh_permission_mode: 'custom' })
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
+  })
+})
+
+describe('DSH ACP desktop provider overlay', () => {
+  it('projects only provider routes absent from ACP into a disposable patch', async () => {
+    const dshHome = tempDir('dsh-acp-profile-')
+    const desktopProfile = join(dshHome, 'profiles', 'desktop')
+    const acpProfile = join(dshHome, 'profiles', 'acp')
+    mkdirSync(desktopProfile, { recursive: true })
+    mkdirSync(acpProfile, { recursive: true })
+    const fixture = { models: [{ id: 'fixture-model', name: 'Fixture Model' }] }
+    writeFileSync(
+      join(desktopProfile, 'cordis.patch.yml'),
+      JSON.stringify([
+        { id: 'sandbox', disabled: true },
+        { id: 'llm-pi-ai', config: { providers: { shared: { displayName: 'desktop' }, fixture } } }
+      ])
+    )
+    writeFileSync(
+      join(acpProfile, 'cordis.patch.yml'),
+      JSON.stringify([
+        { id: 'llm-pi-ai', config: { providers: { shared: { displayName: 'ACP' } } } }
+      ])
+    )
+    const launch = await DSH_LAUNCH_SPEC.prepareConfigArgs?.({
+      env: { DSH_HOME: dshHome },
+      dataDirectory: join(dshHome, 'orca')
+    })
+    expect(launch?.args[0]).toBe('--patch')
+    const patch = launch!.args[1]
+    try {
+      expect(JSON.parse(readFileSync(patch, 'utf8'))).toEqual([
+        { id: 'llm-pi-ai', config: { providers: { fixture } } }
+      ])
+    } finally {
+      await launch?.release()
+    }
+    expect(existsSync(patch)).toBe(false)
   })
 })

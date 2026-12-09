@@ -66,14 +66,14 @@ describe('DSH_ACP_DIALECT', () => {
     const currentModel = menu.models.find(
       (model) => model.id === '["deepseek-official","deepseek-v4-flash"]'
     )
-    expect(currentModel?.label).toBe('deepseek-v4-flash (DeepSeek)')
+    expect(currentModel?.label).toBe('DeepSeek / deepseek-v4-flash')
     expect(currentModel?.efforts.map((choice) => choice.value)).toEqual(['default', 'low', 'high'])
     expect(
       menu.models.find((model) => model.id === '["deepseek-official","deepseek-v4-pro"]')?.label
-    ).toBe('deepseek-v4-pro')
+    ).toBe('DeepSeek / deepseek-v4-pro')
     expect(
       menu.models.find((model) => model.id === '["openrouter","deepseek-v4-flash"]')?.label
-    ).toBe('deepseek-v4-flash (OpenRouter)')
+    ).toBe('OpenRouter / deepseek-v4-flash')
 
     const writeDefault = options.write('effort', 'default')
     expect(writeDefault).toEqual({ method: 'config', configId: 'reasoning_effort', value: '' })

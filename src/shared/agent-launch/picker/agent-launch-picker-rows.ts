@@ -104,9 +104,6 @@ export function buildNewTabAgentMenuRows(args: {
   const runnable: TuiAgent[] = []
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
   const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
-  const canOpen = (agent: TuiAgent): boolean =>
-    chatProgramOffered(args.chatProgram(agent)) ||
-    (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
   // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
   const needsSetup = (agent: TuiAgent): boolean =>
     args.offerAgentSetup === true &&
@@ -116,8 +113,13 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    const displayed = nativeChatPreferenceFor(settings, agent)
-    if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
+    const program = args.chatProgram(agent)
+    const terminalInstalled = installed.includes(agent)
+    const canOpen = chatProgramOffered(program) || (program === 'unknown' && terminalInstalled)
+    const displayed =
+      nativeChatPreferenceFor(settings, agent) ||
+      (!terminalInstalled && chatProgramInstalled(program))
+    if (!displayed && (!terminalInstalled || !canOpen)) {
       continue
     }
     const answer = args.hostChatAnswer(agent)
@@ -127,8 +129,7 @@ export function buildNewTabAgentMenuRows(args: {
       }
       continue
     }
-    const program = args.chatProgram(agent)
-    if (answer === 'yes' && (canOpen(agent) || needsSetup(agent))) {
+    if (answer === 'yes' && (canOpen || needsSetup(agent))) {
       runnable.push(agent)
     } else {
       unavailable.set(
