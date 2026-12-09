@@ -247,7 +247,7 @@ function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
   session: WorkerStructuredSession | null
 ): OrchestrationWorkerLaunchReceipt {
-  if (!session) {
+  if (!session || (args.agent === 'opencode2' && args.launch.preferences?.model)) {
     return args.launch.receipt
   }
   const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)

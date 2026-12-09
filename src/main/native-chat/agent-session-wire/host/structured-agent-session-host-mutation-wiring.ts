@@ -24,6 +24,7 @@ import {
   structuredSessionSupportsTurnInterrupt
 } from '../operations/structured-agent-session-turn-interrupt'
 import * as agentStart from '../startup/structured-agent-session-agent-start'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { joinClosingStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { AgentSessionRewindParams } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -151,6 +152,30 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
+    confirmLaunchModel: async (sessionId: string, model: string, signal: AbortSignal) => {
+      const host = attachContext()
+      const started = await waitForPromiseWithSignal(
+        agentStart.startStructuredAgentSessionAgentForOperation(host, sessionId),
+        signal
+      )
+      if (!started.ok) {
+        throw new Error(started.refusal.message)
+      }
+      return host.serialize(sessionId, async () => {
+        signal.throwIfAborted()
+        const child = host.sessions.get(sessionId)?.child
+        if (!child || child.phase !== 'ready' || child.close) {
+          throw new Error('The worker agent is not ready to select a model.')
+        }
+        return host.deps.adapter.setOption({
+          sessionId,
+          fence: child.fence,
+          key: 'model',
+          value: model,
+          signal
+        })
+      })
+    },
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

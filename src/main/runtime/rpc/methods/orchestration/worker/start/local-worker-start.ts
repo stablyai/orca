@@ -40,6 +40,7 @@ import {
 } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
+import { confirmWorkerLaunchModel } from './readiness/confirm-worker-launch-model'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -250,6 +251,7 @@ export async function startLocalWorker(args: {
       bindTerminal()
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
+      await confirmWorkerLaunchModel(db, started.dispatch.id, placement, deliveryDeadline)
       bindTerminal()
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
