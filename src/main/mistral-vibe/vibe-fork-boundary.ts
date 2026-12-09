@@ -28,23 +28,62 @@ function forkEntryPayload(entry: VibeObject, imported: boolean) {
   return payload
 }
 
-function sameHistory(expected: VibeObject[], actual: VibeObject[]): boolean {
-  return (
-    expected.length === actual.length &&
-    expected.every((entry, i) => {
-      const child = actual[i]!
-      const imported =
-        child.turnId == null &&
-        child.source === 'harness' &&
-        typeof child.id === 'string' &&
-        /^imported-\d+$/.test(child.id)
-      // Imported entry numbers index model messages. A gap hides a tool exchange or other context.
-      if (imported && child.id !== `imported-${i + 1}`) {
-        return false
+function isHistoryOnlyRewind(entry: VibeObject): boolean {
+  const prefix = 'checkpoint-rewind-'
+  if (
+    entry.type !== 'checkpoint' ||
+    typeof entry.id !== 'string' ||
+    !entry.id.startsWith(prefix) ||
+    entry.id.length === prefix.length ||
+    typeof entry.sessionId !== 'string' ||
+    !Number.isSafeInteger(entry.createdAt) ||
+    entry.updatedAt !== entry.createdAt ||
+    entry.turnId !== null ||
+    entry.inputEntryId !== null
+  ) {
+    return false
+  }
+  return isDeepStrictEqual(forkEntryPayload(entry, false), {
+    type: 'checkpoint',
+    kind: 'rewind',
+    message: 'Conversation rewound',
+    generationStatus: 'completed',
+    relatedEntryId: null,
+    details: { entryId: entry.id.slice(prefix.length), inplace: true, restoreFiles: false }
+  })
+}
+
+function matchForkHistory(expected: VibeObject[], copy: VibeObject[], prefixOnly = false) {
+  const matched: VibeObject[] = []
+  let substantiveCount = 0
+  for (const entry of expected) {
+    const child = copy[matched.length]
+    // Vibe's message import omits the native history-only rewind checkpoint.
+    if (isHistoryOnlyRewind(entry)) {
+      if (!child || !isHistoryOnlyRewind(child) || child.id !== entry.id) {
+        continue
       }
-      return isDeepStrictEqual(forkEntryPayload(entry, imported), forkEntryPayload(child, imported))
-    })
-  )
+    } else {
+      substantiveCount++
+    }
+    if (!child) {
+      return null
+    }
+    const imported =
+      child.turnId == null &&
+      child.source === 'harness' &&
+      typeof child.id === 'string' &&
+      /^imported-\d+$/.test(child.id)
+    // Imported entry numbers index model messages. A gap hides a tool exchange or other context.
+    if (imported && child.id !== `imported-${substantiveCount}`) {
+      return null
+    }
+    if (!isDeepStrictEqual(forkEntryPayload(entry, imported), forkEntryPayload(child, imported))) {
+      return null
+    }
+    matched.push(entry)
+  }
+  return prefixOnly || matched.length === copy.length ? matched : null
 }
 
 function missingEntry(error: unknown): boolean {
@@ -91,7 +130,8 @@ export async function forkVibeConversation(
     ? source.findIndex(
         (e, i) =>
           i > position &&
-          ((e.type === 'message' && e.role === 'user') ||
+          (isHistoryOnlyRewind(e) ||
+            (e.type === 'message' && e.role === 'user') ||
             (typeof last.turnId === 'string' &&
               typeof e.turnId === 'string' &&
               e.turnId !== last.turnId))
@@ -133,16 +173,19 @@ export async function forkVibeConversation(
       const temporary = await makeFork(sessionId, {})
       try {
         const copied = await vibeSessionHistory(request, temporary)
-        if (!sameHistory(expected, copied.slice(0, expected.length))) {
+        const matched = matchForkHistory(expected, copied, true)
+        const anchor = matched && copied[matched.indexOf(bounds.last)]
+        if (!anchor) {
           throw inexactFork()
         }
-        target = await makeFork(temporary, { entryId: vibeString(copied[position]!.id) })
+        target = await makeFork(temporary, { entryId: vibeString(anchor.id) })
       } finally {
         await request('session/delete', { sessionId: temporary })
       }
     }
     let history = await vibeSessionHistory(request, target)
-    if (!sameHistory(expected, history)) {
+    let matched = matchForkHistory(expected, history)
+    if (!matched) {
       if (typeof bounds?.last.turnId !== 'string') {
         throw inexactFork()
       }
@@ -151,11 +194,12 @@ export async function forkVibeConversation(
       target = undefined
       target = await makeFork(sessionId, { afterTurnId: bounds.last.turnId })
       history = await vibeSessionHistory(request, target)
-      if (!sameHistory(expected, history)) {
+      matched = matchForkHistory(expected, history)
+      if (!matched) {
         throw inexactFork()
       }
     }
-    const mapping = createVibeForkMapping(sessionId, target, expected, history)
+    const mapping = createVibeForkMapping(sessionId, target, matched, history)
     if (!mapping) {
       throw inexactFork()
     }
