@@ -35,6 +35,7 @@ export type ClaudeOAuthCredentialReadResult = {
 type ClaudeOAuthCredentialReadOptions = {
   credentialsFileConfigDir?: string
   keychainConfigDir?: string
+  batchKeychainAliases?: boolean
   /** System Default only: a managed profile never reads another login's item. */
   unsuffixedKeychainFallback?: boolean
 }
@@ -98,10 +99,11 @@ export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialRea
 }
 export async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
-  source: ClaudeOAuthCredentialSource
+  source: ClaudeOAuthCredentialSource,
+  batchAliases?: boolean
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
@@ -121,7 +123,8 @@ async function readClaudeKeychainCredentials(
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
-    'scoped-keychain'
+    'scoped-keychain',
+    options.batchKeychainAliases
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
