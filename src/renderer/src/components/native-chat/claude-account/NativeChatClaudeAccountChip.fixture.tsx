@@ -95,20 +95,25 @@ function chipFixture(...accounts: ChipAccount[]) {
     store: { settings: getDefaultSettings('/home/fixture') },
     render: () => (
       <div className="flex flex-col gap-2 pb-24">
-        {accounts.map((account, index) => (
-          <ComposerRow key={index} account={account} />
+        {accounts.map((account) => (
+          <ComposerRow key={JSON.stringify(account.runsOn)} account={account} />
         ))}
       </div>
     ),
     interact: async (frame) => {
       await paint()
       if (accounts.length > 1) {
-        const texts = [
-          ...frame.querySelectorAll(
-            '[data-composer-control="claude-account"] [data-composer-label]'
-          )
-        ].map((label) => label.textContent)
-        if (new Set(texts).size !== accounts.length) {
+        // Each chip's domain must be on screen, whole, inside its chip, and read apart.
+        const tails = [...frame.querySelectorAll<HTMLElement>('[data-claude-account-tail]')]
+        const shown = tails.map((tail) => {
+          const chip = tail.closest('button')?.getBoundingClientRect()
+          const box = tail.getBoundingClientRect()
+          if (!chip || box.right > chip.right || tail.scrollWidth > tail.clientWidth) {
+            throw new Error("Each account chip must show its email's whole domain")
+          }
+          return tail.textContent
+        })
+        if (shown.length !== accounts.length || new Set(shown).size !== accounts.length) {
           throw new Error('Each account chip must read differently')
         }
         return

@@ -8,25 +8,32 @@ const shown = (text: { lead: string; tail: string }): string => `${text.lead}${t
 const withAccount = (account: string): string => `System default · ${account}`
 
 describe('claudeAccountChipName', () => {
-  it("shows a saved account's own label, but not a label that holds an email", () => {
+  it("shows a saved account's own short label, but not one that holds an email or is long", () => {
+    const email = 'name@company-a.test'
+    expect(claudeAccountChipName({ accountId: 'a', email, displayName: 'work' })).toEqual({
+      lead: 'work',
+      tail: ''
+    })
+    // An @ alone doesn't make a label an email.
+    expect(claudeAccountChipName({ accountId: 'a', email, displayName: 'Deploy@@Prod' })).toEqual({
+      lead: 'Deploy@@Prod',
+      tail: ''
+    })
+    const emailText = { lead: 'name', tail: '@company-a.test' }
+    expect(
+      claudeAccountChipName({ accountId: 'a', email, displayName: 'Team name@company-a.test' })
+    ).toEqual(emailText)
+    // Two long labels would clip to the same start.
     expect(
       claudeAccountChipName({
         accountId: 'a',
-        email: 'name@company-a.test',
-        displayName: 'work'
+        email,
+        displayName: 'Engineering platform team West'
       })
-    ).toEqual({ lead: 'work', tail: '' })
-    expect(
-      claudeAccountChipName({
-        accountId: 'a',
-        email: 'name@company-a.test',
-        displayName: 'Team name@company-a.test'
-      })
-    ).toEqual({ lead: 'name', tail: '@company-a.test' })
+    ).toEqual(emailText)
   })
 
   it('keeps the domain of an email-like label visible, so same-name accounts differ', () => {
-    // A label that is or holds an email reads like one; the chip shows the sign-in email instead.
     const a = claudeAccountChipName({
       accountId: 'a',
       email: 'name@company-a.test',
@@ -49,22 +56,23 @@ describe('claudeAccountChipName', () => {
     expect(
       claudeAccountChipName({ accountId: 'a', email: 'a.very.long.local.part@team-a.test' })
     ).toEqual({ lead: 'a.very.long.l…', tail: '@team-a.test' })
+    // A cut never splits a character made of two UTF-16 units.
+    expect(
+      claudeAccountChipName({ accountId: 'a', email: '𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂𝓃𝑜𝓅@team-a.test' }).lead
+    ).toBe('𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂…')
   })
 
-  it('shortens a long domain in its middle, keeping its first label and its ending', () => {
-    const text = claudeAccountChipName({
+  it('shortens a long domain to its first label and its last two, so two still differ', () => {
+    const a = claudeAccountChipName({
       accountId: 'a',
-      email: 'name@company-a.subsidiary.example.test'
+      email: 'name@engineering-a.verylong.example.test'
     })
-    expect(text.tail).toBe('@company-a.su…ple.test')
-    expect(shown(text)).not.toBe(
-      shown(
-        claudeAccountChipName({
-          accountId: 'b',
-          email: 'name@company-b.subsidiary.example.test'
-        })
-      )
-    )
+    const b = claudeAccountChipName({
+      accountId: 'b',
+      email: 'name@engineering-b.verylong.example.test'
+    })
+    expect(a.tail).toBe('@engineering-a.….example.test')
+    expect(shown(a)).not.toBe(shown(b))
   })
 })
 
@@ -84,6 +92,14 @@ describe('claudeSystemDefaultChipName', () => {
         withAccount
       )
     ).toEqual({ lead: 'System default · name', tail: '@company-a.test' })
+    // A translation that puts the account first keeps the whole text in order.
+    expect(
+      claudeSystemDefaultChipName(
+        'System default',
+        { accountId: 'a', email: 'name@company-a.test' },
+        (account) => `${account} (System default)`
+      )
+    ).toEqual({ lead: 'name@company-a.test (System default)', tail: '' })
     // Covering no saved account, it is plain System default.
     expect(claudeSystemDefaultChipName('System default', undefined, withAccount)).toEqual({
       lead: 'System default',
