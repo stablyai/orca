@@ -65,11 +65,12 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   ): Promise<CreateSupport> {
     const at = { ...options, agent, runtime: this }
     if (typeof place === 'string') {
-      const target = await this.resolveRuntimeFileTarget(place)
+      const target = () => this.resolveRuntimeFileTarget(place)
+      const location = await this.resolveStructuredAgentSessionLocation(place)
       return structuredAgentCreateSupportAt({
         ...at,
-        location: this.structuredAgentSessionLocationForTarget(target),
-        workspacePath: async () => target.worktree.path
+        location,
+        workspacePath: async () => (await target()).worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
