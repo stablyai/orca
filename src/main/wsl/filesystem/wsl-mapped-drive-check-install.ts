@@ -1,6 +1,7 @@
 import { installWslMappedDriveChecks } from './wsl-mapped-drive-gate-checks'
 import {
   recheckWslMappedDriveInBackground,
+  recheckWslMappedDriveNow,
   reverifyWslMappedDrive
 } from './wsl-mapped-drive-verification'
 import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
@@ -12,6 +13,7 @@ import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
 export function installMainWslMappedDriveChecks(): void {
   installWslMappedDriveChecks({
     recheckInBackground: (path) => recheckWslMappedDriveInBackground(path),
+    recheckNow: recheckWslMappedDriveNow,
     reverify: reverifyWslMappedDrive,
     refreshForUserAct: (path) => refreshWslMappedDriveForUserAct(path)
   })

@@ -7,7 +7,7 @@ import {
 } from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
-  recheckWslMappedDriveFromGate,
+  recheckWslMappedDriveNowFromGate,
   reverifyWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
@@ -61,17 +61,16 @@ export async function blockedWslDistroForPath(
   const fresh = options.fresh === true
   const uncDistro = parseWslUncPath(path)?.distro
   let pathDistro = uncDistro ?? wslMappedDriveDistroForPath(path)
-  if (pathDistro && !uncDistro) {
-    // Allowing on a saved drive answer: a remap to another distro shows in a throttled background
-    // recheck (never opening the drive), so a later read is refused if that distro is stopped.
-    recheckWslMappedDriveFromGate(path)
-  }
   let blocked = await blockedDistro(pathDistro, leaseMs, fresh)
-  if (blocked && !uncDistro) {
-    // Refusing on a saved drive answer: confirm the drive still maps there (never opening it).
-    await reverifyWslMappedDriveFromGate(path)
-    pathDistro = wslMappedDriveDistroForPath(path)
-    blocked = await blockedDistro(pathDistro, leaseMs, fresh)
+  if (pathDistro && !uncDistro) {
+    // Refusing on a saved drive answer, confirm the drive still maps there; allowing on one, confirm
+    // it was not remapped to a stopped distro since. Neither opens the drive.
+    await (blocked ? reverifyWslMappedDriveFromGate(path) : recheckWslMappedDriveNowFromGate(path))
+    const current = wslMappedDriveDistroForPath(path)
+    if (blocked || current !== pathDistro) {
+      pathDistro = current
+      blocked = await blockedDistro(pathDistro, leaseMs, fresh)
+    }
   }
   const runtimeDistro = wslDistro && wslDistro !== pathDistro ? wslDistro : null
   return blocked ?? (await blockedDistro(runtimeDistro, leaseMs, fresh))

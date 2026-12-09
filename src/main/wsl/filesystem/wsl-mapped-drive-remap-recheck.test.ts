@@ -6,7 +6,9 @@ import {
   type WslSetup
 } from './wsl-mapped-drive-classifier-test-harness'
 
-const { readState, runProcess } = vi.hoisted(() => ({
+const { readState, runProcess, seenRunning } = vi.hoisted(() => ({
+  // Distros the last running list (the gate's lease) named; no wsl.exe is run to learn it.
+  seenRunning: new Set<string>(['Ubuntu']),
   readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
   // The classifier's PowerShell: the registry and connection list, never the drive.
   runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
@@ -18,7 +20,8 @@ const { readState, runProcess } = vi.hoisted(() => ({
 
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
-  readWslDistroRunningState: readState
+  readWslDistroRunningState: readState,
+  wasWslDistroLastSeenRunningSettled: (distro: string) => seenRunning.has(distro)
 }))
 vi.mock('@orca/process-host', () => ({ runProcess }))
 const wsl = vi.hoisted((): WslSetup => ({
@@ -59,9 +62,24 @@ async function classifiedAsUbuntu(letters: string[], ms: number): Promise<void> 
 
 beforeEach(() => {
   wsl.distros = ['Ubuntu', 'Debian']
+  seenRunning.clear()
+  seenRunning.add('Ubuntu')
   // Ubuntu, the saved distro, runs; Debian, the one the drive is remapped to, is stopped.
   readState.mockImplementation(async (distro) => (distro === 'Debian' ? 'stopped' : 'running'))
 })
+
+/** 200 background reads, every gate, across L and M. */
+async function storm(): Promise<void> {
+  const gate = await import('./wsl-unc-access-gate')
+  const lastKnown = await import('./wsl-mapped-drive-last-known')
+  for (let read = 0; read < 200; read += 1) {
+    const path = `${read % 2 === 0 ? 'L' : 'M'}:\\src\\file-${read}`
+    gate.wslDistroForPath(path)
+    lastKnown.isWslBackedPath(path)
+    await gate.blockedWslDistroForPath(path)
+  }
+  await new Promise((resolve) => setImmediate(resolve))
+}
 
 describe('a drive saved as a running distro share, remapped mid-session', () => {
   it('refuses and holds the stopped distro it now maps to, without booting it', async () => {
@@ -71,16 +89,15 @@ describe('a drive saved as a running distro share, remapped mid-session', () => 
     const gate = await import('./wsl-unc-access-gate')
     const lastKnown = await import('./wsl-mapped-drive-last-known')
     const { isWslDistroStoppedHeld } = await import('./wsl-stopped-distro-hold')
-    // A background read while Ubuntu runs is allowed on the saved answer, and rechecks the letter.
-    await gate.guardWslUncPathAccess('L:\\src\\app', async () => undefined)
-    await vi.waitFor(() => expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Debian'))
-    expect(runProcess).toHaveBeenCalledTimes(1)
+    // The first gated read past the minute re-reads the letter before answering.
     const read = vi.fn(async () => 'read')
     await expect(gate.guardWslUncPathAccess('L:\\src\\app', read)).rejects.toMatchObject({
       code: 'WSL_DISTRO_STOPPED',
       distro: 'Debian'
     })
     expect(read).not.toHaveBeenCalled()
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Debian')
     expect(isWslDistroStoppedHeld('Debian')).toBe(true)
     expect(gate.wslDistroForPath('L:\\src\\app')).toBe('Debian')
   })
@@ -104,20 +121,16 @@ describe('a drive saved as a running distro share, remapped mid-session', () => 
     expect(runProcess).not.toHaveBeenCalled()
   })
 
+  it('never runs the classifier under a read storm while every distro runs', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L', 'M'], 4 * MINUTE)
+    await storm()
+    expect(runProcess).not.toHaveBeenCalled()
+  })
+
   it('runs the classifier at most once a minute per letter under a read storm', async () => {
     await classifiedAsUbuntu(['L', 'M'], MINUTE)
     classifierSays(`L||${UBUNTU}\r\nM||${UBUNTU}`)
-    const gate = await import('./wsl-unc-access-gate')
-    const lastKnown = await import('./wsl-mapped-drive-last-known')
-    const storm = async (): Promise<void> => {
-      for (let read = 0; read < 200; read += 1) {
-        const path = `${read % 2 === 0 ? 'L' : 'M'}:\\src\\file-${read}`
-        gate.wslDistroForPath(path)
-        lastKnown.isWslBackedPath(path)
-        await gate.blockedWslDistroForPath(path)
-      }
-      await new Promise((resolve) => setImmediate(resolve))
-    }
     const runsFor = (letter: string): number =>
       runProcess.mock.calls.filter(([request]) =>
         String(request.args.at(-1)).includes(`'${letter}'`)
