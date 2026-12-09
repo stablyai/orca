@@ -1233,12 +1233,17 @@ mod tests {
             json!({"sequence": 2, "body": clear}),
             json!({"sequence": 3, "body": {"kind": "turn", "contextUsage": {"window": {"size": 8}}}}),
         ];
-        assert_eq!(latest_context_facts(&items, 0), json!({"window": {"size": 8}}));
+        assert_eq!(
+            latest_context_facts(&items, 0),
+            json!({"window": {"size": 8}})
+        );
     }
 
     #[test]
     fn partial_clear_object_is_not_a_boundary() {
-        assert!(!is_context_clear(&json!({"kind": "status", "contextClear": {"operationId": ""}})));
+        assert!(!is_context_clear(
+            &json!({"kind": "status", "contextClear": {"operationId": ""}})
+        ));
     }
 
     #[test]

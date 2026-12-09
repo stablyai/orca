@@ -618,6 +618,23 @@ pub fn stored_text_json_bytes(item: &Value) -> usize {
     payload["byteLength"].as_u64().unwrap_or(0) as usize * 6 + 2
 }
 
+pub fn text_tail_revision(
+    conn: &Connection,
+    session: &str,
+    epoch: &str,
+    item_id: &str,
+) -> rusqlite::Result<i64> {
+    if !crate::database_read::table_exists(conn, "journal_text_tail")? {
+        return Ok(0);
+    }
+    conn.query_row(
+        "SELECT COALESCE(MAX(seq), 0) FROM journal_text_tail
+         WHERE session_id=? AND epoch=? AND item_id=?",
+        params![session, epoch, item_id],
+        |row| row.get(0),
+    )
+}
+
 pub fn hydrate_text_tail(
     conn: &Connection,
     session: &str,

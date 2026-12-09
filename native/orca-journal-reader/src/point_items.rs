@@ -4,11 +4,11 @@ use crate::journal_item::{
     agent_journal_item_for_wire, bounded_stored_json_from_row, bounded_stored_json_sql,
     canonical_item_id, claude_background_task_prefix, claude_prompt_uuid_for_submission,
     context_epoch, decompress_wire_blob, display_turn_state, hydrate_item_owner,
-    hydrate_message_body_owner_val, hydrate_stored_item_value, hydrate_text_tail,
-    hydrated_item_owner_wire_bytes, journal_domain_item_detail, journal_item_output_preview,
-    json_bytes, legacy_item_key, parse_item_key, provider_key_part,
-    read_journal_domain_stop_states, read_stored_item, resolve_journal_domain_display, sha256_hex,
-    stored_text_json_bytes, submission_key, ParsedItemKey, AGENT_SESSION_ITEM_WIRE_VERSION,
+    hydrate_message_body_owner_val, hydrate_stored_item_value, hydrated_item_owner_wire_bytes,
+    journal_domain_item_detail, journal_item_output_preview, json_bytes, legacy_item_key,
+    parse_item_key, provider_key_part, read_journal_domain_stop_states, read_stored_item,
+    resolve_journal_domain_display, sha256_hex, stored_text_json_bytes, submission_key,
+    text_tail_revision, ParsedItemKey, AGENT_SESSION_ITEM_WIRE_VERSION,
     ITEMS_BY_KIND_PAGE_JSON_BUDGET, JOURNAL_COMPRESSED_WIRE_VERSION,
 };
 use crate::journal_rules::{
@@ -204,6 +204,11 @@ pub fn read_submission_body(
     Ok(json!({ "kind": "submission-body", "body": body }))
 }
 
+/// UTF-8 JSON bytes of a preview as emitted, plus its separating comma.
+pub fn preview_page_bytes(preview: &Value) -> usize {
+    serde_json::to_vec(preview).map_or(0, |bytes| bytes.len() + 1)
+}
+
 pub fn read_items_by_kind(
     conn: &Connection,
     session: &str,
@@ -324,16 +329,19 @@ pub fn read_items_by_kind(
         };
         let json_str = json_res?;
         if previews {
-            let bytes = json_str.encode_utf16().count();
+            let mut parsed = parse_json_str(&json_str)?;
+            let tail_revision = text_tail_revision(conn, session, epoch, &item_id)?;
+            let revision = parsed["revision"].as_i64().unwrap_or(0).max(tail_revision);
+            parsed["revision"] = json!(revision);
+            let preview = journal_item_output_preview(parsed);
+            let bytes = preview_page_bytes(&preview);
             if !items.is_empty() && used + bytes > ITEMS_BY_KIND_PAGE_JSON_BUDGET {
                 next_ordinal = Some(last_kept);
                 break;
             }
             used += bytes;
             last_kept = ordinal;
-            let parsed = parse_json_str(&json_str)?;
-            let tailed = hydrate_text_tail(conn, session, epoch, parsed)?;
-            items.push(journal_item_output_preview(tailed));
+            items.push(preview);
         } else {
             let (bytes, parsed_opt) = match &blob {
                 None => {
@@ -2529,3 +2537,14 @@ pub fn read_rewind_cut(
 }
 
 pub fn _unused_row_ref(_r: &Row<'_>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::preview_page_bytes;
+    use serde_json::json;
+
+    #[test]
+    fn preview_budget_counts_utf8_bytes_and_separator() {
+        assert_eq!(preview_page_bytes(&json!({"text": "é"})), 14);
+    }
+}
