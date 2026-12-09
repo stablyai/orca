@@ -13,8 +13,10 @@ import {
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
+  readGitlinkOidFromIndexStrict,
   readGitlinkOidFromTree,
   readWorkingSubmoduleHead,
+  readWorkingSubmoduleHeadAtRoot,
   subprojectCommitText
 } from './submodule-gitlink-oid'
 
@@ -68,7 +70,6 @@ export async function buildSubmoduleInnerDiff(
     options,
     conversion
   )
-  const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
   const right: GitBlobReadResult =
     toOid !== null
       ? await readComparedBlobAtOidPath(
@@ -78,9 +79,7 @@ export async function buildSubmoduleInnerDiff(
           options,
           conversion
         )
-      : hostPath
-        ? await readWorkingTreeFile(join(hostPath, innerPath), options)
-        : { content: '', isBinary: false, exists: true, failed: true }
+      : await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
   if (toOid === null && right.failed) {
     options.signal?.throwIfAborted()
     throw new Error(`Unable to read submodule file for diff: ${innerPath}`)
@@ -100,4 +99,30 @@ export async function buildSubmoduleInnerDiff(
     result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
   }
   return result
+}
+
+async function readSubmoduleWorkingSide(
+  submoduleWorktreePath: string,
+  innerPath: string,
+  options: GitDiffReadOptions
+): Promise<GitBlobReadResult> {
+  const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
+  if (!hostPath) {
+    return { content: '', isBinary: false, exists: true, failed: true }
+  }
+  const working = await readWorkingTreeFile(join(hostPath, innerPath), options)
+  if (!working.isDirectory) {
+    return working
+  }
+  const indexOid = await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options)
+  if (!indexOid) {
+    return working
+  }
+  const nestedPath = resolveSubmoduleWorktreePath(submoduleWorktreePath, innerPath)
+  const workingOid = await readWorkingSubmoduleHeadAtRoot(nestedPath, options)
+  return {
+    content: subprojectCommitText(workingOid || indexOid),
+    isBinary: false,
+    exists: true
+  }
 }
