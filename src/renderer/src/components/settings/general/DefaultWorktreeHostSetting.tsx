@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   canonicalExecutionHostId,
@@ -17,10 +17,15 @@ import {
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { isEphemeralVmProjectHost } from '@/lib/workspace/creation/project-host-setup-options'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useAppStore } from '@/store/index'
@@ -75,60 +80,77 @@ function selectRelayManagedSshTargetKey(state: AppState): string {
 }
 
 function useDefaultWorktreeHostOptions(
-  hostSettingOverrides: GlobalSettings['hostSettingOverrides']
+  hostSettingOverrides: GlobalSettings['hostSettingOverrides'],
+  t: Translate
 ): DefaultWorktreeHostOption[] {
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const relayManagedSshTargetKey = useAppStore(selectRelayManagedSshTargetKey)
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
 
-  return useMemo(() => {
-    const relayStates = new Map<string, SshConnectionState>()
-    if (relayManagedSshTargetKey) {
-      for (const targetId of relayManagedSshTargetKey.split('\0')) {
-        relayStates.set(targetId, {
-          targetId,
-          status: 'disconnected',
-          error: null,
-          reconnectAttempt: 0,
-          managedServer: { kind: 'relay', reason: 'deferred' }
+  return useMemo(
+    () =>
+      recomputeOn([relayedWslHosts], () => {
+        const relayStates = new Map<string, SshConnectionState>()
+        if (relayManagedSshTargetKey) {
+          for (const targetId of relayManagedSshTargetKey.split('\0')) {
+            relayStates.set(targetId, {
+              targetId,
+              status: 'disconnected',
+              error: null,
+              reconnectAttempt: 0,
+              managedServer: { kind: 'relay', reason: 'deferred' }
+            })
+          }
+        }
+        const hosts = buildExecutionHostRegistry({
+          repos: EMPTY_REPOS,
+          settings: null,
+          hostSource: 'configured-only',
+          sshTargetLabels,
+          sshConnectionStates: relayStates,
+          runtimeEnvironments,
+          runtimeStatusByEnvironmentId: EMPTY_RUNTIME_STATUS,
+          hostLabelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides })
         })
-      }
-    }
-    const hosts = buildExecutionHostRegistry({
-      repos: EMPTY_REPOS,
-      settings: null,
-      hostSource: 'configured-only',
-      sshTargetLabels,
-      sshConnectionStates: relayStates,
-      runtimeEnvironments,
-      runtimeStatusByEnvironmentId: EMPTY_RUNTIME_STATUS,
-      hostLabelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides })
-    })
 
-    return hosts
-      .filter((host) => {
-        if (isEphemeralVmProjectHost(host) || isMergedAwayExecutionHost(host)) {
-          return false
-        }
-        const parsed = parseExecutionHostId(host.id)
-        return !(parsed?.kind === 'ssh' && isOwnedSshTargetId(parsed.targetId))
-      })
-      .map((host) => ({
-        id: host.id,
-        label: translateHostDisplayLabel(host),
-        kind: host.kind,
-        ...(host.aliasHostIds ? { aliasHostIds: host.aliasHostIds } : {})
-      }))
-      .sort((a, b) => {
-        if (a.id === LOCAL_EXECUTION_HOST_ID && b.id !== LOCAL_EXECUTION_HOST_ID) {
-          return -1
-        }
-        if (b.id === LOCAL_EXECUTION_HOST_ID && a.id !== LOCAL_EXECUTION_HOST_ID) {
-          return 1
-        }
-        return a.label.localeCompare(b.label)
-      })
-  }, [hostSettingOverrides, relayManagedSshTargetKey, runtimeEnvironments, sshTargetLabels])
+        return hosts
+          .filter((host) => {
+            if (isEphemeralVmProjectHost(host) || isMergedAwayExecutionHost(host)) {
+              return false
+            }
+            const parsed = parseExecutionHostId(host.id)
+            return !(parsed?.kind === 'ssh' && isOwnedSshTargetId(parsed.targetId))
+          })
+          .map((host) => ({
+            id: host.id,
+            label: translateHostDisplayLabel(host, t),
+            kind: host.kind,
+            ...(host.aliasHostIds ? { aliasHostIds: host.aliasHostIds } : {})
+          }))
+          .sort((a, b) => {
+            if (a.id === LOCAL_EXECUTION_HOST_ID && b.id !== LOCAL_EXECUTION_HOST_ID) {
+              return -1
+            }
+            if (b.id === LOCAL_EXECUTION_HOST_ID && a.id !== LOCAL_EXECUTION_HOST_ID) {
+              return 1
+            }
+            return a.label.localeCompare(b.label)
+          })
+      }),
+    [
+      hostSettingOverrides,
+      relayManagedSshTargetKey,
+      relayedWslHosts,
+      runtimeEnvironments,
+      sshTargetLabels,
+      t
+    ]
+  )
 }
 
 export function DefaultWorktreeHostSetting({
@@ -139,7 +161,7 @@ export function DefaultWorktreeHostSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const hostOptions = useDefaultWorktreeHostOptions(settings.hostSettingOverrides)
+  const hostOptions = useDefaultWorktreeHostOptions(settings.hostSettingOverrides, t)
   const savedHostId = normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId)
   if (isWebClientLocation() || (hostOptions.length <= 1 && savedHostId === null)) {
     return null

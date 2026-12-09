@@ -95,6 +95,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     visible,
     defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
     defaultWorktreeHostReady: !desktopClient || desktopDefaultHost.settingsLoaded,
+    relayHostsLoaded: props.relayHostsLoaded,
     initialRepo: folderLaunch
       ? { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
       : undefined
