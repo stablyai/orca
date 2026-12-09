@@ -57,6 +57,9 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
   if (refusal) {
     return refusal
   }
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
   return runCodexAppServerProbe(
     {
       codexHomePath,
@@ -173,21 +176,36 @@ async function readCodexRateLimits(
   }
 
   if (options?.backendUsageOnly) {
-    // Use app-server first when no refresh is due; fall back to HTTP so an unselected login is never rotated (#48856).
-    const freshForRpc = await isCodexAuthFreshForAppServer(options, options.signal)
+    // Use app-server first when no refresh or backfill is due; fall back to HTTP so an unselected login is never rotated (#48856, #15741).
+    const home = options.codexHomePath
+    const backfillPending = home && (await readCodexStateDbBackfillPendingStateOffMain(home))
     if (options.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    if (freshForRpc) {
+    if (home && backfillPending === 'pending') {
+      void startCodexStateDbBackfillRecoveryInBackground(home)
+    } else if (await isCodexAuthFreshForAppServer(options, options.signal)) {
+      if (options.signal?.aborted) {
+        return abortedCodexRateLimitResult()
+      }
       try {
         const rpcResult = await withCodexHomeProcessLock(
-          resolveCodexHomeProcessLockKey(options.codexHomePath),
-          () => fetchViaRpc(options)
+          resolveCodexHomeProcessLockKey(home),
+          async () => {
+            if (options.signal?.aborted) {
+              return abortedCodexRateLimitResult()
+            }
+            // Re-check after lock wait so a token that entered Codex's refresh window never spawns app-server.
+            if (!(await isCodexAuthFreshForAppServer(options, options.signal))) {
+              return null
+            }
+            return fetchViaRpc(options)
+          }
         )
         if (options.signal?.aborted) {
           return abortedCodexRateLimitResult()
         }
-        if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
+        if (rpcResult?.status === 'ok') {
           const supplemented = await supplementBackendMetadata(rpcResult, options)
           return options.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
         }
@@ -246,7 +264,7 @@ async function readCodexRateLimits(
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
+    if (rpcResult.status === 'ok' || (rpcResult.status === 'unavailable' && !isWslHome)) {
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }

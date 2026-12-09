@@ -17,6 +17,7 @@ import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { mapRpcConsumeOutcome } from './codex-reset-credit-client'
 
 const MAX_DIAGNOSTIC_OUTPUT_LENGTH = 100_000
+const JSON_RPC_INVALID_REQUEST = -32600
 const JSON_RPC_METHOD_NOT_FOUND = -32601
 
 /** Older Codex CLIs without `account/rateLimitResetCredit/consume` return -32601; callers fall back to HTTP. */
@@ -102,7 +103,9 @@ function runCodexAppServerRequest(
       resolve(result)
     }
 
-    const onAbort = (): void => settle({ kind: 'aborted' }, true)
+    function onAbort(): void {
+      settle({ kind: 'aborted' }, true)
+    }
     if (signal) {
       if (signal.aborted) {
         onAbort()
@@ -125,23 +128,25 @@ function runCodexAppServerRequest(
       return id
     }
 
-    const onStderrData = (chunk: Buffer): void => {
+    function onStderrData(chunk: Buffer): void {
       stderr += chunk.toString()
       if (stderr.length > MAX_DIAGNOSTIC_OUTPUT_LENGTH) {
         stderr = stderr.slice(-MAX_DIAGNOSTIC_OUTPUT_LENGTH)
       }
     }
-    const onError = (error: Error): void => settle({ kind: 'spawn-error', error, stderr }, true)
-    const onChildError = (error: Error): void => {
+    function onChildError(error: Error): void {
       options.onSpawnError?.(error)
-      onError(error)
+      settle({ kind: 'spawn-error', error, stderr }, true)
     }
-    const onStdinError = (error: Error): void => onError(error)
-    const detachStdinErrorListener = (): void => {
+    function onStdinError(error: Error): void {
+      settle({ kind: 'spawn-error', error, stderr }, true)
+    }
+    function detachStdinErrorListener(): void {
       child.stdin.off('error', onStdinError)
     }
-    const onClose: CodexRpcCloseListener = (code, closeSignal) =>
+    function onClose(code: number | null, closeSignal: NodeJS.Signals | null): void {
       settle({ kind: 'exit', code, signal: closeSignal, stderr })
+    }
 
     let requestId: number | null = null
     let initId: number
@@ -174,7 +179,7 @@ function runCodexAppServerRequest(
               )
               requestId = sendRpc(options.method, options.params)
             } catch (error) {
-              onError(error instanceof Error ? error : new Error(String(error)))
+              onStdinError(error instanceof Error ? error : new Error(String(error)))
             }
             continue
           }
@@ -202,7 +207,7 @@ function runCodexAppServerRequest(
     try {
       initId = sendRpc('initialize', { clientInfo: { name: 'orca', version: '1.0.0' } })
     } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)))
+      onStdinError(error instanceof Error ? error : new Error(String(error)))
     }
   })
 }
@@ -285,7 +290,7 @@ export async function consumeCodexResetCreditViaRpc(
     case 'rpc-error': {
       if (
         response.code === JSON_RPC_METHOD_NOT_FOUND ||
-        /method not found|unknown method/i.test(response.message)
+        (response.code === JSON_RPC_INVALID_REQUEST && response.message.includes('unknown variant'))
       ) {
         throw new CodexRpcMethodUnsupportedError(response.message)
       }

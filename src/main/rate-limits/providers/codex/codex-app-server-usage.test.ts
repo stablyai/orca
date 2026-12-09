@@ -10,7 +10,12 @@ vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () =
   spawnProcessOnWorkerThread: spawn
 }))
 
+import {
+  resolveCodexHomeProcessLockKey,
+  withCodexHomeProcessLock
+} from '../../../codex-cli/codex-home-process-lock'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
+import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 
 const homes: string[] = []
 afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
@@ -123,6 +128,80 @@ describe('Codex app-server-first usage with honest HTTP fallback', () => {
     expect(spawn).toHaveBeenCalledTimes(1)
     expect(httpFetch).not.toHaveBeenCalled()
   })
+
+  it('re-checks System default freshness inside the home lock so a slow lock wait never spawns app-server', async () => {
+    httpFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan_type: 'plus',
+          rate_limit: { primary_window: { used_percent: 42, limit_window_seconds: 18_000 } },
+          rate_limit_reset_credits: { available_count: 0 }
+        })
+      )
+    )
+    // Token expires in 7 minutes: fresh before lock wait, inside Codex's 5m window after 121s wait.
+    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 7 * 60))
+    const releaseLock = Promise.withResolvers<void>()
+    const lockEntered = Promise.withResolvers<void>()
+    const holder = withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(home), async () => {
+      lockEntered.resolve()
+      await releaseLock.promise
+    })
+    await lockEntered.promise
+    const pending = fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
+    // Yield so fetchCodexRateLimits passes the pre-lock check and queues on the home lock.
+    await new Promise((r) => setTimeout(r, 10))
+    vi.setSystemTime(NOW_MS + 121_000)
+    releaseLock.resolve()
+    await holder
+    const result = await pending
+    expect(result.status).toBe('ok')
+    expect(result.session?.usedPercent).toBe(42)
+    expect(spawn).not.toHaveBeenCalled()
+    expect(httpFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to honest-client HTTP for System default when Codex CLI is missing (ENOENT)', async () => {
+    spawn.mockImplementation(() => {
+      const child = createFakeAppServerChild(() => {})
+      queueMicrotask(() => {
+        const err = Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' })
+        child.emit('error', err)
+      })
+      return child
+    })
+    httpFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan_type: 'plus',
+          rate_limit: { primary_window: { used_percent: 15, limit_window_seconds: 18_000 } },
+          rate_limit_reset_credits: { available_count: 0 }
+        })
+      )
+    )
+    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+    const result = await fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
+    expect(result.status).toBe('ok')
+    expect(result.session?.usedPercent).toBe(15)
+    expect(httpFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('terminates child cleanly without TDZ error when signal is already aborted on RPC entry', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const terminate = vi.fn(async () => {})
+    const child = createFakeAppServerChild(() => {})
+    const result = await readCodexRateLimitsViaRpc({
+      child,
+      codexCommand: 'codex',
+      initTimeoutMs: 5_000,
+      rpcTimeoutMs: 5_000,
+      fetchOptions: { signal: controller.signal },
+      terminate
+    })
+    expect(result.error).toBe('Rate-limit fetch aborted')
+    expect(terminate).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Codex reset credit redemption via app-server first', () => {
@@ -151,7 +230,46 @@ describe('Codex reset credit redemption via app-server first', () => {
     }
   )
 
-  it('falls back to honest-client HTTP only when an older Codex CLI returns Method not found', async () => {
+  it.each([
+    ['-32601 Method not found', -32601, 'Method not found'],
+    [
+      '-32600 unknown variant (Codex serde refusal)',
+      -32600,
+      'Invalid request: unknown variant `account/rateLimitResetCredit/consume`, expected one of `account/read`'
+    ]
+  ])(
+    'falls back to honest-client HTTP when an older Codex CLI returns %s',
+    async (_, code, message) => {
+      spawn.mockImplementation(() =>
+        createFakeAppServerChild((req, emitStdout) => {
+          if (req.method === 'initialize') {
+            emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: {} }))
+          } else if (req.method === 'account/rateLimitResetCredit/consume') {
+            emitStdout(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: req.id,
+                error: { code, message }
+              })
+            )
+          }
+        })
+      )
+      httpFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'reset' }), { status: 200 }))
+      const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+      const actual = await consumeCodexRateLimitResetCredit({
+        codexHomePath: home,
+        idempotencyKey: 'key-old-cli'
+      })
+      expect(actual).toBe('reset')
+      expect(httpFetch).toHaveBeenCalledTimes(1)
+      const headers = httpFetch.mock.calls[0]?.[1]?.headers as Record<string, string>
+      expect(headers['User-Agent']).toBe('Orca')
+      expect(headers.originator).toBe('orca')
+    }
+  )
+
+  it('does not fall back to HTTP on -32603 runtime errors even if message mentions unknown method', async () => {
     spawn.mockImplementation(() =>
       createFakeAppServerChild((req, emitStdout) => {
         if (req.method === 'initialize') {
@@ -161,23 +279,17 @@ describe('Codex reset credit redemption via app-server first', () => {
             JSON.stringify({
               jsonrpc: '2.0',
               id: req.id,
-              error: { code: -32601, message: 'Method not found' }
+              error: { code: -32603, message: 'internal failure: unknown method upstream' }
             })
           )
         }
       })
     )
-    httpFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'reset' }), { status: 200 }))
     const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
-    const actual = await consumeCodexRateLimitResetCredit({
-      codexHomePath: home,
-      idempotencyKey: 'key-old-cli'
-    })
-    expect(actual).toBe('reset')
-    expect(httpFetch).toHaveBeenCalledTimes(1)
-    const headers = httpFetch.mock.calls[0]?.[1]?.headers as Record<string, string>
-    expect(headers['User-Agent']).toBe('Orca')
-    expect(headers.originator).toBe('orca')
+    await expect(
+      consumeCodexRateLimitResetCredit({ codexHomePath: home, idempotencyKey: 'key-runtime-err' })
+    ).rejects.toThrow('Codex reset failed: internal failure: unknown method upstream')
+    expect(httpFetch).not.toHaveBeenCalled()
   })
 
   it('rejects without HTTP fallback and releases the home lock when app-server exits mid-request', async () => {
