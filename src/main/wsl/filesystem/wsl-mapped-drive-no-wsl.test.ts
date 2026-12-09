@@ -1,10 +1,15 @@
 // The mapped-drives IPC skips its classifier when this says no drive can map into a distro.
 import { describe, expect, it, vi } from 'vitest'
 
-const wsl = vi.hoisted(() => ({
-  installation: null as 'present' | 'absent' | 'unknown' | null,
+type WslFacts = {
+  installation: 'present' | 'absent' | 'unknown' | null
+  registryReadable: boolean
+  distros: string[] | null
+}
+const wsl = vi.hoisted((): WslFacts => ({
+  installation: null,
   registryReadable: true,
-  distros: null as string[] | null
+  distros: null
 }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: () => wsl.installation,
@@ -16,7 +21,7 @@ vi.mock('../discovery/distro-catalog', () => ({ getCachedWslDistros: () => wsl.d
 import { noWslForMappedDrives } from './wsl-mapped-drive-verification'
 
 type Case = [
-  installation: typeof wsl.installation,
+  installation: WslFacts['installation'],
   registryReadable: boolean,
   distros: string[] | null,
   noWsl: boolean
