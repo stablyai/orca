@@ -65,6 +65,7 @@ type SettingsSidebarProps = {
   setupGuideProgress?: SettingsSetupGuideProgress
   onBack: () => void
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
+  onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
@@ -93,6 +94,7 @@ export function SettingsSidebar({
   setupGuideProgress: setupGuideProgressProp,
   onBack,
   onSelectSection,
+  onPreloadSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -297,6 +299,8 @@ export function SettingsSidebar({
                           key={section.id}
                           aria-current={isActive ? 'page' : undefined}
                           data-current={isActive ? 'true' : undefined}
+                          onPointerEnter={() => onPreloadSection?.(section.id)}
+                          onFocus={() => onPreloadSection?.(section.id)}
                           onClick={() => onSelectSection(section.id)}
                           className={navItemClassName(isActive)}
                         >
