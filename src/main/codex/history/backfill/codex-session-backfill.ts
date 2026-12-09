@@ -64,16 +64,13 @@ export async function runCodexSessionBackfillAndHealPass(
   }
   const now = options.healOptions?.now?.() ?? Date.now()
   const loadedHealState = await readCodexSessionIndexHealState(healPaths)
-  if (loadedHealState.readError) {
-    return null
-  }
   const recoveryScanNeeded =
     hasLegacyAudit ||
     loadedHealState.corrupt ||
     isUnsupportedHealRetryDue(loadedHealState.state, now) ||
     isOverflowHealRetryDue(loadedHealState.state, now)
   const forceFullScan = options.fullScanRequired === true || recoveryScanNeeded
-  if (forceFullScan) {
+  if (forceFullScan && !loadedHealState.readError) {
     // Pass newFullScanRequest=true on recovery so any in-progress cursor replays earlier chunks.
     markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, recoveryScanNeeded)
   }
@@ -89,7 +86,7 @@ export async function runCodexSessionBackfillAndHealPass(
   const runHeal = (items: readonly PendingHealThread[], hasMoreRecoveryChunks = false) =>
     runCodexSessionIndexHeal(healPaths, items, {
       ...options.healOptions,
-      now: () => now,
+      passStartedAt: now,
       shouldStop: options.shouldStop,
       loadedState: loadedHealState,
       hasMoreRecoveryChunks
@@ -110,6 +107,9 @@ export async function runCodexSessionBackfillAndHealPass(
       ...scanPlan,
       onHealCandidate: (targetPath) => {
         options.onHealCandidate?.(targetPath)
+        if (loadedHealState.readError) {
+          return
+        }
         const parsed = parseCodexRolloutThreadId(targetPath)
         if (parsed) {
           candidates.set(parsed.threadId, { ...parsed, rolloutPath: targetPath })

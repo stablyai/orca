@@ -7,12 +7,13 @@ import {
   runCodexSessionIndexHeal,
   type CodexSessionIndexHealOptions
 } from './codex-session-index-heal'
-import type {
-  CodexSessionIndexHealPaths,
-  PendingHealThread
+import {
+  HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
+  type CodexSessionIndexHealPaths,
+  type PendingHealThread
 } from './codex-session-index-heal-state'
 
-const fsWrites = vi.hoisted(() => ({ appends: 0 }))
+const fsWrites = vi.hoisted(() => ({ appends: 0, stateWrites: 0, stateReplacements: 0 }))
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof Fs>()
@@ -21,6 +22,20 @@ vi.mock('node:fs/promises', async (original) => {
     appendFile: async (...args: Parameters<typeof fs.appendFile>) => {
       fsWrites.appends += 1
       return fs.appendFile(...args)
+    },
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      const [path] = args
+      if (typeof path === 'string' && /[\\/]index-heal-state\.json(?:\..+\.tmp)?$/.test(path)) {
+        fsWrites.stateWrites += 1
+      }
+      return fs.writeFile(...args)
+    },
+    rename: async (...args: Parameters<typeof fs.rename>) => {
+      const [, path] = args
+      if (typeof path === 'string' && path.endsWith('index-heal-state.json')) {
+        fsWrites.stateReplacements += 1
+      }
+      return fs.rename(...args)
     }
   }
 })
@@ -28,6 +43,8 @@ vi.mock('node:fs/promises', async (original) => {
 let root: string | undefined
 afterEach(() => {
   fsWrites.appends = 0
+  fsWrites.stateWrites = 0
+  fsWrites.stateReplacements = 0
   if (root) {
     rmSync(root, { recursive: true, force: true })
     root = undefined
@@ -79,28 +96,32 @@ it('heals 600 threads with zero appendFile calls and no state write when all suc
   const summary = await runCodexSessionIndexHeal(paths, candidates, fakeAppServer)
 
   expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 600 })
-  expect(fsWrites.appends).toBe(0)
+  expect(fsWrites).toEqual({ appends: 0, stateWrites: 0, stateReplacements: 0 })
   expect(existsSync(paths.healStatePath)).toBe(false)
 })
 
 it('writes index-heal-state.json once atomically when threads fail and skips them until retryAt', async () => {
-  const { paths, candidates } = createHealFixture(10)
+  const { paths, candidates } = createHealFixture(251)
   const now = 1_700_000_000_000
+  let clock = now
+  const failedAt = now + 2 * 60 * 60 * 1_000
 
   const summary = await runCodexSessionIndexHeal(paths, candidates, {
     ...fakeAppServer,
-    now: () => now,
-    runSession: async (_invocation, body) =>
-      body({
+    now: () => clock,
+    runSession: async (_invocation, body) => {
+      clock = failedAt
+      await body({
         request: async () => {
           throw new Error('codex app-server thread/read failed: invalid rollout')
         },
         notify: () => undefined
       })
+    }
   })
 
-  expect(summary).toMatchObject({ outcome: 'completed', failedThreads: 10 })
-  expect(fsWrites.appends).toBe(0)
+  expect(summary).toMatchObject({ outcome: 'completed', failedThreads: 251 })
+  expect(fsWrites).toEqual({ appends: 0, stateWrites: 1, stateReplacements: 1 })
   expect(existsSync(paths.healStatePath)).toBe(true)
   const saved: unknown = JSON.parse(readFileSync(paths.healStatePath, 'utf-8'))
   expect(saved).toMatchObject({ v: 1 })
@@ -114,17 +135,22 @@ it('writes index-heal-state.json once atomically when threads fail and skips the
         ? saved.failed
         : {}
     )
-  ).toHaveLength(10)
+  ).toHaveLength(251)
+  expect(saved).toHaveProperty(
+    ['failed', candidates[0].threadId, 'retryAt'],
+    failedAt + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+  )
 
-  // Re-running before retryAt skips all 10 without spawning app-server.
+  // The pass-start deadline has passed, but the failure-time deadline is still in the future.
   let spawns = 0
   const retryEarly = await runCodexSessionIndexHeal(paths, candidates, {
     ...fakeAppServer,
-    now: () => now + 60_000,
+    now: () => now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS + 60_000,
     runSession: async () => {
       spawns += 1
     }
   })
   expect(retryEarly.outcome).toBe('up-to-date')
   expect(spawns).toBe(0)
+  expect(fsWrites).toEqual({ appends: 0, stateWrites: 1, stateReplacements: 1 })
 })

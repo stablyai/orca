@@ -91,16 +91,19 @@ export async function probeCodexBackfillTargetOrSkip(
   }
   const archivedRoot = join(dirname(systemSessionsRoot), 'archived_sessions')
   const name = basename(source).replace(/\.zst$/, '')
+  const archivedPaths = [join(archivedRoot, name), join(archivedRoot, `${name}.zst`)]
   const checks = await Promise.all(
-    [join(archivedRoot, name), join(archivedRoot, `${name}.zst`)].map((p) =>
+    archivedPaths.map((p) =>
       lstat(p).then(
         () => 'archived' as const,
         (error: unknown) => (isDefinitiveAbsence(error) ? ('absent' as const) : ('error' as const))
       )
     )
   )
-  if (checks.includes('archived')) {
+  const archivedTarget = archivedPaths[checks.indexOf('archived')]
+  if (archivedTarget) {
     summary.skippedArchivedFiles = (summary.skippedArchivedFiles ?? 0) + 1
+    onHealCandidate?.(archivedTarget)
     return true
   }
   if (checks.includes('error')) {

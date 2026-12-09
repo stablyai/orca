@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { basename, dirname, relative } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import {
   isCodexAppServerUnsupportedError,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
+import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 
 export const CODEX_SESSION_INDEX_HEAL_STATE_VERSION = 1
 export const HEAL_UNSUPPORTED_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -16,12 +17,13 @@ export const HEAL_FAILED_STATE_MAX_ENTRIES = 2_000
 export type CodexSessionIndexHealPaths = { systemSessionsRoot: string; healStatePath: string }
 export type HealLedgerOutcome = 'healed' | 'missing' | 'failed'
 export type PendingHealThread = { threadId: string; rolloutStamp: string; rolloutPath?: string }
+type FailedHealEntry = number | { retryAt: number; rolloutName: string; rolloutDate?: string }
 export type CodexSessionIndexHealState = {
   v: number
   systemSessionsRoot: string
   unsupportedAt?: number
   overflowRetryAt?: number
-  failed: Record<string, number>
+  failed: Record<string, FailedHealEntry>
 }
 export type LoadedCodexSessionIndexHealState = {
   state: CodexSessionIndexHealState
@@ -29,7 +31,7 @@ export type LoadedCodexSessionIndexHealState = {
   normalized: boolean
   /** True when on-disk JSON was corrupt or incompatible and requires a full rediscovery scan. */
   corrupt: boolean
-  /** True on non-ENOENT fs read errors; caller must abort without overwriting existing state. */
+  /** True on non-ENOENT fs read errors; healing must leave existing state untouched. */
   readError: boolean
 }
 
@@ -45,15 +47,48 @@ const positiveFinite = (v: unknown): number | undefined =>
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
+export const getHealRetryTime = (entry: FailedHealEntry): number =>
+  typeof entry === 'number' ? entry : entry.retryAt
+
+export function parseRetryRollout(name: string, threadId: string) {
+  if (name.length > 255 || /[\\/:]/.test(name)) {
+    return null
+  }
+  const parsed = parseCodexRolloutThreadId(name)
+  return parsed?.threadId === threadId ? parsed : null
+}
+
+export function recordFailedHealEntry(
+  thread: PendingHealThread,
+  sessionsRoot: string,
+  previous: FailedHealEntry | undefined,
+  retryAt: number
+): FailedHealEntry {
+  if (thread.rolloutPath) {
+    const rolloutName = basename(thread.rolloutPath)
+    if (parseRetryRollout(rolloutName, thread.threadId)) {
+      const date = /^(\d{4})[/\\](\d{2})[/\\](\d{2})[/\\][^/\\]+$/.exec(
+        relative(sessionsRoot, thread.rolloutPath)
+      )
+      const rolloutDate = date?.slice(1).join('-')
+      if (rolloutDate && !thread.rolloutStamp.startsWith(rolloutDate)) {
+        return { retryAt, rolloutName, rolloutDate }
+      }
+      return { retryAt, rolloutName }
+    }
+  }
+  return typeof previous === 'object' ? { ...previous, retryAt } : retryAt
+}
+
 export function capFailedHealEntries(
-  failed: Readonly<Record<string, number>>,
+  failed: Readonly<Record<string, FailedHealEntry>>,
   maxEntries = HEAL_FAILED_STATE_MAX_ENTRIES
-): Record<string, number> {
+): Record<string, FailedHealEntry> {
   const entries = Object.entries(failed)
   if (entries.length <= maxEntries) {
     return { ...failed }
   }
-  entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+  entries.sort((a, b) => getHealRetryTime(b[1]) - getHealRetryTime(a[1]) || (a[0] < b[0] ? -1 : 1))
   return Object.fromEntries(entries.slice(0, maxEntries))
 }
 
@@ -87,6 +122,7 @@ export async function readCodexSessionIndexHealState(
     if (
       !isRecord(parsed) ||
       parsed.v !== CODEX_SESSION_INDEX_HEAL_STATE_VERSION ||
+      !isRecord(parsed.failed) ||
       typeof parsed.systemSessionsRoot !== 'string' ||
       normalizeRuntimePathForComparison(parsed.systemSessionsRoot) !==
         normalizeRuntimePathForComparison(paths.systemSessionsRoot)
@@ -95,23 +131,29 @@ export async function readCodexSessionIndexHealState(
     }
     const unsupportedAt = positiveFinite(parsed.unsupportedAt)
     const overflowRetryAt = positiveFinite(parsed.overflowRetryAt)
-    const failed: Record<string, number> = {}
-    let normalized = false
-    if (isRecord(parsed.failed)) {
-      const entries = Object.entries(parsed.failed)
-      for (const [k, v] of entries) {
-        const retryAt = positiveFinite(v)
-        if (retryAt !== undefined) {
-          const id = k.toLowerCase()
-          normalized ||= id !== k
-          failed[id] = retryAt
-        } else {
-          normalized = true
-        }
+    const failed: Record<string, FailedHealEntry> = {}
+    const entries = Object.entries(parsed.failed)
+    let normalized = entries.length > HEAL_FAILED_STATE_MAX_ENTRIES
+    let corrupt = false
+    for (const [key, value] of entries) {
+      const id = key.toLowerCase()
+      const record = isRecord(value) ? value : undefined
+      const retryAt = positiveFinite(record ? record.retryAt : value)
+      if (retryAt === undefined) {
+        corrupt = true
+        continue
       }
-      normalized ||= entries.length > HEAL_FAILED_STATE_MAX_ENTRIES
-    } else if (parsed.failed !== undefined) {
-      normalized = true
+      normalized ||= id !== key
+      const rolloutName = record?.rolloutName
+      if (typeof rolloutName === 'string' && parseRetryRollout(rolloutName, id)) {
+        const date = record?.rolloutDate
+        const rolloutDate =
+          typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined
+        failed[id] = { retryAt, rolloutName, rolloutDate }
+      } else {
+        normalized ||= record !== undefined
+        failed[id] = retryAt
+      }
     }
     return {
       state: {
@@ -122,8 +164,8 @@ export async function readCodexSessionIndexHealState(
         failed: capFailedHealEntries(failed)
       },
       existedOnDisk: true,
-      normalized,
-      corrupt: false,
+      normalized: normalized || corrupt,
+      corrupt,
       readError: false
     }
   } catch {
@@ -176,7 +218,7 @@ export async function writeCodexSessionIndexHealState(
 }
 
 export const hasDueFailedHealThreads = (state: CodexSessionIndexHealState, now: number): boolean =>
-  Object.values(state.failed).some((retryAt) => retryAt <= now)
+  Object.values(state.failed).some((entry) => getHealRetryTime(entry) <= now)
 
 export const isUnsupportedHealRetryDue = (
   state: CodexSessionIndexHealState,
@@ -187,113 +229,6 @@ export const isUnsupportedHealRetryDue = (
 
 export const isOverflowHealRetryDue = (state: CodexSessionIndexHealState, now: number): boolean =>
   state.overflowRetryAt !== undefined && now >= state.overflowRetryAt
-
-const HEAL_PREP_YIELD_CHUNK = 4_000
-
-/** Deduplicates candidates, excludes non-due failures, merges due failures, and yields to avoid >50ms blocks. */
-export async function prepareDueHealCandidates(
-  candidates: readonly PendingHealThread[],
-  failed: Readonly<Record<string, number>>,
-  now: number,
-  shouldStop: () => boolean
-): Promise<(PendingHealThread & { rolloutPaths?: readonly string[] })[] | null> {
-  const dueById = new Map<string, PendingHealThread>()
-  for (let i = 0; i < candidates.length; i += 1) {
-    if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      if (shouldStop()) {
-        return null
-      }
-    }
-    const c = candidates[i]
-    const threadId = c.threadId.toLowerCase()
-    if (failed[threadId] > now) {
-      continue
-    }
-    dueById.set(threadId, { threadId, rolloutStamp: c.rolloutStamp, rolloutPath: c.rolloutPath })
-  }
-  for (const [threadId, retryAt] of Object.entries(failed)) {
-    if (retryAt <= now && !dueById.has(threadId)) {
-      dueById.set(threadId, { threadId, rolloutStamp: '' })
-    }
-  }
-  const due = [...dueById.values()]
-  let unsorted = false
-  for (let i = 1; i < due.length; i += 1) {
-    if (i % HEAL_PREP_YIELD_CHUNK === 0) {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      if (shouldStop()) {
-        return null
-      }
-    }
-    if (due[i - 1].rolloutStamp < due[i].rolloutStamp) {
-      unsorted = true
-      break
-    }
-  }
-  if (unsorted) {
-    if (due.length <= HEAL_PREP_YIELD_CHUNK) {
-      due.sort((a, b) =>
-        a.rolloutStamp < b.rolloutStamp ? 1 : a.rolloutStamp > b.rolloutStamp ? -1 : 0
-      )
-    } else if (!(await mergeSortDescendingByStamp(due, shouldStop))) {
-      return null
-    }
-  }
-  const out: (PendingHealThread & { rolloutPaths?: readonly string[] })[] = []
-  for (let i = 0; i < due.length; i += 1) {
-    if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      if (shouldStop()) {
-        return null
-      }
-    }
-    const t = due[i]
-    out.push(t.rolloutPath ? { ...t, rolloutPaths: [t.rolloutPath] } : t)
-  }
-  return out
-}
-
-async function mergeSortDescendingByStamp(
-  items: PendingHealThread[],
-  shouldStop: () => boolean
-): Promise<boolean> {
-  const n = items.length
-  let src = items
-  let dst: PendingHealThread[] = Array.from({ length: n })
-  for (let width = 1; width < n; width *= 2) {
-    let ops = 0
-    for (let left = 0; left < n; left += width * 2) {
-      const mid = Math.min(left + width, n)
-      const right = Math.min(left + width * 2, n)
-      let i = left
-      let j = mid
-      let k = left
-      while (i < mid && j < right) {
-        dst[k++] = src[i].rolloutStamp >= src[j].rolloutStamp ? src[i++] : src[j++]
-      }
-      while (i < mid) {
-        dst[k++] = src[i++]
-      }
-      while (j < right) {
-        dst[k++] = src[j++]
-      }
-      ops += right - left
-      if (ops >= HEAL_PREP_YIELD_CHUNK) {
-        ops = 0
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        if (shouldStop()) {
-          return false
-        }
-      }
-    }
-    ;[src, dst] = [dst, src]
-  }
-  if (src !== items) {
-    items.splice(0, n, ...src)
-  }
-  return true
-}
 
 export async function readCodexThreadForIndexHeal(
   rpc: CodexAppServerRpc,

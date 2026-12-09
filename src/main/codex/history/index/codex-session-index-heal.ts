@@ -6,6 +6,7 @@ import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command
 import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
 import {
   filterPendingCodexHealThreads,
+  prepareDueHealCandidates,
   type FilterPendingCodexHealOptions
 } from './codex-session-index-heal-filter'
 import {
@@ -15,9 +16,9 @@ import {
   HEAL_UNSUPPORTED_RETRY_INTERVAL_MS,
   capFailedHealEntries,
   hasCodexSessionIndexHealStateChanged,
-  prepareDueHealCandidates,
   readCodexSessionIndexHealState,
   readCodexThreadForIndexHeal,
+  recordFailedHealEntry,
   writeCodexSessionIndexHealState,
   type CodexSessionIndexHealPaths,
   type CodexSessionIndexHealState,
@@ -67,6 +68,7 @@ export type CodexSessionIndexHealOptions = FilterPendingCodexHealOptions & {
   readConcurrency?: number
   interBatchDelayMs?: number
   now?: () => number
+  passStartedAt?: number
   loadedState?: LoadedCodexSessionIndexHealState
   /** When true, more bounded recovery chunks remain so overflow backoff is not renewed yet. */
   hasMoreRecoveryChunks?: boolean
@@ -100,7 +102,8 @@ export async function runCodexSessionIndexHeal(
   candidates: readonly PendingHealThread[],
   options: CodexSessionIndexHealOptions = {}
 ): Promise<CodexSessionIndexHealSummary> {
-  const now = options.now?.() ?? Date.now()
+  const clock = options.now ?? Date.now
+  const now = options.passStartedAt ?? clock()
   const loaded = options.loadedState ?? (await readCodexSessionIndexHealState(paths))
   if (loaded.readError) {
     return createHealSummary('aborted', candidates.length)
@@ -112,12 +115,11 @@ export async function runCodexSessionIndexHeal(
   ) {
     return createHealSummary('unsupported', candidates.length)
   }
-  if (state.overflowRetryAt !== undefined && now < state.overflowRetryAt) {
-    return createHealSummary('up-to-date')
-  }
+  const retainOverflow = (state.overflowRetryAt ?? 0) > now || options.hasMoreRecoveryChunks
 
   const shouldStop = options.shouldStop ?? ((): boolean => false)
-  const filterInput = await prepareDueHealCandidates(candidates, state.failed, now, shouldStop)
+  const codexHomePath = dirname(paths.systemSessionsRoot)
+  const filterInput = await prepareDueHealCandidates(candidates, state, now, shouldStop)
   if (!filterInput) {
     return createHealSummary('stopped')
   }
@@ -125,6 +127,7 @@ export async function runCodexSessionIndexHeal(
     const cleared: CodexSessionIndexHealState = {
       v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
       systemSessionsRoot: paths.systemSessionsRoot,
+      overflowRetryAt: retainOverflow ? state.overflowRetryAt : undefined,
       failed: capFailedHealEntries(state.failed)
     }
     if (
@@ -137,7 +140,6 @@ export async function runCodexSessionIndexHeal(
   }
 
   const summary = createHealSummary('completed', filterInput.length)
-  const codexHomePath = dirname(paths.systemSessionsRoot)
   const filtered = await filterPendingCodexHealThreads(codexHomePath, filterInput, {
     ...options,
     shouldStop
@@ -147,42 +149,46 @@ export async function runCodexSessionIndexHeal(
     return { ...summary, outcome: filtered.outcome }
   }
 
-  const nextFailed: Record<string, number> = { ...state.failed }
+  const nextFailed = { ...state.failed }
   for (const skipped of filtered.skipped) {
     delete nextFailed[skipped.threadId]
   }
   summary.pendingThreads = filtered.toHeal.length
-  let outcome: CodexThreadReadPassOutcome = 'completed'
-  if (filtered.toHeal.length > 0) {
-    outcome = await readCodexThreadsForIndexHeal(
-      codexHomePath,
-      filtered.toHeal,
-      (thread, readOutcome) => {
-        summary[HEAL_OUTCOME_FIELD[readOutcome]] += 1
-        if (readOutcome === 'failed') {
-          nextFailed[thread.threadId] = now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
-        } else {
-          delete nextFailed[thread.threadId]
-        }
-      },
-      { ...options, shouldStop }
-    )
+  const outcome = await readCodexThreadsForIndexHeal(
+    codexHomePath,
+    filtered.toHeal,
+    (thread, readOutcome) => {
+      summary[HEAL_OUTCOME_FIELD[readOutcome]] += 1
+      if (readOutcome === 'failed') {
+        nextFailed[thread.threadId] = recordFailedHealEntry(
+          thread,
+          paths.systemSessionsRoot,
+          nextFailed[thread.threadId],
+          clock() + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+        )
+      } else {
+        delete nextFailed[thread.threadId]
+      }
+    },
+    { ...options, shouldStop }
+  )
+  let overflowRetryAt = state.overflowRetryAt
+  if (!retainOverflow || overflowRetryAt === undefined) {
+    if (Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES) {
+      overflowRetryAt = options.hasMoreRecoveryChunks
+        ? now
+        : clock() + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+    } else if (outcome === 'completed') {
+      overflowRetryAt = undefined
+    }
   }
-  const overflowed = Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES
-  const nextOverflowRetryAt = overflowed
-    ? options.hasMoreRecoveryChunks
-      ? now
-      : now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
-    : outcome === 'completed' && !options.hasMoreRecoveryChunks
-      ? undefined
-      : state.overflowRetryAt
   const nextUnsupportedAt =
-    outcome === 'unsupported' ? now : outcome === 'completed' ? undefined : state.unsupportedAt
+    outcome === 'unsupported' ? clock() : outcome === 'completed' ? undefined : state.unsupportedAt
   const nextState: CodexSessionIndexHealState = {
     v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
     systemSessionsRoot: paths.systemSessionsRoot,
-    ...(nextUnsupportedAt !== undefined ? { unsupportedAt: nextUnsupportedAt } : {}),
-    ...(nextOverflowRetryAt !== undefined ? { overflowRetryAt: nextOverflowRetryAt } : {}),
+    unsupportedAt: nextUnsupportedAt,
+    overflowRetryAt,
     failed: capFailedHealEntries(nextFailed)
   }
   if (

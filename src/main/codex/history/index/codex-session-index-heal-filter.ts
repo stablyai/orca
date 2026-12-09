@@ -1,8 +1,15 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import {
   checkCodexInternalSourceRollout,
   type CodexRolloutInternalSourceCheck
 } from '../rollouts/codex-rollout-session-meta'
+import {
+  getHealRetryTime,
+  parseRetryRollout,
+  type CodexSessionIndexHealState,
+  type PendingHealThread
+} from './codex-session-index-heal-state'
 import type { CodexStateDbIndexedThreadsResult } from './codex-state-db'
 import { readCodexStateDbIndexedThreadsOffMain } from './codex-state-db-off-main'
 
@@ -108,7 +115,8 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
       const index = nextIndex
       nextIndex += 1
       const candidate = unindexed[index]
-      if (!options.isInternalSourceRollout && knownInternalThreadIds.has(candidate.threadId)) {
+      const cacheKey = `${codexHomePath}\0${candidate.threadId}`
+      if (!options.isInternalSourceRollout && knownInternalThreadIds.has(cacheKey)) {
         internalFlags[index] = true
         continue
       }
@@ -124,7 +132,7 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
         if (status === 'internal') {
           internalFlags[index] = true
           if (!options.isInternalSourceRollout) {
-            rememberInternalThreadId(candidate.threadId)
+            rememberInternalThreadId(cacheKey)
           }
           break
         }
@@ -166,4 +174,118 @@ export function resolveCodexStoreRolloutCandidatePaths(
   }
   paths.push(join(codexHomePath, 'archived_sessions', rolloutName))
   return paths
+}
+
+const HEAL_PREP_YIELD_CHUNK = 4_000
+
+/** Deduplicates candidates, excludes non-due failures, merges due failures, and yields to avoid >50ms blocks. */
+export async function prepareDueHealCandidates(
+  candidates: readonly PendingHealThread[],
+  { failed, systemSessionsRoot }: CodexSessionIndexHealState,
+  now: number,
+  shouldStop: () => boolean
+): Promise<(PendingHealThread & { rolloutPaths?: readonly string[] })[] | null> {
+  const dueById = new Map<string, PendingHealThread & { rolloutPaths?: readonly string[] }>()
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (shouldStop()) {
+        return null
+      }
+    }
+    const c = candidates[i]
+    const threadId = c.threadId.toLowerCase()
+    const previous = failed[threadId]
+    if (previous !== undefined && getHealRetryTime(previous) > now) {
+      continue
+    }
+    dueById.set(threadId, {
+      ...c,
+      threadId,
+      rolloutPaths: c.rolloutPath ? [c.rolloutPath] : undefined
+    })
+  }
+  for (const [threadId, entry] of Object.entries(failed)) {
+    if (getHealRetryTime(entry) > now || dueById.get(threadId)?.rolloutPath) {
+      continue
+    }
+    const locator = typeof entry === 'object' ? entry : undefined
+    const rolloutStamp = locator
+      ? (parseRetryRollout(locator.rolloutName, threadId)?.rolloutStamp ?? '')
+      : ''
+    const rolloutPaths = locator
+      ? resolveCodexStoreRolloutCandidatePaths(
+          dirname(systemSessionsRoot),
+          locator.rolloutName,
+          locator.rolloutDate ?? rolloutStamp
+        ).flatMap((path) => [path, rolloutTwinPath(path)])
+      : undefined
+    dueById.set(threadId, { threadId, rolloutStamp, rolloutPaths })
+  }
+  let due = [...dueById.values()]
+  let unsorted = false
+  for (let i = 1; i < due.length; i += 1) {
+    if (i % HEAL_PREP_YIELD_CHUNK === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (shouldStop()) {
+        return null
+      }
+    }
+    if (due[i - 1].rolloutStamp < due[i].rolloutStamp) {
+      unsorted = true
+      break
+    }
+  }
+  if (unsorted) {
+    if (due.length <= HEAL_PREP_YIELD_CHUNK) {
+      due.sort((a, b) =>
+        a.rolloutStamp < b.rolloutStamp ? 1 : a.rolloutStamp > b.rolloutStamp ? -1 : 0
+      )
+    } else {
+      const sorted = await mergeSortDescendingByStamp(due, shouldStop)
+      if (!sorted) {
+        return null
+      }
+      due = sorted
+    }
+  }
+  return due
+}
+
+async function mergeSortDescendingByStamp<T extends PendingHealThread>(
+  items: T[],
+  shouldStop: () => boolean
+): Promise<T[] | null> {
+  const n = items.length
+  let src = items
+  let dst = Array.from<T>({ length: n })
+  for (let width = 1; width < n; width *= 2) {
+    let ops = 0
+    for (let left = 0; left < n; left += width * 2) {
+      const mid = Math.min(left + width, n)
+      const right = Math.min(left + width * 2, n)
+      let i = left
+      let j = mid
+      let k = left
+      while (i < mid && j < right) {
+        dst[k++] = src[i].rolloutStamp >= src[j].rolloutStamp ? src[i++] : src[j++]
+      }
+      while (i < mid) {
+        dst[k++] = src[i++]
+      }
+      while (j < right) {
+        dst[k++] = src[j++]
+      }
+      ops += right - left
+      if (ops >= HEAL_PREP_YIELD_CHUNK) {
+        ops = 0
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        if (shouldStop()) {
+          return null
+        }
+      }
+    }
+    ;[src, dst] = [dst, src]
+  }
+  return src
 }

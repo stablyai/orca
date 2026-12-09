@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
@@ -23,6 +24,10 @@ import {
   type CodexSessionIndexHealPaths,
   type PendingHealThread
 } from './codex-session-index-heal-state'
+import {
+  filterPendingCodexHealThreads,
+  prepareDueHealCandidates
+} from './codex-session-index-heal-filter'
 import { readCodexStateDbIndexedThreads } from './codex-state-db'
 import {
   _internals as offMainInternals,
@@ -95,6 +100,61 @@ function writeStateDb(
 }
 
 describe('Codex session index heal filtering and batching', () => {
+  it('orders a 130,000-thread recovery pass without spreading the merge buffer into a call', async () => {
+    const candidates = Array.from({ length: 130_000 }, (_, index) => ({
+      threadId: makeThreadId(index),
+      rolloutStamp: index.toString().padStart(6, '0')
+    }))
+    const ordered = await prepareDueHealCandidates(
+      candidates,
+      { v: 1, systemSessionsRoot: '/unused', failed: {} },
+      0,
+      () => false
+    )
+    expect(ordered?.map((thread) => thread.threadId)).toEqual(
+      candidates.toReversed().map((thread) => thread.threadId)
+    )
+  })
+
+  it('publishes rollouts while heal state is unreadable and certifies after the state is readable', async () => {
+    const root = makeTempDir('orca-unreadable-heal-')
+    const managedSessionsRoot = join(root, 'managed', 'sessions')
+    const codexHome = join(root, 'codex')
+    const systemSessionsRoot = join(codexHome, 'sessions')
+    const markerPath = join(root, 'state', 'backfill-complete.json')
+    const healStatePath = join(root, 'state', 'index-heal-state.json')
+    const auditPath = join(root, 'state', 'audit.jsonl')
+    const id = makeThreadId(0)
+    const rollout = join('2026', '01', '01', `rollout-2026-01-01T10-00-00-${id}.jsonl`)
+    writeRollout(join(managedSessionsRoot, rollout), id, 'cli')
+    writeStateDb(codexHome, 'complete', [id])
+    // Reading a directory as a file fails even when tests run with administrator privileges.
+    mkdirSync(healStatePath, { recursive: true })
+    writeFileSync(auditPath, '{}\n')
+    markCodexSessionBackfillMarkerPending(markerPath, systemSessionsRoot, [['2026', '01', '01']])
+    const pendingMarker = readFileSync(markerPath, 'utf-8')
+    const paths = { managedSessionsRoot, systemSessionsRoot, markerPath }
+    const options = {
+      healOptions: {
+        readIndexedThreads: async (home: string, ids: readonly string[]) =>
+          readCodexStateDbIndexedThreads(home, null, ids)
+      }
+    }
+
+    const first = await runCodexSessionBackfillAndHealPass(paths, options)
+    expect(first).toMatchObject({ linkedFiles: 1, healOutcome: 'aborted' })
+    expect(existsSync(join(systemSessionsRoot, rollout))).toBe(true)
+    expect(readFileSync(markerPath, 'utf-8')).toBe(pendingMarker)
+    expect(existsSync(auditPath)).toBe(true)
+    expect(existsSync(healStatePath)).toBe(true)
+
+    rmSync(healStatePath, { recursive: true })
+    const recovered = await runCodexSessionBackfillAndHealPass(paths, options)
+    expect(recovered).toMatchObject({ skippedExistingFiles: 1, healOutcome: 'completed' })
+    expect(readFileSync(markerPath, 'utf-8')).not.toBe(pendingMarker)
+    expect(existsSync(auditPath)).toBe(false)
+  })
+
   it('queries >500 thread ids across SQLite chunks and skips already-indexed and internal rollouts while keeping exec/subagent parity', async () => {
     const root = makeTempDir('orca-heal-filter-')
     const codexHome = join(root, 'codex')
@@ -439,8 +499,11 @@ describe('Codex session index heal filtering and batching', () => {
     for (const file of legacyFiles) {
       expect(existsSync(file)).toBe(false)
     }
-    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({
-      failed: { [failId]: now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS }
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {
+      [failId]: {
+        retryAt: now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS,
+        rolloutName: `rollout-2026-01-02T10-00-09-${failId}.jsonl`
+      }
     })
 
     // Pane exit 1 hour later with 1 new session skips old dates and does not retry failId yet.
@@ -468,13 +531,21 @@ describe('Codex session index heal filtering and batching', () => {
     failMode = 'missing'
     await runCodexSessionBackfillAndHealPass(paths, { healOptions })
     expect(spawns).toBe(3)
-    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({ failed: {} })
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {})
+
+    writeFileSync(
+      healStatePath,
+      JSON.stringify({ v: 1, systemSessionsRoot: sessionsRoot, failed: null })
+    )
+    const recoveredInvalidMap = await runCodexSessionBackfillAndHealPass(paths, { healOptions })
+    expect(recoveredInvalidMap?.scannedFiles).toBeGreaterThanOrEqual(4)
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {})
 
     // Corrupt heal state triggers a recovery full scan and rewrites clean state.
     writeFileSync(healStatePath, '{corrupt-json')
     const recovered = await runCodexSessionBackfillAndHealPass(paths, { healOptions })
     expect(recovered?.scannedFiles).toBeGreaterThanOrEqual(4)
-    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({ failed: {} })
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {})
 
     // Expired unsupportedAt with 0 candidates is cleared instead of looping full scans.
     writeFileSync(
@@ -530,6 +601,112 @@ describe('Codex session index heal filtering and batching', () => {
     expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toMatchObject({
       overflowRetryAt: now
     })
+  })
+
+  it('checks a due rollout source after the original header was unavailable', async () => {
+    const root = makeTempDir('orca-retry-filter-')
+    const systemSessionsRoot = join(root, 'codex', 'sessions')
+    const healStatePath = join(root, 'state', 'index-heal-state.json')
+    const paths = { systemSessionsRoot, healStatePath }
+    const threadId = makeThreadId(99)
+    const rolloutStamp = '2026-01-01T10-00-00'
+    const rolloutPath = join(
+      systemSessionsRoot,
+      '2026',
+      '01',
+      '02',
+      `rollout-${rolloutStamp}-${threadId}.jsonl`
+    )
+    let now = 1_700_000_000_000
+    const options: CodexSessionIndexHealOptions = {
+      now: () => now,
+      readIndexedThreads: async () => ({ kind: 'missing' }),
+      runSession: async (_invocation, body) =>
+        body({
+          request: async () => {
+            throw new Error('codex app-server thread/read failed: malformed')
+          },
+          notify: () => undefined
+        })
+    }
+    const first = await runCodexSessionIndexHeal(
+      paths,
+      [{ threadId, rolloutPath, rolloutStamp }],
+      options
+    )
+    expect(first.failedThreads).toBe(1)
+
+    writeRollout(rolloutPath, threadId, 'internal')
+    writeFileSync(`${rolloutPath}.zst`, zstdCompressSync(readFileSync(rolloutPath)))
+    rmSync(rolloutPath)
+    now += HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+    const retry = await runCodexSessionIndexHeal(paths, [], options)
+    expect(retry).toMatchObject({ outcome: 'completed', pendingThreads: 0, failedThreads: 0 })
+    expect(JSON.parse(readFileSync(healStatePath, 'utf-8'))).toHaveProperty('failed', {})
+
+    const otherHome = join(root, 'other-codex')
+    const otherRollout = join(
+      otherHome,
+      'sessions',
+      '2026',
+      '02',
+      '01',
+      `rollout-${rolloutStamp}-${threadId}.jsonl`
+    )
+    writeRollout(otherRollout, threadId, 'cli')
+    const other = await filterPendingCodexHealThreads(
+      otherHome,
+      [{ threadId, rolloutPaths: [otherRollout] }],
+      { readIndexedThreads: options.readIndexedThreads }
+    )
+    expect(other.toHeal.map((candidate) => candidate.threadId)).toEqual([threadId])
+  })
+
+  it('settles archived and due threads without relinking or clearing pending overflow discovery', async () => {
+    const root = makeTempDir('orca-heal-archive-')
+    const managedSessionsRoot = join(root, 'managed', 'sessions')
+    const codexHome = join(root, 'codex')
+    const systemSessionsRoot = join(codexHome, 'sessions')
+    const stateDir = join(root, 'state')
+    const markerPath = join(stateDir, 'backfill-complete.json')
+    const archivedId = makeThreadId(0)
+    const dueId = makeThreadId(1)
+    const name = `rollout-2026-01-01T10-00-00-${archivedId}.jsonl`
+    const dated = join('2026', '01', '01', name)
+    writeRollout(join(managedSessionsRoot, dated), archivedId, 'cli')
+    writeRollout(join(codexHome, 'archived_sessions', name), archivedId, 'cli')
+    const now = 1_700_000_000_000
+    const overflowRetryAt = now + 60_000
+    const healStatePath = join(stateDir, 'index-heal-state.json')
+    mkdirSync(stateDir)
+    writeFileSync(join(stateDir, 'audit.jsonl'), '{}\n')
+    writeFileSync(
+      healStatePath,
+      JSON.stringify({ v: 1, systemSessionsRoot, overflowRetryAt, failed: { [dueId]: now } })
+    )
+    const read: unknown[] = []
+    const result = await runCodexSessionBackfillAndHealPass(
+      { managedSessionsRoot, systemSessionsRoot, markerPath },
+      {
+        healOptions: {
+          now: () => now,
+          readIndexedThreads: async () => ({ kind: 'missing' }),
+          runSession: async (_invocation, body) =>
+            body({
+              request: async (_method, params) => {
+                read.push(params)
+              },
+              notify: () => undefined
+            })
+        }
+      }
+    )
+    expect(result).toMatchObject({ skippedArchivedFiles: 1, linkedFiles: 0, healedThreads: 2 })
+    expect(read).toEqual([{ threadId: archivedId }, { threadId: dueId }])
+    expect(existsSync(join(systemSessionsRoot, dated))).toBe(false)
+    const saved: unknown = JSON.parse(readFileSync(healStatePath, 'utf-8'))
+    expect(saved).toHaveProperty('overflowRetryAt', overflowRetryAt)
+    expect(saved).toHaveProperty('failed', {})
   })
 
   it('caps 250-read batch session timeout at 115s and bounds individual thread/read calls', async () => {
