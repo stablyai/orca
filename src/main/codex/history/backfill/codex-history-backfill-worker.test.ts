@@ -406,18 +406,22 @@ describe('codex history backfill heavy worker', () => {
     expect(baseline?.needsScan).toBe(true)
   })
 
-  it('recovers from legacy audit.jsonl with an existing baseline in bounded worker mode and cleans up legacy files', async () => {
+  it('settles legacy audit work in bounded worker mode without changing the audit file', async () => {
     const root = makeTempDir('orca-backfill-worker-legacy-')
     const paths = makePaths(root)
     const threadId = '01950000-0000-7000-8000-000000000042'
-    writeRollout(
-      paths.managedSessionsRoot,
-      join('2025', '06', '01'),
-      `rollout-2025-06-01T10-00-00-${threadId}.jsonl`
-    )
+    const day = join('2025', '06', '01')
+    const name = `rollout-2025-06-01T10-00-00-${threadId}.jsonl`
+    writeRollout(paths.systemSessionsRoot, day, name)
     createIndexedCodexHome(join(root, 'system'), [threadId])
-    mkdirSync(join(root, 'state'), { recursive: true })
-    writeFileSync(join(root, 'state', 'audit.jsonl'), '{"legacy":true}\n')
+    const stateDir = join(root, 'state')
+    const auditPath = join(stateDir, 'audit.jsonl')
+    const audit = JSON.stringify({
+      action: 'hardlink',
+      target: join(paths.systemSessionsRoot, day, name)
+    })
+    mkdirSync(stateDir, { recursive: true })
+    writeFileSync(auditPath, audit)
     writeFileSync(
       paths.markerPath,
       JSON.stringify({
@@ -439,8 +443,13 @@ describe('codex history backfill heavy worker', () => {
           spawnWorkerThread(bundledWorkerPath, { name: 'orca-codex-history-backfill', workerData })
       }
     )
-    expect(result).toMatchObject({ stopped: false, scannedFiles: 1, linkedFiles: 1 })
-    expect(existsSync(join(root, 'state', 'audit.jsonl'))).toBe(false)
+    expect(result).toBeNull()
+    expect(readFileSync(auditPath, 'utf-8')).toBe(audit)
+    expect(
+      JSON.parse(readFileSync(join(stateDir, 'index-heal-state.json'), 'utf-8'))
+    ).toMatchObject({
+      legacyAuditBytes: Buffer.byteLength(audit)
+    })
   })
 
   it('posts stop before terminating when the worker inactivity timeout fires', async () => {

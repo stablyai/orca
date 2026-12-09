@@ -271,7 +271,6 @@ export async function runCodexSessionBackfillAndHealInWorker(
       startMarkerGeneration,
       commit
     )
-
   }
   return outcome.result
 }
