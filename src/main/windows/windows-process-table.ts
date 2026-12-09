@@ -326,24 +326,23 @@ export function isWindowsProcessStartTimeAvailable(): boolean {
 
 /** Fresh identity for synchronous profile admission; opens one PID without taking a table snapshot. */
 export function readWindowsProcessCreationTime(pid: number): number | null {
-  return readNativeCreationTime(pid, (native) => native.getProcessCreationTime)
+  return readNativeCreationTime(pid, 'getProcessCreationTime')
 }
 
 /** Same identity from one system snapshot, for a PID whose owner (a service, an elevated process) denies the open. */
 export function readWindowsSnapshotProcessCreationTime(pid: number): number | null {
-  return readNativeCreationTime(pid, (native) => native.getSnapshotProcessCreationTime)
+  return readNativeCreationTime(pid, 'getSnapshotProcessCreationTime')
 }
 
 function readNativeCreationTime(
   pid: number,
-  getter: (native: WindowsProcessTreeModule) => ((pid: number) => number | undefined) | undefined
+  getter: 'getProcessCreationTime' | 'getSnapshotProcessCreationTime'
 ): number | null {
   if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
     return null
   }
   try {
-    const native = moduleLoader()
-    const value = native ? getter(native)?.(pid) : undefined
+    const value = moduleLoader()?.[getter]?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

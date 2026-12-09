@@ -204,7 +204,7 @@ diff --git a/src/process.cc b/src/process.cc
 index ad63727..23c5044 100644
 --- a/src/process.cc
 +++ b/src/process.cc
-@@ -6,50 +6,201 @@
+@@ -6,50 +6,191 @@
  #include "process.h"
  #include "process_commandline.h"
  
@@ -402,24 +402,14 @@ index ad63727..23c5044 100644
 +// A pid whose owner denies the handle above (a service, an elevated process) still has its
 +// creation time in the snapshot.
 +void GetSnapshotProcessCreationTime(ProcessInfo& process_info) {
-+  std::vector<ULONGLONG> buffer;
-+  ULONG bytes = 0;
-+  if (!QuerySystemProcesses(buffer, bytes)) {
-+    return;
-+  }
-+  const unsigned char* base = reinterpret_cast<const unsigned char*>(buffer.data());
-+  size_t offset = 0;
-+  while (offset + sizeof(SystemProcessEntry) <= bytes) {
-+    const SystemProcessEntry& entry = *reinterpret_cast<const SystemProcessEntry*>(base + offset);
-+    if (static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(entry.UniqueProcessId)) == process_info.pid) {
-+      process_info.creationTimeMs =
-+          UnixMsFromFileTime(static_cast<ULONGLONG>(entry.CreateTime.QuadPart));
++  std::vector<ProcessInfo> processes;
++  bool walk_complete = false;
++  GetRawProcessList(processes, CREATIONTIME, walk_complete);
++  for (const ProcessInfo& entry : processes) {
++    if (entry.pid == process_info.pid) {
++      process_info.creationTimeMs = entry.creationTimeMs;
 +      return;
 +    }
-+    if (entry.NextEntryOffset == 0) {
-+      return;
-+    }
-+    offset += entry.NextEntryOffset;
 +  }
 +}
 +
@@ -435,7 +425,7 @@ index ad63727..23c5044 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +232,8 @@
+@@ -81,7 +222,8 @@
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
