@@ -1,6 +1,6 @@
 // The bot's model and effort choices: its computer's model lists for its agent in its folder, the read the
 // desktop's Agent and model page makes, through the same shared picker rules.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../src/shared/agent-session/agent-session-wire'
 import type { CatalogOption } from '../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentPickerModel } from '../../../src/shared/agent-launch/picker/agent-launch-picker'
@@ -41,12 +41,12 @@ type HostChoices = {
   seed: Record<string, string> | undefined
 }
 
-async function readHostChoices(
+async function readHostCatalog(
   client: RpcClient,
   agent: string,
   folderWorkspaceId: string,
   selectedModel?: string
-): Promise<HostChoices> {
+): Promise<AgentSessionModelCatalogResult> {
   const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
   const read = (waitForListing: boolean) =>
     callAgentSession<AgentSessionModelCatalogResult>(
@@ -60,19 +60,29 @@ async function readHostChoices(
       },
       CATALOG_WAIT_MS
     )
-  const [first, support] = await Promise.all([
-    read(false),
+  // A listing still running answers when it lands, as the desktop's picker waits for it.
+  let catalog = await read(false)
+  for (let wait = 0; catalog.listingInProgress && wait < CATALOG_WAITS; wait += 1) {
+    catalog = await read(true)
+  }
+  return catalog
+}
+
+async function readHostChoices(
+  client: RpcClient,
+  agent: string,
+  folderWorkspaceId: string,
+  selectedModel?: string
+): Promise<HostChoices> {
+  const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
+  const [catalog, support] = await Promise.all([
+    readHostCatalog(client, agent, folderWorkspaceId, selectedModel),
     callAgentSession<{ seedOptions?: Record<string, string> }>(
       client,
       'agentSession.createSupport',
       { worktree, agent }
     ).catch(() => undefined)
   ])
-  // A listing still running answers when it lands, as the desktop's picker waits for it.
-  let catalog = first
-  for (let wait = 0; catalog.listingInProgress && wait < CATALOG_WAITS; wait += 1) {
-    catalog = await read(true)
-  }
   return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
 }
 
@@ -86,25 +96,96 @@ export function useBotModelChoices(
   const canDiscoverEfforts = useOptionalRouteCapability(
     AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
   )
-  const selectedModel =
-    canDiscoverEfforts && usesModelSpecificAcpEfforts(agent) ? bot.launch?.model : undefined
+  const supportsEffortDiscovery = canDiscoverEfforts && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
   const key = `${agent}\n${folderWorkspaceId}`
+  const host = answer?.key === key ? answer.host : null
+  const activeModel =
+    bot.launch?.model ??
+    host?.seed?.model ??
+    (host && host.catalog.origin !== 'unknown'
+      ? host.catalog.models.find((model) => model.isDefault)?.id
+      : undefined)
+  const initialSelectedModel = supportsEffortDiscovery ? activeModel : undefined
+  const selectedModelRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    selectedModelRef.current = initialSelectedModel
+  }, [initialSelectedModel])
+  const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
+    loading: false,
+    attempted: new Set()
+  })
   useEffect(() => {
     if (!client || !online) {
       return
     }
     let live = true
-    void readHostChoices(client, agent, folderWorkspaceId, selectedModel).then(
-      (host) => live && setAnswer({ key, host }),
-      () =>
-        live && setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+    const baseState = { loading: true, attempted: new Set<string>() }
+    baseStateRef.current = baseState
+    const initialModel = selectedModelRef.current
+    void readHostChoices(client, agent, folderWorkspaceId, initialModel).then(
+      (nextHost) => {
+        if (!live) {
+          return
+        }
+        baseState.loading = false
+        if (initialModel) {
+          baseState.attempted.add(initialModel)
+        }
+        setAnswer({ key, host: nextHost })
+      },
+      () => {
+        if (!live) {
+          return
+        }
+        baseState.loading = false
+        setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+      }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, folderWorkspaceId, key, selectedModel])
-  const host = answer?.key === key ? answer.host : null
+  }, [client, online, agent, folderWorkspaceId, key])
+  const demandedModel =
+    supportsEffortDiscovery &&
+    activeModel &&
+    host &&
+    host.catalog.origin !== 'unknown' &&
+    host.catalog.models.some((row) => row.id === activeModel && row.effortsKnown === false)
+      ? activeModel
+      : undefined
+  useEffect(() => {
+    if (!client || !online || !demandedModel || !host) {
+      return
+    }
+    const baseState = baseStateRef.current
+    if (baseState.loading || baseState.attempted.has(demandedModel)) {
+      return
+    }
+    let live = true
+    void readHostCatalog(client, agent, folderWorkspaceId, demandedModel).then(
+      (catalog) => {
+        if (!live) {
+          return
+        }
+        baseState.attempted.add(demandedModel)
+        if (catalog.origin === 'unknown') {
+          return
+        }
+        setAnswer((held) =>
+          held?.key === key && held.host ? { key, host: { ...held.host, catalog } } : held
+        )
+      },
+      () => {
+        if (live) {
+          baseState.attempted.add(demandedModel)
+        }
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [client, online, agent, folderWorkspaceId, key, demandedModel, host])
   if (!host || !isTuiAgent(agent)) {
     return null
   }

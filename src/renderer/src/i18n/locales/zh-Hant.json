@@ -678,6 +678,9 @@
         "blockedFromOrigin": "{{origin}} 嘗試開啟 Orca 在此不支援的彈出視窗。",
         "blockedFromSite": "某個網站嘗試開啟 Orca 在此不支援的彈出視窗。"
       }
+    },
+    "import": {
+      "cookiesHost": "匯入至 {{host}}"
     }
   },
   "editor": {
@@ -17844,13 +17847,11 @@
           "b2735221f5": "載入中...",
           "8608ce4cb1": "Markdown 預覽不適用於二進位檔案。",
           "37a0e81fa6": "正在載入預覽...",
-          "8b1a605bae": "該檔案處於衝突狀態，但沒有可編輯的工作樹檔案。",
           "2a512bb46a": "重試",
           "39f018b052": "無法載入檔案",
           "8a0898ae4c": "此檔案的文字差異不可用。",
           "3c6e71df22": "分支比較中此檔案的文字差異不可用。",
-          "6c4f1a8d2e": "檢查詳情不可用。",
-          "resolveConflictGuidance": "重新開啟前，請先在 Git 中解決衝突，或還原其中一方的內容。"
+          "6c4f1a8d2e": "檢查詳情不可用。"
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "開啟 Markdown 預覽",
@@ -25345,6 +25346,7 @@
       "full": "存放庫根目錄",
       "back": "返回 {{path}}",
       "retry": "重試",
+      "startingDistro": "正在啟動 {{distro}}…",
       "sparseStatus": "稀疏檢出",
       "scopeDetails": "關於稀疏檢出範圍",
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",
@@ -27894,7 +27896,6 @@
         "failedFor": "無法為 {{name}} 產生圖片。",
         "cancel": "取消",
         "cancelRunning": "取消產生",
-        "edit": "編輯描述",
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
         "signIn": "登入",
         "signInAgent": "登入 {{agent}}",
@@ -28276,10 +28277,8 @@
       "hostUpdate": "更新 {{host}} 上的 Orca",
       "hostNoBots": "{{host}} 上的 Orca 尚不支援執行機器人",
       "fromTemplate": "範本",
-      "uploadOrPaste": "<upload>上傳</upload>或貼上",
       "purposeLabel": "身分",
       "purposePlaceholder": "它是誰，負責做什麼",
-      "uploadPasteOrDrop": "或上傳、貼上、拖放你自己的圖片",
       "pasteHint": "使用 {{shortcut}} 貼上圖片",
       "changePicture": "更換圖片",
       "hostNeedsServer": "需要 Orca 伺服器",

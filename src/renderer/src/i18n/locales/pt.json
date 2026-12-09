@@ -1678,6 +1678,9 @@
         "blockedFromOrigin": "{{origin}} tentou abrir um pop-up que o Orca não suporta aqui.",
         "blockedFromSite": "Um site tentou abrir um pop-up que o Orca não suporta aqui."
       }
+    },
+    "import": {
+      "cookiesHost": "Importados para {{host}}"
     }
   },
   "settings": {
@@ -5200,7 +5203,12 @@
             "rateLimitResetsAvailable_one": "{{count}} redefinição de limite de taxa disponível",
             "rateLimitResetsAvailable_other": "{{count}} redefinições de limite de taxa disponíveis",
             "rateLimitResetsAvailable_many": "{{count}} redefinições de limite de taxa disponíveis",
-            "unsupportedOwner": "Uso indisponível para {{server}}"
+            "unsupportedOwner": "Uso indisponível para {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "A chave de API do DeepSeek foi rejeitada. Substitua-a em Configurações."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"
@@ -10587,7 +10595,14 @@
           "usageLabel": "Uso",
           "usageTitle": "Créditos de IA",
           "ghMismatch": "O GitHub CLI está conectado como @{{ghLogin}}. O cache do Copilot CLI de @{{copilotLogin}} está sendo usado.",
-          "staleUsage": "Último uso conhecido. A atualização mais recente falhou ({{reason}})"
+          "staleUsage": "Último uso conhecido. A atualização mais recente falhou ({{reason}})",
+          "signedIn": "Conectado",
+          "signedInFrom": "Conectado. O Orca consulta os créditos de IA na fonte “{{source}}”.",
+          "signedInGeneric": "Conectado pelo Copilot CLI neste computador.",
+          "signedOut": "Nenhuma sessão do GitHub Copilot CLI foi encontrada neste computador",
+          "source": {
+            "cliCache": "Cache do Copilot CLI"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -11672,7 +11687,8 @@
           "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente.",
           "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
-          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek."
+          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek.",
+          "subtitle": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular."
         }
       },
       "right": {
@@ -15177,13 +15193,11 @@
           "b2735221f5": "Carregando...",
           "8608ce4cb1": "A pré-visualização de markdown não está disponível para arquivos binários.",
           "37a0e81fa6": "Carregando pré-visualização...",
-          "8b1a605bae": "Este arquivo está em estado de conflito, mas nenhum arquivo da working tree está disponível para edição.",
           "2a512bb46a": "Tentar novamente",
           "39f018b052": "Não foi possível carregar o arquivo",
           "8a0898ae4c": "O diff de texto não está disponível para este arquivo.",
           "3c6e71df22": "O diff de texto não está disponível para este arquivo na comparação de branches.",
-          "6c4f1a8d2e": "Os detalhes da verificação não estão disponíveis.",
-          "resolveConflictGuidance": "Resolva o conflito no Git ou restaure um dos lados antes de reabri-lo."
+          "6c4f1a8d2e": "Os detalhes da verificação não estão disponíveis."
         },
         "ConflictComponents": {
           "f338288514": "Carregando conteúdo do conflito...",
@@ -26161,6 +26175,7 @@
       "full": "Raiz do repositório",
       "back": "Voltar para {{path}}",
       "retry": "Tentar novamente",
+      "startingDistro": "Iniciando {{distro}}…",
       "sparseStatus": "Checkout esparso",
       "scopeDetails": "Sobre o escopo do checkout esparso",
       "scopeExplanation": "O seletor de pastas altera o que você vê, não quais arquivos estão no checkout. A raiz do repositório inclui os arquivos da raiz e das pastas ancestrais que estão no checkout.",
@@ -28733,7 +28748,6 @@
         "generating": "Gerando…",
         "cancel": "Cancelar",
         "cancelRunning": "Cancelar geração",
-        "edit": "Editar descrição",
         "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
         "signIn": "Entrar",
         "signInAgent": "Entrar em {{agent}}",
@@ -29459,10 +29473,8 @@
       "reports": "Relata",
       "takesOver": "Assume",
       "agentsKeepRunning": "Os agentes deles continuam em execução.",
-      "uploadOrPaste": "<upload>Enviar</upload> ou colar",
       "purposeLabel": "Identidade",
       "purposePlaceholder": "Quem é e o que faz",
-      "uploadPasteOrDrop": "ou envie, cole ou arraste a sua",
       "pasteHint": "Cole uma imagem com {{shortcut}}",
       "changePicture": "Trocar imagem",
       "parts": {

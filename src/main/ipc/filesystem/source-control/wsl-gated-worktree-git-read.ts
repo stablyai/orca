@@ -6,8 +6,9 @@ import {
   assertWslUncPathRunning,
   noteWslDistroWokenForPath,
   runAsWslUserAct,
-  wslDistroForPath
+  wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 
 /**
  * Resolves a registered worktree and runs its Git read, refusing first when that would boot a
@@ -19,13 +20,8 @@ export async function readWorktreeGitUnlessWslStopped<T>(
   wake: boolean | undefined,
   read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>
 ): Promise<T> {
-  const wakeDistro = wake
-    ? wslDistroForPath(
-        requestedPath,
-        getLocalGitOptionsForRegisteredWorktree(store, requestedPath, requestedPath).wslDistro
-      )
-    : null
-  const result = await runAsWslUserAct(wakeDistro, async () => {
+  const wakeDistros = wake ? await wslWakeDistrosForWorktree(store, requestedPath) : []
+  const result = await runAsWslUserAct(wakeDistros, async () => {
     // Resolving the path realpaths a UNC root, which boots the distro on its own.
     await assertWslUncPathRunning(requestedPath)
     const worktreePath = await resolveRegisteredWorktreePath(requestedPath, store)
@@ -33,8 +29,20 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
     return read(worktreePath, gitOptions)
   })
-  if (wakeDistro) {
-    noteWslDistroWokenForPath(requestedPath, wakeDistro)
+  for (const distro of wakeDistros) {
+    noteWslDistroWokenForPath(requestedPath, distro)
   }
   return result
+}
+
+/**
+ * The distros a user act's Git read of a registered worktree may start: the one its (mapped) path
+ * lives in and the one its Git runs in, after re-reading a drive remapped since its saved answer.
+ */
+export async function wslWakeDistrosForWorktree(store: Store, path: string): Promise<string[]> {
+  await refreshWslMappedDriveForUserAct(path)
+  return wslDistrosForPath(
+    path,
+    getLocalGitOptionsForRegisteredWorktree(store, path, path).wslDistro
+  )
 }

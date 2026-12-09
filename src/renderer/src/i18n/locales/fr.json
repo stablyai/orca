@@ -435,6 +435,9 @@
         "blockedFromOrigin": "{{origin}} a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici.",
         "blockedFromSite": "Un site a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici."
       }
+    },
+    "import": {
+      "cookiesHost": "Importés dans {{host}}"
     }
   },
   "githubChecks": {
@@ -6183,7 +6186,12 @@
             "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
             "rateLimitResetsAvailable_other": "{{count}} réinitialisations de limite de débit disponibles",
             "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles",
-            "unsupportedOwner": "Utilisation indisponible pour {{server}}"
+            "unsupportedOwner": "Utilisation indisponible pour {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clé API DeepSeek a été refusée. Remplacez-la dans Paramètres."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Hôte SSH"
@@ -14090,7 +14098,14 @@
           "usageLabel": "Utilisation",
           "usageTitle": "Crédits IA",
           "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
-          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})",
+          "signedIn": "Connecté",
+          "signedInFrom": "Connecté. Orca lit les crédits IA depuis la source « {{source}} ».",
+          "signedInGeneric": "Connecté via Copilot CLI sur cet ordinateur.",
+          "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
+          "source": {
+            "cliCache": "Cache de Copilot CLI"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -15116,7 +15131,8 @@
           "usingEnv": "Utilisation de la variable d’environnement DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY dans votre environnement.",
           "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
-          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué."
+          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué.",
+          "subtitle": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile."
         }
       },
       "right": {
@@ -17969,13 +17985,11 @@
           "b2735221f5": "Chargement...",
           "8608ce4cb1": "L'aperçu Markdown est indisponible pour les fichiers binaires.",
           "37a0e81fa6": "Chargement de l'aperçu...",
-          "8b1a605bae": "Ce fichier est en état de conflit, mais aucun fichier de l'arbre de travail n'est disponible à l'édition.",
           "2a512bb46a": "Réessayer",
           "39f018b052": "Impossible de charger le fichier",
           "8a0898ae4c": "Le diff texte est indisponible pour ce fichier.",
           "3c6e71df22": "Le diff texte est indisponible pour ce fichier dans la comparaison de branches.",
-          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles.",
-          "resolveConflictGuidance": "Résolvez le conflit dans Git ou restaurez l'un des côtés avant de le rouvrir."
+          "6c4f1a8d2e": "Les détails de la vérification sont indisponibles."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Ouvrir l'aperçu Markdown",
@@ -25958,6 +25972,7 @@
       "full": "Racine du dépôt",
       "back": "Revenir à {{path}}",
       "retry": "Réessayer",
+      "startingDistro": "Démarrage de {{distro}}…",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
@@ -29029,10 +29044,8 @@
       "hostUpdate": "Mettre à jour Orca sur {{host}}",
       "hostNoBots": "Orca sur {{host}} ne peut pas encore exécuter de bots",
       "fromTemplate": "Modèle",
-      "uploadOrPaste": "<upload>Importez</upload> ou collez",
       "purposeLabel": "Identité",
       "purposePlaceholder": "Qui il est et ce qu’il fait",
-      "uploadPasteOrDrop": "ou importez, collez ou déposez la vôtre",
       "pasteHint": "Collez une image avec {{shortcut}}",
       "changePicture": "Changer d’image",
       "hostNeedsServer": "Nécessite un serveur Orca",
@@ -31053,7 +31066,6 @@
         "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
-        "edit": "Modifier la description",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",

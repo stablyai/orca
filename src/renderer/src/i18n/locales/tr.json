@@ -706,6 +706,9 @@
         "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
         "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} hedefine aktarılır"
     }
   },
   "editor": {
@@ -6473,7 +6476,12 @@
             "notYetUpdated": "Henüz güncellenmedi",
             "rateLimitResetsAvailable_other": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
             "rateLimitResetsAvailable_one": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
-            "unsupportedOwner": "{{server}} için kullanım bilgisi alınamıyor"
+            "unsupportedOwner": "{{server}} için kullanım bilgisi alınamıyor",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -14226,7 +14234,14 @@
           "usageLabel": "Kullanım",
           "usageTitle": "Yapay zekâ kredileri",
           "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
-          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})",
+          "signedIn": "Oturum açık",
+          "signedInFrom": "Oturum açık. Orca, yapay zekâ kredilerini {{source}} üzerinden okur.",
+          "signedInGeneric": "Bu bilgisayarda Copilot CLI üzerinden oturum açıldı.",
+          "signedOut": "Bu bilgisayarda açık bir GitHub Copilot CLI oturumu bulunamadı",
+          "source": {
+            "cliCache": "Copilot CLI önbelleği"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -15292,7 +15307,8 @@
           "usingEnv": "Ortamdan DEEPSEEK_API_KEY kullanılıyor",
           "notConfiguredHelp": "Aşağıda bir DeepSeek API anahtarı kaydedin veya ortamınızda DEEPSEEK_API_KEY değişkenini ayarlayın.",
           "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
-          "keySaveFailed": "DeepSeek API anahtarı güncellenemedi."
+          "keySaveFailed": "DeepSeek API anahtarı güncellenemedi.",
+          "subtitle": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda ve mobilde takip edin."
         }
       },
       "right": {
@@ -18087,13 +18103,11 @@
           "b2735221f5": "Yükleniyor...",
           "8608ce4cb1": "İkili dosyalar için Markdown önizlemesi kullanılamaz.",
           "37a0e81fa6": "Önizleme yükleniyor...",
-          "8b1a605bae": "Bu dosya conflict durumunda, ancak düzenlenebilecek bir working tree dosyası yok.",
           "2a512bb46a": "Yeniden dene",
           "39f018b052": "Dosya yüklenemedi",
           "8a0898ae4c": "Bu dosya için metin diff'i kullanılamıyor.",
           "3c6e71df22": "Branch karşılaştırmasında bu dosya için metin diff'i kullanılamıyor.",
-          "6c4f1a8d2e": "Kontrol ayrıntıları kullanılamıyor.",
-          "resolveConflictGuidance": "Yeniden açmadan önce çakışmayı Git'te çözün veya bir tarafı geri yükleyin."
+          "6c4f1a8d2e": "Kontrol ayrıntıları kullanılamıyor."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown Önizlemesini Aç",
@@ -25740,6 +25754,7 @@
       "full": "Repo kökü",
       "back": "{{path}} yoluna dön",
       "retry": "Tekrar dene",
+      "startingDistro": "{{distro}} başlatılıyor…",
       "sparseStatus": "Sparse checkout",
       "scopeDetails": "Sparse checkout kapsamı hakkında",
       "scopeExplanation": "Klasör seçici, çalışma alanına alınan dosyaları değil, gördüklerinizi değiştirir. Repo kökü, çalışma alanına alınan kök ve üst klasörlerdeki dosyaları içerir.",
@@ -28660,10 +28675,8 @@
       "reports": "Raporlar",
       "takesOver": "Devralır",
       "agentsKeepRunning": "Ajanları çalışmaya devam eder.",
-      "uploadOrPaste": "<upload>Yükleyin</upload> veya yapıştırın",
       "purposeLabel": "Kimlik",
       "purposePlaceholder": "Botun kimliği ve görevi",
-      "uploadPasteOrDrop": "veya kendi görselinizi yükleyin, yapıştırın ya da sürükleyip bırakın",
       "pasteHint": "{{shortcut}} ile görsel yapıştırın",
       "changePicture": "Resmi değiştir",
       "parts": {
@@ -30767,7 +30780,6 @@
         "failedFor": "{{name}} için resim oluşturulamadı.",
         "cancel": "İptal",
         "cancelRunning": "Oluşturmayı iptal et",
-        "edit": "Açıklamayı düzenle",
         "signedOut": "{{agent}} oturumu açık değil. Oturum açıp yeniden deneyin.",
         "signIn": "Oturum aç",
         "signInAgent": "{{agent}} oturumu aç",

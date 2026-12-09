@@ -15,7 +15,6 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'remark-parse',
   'remark-gfm',
   'remark-cjk-friendly',
-  'markdown-table',
   'hast-util-from-html-isomorphic',
   // Windows NSIS copies app.asar before external resources; bootstrap must not race resources/node_modules.
   'zod',

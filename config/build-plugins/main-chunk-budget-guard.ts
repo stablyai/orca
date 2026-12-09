@@ -69,7 +69,8 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
     ...ZOD_FREE_WORKER_ENTRY_NAMES,
     ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
-    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES
+    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+    ...Object.keys(PACKED_WORKER_CLOSURE_BUDGETS)
   ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
@@ -109,11 +110,14 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'orchestration-reader-entry': 1024 * 1024,
   'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
-  'profile-state-writer-worker-entry': 1024 * 1024,
+  // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
+  // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1040 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
+  'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024
@@ -133,6 +137,13 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'journal-sql-worker-entry': 2850 * 1024,
   'journal-sql-reader-entry': 2850 * 1024,
   'orca-profiles/profile-index-store': 3000 * 1024
+}
+
+const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
+  'usage-scan-worker-entry': 5 * 1024 * 1024,
+  'codex-account-copies-worker-entry': 5 * 1024 * 1024,
+  'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
+  'claude-profile-setup-worker-entry': 5 * 1024 * 1024
 }
 
 /**
@@ -262,7 +273,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
-          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS)
+          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS),
+          ...Object.entries(PACKED_WORKER_CLOSURE_BUDGETS)
         ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {

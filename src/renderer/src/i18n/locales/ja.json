@@ -5648,7 +5648,12 @@
             "updatedAgo": "{{time}}に更新",
             "notYetUpdated": "未更新",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
-            "unsupportedOwner": "{{server}} では使用量を利用できません"
+            "unsupportedOwner": "{{server}} では使用量を利用できません",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
@@ -13380,7 +13385,14 @@
           "usageLabel": "使用量",
           "usageTitle": "AI クレジット",
           "ghMismatch": "GitHub CLI では @{{ghLogin}} としてサインインしています。@{{copilotLogin}} の Copilot CLI キャッシュを使用しています。",
-          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）"
+          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）",
+          "signedIn": "サインイン済み",
+          "signedInFrom": "サインイン済みです。Orca は {{source}} から AI クレジットを読み取ります。",
+          "signedInGeneric": "このコンピューターで Copilot CLI を使ってサインインしています。",
+          "signedOut": "このコンピューターで GitHub Copilot CLI のサインインが見つかりませんでした",
+          "source": {
+            "cliCache": "Copilot CLI のキャッシュ"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
@@ -14390,7 +14402,8 @@
           "usingEnv": "環境変数 DEEPSEEK_API_KEY を使用しています",
           "notConfiguredHelp": "下で DeepSeek API キーを保存するか、環境変数 DEEPSEEK_API_KEY を設定してください。",
           "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
-          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。"
+          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。",
+          "subtitle": "DeepSeek API のプリペイド残高をステータスバーとモバイルで確認できます。"
         }
       },
       "right": {
@@ -17146,13 +17159,11 @@
           "b2735221f5": "読み込み中…",
           "8608ce4cb1": "Markdown プレビューはバイナリファイルでは利用できません。",
           "37a0e81fa6": "プレビューを読み込んでいます…",
-          "8b1a605bae": "このファイルは競合状態にありますが、編集できる作業ツリーファイルがありません。",
           "2a512bb46a": "再試行",
           "39f018b052": "ファイルをロードできません",
           "8a0898ae4c": "このファイルではテキストの差分を使用できません。",
           "3c6e71df22": "ブランチ比較では、このファイルのテキスト差分は使用できません。",
-          "6c4f1a8d2e": "チェック詳細を利用できません。",
-          "resolveConflictGuidance": "Git で競合を解決するか、片方の内容を復元してから再度開いてください。"
+          "6c4f1a8d2e": "チェック詳細を利用できません。"
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown プレビューを開く",
@@ -24206,6 +24217,9 @@
         "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
         "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} にインポート"
     }
   },
   "runtimeRpc": {
@@ -25180,6 +25194,7 @@
       "full": "リポジトリのルート",
       "back": "{{path}} に戻る",
       "retry": "再試行",
+      "startingDistro": "{{distro}} を起動しています…",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
@@ -28058,7 +28073,6 @@
         "failedFor": "{{name}} の画像を生成できませんでした。",
         "cancel": "キャンセル",
         "cancelRunning": "生成をキャンセル",
-        "edit": "説明の編集",
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
         "signIn": "サインイン",
         "signInAgent": "{{agent}} にサインイン",
@@ -28440,10 +28454,8 @@
       "hostUpdate": "{{host}} の Orca を更新",
       "hostNoBots": "{{host}} の Orca はまだボットを実行できません",
       "fromTemplate": "テンプレート",
-      "uploadOrPaste": "<upload>アップロード</upload>または貼り付け",
       "purposeLabel": "人物像",
       "purposePlaceholder": "何者で、何をするか",
-      "uploadPasteOrDrop": "または画像をアップロード・貼り付け・ドロップ",
       "pasteHint": "{{shortcut}} で画像を貼り付け",
       "changePicture": "画像を変更",
       "hostNeedsServer": "Orca サーバーが必要",
