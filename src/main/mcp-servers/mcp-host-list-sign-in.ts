@@ -2,11 +2,10 @@
 // telling clients when one changes outside an mcpServers.* call.
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
-import { botToolSignInUnreadable } from '../../shared/bot-tool-sign-in'
 import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
-import { adoptLostBotToolSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
+import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -16,10 +15,10 @@ export const noSignIn = (): McpServersError =>
   new McpServersError('mcp_server_no_sign_in', 'Orca doesn’t sign in to this server.')
 
 /**
- * The server's sign-in, when Orca signs in to it. `starting`: a new sign-in starts on it, so a saved
- * entry that doesn't open here (a reset keychain) is replaced with a signed-out sign-in, but only
- * when the address asks for one: a key server keeps its entry for Edit. Throws
- * `BotToolSignInError` when the address can't be signed in to.
+ * The server's sign-in, when Orca signs in to it. `starting`: a new sign-in starts on it, so a
+ * lost or unreadable saved entry is replaced with a signed-out sign-in, but only when the address
+ * asks for one: a key server keeps its entry for Edit. Throws `BotToolSignInError` when the
+ * address can't be signed in to.
  */
 export async function mcpServerSignInKey(
   id: string,
@@ -36,15 +35,16 @@ export async function mcpServerSignInKey(
   if (stored.oauth(credentialId)) {
     return key
   }
-  if (!starting || !stored.unreadable(credentialId)) {
+  const lost = starting ? lostBotToolLogin(stored, server) : null
+  if (!lost) {
     return null
   }
   const replaced = await adoptLostBotToolSignIn(
     folder,
     credentialId,
     server.url,
-    'unreadable',
-    starting.signal
+    lost,
+    starting?.signal
   )
   // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
   return replaced ? key : null
@@ -61,8 +61,8 @@ export async function signOutMcpServer(
     await signOutBotTool(key)
     return storedView(folder, id)
   }
-  // One whose saved entry doesn't open here has no sign-in to end; an older phone still offers it.
-  if (!key && !botToolSignInUnreadable(before.signIn)) {
+  // One whose saved entry is lost or doesn't open here has no sign-in to end; an older phone still offers it.
+  if (!key && before.signIn?.state !== 'lost') {
     throw noSignIn()
   }
   return before

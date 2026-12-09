@@ -14,6 +14,7 @@ import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
 
@@ -74,10 +75,30 @@ async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFi
   }
 }
 
+function isInsecureOAuthUrl(url: string): boolean {
+  try {
+    return !isSecureOAuthEndpoint(new URL(url))
+  } catch {
+    return false
+  }
+}
+
 function cachedFix(url: string): CachedFix {
   const kept = fixes.get(url)
   if (kept && now() - kept.at < kept.ttl) {
     return kept
+  }
+  if (isInsecureOAuthUrl(url)) {
+    const entry: CachedFix = {
+      at: now(),
+      ttl: FIX_TTL_MS,
+      fix: Promise.resolve('key'),
+      answer: 'key',
+      shown: 'key',
+      listed: new Set(kept?.listed)
+    }
+    fixes.set(url, entry)
+    return entry
   }
   // A settled null is an answer too: only a probe still running falls back to what it showed.
   const shown = !kept ? null : kept.answer !== undefined ? kept.answer : kept.shown

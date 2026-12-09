@@ -629,6 +629,46 @@ describe('what an app’s address needs', () => {
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
+
+  it('probes plain-http off-loopback servers for open MCP, refuses 401 and non-http schemes, and short-circuits saved-tool probes', async () => {
+    const initialize = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        serverInfo: { name: 'lan', version: '1' }
+      }
+    })
+    const openFetch = async () =>
+      new Response(initialize, { status: 200, headers: { 'content-type': 'application/json' } })
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: openFetch })
+    ).toEqual({
+      kind: 'none'
+    })
+
+    const unauthorizedFetch = async () => new Response('unauthorized', { status: 401 })
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: unauthorizedFetch })
+    ).toEqual({ kind: 'unsupported' })
+
+    let called = false
+    const spyFetch = async () => {
+      called = true
+      return new Response('ok', { status: 200 })
+    }
+    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spyFetch })).toEqual({
+      kind: 'unsupported'
+    })
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', {
+        clientRefusalIsUnsupported: true,
+        fetch: spyFetch
+      })
+    ).toEqual({ kind: 'unsupported' })
+    expect(called).toBe(false)
+  })
 })
 
 describe('the fetch every sign-in request goes through', () => {
