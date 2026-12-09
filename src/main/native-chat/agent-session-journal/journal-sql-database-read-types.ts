@@ -3,6 +3,7 @@ import type {
   RewindCheckpointRead,
   RewindCheckpointReadResult
 } from '../checkpoints/rewind-checkpoint-sqlite'
+import type { JournalRecordSnapshot } from '../../runtime/agent-session/records/agent-session-record-snapshot'
 import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import type { StoredAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { readCommandReceipt } from './writing/command-receipt-table'
@@ -54,6 +55,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
   | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }
+  | { kind: 'records-snapshot'; snapshot: JournalRecordSnapshot }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
   | { kind: 'sessions'; sessionIds: string[] }
