@@ -1087,7 +1087,8 @@
       "agentActivityLayout": "Agent activity layout",
       "allGroups": "All groups",
       "ungrouped": "Ungrouped",
-      "selectedGroups": "{{count}} groups"
+      "selectedGroups_one": "{{count}} group",
+      "selectedGroups_other": "{{count}} groups"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",

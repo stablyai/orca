@@ -171,10 +171,21 @@ function normalizeCollapsedGroups(keys: readonly string[]): readonly string[] {
 export function withSupportedGroupBy(view: MobileViewState): MobileViewState {
   const groupBy = isGroupBy(view.groupBy) ? view.groupBy : INITIAL_MOBILE_VIEW.groupBy
   const collapsedGroups = normalizeCollapsedGroups(view.collapsedGroups)
-  if (groupBy === view.groupBy && collapsedGroups === view.collapsedGroups) {
+  // Version-1 caches omit filterProjectGroupIds; default empty so first paint cannot read .length on undefined.
+  const filterProjectGroupIds =
+    view.filters.filterProjectGroupIds ?? NO_WORKSPACE_ROW_FILTERS.filterProjectGroupIds
+  const filters =
+    filterProjectGroupIds === view.filters.filterProjectGroupIds
+      ? view.filters
+      : { ...view.filters, filterProjectGroupIds }
+  if (
+    groupBy === view.groupBy &&
+    collapsedGroups === view.collapsedGroups &&
+    filters === view.filters
+  ) {
     return view
   }
-  return { ...view, groupBy, collapsedGroups }
+  return { ...view, groupBy, collapsedGroups, filters }
 }
 
 function isSortBy(value: string | undefined): value is PersistedUIState['sortBy'] {

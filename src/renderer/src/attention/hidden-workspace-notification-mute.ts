@@ -25,7 +25,8 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     state.settings?.notifications?.notifyHiddenWorkspaces !== false ||
     !state.persistedUIReady ||
     !state.workspaceSessionReady ||
-    !sidebarHasActiveFilters(state)
+    // Groups must not change notification muting: ignore that selection in the active-filter gate.
+    !sidebarHasActiveFilters({ ...state, filterProjectGroupIds: [] })
   ) {
     return false
   }
