@@ -46,13 +46,12 @@ describe('shared Codex server isolation and telemetry', () => {
 
   it('reports shared server problems without reporting planned stops or cancelled opens', async () => {
     const problems: CodexSharedServerProblemReason[] = []
-    const stages: CodexSharedServerProblemFacts['props']['stage'][] = []
+    const payloads: (CodexSharedServerProblemFacts['props'] & {
+      reason: CodexSharedServerProblemReason
+    })[] = []
     setCodexSharedServerProblemTelemetry((reason, facts) => {
       problems.push(reason)
-      stages.push(facts.props.stage)
-      expect(codexSharedServerProblemSchema.safeParse({ reason, ...facts.props }).success).toBe(
-        true
-      )
+      payloads.push({ reason, ...facts.props })
     })
 
     // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
@@ -164,7 +163,16 @@ describe('shared Codex server isolation and telemetry', () => {
       'join_failed',
       'system_home_refused'
     ])
-    expect(stages).toEqual(['running', 'request_silent', 'stop', 'other_join', 'other_join'])
+    expect(payloads.map(({ stage }) => stage)).toEqual([
+      'running',
+      'request_silent',
+      'stop',
+      'other_join',
+      'other_join'
+    ])
+    expect(
+      payloads.every((payload) => codexSharedServerProblemSchema.safeParse(payload).success)
+    ).toBe(true)
   })
 
   it('validates strict enum-only payloads for launch and problem schemas', () => {
