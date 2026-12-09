@@ -180,3 +180,19 @@ it('still refuses a launch with no kept agent when its bot pin cannot be prepare
   vi.mocked(prepareClaudeLaunchAccount).mockRejectedValueOnce(refusal)
   await expect(launch()).rejects.toBe(refusal)
 })
+
+it('keeps the pin refusal when the kept home cannot read history found in another account', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(KEPT)
+  const refusal = new AgentSessionPreSpawnError(new Error('signed out'), {
+    reason: 'claudeBotAccountUnavailable'
+  })
+  vi.mocked(prepareClaudeLaunchAccount).mockRejectedValueOnce(refusal)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch part reads only these two fields of the provider context.
+  vi.mocked(activeProviderContext).mockReturnValue({ head: null, pendingClear: true } as never)
+  vi.mocked(claudeLaunchResumesTranscript).mockRejectedValue(
+    new AgentSessionPreSpawnError(new Error('elsewhere'), { reason: 'historyInOtherAccount' })
+  )
+  const launched = await launch()
+  expect(launched.accountRecipe).toEqual(KEPT)
+  expect(launched.freshSpawnRefusal).toBe(refusal)
+})
