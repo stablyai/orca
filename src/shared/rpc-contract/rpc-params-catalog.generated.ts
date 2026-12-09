@@ -18,6 +18,7 @@ import {
   BotGroupReorder,
   BotGroupSend,
   BotGroupStop,
+  BotGroupTurnRows,
   BotGroupUpdate
 } from '../bots/bot-group'
 import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
@@ -77,6 +78,10 @@ import { DelegatedMobileDeviceSyncParamsSchema } from '../remote-runtime/pairing
 import { DelegatedPhoneServerOfferParamsSchema } from '../remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { RegisterDeviceKeyParamsSchema } from '../remote-runtime/pairing/device-key-registration-contract'
 import { DeclareOrcaAccountParamsSchema } from '../remote-runtime/pairing/paired-desktop-account-contract'
+import {
+  PairedDesktopCreateMobileOfferParamsSchema,
+  PairedDesktopRevokeMobileParamsSchema
+} from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { PairingCreateOfferParamsSchema } from '../remote-runtime/pairing/pairing-create-offer-contract'
 import { PairingRevokeDeviceParamsSchema } from '../remote-runtime/pairing/pairing-device-admin-contract'
 import { PairingGetDirectEndpointsParamsSchema } from '../remote-runtime/pairing/pairing-direct-endpoints-contract'
@@ -196,6 +201,10 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotDiscordDefaultBot,
+  BotDiscordGuild,
+  BotDiscordPeople,
+  BotDiscordUnlink,
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
@@ -261,6 +270,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatAdoptContinuedHome,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -308,7 +318,8 @@ import {
   PageZoom,
   ReadImage,
   Reload,
-  SiteColorScheme
+  SiteColorScheme,
+  SiteFitWidth
 } from './browser/browser-core-params'
 import { ExtensionList, ExtensionReload } from './browser/browser-extension-params'
 import { DropFiles, MouseClick } from './browser/browser-extras-params'
@@ -1408,6 +1419,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
@@ -1442,6 +1454,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.discord.disconnect': BotDiscordGuild,
+  'bots.discord.guilds': null,
+  'bots.discord.install': null,
+  'bots.discord.join': BotDiscordGuild,
+  'bots.discord.people': BotDiscordPeople,
+  'bots.discord.setDefaultBot': BotDiscordDefaultBot,
+  'bots.discord.state': null,
+  'bots.discord.unlink': BotDiscordUnlink,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
@@ -1460,6 +1480,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.send': BotGroupSend,
   'bots.groups.stop': BotGroupStop,
+  'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
@@ -1659,6 +1680,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
   'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.setSiteFitWidth': SiteFitWidth,
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,
@@ -2209,6 +2231,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.getDirectEndpoints': PairingGetDirectEndpointsParamsSchema,
   'pairing.getEndpoints': PairingGetEndpointsParamsSchema,
   'pairing.listDevices': null,
+  'pairing.pairedDesktop.createMobileOffer': PairedDesktopCreateMobileOfferParamsSchema,
+  'pairing.pairedDesktop.listMobile': null,
+  'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
@@ -2464,6 +2489,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':
     WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,

@@ -7,12 +7,13 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import {
-  formatResetDuration,
-  validResetAt
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  formatResetCreditsAvailableLabel,
+  type ResetCreditUnsupportedRuntime
+} from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -35,7 +36,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -64,7 +65,7 @@ export function formatResetCreditExpiry(
   if (!expiresAt || validResetAt(expiresAt) === null) {
     return null
   }
-  const duration = formatResetDuration(expiresAt - Date.now())
+  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
   if (duration === 'now') {
     return count > 1
       ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
@@ -297,12 +298,16 @@ export function ProviderPanel({
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const resetCreditCount =
-    showResetCredits && p.provider === 'codex'
-      ? (p.rateLimitResetCredits?.availableCount ?? null)
-      : null
+  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
+  const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
+    p.provider === 'antigravity'
+      ? 'antigravity'
+      : p.usageMetadata?.readingAccount?.runtime === 'wsl'
+        ? 'wsl'
+        : undefined
   const resetCreditExpiry =
-    resetCreditCount != null
+    resetCreditCount !== null
       ? recomputeOn([now], () =>
           formatResetCreditExpiry(p.rateLimitResetCredits?.nextExpiresAt, resetCreditCount, t)
         )
@@ -323,16 +328,18 @@ export function ProviderPanel({
             {updatedAgo}
             {refreshButton}
           </div>
-          {resetCreditCount !== null && resetCreditCount !== undefined ? (
+          {resetCreditCount !== null ? (
             <div className={mutedClass}>
-              {t(
-                'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
-                '{{count}} rate-limit resets available',
-                {
-                  count: resetCreditCount,
-                  defaultValue_one: '{{count}} rate-limit reset available'
-                }
-              )}
+              {resetCreditUnsupported
+                ? formatResetCreditsAvailableLabel(resetCreditCount, resetCreditUnsupported, t)
+                : t(
+                    'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
+                    '{{count}} resets available',
+                    {
+                      count: resetCreditCount,
+                      defaultValue_one: '{{count}} reset available'
+                    }
+                  )}
             </div>
           ) : null}
           {resetCreditExpiry ? <div className={faintClass}>{resetCreditExpiry}</div> : null}

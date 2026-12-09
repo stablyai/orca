@@ -44,7 +44,7 @@ export type TerminalCreateOptions = {
   /** Main-internal: whether `startupPrompt` rode the launch command. Called once the plan is built. */
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
-  startupFollowup?: { agent: TuiAgent; prompt: string }
+  startupFollowup?: { agent: TuiAgent; prompt: string; onSettled?: (accepted: boolean) => void }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */
   agentArgs?: string | null
   extraAgentArgs?: string

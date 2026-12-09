@@ -12,6 +12,10 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import {
+  preserveStagedWorktreeDetachedHead,
+  removeMissingWorktreeRegistration
+} from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
@@ -218,8 +222,22 @@ export async function cleanupCompanionMembersForWorktree(args: {
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
-        } else {
-          await runTaskFolderGit(member.sourcePath, ['worktree', 'prune']).catch(() => undefined)
+        } else if (await pathExists(member.sourcePath)) {
+          const wslDistro = parseWslUncPath(member.sourcePath)?.distro
+          const companionGitOptions = wslDistro ? { wslDistro } : {}
+          await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
+            ...companionGitOptions,
+            force: args.force,
+            beforeDisposeStaged: async (stagedDir) => {
+              await preserveStagedWorktreeDetachedHead(
+                stagedDir,
+                member.sourcePath,
+                member.checkoutPath,
+                { branch: member.branch ?? '', head: '' },
+                companionGitOptions
+              )
+            }
+          })
         }
         // Only delete branches Orca created AND that were still checked out in this companion worktree.
         if (
