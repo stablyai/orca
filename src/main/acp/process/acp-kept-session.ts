@@ -1,8 +1,6 @@
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
-
-export type { AcpRelayedProcess }
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {

@@ -1,8 +1,6 @@
 import { useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
 import {
   WORKSPACE_ARCHIVE_SUPPORTED,
   WORKSPACE_CLEANUP_POLICY_MAX_DAYS,
@@ -10,9 +8,7 @@ import {
   type WorkspaceCleanupInactiveAction,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { Collapse } from '@/components/ui/collapse'
-import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import {
   NumberField,
@@ -24,17 +20,14 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
-import {
-  WorkspaceCleanupWorkspaceLine,
-  workspaceCleanupRowKey
-} from './workspace-cleanup-workspace-line'
 import type { WorkspaceCleanupRuleKey } from './workspace-cleanup-rule-keys'
 import type { WorkspaceCleanupRulePreviewController } from './use-workspace-cleanup-rule-previews'
+import {
+  WorkspaceCleanupRuleRowCard,
+  type WorkspaceCleanupRuleMatches
+} from './workspace-cleanup-rule-preview-well'
 
-export type WorkspaceCleanupRuleMatches = {
-  rows: WorkspaceCleanupPreviewRow[]
-  sizeBytes: number
-}
+export type { WorkspaceCleanupRuleMatches }
 
 /**
  * `checking`: turning a rule on, while its preview runs. `enabling`: that preview found nothing new
@@ -133,90 +126,47 @@ export function WorkspaceCleanupRuleRows({
     const canPreview = !shownOn && !rules[key].enabled && Boolean(previewRule)
     return (
       <SearchableSetting {...search[key]} forceVisible={forceVisible}>
-        <SettingsRow
+        <WorkspaceCleanupRuleRowCard
           label={<SettingsTitleWithBadge title={search[key].title} badge={badge} />}
-          description={
-            <>
-              {description}
-              {checking ? (
-                <span role="status" className="mt-1 flex items-center gap-1.5 text-foreground">
-                  <Loader2 className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
-                  {t(
-                    'components.settings.workspaceCleanup.rules.checking',
-                    'Checking which workspaces match…'
-                  )}
-                </span>
-              ) : checkFailed ? (
-                <span
-                  id={failed ? errorId : undefined}
-                  role="alert"
-                  className="mt-1 block text-destructive"
-                >
-                  {t(
-                    'components.settings.workspaceCleanup.rules.checkFailed',
-                    "Couldn't check which workspaces match."
-                  )}{' '}
-                  <button
-                    type="button"
-                    onClick={failed ? operation?.onRetry : () => previewRule?.onPreview(key)}
-                    className="font-medium underline decoration-destructive/50 underline-offset-4 hover:decoration-destructive"
-                  >
-                    {t('components.settings.workspaceCleanup.retry', 'Try again')}
-                  </button>
-                </span>
-              ) : matches?.[key] && rules[key].enabled ? (
-                <RuleMatchesLine matches={matches[key]} />
-              ) : previewEntry?.state === 'ready' ? (
-                <RuleMatchesLine
-                  key={previewEntry.version}
-                  matches={previewEntry.matches}
-                  defaultOpen
-                  showEmpty
-                />
-              ) : null}
-            </>
+          ruleTitle={search[key].title}
+          description={description}
+          enabled={rules[key].enabled}
+          canPreview={canPreview}
+          previewDisabled={disabled || held}
+          checking={checking}
+          checkFailed={checkFailed}
+          errorId={failed ? errorId : undefined}
+          onRetry={() => (failed ? operation?.onRetry() : previewRule?.onPreview(key))}
+          onPreview={() => previewRule?.onPreview(key)}
+          matches={matches?.[key]}
+          readyPreview={
+            previewEntry?.state === 'ready'
+              ? { matches: previewEntry.matches, version: previewEntry.version }
+              : undefined
           }
           control={
-            <div className="flex items-center gap-2">
-              {canPreview ? (
-                <Button
-                  type="button"
-                  variant="ghost-muted"
-                  size="xs"
-                  disabled={disabled || held || previewEntry?.state === 'loading'}
-                  aria-label={t(
-                    'components.settings.workspaceCleanup.rules.previewRuleAria',
-                    'Preview {{rule}}',
-                    { rule: search[key].title }
-                  )}
-                  onClick={() => previewRule?.onPreview(key)}
-                >
-                  {t('components.settings.workspaceCleanup.rules.preview', 'Preview')}
-                </Button>
-              ) : null}
-              <Switch
-                ref={operation ? (element) => operation.switchRef(key, element) : undefined}
-                // Shown On while its turn-on is checked or saved; screen readers hear the saved value.
-                checked={shownOn}
-                aria-checked={rules[key].enabled}
-                aria-disabled={held ? true : undefined}
-                aria-describedby={failed ? errorId : undefined}
-                disabled={disabled}
-                pending={
-                  phase === null
-                    ? undefined
-                    : shownOn && !rules[key].enabled
-                      ? 'turning-on'
-                      : 'saving'
+            <Switch
+              ref={operation ? (element) => operation.switchRef(key, element) : undefined}
+              // Shown On while its turn-on is checked or saved; screen readers hear the saved value.
+              checked={shownOn}
+              aria-checked={rules[key].enabled}
+              aria-disabled={held ? true : undefined}
+              aria-describedby={failed ? errorId : undefined}
+              disabled={disabled}
+              pending={
+                phase === null
+                  ? undefined
+                  : shownOn && !rules[key].enabled
+                    ? 'turning-on'
+                    : 'saving'
+              }
+              onCheckedChange={() => {
+                if (!held) {
+                  onToggle(key)
                 }
-                onCheckedChange={() => {
-                  if (!held) {
-                    onToggle(key)
-                  }
-                }}
-                aria-label={search[key].title}
-              />
-            </div>
+              }}
+              aria-label={search[key].title}
+            />
           }
         />
         {key === 'inactive' ? (
@@ -332,65 +282,5 @@ function InactiveRuleOptions({
         />
       ) : null}
     </div>
-  )
-}
-
-function RuleMatchesLine({
-  matches,
-  defaultOpen = false,
-  showEmpty = false
-}: {
-  matches: WorkspaceCleanupRuleMatches
-  defaultOpen?: boolean
-  showEmpty?: boolean
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const [open, setOpen] = useState(defaultOpen)
-  if (matches.rows.length === 0) {
-    return showEmpty ? (
-      <span className="mt-1 block tabular-nums">
-        {t('components.settings.workspaceCleanup.rules.matchesZero', 'Matches 0 workspaces now')}
-      </span>
-    ) : null
-  }
-  return (
-    <>
-      <span className="mt-1 block tabular-nums">
-        {t(
-          'components.settings.workspaceCleanup.rules.matchesCount',
-          'Matches {{count}} workspaces now',
-          { count: matches.rows.length, defaultValue_one: 'Matches 1 workspace now' }
-        )}
-        {/* A no-break space keeps each "·" ending its line, so wrapped lines never start with one. */}
-        {matches.sizeBytes > 0 ? (
-          <>
-            {'\u00a0· '}
-            <span className="whitespace-nowrap">{formatBytes(matches.sizeBytes)}</span>
-          </>
-        ) : null}
-        {'\u00a0· '}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          className="underline decoration-muted-foreground/50 underline-offset-4 hover:text-foreground"
-        >
-          {open
-            ? t('components.settings.workspaceCleanup.rules.hideMatches', 'Hide')
-            : t('components.settings.workspaceCleanup.rules.showMatches', 'Show')}
-        </button>
-      </span>
-      <Collapse open={open}>
-        <div className="mt-1 space-y-0.5">
-          {matches.rows.map((row) => (
-            <WorkspaceCleanupWorkspaceLine
-              key={workspaceCleanupRowKey(row)}
-              workspace={row}
-              trailing={row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : undefined}
-            />
-          ))}
-        </div>
-      </Collapse>
-    </>
   )
 }

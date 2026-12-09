@@ -9,10 +9,16 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
+  WslMoveNewHostFailure,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
+import { withWslMoveUserAskLapsed, withWslMoveUserListEdits } from './wsl-move-orchestrator-retake'
 import {
+  applyWslMoveNewHostAccepted,
+  applyWslMoveNewHostRefused,
+  applyWslMoveNewHostReleased,
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
@@ -33,12 +39,20 @@ export type WslMoveOrchestratorStepContext = {
   ports: WslMoveOrchestratorPorts
   /** The distro's record when the step began. */
   record: WslMoveOrchestratorRecord
-  /** True when the stored record is no longer `seen`. */
+  /** True when the stored record is no longer `seen` (the user's list marks aside). */
   changedUnder: (seen: WslMoveOrchestratorRecord) => boolean
-  /** Stores the record and returns the one now stored. */
+  /** The record stored now. */
+  current: () => WslMoveOrchestratorRecord | undefined
+  /** The user's Move from `distro-replaced`: the old moves are released before the preview. */
+  newHost?: boolean
+  /**
+   * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
+   * the re-take's automations it moves, so those it drops stay off.
+   */
   commit: (
     next: WslMoveOrchestratorRecord,
-    cause?: WslMovePreview | WslMoveResult
+    cause?: WslMovePreview | WslMoveResult,
+    retakeSettled?: boolean
   ) => WslMoveOrchestratorRecord
 }
 
@@ -52,6 +66,17 @@ export function readWslMoveFinishedMove(
   } catch {
     return 'unknown'
   }
+}
+
+/** The finished move as R38 checks it: a new GUID the user's Move accepted counts as its own. */
+export function wslMoveAcceptedFinishedMove(
+  record: WslMoveOrchestratorRecord,
+  finished: WslMoveFinishedMove
+): WslMoveFinishedMove {
+  const accepted = record.acceptedDistro
+  return accepted?.migrationId === finished.migrationId
+    ? { ...finished, distroGuid: accepted.distroGuid }
+    : finished
 }
 
 /** A port that throws is a transient failure, never a lost record. */
@@ -74,7 +99,10 @@ export async function runWslMoveOrchestratorStep(
   distro: string,
   trigger: WslMoveOrchestratorTrigger
 ): Promise<void> {
-  const { ports, changedUnder, commit } = context
+  const { ports, changedUnder } = context
+  // The user's Remove and Add on host marks, made during this step, stay on what it stores.
+  const commit: WslMoveOrchestratorStepContext['commit'] = (next, cause, retakeSettled) =>
+    context.commit(withWslMoveUserListEdits(context.current(), next), cause, retakeSettled)
   const now = (): number => ports.now()
   const apply = (
     record: WslMoveOrchestratorRecord,
@@ -115,17 +143,47 @@ export async function runWslMoveOrchestratorStep(
   if (finished === 'unknown') {
     return
   }
-  if (finished) {
+  // The user's Move to a replaced distro's host already answered R38: it goes ahead.
+  if (finished && !context.newHost) {
     const verdict = await ports
-      .checkMovedDistro(distro, finished)
+      .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(record, finished))
       .catch((): WslMovedDistroVerdict => 'unknown')
     if (changedUnder(record)) {
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
   }
+  if (finished && trigger === 'user' && context.newHost) {
+    const release = await ports
+      .releaseForNewHost(distro)
+      .catch((error: unknown): WslMoveNewHostRelease => ({
+        kind: 'failed',
+        detail: error instanceof Error ? error.message : 'release_failed'
+      }))
+    if (changedUnder(record)) {
+      // The user chose meanwhile: what the release turned off here must not stay off unseen.
+      if (release.kind === 'released') {
+        await ports.turnOnRetakeAutomations(release.automations).catch(() => {})
+      }
+      return
+    }
+    if (release.kind !== 'released') {
+      commit(
+        release.kind === 'held'
+          ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, release.left, now())
+          : applyWslMoveNewHostRefused(record, newHostRefusal(release), now())
+      )
+      return
+    }
+    record = commit(applyWslMoveNewHostReleased(record, release, now()))
+  }
+  const lapsed = withWslMoveUserAskLapsed(record, now())
+  if (lapsed !== record) {
+    record = commit(lapsed)
+  }
   // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
-  if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
+  // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
+  if (trigger !== 'user' && !record.userAsked && !ports.autoMovesBridgeProjects()) {
     return
   }
   if (!mayStartWslMove(record, trigger, now(), ports.appVersion)) {
@@ -150,7 +208,12 @@ export async function runWslMoveOrchestratorStep(
   if (changedUnder(record)) {
     return
   }
-  record = commit(apply(record, preview), preview)
+  const previewed = apply(record, preview)
+  // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
+  record = commit(
+    previewed.state.kind === 'moving' ? { ...previewed, answer: null } : previewed,
+    preview
+  )
   if (record.state.kind !== 'moving') {
     return
   }
@@ -159,10 +222,44 @@ export async function runWslMoveOrchestratorStep(
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
+  // A re-take's automations turn back on only now, once the port has waited and still starts it:
+  // the move carries those of its projects, and the rest ran here before and run here again.
+  const retake = record.retakeAutomations
+  let prepared = false
+  const prepare = retake
+    ? async () => {
+        await ports.turnOnRetakeAutomations(retake)
+        prepared = true
+      }
+    : undefined
   const result = await settle(() =>
-    ports.start(distro, () => !changedUnder(started), fromPreview, initiator)
+    ports.start(distro, () => !changedUnder(started), fromPreview, initiator, prepare)
   )
-  if (!changedUnder(record)) {
-    commit(apply(record, result), result)
+  // A record changed by something that left the move running takes the result too: a step never
+  // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.
+  const base = changedUnder(record) ? context.current() : record
+  if (base?.state.kind === 'moving') {
+    const next = apply(base, result)
+    const { retakeAutomations: _turnedOn, ...settled } = next
+    commit(prepared ? settled : next, result, prepared)
   }
+}
+
+const FAILURES: Record<string, WslMoveNewHostFailure> = {
+  folders_unreadable: 'folders-unreadable',
+  registry_unreadable: 'registry-unreadable',
+  move_running: 'move-running'
+}
+
+/** What the offer says after the user's Move could not use the new host; never nothing. */
+function newHostRefusal(
+  release: Exclude<WslMoveNewHostRelease, { kind: 'held' | 'released' }>
+): { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } {
+  if (release.kind === 'unreachable') {
+    return { unreachable: true }
+  }
+  // Truncated: a connect error can carry a long remote detail.
+  const detail = release.kind === 'connect-failed' ? release.message : release.detail
+  const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
+  return failed ? { failed } : { error: detail.slice(0, 2_000) }
 }

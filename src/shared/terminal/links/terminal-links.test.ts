@@ -407,6 +407,35 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
+    ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+  ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname: 'Dev-Mac.local'
+      })
+    ).toEqual({ kind: 'file-url', target: { filePath, line, column: null } })
+  })
+
+  it.each([
+    ['file://other-mac.local/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://dev-mac/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local//attacker.example/share/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local/tmp/a.txt', null]
+  ])('keeps blocking OSC file URL %s with local hostname %s', (target, localHostname) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname
+      })
+    ).toBeNull()
+  })
+
+  it.each([
     '\\\\fileserver\\share\\file.ts',
     'file://fileserver/share/file.ts',
     '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',

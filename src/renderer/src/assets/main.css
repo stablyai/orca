@@ -1819,7 +1819,7 @@ body[data-modal-overlay-open]
 
 /* The right sidebar's header strip and activity icons sit on the frame; below them its panel
    (RightSidebarPanelCard) keeps its --sidebar fill, so its content has a surface. */
-[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
+[data-shell-card] :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
   background-color: transparent;
 }
 
@@ -1889,7 +1889,7 @@ body[data-modal-overlay-open]
   :is(
     .titlebar,
     .titlebar-left-floating,
-    :has(> [data-right-sidebar-panel-card]),
+    [data-right-sidebar-panel-column],
     .side-activity-bar-windows-inset
   ) {
   background-color: var(--shell-frame);

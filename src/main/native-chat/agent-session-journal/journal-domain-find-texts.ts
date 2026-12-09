@@ -1,5 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
+import { findFoldedText } from '../../../shared/locale-lowercase-index'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   nativeChatFindSource,
@@ -25,7 +25,7 @@ const FIND_SINGLE_REPLY_BYTES = (3 * JOURNAL_READER_REPLY_BYTE_LIMIT) / 4
 /** Each row's drawn prose text, parsed here on the reader rather than on main. */
 export function readJournalFindTexts(
   scope: JournalSqlScope,
-  { itemIds, foldedQuery }: JournalFindTextsRead
+  { itemIds, foldedQuery, foldSearchVariants }: JournalFindTextsRead
 ): JournalFindTextsResult {
   const { prefix, epoch } = scope
   const size = findTextSizeStatement(scope)
@@ -60,7 +60,7 @@ export function readJournalFindTexts(
     const revision = Number(header.revision)
     const text =
       bytes <= FIND_SINGLE_SOURCE_BYTES
-        ? foldFindText(scope, payload.get(...prefix, itemId)?.payload_json)
+        ? foldFindText(scope, payload.get(...prefix, itemId)?.payload_json, foldSearchVariants)
         : null
     sourceBytes += bytes
     replyBytes += entryBytes
@@ -96,10 +96,14 @@ function findTextPayloadStatement({ db }: JournalSqlScope) {
   )
 }
 
-function foldFindText({ db, prefix }: JournalSqlScope, payload: unknown): string {
+function foldFindText(
+  { db, prefix }: JournalSqlScope,
+  payload: unknown,
+  foldSearchVariants: boolean
+): string {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the admitted payload holds the stored render item.
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
   const source = message && nativeChatFindSource(message)
-  return source ? buildLocaleLowercaseIndex(nativeChatFindText(source), false).text : ''
+  return source ? findFoldedText(nativeChatFindText(source), foldSearchVariants) : ''
 }
