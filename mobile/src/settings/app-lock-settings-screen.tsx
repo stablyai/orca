@@ -32,6 +32,18 @@ function delayLabel(t: Translate, delayMs: number): string {
   }
 }
 
+function enrolled(level: LocalAuthentication.SecurityLevel): boolean {
+  return level !== LocalAuthentication.SecurityLevel.NONE
+}
+
+/** A fresh enrollment check: a cached answer can be minutes old and the PIN can be gone by now. */
+async function currentEnrollment(): Promise<boolean> {
+  const level = await LocalAuthentication.getEnrolledLevelAsync().catch(
+    () => LocalAuthentication.SecurityLevel.NONE
+  )
+  return enrolled(level)
+}
+
 /**
  * The lock's two settings: whether it asks at all, and how long the app may sit in the background
  * before it does. Kept on this phone, not on the paired computer: it has to work before pairing.
@@ -40,55 +52,92 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
   const t = useMobileTranslation()
   const [prefs, setPrefs] = useState<AppLockPrefs | null>(null)
   const [hasCredential, setHasCredential] = useState<boolean | null>(null)
+  const [readFailed, setReadFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // One write at a time: a slow failure must not roll back a newer choice.
   const savingRef = useRef(false)
+  // Mirrors the preferences for the foreground listener, which must not reload confirmed ones.
+  const prefsRef = useRef<AppLockPrefs | null>(null)
+
+  useEffect(() => {
+    prefsRef.current = prefs
+  }, [prefs])
 
   useEffect(() => {
     let disposed = false
-    void Promise.all([
-      loadAppLockPrefs(),
-      LocalAuthentication.getEnrolledLevelAsync().catch(
-        () => LocalAuthentication.SecurityLevel.NONE
-      )
-    ]).then(([loaded, level]) => {
+    void Promise.all([loadAppLockPrefs(), currentEnrollment()]).then(([loaded, enrolledNow]) => {
       if (disposed) {
         return
       }
       setPrefs(loaded)
-      setHasCredential(level !== LocalAuthentication.SecurityLevel.NONE)
-      setError(loaded === null ? t('appLock.readFailed', 'Could not read the lock setting.') : null)
+      setHasCredential(enrolledNow)
+      setReadFailed(loaded === null)
     })
     return () => {
       disposed = true
     }
-  }, [t])
+  }, [])
 
-  // The phone can gain or lose its PIN while the screen is in the background, so re-check it.
-  // Preferences are read on mount only: a refresh racing an edit could restore the older value.
+  // The phone can gain or lose its credential while this screen is in the background. The stored
+  // preference is re-read only while it is still unknown: no edit is possible in that state, so the
+  // read cannot overwrite a newer choice.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
         return
       }
-      void LocalAuthentication.getEnrolledLevelAsync()
-        .catch(() => LocalAuthentication.SecurityLevel.NONE)
-        .then((level) => setHasCredential(level !== LocalAuthentication.SecurityLevel.NONE))
+      void currentEnrollment().then(setHasCredential)
+      if (prefsRef.current !== null) {
+        return
+      }
+      void loadAppLockPrefs().then((loaded) => {
+        if (loaded === null) {
+          return
+        }
+        setPrefs(loaded)
+        setReadFailed(false)
+      })
     })
     return () => subscription.remove()
   }, [])
 
+  const retryRead = useCallback(() => {
+    void loadAppLockPrefs().then((loaded) => {
+      if (loaded === null) {
+        return
+      }
+      setPrefs(loaded)
+      setReadFailed(false)
+      setError(null)
+    })
+  }, [])
+
   const setEnabled = useCallback(
     async (enabled: boolean) => {
-      // Without a confirmed read there is nothing to edit: the switch and the row stay disabled.
+      // Without a confirmed read there is nothing to edit.
       if (savingRef.current || prefs === null) {
         return
       }
       savingRef.current = true
       setSaving(true)
-      setPrefs((current) => (current === null ? current : { ...current, enabled }))
       try {
+        if (enabled) {
+          // Checked at tap time: the PIN can be removed while this screen sits in the background.
+          const enrolledNow = await currentEnrollment()
+          if (!enrolledNow) {
+            setHasCredential(false)
+            setError(
+              t(
+                'settings.appLock.noCredential',
+                'Set a PIN, pattern, or passcode on this phone first.'
+              )
+            )
+            return
+          }
+          setHasCredential(true)
+        }
+        setPrefs((current) => (current === null ? current : { ...current, enabled }))
         await saveAppLockEnabled(enabled)
         setError(null)
       } catch {
@@ -125,8 +174,10 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
   )
 
   const enabled = prefs?.enabled === true
-  // Nothing to unlock with: offering the switch would lock the person out of their own app.
   const canEnable = hasCredential === true
+  // A credential is required to turn the lock on, never to turn it off: a phone whose PIN was
+  // removed must still be able to switch off a lock that is already on.
+  const controlsDisabled = prefs === null || saving || (!canEnable && !enabled)
 
   return (
     <SettingsScreen title={t('settings.appLock.title', 'App lock')} onBack={onBack}>
@@ -150,18 +201,23 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
             'settings.appLock.requireUnlockSubtitle',
             'Sessions stay connected and notifications keep arriving while locked.'
           )}
-          disabled={prefs === null || !canEnable || saving}
+          disabled={controlsDisabled}
           onPress={() => void setEnabled(!enabled)}
           accessory={
             <MobileSwitch
               value={enabled}
               onValueChange={(value) => void setEnabled(value)}
-              disabled={prefs === null || !canEnable || saving}
+              disabled={controlsDisabled}
               accessibilityLabel={t('settings.appLock.requireUnlock', 'Require unlock')}
             />
           }
         />
       </SettingsSection>
+      {readFailed ? (
+        <SettingsSection footer={t('appLock.readFailed', 'Could not read the lock setting.')}>
+          <ListRow title={t('appLock.tryAgain', 'Try again')} accent onPress={retryRead} />
+        </SettingsSection>
+      ) : null}
       {enabled ? (
         <SettingsSection title={t('settings.appLock.lockAfter', 'Lock after')} radioGroup>
           {APP_LOCK_DELAYS.map((delayMs) => (
