@@ -307,6 +307,7 @@
         "neon": "Run SQL and manage Postgres branches",
         "netlify": "Deploy sites and check their builds",
         "notion": "Search, read and edit pages",
+        "plane": "Manage work items, cycles and pages",
         "posthog": "Query product analytics and feature flags",
         "sentry": "Look into errors and the events behind them",
         "stripe": "Look up payments, customers and subscriptions",

@@ -17,6 +17,7 @@ import neonLogo from '@/assets/connector-brands/neon.svg'
 import netlifyLogo from '@/assets/connector-brands/netlify.svg'
 import netlifyDarkLogo from '@/assets/connector-brands/netlify-dark.svg'
 import notionLogo from '@/assets/connector-brands/notion.svg'
+import planeLogo from '@/assets/connector-brands/plane.svg'
 import playwrightLogo from '@/assets/connector-brands/playwright.svg'
 import posthogLogo from '@/assets/connector-brands/posthog.svg'
 import posthogDarkLogo from '@/assets/connector-brands/posthog-dark.svg'
@@ -73,6 +74,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
+  plane: { logo: planeLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
 

@@ -32033,7 +32033,8 @@
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
-        "discord": "Channels, threads, and direct messages"
+        "discord": "Channels, threads, and direct messages",
+        "plane": "Manage work items, cycles and pages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
