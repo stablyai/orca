@@ -52,7 +52,6 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
 type OwnedProfileIndexState = {
   indexPath: string
   index: OrcaProfileIndex | null
-  hasValidPrimary: boolean
   ensuredProfileId: string | null
 }
 
@@ -62,7 +61,6 @@ export function ownProfileIndexInThisProcess(userDataPath: string): void {
   owned = {
     indexPath: getOrcaProfileIndexPath(userDataPath),
     index: null,
-    hasValidPrimary: false,
     ensuredProfileId: null
   }
 }
@@ -77,11 +75,9 @@ export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
     return ownedState.index
   }
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
-  const primary = readProfileIndexFile(indexPath)
-  const index = primary ?? readProfileIndexFile(`${indexPath}.bak`)
+  const index = readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
   if (ownedState && index) {
     ownedState.index = index
-    ownedState.hasValidPrimary = primary !== null
   }
   return index
 }
@@ -98,11 +94,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   const ownedState = getOwnedState(indexPath)
   mkdirSync(dirname(indexPath), { recursive: true })
   // Never replace the recovery backup with a corrupt primary index.
-  const canBackupPrimary =
-    ownedState?.index !== undefined && ownedState.index !== null
-      ? ownedState.hasValidPrimary && existsSync(indexPath)
-      : existsSync(indexPath) && Boolean(readProfileIndexFile(indexPath))
-  if (canBackupPrimary) {
+  if (existsSync(indexPath) && readProfileIndexFile(indexPath)) {
     try {
       writeRollingFileBackup(indexPath, `${indexPath}.bak`)
     } catch {
@@ -115,7 +107,6 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   renameSync(tmpPath, indexPath)
   if (ownedState) {
     ownedState.index = index
-    ownedState.hasValidPrimary = true
   }
   const active = index.profiles.find((profile) => profile.id === index.activeProfileId)
   if (active) {
@@ -183,7 +174,7 @@ export function ensureActiveOrcaProfile(
   }
 
   let index = readExistingProfileIndex(indexPath)
-  let shouldWriteIndex = !ownedState?.hasValidPrimary && !existsSync(indexPath)
+  let shouldWriteIndex = !existsSync(indexPath)
 
   if (!index) {
     index = createInitialProfileIndex()

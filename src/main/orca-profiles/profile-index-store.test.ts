@@ -305,9 +305,15 @@ describe('profile index store', () => {
 
     // Once a valid primary has been written, the next write rolls it into .bak.
     store.setActiveOrcaProfile(created.profile.id, testState.dir)
-    expect(readJson(`${indexPath}.bak`)).toMatchObject({
+    const validBackupAfterSwitch = readJson(`${indexPath}.bak`)
+    expect(validBackupAfterSwitch).toMatchObject({
       activeProfileId: profile.id,
       profiles: expect.arrayContaining([expect.objectContaining({ id: created.profile.id })])
     })
+
+    // If the primary becomes corrupt mid-session, a later write must not copy corrupt bytes into .bak.
+    writeFileSync(indexPath, '{corrupt-mid-session', 'utf-8')
+    store.createLocalOrcaProfile({ name: 'After Corruption' }, testState.dir)
+    expect(readJson(`${indexPath}.bak`)).toEqual(validBackupAfterSwitch)
   })
 })
