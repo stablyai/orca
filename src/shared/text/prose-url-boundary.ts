@@ -11,8 +11,11 @@ const HTTP_URL_EXCLUDED_CHARS = String.raw`\s"'!*(){}|\\^<>\x60`
 /** A bracketed IPv6 host after the scheme, e.g. `user@[::1]`; its `]` is not trailing punctuation. */
 export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\/?#\[\]])*@)?\[[\dA-Fa-f:.]+\]`
 
+// Why: route folders such as Next.js `app/blog/[slug]` end a path with a balanced `[...]`.
+const PROSE_HTTP_URL_BRACKETS_SOURCE = String.raw`\[(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\[\]])*\]`
 // Why no `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target, not a path `(...)`.
-const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
+// Why no balanced `[...]`: one char would let backtracking end the url before its `]`.
+const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()(?!${PROSE_HTTP_URL_BRACKETS_SOURCE})${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
 const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"':,.!?{}|\\^~\[\]\x60()<>]`
 const PROSE_HTTP_URL_PARENS_SOURCE = String.raw`\(${PROSE_HTTP_URL_CHAR_SOURCE}*\)`
 const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\/?#])`
@@ -20,8 +23,8 @@ const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR
 // Why parens only after `/`, `?` or `#`: `https://a.com(note)` is a host and a remark, `/wiki/Foo_(bar)` a title.
 const PROSE_HTTP_URL_BODY_SOURCE =
   String.raw`${PROSE_HTTP_URL_HOST_CHAR_SOURCE}*` +
-  String.raw`(?:[\/?#](?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE})*` +
-  String.raw`(?:${PROSE_HTTP_URL_LAST_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE})` +
+  String.raw`(?:[\/?#](?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE}|${PROSE_HTTP_URL_BRACKETS_SOURCE})*` +
+  String.raw`(?:${PROSE_HTTP_URL_LAST_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE}|${PROSE_HTTP_URL_BRACKETS_SOURCE})` +
   String.raw`|${PROSE_HTTP_URL_LAST_CHAR_SOURCE})`
 
 // Why: holds exactly where the body can match (`/` and `#` are last chars), so a bare `https://` never matches.
