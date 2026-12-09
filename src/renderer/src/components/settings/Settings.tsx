@@ -1,5 +1,6 @@
 import { useSettingsStoreModel } from './page/use-settings-store-model'
 import { useSettingsInteractionController } from './page/use-settings-interaction-controller'
+import { useSettingsReturnPosition } from './page/use-settings-return-position'
 import { useSettingsPageEffects } from './page/use-settings-page-effects'
 import { useSettingsNavigationModel } from './navigation/use-settings-navigation-model'
 import { useSettingsTerminalModel } from './page/use-settings-terminal-model'
@@ -21,6 +22,7 @@ function Settings(): React.JSX.Element {
   const terminal = useSettingsTerminalModel(model, navigation)
   useSettingsRepoScrollEffects(model, interactions, navigation, terminal)
   const actions = useSettingsNavigationActions(model, interactions)
+  useSettingsReturnPosition(model, interactions)
 
   if (!model.settings) {
     return renderSettingsLoading(interactions, t)
