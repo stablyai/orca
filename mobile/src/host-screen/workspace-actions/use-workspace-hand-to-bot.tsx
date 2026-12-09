@@ -144,17 +144,18 @@ export function useWorkspaceHandToBot(args: {
           then?.()
         }}
         onCreated={(bot) => {
-          const epoch = collapseEpoch
-          if (collapseEpochRef.current !== epoch) {
-            controller.newBot.created()
-            return
-          }
           if (!newBotFor) {
             return
           }
           const { row, goal } = newBotFor
-          setNewBotFor(null)
+          const epoch = collapseEpoch
           controller.newBot.created()
+          if (collapseEpochRef.current !== epoch) {
+            // Complete the submitted handover without touching a newer sheet or navigating.
+            void handWorkspaceToBot({ client, row, bot, chat: 'home', goal })
+            return
+          }
+          setNewBotFor(null)
           // The picker comes back with the reason only once this sheet has gone.
           let closed = false
           let failed: (() => void) | null = null
