@@ -1,91 +1,98 @@
-import type { ReactNode } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, CircleAlert, WifiOff } from 'lucide-react-native'
+import { CircleAlert, WifiOff } from 'lucide-react-native'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
-import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useHostDisplay, type HostDisplaySource } from '../../host-descriptors/use-host-display'
+import type { HostDisplaySource } from '../../host-descriptors/use-host-display'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import type { DownloadProgressFeed } from './download-progress-feed'
-import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
+import type {
+  MobileWebShellFailureCause,
+  MobileWebShellSessionState
+} from '../session/mobile-web-shell-session-contract'
 import { PageRouteUnavailableScreen } from './PageRouteUnavailableScreen'
 import { ShellDownloadProgress } from './ShellDownloadProgress'
+import { ShellChrome, ShellWaitingChrome } from './ShellStateChrome'
 import { ShellWaitingFrame } from './ShellWaitingFrame'
-import { failureMessage, openFailureDetail } from './shell-failure-copy'
 
-function ShellChrome({
-  host,
-  onBackToHosts,
-  children
-}: {
-  host: HostDisplaySource | null
-  onBackToHosts?: () => void
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
-  const hostTitle = useHostDisplay(host).title
-  const showHeader = onBackToHosts !== undefined || host !== null
-  return (
-    <View style={styles.screen}>
-      {showHeader ? (
-        <View style={[styles.headerSafeArea, { paddingTop: insets.top }]}>
-          <NavBar
-            style={styles.headerBar}
-            leading={
-              onBackToHosts ? (
-                <NavBarButton
-                  icon={ChevronLeft}
-                  accessibilityLabel={t('common.back', 'Back')}
-                  onPress={onBackToHosts}
-                />
-              ) : undefined
-            }
-            title={host !== null ? hostTitle : undefined}
-          />
-        </View>
-      ) : null}
-      <View style={[styles.centered, { paddingBottom: insets.bottom }]}>{children}</View>
-    </View>
-  )
+function failureMessage(reason: MobileWebShellFailureCause, t: Translate): string {
+  switch (reason) {
+    case 'isolation-unavailable':
+      return t(
+        'webShell.shellStateScreen.isolationUnavailable',
+        "This device's WebView is too old to open the workspace safely."
+      )
+    case 'download-failed':
+      return t(
+        'webShell.shellStateScreen.downloadFailed',
+        'The latest app could not be downloaded from this host.'
+      )
+    case 'host-profile-unreadable':
+      return t(
+        'webShell.shellStateScreen.hostProfileUnreadable',
+        'Could not read this host on your device. Try again.'
+      )
+    case 'status-unreadable':
+      return t(
+        'webShell.shellStateScreen.statusUnreadable',
+        "Could not read this host's status. Go back and reopen it."
+      )
+    case 'render-process-gone':
+      return t('webShell.shellStateScreen.renderProcessGone', 'The workspace stopped responding.')
+    case 'generation-unreadable':
+    case 'document-load-failed':
+    case 'page-fault':
+      return t(
+        'webShell.shellStateScreen.documentLoadFailed',
+        'The downloaded app could not be opened.'
+      )
+  }
 }
 
-function ShellWaitingChrome({
-  onBackToHosts,
-  children
-}: {
-  onBackToHosts?: () => void
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
-  // Float the back button over full-screen centering so ShellWaitingFrame matches ShellPageCover with zero jump.
-  return (
-    <View style={styles.screen}>
-      {onBackToHosts ? (
-        <View
-          pointerEvents="box-none"
-          style={[styles.floatingBack, { top: insets.top + spacing.sm }]}
-        >
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={onBackToHosts}
-          />
-        </View>
-      ) : null}
-      <View style={styles.centered}>{children}</View>
-    </View>
-  )
+function openFailureDetail(
+  state: Extract<MobileWebShellSessionState, { kind: 'failed' }>,
+  t: Translate
+): string | null {
+  if (state.sameBuildFailed) {
+    return t(
+      'webShell.shellStateScreen.sameBuildFailed',
+      'Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.'
+    )
+  }
+  if (state.reason === 'generation-unreadable') {
+    return t(
+      'webShell.shellStateScreen.generationUnreadableDetail',
+      'The cached app files could not be read.'
+    )
+  }
+  if (state.reason === 'page-fault') {
+    return t(
+      'webShell.shellStateScreen.pageFaultDetail',
+      'The app ran into an error while opening.'
+    )
+  }
+  if (state.detailKind === 'document-load-deadline') {
+    return t(
+      'webShell.shellStateScreen.documentLoadTimeoutDetail',
+      'The app took too long to load.'
+    )
+  }
+  if (state.detailKind === 'page-ready-deadline') {
+    return t(
+      'webShell.shellStateScreen.pageReadyTimeoutDetail',
+      'The app loaded, but did not finish starting.'
+    )
+  }
+  if (state.reason === 'document-load-failed') {
+    return t('webShell.shellStateScreen.documentLoadFailedDetail', 'The page could not be loaded.')
+  }
+  return null
 }
+
 function ShellActionRow({
   onRetry,
   onDiagnostics
@@ -297,28 +304,6 @@ export function ShellStateScreen({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  headerSafeArea: {
-    backgroundColor: colors.bgBase
-  },
-  headerBar: {
-    borderBottomColor: 'transparent'
-  },
-  floatingBack: {
-    position: 'absolute',
-    left: spacing.md,
-    zIndex: 1
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.xl
-  },
   icon: {
     marginBottom: spacing.md
   },
