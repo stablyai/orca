@@ -130,6 +130,7 @@ export class DaemonHandoverController {
       return this.lastImport.promise
     }
     this.inFlightImports += 1
+    let failed = false
     let promise!: Promise<{ ok: true; importedCount: number; failedCount: number }>
     promise = (async () => {
       try {
@@ -148,6 +149,7 @@ export class DaemonHandoverController {
           failedCount: result.failedCount
         }
       } catch (error) {
+        failed = true
         if (this.lastImport?.promise === promise) {
           this.lastImport = null
         }
@@ -157,7 +159,9 @@ export class DaemonHandoverController {
         ctx.lifecycle().reevaluateIdleShutdown()
       }
     })()
-    this.lastImport = { bundlePath: payload.bundlePath, promise }
+    if (!failed) {
+      this.lastImport = { bundlePath: payload.bundlePath, promise }
+    }
     return promise
   }
 

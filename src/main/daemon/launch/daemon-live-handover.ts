@@ -40,13 +40,14 @@ function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
 
 async function rebindCanonicalEndpoint(
   stagedClient: DaemonClient,
-  target: { socketPath: string; tokenPath: string; pidPath: string }
+  { socketPath, tokenPath, pidPath }: { socketPath: string; tokenPath: string; pidPath: string }
 ): Promise<void> {
+  const payload = { socketPath, tokenPath, pidPath }
   const deadline = Date.now() + REBIND_TIMEOUT_MS
   let lastError: unknown = null
   while (Date.now() < deadline) {
     try {
-      await stagedClient.request('rebindEndpoint', target, 3_000)
+      await stagedClient.request('rebindEndpoint', payload, 3_000)
       return
     } catch (error) {
       lastError = error
@@ -250,17 +251,8 @@ export async function trySameProtocolDaemonHandover(params: {
  * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
  */
 export async function tryCrossProtocolDaemonHandover(params: {
-  legacy: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-    pidPath: string
-  }
-  current: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-  }
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
+  current: { protocolVersion: number; socketPath: string; tokenPath: string }
 }): Promise<boolean> {
   const declineReason = liveHandoverDeclineReason('cross-protocol')
   if (declineReason) {

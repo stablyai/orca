@@ -154,7 +154,8 @@ function shouldRetryClaimHelloError(error: unknown): boolean {
   }
   if (
     error.message.startsWith('Timed out connecting to detached orca-terminal-host') ||
-    error.message.includes('invalid_token')
+    error.message.includes('unauthorized') ||
+    error.message.includes('host_shutting_down')
   ) {
     return false
   }

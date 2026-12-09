@@ -211,27 +211,26 @@ export async function importTerminalHostHandover(
   })
   const liveById = new Map(rustClient.initialSessions.map((s) => [s.ptyId, s]))
   const exitedById = new Map(rustClient.initialExitedSessions.map((s) => [s.ptyId, s]))
-  for (const tombstone of bundle.killedTombstones ?? []) {
-    if (typeof tombstone === 'string') {
-      access.addKilledTombstone(tombstone)
+  for (const t of Array.isArray(bundle.killedTombstones) ? bundle.killedTombstones : []) {
+    if (typeof t === 'string') {
+      access.addKilledTombstone(t)
     }
   }
-  const automaticSessions = new Set(
-    (bundle.automaticSessionIds ?? []).filter((id): id is string => typeof id === 'string')
-  )
+  const autoIds = Array.isArray(bundle.automaticSessionIds) ? bundle.automaticSessionIds : []
+  const automaticSessions = new Set(autoIds.filter((id): id is string => typeof id === 'string'))
   const scrollback = resolveDaemonSessionScrollbackRows()
   const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
   let importedCount = 0
   let failedCount = 0
   for (const record of records) {
-    const rustLive = liveById.get(record.rustPty.ptyId)
-    const rustExited = exitedById.get(record.rustPty.ptyId)
-    if (access.sessions.has(record.sessionId) || (!rustLive && !rustExited)) {
-      continue
-    }
     let handle: ReturnType<typeof rustClient.adoptPty> | null = null
     try {
       const pty = record.rustPty
+      const rustLive = liveById.get(pty.ptyId)
+      const rustExited = exitedById.get(pty.ptyId)
+      if (access.sessions.has(record.sessionId) || (!rustLive && !rustExited)) {
+        continue
+      }
       handle = rustClient.adoptPty({
         ptyId: pty.ptyId,
         pid: rustLive?.pid ?? pty.pid,
@@ -291,7 +290,7 @@ export async function importTerminalHostHandover(
     } catch (error) {
       handle?.detachLocally()
       failedCount += 1
-      console.warn(`[daemon] Failed to adopt handover session ${record.sessionId}:`, error)
+      console.warn(`[daemon] Failed to adopt handover session ${record?.sessionId}:`, error)
     }
   }
 
