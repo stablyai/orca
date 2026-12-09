@@ -119,7 +119,7 @@ function stripParenthesizedReasoningTier(model: string): string | null {
   if (!PARENTHESIZED_REASONING_TIERS.includes(tier)) {
     return null
   }
-  return match[1]
+  return match[1].trim()
 }
 
 function stripDashReasoningTiers(model: string): string {

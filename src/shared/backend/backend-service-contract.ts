@@ -101,6 +101,14 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       }),
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
+      // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
+      wslHostsGate: z
+        .object({
+          state: z.enum(['open', 'serve-only', 'closed']),
+          policy: z.enum(['allow', 'block', 'missing']).nullable(),
+          movedProjects: z.enum(['keep', 'bring-back'])
+        })
+        .optional(),
       // Linux only: lets the backend stop once main is gone.
       desktopOwner: z
         .object({
