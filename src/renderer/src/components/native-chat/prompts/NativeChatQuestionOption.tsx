@@ -1,3 +1,4 @@
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -79,7 +80,7 @@ export function NativeChatQuestionOption({
         </span>
         <span className="min-w-0 flex-1">
           <span
-            dir="auto"
+            {...nativeChatProseProps(shown)}
             className="block break-words text-start text-sm font-medium [unicode-bidi:plaintext]"
           >
             {recommended ? <span className="sr-only">{label}</span> : null}
@@ -96,7 +97,7 @@ export function NativeChatQuestionOption({
           </span>
           {description ? (
             <span
-              dir="auto"
+              {...nativeChatProseProps(description)}
               className="mt-px block whitespace-pre-wrap break-words text-start text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground [unicode-bidi:plaintext]"
             >
               {description}

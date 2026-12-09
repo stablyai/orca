@@ -4,15 +4,15 @@ import { NativeChatMarkdown } from './NativeChatMarkdown'
 const CASES = [
   '[Issue شمارهٔ ۱۲۳](https://example.com/issues/123) ثبت شد. این یک متن آزمایشی فارسی با واژهٔ English است و عبارت `Co-authored-by` هم باید خوانا بماند. پایان جمله نباید به ابتدای سطر منتقل شود.',
   '[PR شمارهٔ ۴۵۶](https://example.com/pull/456) منتشر شد. فایل‌های renderer و Markdown در این نمونه بررسی می‌شوند و نام `example-user` نیز باید خوانا بماند.',
-  '[Issue #123](https://example.com/issues/123) is open. This English paragraph stays left aligned, including words مثل فارسی.',
+  '[Issue #123](https://example.com/issues/123) is open. This mixed paragraph includes words مثل فارسی.',
   'این [راهنمای فارسی؛ آماده‌ای؟](https://example.com/help) برای متن فارسی و English است.',
   '[راهنمای فارسی؛ آماده‌ای؟](https://example.com/help)',
-  'English text with [راهنمای فارسی؛ آماده‌ای؟](https://example.com/help) stays on the left.',
+  'English text with [راهنمای فارسی؛ آماده‌ای؟](https://example.com/help) follows the Persian direction.',
   '**[راهنمای فارسی؛ آماده‌ای؟](https://example.com/help)**',
   '**[Issue #123](https://example.com/issues/123) ثبت شد. این نمونه با English ترکیب شده است.**',
   '[مرجع عربي](https://example.com/help) جاهز. هذه فقرة عربية تتضمن Orca وEnglish وتبقى محاذاة النص إلى اليمين.'
 ]
-const DIRECTIONS = ['rtl', 'rtl', 'ltr', 'rtl', 'rtl', 'ltr', 'rtl', 'rtl', 'rtl'] as const
+const DIRECTIONS = ['rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl'] as const
 
 function References(): React.JSX.Element {
   return (

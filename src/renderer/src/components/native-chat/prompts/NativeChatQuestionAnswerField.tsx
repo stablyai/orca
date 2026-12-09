@@ -1,3 +1,4 @@
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import type { RefObject } from 'react'
 import { Check, Pencil } from 'lucide-react'
@@ -56,7 +57,7 @@ export function NativeChatQuestionAnswerField({
       {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
       {multiline ? (
         <ImeTextarea
-          dir="auto"
+          {...nativeChatProseProps(value || placeholder)}
           ref={inputRef}
           data-native-chat-answer-field
           data-native-chat-dock-content
@@ -70,7 +71,7 @@ export function NativeChatQuestionAnswerField({
         />
       ) : (
         <ImeTextarea
-          dir="auto"
+          {...nativeChatProseProps(value || placeholder)}
           ref={inputRef}
           rows={1}
           onFocus={revealGrownField}

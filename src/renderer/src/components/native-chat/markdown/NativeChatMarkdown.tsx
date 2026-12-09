@@ -24,6 +24,7 @@ import { NativeChatMarkdownImageLinkContext } from '../media/images/NativeChatMa
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { remarkNativeChatProseDirection } from './native-chat-markdown-prose-direction'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -91,6 +92,7 @@ function withFileDestinations(
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
+      remarkNativeChatProseDirection,
       ...(mentions?.remarkPlugins ?? [])
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
@@ -98,7 +100,10 @@ function withFileDestinations(
       : [],
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
-      ...mentions?.sanitizeAttributes
+      ...mentions?.sanitizeAttributes,
+      ...Object.fromEntries(
+        ['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'td'].map((tag) => [tag, ['dir']])
+      )
     },
     components: { ...visualExtension?.components, ...mentions?.components }
   }
@@ -137,8 +142,9 @@ function containsOnlyLinks(children: ReactNode): boolean {
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
   code: (props) => <CommentMarkdownDocumentCode {...props} dir="ltr" />,
-  p: ({ children }) => (
+  p: ({ children, dir }) => (
     <p
+      dir={dir}
       className="my-2.5 first:mt-0 last:mb-0"
       data-native-chat-link-only={containsOnlyLinks(children) ? '' : undefined}
     >
@@ -151,8 +157,8 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
       {children}
     </ol>
   ),
-  li: ({ children, value }) => (
-    <li dir="auto" value={value} className="[&>input]:pointer-events-none">
+  li: ({ children, value, dir }) => (
+    <li dir={dir} value={value} className="[&>input]:pointer-events-none">
       {children}
     </li>
   )
@@ -177,7 +183,7 @@ function createNativeChatImageExtension(
   return {
     ...base,
     remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
-    sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
+    sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value', 'dir'] },
     components: {
       ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
       ...base.components,

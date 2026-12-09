@@ -3,6 +3,9 @@
   text-align: start;
 }
 
+[data-native-chat-text-direction='auto'] p[data-native-chat-prose-direction='rtl'],
+[data-native-chat-text-direction='auto'][data-placeholder-direction='rtl']
+  p.is-editor-empty:only-child,
 [data-native-chat-text-direction='rtl'] p {
   direction: rtl;
   unicode-bidi: isolate;

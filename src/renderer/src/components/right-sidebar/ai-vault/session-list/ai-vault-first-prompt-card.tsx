@@ -1,3 +1,4 @@
+import { NativeChatProse } from '@/components/native-chat/NativeChatProse'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
@@ -201,11 +202,15 @@ export function FirstPromptCard({
             dir="auto"
             className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"
           >
-            {displayText ||
-              t(
-                'auto.components.right.sidebar.AiVaultSessionDetails.loadingFirstPrompt',
-                'Loading first prompt…'
-              )}
+            <NativeChatProse
+              text={
+                displayText ||
+                t(
+                  'auto.components.right.sidebar.AiVaultSessionDetails.loadingFirstPrompt',
+                  'Loading first prompt…'
+                )
+              }
+            />
           </p>
         )}
       </div>

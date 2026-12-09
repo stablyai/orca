@@ -54,6 +54,7 @@ import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
 import './native-chat-prompt-direction.css'
+import { nativeChatProseDirection } from '../../native-chat-prose-direction'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -117,6 +118,7 @@ function NativePromptEditor({
         'aria-multiline': 'true',
         'aria-label': placeholder,
         'data-placeholder-text': placeholder,
+        'data-placeholder-direction': nativeChatProseDirection(placeholder),
         spellcheck: spellcheck ? 'true' : 'false',
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),

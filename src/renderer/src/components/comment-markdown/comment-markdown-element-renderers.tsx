@@ -76,7 +76,11 @@ export function createCompactCommentMarkdownComponents(
 ): Components {
   return {
     // Avoid paragraph margins in dense cards.
-    p: ({ children }) => <span className="comment-md-p">{children}</span>,
+    p: ({ children, dir }) => (
+      <span dir={dir} className="comment-md-p">
+        {children}
+      </span>
+    ),
     a: ({ href, children }) => (
       <a
         href={href || undefined}
@@ -108,37 +112,54 @@ export function createCompactCommentMarkdownComponents(
       </ol>
     ),
     // Task checkboxes are read-only; pointer input would otherwise activate card editing.
-    li: ({ children }) => (
-      <li className="leading-normal [&>input]:pointer-events-none">{children}</li>
+    li: ({ children, dir }) => (
+      <li dir={dir} className="leading-normal [&>input]:pointer-events-none">
+        {children}
+      </li>
     ),
     // Preserve compact span flow while heading roles retain navigable hierarchy.
-    h1: ({ children }) => (
-      <span className="comment-md-h comment-md-h1 font-bold" role="heading" aria-level={1}>
+    h1: ({ children, dir }) => (
+      <span
+        dir={dir}
+        className="comment-md-h comment-md-h1 font-bold"
+        role="heading"
+        aria-level={1}
+      >
         {children}
       </span>
     ),
-    h2: ({ children }) => (
-      <span className="comment-md-h comment-md-h2 font-bold" role="heading" aria-level={2}>
+    h2: ({ children, dir }) => (
+      <span
+        dir={dir}
+        className="comment-md-h comment-md-h2 font-bold"
+        role="heading"
+        aria-level={2}
+      >
         {children}
       </span>
     ),
-    h3: ({ children }) => (
-      <span className="comment-md-h comment-md-h3 font-semibold" role="heading" aria-level={3}>
+    h3: ({ children, dir }) => (
+      <span
+        dir={dir}
+        className="comment-md-h comment-md-h3 font-semibold"
+        role="heading"
+        aria-level={3}
+      >
         {children}
       </span>
     ),
-    h4: ({ children }) => (
-      <span className="comment-md-h font-semibold" role="heading" aria-level={4}>
+    h4: ({ children, dir }) => (
+      <span dir={dir} className="comment-md-h font-semibold" role="heading" aria-level={4}>
         {children}
       </span>
     ),
-    h5: ({ children }) => (
-      <span className="comment-md-h font-semibold" role="heading" aria-level={5}>
+    h5: ({ children, dir }) => (
+      <span dir={dir} className="comment-md-h font-semibold" role="heading" aria-level={5}>
         {children}
       </span>
     ),
-    h6: ({ children }) => (
-      <span className="comment-md-h font-semibold" role="heading" aria-level={6}>
+    h6: ({ children, dir }) => (
+      <span dir={dir} className="comment-md-h font-semibold" role="heading" aria-level={6}>
         {children}
       </span>
     ),
@@ -274,7 +295,11 @@ export function createDocumentCommentMarkdownComponents(
   renderCodeBlock?: DocumentCodeBlockRenderer
 ): Components {
   return {
-    p: ({ children }) => <p className="my-2 first:mt-0 last:mb-0">{children}</p>,
+    p: ({ children, dir }) => (
+      <p dir={dir} className="my-2 first:mt-0 last:mb-0">
+        {children}
+      </p>
+    ),
     a: ({ href, children }) =>
       isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
@@ -303,21 +328,41 @@ export function createDocumentCommentMarkdownComponents(
         {children}
       </ol>
     ),
-    li: ({ children }) => (
-      <li className="leading-relaxed [&>input]:pointer-events-none">{children}</li>
+    li: ({ children, dir }) => (
+      <li dir={dir} className="leading-relaxed [&>input]:pointer-events-none">
+        {children}
+      </li>
     ),
-    h1: ({ children }) => (
-      <h1 className="mb-2 mt-4 text-[18px] font-semibold leading-tight first:mt-0">{children}</h1>
+    h1: ({ children, dir }) => (
+      <h1 dir={dir} className="mb-2 mt-4 text-[18px] font-semibold leading-tight first:mt-0">
+        {children}
+      </h1>
     ),
-    h2: ({ children }) => (
-      <h2 className="mb-2 mt-4 text-[16px] font-semibold leading-tight first:mt-0">{children}</h2>
+    h2: ({ children, dir }) => (
+      <h2 dir={dir} className="mb-2 mt-4 text-[16px] font-semibold leading-tight first:mt-0">
+        {children}
+      </h2>
     ),
-    h3: ({ children }) => (
-      <h3 className="mb-2 mt-3 text-[15px] font-semibold leading-tight first:mt-0">{children}</h3>
+    h3: ({ children, dir }) => (
+      <h3 dir={dir} className="mb-2 mt-3 text-[15px] font-semibold leading-tight first:mt-0">
+        {children}
+      </h3>
     ),
-    h4: ({ children }) => <h4 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h4>,
-    h5: ({ children }) => <h5 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h5>,
-    h6: ({ children }) => <h6 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h6>,
+    h4: ({ children, dir }) => (
+      <h4 dir={dir} className="mb-1 mt-3 font-semibold first:mt-0">
+        {children}
+      </h4>
+    ),
+    h5: ({ children, dir }) => (
+      <h5 dir={dir} className="mb-1 mt-3 font-semibold first:mt-0">
+        {children}
+      </h5>
+    ),
+    h6: ({ children, dir }) => (
+      <h6 dir={dir} className="mb-1 mt-3 font-semibold first:mt-0">
+        {children}
+      </h6>
+    ),
     hr: () => <hr className="my-4 border-border/60" />,
     blockquote: ({ node, children }) => {
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)

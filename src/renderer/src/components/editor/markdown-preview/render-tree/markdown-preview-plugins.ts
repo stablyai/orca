@@ -14,6 +14,7 @@ import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/gith
 import { remarkGitHubCallouts } from '@/lib/markdown/remark-github-callouts'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { rehypeProseDirection } from '@/lib/markdown/rehype-prose-direction'
 
 // Authored ids are prefixed by the sanitizer; heading slugs are not.
 export const MARKDOWN_PREVIEW_HTML_ID_PREFIX = 'user-content-'
@@ -75,7 +76,8 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
-  rehypeSlug
+  rehypeSlug,
+  rehypeProseDirection
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES }],

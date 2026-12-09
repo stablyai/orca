@@ -43,6 +43,7 @@ import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdow
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownProseDirection } from './rich-markdown-prose-direction'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
 import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
@@ -87,6 +88,7 @@ export function createRichMarkdownExtensions({
       trailingNode: false
     }),
     RichMarkdownParagraph,
+    RichMarkdownProseDirection,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({

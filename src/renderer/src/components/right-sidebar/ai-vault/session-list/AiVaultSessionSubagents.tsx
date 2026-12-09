@@ -1,3 +1,4 @@
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
 import { useId } from 'react'
 import type React from 'react'
 import { Bot, ChevronRight, FileJson, Play } from 'lucide-react'
@@ -214,7 +215,7 @@ function SubagentSessionLine({
           </span>
         ) : null}
         <span
-          dir="auto"
+          {...nativeChatProseProps(session.title)}
           className="min-w-0 flex-1 truncate text-start text-[12px] leading-[1.35] text-foreground/90"
           title={session.title}
         >

@@ -1,0 +1,26 @@
+:is(.markdown-body, .rich-markdown-editor)
+  :where(p, li, h1, h2, h3, h4, h5, h6, th, td, summary, dt, dd)[data-prose-direction] {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+:is(.markdown-body, .rich-markdown-editor) [data-prose-direction='rtl'] {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+:is(.markdown-body, .rich-markdown-editor) a {
+  unicode-bidi: plaintext;
+}
+
+:is(.markdown-body, .rich-markdown-editor)
+  :is(pre, code, kbd, samp, .katex, [data-doc-link-target], a[href^='file:']) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+:is(.markdown-body, .rich-markdown-editor)
+  li[data-prose-direction='rtl']:not([data-type='taskItem']):not(.task-list-item) {
+  margin-inline-start: 1.5em;
+}

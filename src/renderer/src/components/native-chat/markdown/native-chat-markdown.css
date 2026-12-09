@@ -1,8 +1,18 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
-/* Let Unicode's first strong character choose each paragraph, including streamed text. */
+/* English-only prose keeps Unicode direction; Persian/Arabic prose explicitly prefers RTL. */
 .native-chat-markdown :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .comment-md-p, .comment-md-h) {
   unicode-bidi: plaintext;
   text-align: start;
+}
+
+.native-chat-markdown
+  :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .comment-md-p, .comment-md-h)[dir='rtl'] {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.native-chat-markdown :is(.comment-md-p, .comment-md-h)[dir='rtl'] {
+  display: block;
 }
 
 /* Reference labels keep their own direction without choosing the surrounding prose direction. */

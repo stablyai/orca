@@ -1,3 +1,5 @@
+import { NativeChatProse } from '@/components/native-chat/NativeChatProse'
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
 import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
@@ -193,7 +195,7 @@ export function VaultSessionRow({
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
         <div
-          dir="auto"
+          {...nativeChatProseProps(title)}
           className={cn(
             'min-w-0 text-start text-[13px] font-medium leading-5 text-foreground',
             // Only the title drags; previews/details retain normal text selection.
@@ -252,13 +254,17 @@ export function VaultSessionRow({
           className="mt-0.5 min-w-0 line-clamp-2 whitespace-pre-wrap text-start text-[12px] leading-4 text-muted-foreground [unicode-bidi:plaintext]"
         >
           {latestTurn ? (
-            <>
-              <bdi className="font-medium text-foreground/80">
-                {conversationRoleLabel(latestTurn.role, t)}
-              </bdi>
-              {': '}
-              {latestTurn.text}
-            </>
+            <NativeChatProse
+              text={latestTurn.text}
+              prefix={
+                <>
+                  <bdi className="font-medium text-foreground/80">
+                    {conversationRoleLabel(latestTurn.role, t)}
+                  </bdi>
+                  {': '}
+                </>
+              }
+            />
           ) : (
             t(
               'auto.components.right.sidebar.AiVaultSessionRow.noPreviewAvailable',

@@ -152,10 +152,10 @@ export const bidi = defineFixture({
     const paragraphs = frame.querySelectorAll(
       '[data-bidi-composer] [data-native-chat-prompt-editor] p'
     )
-    paragraphs.forEach((p, index) => assertLastLineSide(p, index === 0 ? 'rtl' : 'ltr'))
-    const option = frame.querySelector('[data-bidi-question] button[aria-pressed] [dir="auto"]')!
+    paragraphs.forEach((p, index) => assertLastLineSide(p, index === 1 ? 'ltr' : 'rtl'))
+    const option = frame.querySelector('[data-bidi-question] button[aria-pressed] [dir="rtl"]')!
     assertLastLineSide(option, 'rtl')
-    const history = frame.querySelectorAll('[data-bidi-history] [dir="auto"]')
+    const history = frame.querySelectorAll('[data-bidi-history] [dir="rtl"]')
     history.forEach((text) => assertLastLineSide(text, 'rtl'))
     if (history.length !== 2 || paragraphs.length !== 3) {
       throw new Error('Missing BiDi surfaces')
@@ -167,7 +167,7 @@ const REPORT_MESSAGES = [
   'این یک متن آزمایشی فارسی است که نام Orca و واژه‌های English را در میان جمله‌ها قرار می‌دهد. پرانتزهای (Light) و (Dark)، اعداد ۱۲۳ و نشانه‌های نگارشی باید خوانا بمانند.\n\nبرای بررسی یک پاراگراف مستقل، عبارت Build را کنار متن فارسی می‌نویسیم. این خط باید بدون جابه‌جایی کلمات در سمت راست قرار بگیرد.\n\nدر یک نمونه طولانی‌تر، واژه‌های PR و Issue و (Pull Request) نیز میان متن فارسی دیده می‌شوند. هدف این نمونه بررسی شکستن سطرها در کادر باریک و نمایش درست پایان جمله است.',
   'این نمونه برای آزمایش عبارت (Code Checks) و متن ترکیبی طراحی شده است. اعداد ۳۲ و ۱۲۳ در کنار کلمات فارسی و English قرار می‌گیرند تا ترتیب نمایش آن‌ها بررسی شود.\n\nنام Orca در کنار اصطلاح Profile می‌آید تا ترتیب واژه‌های انگلیسی در یک جملهٔ فارسی سنجیده شود. این پاراگراف عمداً طولانی نوشته شده تا چند سطر بسازد.\n\nدر پایان، نام Electron و یک عبارت فارسی در کنار هم قرار می‌گیرند. نمایش این متن باید در حالت روشن و تیره قابل خواندن باشد و نشانهٔ پایان جمله در جای درست قرار بگیرد.',
   'مرحباً؛ تعمل نسخة Orca مع العربية وEnglish بشكل صحيح.',
-  'English remains left aligned, including Persian words مثل فارسی.',
+  'English starts this mixed paragraph, including Persian words مثل فارسی.',
   'سلام Orca؛ آماده است.\nEnglish paragraph stays left.\nمرحبا بالعالم مع Orca.'
 ]
 
@@ -236,17 +236,17 @@ function assertHistory(frame: HTMLElement): void {
       if (paragraph.textContent !== REPORT_MESSAGES[index]) {
         throw new Error('History text changed')
       }
-      assertVisibleParagraphs(paragraph, index === 3 ? 'ltr' : 'rtl')
+      assertVisibleParagraphs(paragraph, 'rtl')
     }
     const snippet = sample.querySelector('mark')!.parentElement!
-    assertVisibleParagraphs(snippet, index === 3 ? 'ltr' : 'rtl')
+    assertVisibleParagraphs(snippet, 'rtl')
     const label = snippet.querySelector('bdi')
     if (!label) {
       throw new Error('Search role label must be isolated from message direction')
     }
-    assertRoleSeparator(label, index === 3 ? 'ltr' : 'rtl')
+    assertRoleSeparator(label, 'rtl')
     const collapsedLabel = sample.querySelector('[data-history-collapsed] bdi')!
-    assertRoleSeparator(collapsedLabel, index === 3 ? 'ltr' : 'rtl')
+    assertRoleSeparator(collapsedLabel, 'rtl')
   }
 }
 
@@ -274,7 +274,9 @@ function assertVisibleParagraphs(element: Element, firstDirection: 'ltr' | 'rtl'
           const last = [...rects, ...labelRects].filter(
             (rect) => Math.abs(rect.bottom - bottom) < 2
           )
-          const direction = paragraph.startsWith('English') ? 'ltr' : firstDirection
+          const direction = paragraph.startsWith('English paragraph stays left.')
+            ? 'ltr'
+            : firstDirection
           const gap =
             direction === 'rtl'
               ? block.right - Math.max(...last.map((rect) => rect.right))

@@ -10,16 +10,17 @@ const PARAGRAPHS = [
   'مرحباً بالعالم؛ كيف حالك؟',
   'Hello, world! Ready?',
   'سلام **Orca**؛ نسخه 2 آماده است.',
-  'Use **Orca** برای نوشتن متن فارسی.',
+  '❓ Q1 — **رابطهٔ بورسیه و اپلای عادی:** قاعدهٔ واقعی چیست؟',
   '`npm test` را اجرا کنید.',
   '123 ... (سلام Orca).',
-  '[src/متن.ts](#orca-native-chat-file-path=src%2F%D9%85%D8%AA%D9%86.ts) را باز کنید.'
+  '[src/متن.ts](#orca-native-chat-file-path=src%2F%D9%85%D8%AA%D9%86.ts) را باز کنید.',
+  'Run `echo "سلام"` from [src/متن.ts](#orca-native-chat-file-path=src%2F%D9%85%D8%AA%D9%86.ts).'
 ]
-const DIRECTIONS = ['rtl', 'rtl', 'ltr', 'rtl', 'ltr', 'rtl', 'rtl', 'rtl'] as const
+const DIRECTIONS = ['rtl', 'rtl', 'ltr', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'ltr'] as const
 
 function BidiChat(): React.JSX.Element {
   const input = useRef<NativeChatComposerInput>(null)
-  const [tail, setTail] = useState('123 ...')
+  const [tail, setTail] = useState('Answer: ...')
   return (
     <div className="native-chat-appearance space-y-4 p-4">
       {['user', 'assistant'].map((role) => (
@@ -30,7 +31,13 @@ function BidiChat(): React.JSX.Element {
       <div data-bidi-stream>
         <NativeChatMarkdown variant="document" content={tail} streaming />
       </div>
-      <button onClick={() => setTail('123 ... سلام Orca؛ آماده است.')}>
+      <div data-bidi-compact>
+        <NativeChatMarkdown
+          variant="compact"
+          content={'# Q2 — پرسش فارسی\n\nQ2 — ادامهٔ متن فارسی؟\n\nEnglish stays left.'}
+        />
+      </div>
+      <button onClick={() => setTail('Answer: ... سلام Orca؛ آماده است.')}>
         Append Persian response
       </button>
       <NativeChatMarkdown
@@ -140,6 +147,9 @@ export const bidi = defineFixture({
       throw new Error('List markers have the wrong direction')
     }
     assertAligned(frame.querySelector('h1')!, 'rtl')
+    const compact = frame.querySelectorAll('[data-bidi-compact] .comment-md-p')
+    assertAligned(compact[0], 'rtl')
+    assertAligned(compact[1], 'ltr')
     frame
       .querySelectorAll('th, td')
       .forEach((cell, index) => assertAligned(cell, index % 2 === 0 ? 'rtl' : 'ltr'))
