@@ -10,6 +10,7 @@ import { prepareChatTemporaryFolder } from './native-chat-temporary-folder'
 import { reclaimChatTemporaryBudget } from './native-chat-temporary-budget'
 import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkout-restore'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
+import { maintainTemporaryRecoveryArchives } from './native-chat-temporary-archive-maintenance'
 
 // Packing, independent recovery and expiration exercise real Git and persistent files.
 it('keeps only unpublished work and private files, requires published prerequisites, and expires recovery without touching a restored copy', async () => {
@@ -164,6 +165,62 @@ it('keeps only unpublished work and private files, requires published prerequisi
     expect(expired.archiveMaintenance.expired).toBe(1)
     await expect(readFile(newerRecord)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(join(restored, 'source.txt'), 'utf8')).toBe('unstaged private')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 120_000)
+
+it('finishes a verified archive migration after its selection budget ends', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-migration-yield-'))
+  try {
+    const key = '1'.repeat(32)
+    const folder = await prepareChatTemporaryFolder(directory, key)
+    const working = join(folder, 'working')
+    await mkdir(working)
+    const git = async (args: string[]) => (await gitExecFileAsync(args, { cwd: working })).stdout
+    await git(['init'])
+    await writeFile(join(working, 'source.txt'), 'preserved work')
+    await git(['add', '.'])
+    const initial = await reclaimChatTemporaryBudget(directory, {
+      apply: true,
+      reclaimCheckouts: true,
+      skipGeneratedReclaim: true,
+      maxChatBytes: 1,
+      minimumFreeBytes: 0,
+      generatedIdleMs: 0,
+      sessionKeys: new Set([key]),
+      dependencyRoots: [directory],
+      canRemoveCheckout: async () => true,
+      runGit: runTemporaryStorageGit
+    })
+    const record = initial.chats[0].archiveRecords[0]
+    await rm(join(record, '..', 'selection-revision'))
+    let selectionEnded = false
+    let replacement = ''
+    const result = await maintainTemporaryRecoveryArchives(
+      directory,
+      {
+        minimumFreeBytes: 0,
+        dependencyRoots: [directory],
+        runGit: async (...args: Parameters<typeof runTemporaryStorageGit>) => {
+          const value = await runTemporaryStorageGit(...args)
+          if (args[1].includes('bundle') && args[1].includes('verify')) {
+            selectionEnded = true
+          }
+          return value
+        },
+        onArchiveCompacted: (_source, saved) => {
+          replacement = saved
+        }
+      },
+      () => selectionEnded
+    )
+    expect(selectionEnded).toBe(true)
+    expect(result.migrated).toBe(1)
+    await expect(stat(record)).rejects.toMatchObject({ code: 'ENOENT' })
+    const restored = join(folder, 'restored')
+    await restoreTemporaryCheckoutArchive(replacement, restored, runTemporaryStorageGit, false, 0)
+    expect(await readFile(join(restored, 'source.txt'), 'utf8')).toBe('preserved work')
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

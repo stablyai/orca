@@ -283,7 +283,7 @@ export async function restoreTemporaryArchiveFiles(
       await mkdir(target, { mode: 0o700 })
     }
   }
-  for (const file of files) {
+  await mapWithConcurrencyUntilFailure(files, 8, async (file) => {
     const target = checkedTemporaryArchivePath(root, file.path)
     if (file.kind === 'file') {
       if (!file.digest || !/^[0-9a-f]{64}$/.test(file.digest)) {
@@ -301,7 +301,7 @@ export async function restoreTemporaryArchiveFiles(
       }
       await symlink(file.target, target)
     }
-  }
+  })
   for (const file of files
     .filter((entry) => entry.kind === 'directory')
     .sort((a, b) => b.path.length - a.path.length)) {

@@ -20,7 +20,8 @@ export async function compactTemporaryRecoveryArchive(
   signal?: AbortSignal,
   onCompacted?: (source: string, record: string) => void,
   held = new Set<string>(),
-  onFailure?: (path: string, error: unknown) => void
+  onFailure?: (path: string, error: unknown) => void,
+  stopSelecting = stopped
 ): Promise<{ migrated: number; pending: boolean }> {
   let migrated = 0
   let attempted = 0
@@ -29,7 +30,7 @@ export async function compactTemporaryRecoveryArchive(
     if (!row.needsCompaction || held.has(row.path)) {
       continue
     }
-    if (stopped() || attempted >= 2) {
+    if (stopSelecting() || attempted >= 2) {
       pending = true
       break
     }

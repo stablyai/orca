@@ -27,6 +27,7 @@ export async function maintainTemporaryRecoveryArchives(
   stopped: () => boolean
 ): Promise<{ migrated: number; expired: number; pending: boolean; bytes: number }> {
   const result = { migrated: 0, expired: 0, pending: false, bytes: 0 }
+  const cancelled = () => options.signal?.aborted === true || options.isStopped?.() === true
   const root = temporaryCheckoutArchiveRoot(stateDirectory)
   const info = await lstat(root).catch(() => null)
   if (!info) {
@@ -65,7 +66,7 @@ export async function maintainTemporaryRecoveryArchives(
         const compacted = await compactTemporaryRecoveryArchive(
           archive,
           options.minimumFreeBytes ?? 40 * 1024 ** 3,
-          stopped,
+          cancelled,
           options.dependencyRoots ?? [
             join(stateDirectory, 'chat-temporary'),
             join(stateDirectory, 'chat-scratch'),
@@ -75,7 +76,8 @@ export async function maintainTemporaryRecoveryArchives(
           options.signal,
           options.onArchiveCompacted,
           held,
-          options.onFailure
+          options.onFailure,
+          stopped
         )
         result.migrated += compacted.migrated
         migrationPending ||= compacted.pending
@@ -138,7 +140,7 @@ export async function maintainTemporaryRecoveryArchives(
           await compactTemporaryRecoveryArchive(
             archive,
             options.minimumFreeBytes ?? 40 * 1024 ** 3,
-            stopped,
+            cancelled,
             options.dependencyRoots ?? [
               join(stateDirectory, 'chat-temporary'),
               join(stateDirectory, 'chat-scratch'),
@@ -148,7 +150,8 @@ export async function maintainTemporaryRecoveryArchives(
             options.signal,
             options.onArchiveCompacted,
             held,
-            options.onFailure
+            options.onFailure,
+            stopped
           )
           await pruneTemporaryArchiveFiles(archive, stopped)
           result.expired++
