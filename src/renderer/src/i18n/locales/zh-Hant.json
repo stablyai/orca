@@ -1567,7 +1567,6 @@
       "title": "Bots",
       "description": "你的 AI 隊友，有名字、有記憶，也有自動化。",
       "slackConnected": "已連線",
-      "permissionSameAsChats": "與聊天相同",
       "enable": "啟用機器人",
       "enableDescription": "在這台電腦上顯示機器人（包含你伺服器上的機器人），並讓這台電腦的機器人接收訊息及執行自動化。關閉後會隱藏它們；它們的資料夾、記憶和聊天仍會保留在原處。",
       "slackStatus": {
@@ -21066,6 +21065,10 @@
         "codexManagedNotSignedIn": "此 Codex 帳戶尚未登入。請在 Codex 帳戶設定中重新登入。",
         "antigravityNotSignedIn": "Antigravity 尚未登入。請前往「設定 → 帳戶 → Antigravity」登入，再重新傳送訊息。",
         "antigravitySystemNotSignedIn": "Antigravity 尚未登入。請在執行此聊天的電腦上執行 `agy` 登入，然後再次傳送訊息。",
+        "antigravityAccountTypeUnsupported": "Antigravity 不支援所選的帳戶類型。請更新 Antigravity，或在「設定」中變更帳戶類型。",
+        "antigravityCloudProjectMissing": "Google Agent Platform 需要 Google Cloud 專案。請執行 `gcloud config set project <id>`，或在「設定」中輸入專案。",
+        "antigravityApiKeyUnreadable": "無法在這台電腦上讀取為 Antigravity 儲存的 Gemini API 金鑰。請在「設定 → 帳戶 → Antigravity」中重新儲存。",
+        "antigravityApiKeyMissing": "尚未為 Antigravity 儲存 Gemini API 金鑰，也未設定 GEMINI_API_KEY。請在「設定 → 帳戶 → Antigravity」中新增金鑰。",
         "cliMissing": "在執行此聊天的電腦上找不到 {{agent}}。請安裝它，或檢查「設定 → 代理程式」中的命令。",
         "cliMissingInWslDistro": "WSL 發行版 {{distro}} 中未安裝 {{agent}}。請在 {{distro}} 中安裝它，或檢查「設定 → 代理程式」中的命令。",
         "signInFirst": "請先登入。",
