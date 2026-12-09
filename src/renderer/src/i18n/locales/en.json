@@ -1029,6 +1029,20 @@
       "fontSize": {
         "decrease": "Decrease font size",
         "increase": "Increase font size"
+      },
+      "autoFit": {
+        "title": "Shrink text in narrow panes",
+        "description": "A pane narrower than the minimum columns uses a smaller font instead of wrapping, and returns to the font size above when it is wide enough again.",
+        "minColumns": "Minimum columns",
+        "minFontSize": "Smallest font size",
+        "keywords": {
+          "terminalFont": "terminal font",
+          "autoFit": "auto-fit",
+          "autofit": "autofit",
+          "narrow": "narrow",
+          "columns": "columns",
+          "shrink": "shrink"
+        }
       }
     },
     "appearance": {

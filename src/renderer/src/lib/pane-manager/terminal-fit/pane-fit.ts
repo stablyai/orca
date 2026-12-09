@@ -40,6 +40,7 @@ import type { PendingSafeFitContinuation } from './pane-fit-continuation-registr
 import { notifyPaneFitSucceeded } from './pane-fit-webgl-attach-signal'
 import { recordPaneFitClientSize } from './pane-fit-client-size'
 import { repairPaneWebglCanvasDpr } from '../terminal-rendering/terminal-canvas-dpr-repair'
+import { applyTerminalAutoFitFont } from './terminal-auto-fit-font'
 
 export type SafeFitContinuationHandle = {
   completion: Promise<boolean>
@@ -112,6 +113,8 @@ function performSafeFit(pane: ManagedPane): boolean {
       return true
     }
 
+    // Narrow panes shrink their font toward a minimum column count before this fit sizes the PTY once.
+    applyTerminalAutoFitFont(pane)
     const dims = getProposedPaneDimensions(pane)
     if (dims && dims.cols === pane.terminal.cols && dims.rows === pane.terminal.rows) {
       // Subcell divider motion needs no clear/refresh churn.

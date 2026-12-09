@@ -30,6 +30,7 @@ import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { FontAutocomplete } from '../../appearance/fonts/FontAutocomplete'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
+import { TerminalAutoFitFontSetting } from './TerminalAutoFitFontSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
 import { ServerTerminalThemeSection } from '../themes/ServerTerminalThemeSection'
@@ -227,6 +228,12 @@ export function TerminalAppearanceSection({
           }
         >
           <TerminalFontSizeSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            forceVisible={forceVisiblePrimary}
+          />
+
+          <TerminalAutoFitFontSetting
             settings={settings}
             updateSettings={updateSettings}
             forceVisible={forceVisiblePrimary}

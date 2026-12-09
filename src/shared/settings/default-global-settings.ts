@@ -132,6 +132,7 @@ export function buildDefaultSettings(args: {
     terminalFocusFollowsMouse: false,
     // Why: xterm's default; turning it off keeps a scrolled-up reading position while typing.
     terminalScrollOnUserInput: true,
+    terminalAutoFitFont: false,
     windowBackgroundBlur: false,
     reduceVisualEffects: false,
     minimizeToTrayOnClose: false,
