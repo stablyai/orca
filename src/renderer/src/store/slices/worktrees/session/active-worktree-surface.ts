@@ -2,9 +2,11 @@ import type { AppState } from '../../../types'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActiveSurfaceSourceState } from '../../tabs/tabs-surface'
 import { deriveActiveSurfaceForWorktree } from '../../tabs/tabs-surface'
+import { hiddenFloatingPanelEntityIds } from '../../tabs/floating-panel-hidden-selection'
 
 export function resolveActivatedWorktreeSurface(
-  s: ActiveSurfaceSourceState & Pick<AppState, 'rightSidebarExplorerViewByWorktree'>,
+  s: ActiveSurfaceSourceState &
+    Pick<AppState, 'rightSidebarExplorerViewByWorktree' | 'worktreeFloatingPanelOpenByWorktree'>,
   worktreeId: string,
   preferredActiveUnifiedTabId: string | undefined,
   reconciledActiveTabId: string | null
@@ -21,7 +23,9 @@ export function resolveActivatedWorktreeSurface(
     restoredRightSidebarExplorerView: s.rightSidebarExplorerViewByWorktree?.[worktreeId] ?? 'files',
     ...deriveActiveSurfaceForWorktree(s, worktreeId, undefined, {
       legacySelection: 'remembered-type',
-      preferredTabId: preferredActiveUnifiedTabId ?? reconciledActiveTabId ?? undefined
+      preferredTabId: preferredActiveUnifiedTabId ?? reconciledActiveTabId ?? undefined,
+      // A hidden panel's terminal would otherwise come back as the workspace's foreground tab.
+      ignoredEntityIds: hiddenFloatingPanelEntityIds(s, worktreeId)
     })
   }
 }

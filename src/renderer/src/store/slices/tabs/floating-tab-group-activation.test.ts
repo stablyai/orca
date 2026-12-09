@@ -3,6 +3,7 @@ import { createTestStore, seedStore } from '../../testing/app-store-test-fixture
 import { makeTab } from '../../terminals/testing/terminal-tab.test-fixture'
 import { makeTabGroup, makeUnifiedTab } from './tab-group.test-fixture'
 import { buildHydratedTabState } from './tabs-hydration'
+import { resolveActivatedWorktreeSurface } from '../worktrees/session/active-worktree-surface'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
@@ -281,6 +282,46 @@ describe('the floating group never takes the active group', () => {
     expect(state.worktreeFloatingPanelOpenByWorktree[WT]).toBe(false)
     expect(state.activeTabId).toBe('t3')
     expect(state.activeTabIdByWorktree[WT]).toBe('t3')
+  })
+})
+
+describe("a hidden panel's tabs", () => {
+  it('are not selected when the workspace is activated again', () => {
+    const store = createTestStore()
+    seedStore(store, {
+      activeWorktreeId: 'other',
+      tabsByWorktree: { [WT]: [makeTab({ id: 't2', worktreeId: WT })] },
+      unifiedTabsByWorktree: {
+        [WT]: [makeUnifiedTab({ id: 't2', worktreeId: WT, groupId: 'g-float' })]
+      },
+      groupsByWorktree: {
+        [WT]: [
+          makeTabGroup({ id: 'g-main', worktreeId: WT, activeTabId: null, tabOrder: [] }),
+          makeTabGroup({
+            id: 'g-float',
+            worktreeId: WT,
+            activeTabId: 't2',
+            tabOrder: ['t2'],
+            floating: true
+          })
+        ]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'g-main' },
+          second: { type: 'leaf', groupId: 'g-float' }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: 'g-main' },
+      activeTabIdByWorktree: { [WT]: null },
+      worktreeFloatingPanelOpenByWorktree: { [WT]: false }
+    })
+
+    const surface = resolveActivatedWorktreeSurface(store.getState(), WT, undefined, null)
+
+    expect(surface.activeTabId).toBeNull()
   })
 })
 
