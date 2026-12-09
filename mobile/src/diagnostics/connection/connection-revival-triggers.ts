@@ -51,14 +51,16 @@ export function subscribeConnectionRevivalTriggers(
         if (disposed || readGeneration !== generation || ip === null) {
           return
         }
+        const canNudge = nudgeOnChange && AppState.currentState !== 'background'
         if (ip === UNKNOWN_IPV4) {
           lastIp = UNKNOWN_IPV4
           const now = Date.now()
-          const ready =
-            lastUnknownIpNudgeAt === null ||
-            now < lastUnknownIpNudgeAt ||
-            now - lastUnknownIpNudgeAt >= UNKNOWN_IP_NUDGE_INTERVAL_MS
-          if (nudgeOnChange && ready) {
+          if (
+            canNudge &&
+            (lastUnknownIpNudgeAt === null ||
+              now < lastUnknownIpNudgeAt ||
+              now - lastUnknownIpNudgeAt >= UNKNOWN_IP_NUDGE_INTERVAL_MS)
+          ) {
             lastUnknownIpNudgeAt = now
             console.log('[net] network changed (unknown IPv4) — nudging clients', { type })
             nudge('network-change')
@@ -68,7 +70,7 @@ export function subscribeConnectionRevivalTriggers(
         lastUnknownIpNudgeAt = null
         const changed = lastIp !== null && ip !== lastIp
         lastIp = ip
-        if (nudgeOnChange && changed) {
+        if (canNudge && changed) {
           console.log('[net] network IP changed — nudging clients', { type })
           nudge('network-change')
         }
@@ -132,17 +134,17 @@ export function subscribeConnectionRevivalTriggers(
   if (dedupeRepeatedAndroidCallbacks) {
     const seedGeneration = readGeneration
     try {
-      void Promise.all([getNetworkStateAsync(), readCurrentIp()])
-        .then(([state, ip]) => {
+      void getNetworkStateAsync()
+        .then((state) => {
           if (disposed || previousNetwork !== null) {
             return
           }
           connectivityHandoffs.note(state)
           const normalized = normalizeNetworkState(state)
           previousNetwork = normalized
-          if (readGeneration === seedGeneration) {
-            lastIp = normalized.connected ? ip : null
-            lastUnknownIpNudgeAt = normalized.connected ? Date.now() : null
+          if (normalized.connected && readGeneration === seedGeneration) {
+            lastUnknownIpNudgeAt = Date.now()
+            syncIp(seedGeneration, false, state.type)
           }
         })
         .catch(() => {})

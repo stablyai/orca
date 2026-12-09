@@ -111,7 +111,9 @@ describe('MobileRelayDirectUpgradeController + upgradeDirectMobileRelay', () => 
     h.controller.setForeground(false, false)
     h.controller.setForeground(true, false)
     expect([calls, h.journal()]).toEqual([['pairing.getEndpoints'], null])
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(120_000)
+    h.controller.nudge('network-change')
+    h.controller.nudge('focus')
     expect([calls.length, vi.getTimerCount()]).toEqual([2, 0])
     relayAvailable = true
     h.controller.nudge('app-resume')
@@ -119,7 +121,6 @@ describe('MobileRelayDirectUpgradeController + upgradeDirectMobileRelay', () => 
     expect([h.upgrades(), h.journal(), h.savedRelay(), calls.length]).toEqual([1, null, relay, 5])
     h.controller.stop()
   })
-
   it('replays mid-flight reconnects and retries transient errors before settling', async () => {
     let attempts = 0
     let release!: () => void

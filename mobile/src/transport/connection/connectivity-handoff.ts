@@ -25,7 +25,9 @@ export class ConnectivityHandoffs {
     if (online && this.online !== undefined && (!this.online || type !== this.type)) {
       this.count += 1
     }
-    this.connected = connected
+    if (typeof state.isConnected === 'boolean') {
+      this.connected = state.isConnected
+    }
     this.online = online
     this.type = online ? type : this.type
   }

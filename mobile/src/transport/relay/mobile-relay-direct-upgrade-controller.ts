@@ -90,7 +90,7 @@ export class MobileRelayDirectUpgradeController {
       return false
     }
     const elapsed = Date.now() - this.settledAt
-    return elapsed >= 0 && elapsed < RELAY_UNAVAILABLE_SETTLE_MS
+    return this.oneShotDone || (elapsed >= 0 && elapsed < RELAY_UNAVAILABLE_SETTLE_MS)
   }
 
   private resetEpoch(): void {
@@ -140,6 +140,10 @@ export class MobileRelayDirectUpgradeController {
   private async tryUpgrade(): Promise<void> {
     if (this.stopped || !this.foreground || this.inFlight || this.isSettled()) {
       return
+    }
+    if (this.settledAt !== null) {
+      this.oneShotDone = true
+      this.settledAt = null
     }
     this.clearRetryTimer()
     const epoch = this.connectionEpoch

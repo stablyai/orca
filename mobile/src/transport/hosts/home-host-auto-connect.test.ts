@@ -10,7 +10,6 @@ import {
   type HomeAutoConnectClientSnapshot,
   type HomeAutoConnectStallState
 } from './home-host-auto-connect'
-
 const relay = {
   v: 1 as const,
   directorUrl: 'https://d.test',
@@ -52,7 +51,6 @@ const step = (
 ) => reconcileHomeStallState(s, c, h, HOME_AUTO_CONNECT_LIMIT, online)
 const pick = (h: readonly HostProfile[], s: HomeAutoConnectStallState) =>
   selectHomeAutoConnectHostIds(h, HOME_AUTO_CONNECT_LIMIT, s.stalledHostIds)
-
 describe('home-host-auto-connect', () => {
   it('admits host 4 after 3 direct failures, keeps it open during trickle retries, and reclaims on reconnect', () => {
     const hosts = [host('h1', 400), host('h2', 300), host('h3', 200), host('h4', 100)]
@@ -66,7 +64,6 @@ describe('home-host-auto-connect', () => {
     s = step(s, [h1, ok('h2', 3_000), h3, h4], hosts)
     expect([s.stalledHostIds.size, pick(hosts, s)]).toEqual([0, ['h1', 'h2', 'h3']])
   })
-
   it('gives restarting direct hosts 6 attempts and does not stall Relay hosts while dialing or cell-unreachable', () => {
     const hosts = [host('h1', 400), host('h2', 300, true), host('h3', 200), host('h4', 100, true)]
     const rel = (id: string, r: 'unreachable' | 'host-offline', n: number) =>
@@ -79,18 +76,13 @@ describe('home-host-auto-connect', () => {
     expect(s.stalledHostIds.size).toBe(0)
     s = step(s, [snap('h2', { state: 'connecting', relayHostReachability: 'host-offline' })], hosts)
     expect(s.stalledHostIds.size).toBe(0)
-    s = step(
-      s,
-      [
-        rec('h1', 6, 500),
-        rel('h2', 'host-offline', 2),
-        rel('h4', 'unreachable', RPC_RECONNECT_ATTEMPT_LIMIT)
-      ],
-      hosts
-    )
-    expect([...s.stalledHostIds].sort()).toEqual(['h1', 'h2', 'h4'])
+    const stalled = [
+      rec('h1', 6, 500),
+      rel('h2', 'host-offline', 2),
+      rel('h4', 'unreachable', RPC_RECONNECT_ATTEMPT_LIMIT)
+    ]
+    expect([...step(s, stalled, hosts).stalledHostIds].sort()).toEqual(['h1', 'h2', 'h4'])
   })
-
   it('counts fresh failures after offline periods (including attempt resets), avoids churn, and caps waves at 6', () => {
     const empty = createHomeAutoConnectStallState()
     const many = Array.from({ length: 10 }, (_, i) => host(`h${i + 1}`, 1_000 - i * 100))
