@@ -12,7 +12,7 @@ const { readState, runProcess, seenRunning, persistent, listing, registryReads }
     // Distros the last running list (the gate's lease) named; no wsl.exe is run to learn it.
     seenRunning: new Set<string>(),
     // Whether a running list was probed recently; stale when false.
-    listing: { fresh: true },
+    listing: { fresh: true, ageMs: 0 },
     // HKCU\Network\<letter>\RemotePath: what a persistent mapping (`net use /persistent:yes`) saves.
     persistent: new Map<string, string>(),
     registryReads: { count: 0 },
@@ -34,7 +34,9 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
 vi.mock('../discovery/wsl-running-distro-cache', async (importOriginal) => ({
   ...(await importOriginal<typeof RunningCache>()),
   peekConfirmedRunningWslDistrosObservation: () =>
-    listing.fresh ? { distros: [...seenRunning], probeStartedAt: performance.now() } : null
+    listing.fresh
+      ? { distros: [...seenRunning], probeStartedAt: performance.now() - listing.ageMs }
+      : null
 }))
 vi.mock('../../windows/windows-native-registry', () => ({
   loadWindowsNativeRegistry: () => ({
@@ -85,6 +87,7 @@ beforeEach(() => {
   persistent.clear()
   registryReads.count = 0
   listing.fresh = true
+  listing.ageMs = 0
   seenRunning.clear()
   seenRunning.add('Ubuntu')
   // Ubuntu, the saved distro, runs; Debian, the one a drive is remapped to, is stopped.
@@ -192,6 +195,34 @@ describe('a drive saved as a running distro share', () => {
     await readStorm(10, ['L'], START + MINUTE + 1_000)
     expect(runProcess).toHaveBeenCalledTimes(1)
     expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(true)
+  })
+
+  it('treats a running list over a minute old as unknown: the five-minute timer', async () => {
+    seenRunning.add('Debian')
+    listing.ageMs = MINUTE + 1
+    await classifiedAsUbuntu(['L'])
+    await readStorm(10, ['L'])
+    expect(runProcess).toHaveBeenCalledTimes(2)
+  })
+
+  it('matches the persistent mapping in another spelling of the same share', async () => {
+    classifierSays('L||\\\\wsl$\\Ubuntu\\a')
+    persistent.set('L', '\\\\wsl.localhost\\ubuntu\\a\\')
+    const { classifyDriveLetters } = await import('./drive-letter-kinds')
+    await classifyDriveLetters(['L'])
+    runProcess.mockClear()
+    await readStorm(10, ['L'])
+    expect(runProcess).not.toHaveBeenCalled()
+  })
+
+  it('refuses on the registry answer when the classifier fails after a persistent remap', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    persistent.set('L', DEBIAN)
+    runProcess.mockResolvedValue({ code: 1, timedOut: false, stdout: '' })
+    vi.setSystemTime(START + MINUTE)
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).toHaveBeenCalledTimes(1)
   })
 
   it('reads the registry at most once a second for a sweep over many paths', async () => {

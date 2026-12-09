@@ -14,6 +14,7 @@ import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-runn
 import { peekWslInstallation } from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
 import {
+  rememberWslMappedDriveRead,
   wslMappedDriveAnswers,
   wslMappedDriveLastKnownWslShare
 } from './wsl-mapped-drive-last-known'
@@ -77,9 +78,22 @@ function readRegistryShare(letter: string, now: number): RegistryRead {
   return read
 }
 
+/**
+ * Whether two spellings name one share: either UNC host, the distro in any case, and the Linux path
+ * with or without a trailing slash (a user act saves the resolved spelling, not the registry's).
+ */
 function sameShare(left: string, right: string): boolean {
-  const normalize = (share: string): string => share.replace(/[\\/]+$/, '').toLowerCase()
-  return normalize(left) === normalize(right)
+  const parsedLeft = parseWslUncPath(left)
+  const parsedRight = parseWslUncPath(right)
+  if (!parsedLeft || !parsedRight) {
+    const normalize = (share: string): string => share.replace(/[\\/]+$/, '').toLowerCase()
+    return normalize(left) === normalize(right)
+  }
+  const linuxPath = (path: string): string => path.replace(/\/+$/, '') || '/'
+  return (
+    parsedLeft.distro.toLowerCase() === parsedRight.distro.toLowerCase() &&
+    linuxPath(parsedLeft.linuxPath) === linuxPath(parsedRight.linuxPath)
+  )
 }
 
 /** The last running list, when probed within the last minute; null when none is that fresh. */
@@ -172,25 +186,46 @@ function runForAllWslLetters(): Promise<void> {
   return running
 }
 
-function dueReasonForPath(path: string, now: number): 'mismatch' | 'timer' | null {
+function letterOfPath(path: string): string | null {
   const letter = process.platform === 'win32' ? DRIVE_PATH.exec(path)?.[1]?.toUpperCase() : null
-  return letter && letter !== 'C' ? dueReason(letter, now) : null
+  return letter && letter !== 'C' ? letter : null
+}
+
+function dueReasonForPath(path: string, now: number): 'mismatch' | 'timer' | null {
+  const letter = letterOfPath(path)
+  return letter ? dueReason(letter, now) : null
 }
 
 /**
  * A gate about to allow a read on a drive saved as a distro share. A persistent mapping that names
- * another share is classified before answering, so a remap to a stopped distro is refused on this
- * read; a timed run only starts in the background, as the gate fronts editor reads.
+ * another share (or vanished) is classified before answering, so a remap to a stopped distro is
+ * refused on this read; a timed run only starts in the background, as the gate fronts editor reads.
  */
 export async function confirmWslMappedDriveLetter(
   path: string,
   now: number = Date.now()
 ): Promise<void> {
   const reason = dueReasonForPath(path, now)
-  if (reason === 'mismatch') {
-    await runForAllWslLetters()
-  } else if (reason === 'timer') {
+  if (reason === 'timer') {
     void runForAllWslLetters()
+    return
+  }
+  if (reason !== 'mismatch') {
+    return
+  }
+  const letter = letterOfPath(path)
+  const classifiedAt = letter ? driveLetterClassifiedAt(letter) : undefined
+  await runForAllWslLetters()
+  const saved = letter ? wslMappedDriveLastKnownWslShare(letter) : null
+  if (!letter || !saved || driveLetterClassifiedAt(letter) !== classifiedAt) {
+    return
+  }
+  // The classifier didn't answer: the registry names the mapping its script would have read first,
+  // so the gate decides on that rather than let reads through on the old share.
+  registryReads.delete(letter)
+  const persistent = readRegistryShare(letter, now)
+  if (typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
+    rememberWslMappedDriveRead(letter, persistent.share, now)
   }
 }
 
