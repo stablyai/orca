@@ -208,7 +208,9 @@ async function workspaceRootFor(
     launchCommand: 'launchCommand' in overrides ? overrides.launchCommand : 'claude',
     cwd: '/',
     store: {
-      getFolderWorkspace: (id) => (id === FOLDER_ID ? { folderPath: '/' } : undefined)
+      getFolderWorkspace: (id) => (id === FOLDER_ID ? { folderPath: '/' } : undefined),
+      getRepo: (id) =>
+        id === 'repo-1' ? { path: '/' } : id === 'repo-2' ? { path: '/home/u/repo' } : undefined
     }
   })
   return spawnOptions.workspaceRoot
@@ -219,8 +221,10 @@ describe('assemblePtySpawnLaunchOptions workspace root', () => {
     expect(await workspaceRootFor(`folder:${FOLDER_ID}`)).toBe('/')
   })
 
-  it('resolves a git workspace root from its worktree id', async () => {
+  it('resolves a git workspace root only for the registered checkout of that repo', async () => {
     expect(await workspaceRootFor('repo-1::/')).toBe('/')
+    expect(await workspaceRootFor('repo-2::/')).toBeUndefined()
+    expect(await workspaceRootFor('repo-unknown::/')).toBeUndefined()
   })
 
   it('leaves the root unset for an unknown folder, a floating terminal or no workspace', async () => {
