@@ -1,6 +1,5 @@
 import { ChevronDown } from 'lucide-react-native'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet } from 'react-native'
 import { NavBarSubtitleText } from '../../components/nav-bar/NavBar'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -8,48 +7,6 @@ import { PickerModal, type PickerOption } from '../../components/sheets/PickerMo
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HostProfile } from '../../host-catalog/host-profile'
-import { resolveHomeTabHost } from './home-tab-host'
-
-/** The desktop a per-desktop tab shows; it stays put until the user picks another or it is unpaired. */
-export function useHomeTabHost(
-  tab: 'usage' | 'automations',
-  hosts: readonly HostProfile[],
-  preferred: readonly HostProfile[]
-) {
-  const storageKey = `orca:homeTabHost:${tab}`
-  const [picked, setPicked] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null | undefined>(undefined)
-  useEffect(() => {
-    let live = true
-    AsyncStorage.getItem(storageKey).then(
-      (value) => live && setSaved(value),
-      () => live && setSaved(null)
-    )
-    return () => {
-      live = false
-    }
-  }, [storageKey])
-  const pick = useCallback(
-    (hostId: string): void => {
-      setPicked(hostId)
-      setSaved(hostId)
-      AsyncStorage.setItem(storageKey, hostId).catch((error: unknown) =>
-        console.warn('Home tab desktop could not be saved', error)
-      )
-    },
-    [storageKey]
-  )
-  const { host, loading, unsavedHostId } = resolveHomeTabHost({ picked, saved, hosts, preferred })
-  // Why: `preferred` is ordered by last connection, so an unsaved desktop would hand the tab to
-  // whichever desktop reconnects last after a restart for an update.
-  useEffect(() => {
-    if (unsavedHostId) {
-      pick(unsavedHostId)
-    }
-  }, [unsavedHostId, pick])
-  return { host, loading, pick }
-}
 
 /** The computer a Home tab shows, named under its title; `choose` is absent with nothing to choose from. */
 export type HomeTabComputer = {

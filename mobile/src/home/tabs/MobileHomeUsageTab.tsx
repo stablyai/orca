@@ -33,7 +33,8 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
-import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { useHomeTabHost } from './home-tab-host'
 import {
   MobileHomeTabHeader,
   MobileHomeTabTitle,
@@ -61,6 +62,8 @@ function formatUpdatedLabel(
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
 export function MobileHomeUsageTab(props: {
   active?: boolean
+  /** Every paired desktop, including ones whose credentials are not ready. */
+  pairedHosts: readonly { id: string }[]
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
@@ -72,7 +75,12 @@ export function MobileHomeUsageTab(props: {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, loading, pick } = useHomeTabHost('usage', props.hosts, props.connectedHosts)
+  const { host, loading, pick } = useHomeTabHost(
+    'usage',
+    props.pairedHosts,
+    props.hosts,
+    props.connectedHosts
+  )
   const { client } = useHostClient(host?.id)
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)

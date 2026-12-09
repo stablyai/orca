@@ -29,7 +29,8 @@ import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
-import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { useHomeTabHost } from './home-tab-host'
 import {
   MobileHomeTabHeader,
   MobileHomeTabTitle,
@@ -44,6 +45,8 @@ type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 /** One desktop's automations and recent runs; managing them happens on the Automations page. */
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
+  /** Every paired desktop, including ones whose credentials are not ready. */
+  pairedHosts: readonly { id: string }[]
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
@@ -55,7 +58,12 @@ export function MobileHomeAutomationsTab(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, loading, pick } = useHomeTabHost('automations', props.hosts, props.connectedHosts)
+  const { host, loading, pick } = useHomeTabHost(
+    'automations',
+    props.pairedHosts,
+    props.hosts,
+    props.connectedHosts
+  )
   const hostId = host?.id ?? null
   const { onHostChange, onOpenAutomations } = props
   useEffect(() => {
