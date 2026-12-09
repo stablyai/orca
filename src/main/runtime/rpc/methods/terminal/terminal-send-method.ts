@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import {
   isTerminalInputPaused,
   TerminalInputPausedError
@@ -56,6 +57,7 @@ export const TERMINAL_SEND_METHODS = [
         {
           runtime,
           caller,
+          orchestrationCaller,
           clientId,
           pairedDeviceId,
           signal,
@@ -93,6 +95,12 @@ export const TERMINAL_SEND_METHODS = [
         )
         if (replayObservation) {
           return replayObservation
+        }
+        if (params.agentPrompt || params.enter || (params.text && /[\r\n]/.test(params.text))) {
+          await requireBotBudgetLaunchAdmission(runtime, {
+            caller: orchestrationCaller,
+            handles: [params.terminal]
+          })
         }
         if (isGuardedCombinedTerminalSend(params)) {
           return refusedSend(params.terminal)

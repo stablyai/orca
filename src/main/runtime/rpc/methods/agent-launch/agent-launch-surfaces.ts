@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -21,7 +22,7 @@ import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
-import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
+import { createBudgetedStructuredSession } from './bot-budget-structured-launch'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
@@ -66,6 +67,14 @@ export function agentLaunchSurfaceFactory(
       firstMessage,
       signal
     }) => {
+      const budgetBotIds = await requireBotBudgetLaunchAdmission(
+        context.runtime,
+        {
+          caller: context.orchestrationCaller,
+          workspaceIds: [worktreeId]
+        },
+        'structured'
+      )
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       const supported = supportedStructuredSeedOptions(
         agent,
@@ -91,38 +100,43 @@ export function agentLaunchSurfaceFactory(
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
             true)
-      const created = await createStructuredAgentSessionForWorktree({
-        runtime: context.runtime,
-        ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
-          return requireInstalledHost()
+      const created = await createBudgetedStructuredSession(
+        {
+          runtime: context.runtime,
+          ensureHost: async () => {
+            await context.runtime.ensureStructuredAgentSessionHost()
+            return requireInstalledHost()
+          },
+          caller: operationCallerKey
+            ? { callerKey: operationCallerKey }
+            : structuredCallerFor(context),
+          envelope: {
+            sessionId,
+            clientOperationId:
+              attachOperationId ?? createStructuredAgentSessionOperationId(randomUUID),
+            expectedRuntimeFence: null,
+            // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
+            payloadFingerprint: ''
+          },
+          worktree: `id:${worktreeId}`,
+          agent,
+          person: callerTabPerson(context.callerScope),
+          stampsActsFor: true,
+          author: chatAuthorOf(context.callerScope),
+          ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+          ...(seeded ? { options: seeded } : {}),
+          ...(tabId ? { tabId } : {}),
+          ...(atRest ? { atRest: true as const } : {}),
+          ...(firstMessage ? { firstMessage } : {}),
+          ...(signal ? { signal } : {}),
+          activate:
+            !callerPresentsSurface &&
+            (presentation === undefined || (presentation === 'focused' && movesHostWindow))
         },
-        caller: operationCallerKey
-          ? { callerKey: operationCallerKey }
-          : structuredCallerFor(context),
-        envelope: {
-          sessionId,
-          clientOperationId:
-            attachOperationId ?? createStructuredAgentSessionOperationId(randomUUID),
-          expectedRuntimeFence: null,
-          // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
-          payloadFingerprint: ''
-        },
-        worktree: `id:${worktreeId}`,
-        agent,
-        person: callerTabPerson(context.callerScope),
-        stampsActsFor: true,
-        author: chatAuthorOf(context.callerScope),
-        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-        ...(seeded ? { options: seeded } : {}),
-        ...(tabId ? { tabId } : {}),
-        ...(atRest ? { atRest: true as const } : {}),
-        ...(firstMessage ? { firstMessage } : {}),
-        ...(signal ? { signal } : {}),
-        activate:
-          !callerPresentsSurface &&
-          (presentation === undefined || (presentation === 'focused' && movesHostWindow))
-      })
+        context,
+        worktreeId,
+        budgetBotIds
+      )
       if (!created.ok) {
         // A caller-named session conflict must surface to that caller, never downgrade to terminal.
         if (requested && created.refusal.code === 'agent_session_conflict') {
@@ -169,7 +183,14 @@ export function agentLaunchSurfaceFactory(
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
       const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const budgetBotIds = await requireBotBudgetLaunchAdmission(context.runtime, {
+        caller: context.orchestrationCaller,
+        workspaceIds: [worktreeId]
+      })
+      const launchToken = randomUUID()
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+        launchToken,
+        botBudgetOwnerIds: budgetBotIds,
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
@@ -241,6 +262,10 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const { runtime } = context
       assertActive?.()
+      await requireBotBudgetLaunchAdmission(runtime, {
+        caller: context.orchestrationCaller,
+        handles: [handle]
+      })
       const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
       if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {

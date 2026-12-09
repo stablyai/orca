@@ -1,8 +1,6 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { splitFocuses } from '../../../../bots/team-share/teammate-rules'
-import {
-  windowTabCreateReply,
-  windowTabStartOptions
-} from '../../../terminal/launch/window-tab-start-inputs'
+import { createWindowTabTerminal } from './terminal-window-tab-create'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -47,6 +45,14 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalCreateParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientId, clientKind } = context
+      if (
+        params.command ||
+        params.launchAgent ||
+        params.launchConfig ||
+        params.resumeProviderSession
+      ) {
+        await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
+      }
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
@@ -55,38 +61,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
       // Switch point: the window's own new tab, which main starts; refused as a pane-named split is.
       if (params.windowTab) {
-        // Only transport-proven local IPC owns these host tabs; paired viewers create tabs on their own hosts.
-        if (
-          context.caller?.kind !== 'desktop' ||
-          !params.worktree?.startsWith('id:') ||
-          !params.tabId ||
-          !params.leafId
-        ) {
-          throw new Error('host_not_owned')
-        }
-        const started = runtime.startWindowTabTerminal(
-          params.worktree.slice('id:'.length),
-          { tabId: params.tabId, leafId: params.leafId },
-          {
-            command: params.command,
-            ...(params.cwd ? { cwd: params.cwd } : {}),
-            ...(params.shell ? { shellOverride: params.shell } : {}),
-            startupCommandDelivery: params.startupCommandDelivery,
-            env: params.env,
-            envToDelete: params.envToDelete,
-            ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
-            ...(params.launchToken ? { launchToken: params.launchToken } : {}),
-            ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
-            ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
-            ...windowTabStartOptions(params),
-            terminalImageViewerSupported: terminalImageViewerSupported(context)
-          }
-        )
-        // One call writes the tab and starts it: its refusal or failed start answers with a frame.
-        return windowTabCreateReply(started)
+        return createWindowTabTerminal(params, context)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
       const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)

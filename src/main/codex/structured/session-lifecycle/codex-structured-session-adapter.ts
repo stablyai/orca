@@ -315,6 +315,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readOptions = (input: { sessionId: string; fence: number }) =>
     opt.readLiveCodexSessionOptions(this.session(input.sessionId), this.deps.requestTimeoutMs)
 
+  budgetCoverage = (sessionId: string) =>
+    this.sessions.get(sessionId)?.translator?.budgetSource?.() ?? null
+
   captureMessageSteeringInputs: NonNullable<SessionAdapter['captureMessageSteeringInputs']> = (
     input
   ) => messageOptions.readCodexMessageSteeringInputs(this.sessions.get(input.sessionId), input)

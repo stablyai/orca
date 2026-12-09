@@ -124,6 +124,9 @@ export async function openCodexStructuredSession(
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
+  if (opened.budgetSourceStartsAtZero) {
+    translator?.budgetSourceStartsAtZero?.(opened.threadId)
+  }
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   // A kept app-server's output since the last ack is replayed in order instead of history catch-up.

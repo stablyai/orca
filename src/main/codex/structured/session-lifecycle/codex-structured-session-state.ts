@@ -1,3 +1,4 @@
+import type { CodexBudgetTurnModels } from '../turns/codex-budget-turn-models'
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
@@ -190,7 +191,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   }
   /** The configured personality and tier a reset returns to, read before the first override. */
   nativeDefaults?: { personality?: string; serviceTier?: string }
-  /** Acquisition facts overlaid by controls actually sent, independently of reports or saved picks. */
+  /** Effective models bound to provider turns, independently of later submissions. */
+  budgetTurnModels?: CodexBudgetTurnModels
   appliedTurnOptions?: Readonly<Record<string, string>>
   /** Saved/start input choices before protocol shaping; later catalogs cannot change eligibility. */
   appliedTurnInputOptions?: Readonly<Record<string, string>>

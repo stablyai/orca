@@ -16,8 +16,10 @@ import {
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
-import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
+import {
+  createCodexSessionDispatchEchoes,
+  createCodexSessionJournalTranslator
+} from '../session-lifecycle/codex-structured-session-journal'
 import { codexConnectionOpener, opensSharedCodexServer } from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
 import {
@@ -38,7 +40,6 @@ import type { CodexStructuredNotificationRetry } from '../session-lifecycle/code
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
-import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -71,12 +72,8 @@ export async function acquireCodexStructuredSession(input: {
       ? provenHandle.nativeId
       : null
   const subagentExecutions = new CodexSubagentExecutions()
-  const dispatchEchoes = createCodexDispatchEchoes(
-    () => deps.onHeldSendsChanged?.({ sessionId }),
-    (clientMessageId, providerIdentity) =>
-      deps.onDispatchSettledLate?.(
-        codexEchoedSend(sessionId, clientMessageId, providerIdentity, dispatchEchoes)
-      )
+  const { dispatchEchoes, budgetReceipt } = createCodexSessionDispatchEchoes(sessionId, deps, () =>
+    sessions.get(sessionId)
   )
   let account: AgentSessionAccountKind | undefined
   // Frame row identities include this generation.
@@ -87,6 +84,9 @@ export async function acquireCodexStructuredSession(input: {
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
+    budgetModel: (threadId, turnId) =>
+      sessions.get(sessionId)?.budgetTurnModels?.model(threadId, turnId),
+    budgetReceipt,
     localClock:
       acquireInput.launch?.location.executionHostId === 'local' &&
       acquireInput.launch.location.wslDistro === null,

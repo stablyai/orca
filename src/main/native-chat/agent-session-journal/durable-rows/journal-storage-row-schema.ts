@@ -1,3 +1,4 @@
+import { AgentJournalBotUsageOwnerSchema } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
@@ -124,6 +125,7 @@ const createCommonRows = () => {
     z.object({
       ...envelope,
       kind: z.literal('submission'),
+      botUsageOwner: AgentJournalBotUsageOwnerSchema.optional(),
       inputOrderContext: value,
       clientMessageId: value,
       payloadFingerprint: value,

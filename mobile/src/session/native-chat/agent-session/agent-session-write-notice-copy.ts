@@ -61,6 +61,18 @@ function baseWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   return {
+    botBudgetExhausted: () =>
+      t('session.writeNotice.botBudgetExhausted', 'This bot has reached its daily budget.'),
+    botBudgetAccountingUnavailable: () =>
+      t(
+        'session.writeNotice.botBudgetAccountingUnavailable',
+        'Usage data is not sufficient to verify this bot’s budget.'
+      ),
+    checkBotBudget: () =>
+      t(
+        'session.writeNotice.checkBotBudget',
+        'Check the bot’s budget settings for coverage and the next reset.'
+      ),
     notDoneReadHistory: () =>
       t('session.writeNotice.notDoneReadHistory', "This chat's history couldn't be loaded."),
     notDoneSend: () => t('session.writeNotice.notDoneSend', 'Your message was not sent.'),

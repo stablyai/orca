@@ -23,3 +23,14 @@ export type JournalSendAdmissionResult =
   | { kind: 'immediate' }
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'needs-custody'; source: AgentMessageSource }
+
+export function journalSendSubmissionInput(
+  input: JournalSubmissionInput,
+  currentProvider: string | null
+): JournalSubmissionInput {
+  const target = input.targetSelection
+  const switches =
+    target !== undefined && currentProvider !== null && target.agent !== currentProvider
+  const options = Object.keys(target?.options ?? {}).length ? target?.options : undefined
+  return options ? { ...input, options } : switches ? { ...input, options: undefined } : input
+}

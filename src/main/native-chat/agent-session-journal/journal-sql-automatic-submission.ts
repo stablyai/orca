@@ -1,4 +1,5 @@
 import type { JournalSendAdmissionResult } from './journal-send-admission'
+import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { copyJournalCurrentWorkAuthority } from './journal-observer-read'
 import type {
@@ -63,9 +64,13 @@ export async function claimJournalAutomaticSubmission(
 export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
-  { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers
+  { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers,
+  captureOwnership?: () => AgentJournalBotUsageOwner | null
 ) {
   for (;;) {
+    if (captureOwnership && command.facts) {
+      command = { ...command, facts: { ...command.facts, botUsageOwner: captureOwnership() } }
+    }
     const commit = await writer.write(command)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automatic-submission returns its named outcome.
     const result = commit.value as JournalAutomaticSubmissionResult | JournalSendAdmissionResult

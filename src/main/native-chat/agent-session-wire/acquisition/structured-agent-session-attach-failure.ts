@@ -11,6 +11,24 @@ import type { StructuredAgentSessionAttachContext } from './structured-agent-ses
 import type { StructuredAgentSessionStopVerdict } from '../host/structured-agent-session-host-types'
 import { endProviderChild } from '../host/structured-agent-session-provider-child'
 
+export async function recordAcquisitionFailure(
+  input: AttachFlowInput,
+  error: unknown
+): Promise<unknown[]> {
+  const failures = [error]
+  try {
+    await input.onAcquisitionFailed?.(error)
+  } catch (cleanupError) {
+    failures.push(cleanupError)
+    input.logger.warn('recording failed acquisition coverage failed', {
+      scope: 'provider-start',
+      sessionId: input.params.envelope.sessionId,
+      error: cleanupError
+    })
+  }
+  return failures
+}
+
 export async function settlePostAcquisitionAttachFailure(
   input: AttachFlowInput,
   record: AgentSessionRecord,

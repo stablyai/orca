@@ -50,6 +50,8 @@ type RuntimeTerminalTailState = {
 }
 
 export type PtyRegistrationClaim = {
+  launchToken?: string
+  certifiedExit?: { incarnationId: PtyIncarnationId | null; observedAt: number }
   incarnationId: PtyIncarnationId | null
   exitedIncarnations: Set<PtyIncarnationId | null>
 }

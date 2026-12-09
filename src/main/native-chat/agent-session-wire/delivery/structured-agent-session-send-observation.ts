@@ -9,6 +9,7 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalPublication } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
+import { botBudgetScheduledQueueFailure } from '../../agent-session-journal/bot-budget-scheduled-refusal'
 
 export type StructuredSendObservationHost = Pick<
   StructuredAgentSessionHost,
@@ -16,7 +17,7 @@ export type StructuredSendObservationHost = Pick<
 >
 
 export type StructuredSendObservation = {
-  /** Its unsettled card in the queue now, by the send's own id; null once it left. */
+  /** Its unsettled card or the retained budget refusal of its automated run. */
   card: QueuedMessageRow | null
   /** The rows that place the send's turn, not the whole chat. */
   journal: AgentJournalSnapshot
@@ -75,7 +76,8 @@ export async function observeStructuredSend(
     options
   )
   const row = queued.kind === 'get' ? queued.card : null
-  const card = row && isUnsettledQueuedMessage(row) ? row : null
+  const card =
+    row && (isUnsettledQueuedMessage(row) || botBudgetScheduledQueueFailure(row)) ? row : null
   const { snapshot } = await reads.operationWindow(
     { ...window, operationIds: [clientMessageId] },
     options

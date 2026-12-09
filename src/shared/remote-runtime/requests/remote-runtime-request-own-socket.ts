@@ -186,7 +186,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             current: () => !settled && !signal?.aborted && ws?.readyState === WebSocket.OPEN,
             deadline,
             expire: onTimeout,
-            consume: () => {
+            consume: (beforeSend) => {
               const request = takeRemoteRuntimePreparedRequest(pendingRequest)
               if (request === null) {
                 throw new RemoteRuntimeClientError(
@@ -196,6 +196,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               }
               const frame = handshake.channel.sealText(request)
               requestSelection?.onDispatch?.()
+              beforeSend?.()
               keyedRequestUnsent = false
               ws?.send(frame)
             }

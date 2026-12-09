@@ -9,6 +9,8 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.agentChoices',
   'bots.avatar.read',
   'bots.avatar.upload',
+  'bots.budget',
+  'bots.budget.set',
   'bots.chat.open',
   'bots.chat.reset',
   'bots.chatTree',

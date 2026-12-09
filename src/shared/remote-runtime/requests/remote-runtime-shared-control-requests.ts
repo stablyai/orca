@@ -10,9 +10,14 @@ import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
-  RuntimeRpcResponse
+  RuntimeRpcResponse,
+  RuntimePreparedRequestGuard
 } from '../rpc/runtime-rpc-envelope'
-import { serializePreparedRemoteRuntimeRequest } from './remote-runtime-request-preparation'
+import {
+  serializePreparedRemoteRuntimeRequest,
+  validatePreparedRuntimeRequest,
+  dispatchPreparedRuntimeRequest
+} from './remote-runtime-request-preparation'
 import { toRemoteRuntimeClientError } from '../control/remote-runtime-shared-control-protocol'
 import { rejectSharedControlPendingRequest } from '../control/remote-runtime-shared-control-state'
 import type { SharedControlPendingRequest } from '../control/remote-runtime-shared-control-types'
@@ -41,7 +46,7 @@ export function requestSharedControl<TResult>(args: {
   /** Tags a background request so an idle host doesn't count it as use. */
   idlePassive?: boolean
   binaryChannel?: number
-  prepareGuard?: () => Promise<() => boolean | void>
+  prepareGuard?: () => Promise<RuntimePreparedRequestGuard>
   captureSendGuard?: () => () => void
 }): Promise<RuntimeRpcResponse<TResult>> {
   const { ensureReady, pendingRequests, send } = args
@@ -133,7 +138,7 @@ export function requestSharedControl<TResult>(args: {
           if (!isCurrent()) {
             return
           }
-          if (commit() !== false) {
+          if (validatePreparedRuntimeRequest(commit)) {
             break
           }
         }
@@ -158,9 +163,10 @@ export function requestSharedControl<TResult>(args: {
         } catch (error) {
           throw toRemoteRuntimeClientError(error)
         }
-        if (commit?.() === false) {
+        if (!validatePreparedRuntimeRequest(commit)) {
           continue
         }
+        dispatchPreparedRuntimeRequest(commit)
         if (send(requestId)) {
           args.onDispatched?.()
         }

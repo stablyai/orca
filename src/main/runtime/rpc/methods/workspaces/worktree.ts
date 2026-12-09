@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -118,6 +119,9 @@ export const WORKTREE_METHODS = [
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
+          if (params.startupAgent || params.createdWithAgent) {
+            await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
+          }
           const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({

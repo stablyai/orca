@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../../bot-budget-launch-admission'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -205,6 +206,11 @@ export async function prepareWorkerStart(
     callerTerminalHandle: params.from,
     callerEvidence: orchestrationCompatibilityEvidence,
     callerSession: orchestrationCaller
+  })
+  await requireBotBudgetLaunchAdmission(runtime, {
+    caller: coordinator,
+    dispatchIds: [params.retryOf, followUp?.of, followUp?.custodian],
+    handles: [params.terminal]
   })
   if (params.spec) {
     // Before the Run resolves, so a refused spec cannot leave a new Run bound.

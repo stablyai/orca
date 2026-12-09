@@ -1,12 +1,11 @@
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
-import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   oldestQueuedSubmission,
   recordStructuredAgentSessionDeliveryFailure,
@@ -15,25 +14,20 @@ import {
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
-import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import { holdRestartedStructuredAgentSessionSends } from '../termination/structured-agent-session-host-lifetime'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { waitsForCodexTurnOptions } from '../options/structured-agent-session-message-options'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import { DeliveryProgress } from './structured-agent-session-delivery-progress'
+import {
+  DeliveryProgress,
+  type PreparedStructuredAgentSessionDelivery
+} from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
-
-type Prepared =
-  | 'stop'
-  | 'continue'
-  | { start: StructuredAgentSessionStartClaim }
-  | {
-      ok: true
-      awaited: StructuredAgentSessionProviderChildIdentity
-      clientMessageId: string
-      readiness: StructuredAgentSessionStartReadiness | null
-      before: Promise<void>
-    }
+import {
+  assertStructuredAgentSessionBudget,
+  StructuredAgentSessionBudgetBlocked,
+  StructuredAgentSessionBudgetRetries
+} from './structured-agent-session-budget-wait'
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -41,6 +35,9 @@ export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
   private disposed = false
+  private readonly budgetRetries = new StructuredAgentSessionBudgetRetries(
+    (id) => void this.wake(id)
+  )
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
 
@@ -50,6 +47,7 @@ export class StructuredAgentSessionDeliveryLoop {
 
   dispose(): void {
     this.disposed = true
+    this.budgetRetries.dispose()
     const ids = [...this.running.keys()]
     this.running.clear()
     ids.forEach((id) => this.deps.activityChanged?.(id))
@@ -61,6 +59,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.budgetRetries.cancel(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
@@ -136,6 +135,12 @@ export class StructuredAgentSessionDeliveryLoop {
         }
       }
     } catch (error) {
+      if (error instanceof StructuredAgentSessionBudgetBlocked) {
+        await owned(() =>
+          this.budgetRetries.parkDelivery(sessionId, error, this.deps, () => this.stop(sessionId))
+        )
+        return
+      }
       this.deps.logger.warn('delivering a queued message failed', {
         scope: 'delivery-loop',
         sessionId,
@@ -161,7 +166,10 @@ export class StructuredAgentSessionDeliveryLoop {
     }
   }
 
-  private async prepare(sessionId: string, progress: DeliveryProgress): Promise<Prepared> {
+  private async prepare(
+    sessionId: string,
+    progress: DeliveryProgress
+  ): Promise<PreparedStructuredAgentSessionDelivery> {
     const session = this.deps.sessions.get(sessionId)
     await this.deps.deliveryOrder.reconcile(sessionId, session?.journal)
     // A step that proved no change since the last one would repeat forever; park until a commit or wake.
@@ -184,6 +192,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    await assertStructuredAgentSessionBudget(session.journal, oldest.clientMessageId)
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }

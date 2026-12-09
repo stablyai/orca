@@ -1,4 +1,6 @@
+import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalItemEcho } from '../../agent-session-journal/projection/journal-item-echo'
+import { budgetUsagePublication } from './structured-agent-session-budget-usage'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
@@ -15,7 +17,6 @@ import type { AgentSessionContextUsage } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
 import { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
@@ -30,6 +31,7 @@ import {
   createStructuredAgentSessionResolvedAppend
 } from './structured-agent-session-resolved-append'
 import {
+  lifecycleBatchAppend,
   createStructuredAgentSessionTransitionMembers,
   type StructuredAgentSessionTransitionSink
 } from './structured-agent-session-transition'
@@ -89,7 +91,8 @@ export type StructuredAgentSessionItemCommitted = (
 ) => void
 
 export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSink &
-  Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> & {
+  Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> &
+  Partial<ReturnType<typeof budgetUsagePublication>> & {
     /** Reads the existing stream owner; no text is copied into the sink. */
     bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
     publishLiveText?(): StructuredAgentSessionSinkAdmission
@@ -247,24 +250,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
   const resolvedAppend = createStructuredAgentSessionResolvedAppend(queue)
 
-  const appendLifecycleBatch = (
-    settlementId: string,
-    mutations: readonly JournalLifecycleIdentityMutationInput[]
-  ): StructuredAgentSessionSinkAdmission => {
-    const reservedBytes =
-      Buffer.byteLength(JSON.stringify({ settlementId, mutations }), 'utf8') + 1024
-    return queue.submit({
-      bytes: reservedBytes,
-      operations: Math.max(1, mutations.length),
-      steps: (bound) => [
-        {
-          kind: 'lifecycle',
-          reservedBytes,
-          input: { settlementId, mutations, fence: bound.fence, ownerFence: bound.fence }
-        }
-      ]
-    })
-  }
+  const appendLifecycleBatch = lifecycleBatchAppend(queue)
 
   const publish = (
     options: StructuredAgentSessionPublishOptions = {}
@@ -288,6 +274,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   return {
     exitObservation: () => exit,
     sink: {
+      ...budgetUsagePublication(queue),
       bindLiveText: queue.bindLiveText,
       publishLiveText: queue.publishLiveText,
       observeExit: exit.record,

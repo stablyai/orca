@@ -1,3 +1,4 @@
+import { structuredAgentSessionBudgetAcquisition } from './structured-agent-session-budget-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
 import {
   keptProviderRelaySpawnToken,
@@ -7,7 +8,7 @@ import { prepareStructuredAgentSessionAttach } from './structured-agent-session-
 import {
   publishAttachedChild,
   readBoundChildRewind,
-  type AttachAttempt
+  freshStructuredAgentSessionAttachAttempt
 } from './structured-agent-session-attach-publish'
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -149,6 +150,7 @@ async function runAttachUnderAbort(
   lock: StructuredAgentSessionAttachLock
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const sessionId = params.envelope.sessionId
+  const budget = structuredAgentSessionBudgetAcquisition(context, sessionId)
   const telemetryCaller = await readAttachTelemetryCaller(context, sessionId, options, lock)
   const prepared = await prepareStructuredAgentSessionAttach(context, params, options, lock)
   if (!prepared.ok) {
@@ -157,17 +159,7 @@ async function runAttachUnderAbort(
   const { fenceBefore, priorRecord, priorDeathEvidence, probe, launchDirectory } = prepared
   // Attempt sinks become session-owned only on successful attach; failures close their buffered writes.
   const attemptSink = context.runtimeState.mintEventSink(sessionId)
-  const attempt: AttachAttempt = {
-    candidate: null,
-    committed: false,
-    startup: null,
-    bound: null,
-    rewind: null,
-    catalogSource: context.deps.modelCatalog?.captureSource?.({
-      provider: params.agent,
-      location: params.location
-    })
-  }
+  const attempt = freshStructuredAgentSessionAttachAttempt(context, params)
   try {
     const attached = await performAttach({
       models: priorRecord ? undefined : options.catalogModels,
@@ -178,7 +170,7 @@ async function runAttachUnderAbort(
       stateDirectory: context.deps.journalDatabase.stateDirectory,
       eventSink: attemptSink.sink,
       // Drain superseded writes before starting a new child.
-      onAcquiring: async () => {
+      onAcquiring: async (record) => {
         const barrier = await lock.wait(
           Promise.resolve(context.runtimeState.currentEventSink(sessionId)?.drained())
         )
@@ -197,6 +189,7 @@ async function runAttachUnderAbort(
             )
           })
         }
+        await budget.acquiring(record)
       },
       authority: {
         ...(launchDirectory ? { launchDirectory } : {}),
@@ -229,7 +222,7 @@ async function runAttachUnderAbort(
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
       },
-      ...(options.onAcquisitionFailed ? { onAcquisitionFailed: options.onAcquisitionFailed } : {}),
+      onAcquisitionFailed: (error) => budget.failed(error, options.onAcquisitionFailed),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })
         if (!conversation) {

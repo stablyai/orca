@@ -1,7 +1,8 @@
 import {
-  classifyTerminalCreationFailure,
-  terminalExitError
-} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+  createPtyRegistrationClaim,
+  assertPtyRegistrationDidNotExit
+} from './pty-registration-claim'
+import { classifyTerminalCreationFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -25,6 +26,8 @@ import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-
 import { bindAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLaunchNote {
+  protected abstract noteBotBudgetRegistrationClaim(claim: PtyRegistrationClaim): void
+
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string
@@ -259,11 +262,13 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     }
   }
 
-  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId) {
-    const claim: PtyRegistrationClaim = {
-      incarnationId: incarnationId ?? null,
-      exitedIncarnations: new Set()
-    }
+  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId, launchToken?: string) {
+    const claim = createPtyRegistrationClaim(
+      this.pendingPtyRegistrationIncarnations.get(ptyId),
+      incarnationId,
+      launchToken
+    )
+    this.noteBotBudgetRegistrationClaim(claim)
     this.pendingPtyRegistrationIncarnations.set(ptyId, claim)
     return claim
   }
@@ -310,19 +315,10 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     ptyId: string,
     candidateIncarnation?: PtyIncarnationId
   ): void {
-    const exits = this.pendingPtyRegistrationIncarnations.get(ptyId)?.exitedIncarnations
-    if (
-      exits?.size &&
-      (candidateIncarnation === undefined || exits.has(null) || exits.has(candidateIncarnation))
-    ) {
-      const verdict = this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict
-      const cause =
-        candidateIncarnation !== undefined &&
-        verdict?.status === 'exited' &&
-        verdict.incarnationId === candidateIncarnation
-          ? verdict.cause
-          : undefined
-      throw terminalExitError('agent_session_exited_during_start', cause, candidateIncarnation)
-    }
+    assertPtyRegistrationDidNotExit(
+      this.pendingPtyRegistrationIncarnations.get(ptyId),
+      this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict,
+      candidateIncarnation
+    )
   }
 }

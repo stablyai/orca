@@ -1,3 +1,4 @@
+import { requireBotBudgetWorkerMail } from '../../../../bot-budget-worker-launch'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
@@ -196,6 +197,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           return passiveNote
         }
         let addressedDispatchId = to.startsWith('dispatch:') ? to.slice(9) : undefined
+        await requireBotBudgetWorkerMail(runtime, to, params.type ?? 'status')
         const federatedTarget = addressedDispatchId
           ? db.getFederatedDispatch(addressedDispatchId)
           : undefined

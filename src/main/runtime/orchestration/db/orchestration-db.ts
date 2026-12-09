@@ -1,3 +1,5 @@
+import { ensureMessageDeliveryColumns } from './schema/ensure-message-delivery-columns'
+import { installBotBudgetActiveWorkIndexes } from '../../bot-budget-active-work'
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -112,36 +114,8 @@ class OrchestrationDbCore {
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
     installWorkerTerminalReleaseAttempts(this)
-    for (const [table, columns] of [
-      // reply_to: the message a reply answers, when its sender named one.
-      ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
-      ['federation_relay_items', ['answer_sender_report']],
-      ['message_dispatch_provenance', ['sender_snapshot']]
-    ] as const) {
-      const existing = new Set(
-        this.db
-          .prepare(`PRAGMA table_info(${table})`)
-          .all()
-          .map((row) => row.name)
-      )
-      for (const column of columns) {
-        if (!existing.has(column)) {
-          this.db.exec(
-            table === 'messages' && column === 'whole_offer_operation_id'
-              ? `BEGIN IMMEDIATE;
-                 ALTER TABLE ${table} ADD COLUMN ${column} TEXT;
-                 UPDATE messages SET whole_offer_operation_id =
-                   (SELECT s.operation_id FROM structured_mail_sends s
-                     WHERE s.message_id = messages.id
-                     ORDER BY s.minted_at_ms ASC
-                     LIMIT 1)
-                 WHERE id IN (SELECT message_id FROM structured_mail_sends);
-                 COMMIT;`
-              : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
-          )
-        }
-      }
-    }
+    ensureMessageDeliveryColumns(this.db)
+    installBotBudgetActiveWorkIndexes(this.db)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)

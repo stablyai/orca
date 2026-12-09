@@ -40,6 +40,9 @@ export async function executePtySpawn(
   chooseFresh: (inherited?: ResumeSpawnRefusal) => Promise<void>
 ): Promise<void> {
   const args = ctx.args
+  const launchToken = typeof args.launchToken === 'string' ? args.launchToken : undefined
+  const bindBudgetToken = (result: PtySpawnResult) =>
+    ctx.deps.runtime?.bindPtyRegistrationLaunchToken(result.id, result.incarnationId, launchToken)
   let awaitingAnotherStart = false
   try {
     if (facts.preAllocatedHandle) {
@@ -67,7 +70,11 @@ export async function executePtySpawn(
     }
     const expectedPtyId = ctx.effectiveSessionAppId ?? facts.sessionId
     if (expectedPtyId) {
-      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(expectedPtyId)
+      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
+        expectedPtyId,
+        undefined,
+        launchToken
+      )
       ctx.pendingRegistrationPtyId = expectedPtyId
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
@@ -112,7 +119,8 @@ export async function executePtySpawn(
         }
         ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
-          ptyIncarnationById.get(recoveredOwner.ptyId)
+          ptyIncarnationById.get(recoveredOwner.ptyId),
+          launchToken
         )
         ctx.pendingRegistrationPtyId = recoveredOwner.ptyId
       }
@@ -133,6 +141,7 @@ export async function executePtySpawn(
             ctx.rejectedRegistrationCandidate = providerResult
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
+            bindBudgetToken(providerResult)
             assertSpawnReplyWasLive(providerResult)
             assertSpawnRegistrationAllowed(ctx.deps.runtime, providerResult)
             if (providerResult.incarnationId) {
@@ -167,6 +176,7 @@ export async function executePtySpawn(
         delete ctx.spawnOptions.agentSessionEnsure
         validateDispatch()
         providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+        bindBudgetToken(providerResult)
         facts.reportPtySpawnCommitted?.()
         ctx.stablePaneOwner = null
       }
@@ -193,6 +203,7 @@ export async function executePtySpawn(
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)
+      bindBudgetToken(ctx.result)
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result
@@ -221,7 +232,8 @@ export async function executePtySpawn(
       }
       ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
         ctx.result.id,
-        ctx.result.incarnationId
+        ctx.result.incarnationId,
+        launchToken
       )
       ctx.pendingRegistrationPtyId = ctx.result.id
     }

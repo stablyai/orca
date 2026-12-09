@@ -1,11 +1,9 @@
 import { receiptRow } from './journal-sql-receipt-row'
+import { writeJournalAdmissionCommand } from './journal-bot-owner-admission'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
 import type { JournalSqlForkCopy } from './journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from './journal-store-contracts'
-import {
-  writeJournalAutomaticSubmission,
-  type JournalAutomaticAnswers
-} from './journal-sql-automatic-submission'
+import type { JournalAutomaticAnswers } from './journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from './writing/journal-goal-attachment-inverse'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -44,6 +42,7 @@ import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
 export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
+  captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
@@ -78,7 +77,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     readonly identity: AgentSessionJournalIdentity,
     private target: JournalWriterTarget,
     private readonly now: () => number,
-    opened: JournalWriterCommit
+    opened: JournalWriterCommit,
+    private readonly captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']
   ) {
     super()
     this.stateDirectory = database.stateDirectory
@@ -109,10 +109,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 
   static async open(
-    options: Pick<
-      AgentSessionJournalOptions,
-      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
-    >
+    options: Omit<AgentSessionJournalOptions, 'mintEpoch' | 'withdrawStoppedCut'>
   ): Promise<SqlAgentSessionJournal> {
     const now = options.now ?? Date.now
     const { target, commit } = await options.database.openSession(
@@ -125,7 +122,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       options.identity,
       target,
       now,
-      commit
+      commit,
+      options.captureBotUsageOwner
     )
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
@@ -196,10 +194,12 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           ...(staged ? { effects: staged.effects } : {}),
           ...(preparation.forkInstall ? { forkInstall: preparation.forkInstall } : {})
         }
-        commit =
-          operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
-            ? await writeJournalAutomaticSubmission(writer, command, preparation)
-            : await writer.write(command)
+        commit = await writeJournalAdmissionCommand(
+          writer,
+          command,
+          preparation,
+          preparation.captureBotUsageOwner ?? this.captureBotUsageOwner
+        )
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)

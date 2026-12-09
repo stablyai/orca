@@ -1,3 +1,8 @@
+import {
+  settleBotBudgetRejectedAdmission,
+  beginBotBudgetHandover
+} from './bot-budget-turn-ownership'
+import { checkBotBudgetDispatch } from './bot-budget-admission'
 import type Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from './journal-sql-scope'
 import { withdrawStopRejectedConnectorReplies } from './connector-replies/journal-connector-stop-withdrawal'
@@ -9,7 +14,6 @@ import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalAcceptanceReceipt } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { dispatchWasWithdrawn } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { JournalWriterOperation } from './journal-writer-command'
@@ -38,7 +42,8 @@ import {
   journalDomainDispatchInput,
   settledJournalDomainSubmission,
   latestJournalDomainFamilyAttempt,
-  writeJournalDomainDispatchAttempt
+  writeJournalDomainDispatchAttempt,
+  writeJournalDomainDispatchReceipt
 } from './journal-domain-dispatch-attempt'
 
 export type JournalDomainDispatchOperation = Extract<
@@ -46,12 +51,12 @@ export type JournalDomainDispatchOperation = Extract<
   { kind: 'dispatch' | 'accept-late' | 'late-dispatch' }
 >
 
-/** Settlement reads the actual current attempt/card; callers own its surrounding SAVEPOINT. */
 export function applyJournalDomainDispatch(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   operation: JournalDomainDispatchOperation,
-  savedAt: number
+  savedAt: number,
+  budgetNow = savedAt
 ): JournalDomainSubmissionCommit<(AgentJournalCursor & { fence?: number }) | null | undefined> {
   if (!db.isTransaction) {
     throw new Error('journal dispatch requires its writer transaction')
@@ -71,6 +76,7 @@ export function applyJournalDomainDispatch(
     operation.input.clientMessageId,
     operation.input.state === 'pending'
   )
+  checkBotBudgetDispatch(db, target, operation.input, attempt, budgetNow)
   const applies = journalDispatchRowApplies(attempt?.submission)
   const lateAccepted =
     operation.kind === 'accept-late' ||
@@ -106,6 +112,7 @@ export function applyJournalDomainDispatch(
     let normalizedHandOff = attempt.normalizedHandOff
     let place = placeJournalSteerInLaterTurn(db, target, previous, next, sequence, savedAt)
     if (input.state === 'pending') {
+      beginBotBudgetHandover(db, target, input, sequence, budgetNow, attempt)
       let scope = input.turnScope
       const body =
         attempt.admission.body ??
@@ -144,6 +151,7 @@ export function applyJournalDomainDispatch(
         : null
     const sources = attempt.admission.batchMessageIds
     const rejected = next.dispatchState === 'rejected' ? queuedHandOffOutcome(next) : null
+    settleBotBudgetRejectedAdmission(db, target, next, savedAt)
     if (next.dispatchState === 'rejected') {
       if (sources && !next.answeredInTurn && rejected !== 'inDoubt') {
         settleJournalDomainRejectedBatch(db, target, sources, next, result)
@@ -160,7 +168,6 @@ export function applyJournalDomainDispatch(
         `DELETE FROM journal_queue_cards WHERE session_id=? AND epoch=? AND message_id=?`
       ).run(...prefix, linkedCard.card.messageId)
     }
-    // After its card's return is saved, which keeps a card that can still run owed.
     withdrawStopRejectedConnectorReplies(db, target, next, savedAt)
     if (
       input.state === 'rejected' &&
@@ -230,24 +237,13 @@ export function applyJournalDomainDispatch(
       refreshJournalDomainAcceptedHandover(db, target, itemId)
     }
     if (input.state === 'accepted' && next.providerItemId) {
-      db.prepare(`INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)
-        ON CONFLICT(session_id,epoch,provider_item_id) DO UPDATE SET item_id=excluded.item_id`).run(
-        ...prefix,
-        next.providerItemId,
-        itemId
-      )
-      const receipt: AgentJournalAcceptanceReceipt = {
-        clientMessageId: input.clientMessageId,
-        providerItemId: next.providerItemId,
-        cursor: nextCursor,
-        acceptedAt: savedAt
-      }
-      db.prepare(`INSERT INTO journal_send_receipts(session_id,epoch,message_id,cursor_sequence,payload_json) VALUES(?,?,?,?,?)
-        ON CONFLICT(session_id,epoch,message_id) DO UPDATE SET cursor_sequence=excluded.cursor_sequence,payload_json=excluded.payload_json`).run(
-        ...prefix,
+      const receipt = writeJournalDomainDispatchReceipt(
+        db,
+        target,
         input.clientMessageId,
-        receipt.cursor.sequence,
-        JSON.stringify(receipt)
+        next.providerItemId,
+        nextCursor,
+        savedAt
       )
       result.receipts.push(receipt)
       if (operation.kind === 'late-dispatch' && handover) {

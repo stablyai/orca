@@ -1,3 +1,5 @@
+import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
+import { settleBotBudgetSourceGeneration } from './bot-budget-coverage-observation'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -35,6 +37,11 @@ export function applyJournalDomainGenerationSettlement(
   savedAt: number,
   stopSettle?: JournalStopSettleFact
 ): JournalDomainLifecycleCommit & { value: number | undefined } {
+  if (operation.kind === 'dead-generation-settle' && operation.input.budgetExit) {
+    const { ownerFence, observedAt } = operation.input.budgetExit
+    settleBotBudgetGoneAdmissions(db, target, ownerFence, observedAt)
+    settleBotBudgetSourceGeneration(db, target.sessionId, ownerFence, observedAt)
+  }
   const empty = journalDomainLifecycleCommit(db, target)
   let batch: JournalLifecycleBatchInput
   let value: number | undefined
@@ -176,5 +183,6 @@ export function applyJournalDomainGenerationSettlement(
       }
     }
   }
-  return { ...applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle), value }
+  const result = applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle)
+  return { ...result, value }
 }

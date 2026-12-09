@@ -180,7 +180,22 @@ export function applyJournalDomainQueueCommand(
     case 'queue-withdraw':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>
         isUnsettledQueuedMessage(prior.card)
-          ? [{ prior, card: { ...prior.card, state: 'withdrawn' as const, holdReason: null } }]
+          ? [
+              {
+                prior,
+                card: {
+                  ...prior.card,
+                  state: 'withdrawn' as const,
+                  holdReason: null,
+                  ...(operation.refused
+                    ? {
+                        returnedReason: operation.refused.reason,
+                        returnedRejection: operation.refused.rejection
+                      }
+                    : {})
+                }
+              }
+            ]
           : []
       )
       retire = changes.map(({ card }) => card.messageId)

@@ -1,4 +1,5 @@
 import { isClaudeQueryClosed } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeBudgetSettingsSupported } from './claude-budget-source'
 import { claudeStartFailure } from '../../sdk-transport/claude-startup-failure'
 import {
   startupAcquisitionRefusal,
@@ -279,6 +280,10 @@ async function settleClaudeStartupSettings(
   // A process policy fact: a newer option write cannot make it stale, and a refusal Claude already
   // gave outranks a read that may predate it.
   if (input.isCurrent()) {
+    session.initialization.budgetSourceSupported =
+      session.initialization.budgetSourceSupported === true &&
+      claudeBudgetSettingsSupported(settings)
+    session.initialization.budgetSettingsVerified = true
     session.bypassDisabled = settledClaudeRefusalFact(
       session.bypassDisabled,
       readClaudeSettingsBypassDisabled(settings)

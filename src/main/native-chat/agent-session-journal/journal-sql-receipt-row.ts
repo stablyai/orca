@@ -30,6 +30,8 @@ export function receiptRow(operation: JournalSqlStoreOperation): JournalReceiptS
     case 'automatic-submission':
     case 'send-admission':
       return 'submission'
+    case 'budget-check':
+    case 'budget-usage':
     case 'accept-late':
     case 'command-open':
     case 'command-settle':

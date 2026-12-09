@@ -20,10 +20,11 @@ export function applyJournalDomainDispatchCommand(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   operation: JournalDomainDispatchOperation | Extract<JournalWriterOperation, { kind: 'handover' }>,
-  savedAt: number
+  savedAt: number,
+  budgetNow = savedAt
 ) {
   if (operation.kind !== 'handover') {
-    return applyJournalDomainDispatch(db, target, operation, savedAt)
+    return applyJournalDomainDispatch(db, target, operation, savedAt, budgetNow)
   }
   const { input } = operation
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
@@ -58,7 +59,8 @@ export function applyJournalDomainDispatchCommand(
         carries: carried?.covers ?? []
       }
     },
-    savedAt
+    savedAt,
+    budgetNow
   )
   return { ...result, value: carried }
 }

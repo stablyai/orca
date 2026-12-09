@@ -22478,7 +22478,10 @@
         "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat."
+        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "botBudgetExhausted": "This bot has reached its daily budget.",
+        "botBudgetAccountingUnavailable": "Usage data is not sufficient to verify this bot’s budget.",
+        "checkBotBudget": "Check the bot’s budget settings for coverage and the next reset."
       },
       "taskList": {
         "title": "Tasks",
@@ -33132,6 +33135,42 @@
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
+    },
+    "budget": {
+      "disabled": "Off",
+      "available": "Available",
+      "exhausted": "Daily budget reached",
+      "unavailable": "Usage coverage unavailable",
+      "status": "Current day",
+      "basis": "Estimated API-equivalent USD. When enabled, new work stops when observed usage reaches the limit. Work already running may finish and exceed it; this is not a billing cap.",
+      "state": "Status",
+      "used": "Observed cost",
+      "notConfigured": "Set a time zone to read daily usage.",
+      "limit": "Daily limit (USD)",
+      "reset": "Next reset",
+      "sources": "Usage sources",
+      "sourcesDetail": "Claude SDK pipeline totals and verified Codex token deltas. Provider-side charges outside these sources may be absent.",
+      "observedAt": "Last checked",
+      "coverage": "Coverage started",
+      "gaps": "Unverified usage",
+      "gapCounts": "Unpriced events: {{events}} · Coverage gaps: {{turns}}",
+      "workBlocked": "New work is blocked",
+      "coverageDetail": "A complete local day of usage is required. Missing or unpriced usage also blocks new work. Refresh to check coverage.",
+      "invalidLimit": "Enter a positive USD amount with up to six decimal places.",
+      "invalidTimezone": "Enter a valid IANA time zone, such as America/Sao_Paulo.",
+      "saveFailed": "Could not save the budget. Refresh and try again.",
+      "policy": "Daily budget",
+      "policyDetail": "Off by default. Only the owner can change this limit. Pausing the bot or changing chats keeps the day’s usage.",
+      "enable": "Limit daily usage",
+      "timezone": "Reset time zone",
+      "midnight": "Resets at local midnight.",
+      "save": "Save budget",
+      "readFailed": "Could not read the budget. Check the connection and update the host, then refresh.",
+      "loading": "Reading budget…",
+      "refreshDetail": "Refresh to read the latest observed usage.",
+      "refresh": "Refresh",
+      "title": "Daily budget",
+      "open": "View usage and set a daily limit."
     }
   },
   "plugins": {

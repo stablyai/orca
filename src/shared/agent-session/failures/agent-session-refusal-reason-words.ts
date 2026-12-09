@@ -72,6 +72,12 @@ const TERMINAL_CLAIM = causeWords('terminalAgentHoldsChat', 'actFirst', 'quitTer
 // Require all code/reason pairs; create/attach/hold/import-only reasons retain code wording because they never reach chat writes.
 const REASON_WORDS = {
   agent_session_operation_invalid: {
+    botBudgetExhausted: causeWords('botBudgetExhausted', 'wait', 'checkBotBudget'),
+    botBudgetAccountingUnavailable: causeWords(
+      'botBudgetAccountingUnavailable',
+      'actFirst',
+      'checkBotBudget'
+    ),
     requestMalformed: codeWords('hostFinding'),
     operationIdInvalid: codeWords('hostFinding'),
     messageIdReused: codeWords('hostFinding'),

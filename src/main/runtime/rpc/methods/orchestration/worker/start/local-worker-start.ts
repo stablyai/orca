@@ -1,3 +1,7 @@
+import {
+  admitBotBudgetWorkerLaunch,
+  recordBotBudgetWorkerLaunch
+} from '../../../../../bot-budget-worker-launch'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
@@ -134,6 +138,7 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
+  const budgetBotIds = await admitBotBudgetWorkerLaunch(args, resolvedWorktree?.id)
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -179,6 +184,7 @@ export async function startLocalWorker(args: {
     })
   }
   try {
+    await recordBotBudgetWorkerLaunch(runtime, budgetBotIds, started.dispatch.id)
     placed = await placeWorkerAgent({
       runtime,
       db,

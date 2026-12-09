@@ -1,3 +1,8 @@
+import {
+  AgentJournalBotUsageOwnerSchema,
+  type AgentJournalBotUsageOwner
+} from '../../journal/agent-journal-bot-usage-owner'
+
 /** The chat a fork was copied from, saved on the fork's record. */
 export type AgentSessionForkedFrom = {
   sessionId: string
@@ -9,4 +14,15 @@ export type AgentSessionForkedFrom = {
   plainName?: true
   /** The fork runs a fresh agent session that its first message hands the inherited history. */
   portable?: true
+  botUsageOwner?: AgentJournalBotUsageOwner
+}
+
+export function hasValidForkBotUsageOwner(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('botUsageOwner' in value)) {
+    return true
+  }
+  return (
+    value.botUsageOwner === undefined ||
+    AgentJournalBotUsageOwnerSchema.safeParse(value.botUsageOwner).success
+  )
 }

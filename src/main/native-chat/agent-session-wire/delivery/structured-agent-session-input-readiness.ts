@@ -16,6 +16,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { assertStructuredAgentSessionBudget } from './structured-agent-session-budget-wait'
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
@@ -105,4 +106,9 @@ export async function assertStructuredAgentSessionInputReady(input: {
       )
     })
   }
+  await assertStructuredAgentSessionBudget(
+    session.journal,
+    next.clientMessageId,
+    () => deps.adapter.budgetCoverage?.(sessionId) ?? null
+  )
 }

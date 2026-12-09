@@ -29,6 +29,8 @@ import type {
 
 export const AGENT_SESSION_REFUSAL_REASONS = {
   agent_session_operation_invalid: [
+    'botBudgetExhausted',
+    'botBudgetAccountingUnavailable',
     // The request
     'requestMalformed',
     'operationIdInvalid',

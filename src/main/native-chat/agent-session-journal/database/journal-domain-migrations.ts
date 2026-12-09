@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { ensureJournalBotBudgetSchema } from './journal-bot-budget-schema'
 import { runJournalTransaction } from './journal-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journal-connector-replies-schema'
@@ -27,6 +28,7 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
     })
   }
   ensureJournalAdditiveColumns(db)
+  ensureJournalBotBudgetSchema(db)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db, stored < 1)
   ensureJournalPromptEligibility(db)

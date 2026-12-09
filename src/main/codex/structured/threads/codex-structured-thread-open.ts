@@ -22,6 +22,7 @@ import {
 } from '../launch/codex-structured-sandbox-policy'
 
 export type CodexOpenedThread = {
+  budgetSourceStartsAtZero?: true
   threadId: string
   reportedPermissionMode?: string | null
   supersededThreadId?: string
@@ -243,6 +244,9 @@ export async function openCodexThread(
     thread.ephemeral === true ||
     (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
+    ...(!resumeThreadId || supersededThreadId !== undefined
+      ? { budgetSourceStartsAtZero: true as const }
+      : {}),
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),

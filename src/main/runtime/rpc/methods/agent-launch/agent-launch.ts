@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
@@ -55,6 +56,20 @@ import {
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
 
+async function admitLaunchBudget(
+  { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
+  context: HostLaunchContext
+): Promise<void> {
+  await requireBotBudgetLaunchAdmission(
+    context.runtime,
+    {
+      caller: context.orchestrationCaller,
+      workspaceIds: intent.target.kind === 'existing' ? [intent.target.worktree] : []
+    },
+    decidedMode.mode === 'structured' ? 'structured' : 'unsupported'
+  )
+}
+
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
   context: HostLaunchContext,
@@ -98,17 +113,16 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
-      await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-      }),
-      context,
-      {
-        early: null,
-        presentation: params.presentation
-      }
-    )
+  const execute = async () => {
+    const resolved = await resolveUnlaunchedIntent(params, context.runtime, null, {
+      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+    })
+    await admitLaunchBudget(resolved, context)
+    return runAgentLaunch(resolved, context, {
+      early: null,
+      presentation: params.presentation
+    })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
@@ -172,6 +186,7 @@ async function executeAdmittedAgentLaunch(
     resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
       callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
     })
+    await admitLaunchBudget(resolved, context)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
