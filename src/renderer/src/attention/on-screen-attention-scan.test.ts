@@ -20,7 +20,7 @@ it.each([
   const workspace = 'repo::/one'
   const sessions = ['one', 'two']
   const tabs = sessions.map((id, i) => ({
-    id: 'tab-' + id,
+    id: `tab-${id}`,
     entityId: id,
     groupId: 'g',
     worktreeId: workspace,
@@ -57,7 +57,7 @@ it.each([
     registerAgentSubjectReadCapture(chatPaneKey(id), () => ({
       sessionId: id,
       target: { kind: 'environment', environmentId: hostId },
-      observationKey: 'reply-' + sequence,
+      observationKey: `reply-${sequence}`,
       observedCursor: { epoch: 'epoch', sequence }
     }))
   )
@@ -74,7 +74,9 @@ it.each([
   let first = true
   const stop = startOnScreenAttentionScan(useAppStore, {
     readDesktopAway: () => {
-      if (!first) return nextCheck.promise
+      if (!first) {
+        return nextCheck.promise
+      }
       first = false
       return check.promise
     },
@@ -84,18 +86,27 @@ it.each([
   try {
     if (scenario === 'switch' || scenario === 'switch back') {
       useAppStore.setState({ groupsByWorktree: group(1) })
-      if (scenario === 'switch back') useAppStore.setState({ groupsByWorktree: group(0) })
+      if (scenario === 'switch back') {
+        useAppStore.setState({ groupsByWorktree: group(0) })
+      }
     } else if (scenario === 'new reply') {
       sequence++
       useAppStore.setState({ agentStatusByPaneKey: statuses(20) })
     }
-    if (scenario === 'host change') hostId = 'host-b'
-    if (scenario === 'view superseded') sequence++
+    if (scenario === 'host change') {
+      hostId = 'host-b'
+    }
+    if (scenario === 'view superseded') {
+      sequence++
+    }
     check.resolve(false)
     await new Promise<void>((resolve) => setImmediate(resolve))
     const marks = useAppStore.getState().acknowledgedAgentsByPaneKey
-    if (scenario === 'unchanged') expect(marks[chatPaneKey('one')]).toBeGreaterThanOrEqual(5)
-    else expect(marks[chatPaneKey('one')]).toBeUndefined()
+    if (scenario === 'unchanged') {
+      expect(marks[chatPaneKey('one')]).toBeGreaterThanOrEqual(5)
+    } else {
+      expect(marks[chatPaneKey('one')]).toBeUndefined()
+    }
     expect(marks[chatPaneKey('two')]).toBeUndefined()
     if (scenario === 'switch') {
       nextCheck.resolve(false)
@@ -106,6 +117,8 @@ it.each([
     }
   } finally {
     stop()
-    for (const remove of captures) remove()
+    for (const remove of captures) {
+      remove()
+    }
   }
 })

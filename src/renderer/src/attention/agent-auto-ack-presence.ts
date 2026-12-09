@@ -36,22 +36,30 @@ export function createAutoAckPresenceCheck(readAway: () => Promise<boolean | und
   let next: { screen: object; onPresent: () => void } | undefined
 
   function request(screen: object, onPresent: () => void): void {
-    if (disposed) return
+    if (disposed) {
+      return
+    }
     if (pending) {
-      if (pending !== screen) next = { screen, onPresent }
+      if (pending !== screen) {
+        next = { screen, onPresent }
+      }
       return
     }
     pending = screen
     void readAway()
       .then((away) => {
-        if (!disposed && away === false) onPresent()
+        if (!disposed && away === false) {
+          onPresent()
+        }
       })
       .catch(() => {})
       .finally(() => {
         pending = undefined
         const queued = next
         next = undefined
-        if (queued) request(queued.screen, queued.onPresent)
+        if (queued) {
+          request(queued.screen, queued.onPresent)
+        }
       })
   }
   return {
