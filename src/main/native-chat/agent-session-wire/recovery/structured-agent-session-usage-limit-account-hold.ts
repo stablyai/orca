@@ -63,7 +63,7 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: { turnItemId: string; resetsAt: number }) => boolean
+    private isMoved?: (id: string, cut: { turnItemId: string; resetsAt?: number }) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
