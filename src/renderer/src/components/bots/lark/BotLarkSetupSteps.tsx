@@ -16,7 +16,6 @@ import {
   formatLarkCountdown,
   LARK_SETUP_ERR,
   larkOpenAppUrl,
-  larkRegionApiHost,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -119,12 +118,7 @@ export function RegionPicker(p: {
                 on ? 'border-[4px] border-primary' : 'border-muted-foreground/60'
               )}
             />
-            <span className="min-w-0">
-              <span className="block truncate font-medium leading-tight">{regionLabel(t, id)}</span>
-              <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                {larkRegionApiHost(id)}
-              </span>
-            </span>
+            <span className="min-w-0 truncate font-medium leading-tight">{regionLabel(t, id)}</span>
           </button>
         )
       })}

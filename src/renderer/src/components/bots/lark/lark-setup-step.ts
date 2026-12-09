@@ -100,9 +100,6 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
   }
 }
 
-export const larkRegionApiHost = (region: LarkRegion): string =>
-  region === 'feishu' ? 'open.feishu.cn' : 'open.larksuite.com'
-
 export const larkDeveloperConsoleUrl = (region: LarkRegion): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app`
 
