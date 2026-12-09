@@ -16,7 +16,7 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** A failure other than a usage limit lets other agents' mail run as the next turn. */
+  /** A failure other than a usage limit or refused credential lets other agents' mail run next. */
   mailRuns?: true
 }
 
@@ -95,8 +95,9 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  /** Whether the failed turn stopped at a usage limit; only then does it hold other agents' mail. */
-  failedAtUsageLimit?: boolean
+  /** Whether the failed turn stopped at a usage limit or a refused credential; only then does it
+   *  hold other agents' mail, which would fail the same way. */
+  failureHoldsAgentMail?: boolean
   reopenFloor: AgentJournalCursor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -123,7 +124,7 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.failedAtUsageLimit === false ? { mailRuns: true as const } : {})
+      ...(input.failureHoldsAgentMail === false ? { mailRuns: true as const } : {})
     })
   }
   const cleared = marks.cleared
@@ -228,7 +229,7 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   )
 }
 
-/** A failed-turn pause that keeps other agents' mail waiting: only a usage limit does. */
+/** A failed-turn pause that keeps other agents' mail waiting: a usage limit or refused credential. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
   return pause.reason === 'failed' && !pause.mailRuns
 }
