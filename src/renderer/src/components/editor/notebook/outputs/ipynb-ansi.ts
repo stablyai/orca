@@ -17,7 +17,7 @@ export type AnsiStyle = {
 export type AnsiSegment = AnsiStyle & { text: string }
 
 // oxlint-disable-next-line no-control-regex -- matches the ESC byte that introduces SGR sequences.
-const SGR_PATTERN = /\u001b\[([0-9;]*)m/g
+const SGR_PATTERN = /(?:\u001b\[|\u009b)([0-9;]*)m/g
 
 function xterm256Color(index: number): AnsiColor {
   if (index < 16) {
