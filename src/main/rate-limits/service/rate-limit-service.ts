@@ -56,11 +56,16 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setCodexFetchTarget(target?: CodexAccountSelectionTarget): void {
-    this.codexFetchTarget = normalizeCodexAccountSelectionTarget(target)
+    const next = normalizeCodexAccountSelectionTarget(target)
+    if (!this.isSameCodexTarget(this.codexFetchTarget, next)) {
+      this.credentialChangeWatcher.clear('codex')
+    }
+    this.codexFetchTarget = next
   }
 
   setKimiHomeResolver(resolver: KimiHomeResolver): void {
     this.kimiHomeResolver = resolver
+    this.credentialChangeWatcher.clear('kimi')
   }
 
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
@@ -68,7 +73,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
-    this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
+    const next = normalizeClaudeAccountSelectionTarget(target)
+    if (!this.isSameClaudeTarget(this.claudeFetchTarget, next)) {
+      this.credentialChangeWatcher.clear('claude')
+    }
+    this.claudeFetchTarget = next
   }
 
   setOpenCodeGoConfigResolver(
