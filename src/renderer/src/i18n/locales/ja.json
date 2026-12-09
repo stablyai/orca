@@ -14389,7 +14389,8 @@
           "keyPlaceholder": "DeepSeek API キーを貼り付け (sk-...)",
           "usingEnv": "環境変数 DEEPSEEK_API_KEY を使用しています",
           "notConfiguredHelp": "下で DeepSeek API キーを保存するか、環境変数 DEEPSEEK_API_KEY を設定してください。",
-          "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
+          "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "keySaveFailed": "DeepSeek API キーの更新に失敗しました。"
         }
       },
       "right": {

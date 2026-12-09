@@ -15282,7 +15282,8 @@
           "keyPlaceholder": "DeepSeek-API-Schlüssel einfügen (sk-...)",
           "usingEnv": "DEEPSEEK_API_KEY aus der Umgebung wird verwendet",
           "notConfiguredHelp": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY in deiner Umgebung.",
-          "usingEnvHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung dieses Computers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
+          "usingEnvHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung dieses Computers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "keySaveFailed": "Der DeepSeek-API-Schlüssel konnte nicht aktualisiert werden."
         }
       },
       "right": {
