@@ -16,16 +16,51 @@ import { serverLayoutForDesktop } from '../../../shared/workspace-layout/publish
 import { workspaceLayoutModelFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type {
-  PersistedOpenFile,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
   unplacedSleepingRecords: {},
   unplacedIncarnations: {},
   unplacedClosedTabs: {}
+}
+
+/** Remove live terminal handles and transient start state so offline copies stay strictly display-only (M3). */
+export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
+  let changed = false
+  const tabs = layout.tabs.map((tab) => {
+    if (!tab.terminal) {
+      return tab
+    }
+    let panesChanged = false
+    const panes = tab.terminal.panes.map((pane) => {
+      if (
+        pane.ptyId === undefined &&
+        pane.ptyGeneration === undefined &&
+        pane.terminalHandle === undefined &&
+        pane.status === undefined &&
+        pane.statusReason === undefined
+      ) {
+        return pane
+      }
+      panesChanged = true
+      const {
+        ptyId: _ptyId,
+        ptyGeneration: _ptyGeneration,
+        terminalHandle: _terminalHandle,
+        status: _status,
+        statusReason: _statusReason,
+        ...rest
+      } = pane
+      return rest
+    })
+    if (!panesChanged) {
+      return tab
+    }
+    changed = true
+    return { ...tab, terminal: { ...tab.terminal, panes } }
+  })
+  return changed ? { ...layout, tabs } : layout
 }
 
 function fileBaseName(filePath: string): string {
@@ -37,20 +72,16 @@ function fileBaseName(filePath: string): string {
 function mergeDirtyEditorFiles(
   base: NonNullable<WorkspaceSessionState['openFilesByWorktree']>,
   environmentId: string,
-  storedOpenFiles?: WorkspaceSessionState['openFilesByWorktree'],
   overlayDrafts?: PureClientDesktopOverlay['openFilesWithDrafts']
 ): NonNullable<WorkspaceSessionState['openFilesByWorktree']> {
-  const dirtySources: [string, readonly PersistedOpenFile[]][] = [
-    ...Object.entries(storedOpenFiles ?? {}),
-    ...Object.entries(overlayDrafts ?? {})
-  ]
-  if (dirtySources.length === 0) {
+  const entries = Object.entries(overlayDrafts ?? {})
+  if (entries.length === 0) {
     return base
   }
   const merged: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = Object.fromEntries(
     Object.entries(base).map(([wsKey, files]) => [wsKey, files.map((file) => ({ ...file }))])
   )
-  for (const [wsKey, files] of dirtySources) {
+  for (const [wsKey, files] of entries) {
     for (const file of files) {
       if (file.dirtyDraftContent === undefined) {
         continue
@@ -78,8 +109,7 @@ function mergeDirtyEditorFiles(
 export function projectLastSeenWorkspaceSession(
   environmentId: string,
   serverWorkspaces: Readonly<Record<string, PublishedWorkspaceLayout>>,
-  desktopOverlay?: PureClientDesktopOverlay | null,
-  storedSession?: WorkspaceSessionState | null
+  desktopOverlay?: PureClientDesktopOverlay | null
 ): WorkspaceSessionState {
   const hostId = toRuntimeExecutionHostId(environmentId)
   const desktopLayouts: Record<string, PublishedWorkspaceLayout> = {}
@@ -92,11 +122,11 @@ export function projectLastSeenWorkspaceSession(
 
   for (const [key, rawLayout] of Object.entries(serverWorkspaces)) {
     const layout = serverLayoutForDesktop(
-      rawLayout,
+      stripLivePaneBindings(rawLayout),
       environmentId,
       () => null,
       () => false,
-      true
+      false
     )
     desktopLayouts[key] = layout
     const labels: Record<string, string> = {}
@@ -198,7 +228,6 @@ export function projectLastSeenWorkspaceSession(
   const openFilesByWorktree = mergeDirtyEditorFiles(
     baseOpenFiles,
     environmentId,
-    storedSession?.openFilesByWorktree,
     desktopOverlay?.openFilesWithDrafts
   )
   const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
@@ -206,36 +235,26 @@ export function projectLastSeenWorkspaceSession(
   }
   const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
   for (const [wsKey, browserTabs] of Object.entries(saved.browserTabsByWorktree ?? {})) {
-    const storedTabs = storedSession?.browserTabsByWorktree?.[wsKey]
     browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
       const overlayPages = desktopOverlay?.browserPagesByWorkspace?.[tab.id]
-      const storedPages = storedSession?.browserPagesByWorkspace?.[tab.id]
-      const desktopPages =
-        overlayPages && overlayPages.length > 0
-          ? overlayPages
-          : storedPages &&
-              storedPages.length > 0 &&
-              storedPages.every((page) => page.browserRuntimeEnvironmentId === null)
-            ? storedPages
-            : null
-      if (desktopPages) {
-        browserPagesByWorkspace[tab.id] = desktopPages.map((page) => ({
+      if (overlayPages && overlayPages.length > 0) {
+        browserPagesByWorkspace[tab.id] = overlayPages.map((page) => ({
           ...page,
           browserRuntimeEnvironmentId: null
         }))
-        const active = desktopPages.find((p) => p.id === tab.activePageId) ?? desktopPages[0]!
-        const storedTab = storedTabs?.find((candidate) => candidate.id === tab.id)
+        const active = overlayPages.find((p) => p.id === tab.activePageId) ?? overlayPages[0]!
+        const meta = desktopOverlay?.browserTabMetaByWorkspace?.[tab.id]
         return {
           ...tab,
           url: active.url || tab.url,
           title: active.title || tab.title,
           activePageId: active.id,
-          pageIds: desktopPages.map((page) => page.id),
-          ...(storedTab?.sessionProfileId !== undefined
-            ? { sessionProfileId: storedTab.sessionProfileId }
+          pageIds: overlayPages.map((page) => page.id),
+          ...(meta?.sessionProfileId !== undefined
+            ? { sessionProfileId: meta.sessionProfileId }
             : {}),
-          ...(storedTab?.sessionPartition !== undefined
-            ? { sessionPartition: storedTab.sessionPartition }
+          ...(meta?.sessionPartition !== undefined
+            ? { sessionPartition: meta.sessionPartition }
             : {})
         }
       }

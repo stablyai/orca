@@ -23,6 +23,11 @@ import {
   indexMirroredTerminalSurfaces,
   resetMirroredTerminalHandlesForTests
 } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
@@ -52,13 +57,17 @@ type LifecycleMocks = {
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
+  pendingApplyResolve: ((result: unknown) => void) | null
+  deferLayoutApply: boolean
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
   streams: null,
   owners: new Map(),
   rpcCalls: [],
-  resyncCalls: []
+  resyncCalls: [],
+  pendingApplyResolve: null,
+  deferLayoutApply: false
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
@@ -81,6 +90,11 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
+    if (method === 'layout.apply' && mocks.deferLayoutApply) {
+      return await new Promise((resolve) => {
+        mocks.pendingApplyResolve = resolve
+      })
+    }
     return { ok: true }
   }
 }))
@@ -600,5 +614,183 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
     expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
     resetPureClientPartitionFrozenForTests()
+  })
+
+  it('S2: never freezes runtime:* while editor handover is still pending, then freezes once handover settles', async () => {
+    const store = harness.mirroredStore()
+    const frozenCalls: [string, boolean][] = []
+    const prevWindow = globalThis.window
+    const stubWindow = {
+      ...prevWindow,
+      api: {
+        ...prevWindow?.api,
+        session: {
+          ...prevWindow?.api?.session,
+          setPureClientFrozen: async (envId: string, frozen: boolean) => {
+            frozenCalls.push([envId, frozen])
+          }
+        }
+      }
+    }
+    vi.stubGlobal('window', stubWindow)
+    // Seed a restored un-handed-over local edit tab so createServerEditorHandover holds WT pending.
+    const unhandedFileId = `${ENV}::${WT}::/srv/wt/unhanded.ts`
+    const unhandedTabId = 'tab-editor-unhanded'
+    store.setState({
+      openFiles: [
+        {
+          id: unhandedFileId,
+          filePath: '/srv/wt/unhanded.ts',
+          relativePath: 'unhanded.ts',
+          worktreeId: WT,
+          language: 'typescript',
+          isDirty: false,
+          mode: 'edit',
+          runtimeEnvironmentId: ENV
+        }
+      ],
+      unifiedTabsByWorktree: {
+        [WT]: [
+          ...(store.getState().unifiedTabsByWorktree[WT] ?? []),
+          {
+            id: unhandedTabId,
+            entityId: unhandedFileId,
+            groupId: HOST_GROUP,
+            worktreeId: WT,
+            contentType: 'editor',
+            label: 'unhanded.ts',
+            customLabel: null,
+            color: null,
+            sortOrder: 9,
+            isPinned: false,
+            isPreview: false,
+            createdAt: NOW
+          }
+        ]
+      },
+      groupsByWorktree: {
+        [WT]: [
+          {
+            id: HOST_GROUP,
+            worktreeId: WT,
+            activeTabId: unhandedTabId,
+            tabOrder: [unhandedTabId],
+            recentTabIds: [unhandedTabId]
+          }
+        ]
+      }
+    })
+    mocks.deferLayoutApply = true
+    mocks.pendingApplyResolve = null
+    try {
+      harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-h1' }])
+      harness.install(store)
+      const stream = mocks.streams!.openTo(ENV)
+      const sender = mainLayoutFrameSender()
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: SERVER_LAYOUT }, 1))
+      await settle()
+
+      // Handover is still in flight -> must NOT freeze!
+      expect(mocks.pendingApplyResolve).not.toBeNull()
+      expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
+      expect(frozenCalls).toEqual([])
+
+      // Handover completes -> freeze now settles.
+      const resolveHandover = mocks.pendingApplyResolve!
+      mocks.pendingApplyResolve = null
+      mocks.deferLayoutApply = false
+      resolveHandover({ ok: true, result: { ok: true, applied: true } })
+      await settle()
+
+      expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
+      expect(frozenCalls).toEqual([[ENV, true]])
+    } finally {
+      mocks.deferLayoutApply = false
+      mocks.pendingApplyResolve = null
+      vi.unstubAllGlobals()
+      resetPureClientPartitionFrozenForTests()
+    }
+  })
+
+  it('S3: debounces typing keystrokes and sends only the changed tab delta (flushing on dispose)', () => {
+    vi.useFakeTimers()
+    try {
+      const store = harness.mirroredStore()
+      const sent: { envId: string; patch: PureClientDesktopOverlayPatch }[] = []
+      const sync = createPureClientDesktopOverlaySync(ENV, {
+        debounceMs: 500,
+        sendPatch: (envId, patch) => sent.push({ envId, patch })
+      })
+      const fileA = {
+        id: 'f-a',
+        filePath: '/srv/wt/a.ts',
+        relativePath: 'a.ts',
+        worktreeId: WT,
+        language: 'typescript',
+        isDirty: true,
+        mode: 'edit' as const,
+        runtimeEnvironmentId: ENV
+      }
+      const fileB = {
+        id: 'f-b',
+        filePath: '/srv/wt/b.ts',
+        relativePath: 'b.ts',
+        worktreeId: WT,
+        language: 'typescript',
+        isDirty: true,
+        mode: 'edit' as const,
+        runtimeEnvironmentId: ENV
+      }
+      const keyA = pureClientDraftTabKey(WT, fileA.filePath)
+      const keyB = pureClientDraftTabKey(WT, fileB.filePath)
+
+      store.setState({
+        openFiles: [fileA, fileB],
+        editorDrafts: { 'f-a': 'initial A', 'f-b': 'initial B' }
+      })
+      sync.sync(store.getState(), true)
+      expect(sent).toHaveLength(1)
+      expect(Object.keys(sent[0]!.patch.draftsSet ?? {}).sort()).toEqual([keyA, keyB].sort())
+      sent.length = 0
+
+      // 20 rapid keystrokes in fileA -> 0 IPC calls during typing!
+      for (let i = 1; i <= 20; i += 1) {
+        store.setState({
+          editorDrafts: { ...store.getState().editorDrafts, 'f-a': `typing A ${i}` }
+        })
+        sync.sync(store.getState())
+        vi.advanceTimersByTime(50)
+      }
+      expect(sent).toHaveLength(0)
+
+      // After typing pauses -> 1 coalesced IPC containing ONLY fileA (never fileB).
+      vi.advanceTimersByTime(500)
+      expect(sent).toHaveLength(1)
+      expect(Object.keys(sent[0]!.patch.draftsSet ?? {})).toEqual([keyA])
+      expect(sent[0]!.patch.draftsSet?.[keyA]?.dirtyDraftContent).toBe('typing A 20')
+      sent.length = 0
+
+      // Saving fileA removes ONLY keyA, leaving fileB untouched.
+      store.getState().markFileDirty('f-a', false)
+      sync.sync(store.getState())
+      vi.advanceTimersByTime(500)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]!.patch.draftsRemove).toEqual([keyA])
+      expect(sent[0]!.patch.draftsSet).toBeUndefined()
+      sent.length = 0
+
+      // Unflushed edit to fileB before quit flushes immediately on dispose(state).
+      store.setState({
+        editorDrafts: { ...store.getState().editorDrafts, 'f-b': 'edited B before quit' }
+      })
+      sync.sync(store.getState())
+      expect(sent).toHaveLength(0)
+      sync.dispose(store.getState())
+      expect(sent).toHaveLength(1)
+      expect(Object.keys(sent[0]!.patch.draftsSet ?? {})).toEqual([keyB])
+      expect(sent[0]!.patch.draftsSet?.[keyB]?.dirtyDraftContent).toBe('edited B before quit')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

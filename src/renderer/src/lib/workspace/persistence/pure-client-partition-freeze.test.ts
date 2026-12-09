@@ -34,6 +34,7 @@ import { fetchWorkspaceSessionWithRuntimeHostOwners } from './workspace-session-
 import { wslMovedSessionReadApi } from '@/store/repos/wsl-moved-local-session-rows'
 import { buildWorkspaceSessionPayload } from './workspace-session'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
+import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
 import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import {
   ALL_HOSTS,
@@ -260,5 +261,129 @@ describe('PR 4: renderer pure-client partition freeze', () => {
     expect(readHosts).toContain(offlineHost)
     expect(result.session.tabsByWorktree[offlineWs]).toHaveLength(1)
     expect(result.session.tabsByWorktree[offlineWs]?.[0]?.title).toBe('Offline Last Seen')
+  })
+
+  it('S5: caches tabId -> worktreeId per tabsByWorktree identity so ByTabId changes never rescan every tab', () => {
+    const store = createTestStore()
+    const { sampleWorktreeByHost } = seedMultiPartitionFleet(store, 20)
+    const pureHost = RUNTIME_HOSTS[0]!
+    const pureEnvId = pureHost.slice('runtime:'.length)
+    setPureClientPartitionFrozen(pureEnvId, true)
+
+    const pureWt = sampleWorktreeByHost.get(pureHost)![0]!
+    const localWt = sampleWorktreeByHost.get(LOCAL_EXECUTION_HOST_ID)![0]!
+    const pureTabId = store.getState().tabsByWorktree[pureWt]![0]!.id
+    const localTabId = store.getState().tabsByWorktree[localWt]![0]!.id
+
+    // Define per-worktree getters counting bucket reads without using Proxy/Reflect.get.
+    let bucketReads = 0
+    const rawTabs = store.getState().tabsByWorktree
+    const countedTabs: typeof rawTabs = {}
+    for (const [worktreeId, tabs] of Object.entries(rawTabs)) {
+      Object.defineProperty(countedTabs, worktreeId, {
+        enumerable: true,
+        get: () => {
+          bucketReads += 1
+          return tabs
+        }
+      })
+    }
+    const totalWorktrees = Object.keys(rawTabs).length
+    const prevLayouts = store.getState().terminalLayoutsByTabId
+    const nextPureLayouts = {
+      ...prevLayouts,
+      [pureTabId]: {
+        ...prevLayouts[pureTabId]!,
+        expandedLeafId: prevLayouts[pureTabId]!.activeLeafId
+      }
+    }
+    const nextLocalLayouts = {
+      ...prevLayouts,
+      [localTabId]: {
+        ...prevLayouts[localTabId]!,
+        expandedLeafId: prevLayouts[localTabId]!.activeLeafId
+      }
+    }
+
+    // First lookup indexes countedTabs once (O(totalWorktrees)); 10 subsequent lookups hit the WeakMap cache (0 reads!).
+    expect(
+      isFrozenPureClientOnlyFieldChange({
+        field: 'terminalLayoutsByTabId',
+        prevFields: { terminalLayoutsByTabId: prevLayouts },
+        nextFields: { terminalLayoutsByTabId: nextPureLayouts },
+        prevTabsSource: countedTabs,
+        tabsSource: countedTabs,
+        prevUnifiedTabsSource: null,
+        unifiedTabsSource: store.getState().unifiedTabsByWorktree,
+        state: store.getState()
+      })
+    ).toBe(true)
+    expect(bucketReads).toBe(totalWorktrees)
+
+    const readsAfterIndex = bucketReads
+    for (let i = 0; i < 10; i += 1) {
+      expect(
+        isFrozenPureClientOnlyFieldChange({
+          field: 'terminalLayoutsByTabId',
+          prevFields: { terminalLayoutsByTabId: prevLayouts },
+          nextFields: { terminalLayoutsByTabId: i % 2 === 0 ? nextPureLayouts : nextLocalLayouts },
+          prevTabsSource: countedTabs,
+          tabsSource: countedTabs,
+          prevUnifiedTabsSource: null,
+          unifiedTabsSource: store.getState().unifiedTabsByWorktree,
+          state: store.getState()
+        })
+      ).toBe(i % 2 === 0)
+    }
+    expect(bucketReads).toBe(readsAfterIndex)
+  })
+
+  it('S6: forces a full session save for the unfrozen host on downgrade so edits made while frozen write back', async () => {
+    const store = createTestStore()
+    const { sampleWorktreeByHost } = seedMultiPartitionFleet(store, 2)
+    const harness = createMainHarness()
+    seedMainPartitionsFromStore(store, harness.partitions, ALL_HOSTS)
+    const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+    const controlsRef: { runHydration: ((apply: () => void) => void) | null } = {
+      runHydration: null
+    }
+    const unsubscribe = subscribeWorkspaceSessionHostWrites({
+      store,
+      api: harness.api,
+      acknowledged,
+      debounceMs: DEBOUNCE_MS,
+      onReady: (controls) => {
+        controlsRef.runHydration = controls.runHydration
+      }
+    })
+    controlsRef.runHydration?.(() => {})
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 10)
+
+    const pureHost = RUNTIME_HOSTS[0]!
+    const pureEnvId = pureHost.slice('runtime:'.length)
+    const pureWt = sampleWorktreeByHost.get(pureHost)![0]!
+    try {
+      // Freeze pureHost, then mutate its state while frozen (0 writes emitted, subscriber `prev` advances).
+      setPureClientPartitionFrozen(pureEnvId, true)
+      harness.hostsCalled.length = 0
+      const pureTabs = store.getState().tabsByWorktree[pureWt]!
+      store.setState({
+        tabsByWorktree: replaceRecordEntries(store.getState().tabsByWorktree, [
+          [pureWt, [{ ...pureTabs[0]!, title: 'Edited While Frozen' }, ...pureTabs.slice(1)]]
+        ])
+      })
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 10)
+      expect(harness.hostsCalled).toEqual([])
+
+      // Downgrade / unfreeze -> subscriber MUST immediately flush pureHost's current state back to runtime:*!
+      setPureClientPartitionFrozen(pureEnvId, false)
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 10)
+      expect(harness.hostsCalled).toContain(pureHost)
+      expect(harness.partitions.get(pureHost)?.tabsByWorktree?.[pureWt]?.[0]?.title).toBe(
+        'Edited While Frozen'
+      )
+    } finally {
+      unsubscribe()
+    }
   })
 })

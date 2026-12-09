@@ -734,12 +734,16 @@ describe('restored panes and initial activation tabs start in main, never throug
         expect.objectContaining({ sessionId: 'remote:env-paired-1:h-slow' })
       )
 
-      // R3-1 + S3: when the server never reports starting within 15 s, surface failure,
-      // AND if the start resolves late after timeout, still attach its terminal (never leave unattached).
+      // R3-1 + S3 + S7: when the server never reports starting within 15 s, surface failure;
+      // if the start resolves late after timeout, still attach its terminal and clear the failure card.
       mocks.reportedErrors.length = 0
       mocks.routing.deferApply = true
       mocks.routing.pendingApply = null
+      const clearedErrors: [number, string | undefined][] = []
       const lateSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      lateSession.deps.onPtyErrorClearedRef = {
+        current: (paneId, message) => clearedErrors.push([paneId, message])
+      }
       mocks.storeState.terminalPaneStartsByPaneKey = {}
       mocks.storeState.terminalLayoutsByTabId = {
         [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
@@ -748,9 +752,10 @@ describe('restored panes and initial activation tabs start in main, never throug
       expect(mocks.reportedErrors).toHaveLength(0)
       vi.advanceTimersByTime(ROUTED_START_WAIT_TIMEOUT_MS)
       expect(mocks.reportedErrors).toHaveLength(1)
+      expect(clearedErrors).toHaveLength(0)
       expect(lateSession.transport.connect).not.toHaveBeenCalled()
 
-      // Late reply arrives with a bound handle -> must still attach!
+      // Late reply arrives with a bound handle -> must still attach and clear the timeout card!
       mocks.routing.flushPendingApply()
       mocks.storeState.terminalPaneStartsByPaneKey = {}
       mocks.storeState.terminalLayoutsByTabId = {
@@ -764,6 +769,9 @@ describe('restored panes and initial activation tabs start in main, never throug
       expect(lateSession.transport.connect).toHaveBeenCalledWith(
         expect.objectContaining({ sessionId: 'remote:env-paired-1:h-late' })
       )
+      expect(clearedErrors).toEqual([
+        [lateSession.pane.id, 'The terminal could not start: terminal_not_started']
+      ])
     } finally {
       stopRoute()
       mocks.routing.routedOrigin = false

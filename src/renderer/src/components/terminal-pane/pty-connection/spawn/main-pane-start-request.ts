@@ -6,6 +6,7 @@ import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-p
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
   adoptMainBinding,
+  clearPaneStartFailure,
   showPaneStartFailure,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
@@ -81,6 +82,7 @@ export function startPaneThroughMainThenAttach(
   }
   return new Promise((resolve) => {
     let resolved = false
+    let timedOut = false
     let attached = false
     let timeout: ReturnType<typeof setTimeout> | null = null
     let stopStartWatch: (() => void) | null = null
@@ -119,6 +121,7 @@ export function startPaneThroughMainThenAttach(
         timeout = setTimeout(() => {
           timeout = null
           if (!resolved) {
+            timedOut = true
             showPaneStartFailure(session, 'terminal_not_started')
             finish(null)
           }
@@ -132,8 +135,12 @@ export function startPaneThroughMainThenAttach(
         }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
         if (ptyId) {
-          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1).
+          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
+          // and clears the timeout failure card (S7).
           attached = true
+          if (timedOut) {
+            clearPaneStartFailure(session, 'terminal_not_started')
+          }
           // Main started a fresh terminal: follow its output, as a window start does.
           session.resetFreshSpawnFollowOutput()
           startDeferredSessionReattach(session, ptyId, { afterMainStart: true })

@@ -7,9 +7,15 @@ import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutStreamFrame
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { RemoteServerLayoutCache, type RemoteCacheApplyResult } from './remote-server-layout-cache'
-import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
+import { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import {
+  extractRemoteStructuralDelta,
+  type RemoteLayoutStructuralDelta,
+  type RemoteServerLayoutTransport
+} from './remote-server-layout-types'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
+
+export type { RemoteLayoutStructuralDelta }
 
 const REOPEN_DELAY_MS = 1_000
 const REOPEN_DELAY_CAP_MS = 30_000
@@ -21,21 +27,6 @@ type SeqWaiter = {
   readonly expectedEpoch: string | undefined
   readonly resolve: (reached: boolean) => void
   readonly timer: ReturnType<typeof setTimeout>
-}
-
-function isStructuralAppliedChange(
-  applied: Exclude<RemoteCacheApplyResult, { kind: 'resync' }>
-): boolean {
-  if (applied.kind !== 'records') {
-    return true
-  }
-  return applied.workspaces.some(
-    (change) =>
-      change.change !== 'records' ||
-      change.workspace !== undefined ||
-      (change.tabs?.set?.length ?? 0) > 0 ||
-      (change.tabs?.removed?.length ?? 0) > 0
-  )
 }
 
 export class RemoteServerUpstreamSession {
@@ -62,7 +53,7 @@ export class RemoteServerUpstreamSession {
       readonly shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
       readonly logFailure: (what: string, error: unknown) => void
       readonly onRefused: (code: string) => void
-      readonly onCommitted: () => void
+      readonly onCommitted: (delta: RemoteLayoutStructuralDelta) => void
     }
   ) {
     this.pairingRevision = pairingRevision
@@ -211,8 +202,9 @@ export class RemoteServerUpstreamSession {
     }
     this.fanout.fanout(applied)
     this.settleSeqWaiters(applied.kind === 'reset')
-    if (isStructuralAppliedChange(applied)) {
-      this.deps.onCommitted()
+    const structuralDelta = extractRemoteStructuralDelta(applied)
+    if (structuralDelta) {
+      this.deps.onCommitted(structuralDelta)
     }
   }
 

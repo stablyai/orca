@@ -23,6 +23,8 @@ import {
   type WorkspaceSessionWrite
 } from './session-write-flush-runner'
 import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
+import { onPureClientPartitionUnfrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export type { WorkspaceSessionWrite }
 
@@ -41,6 +43,7 @@ export type SessionWriteSubscriberDeps = {
     build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   onPersistError?: (error: unknown) => void
+  onPureClientUnfrozen?: (environmentId: string) => void
   onReady?: (controls: {
     flushNow: () => Promise<void>
     resumeAfterHold: () => void
@@ -57,6 +60,7 @@ export function createSessionWriteSubscriber({
   persist,
   persistKeyed,
   onPersistError,
+  onPureClientUnfrozen,
   onReady,
   isWriteHeld,
   waitForWriteHold,
@@ -250,8 +254,23 @@ export function createSessionWriteSubscriber({
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.
   evaluateSessionState(store.getState())
   const unsub = store.subscribe(evaluateSessionState)
+  // On downgrade/unfreeze, force a full save so changes made while frozen write back to runtime:* (S6).
+  const unsubUnfrozen = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? onPureClientPartitionUnfrozen((environmentId) => {
+        onPureClientUnfrozen?.(environmentId)
+        if (hydrating || !shouldPersistWorkspaceSession(store.getState())) {
+          return
+        }
+        for (const field of SESSION_RELEVANT_FIELDS) {
+          runner.markPending(field, 'whole')
+        }
+        runner.carryDeferredFields()
+        runner.armFlushTimer()
+      })
+    : () => {}
 
   return () => {
+    unsubUnfrozen()
     runner.dispose()
     unsub()
   }

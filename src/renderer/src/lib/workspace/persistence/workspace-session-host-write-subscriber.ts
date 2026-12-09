@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   createSessionWriteSubscriber,
   type SessionWriteSubscriberDeps
@@ -25,6 +26,9 @@ export function subscribeWorkspaceSessionHostWrites({
   return createSessionWriteSubscriber({
     store,
     onPersistError,
+    onPureClientUnfrozen: (environmentId) => {
+      acknowledged.forget(toRuntimeExecutionHostId(environmentId))
+    },
     debounceMs,
     onReady,
     isWriteHeld,

@@ -149,3 +149,13 @@ export function showPaneStartFailure(
     )
   }
 }
+
+/** Clear a previously shown main pane-start failure card (e.g. when a late start attaches, S7). */
+export function clearPaneStartFailure(session: ConnectPanePtySession, reason: string): void {
+  if (!session.disposed) {
+    session.deps.onPtyErrorClearedRef?.current?.(
+      session.pane.id,
+      `The terminal could not start: ${reason}`
+    )
+  }
+}

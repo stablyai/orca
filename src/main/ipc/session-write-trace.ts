@@ -2,13 +2,14 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
-  parseExecutionHostId
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type { PureClientDesktopOverlay } from '../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { startSpan } from '../observability/tracer'
@@ -193,9 +194,19 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (_event, environmentId: string, frozen: boolean) => {
+    (event, environmentId: string, frozen: boolean) => {
       if (ORCA_LAYOUT_OWNER_IS_MAIN && typeof environmentId === 'string' && environmentId) {
-        runtime.remoteServerLayouts?.setHandoverSettled(environmentId, Boolean(frozen))
+        const sender = resolveFullWindowSender(event)
+        if (!sender) {
+          return
+        }
+        const hostId = toRuntimeExecutionHostId(environmentId)
+        runtime.remoteServerLayouts?.setHandoverSettled(
+          environmentId,
+          Boolean(frozen),
+          store.getWorkspaceSession(hostId),
+          sender.windowKey
+        )
       }
     }
   )
@@ -208,16 +219,24 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:save-pure-client-desktop-overlay',
-    async (_event, environmentId: string, overlay: PureClientDesktopOverlay) => {
+    async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&
         typeof environmentId === 'string' &&
         environmentId &&
-        overlay &&
-        typeof overlay === 'object'
+        patch &&
+        typeof patch === 'object'
       ) {
+        const sender = resolveFullWindowSender(event)
+        if (!sender) {
+          return
+        }
         await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.updateDesktopOverlay(environmentId, overlay)
+        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
+          environmentId,
+          sender.windowKey,
+          patch
+        )
       }
     }
   )

@@ -33,6 +33,32 @@ function isWorktreeKeyedField(field: SessionRelevantField): boolean {
 }
 
 const repoHostCache = new WeakMap<AppState['repos'], ReadonlyMap<string, ExecutionHostId>>()
+const tabWorktreeCache = new WeakMap<Record<string, unknown>, ReadonlyMap<string, string>>()
+
+function worktreeByTabId(
+  buckets: Record<string, unknown> | null | undefined
+): ReadonlyMap<string, string> | null {
+  if (!buckets) {
+    return null
+  }
+  let cached = tabWorktreeCache.get(buckets)
+  if (!cached) {
+    const map = new Map<string, string>()
+    for (const [worktreeId, tabs] of Object.entries(buckets)) {
+      if (!Array.isArray(tabs)) {
+        continue
+      }
+      for (const tab of tabs) {
+        if (isRecord(tab) && typeof tab.id === 'string') {
+          map.set(tab.id, worktreeId)
+        }
+      }
+    }
+    cached = map
+    tabWorktreeCache.set(buckets, cached)
+  }
+  return cached
+}
 
 function runtimeHostByRepoId(repos: AppState['repos']): ReadonlyMap<string, ExecutionHostId> {
   let cached = repoHostCache.get(repos)
@@ -121,21 +147,11 @@ function tabIdBelongsToFrozenPureClient(
   prevTabs: Record<string, unknown> | null,
   runtimeRepos: ReadonlyMap<string, ExecutionHostId>
 ): boolean {
-  const checkBuckets = (buckets: Record<string, unknown> | null | undefined): boolean | null => {
-    if (!buckets) {
-      return null
-    }
-    for (const [worktreeId, tabs] of Object.entries(buckets)) {
-      if (!Array.isArray(tabs)) {
-        continue
-      }
-      if (tabs.some((tab) => isRecord(tab) && tab.id === tabId)) {
-        return isFrozenPureClientKey(TERMINAL_TITLE_SCOPE, worktreeId, state, runtimeRepos)
-      }
-    }
-    return null
-  }
-  return checkBuckets(currentTabs) ?? checkBuckets(prevTabs) ?? false
+  const worktreeId =
+    worktreeByTabId(currentTabs)?.get(tabId) ?? worktreeByTabId(prevTabs)?.get(tabId)
+  return worktreeId !== undefined
+    ? isFrozenPureClientKey(TERMINAL_TITLE_SCOPE, worktreeId, state, runtimeRepos)
+    : false
 }
 
 /** True when every changed entry in `field` belongs to a frozen pure-client runtime:* host. */
@@ -182,8 +198,7 @@ export function isFrozenPureClientOnlyFieldChange(args: {
   let sawAny = false
   if (isTabKeyed) {
     const currentTabs = isRecord(args.tabsSource) ? args.tabsSource : null
-    const rawPrevTabs = prevFields[TERMINAL_TITLE_SCOPE]
-    const prevTabs = isRecord(rawPrevTabs) ? rawPrevTabs : null
+    const prevTabs = isRecord(args.prevTabsSource) ? args.prevTabsSource : null
     for (const tabId of changedKeys) {
       sawAny = true
       if (!tabIdBelongsToFrozenPureClient(tabId, state, currentTabs, prevTabs, runtimeRepos)) {

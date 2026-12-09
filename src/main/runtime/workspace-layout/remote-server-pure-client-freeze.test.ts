@@ -625,11 +625,28 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
       seq: 1,
       workspaces: [{ key: WS_REMOTE, layout: makePublishedWorkspace(WS_REMOTE, 'Overlay Tab') }]
     })
-    manager.setHandoverSettled(ENV_ID, true)
+    // Pre-handover stored runtime:* holds an unsaved draft migrated once when handover settles.
+    const storedWithMigratedDraft: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [WS_REMOTE]: [
+          {
+            filePath: '/srv/ws-1/README.md',
+            relativePath: 'README.md',
+            worktreeId: WS_REMOTE,
+            language: 'markdown',
+            runtimeEnvironmentId: ENV_ID,
+            dirtyDraftContent: 'unsaved migrated draft text',
+            lastKnownDiskSignature: 'sig-1'
+          }
+        ]
+      }
+    }
+    manager.setHandoverSettled(ENV_ID, true, storedWithMigratedDraft)
 
-    // Save navigated local webview page (browserRuntimeEnvironmentId: null) via overlay outside profile-state.db.
-    manager.partitions.updateDesktopOverlay(ENV_ID, {
-      browserPagesByWorkspace: {
+    // Save navigated local webview page (browserRuntimeEnvironmentId: null) via per-window overlay patch outside profile-state.db.
+    manager.partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
+      browserPagesSet: {
         'br-1': [
           {
             id: 'page-1',
@@ -651,28 +668,12 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     manager.dispose()
     detach?.()
 
-    // Restart: stored runtime:* partition holds a migrated unsaved editor draft written by orcad-migration-source-retention.
+    // Restart: overlay file carries both the migrated draft and the local webview page without writing runtime:*.
     const restarted = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     restarted.partitions.initialize(dir)
     await restarted.partitions.ready()
 
-    const storedWithMigratedDraft: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      openFilesByWorktree: {
-        [WS_REMOTE]: [
-          {
-            filePath: '/srv/ws-1/README.md',
-            relativePath: 'README.md',
-            worktreeId: WS_REMOTE,
-            language: 'markdown',
-            runtimeEnvironmentId: ENV_ID,
-            dirtyDraftContent: 'unsaved migrated draft text',
-            lastKnownDiskSignature: 'sig-1'
-          }
-        ]
-      }
-    }
-    const read = restarted.partitions.readLastSeenSession(HOST_ID, storedWithMigratedDraft)
+    const read = restarted.partitions.readLastSeenSession(HOST_ID)
     expect(read).not.toBeNull()
     expect(read?.openFilesByWorktree?.[WS_REMOTE]?.[0]).toMatchObject({
       filePath: '/srv/ws-1/README.md',
@@ -688,6 +689,10 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     expect(read?.browserTabsByWorktree?.[WS_REMOTE]?.[0]).toMatchObject({
       url: 'http://127.0.0.1:41234/echo/retained-reconnect'
     })
+    // M3: projected terminal panes must carry no live terminal handle / ptyId bindings.
+    expect(read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.ptyId).toBeNull()
+    const termTabId = read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.id ?? ''
+    expect(read?.terminalLayoutsByTabId?.[termTabId]?.ptyIdsByLeafId ?? {}).toEqual({})
     restarted.dispose()
   })
 })
