@@ -36,6 +36,10 @@ export type BotToolEditorWords = {
 const SOURCE_BOX =
   'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
 
+const isPaste = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): boolean =>
+  event.nativeEvent instanceof InputEvent &&
+  /^insertFrom(Paste|Drop)/.test(event.nativeEvent.inputType)
+
 export function BotToolEditor({
   context,
   host,
@@ -70,6 +74,8 @@ export function BotToolEditor({
     saved ? draftFromServer(saved.server) : initial ? draftFromServer(initial) : emptyBotToolDraft()
   )
   const [source, setSource] = useState('')
+  // Typed text is read when the box loses focus or on Enter, so `ht` is never read as a command.
+  const [typed, setTyped] = useState(false)
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
@@ -110,7 +116,9 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const apply = (text: string) => {
+  type Draft = ReturnType<typeof emptyBotToolDraft>
+  const apply = (text: string): Draft | null => {
+    let read: Draft | null = null
     setPending(false)
     setManual(false)
     setError(null)
@@ -124,6 +132,7 @@ export function BotToolEditor({
       } else {
         const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
         setDraft(nextDraft)
+        read = nextDraft
         if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
           setExpanded(true)
           setTouched(true)
@@ -138,14 +147,23 @@ export function BotToolEditor({
           : t('bots.tools.pasteInvalid', 'The paste is invalid.')
       )
     }
+    return read
   }
-  const changeSource = (text: string): void => {
-    setSource(text)
+  const readSource = (text: string): Draft | null => {
+    setTyped(false)
     if (manual) {
       setPending(true)
       setPasteError(null)
-    } else {
-      apply(text)
+      return null
+    }
+    return apply(text)
+  }
+  const changeSource = (text: string, pasted: boolean): void => {
+    setSource(text)
+    setTyped(!pasted)
+    setPasteError(null)
+    if (pasted) {
+      readSource(text)
     }
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
@@ -154,10 +172,14 @@ export function BotToolEditor({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (busy || pending || pasteError || collision) {
+        if (busy || pending || (!typed && (pasteError || collision))) {
           return
         }
-        if (invalid) {
+        const current = typed ? readSource(source) : draft
+        if (!current || taken.has(current.name)) {
+          return
+        }
+        if (typed ? botToolDraftError(current, context.platform, t, saved) : invalid) {
           setTouched(true)
           return
         }
@@ -167,7 +189,7 @@ export function BotToolEditor({
         const saving =
           many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(draft))
+            : onSave(botToolDraftInput(current))
         void saving
           .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
           .finally(() => {
@@ -209,7 +231,8 @@ export function BotToolEditor({
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
                 className={SOURCE_BOX}
-                onChange={(event) => changeSource(event.target.value)}
+                onChange={(event) => changeSource(event.target.value, isPaste(event))}
+                onBlur={() => typed && readSource(source)}
               />
             ) : (
               <Input
@@ -218,7 +241,8 @@ export function BotToolEditor({
                 value={source}
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                onChange={(event) => changeSource(event.target.value)}
+                onChange={(event) => changeSource(event.target.value, isPaste(event))}
+                onBlur={() => typed && readSource(source)}
               />
             )}
             <p hidden={many} className="text-xs text-muted-foreground">
@@ -267,6 +291,7 @@ export function BotToolEditor({
                 onClick={() => {
                   setPending(false)
                   setSource('')
+                  setTyped(false)
                   setPasteError(null)
                   setExpanded(true)
                 }}
@@ -297,12 +322,14 @@ export function BotToolEditor({
               draft={draft}
               focusName={Boolean(saved)}
               onChange={(next) => {
+                if (
+                  (['mode', 'url', 'command', 'args'] as const).some((k) => next[k] !== draft[k])
+                ) {
+                  setSource('')
+                }
                 setDraft(next)
                 setManual(true)
                 setTouched(true)
-                if (!pending) {
-                  setSource('')
-                }
                 setPasteError(null)
                 setError(null)
               }}
@@ -367,9 +394,10 @@ export function BotToolEditor({
           disabled={
             busy ||
             pending ||
-            Boolean(pasteError) ||
-            collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial)
+            (!typed &&
+              (Boolean(pasteError) ||
+                collision ||
+                (Boolean(invalid) && !canSubmitUntouchedInitial)))
           }
         >
           {busy
