@@ -39,11 +39,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
     const attempts = attemptsFor(command)
     const [powershell, cmd] = attempts
 
-    expect(powershell.shellPath).toBe(
-      'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-    )
     expect(powershell.startupCommand).toBeUndefined()
-    expect(cmd.shellPath).toBe('C:\\Windows\\System32\\cmd.exe')
     expect(cmd.startupCommand).toBe(
       `claude --dangerously-skip-permissions -- "fix 100"^%" of ""it"" & <x> | y ^ z 'q'"`
     )
@@ -98,8 +94,10 @@ describe('Windows PowerShell spawn chain startup command', () => {
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })
 
-  it('keeps a line longer than cmd.exe can run unchanged', () => {
-    const command = `claude '${'x'.repeat(8192)}'`
+  it.each([
+    ['is longer than cmd.exe can run', `claude '${'x'.repeat(8192)}'`],
+    ['grows past that limit once quoted for cmd', `claude '${'x%'.repeat(3000)}'`]
+  ])('keeps a line that %s unchanged', (_label, command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })

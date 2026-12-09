@@ -33,7 +33,7 @@ const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
  * quotePowerShellLiteral literals, with `& ` before a quoted program. Null for anything PowerShell evaluates. */
 export function convertPowerShellStartupCommandToCmd(command: string): string | null {
-  // cmd.exe cannot run a longer line from /K or its prompt; skip tokenizing large inlined prompts.
+  // Cheap early exit before tokenizing; the converted length is checked again below.
   // Multi-line input is typed line by line into cmd.exe; joining it into one line changes what runs.
   if (
     command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS ||
@@ -59,7 +59,9 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
     }
     words.push(CMD_BARE_WORD.test(token) ? token : quoteStartupArg(token, 'cmd'))
   }
-  return words.join(' ')
+  const converted = words.join(' ')
+  // cmd quoting can lengthen `%` and `"`; a line cmd.exe cannot run keeps main's unconverted form.
+  return converted.length > CMD_EXE_COMMAND_LINE_MAX_CHARS ? null : converted
 }
 
 function toAttempt(
