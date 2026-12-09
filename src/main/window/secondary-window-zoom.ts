@@ -89,6 +89,14 @@ export function installSecondaryFullWindowZoomRouting(
     onSandboxedFrameFocusChange: syncSandboxedFrameBeforeInput
   })
 
+  // A titlebar drag never reaches the page, so tell it to release terminal focus (Cmd+= back to UI zoom).
+  const onWillMove = (): void => {
+    if (focusMirror.isTerminalInputFocused() && !contents.isDestroyed()) {
+      contents.send('window:will-move')
+    }
+  }
+  window.on('will-move', onWillMove)
+
   contents.on('render-process-gone', focusMirror.reset)
   contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) {
@@ -115,5 +123,8 @@ export function installSecondaryFullWindowZoomRouting(
     contents.send('terminal:zoom', zoomDirection)
   })
 
-  return focusMirror.dispose
+  return () => {
+    window.removeListener('will-move', onWillMove)
+    focusMirror.dispose()
+  }
 }

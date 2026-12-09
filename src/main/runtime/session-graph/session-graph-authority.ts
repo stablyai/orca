@@ -64,6 +64,14 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return this.getAvailableAuthoritativeWindowId() !== null
   }
 
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    const liveWindowId = this.getAvailableAuthoritativeWindowId()
+    if (liveWindowId === null || liveWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return false
+    }
+    return windowId === null || liveWindowId === windowId
+  }
+
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
@@ -74,14 +82,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     ResolveBrowserNetworkExecutionHostForWorktreeMethods['resolveBrowserNetworkExecutionHostForWorktree']
   >
 
-  protected transitionGraphReloadToTerminalState(windowId: number): void {
-    if (this.shouldRestoreHeadlessGraph(windowId)) {
-      this.restoreHeadlessGraphAuthority()
-      return
-    }
-    this.graphStatus = 'unavailable'
-    this.setTerminalSideEffectConsumerAvailable(false)
-    this.rememberDetachedPreAllocatedLeaves()
+  private clearRendererTerminalGraphState(): void {
     this.terminalIdentity.clearTabs()
     this.terminalIdentity.clearLeaves()
     this.leavesByPtyId.clear()
@@ -90,6 +91,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.clearPtyIncarnationHandles()
     this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
     this.refreshWritableFlags()
+  }
+
+  protected transitionGraphReloadToTerminalState(windowId: number): void {
+    if (this.shouldRestoreHeadlessGraph(windowId)) {
+      this.restoreHeadlessGraphAuthority()
+      return
+    }
+    this.graphStatus = 'unavailable'
+    this.setTerminalSideEffectConsumerAvailable(false)
+    this.rememberDetachedPreAllocatedLeaves()
+    this.clearRendererTerminalGraphState()
     this.releaseUnseededPhoneFrames()
     this.releaseAgentSenderHistoryIfUnobserved()
   }
@@ -113,14 +125,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.graphStatus = 'ready'
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.markSessionTabsInventoryPublished()
     this.releaseUnseededPhoneFrames()
     windowStatusReplicaPool(this).clear()

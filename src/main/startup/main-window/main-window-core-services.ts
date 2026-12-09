@@ -107,9 +107,11 @@ async function installMainWindowCoreServices(
           preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
         })
       },
-      onBeforeRelaunch: async () => {
+      onRelaunchCommitted: () => {
         state.isQuitting = true
         fenceMainProcessCloudOnQuit()
+      },
+      onBeforeRelaunch: async () => {
         const { preserveAgentAuthBeforeRestart } =
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([

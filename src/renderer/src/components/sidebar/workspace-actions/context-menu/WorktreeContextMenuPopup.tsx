@@ -22,7 +22,6 @@ import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
 import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
@@ -229,7 +228,6 @@ export function WorktreeContextMenuPopup({
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
               ) : null}
-              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
             </>
           )}
           {isMultiContext && hasAnyContextLineage ? (

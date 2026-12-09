@@ -20,6 +20,7 @@ import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../
 import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
+  listAllWorktreeMetaEntries as listAllWorktreeMetaEntriesOperation,
   migrateWorktreeMetadataLocator,
   setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
@@ -68,12 +69,8 @@ export class MetadataLineageOperations {
     worktreeId: string,
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
-    return getWorktreeMetaForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      this[metadataLineageOperationsContext].scheduling,
-      worktreeId,
-      executionHostId
-    )
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    return getWorktreeMetaForHostOperation(runtime, scheduling, worktreeId, executionHostId)
   }
 
   getAllWorktreeMeta(): Record<string, WorktreeMeta> {
@@ -84,8 +81,15 @@ export class MetadataLineageOperations {
     hostId: ExecutionHostId,
     repoId?: string
   ): Record<string, WorktreeMeta> {
-    const { runtime } = this[metadataLineageOperationsContext]
-    return getAllWorktreeMetaForHostOperation(runtime, hostId, repoId)
+    return getAllWorktreeMetaForHostOperation(
+      this[metadataLineageOperationsContext].runtime,
+      hostId,
+      repoId
+    )
+  }
+
+  listAllWorktreeMetaEntries() {
+    return listAllWorktreeMetaEntriesOperation(this[metadataLineageOperationsContext].runtime)
   }
 
   captureNativeLocalWorktreeMetadataScanExpectation(
@@ -101,13 +105,8 @@ export class MetadataLineageOperations {
     target: HostWorktreeTarget,
     meta: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation
   ): WorktreeMeta {
-    return setWorktreeMetaForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      this[metadataLineageOperationsContext].scheduling,
-      target.id,
-      target.hostId,
-      meta
-    )
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    return setWorktreeMetaForHostOperation(runtime, scheduling, target.id, target.hostId, meta)
   }
 
   setWorktreeMetaBatch(

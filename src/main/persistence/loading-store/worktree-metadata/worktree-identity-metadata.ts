@@ -18,7 +18,11 @@ export {
   removeWorktreeMetadataForHost,
   removeWorktreeMetadataForTargets
 } from './worktree-identity-metadata-removal'
-export { getAllWorktreeMetaForHost } from './worktree-host-meta-projection'
+export {
+  getAllWorktreeMetaForHost,
+  listAllWorktreeMetaEntries,
+  type WorktreeMetaHostEntry
+} from './worktree-host-meta-projection'
 export {
   setWorktreeMetaBatchForHost,
   setWorktreeMetaForHost

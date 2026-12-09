@@ -40,6 +40,13 @@ export function installMainWindowFocusLifecycle(args: {
   const rendererWebContents = mainWindow.webContents
   // Mirror focus carve-outs before main shortcut resolution (TipTap Cmd/Ctrl+B, terminal-first, floating, shortcut recorder).
   const focusMirror = installRendererFocusMirror(rendererWebContents)
+  // A titlebar drag never reaches the page, so tell it to release terminal focus (Cmd+= back to UI zoom).
+  const onWillMove = (): void => {
+    if (focusMirror.isTerminalInputFocused() && !rendererWebContents.isDestroyed()) {
+      rendererWebContents.send('window:will-move')
+    }
+  }
+  mainWindow.on('will-move', onWillMove)
 
   const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
@@ -202,6 +209,7 @@ export function installMainWindowFocusLifecycle(args: {
     clearRendererRecoveryTimer()
     recoveryReloadWatchdog.clear()
     editableContextMenu.dispose()
+    mainWindow.removeListener('will-move', onWillMove)
     focusMirror.dispose()
   }
   return {

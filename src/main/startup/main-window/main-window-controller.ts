@@ -18,7 +18,8 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
-  notifyMainWindowHidden
+  notifyMainWindowHidden,
+  trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
@@ -216,6 +217,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
+  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
+  trackMainWindowShown(window)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
     // The registry already dropped this window; a replacement may have registered since.

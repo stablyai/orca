@@ -220,8 +220,7 @@ export class FolderWorkspacePersistenceOperations {
       'createdWithAgent',
       'pendingFirstAgentMessageRename',
       'firstAgentMessageRenameError',
-      'externalConversations',
-      'botOwner'
+      'externalConversations'
     ] as const) {
       if (updates[key] !== undefined) {
         Object.assign(workspace, { [key]: updates[key] })
@@ -250,6 +249,9 @@ export class FolderWorkspacePersistenceOperations {
     }
     if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
+    }
+    if ('botOwner' in updates) {
+      workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(

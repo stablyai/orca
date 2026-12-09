@@ -7,7 +7,7 @@ import type {
   RuntimeSyncWindowGraphResult
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal/viewport/terminal-fit-restore-deadline'
+import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
@@ -26,18 +26,9 @@ import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
-function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), TERMINAL_FIT_RESTORE_DEADLINE_MS)
-    timer.unref?.()
-  })
-  return Promise.race([pending, deadline]).finally(() => clearTimeout(timer))
-}
-
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
-  const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
@@ -94,7 +85,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (
         window.id === result.authoritativeWindowId &&
         graph.projectSectionCatalog &&
-        publishMobileProjectSections(graph.projectSectionCatalog)
+        publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.notifyReposChangedForRemoteClients()
@@ -250,18 +241,10 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   })
 
   replaceHandler('runtime:getTerminalFitOverrides', () =>
-    Array.from(runtime.getAllTerminalFitOverrides().entries()).map(([ptyId, override]) => ({
-      ptyId,
-      ...override
-    }))
+    terminalFitHandlers.getTerminalFitOverrides()
   )
 
-  replaceHandler('runtime:getTerminalDrivers', () =>
-    Array.from(runtime.getAllTerminalDrivers().entries()).map(([ptyId, driver]) => ({
-      ptyId,
-      driver
-    }))
-  )
+  replaceHandler('runtime:getTerminalDrivers', () => terminalFitHandlers.getTerminalDrivers())
 
   replaceHandler('runtime:getBrowserDrivers', () =>
     Array.from(runtime.getAllBrowserDrivers().entries()).map(([browserPageId, driver]) => ({
@@ -276,36 +259,9 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
 
   // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
-  replaceHandler('runtime:restoreTerminalFit', async (_event, args: { ptyId: string }) => {
-    // Take back input and sizing for desktop (docs/mobile-presence-lock.md).
-    // Keep one reclaim per PTY through caller timeouts; retries cannot bypass layout serialization.
-    let pending = pendingTerminalFitRestores.get(args.ptyId)
-    if (!pending) {
-      try {
-        let tracked!: Promise<boolean>
-        const clearTrackedRestore = (): void => {
-          if (pendingTerminalFitRestores.get(args.ptyId) === tracked) {
-            pendingTerminalFitRestores.delete(args.ptyId)
-          }
-        }
-        tracked = runtime.reclaimTerminalForDesktop(args.ptyId).then(
-          (restored) => {
-            clearTrackedRestore()
-            return restored
-          },
-          () => {
-            clearTrackedRestore()
-            return false
-          }
-        )
-        pending = tracked
-        pendingTerminalFitRestores.set(args.ptyId, pending)
-      } catch {
-        return { restored: false }
-      }
-    }
-    return { restored: await boundTerminalFitRestore(pending) }
-  })
+  replaceHandler('runtime:restoreTerminalFit', (_event, args: { ptyId: string }) =>
+    terminalFitHandlers.restoreTerminalFit(args)
+  )
 
   replaceHandler(
     'runtime:reclaimBrowserForDesktop',

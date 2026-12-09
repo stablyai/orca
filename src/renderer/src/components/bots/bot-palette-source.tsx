@@ -15,7 +15,7 @@ import {
   type PaletteDocument
 } from '../../../../shared/palette-match/palette-document'
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
-import { openBotHomeTab, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -294,7 +294,7 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      openBotHomeTab(bot)
+      openBotWorkspace(bot)
         .then((opened) => {
           if (!opened) {
             toast.error(botErrorMessage(undefined))
@@ -308,9 +308,9 @@ function botRow(
           if (generation !== currentBotPaletteGeneration()) {
             return
           }
-          const tabId = bot.chatSessionId
-            ? structuredAgentSessionTabId(bot.chatSessionId)
-            : activeTabOf(folderWorkspaceKey(home.id))
+          const tabId =
+            activeTabOf(folderWorkspaceKey(home.id)) ??
+            (bot.chatSessionId ? structuredAgentSessionTabId(bot.chatSessionId) : null)
           if (!tabId) {
             return
           }
