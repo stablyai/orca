@@ -36,6 +36,42 @@ export function agentInstallOfferCandidates(disabled?: Iterable<unknown> | null)
   return filterEnabledTuiAgents(AGENT_INSTALL_OFFER_AGENTS, disabled)
 }
 
+function agentListed(
+  rows: readonly NewTabAgentMenuRow[],
+  agent: TuiAgent,
+  kept?: TuiAgent,
+  hasSurface?: boolean
+): boolean {
+  let launchable = false
+  for (const row of rows) {
+    if (row.agent !== agent) {
+      continue
+    }
+    if (agentMenuRowReady(row)) {
+      return true
+    }
+    if (row.kind !== 'chat-unavailable') {
+      launchable = true
+    }
+  }
+  return agent === kept && (hasSurface ?? launchable)
+}
+
+/**
+ * Unsearched, a menu lists only agents the host launches as it is now, plus `kept` when it has
+ * a launchable row; a query or a host with none ready keeps all rows.
+ */
+export function listAgentMenuRows(
+  rows: readonly NewTabAgentMenuRow[],
+  query = '',
+  kept?: TuiAgent
+): NewTabAgentMenuRow[] {
+  if (query.trim() || !rows.some(agentMenuRowReady)) {
+    return [...rows]
+  }
+  return rows.filter((row) => agentListed(rows, row.agent, kept))
+}
+
 /**
  * Unsearched, a picker lists only agents the host launches as it is now, so the many it lacks
  * never flood it; a query finds any agent by name. `kept` is the agent in use, which stays only
@@ -47,11 +83,10 @@ export function listAgentPickerEntries(
   kept?: TuiAgent
 ): AgentPickerEntry[] {
   const matched = filterAgentPickerEntries(entries, query)
-  if (query.trim()) {
+  if (query.trim() || !matched.some((entry) => entry.rows.some(agentMenuRowReady))) {
     return matched
   }
-  const ready = (entry: AgentPickerEntry) => entry.rows.some(agentMenuRowReady)
-  return matched.some(ready)
-    ? matched.filter((entry) => ready(entry) || (entry.agent === kept && entry.surfaces.length > 0))
-    : matched
+  return matched.filter((entry) =>
+    agentListed(entry.rows, entry.agent, kept, entry.surfaces.length > 0)
+  )
 }
