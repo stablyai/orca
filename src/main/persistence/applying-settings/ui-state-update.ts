@@ -199,6 +199,9 @@ export function updatePersistedUI(
     usageDetailsView: normalizeUsageDetailsView(
       sanitizedUpdates.usageDetailsView ?? operations.state.ui?.usageDetailsView
     ),
+    usageDetailsViewByAgent: normalizeUsageDetailsViewByAgent(
+      durableUpdates.usageDetailsViewByAgent ?? operations.state.ui?.usageDetailsViewByAgent
+    ),
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),
