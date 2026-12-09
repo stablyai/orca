@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { readWorkerReportFile } from '../messages/worker-report-file'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
@@ -57,14 +58,23 @@ describe('worker_done from a worker on a paired server', () => {
     return createRootDispatch(server, taskId, terminal).id
   }
 
-  /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
-  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+  /** Sends a worker report on the server, imports everything it queued home, and rereads it here. */
+  function deliverReport(
+    dispatchId: string,
+    payload: {
+      taskId: string
+      dispatchId: string
+      reportPath?: string
+      reportContentBase64?: string
+    },
+    type: 'worker_done' | 'status' = 'worker_done'
+  ) {
     const sent = server.insertMessage({
       from: 'term_worker',
       to: `run:${peerRunId}`,
       subject: 'done',
       body: 'report',
-      type: 'worker_done',
+      type,
       payload: JSON.stringify({ ...payload, outcome: 'succeeded' }),
       runId: peerRunId,
       senderDispatchId: dispatchId
@@ -102,9 +112,35 @@ describe('worker_done from a worker on a paired server', () => {
       requestKey: KEY,
       peerRunId
     })
-    const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const contentBase64 = Buffer.alloc(512 * 1024, 'R').toString('base64')
+    const { result, message } = deliverReport(dispatchId, {
+      taskId: TASK,
+      dispatchId,
+      reportPath: 'worker-only/report.bin',
+      reportContentBase64: contentBase64
+    })
+    expect(readWorkerReportFile(home, message.id)).toMatchObject({
+      dispatchId,
+      contentBase64
+    })
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+    const late = deliverReport(
+      dispatchId,
+      {
+        taskId: TASK,
+        dispatchId,
+        reportPath: 'worker-only/late.txt',
+        reportContentBase64: 'bGF0ZQ=='
+      },
+      'status'
+    )
+    expect(late.message.type).toBe('status')
+    expect(readWorkerReportFile(home, late.message.id)).toMatchObject({
+      dispatchId,
+      reportPath: 'worker-only/late.txt',
+      contentBase64: 'bGF0ZQ=='
+    })
   })
 
   it("delivers a follow-up's report although its Task exists only on the server", () => {
@@ -113,7 +149,7 @@ describe('worker_done from a worker on a paired server', () => {
     const followTask = 'task_serveronly01'
     const dispatchId = startOnServer(followTask, 'term_worker_2')
     adoptRemoteAttempt(home, link, { taskId: followTask, dispatchId })
-    const { result, message } = deliverWorkerDone(dispatchId, { taskId: followTask, dispatchId })
+    const { result, message } = deliverReport(dispatchId, { taskId: followTask, dispatchId })
     expect(home.getTask(followTask)).toBeUndefined()
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
@@ -129,10 +165,11 @@ describe('worker_done from a worker on a paired server', () => {
       peerRunId
     })
     expect(
-      deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId: 'ctx_nowhere' }).result
+      deliverReport(dispatchId, { taskId: TASK, dispatchId: 'ctx_nowhere' }).result
     ).toMatchObject({ action: 'rejected', code: 'unknown_dispatch' })
-    expect(
-      deliverWorkerDone(dispatchId, { taskId: 'task_nowhere', dispatchId }).result
-    ).toMatchObject({ action: 'rejected', code: 'unknown_task' })
+    expect(deliverReport(dispatchId, { taskId: 'task_nowhere', dispatchId }).result).toMatchObject({
+      action: 'rejected',
+      code: 'unknown_task'
+    })
   })
 })

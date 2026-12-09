@@ -1,9 +1,18 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { z } from 'zod'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
 import type { RuntimeClient } from '../../runtime/client'
-import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY,
+  WORKER_REPORT_FILES_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { parseArgs, validateCommandAndFlags } from '../../arguments/args'
+import { ORCHESTRATION_COMMAND_SPECS } from '../../specs/orchestration'
 import type { RuntimeRequestSelection } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const { printOrchestrationResultMock } = vi.hoisted(() => ({
@@ -176,7 +185,7 @@ function callerNotLive({ requestId }: SentAttempt): never {
 function send(
   call: ReturnType<typeof scriptedRuntime>['call'],
   type = 'worker_done',
-  extraFlags: [string, string][] = []
+  extraFlags: [string, string | boolean][] = []
 ) {
   const target: [string, string][] =
     type === 'worker_done'
@@ -259,6 +268,122 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
+})
+
+it('replays the original path-only report on a runtime that only advertises replay', async () => {
+  const key = randomUUID()
+  const payload = JSON.stringify({
+    taskId: 'task_1',
+    dispatchId: 'ctx_1',
+    outcome: 'succeeded',
+    reportPath: 'removed-report.txt'
+  })
+  const runtime = scriptedRuntime([() => completedReceipt(key, true)])
+  runtime.call.mockResolvedValueOnce({
+    result: { state: 'completed', receipt: { message: { id: 'msg_original', payload } } }
+  })
+
+  await send(runtime.call, 'worker_done', [
+    ['report-path', 'removed-report.txt'],
+    ['retry-request', key]
+  ])
+
+  expect(runtime.attempts).toEqual([
+    { requestId: key, replayOnly: true, params: expect.objectContaining({ payload }) }
+  ])
+})
+
+it('recovers an unsent report with the printed key and shares one outage deadline between lookup and send', async () => {
+  vi.useRealTimers()
+  const folder = mkdtempSync(join(tmpdir(), 'orca-unsent-report-'))
+  const path = join(folder, 'report.bin')
+  const argv = [...ORIGINAL_ARGV, '--report-path', path]
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const unsentAfter =
+    (ms: number) =>
+    ({ requestId }: SentAttempt): never => {
+      now += ms
+      throw attachMutationRecovery(
+        new RuntimeClientError('runtime_timeout', 'Connection unavailable'),
+        requestId,
+        argv,
+        true
+      )
+    }
+  const steps = [
+    unsentAfter(120_000),
+    unsentAfter(2_000),
+    (attempt: SentAttempt) => completedReceipt(attempt.requestId, false),
+    (attempt: SentAttempt) => completedReceipt(attempt.requestId, true),
+    notReplayable,
+    ({ requestId }: SentAttempt) => {
+      now += 120_000
+      throw attachMutationRecovery(
+        new RuntimeClientError('runtime_timeout', 'Timed out'),
+        requestId,
+        [...argv, '--retry-unsent-report', requestId]
+      )
+    }
+  ]
+  const sender = scriptedRuntime(steps, {
+    capabilities: [...REPLAY_CAPABLE_STATUS.capabilities, WORKER_REPORT_FILES_CAPABILITY]
+  })
+  const run = (command: string[]) => {
+    const parsed = parseArgs(command.slice(1))
+    validateCommandAndFlags(ORCHESTRATION_COMMAND_SPECS, parsed)
+    return send(sender.call, 'worker_done', [...parsed.flags])
+  }
+  try {
+    writeFileSync(path, Buffer.from([0, 255]))
+    const first = await run(argv).catch((error: unknown) => error)
+    const recovery = z
+      .object({ data: z.object({ recovery: z.object({ retryCommand: z.array(z.string()) }) }) })
+      .parse(first).data.recovery.retryCommand
+    const key = sender.attempts[0].requestId
+    expect(recovery).toEqual([...argv, '--retry-unsent-report', key])
+    sender.call
+      .mockImplementationOnce(async () => {
+        now += 118_000
+        throw new RuntimeClientError('runtime_unavailable', 'Restarting')
+      })
+      .mockResolvedValueOnce({ result: { state: 'absent' } })
+    await expect(run(recovery)).rejects.toMatchObject({
+      data: { recovery: { retryCommand: recovery } }
+    })
+    sender.call.mockResolvedValueOnce({ result: { state: 'absent' } })
+    await run(recovery)
+    expect(sender.attempts.map((a) => a.requestId)).toEqual([key, key, key])
+    expect(sender.attempts[2].params).toMatchObject({
+      payload: expect.stringContaining('"reportContentBase64":"AP8="')
+    })
+    sender.call.mockResolvedValueOnce({ result: { state: 'absent' } })
+    await expect(run([...argv, '--retry-request', key])).rejects.toMatchObject({
+      code: 'retry_not_replayable'
+    })
+    expect(sender.attempts).toHaveLength(3)
+    writeFileSync(path, 'replacement')
+    sender.call.mockResolvedValueOnce({
+      result: { state: 'completed', receipt: { relay: { reportContentBase64: 'AP8=' } } }
+    })
+    await run(recovery)
+    expect(sender.attempts[3]).toEqual({ ...sender.attempts[2], replayOnly: true })
+    sender.call.mockResolvedValueOnce({ result: { state: 'pending' } })
+    await expect(run(recovery)).rejects.toMatchObject({ code: 'retry_not_replayable' })
+    expect(sender.attempts[4]).toMatchObject({ requestId: key, replayOnly: true })
+    sender.call.mockResolvedValueOnce({ result: { state: 'absent' } })
+    await expect(run(recovery)).rejects.toMatchObject({
+      data: {
+        recovery: {
+          disposition: 'outcome_unknown',
+          retryCommand: [...argv, '--retry-request', key]
+        }
+      }
+    })
+  } finally {
+    clock.mockRestore()
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 it('retries a possibly delivered worker_done timeout as a replay of the same key and payload', async () => {

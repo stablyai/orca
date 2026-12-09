@@ -16,6 +16,7 @@ import {
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { parseWorkerReportPayload } from '../../../../orchestration/db/messages/worker-report-file'
 
 const SEND_MESSAGE_TYPE_ERROR = [
   `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
@@ -65,6 +66,20 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      // Finished workers' lifecycle messages may be retyped as status after this boundary.
+      const mayStoreStatus =
+        !params.type || params.type === 'status' || isDispatchMutationMessageType(params.type)
+      if (
+        mayStoreStatus &&
+        params.type !== 'worker_done' &&
+        parseWorkerReportPayload(params.payload)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Only worker_done can submit a report attachment.',
+          path: ['payload']
+        })
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({

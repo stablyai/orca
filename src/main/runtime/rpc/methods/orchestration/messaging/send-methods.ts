@@ -33,7 +33,7 @@ import {
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
-import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { prepareLocalWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
@@ -113,10 +113,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         payload: runGroup ? undefined : params.payload,
         type: params.type
       })
-      const finished = runGroup
+      const workerSend = runGroup
         ? undefined
-        : finishedWorkerSend(db, { ...sender, processIncarnation }, routing, params)
-      ;({ params, routing } = finished ?? { params, routing })
+        : prepareLocalWorkerSend(db, { ...sender, processIncarnation }, routing, params)
+      ;({ params, routing } = workerSend ?? { params, routing })
+      const finished = Boolean(workerSend?.finishedReceipt)
       assertSendParamsDeliverable(params)
 
       let to = params.to
@@ -189,7 +190,7 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
-          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { db, dispatchId: routing.dispatchId, finished, from, senderPaneKey },
           { to, params, forItem, recordMutationReceipt, withSendWarnings }
         )
         if (passiveNote) {
@@ -283,7 +284,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           takenByWaiter,
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
-          withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
+          withSendWarnings: (s) =>
+            workerSend?.finishedReceipt?.(withSendReceipt(s)) ?? withSendReceipt(s)
         })
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
