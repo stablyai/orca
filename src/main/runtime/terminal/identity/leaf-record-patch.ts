@@ -122,7 +122,12 @@ export function buildPatchedLeaves(
     if (!hasOrderChange) {
       const next = patchPartitionedUnordered(existing, actualRemovals, changedUpserts, ownLeaf)
       if (next) {
-        verifyPatchedLeavesOracle(next, existing, upserts, removedKeys, ownedLeaves, undefined)
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedLeavesOracle(next, existing, upserts, removedKeys, ownedLeaves, undefined)
+        }
         return next
       }
     } else if (workspaceScope && existing.hasSingleBucket(workspaceScope.worktreeId)) {
@@ -135,14 +140,19 @@ export function buildPatchedLeaves(
         ownLeaf
       )
       if (next) {
-        verifyPatchedLeavesOracle(
-          next,
-          existing,
-          upserts,
-          removedKeys,
-          ownedLeaves,
-          isMainLayoutCacheOracleEnabled() ? resolveCanonical() : undefined
-        )
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedLeavesOracle(
+            next,
+            existing,
+            upserts,
+            removedKeys,
+            ownedLeaves,
+            resolveCanonical()
+          )
+        }
         return next
       }
     }

@@ -174,7 +174,12 @@ export function patchSyncedTabs(
         return null
       }
       if (next !== null) {
-        verifyPatchedTabsOracle(next, current, upsertTabs, removedTabIds, matches, undefined)
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedTabsOracle(next, current, upsertTabs, removedTabIds, matches, undefined)
+        }
         return next
       }
     } else if (workspaceScope && current.hasSingleBucket(workspaceScope.worktreeId)) {
@@ -186,14 +191,19 @@ export function patchSyncedTabs(
         resolveTab
       )
       if (next !== null) {
-        verifyPatchedTabsOracle(
-          next,
-          current,
-          upsertTabs,
-          removedTabIds,
-          matches,
-          isMainLayoutCacheOracleEnabled() ? resolveCanonical() : undefined
-        )
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
+          verifyPatchedTabsOracle(
+            next,
+            current,
+            upsertTabs,
+            removedTabIds,
+            matches,
+            resolveCanonical()
+          )
+        }
         return next
       }
     }
