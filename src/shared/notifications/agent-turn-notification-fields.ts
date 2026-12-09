@@ -57,7 +57,9 @@ export function agentTurnNotificationFields(
 }
 
 // The row's own wait only: an approval title over a settled row would name its finished tool.
-function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['agentPendingPrompt'] {
+export function agentPendingPrompt(
+  row: AgentTurnRow
+): NotificationDispatchRequest['agentPendingPrompt'] {
   if (row.state !== 'blocked' && row.state !== 'waiting') {
     return undefined
   }

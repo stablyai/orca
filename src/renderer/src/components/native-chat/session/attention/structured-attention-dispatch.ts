@@ -41,6 +41,7 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
+import { agentPendingPrompt } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -157,6 +158,7 @@ function dispatchStructuredAttention(
     return
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
+  const pendingPrompt = row ? agentPendingPrompt(row) : undefined
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
   const tabLabel = isOwnBotHome(
     findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId),
@@ -211,6 +213,9 @@ function dispatchStructuredAttention(
             ? { agentFailure: edge.completion.failure }
             : {}),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
+          ...(row?.toolName ? { agentToolName: row.toolName } : {}),
+          ...(row?.toolInput ? { agentToolInput: row.toolInput } : {}),
+          ...(pendingPrompt ? { agentPendingPrompt: pendingPrompt } : {}),
           ...(row?.lastAssistantMessage
             ? { agentLastAssistantMessage: row.lastAssistantMessage }
             : {}),
