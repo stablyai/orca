@@ -4,6 +4,7 @@ import {
   FolderWorktreeSectionHeader
 } from '../../folder-workspaces/folder-worktree-section-header'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   buildGitStatusSourceControlTree,
   compactSourceControlTree,
@@ -166,4 +167,97 @@ export function FixtureFileRows({
       />
     )
   )
+}
+
+const BASE_OPEN_REVIEW: HostedReviewInfo = {
+  provider: 'github',
+  number: 812,
+  title: '',
+  state: 'open',
+  url: 'https://example.com/pr/812',
+  status: 'pending',
+  updatedAt: '2026-11-20T00:00:00Z',
+  mergeable: 'MERGEABLE'
+}
+
+export const FIXTURE_HOSTED_REVIEWS = {
+  open: BASE_OPEN_REVIEW,
+  openSuccess: { ...BASE_OPEN_REVIEW, number: 1201, status: 'success' },
+  openFailure: { ...BASE_OPEN_REVIEW, number: 1202, status: 'failure' },
+  openPending: { ...BASE_OPEN_REVIEW, number: 1203, status: 'pending' },
+  openActionRequired: {
+    ...BASE_OPEN_REVIEW,
+    number: 1204,
+    status: 'pending',
+    checksSummary: {
+      state: 'pending',
+      total: 3,
+      passed: 2,
+      failed: 0,
+      pending: 1,
+      neutral: 0,
+      actionRequired: 1
+    }
+  },
+  openCancelled: {
+    ...BASE_OPEN_REVIEW,
+    number: 1205,
+    status: 'failure',
+    checksSummary: {
+      state: 'failure',
+      total: 2,
+      passed: 1,
+      failed: 1,
+      pending: 0,
+      neutral: 0,
+      cancelled: 1
+    }
+  },
+  openNeutral: { ...BASE_OPEN_REVIEW, number: 1206, status: 'neutral' },
+  draftFailure: { ...BASE_OPEN_REVIEW, number: 1207, state: 'draft', status: 'failure' },
+  draftSuccess: { ...BASE_OPEN_REVIEW, number: 1208, state: 'draft', status: 'success' },
+  merged: { ...BASE_OPEN_REVIEW, number: 1209, state: 'merged', status: 'success' },
+  closed: { ...BASE_OPEN_REVIEW, number: 1210, state: 'closed', status: 'failure' },
+  gitlabOpenFailure: {
+    ...BASE_OPEN_REVIEW,
+    provider: 'gitlab',
+    number: 1211,
+    state: 'open',
+    status: 'failure'
+  },
+  bitbucketOpenFailure: {
+    ...BASE_OPEN_REVIEW,
+    provider: 'bitbucket',
+    number: 1212,
+    state: 'open',
+    status: 'failure'
+  }
+} satisfies Record<string, HostedReviewInfo>
+
+export type HostedReviewFixtureKey = keyof typeof FIXTURE_HOSTED_REVIEWS
+
+export const PR_REVIEW_STATE_KEYS: HostedReviewFixtureKey[] = [
+  'openSuccess',
+  'openFailure',
+  'openPending',
+  'openActionRequired',
+  'openCancelled',
+  'openNeutral',
+  'draftFailure',
+  'draftSuccess',
+  'merged',
+  'closed',
+  'gitlabOpenFailure',
+  'bitbucketOpenFailure'
+]
+
+const FIXTURE_HOSTED_REVIEWS_BY_KEY = new Map<string, HostedReviewInfo>(
+  Object.entries(FIXTURE_HOSTED_REVIEWS)
+)
+
+export function hostedReviewFor(review: string | null | undefined): HostedReviewInfo | null {
+  if (!review) {
+    return null
+  }
+  return FIXTURE_HOSTED_REVIEWS_BY_KEY.get(review) ?? null
 }

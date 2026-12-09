@@ -124,4 +124,57 @@ describe('Claude background task rows', () => {
     })
     expect([...states.values()]).toEqual(['done'])
   })
+
+  it('drops a late historical Monitor notification after a later Bash task reuses its taskId', () => {
+    const { states, frame } = harness({
+      name: 'Monitor',
+      input: { command: 'tail -F build.log', description: 'Watch the build' }
+    })
+    // Monitor finishes (marks invocation ended, leaves no row).
+    frame({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: TASK,
+      tool_use_id: CALL,
+      status: 'completed'
+    })
+    expect([...states.values()]).toEqual([])
+
+    // Later non-Monitor Bash task reuses the same taskId and opens a row.
+    const bashCall = 'toolu_bash_reused'
+    frame({
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: bashCall,
+            name: 'Bash',
+            input: { command: 'make', run_in_background: true }
+          }
+        ]
+      }
+    })
+    frame({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: TASK,
+      tool_use_id: bashCall,
+      task_type: 'local_bash',
+      description: 'Reused task',
+      is_backgrounded: true
+    })
+    expect([...states.values()]).toEqual(['working'])
+
+    // A late/replayed task_notification for the historical Monitor alias must not write a Monitor row.
+    frame({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: TASK,
+      tool_use_id: CALL,
+      status: 'failed'
+    })
+    expect([...states.values()]).toEqual(['working'])
+  })
 })

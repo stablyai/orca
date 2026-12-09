@@ -261,20 +261,27 @@ export function withFoldedEvent<Run extends Pick<AutomationRun, 'event' | 'event
   }
 }
 
+// What works instead: a wait made in a thread's chat answers there with no flags.
+const CALLER_THREAD_WAIT =
+  'For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to (and --agent, --model and --effort): it answers in that thread.'
+
 // A thread is only an event's: a schedule, a webhook call or the bot's Chat has none to answer in.
 function assertThreadResults(automation: Automation): void {
   const triggers = automation.on ?? []
+  const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
-    throw new Error("Results can go to the event's thread only when events alone start it.")
+    throw refuse(
+      "--results-to thread answers in each event's thread, so only events can start the automation."
+    )
   }
   if (triggers.some(isWebhookTrigger)) {
-    throw new Error('A webhook call has no thread; send its results somewhere else.')
+    throw refuse('A webhook call has no thread; send its results somewhere else.')
   }
   if (triggers.some((trigger) => isGoogleTrigger(trigger))) {
-    throw new Error('A Gmail or Calendar event has no thread; send its results somewhere else.')
+    throw refuse('A Gmail or Calendar event has no thread; send its results somewhere else.')
   }
   if (automation.bot?.runsIn !== 'new') {
-    throw new Error(
+    throw refuse(
       "A run that answers in the event's thread needs its own conversation (--runs-in new)."
     )
   }

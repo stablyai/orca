@@ -151,6 +151,9 @@ export async function runNativeChatWorktreeFork(input: {
     )
     return false
   }
+  if (!created) {
+    return false
+  }
   toast.message(
     translate('components.native-chat.fork.worktree.created', 'Created {{name}}', {
       name: created.displayName

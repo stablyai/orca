@@ -1,6 +1,5 @@
 import { AiVaultPrepareSessionResumeParams } from '../../../shared/rpc-contract/ai-vault/ai-vault-params'
 import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -22,6 +21,7 @@ import { prepareAiVaultSessionHandoff } from './ai-vault-handoff'
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 
 export type AiVaultResumeHandlerOptions = {
+  getUserDataPath?: () => string
   ensureStructuredSessionOwnership?: () => Promise<void>
   prepareSessionResume?: AiVaultSessionResumePreparation
   prepareRuntimeSessionResume?: (
@@ -32,13 +32,13 @@ export type AiVaultResumeHandlerOptions = {
 
 export function registerAiVaultResumeHandler(
   options: AiVaultResumeHandlerOptions,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('aiVault:prepareSessionResume', (_event, args: AiVaultPrepareSessionResumeRequest) =>
     prepareAiVaultSessionResume(args, options)
   )
   ipc.handle('aiVault:prepareSessionHandoff', (_event, args: AiVaultSessionHandoffArgs) =>
-    prepareAiVaultSessionHandoff(args)
+    prepareAiVaultSessionHandoff(args, options.getUserDataPath)
   )
 }
 

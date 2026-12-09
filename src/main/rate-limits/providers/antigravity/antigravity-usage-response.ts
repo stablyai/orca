@@ -4,6 +4,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
@@ -79,7 +80,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy sends a zero-value timestamp (1970-01-01) for windows with no reset scheduled.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /** Group names distinguish identical quota labels; append bucket names only for multiple windows. */
@@ -169,8 +171,9 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
+  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
-    buckets.filter((bucket) => bucket.windowMinutes === minutes)
+    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
   return {
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
