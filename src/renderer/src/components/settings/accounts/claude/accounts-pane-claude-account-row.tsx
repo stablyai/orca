@@ -22,6 +22,7 @@ import {
   ClaudeSignInLinkMenu,
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
+import { ClaudeAccountRotationControls } from './claude-account-rotation-controls'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
@@ -227,6 +228,14 @@ export function renderClaudeAccountRow(
       selectDisabled={isBusy || account.needsSignIn}
       actions={
         <>
+          {isRemoteAccountScope ? null : (
+            <ClaudeAccountRotationControls
+              accountId={account.id}
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              t={t}
+            />
+          )}
           {needsSignIn ? (
             offersSignInLink ? (
               <ButtonGroup>
