@@ -1,4 +1,8 @@
 import { app, session, type BrowserWindow } from 'electron'
+import {
+  BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD,
+  BackendRuntimeCoreIpcJiraImageResultSchema
+} from '../../shared/backend/backend-runtime-contract'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -96,7 +100,6 @@ export async function initializeBackendOwnedMainProcessReady(
     () => console.warn('[proxy] Failed to apply network proxy settings')
   )
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
-  installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
@@ -110,6 +113,17 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  installPreviewProtocolHandlers({
+    readJiraAttachmentImage: async (reference, signal) => {
+      const raw = await backend.callRuntimeControl(
+        BACKEND_RUNTIME_CORE_IPC_JIRA_IMAGE_METHOD,
+        { reference },
+        signal
+      )
+      const parsed = BackendRuntimeCoreIpcJiraImageResultSchema.parse(raw)
+      return parsed ? { data: new Uint8Array(parsed.data), mimeType: parsed.mimeType } : null
+    }
+  })
   const forwarder = createBackendRuntimeForwarder(backend)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
