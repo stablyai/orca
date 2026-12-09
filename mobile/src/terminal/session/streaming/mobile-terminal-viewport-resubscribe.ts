@@ -1,7 +1,9 @@
 // Bound nonconverging viewport refits to avoid stream churn, broken gestures and battery drain.
 
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { TerminalFrame } from '../../webview/terminal-webview-messages'
 import { translate } from '../../../i18n/mobile-i18n'
+import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import type { MobileTerminalDiagnostics } from '../mobile-terminal-diagnostics'
 
 export const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
@@ -172,6 +174,7 @@ export type MutableRef<T> = { current: T }
 type TerminalFitWebView = {
   awaitReady: () => Promise<unknown>
   fitDimensions: (frame: { width: number; height: number }) => TerminalViewportDims | null
+  reflow?: (cols: number, rows: number, frame: TerminalFrame | null) => void
 }
 
 export type TerminalViewportFitPassArgs = {
@@ -181,6 +184,8 @@ export type TerminalViewportFitPassArgs = {
   hostRows: number | null
   displayMode?: string | null
   sentViewport: TerminalViewportDims | null
+  client?: Pick<RpcClient, 'sendRequest' | 'updateTerminalSubscriptionViewport'> | null
+  clientId?: string | null
   budget: TerminalViewportResubscribeBudget
   diagnostics: Pick<
     MobileTerminalDiagnostics,
@@ -259,14 +264,49 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
       budget.markConverged(handle)
       return
     }
-    const resubscribe = (): void => {
-      if (
-        args.subscribeSeqRef.current.get(handle) !== seq ||
-        !budget.isRetryGenerationCurrent(handle, retryGeneration)
-      ) {
+    const isTargetCurrent = (): boolean => {
+      if (args.subscribeSeqRef.current.get(handle) !== seq || !args.getTerminalRef(handle)) {
+        return false
+      }
+      const currentViewport = args.viewportRef.current
+      return (
+        !currentViewport ||
+        (currentViewport.cols === dims.cols && currentViewport.rows === dims.rows)
+      )
+    }
+    const isRetryCurrent = (): boolean =>
+      isTargetCurrent() && budget.isRetryGenerationCurrent(handle, retryGeneration)
+    const applyViewportFit = async (): Promise<void> => {
+      if (!isRetryCurrent()) {
         return
       }
-      if (!args.getTerminalRef(handle)) {
+      // Prefer in-place updateViewport so initial fit never replays scrollback over the wire.
+      if (args.client && args.clientId != null) {
+        try {
+          const reply = await terminalViewportUpdate.request(args.client, {
+            terminal: handle,
+            client: { id: args.clientId, type: 'mobile' as const },
+            viewport: dims
+          })
+          // Check target currency without retryGeneration: the host's own Resized event may have converged it before the RPC reply arrived.
+          if (!isTargetCurrent()) {
+            return
+          }
+          const outcome = terminalViewportUpdate.interpret(reply)
+          // Only mark converged when the host actually applied the resize; otherwise fall back to subscribe-with-viewport.
+          if (outcome?.updated && outcome.applied) {
+            args.client.updateTerminalSubscriptionViewport(handle, dims)
+            args
+              .getTerminalRef(handle)
+              ?.reflow?.(dims.cols, dims.rows, args.terminalFrameRef.current)
+            budget.markConverged(handle)
+            return
+          }
+        } catch {
+          // Fall through to legacy resubscribe.
+        }
+      }
+      if (!isRetryCurrent()) {
         return
       }
       diagnostics.streamResubscribing(handle, seq, dims, budget.attempts(handle), decision.delayMs)
@@ -279,9 +319,11 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
     }
     if (decision.delayMs > 0) {
       // Keep input live during backoff; tear down only when retry fires.
-      args.scheduleDelayedAction(resubscribe, decision.delayMs)
+      args.scheduleDelayedAction(() => {
+        void applyViewportFit().catch(() => {})
+      }, decision.delayMs)
     } else {
-      resubscribe()
+      await applyViewportFit()
     }
   })()
 }
