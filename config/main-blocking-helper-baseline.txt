@@ -42,8 +42,11 @@
 1 src/main/ai-vault/listing/cached-session-list.ts
 9 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
 1 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
-15 src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts # +1: pruneOtherSessionParseCacheVersions once per scanner-child database open
+20 src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts # +1: pruneOtherSessionParseCacheVersions once per scanner-child database open; +5: resume-point side table access, orphan prune and delete with its row, scanner child only
 3 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: probe and prune the few other-version cache files; not Electron main
+1 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: side-table setup at database open
+4 src/main/ai-vault/parse-cache/session-resume-points.ts # scanner child only: one resume-point read on a restart restore, one write per grown >=8 MB Codex rollout
+2 src/main/ai-vault/parse-cache/session-scanner-parse-cache.ts # scanner child only: restore and persist of large Codex resume points, never on Electron main
 1 src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts
 1 src/main/ai-vault/prompts/session-first-user-prompt-handler.ts
 4 src/main/ai-vault/scan-service/session-scanner-background.ts
@@ -72,6 +75,8 @@
 1 src/main/automations/launch/automation-run-setup-skip.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 5 src/main/backend/backend-entry.ts
+2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime + acquireProfileStateRuntimeAdmission
+2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 11 src/main/backend/core-runtime-activation.ts
 2 src/main/backend/core-runtime.ts
 1 src/main/bots/bot-access-request-watch.ts
@@ -281,10 +286,9 @@
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
-13 src/main/codex/history/index/codex-session-index-heal.ts
+9 src/main/codex/history/index/codex-session-index-heal.ts
 3 src/main/codex/history/index/codex-state-db-backfill-recovery-process.ts
-5 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
-5 src/main/codex/history/index/codex-state-db.ts
+2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
@@ -315,7 +319,7 @@
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-mcp.ts
 1 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts
-5 src/main/codex/trust/grants/codex-hook-trust-grant.ts
+4 src/main/codex/trust/grants/codex-hook-trust-grant.ts
 4 src/main/codex/trust/grants/codex-managed-trust-grant-plan.ts
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
@@ -354,7 +358,6 @@
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
 1 src/main/crash-reporting/reports/crash-report-store.ts
-1 src/main/cursor-accounts/status.ts
 6 src/main/cursor/hook-service.ts
 3 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -524,7 +527,6 @@
 11 src/main/index.ts
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
-1 src/main/ipc/accounts/cursor-accounts.ts
 1 src/main/ipc/accounts/grok-accounts.ts
 1 src/main/ipc/accounts/lazy-codex-accounts-handlers.ts # codex account handler charge moved from register-core-handlers; module imports on first invoke, never at boot
 3 src/main/ipc/accounts/zcode-plan-credentials.ts
@@ -635,7 +637,7 @@
 1 src/main/ipc/ssh/ssh.ts
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence.ts
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
-2 src/main/ipc/worktrees.ts
+1 src/main/ipc/worktrees.ts
 3 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
@@ -656,9 +658,8 @@
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
 6 src/main/ipc/wsl/wsl-move-driver-wiring.ts
+1 src/main/ipc/wsl/wsl-move-new-host-folders.ts # per user Move to a replaced distro's host: one wsl.exe transport as the host's account; its only sync step is the cached wsl.exe existsSync
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
-1 src/main/ipc/wsl/wsl-move-release-here.ts
-2 src/main/ipc/wsl/wsl-move-undo-wiring.ts
 1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
 8 src/main/jcode/hook-service.ts
 1 src/main/jsonl-rpc/agent-connection.ts
@@ -836,7 +837,7 @@
 1 src/main/orcad/browser-providers/orcad-sidecar-runtime-client.ts
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts
-10 src/main/orcad/credentials/orcad-secret-key-resolution.ts
+13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
 2 src/main/orcad/credentials/orcad-secret-store-startup.ts
 3 src/main/orcad/credentials/orcad-secret-store.ts
 3 src/main/orcad/daemon/orcad-daemon-supervision.ts
@@ -893,7 +894,6 @@
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
-1 src/main/persistence/loading-store/store.ts
 1 src/main/persistence/loading-store/user-data-path.ts
 2 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
@@ -921,6 +921,7 @@
 13 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 1 src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-transfer.ts
 1 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+1 src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts # one-shot main startup: the same startWslMoveStartup call the foundation made via a dynamic import, which this ratchet does not count
 2 src/main/persistence/moving-wsl-projects/startup/wsl-move-startup.ts
 1 src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
 1 src/main/persistence/preferences/active-view-preference.ts
@@ -940,7 +941,7 @@
 1 src/main/persistence/profile-state/backup/profile-state-pre-migration-backup.ts
 2 src/main/persistence/profile-state/database/profile-state-authority-marker.ts
 1 src/main/persistence/profile-state/database/profile-state-database-publication.ts
-3 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
+2 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 8 src/main/persistence/profile-state/database/profile-state-database-validation.ts
 16 src/main/persistence/profile-state/database/profile-state-database.ts
 2 src/main/persistence/profile-state/database/profile-state-revision-readmission.ts
@@ -948,7 +949,6 @@
 1 src/main/persistence/profile-state/database/profile-state-storage-classification.ts
 3 src/main/persistence/profile-state/document-parts/profile-state-document-parts-reader.ts
 9 src/main/persistence/profile-state/document-parts/profile-state-document-parts-storage.ts
-9 src/main/persistence/profile-state/document-parts/profile-state-legacy-document-refresh.ts
 5 src/main/persistence/profile-state/documents/profile-state-document-reader.ts
 22 src/main/persistence/profile-state/documents/profile-state-documents.ts
 8 src/main/persistence/profile-state/documents/profile-state-domain-reader.ts
@@ -1045,16 +1045,14 @@
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
-8 src/main/rate-limits/providers/codex/codex-fetcher.ts
-4 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
-3 src/main/rate-limits/providers/cursor/cursor-auth.ts
-1 src/main/rate-limits/providers/cursor/cursor-fetcher.ts
-1 src/main/rate-limits/providers/grok/grok-fetcher.ts
+10 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
+3 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
+1 src/main/rate-limits/service/service-account-refresh.ts # one-shot Use reset click now calls app-server-first consumeCodexRateLimitResetCredit
 1 src/main/rate-limits/service/service-fetch-targets.ts
 1 src/main/rate-limits/service/service-full-cycle-application.ts
 1 src/main/rate-limits/service/service-full-cycle-preparation.ts
@@ -1312,9 +1310,10 @@
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
 23 src/main/startup/main-process-preflight.ts
+7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
-4 src/main/startup/main-process-ready.ts
+2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
 3 src/main/startup/main-window/main-window-core-services.ts
@@ -1394,7 +1393,7 @@
 1 src/main/windows/windows-administrator-restart.ts
 2 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
-12 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
+13 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); 13th is readWindowsProcessCreationTimeAnyOwner (#61561), same cached loader, no new sync fs
 3 src/main/windows/windows-process-tree-identity.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); snapshot and verify around a relay close
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
@@ -1420,13 +1419,13 @@
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
 2 src/main/workspaces/space-analysis/workspace-space-repo-scan.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
-9 src/main/wsl/discovery/distro-catalog.ts
-3 src/main/wsl/discovery/wsl-availability.ts
+4 src/main/wsl/discovery/distro-catalog.ts
+2 src/main/wsl/discovery/wsl-availability.ts
 2 src/main/wsl/discovery/wsl-console-running-distros.ts
 2 src/main/wsl/discovery/wsl-distro-boot-id.ts
 2 src/main/wsl/discovery/wsl-distro-holder-command.ts # moved from wsl-distro-holder.ts with spawnDetachedHolder (cached wsl.exe path, interop cwd stat)
 2 src/main/wsl/discovery/wsl-distro-holder.ts
-4 src/main/wsl/discovery/wsl-installation.ts
+1 src/main/wsl/discovery/wsl-home-probe.ts # moved from distro-catalog.ts with the async home probe; total unchanged
 1 src/main/wsl/discovery/wsl-registered-distro-fallback.ts
 2 src/main/wsl/execution/wsl-exe-process.ts
 3 src/main/wsl/execution/wsl-guest-environment.ts

@@ -125,3 +125,49 @@ it('draws no live line and no spinner once the turn has ended', () => {
   expect(turns.liveLine).toBeNull()
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
+
+it('hides item comments and status moves on mobile while keeping Needs you asks', () => {
+  const item = { uid: 'item-1', number: 1, title: 'Release gate' }
+  const ownerNote: NativeChatMessage = {
+    id: 'owner-note',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1_500,
+    blocks: [],
+    botItemNote: {
+      noteId: 'm1',
+      by: 'owner',
+      entries: [
+        { ...item, status: 'working', event: 'status', from: 'needs_you', to: 'working' },
+        { ...item, status: 'working', event: 'commented', text: 'Ship it.' }
+      ]
+    }
+  }
+  const askNote: NativeChatMessage = {
+    id: 'ask-note',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1_600,
+    blocks: [],
+    botItemNote: {
+      noteId: 'w2',
+      by: 'bot',
+      entries: [
+        {
+          ...item,
+          status: 'needs_you',
+          event: 'commented',
+          text: 'Ship today?',
+          question: { id: 'e2', text: 'Ship today?' }
+        },
+        { ...item, status: 'needs_you', event: 'status', from: 'working', to: 'needs_you' }
+      ]
+    }
+  }
+
+  const turns = disclose([ask, ownerNote, askNote], { isWorking: false })
+  expect(turns.listMessages.find((row) => row.id === 'owner-note')?.botItemNote).toBeUndefined()
+  expect(turns.listMessages.find((row) => row.id === 'ask-note')?.botItemNote).toEqual(
+    askNote.botItemNote
+  )
+})
