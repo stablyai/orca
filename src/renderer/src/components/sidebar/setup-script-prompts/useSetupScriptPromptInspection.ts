@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { inspectSetupScriptPromptState } from '@/runtime/repo-hooks/setup-script-prompt'
 import {
   checkRuntimeHooks,
@@ -13,6 +13,12 @@ import type {
   SetupScriptDraftEdit,
   SetupScriptPromptState
 } from './setup-script-prompt-render-state'
+import {
+  clearSetupScriptPromptInspectionCache,
+  getSetupScriptPromptRepoFingerprint,
+  readCachedSetupScriptPromptState,
+  writeCachedSetupScriptPromptState
+} from './setup-script-prompt-inspection-cache'
 
 /** Inspect the active repo's setup while the prompt can show; settings changes and retries inspect again. */
 export function useSetupScriptPromptInspection(input: {
@@ -33,7 +39,19 @@ export function useSetupScriptPromptInspection(input: {
     setPromptState,
     setSetupDraftEdit
   } = input
+  const previousRetryKeyRef = useRef(inspectionRetryKey)
+  const previousSettingsRef = useRef(settings)
+
   useEffect(() => {
+    const retryChanged = previousRetryKeyRef.current !== inspectionRetryKey
+    const settingsChanged = previousSettingsRef.current !== settings
+    previousRetryKeyRef.current = inspectionRetryKey
+    previousSettingsRef.current = settings
+
+    if (settingsChanged) {
+      clearSetupScriptPromptInspectionCache()
+    }
+
     if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
       setPromptState(null)
       setSetupDraftEdit(null)
@@ -41,28 +59,45 @@ export function useSetupScriptPromptInspection(input: {
     }
 
     const repo = activeRepo
-    let cancelled = false
+    const repoHostIdentity = getRepoHostIdentity(repo)
+    const fingerprint = getSetupScriptPromptRepoFingerprint(repo)
+    const forceReinspect = retryChanged || settingsChanged
+
+    if (!forceReinspect) {
+      const cached = readCachedSetupScriptPromptState(repoHostIdentity, fingerprint)
+      if (cached) {
+        setPromptState(cached)
+        return
+      }
+    }
+
+    const controller = new AbortController()
     setPromptState(null)
 
     async function inspectRepoSetup(): Promise<void> {
       const hostId = getRepoExecutionHostId(repo)
       const inspection = await inspectSetupScriptPromptState({
         repo,
-        checkHooks: () => checkRuntimeHooks(hostId, repo.id, { background: true }),
-        inspectImports: () => inspectRuntimeSetupScriptImports(hostId, repo.id)
+        signal: controller.signal,
+        checkHooks: () =>
+          checkRuntimeHooks(hostId, repo.id, { background: true, signal: controller.signal }),
+        inspectImports: () =>
+          inspectRuntimeSetupScriptImports(hostId, repo.id, { signal: controller.signal })
       })
-      if (!cancelled) {
-        setPromptState({
+      if (!controller.signal.aborted && inspection) {
+        const nextState: SetupScriptPromptState = {
           ...inspection,
-          repoHostIdentity: getRepoHostIdentity(repo)
-        })
+          repoHostIdentity
+        }
+        writeCachedSetupScriptPromptState(repoHostIdentity, fingerprint, nextState)
+        setPromptState(nextState)
       }
     }
 
     void inspectRepoSetup()
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [
     activeRepo,
