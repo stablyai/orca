@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { classifyWslBridgeExit, type ReadRunningWslDistros } from './daemon-wsl-bridge-exit'
 import { WslBridgeBootIdentity } from './daemon-wsl-bridge-boot-identity'
+import { runAsWslUserAct } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   noteWslDistroMayHaveStopped,
   noteWslDistroWoken,
@@ -118,6 +119,23 @@ describe('classifyWslBridgeExit', () => {
       noteWslDistroMayHaveStopped(distro)
     }
     expect(verdict).toBe('unavailable')
+    expect(readBootId).not.toHaveBeenCalled()
+  })
+
+  it('reads no boot id for a user act begun before the exit that settles after it', async () => {
+    // A Git or share read of the distro is in flight when `wsl -t` exits the pane.
+    let settleAct: () => void = () => {}
+    const act = runAsWslUserAct(distro, () => new Promise<void>((resolve) => (settleAct = resolve)))
+    const { identity, readBootId, exitAt } = await exitedPane()
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
+    const classified = classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+      identity.rebootedSinceSpawn('session-1', distro)
+    )
+    await vi.advanceTimersByTimeAsync(700)
+    settleAct()
+    await act
+
+    expect(await settle(classified)).toBe('running')
     expect(readBootId).not.toHaveBeenCalled()
   })
 
