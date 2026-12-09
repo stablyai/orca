@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -282,13 +281,8 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   expect(scans).toBe(3)
 
   // A hook moves an existing pane onto s-4: exactly one rescan, p4 does not move.
-  const hookRow = {
-    agentType: 'claude',
-    paneKey: 't:hook',
-    providerSession: { key: 'session_id', id: 's-4' }
-  } as AgentStatusIpcPayload
-  rowPaneKeysBySession.set('s-4', [hookRow.paneKey])
-  panes.push(makePane('p-hook', hookRow.paneKey, 's-4'))
+  rowPaneKeysBySession.set('s-4', ['t:hook'])
+  panes.push(makePane('p-hook', 't:hook', 's-4'))
   phases.set('t:4', 'done')
   expect(await mover.movePane('claude', adapter, panes[2])).toBe(false)
   expect(scans).toBe(4)
