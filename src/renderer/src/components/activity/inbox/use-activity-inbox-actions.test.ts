@@ -17,12 +17,13 @@ function agentEntry(key: string): Extract<ActivityInboxEntry, { kind: 'agent' }>
 function renderInbox(shownEntries: ActivityInboxEntry[]) {
   const kept = new Set<string>()
   const markThreadsRead = vi.fn()
+  const markAllThreadsRead = vi.fn()
   const { result } = renderHook(() =>
     useActivityInboxActions({
       shownEntries,
       itemsByBot: new Map(),
       unreadItemRows: [],
-      threadActions: { markThreadsRead, markThreadsUnread: vi.fn(), markAllThreadsRead: vi.fn() },
+      threadActions: { markThreadsRead, markThreadsUnread: vi.fn(), markAllThreadsRead },
       selection: createActivityInboxSelection(),
       unreadsOnly: true,
       keptWhileUnreadsOnly: kept,
@@ -37,7 +38,7 @@ function renderInbox(shownEntries: ActivityInboxEntry[]) {
       shownEntries.map((entry) => ({ ...entry, read: true })),
       { unreadsOnly: true, keptWhileUnreadsOnly: kept, statusFilter: 'all', searchQuery: '' }
     ).map((entry) => entry.key)
-  return { actions: result.current, markThreadsRead, listedOnceRead }
+  return { actions: result.current, markThreadsRead, markAllThreadsRead, listedOnceRead }
 }
 
 describe('useActivityInboxActions under Unreads', () => {
@@ -54,16 +55,19 @@ describe('useActivityInboxActions under Unreads', () => {
     const bulk = renderInbox(entries)
     bulk.actions.pickAll()
     bulk.actions.bulk('read')
+    expect(bulk.markThreadsRead).toHaveBeenCalledWith(entries.map((entry) => entry.thread))
     expect(bulk.listedOnceRead()).toEqual([])
 
     const all = renderInbox(entries)
     all.actions.markAllRead()
+    expect(all.markAllThreadsRead).toHaveBeenCalledOnce()
     expect(all.listedOnceRead()).toEqual([])
   })
 
-  it('moves keyboard focus on when U reads the row away', () => {
+  it('reports that U read the row away, so keyboard focus moves on', () => {
     const inbox = renderInbox([agentEntry('agent:a')])
     expect(inbox.actions.toggleReadByKey('agent:a')).toBe(true)
+    expect(inbox.markThreadsRead).toHaveBeenCalledOnce()
     expect(inbox.listedOnceRead()).toEqual([])
   })
 
