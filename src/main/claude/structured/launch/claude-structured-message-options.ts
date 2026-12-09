@@ -29,7 +29,10 @@ import {
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
-import type { ClaudeSession } from '../claude-structured-session-state'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
   askKeptBypassLeavingPlan,
@@ -249,9 +252,9 @@ async function backgroundClaudeWorkForSteer(
 export async function dispatchClaudeMessage(
   session: ClaudeSession,
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
-  timeoutMs: number | undefined,
-  logger: StructuredAgentSessionLogger = defaultLogger
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger' | 'gentleSteer'>
 ): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+  const { requestTimeoutMs: timeoutMs, logger = defaultLogger } = deps
   let ranOptions: Record<string, string> = {}
   const outcome = await dispatchClaudeTurn(session, input, async () => {
     try {
@@ -260,7 +263,9 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
-      if (steers) {
+      // A gentle steer waits for the running step instead of ending it, so nothing moves aside.
+      const gentle = steers && deps.gentleSteer?.() === true
+      if (steers && !gentle) {
         await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
@@ -291,7 +296,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers }
+      return { steers, gentle }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

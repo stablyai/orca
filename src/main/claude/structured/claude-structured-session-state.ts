@@ -70,6 +70,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   openConnection?: typeof openClaudeStreamJsonConnection
+  /** This host's preference, read per send: a steer lets the running step finish (`next`). */
+  gentleSteer?: () => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string

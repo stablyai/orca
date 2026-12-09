@@ -139,7 +139,7 @@ export async function dispatchClaudeTurn(
     signal?: AbortSignal
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   },
-  beforeDispatch?: () => Promise<{ steers: boolean }>
+  beforeDispatch?: () => Promise<{ steers: boolean; gentle?: boolean }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -199,7 +199,7 @@ export async function dispatchClaudeTurn(
   const pending = { replay: beforeDispatch ? undefined : arm() }
   const authorize = beforeDispatch
     ? async () => {
-        const { steers } = await beforeDispatch()
+        const { steers, gentle } = await beforeDispatch()
         await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
@@ -209,8 +209,11 @@ export async function dispatchClaudeTurn(
             // `now` ends the running step at once; its open turn carries on with this message. It
             // would also abort and restart Claude's compaction, so `next` joins the request after
             // the summary. Read at commit, after admission's wait, so the write sees current state.
+            // A gentle steer is always `next`: Claude reads it once the running step finishes.
             message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+              gentle ||
+              (session.compacting &&
+                claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
                 : 'now'
             pending.replay.waiter.steers = true

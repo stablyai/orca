@@ -60,6 +60,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
+  /** This host's preference for Claude steers that let the running step finish, read per send. */
+  claudeGentleSteer?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
   /** This desktop's current Codex selection is the real System Default, read without side effects. */
