@@ -13453,6 +13453,7 @@
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {
+            "workspaceReadLifecycle": "Lire les projets, les chemins des espaces de travail, les branches, les terminaux et l’état des agents, y compris la mise en veille des espaces de travail, la mise en pause des bots et les identifiants de leurs conversations d’accueil ; recevoir des notifications en cas de changement",
             "workspaceRead": "Lire les noms, branches et terminaux des espaces de travail",
             "notificationsShow": "Afficher des notifications sur le bureau",
             "storage": "Stocker ses propres données",

@@ -58,7 +58,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           ptyIds: existingSleepState.ptyIds,
           terminalHandles: existingSleepState.terminalHandles
         })
-        this.terminalSleepStateByHostWorktree.delete(key)
+        this.worktreeSleepStates.update(key)
       } catch (error) {
         releaseMutation()
         throw error
@@ -97,7 +97,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         terminalHandlesByPtyId[ptyId] = this.getTerminalHandlesForPtyId(ptyId)
       }
       const liveTerminalHandles = handlesOf(livePtyIds)
-      this.terminalSleepStateByHostWorktree.set(key, {
+      this.worktreeSleepStates.update(key, {
         worktreeId: listWorkspaceId,
         generation,
         phase: 'stopping',
@@ -125,7 +125,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       }
       if (livePtyIds.size === 0) {
         const terminalHandles = handlesOf(committedPtyIds)
-        this.terminalSleepStateByHostWorktree.set(key, {
+        this.worktreeSleepStates.update(key, {
           worktreeId: listWorkspaceId,
           generation,
           phase: 'sleeping',
@@ -241,7 +241,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         }
       }
       const terminalHandles = handlesOf(committedPtyIds)
-      this.terminalSleepStateByHostWorktree.set(key, {
+      this.worktreeSleepStates.update(key, {
         worktreeId: listWorkspaceId,
         generation,
         phase: 'sleeping',
@@ -274,7 +274,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         }
         if (committedPtyIds.size > 0) {
           const terminalHandles = handlesOf(committedPtyIds)
-          this.terminalSleepStateByHostWorktree.set(key, {
+          this.worktreeSleepStates.update(key, {
             worktreeId: listWorkspaceId,
             generation,
             phase: 'partial',
@@ -283,7 +283,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
             terminalHandlesByPtyId
           })
         } else {
-          this.terminalSleepStateByHostWorktree.delete(key)
+          this.worktreeSleepStates.update(key)
         }
       }
       releaseMutation()

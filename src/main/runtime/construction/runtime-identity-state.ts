@@ -52,8 +52,7 @@ import type {
 } from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
-  PtyRegistrationClaim,
-  RuntimeWorktreeTerminalSleepState
+  PtyRegistrationClaim
 } from '../terminal/records/runtime-terminal-state-records'
 import { MailPointerRepointScheduler } from '../orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
@@ -71,6 +70,7 @@ import {
 } from '../terminal/wait/terminal-idle-policy'
 import { LazyRuntimeTerminalWait, LazyRuntimeTerminalWriter } from './lazy-runtime-terminal-io'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { WorktreeSleepStates } from '../terminal/stop/worktree-sleep-states'
 import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualified-identity'
 import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-associations'
 import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
@@ -210,10 +210,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
 
-  protected terminalSleepStateByHostWorktree = new Map<
-    HostScopedWorktreeKey,
-    RuntimeWorktreeTerminalSleepState
-  >()
+  protected readonly worktreeSleepStates = new WorktreeSleepStates()
+  protected readonly terminalSleepStateByHostWorktree = this.worktreeSleepStates.records
 
   protected terminalSleepGeneration = 0
 

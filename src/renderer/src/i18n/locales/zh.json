@@ -12748,7 +12748,7 @@
           "declarativeWarning": "仅内容。不运行代码",
           "enable": "启用插件",
           "capability": {
-            "workspaceReadLifecycle": "读取项目、工作区路径、分支、终端和智能体状态，包括工作区休眠、Bot 暂停状态及 Bot 主会话 ID",
+            "workspaceReadLifecycle": "读取项目、工作区路径、分支、终端和智能体状态，包括工作区休眠状态、Bot 暂停状态及 Bot 主会话 ID，并在这些信息变更时接收通知",
             "workspaceRead": "读取工作区名称、分支和终端",
             "notificationsShow": "显示桌面通知",
             "storage": "存储自己的数据",

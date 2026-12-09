@@ -8333,6 +8333,7 @@
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {
+            "workspaceReadLifecycle": "Ler projetos, caminhos dos espaços de trabalho, branches, terminais e status dos agentes, incluindo o estado de suspensão dos espaços de trabalho, o estado de pausa dos bots e os IDs das conversas iniciais dos bots; receber notificações de alterações",
             "workspaceRead": "Ler nomes, branches e terminais dos espaços de trabalho",
             "notificationsShow": "Mostrar notificações na área de trabalho",
             "storage": "Guardar os próprios dados",

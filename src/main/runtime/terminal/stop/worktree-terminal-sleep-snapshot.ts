@@ -7,8 +7,11 @@ import { OrcaRuntimeWithSleepResolvedWorktreeTerminals } from './worktree-termin
 
 export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWithSleepResolvedWorktreeTerminals {
   localWorkspaceSleep(workspaceId: string): 'awake' | 'sleeping' | 'unknown' {
-    const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey('local', workspaceId))
-    return !state ? 'awake' : state.phase === 'sleeping' ? 'sleeping' : 'unknown'
+    return this.worktreeSleepStates.localSnapshot(hostSleepKey('local', workspaceId))
+  }
+
+  onLocalWorkspaceSleepChanged(listener: () => void): () => void {
+    return this.worktreeSleepStates.onLocalChange(listener)
   }
 
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {
@@ -71,7 +74,7 @@ export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWi
       throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
     }
     if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
-      this.terminalSleepStateByHostWorktree.delete(key)
+      this.worktreeSleepStates.update(key)
       this.emitClientEvent({
         type: 'worktreeTerminalSleepState',
         worktreeId: sleepState.worktreeId,

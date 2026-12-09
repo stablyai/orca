@@ -265,16 +265,19 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
   })
+  const emitLifecycleChange = () => {
+    if (pluginService.wantsEvent('workspace.lifecycle.changed')) {
+      pluginService.emitEvent('workspace.lifecycle.changed', {})
+    }
+  }
+  runtime.onLocalWorkspaceSleepChanged(emitLifecycleChange)
   runtime.onClientEvent(
     (event) => {
       if (
-        (event.type === 'worktreeTerminalSleepState' ||
-          (event.type === 'botsChanged' &&
-            (!event.kinds ||
-              event.kinds.some((k) => k === 'bot' || k === 'chats' || k === 'access')))) &&
-        pluginService.wantsEvent('workspace.lifecycle.changed')
+        event.type === 'botsChanged' &&
+        (!event.kinds || event.kinds.some((k) => k === 'bot' || k === 'chats' || k === 'access'))
       ) {
-        pluginService.emitEvent('workspace.lifecycle.changed', {})
+        emitLifecycleChange()
       }
     },
     { consumesTerminalSideEffects: false }
