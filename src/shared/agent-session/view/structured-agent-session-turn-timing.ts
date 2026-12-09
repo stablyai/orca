@@ -1,6 +1,7 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
@@ -86,6 +87,8 @@ function readStructuredAgentJournalTurns(
   const anchors = structuredAgentTurnAnchors(items, submissions)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
+  const moved = automaticSwitchMovedTurnItemIds(items)
+  let newest: { anchor: string; timing: StructuredAgentTurnTiming | null } | undefined
   for (const item of items) {
     const anchor = anchors.get(item.itemId)
     const turn = anchor === undefined ? null : readAgentJournalTurn(item.body)
@@ -94,9 +97,17 @@ function readStructuredAgentJournalTurns(
     }
     const timing = readTiming(item)
     byTurnId.set(turn.turnId, timing)
-    if (timing || turn.state === 'unverifiable') {
+    newest = { anchor, timing }
+    // Another account continued this failed turn: no Failed bar, the "Moved to" note says it.
+    if (timing?.verdict === 'failure' && moved.has(item.itemId)) {
+      byAnchor.set(anchor, null)
+    } else if (timing || turn.state === 'unverifiable') {
       byAnchor.set(anchor, timing)
     }
+  }
+  // Only a later turn proves it continued; a moved turn still newest keeps its bar.
+  if (newest?.timing?.verdict === 'failure') {
+    byAnchor.set(newest.anchor, newest.timing)
   }
   return { byAnchor, byTurnId }
 }
