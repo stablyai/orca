@@ -119,6 +119,7 @@ export async function sendBotGroupMessage(
       { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
       { post: stored.sequence }
     )
+    groups.store.setRoomLatest(group.id, input.threadId, stored.createdAt)
     if (input.threadId) {
       titleThread(groups, input.threadId, stored)
     }

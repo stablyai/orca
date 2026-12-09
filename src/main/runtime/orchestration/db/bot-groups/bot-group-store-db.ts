@@ -1,5 +1,4 @@
 import {
-  BotGroupLatestSchema,
   BotGroupSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
@@ -30,6 +29,11 @@ import {
 } from './bot-group-messages-db'
 import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
 import {
+  attachBotGroupListingFields,
+  ensureBotGroupRoomLatestTable,
+  setBotGroupRoomLatest
+} from './bot-group-room-latest-db'
+import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
   listBotGroupReplyIntents,
@@ -39,6 +43,7 @@ import {
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
+export { setBotGroupRoomLatest } from './bot-group-room-latest-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
 
 const KEPT_FIELDS = [
@@ -115,6 +120,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+  ensureBotGroupRoomLatestTable(this)
   ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
   for (const [table, field] of KEPT_FIELDS) {
@@ -130,18 +136,6 @@ function readRecords(conn: OrchestrationDbConnection): unknown[] {
     .map((row) => JSON.parse(String(row.record)))
 }
 
-function isBotGroupSidebarRow(
-  row: unknown
-): row is { group_id: unknown; sidebar_order: unknown; latest: unknown } {
-  return (
-    typeof row === 'object' &&
-    row !== null &&
-    'group_id' in row &&
-    'sidebar_order' in row &&
-    'latest' in row
-  )
-}
-
 export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
   return readRecords(this).flatMap((record) => {
     const group = BotGroupSchema.safeParse(record).data
@@ -150,25 +144,7 @@ export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
 }
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
-  const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
-  for (const row of this.db
-    .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
-    .all()) {
-    if (isBotGroupSidebarRow(row)) {
-      rows.set(String(row.group_id), row)
-    }
-  }
-  return listBotGroups.call(this).map((group) => {
-    const row = rows.get(group.id)
-    const latest = row?.latest
-      ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))
-      : null
-    return {
-      ...group,
-      ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-      ...(latest?.success ? { latest: latest.data } : {})
-    }
-  })
+  return attachBotGroupListingFields(this, listBotGroups.call(this))
 }
 
 export function setBotGroupSidebarOrder(
@@ -227,11 +203,12 @@ export function botGroupExists(this: OrchestrationDbConnection, groupId: string)
 }
 
 export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): void {
+  const { roomLatestAt: _roomLatestAt, ...stored } = group
   this.db
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
     )
-    .run(group.id, JSON.stringify({ ...group, remoteMembers: group.remoteMembers ?? [] }))
+    .run(group.id, JSON.stringify({ ...stored, remoteMembers: stored.remoteMembers ?? [] }))
 }
 
 export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string): void {
@@ -246,6 +223,7 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
       'DELETE FROM bot_group_pending WHERE group_id = ?',
       'DELETE FROM bot_group_messages WHERE group_id = ?',
       'DELETE FROM bot_group_sidebar WHERE group_id = ?',
+      'DELETE FROM bot_group_room_latest WHERE group_id = ?',
       'DELETE FROM bot_groups WHERE id = ?'
     ]) {
       this.db.prepare(statement).run(groupId)
@@ -259,6 +237,7 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   listBotGroupListing: typeof listBotGroupListing
   setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
   setBotGroupLatest: typeof setBotGroupLatest
+  setBotGroupRoomLatest: typeof setBotGroupRoomLatest
   storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
   reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
   listBotGroupReplyIntents: typeof listBotGroupReplyIntents
@@ -280,6 +259,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     listBotGroupListing,
     setBotGroupSidebarOrder,
     setBotGroupLatest,
+    setBotGroupRoomLatest,
     storedBotGroupReplyOrder,
     reserveBotGroupReplyIntent,
     listBotGroupReplyIntents,
