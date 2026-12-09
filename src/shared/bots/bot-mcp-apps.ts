@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'penpot',
+    name: 'Penpot',
+    line: 'Read and work with design files',
+    url: 'https://design.penpot.app/mcp/stream',
+    signIn: 'browser',
+    category: 'design'
   }
 ]
