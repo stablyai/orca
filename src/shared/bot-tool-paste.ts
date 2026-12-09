@@ -49,7 +49,12 @@ export function parseBotToolPaste(
   if (lines.length === 1 && parsed.ok && mcpAddCommandKind(parsed.tokens) !== null) {
     return mcpAddLineServer(lines[0], parsed, backslashEscapes, t)
   }
-  if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell) || /[\r\n]/.test(text)) {
+  if (
+    !parsed.ok ||
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    lines.length !== 1 ||
+    /[\r\n]/.test(lines[0])
+  ) {
     throw new Error(
       t(
         'bots.tools.paste.badCommand',
