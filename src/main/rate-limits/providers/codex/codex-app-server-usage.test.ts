@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn, wslHome } = vi.hoisted(() => ({
+const { httpFetch, spawn, blockedWslDistro, readWslAuth, wslHome } = vi.hoisted(() => ({
   httpFetch: vi.fn(),
   spawn: vi.fn(),
+  blockedWslDistro: vi.fn(),
+  readWslAuth: vi.fn(async () => '{"tokens":{"access_token":"qa-token","account_id":"acct"}}'),
   wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -16,9 +18,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...fs,
     access: (path: string) => (path.startsWith(wslHome) ? Promise.resolve() : fs.access(path)),
     readFile: (path: string, encoding: BufferEncoding) =>
-      path.startsWith(wslHome)
-        ? Promise.resolve('{"tokens":{"access_token":"qa-token","account_id":"acct"}}')
-        : fs.readFile(path, encoding)
+      path.startsWith(wslHome) ? readWslAuth() : fs.readFile(path, encoding)
   }
 })
 vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
@@ -30,7 +30,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
   readCodexStateDbBackfillPendingStateOffMain: async () => 'not-pending'
 }))
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
-  blockedWslDistroForPath: async () => null
+  blockedWslDistroForPath: blockedWslDistro
 }))
 
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
@@ -126,6 +126,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
+  blockedWslDistro.mockReset().mockResolvedValue(null)
+  readWslAuth.mockClear()
 })
 
 describe('WSL Codex usage routing', () => {
@@ -148,7 +150,8 @@ describe('WSL Codex usage routing', () => {
     usage.resolve(
       Response.json({
         plan_type: 'plus',
-        rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } }
+        rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } },
+        credits: { has_credits: true, unlimited: false, balance: '23' }
       })
     )
     await vi.advanceTimersByTimeAsync(9_000)
@@ -158,6 +161,7 @@ describe('WSL Codex usage routing', () => {
     expect(spawn).not.toHaveBeenCalled()
     expect(result.session?.usedPercent).toBe(37)
     expect(result.rateLimitResetCredits?.availableCount).toBe(0)
+    expect(result.extraUsage).toMatchObject({ balance: 23, unit: 'credits', enabled: true })
     expect(elapsedMs).toBe(18_000)
     expect(httpFetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
       '/backend-api/wham/usage',
@@ -168,6 +172,19 @@ describe('WSL Codex usage routing', () => {
       expect(headers.get('user-agent')).toBe('Orca')
       expect(headers.get('originator')).toBe('orca')
     }
+  })
+
+  it('does not make a usage request when the WSL distro has stopped', async () => {
+    blockedWslDistro.mockResolvedValue({ state: 'stopped', distro: 'Ubuntu' })
+    httpFetch.mockResolvedValue(Response.json({ plan_type: 'plus' }))
+
+    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
+
+    expect(result.status).toBe('error')
+    expect(result.error).toContain('Ubuntu')
+    expect(readWslAuth).not.toHaveBeenCalled()
+    expect(httpFetch).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
   })
 
   it('uses one WSL app-server fallback and keeps the first HTTP error if initialize fails', async () => {

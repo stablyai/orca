@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -72,6 +73,9 @@ export async function readCodexBackendTokens(
 ): Promise<CodexBackendTokens | null> {
   const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
   const auth = JSON.parse(await readBackendAuth(authPath, signal)) as CodexAuthFile
+  if (!isCodexSubscriptionAuth(auth)) {
+    return null
+  }
   const accessToken = auth.tokens?.access_token
   return accessToken ? { accessToken, accountId: auth.tokens?.account_id ?? null } : null
 }

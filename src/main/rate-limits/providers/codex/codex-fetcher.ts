@@ -225,21 +225,21 @@ async function readCodexRateLimits(
   }
 
   const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
-  const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
-  if (options?.signal?.aborted) {
-    return abortedCodexRateLimitResult()
-  }
-  if (wslBackendResult?.status === 'ok') {
-    return wslBackendResult
-  }
-
   const homeRefusal =
     isWslHome && options?.codexHomePath ? await stoppedWslHomeRefusal(options.codexHomePath) : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
   if (homeRefusal) {
-    return wslBackendResult ?? homeRefusal
+    return homeRefusal
+  }
+
+  const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  if (wslBackendResult?.status === 'ok') {
+    return wslBackendResult
   }
 
   // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.

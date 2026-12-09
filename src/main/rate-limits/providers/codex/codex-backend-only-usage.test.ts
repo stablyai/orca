@@ -94,6 +94,10 @@ describe('Unselected System default Codex usage', () => {
 
   it.each([
     ['an API-key login', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-test' })],
+    [
+      'a legacy API-key login with cached ChatGPT tokens',
+      JSON.stringify({ ...JSON.parse(chatgptAuth(NOW_SECONDS + 3600)), OPENAI_API_KEY: 'sk-test' })
+    ],
     ['an unparseable auth.json', '{not json']
   ])('reports %s as usage unavailable', async (_, auth) => {
     const result = await fetchCodexRateLimits({
