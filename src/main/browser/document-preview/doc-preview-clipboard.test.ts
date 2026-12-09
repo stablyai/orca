@@ -1,0 +1,133 @@
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({
+  BrowserWindow: { fromWebContents: () => null },
+  Menu: { buildFromTemplate: () => ({ popup: () => {} }) },
+  clipboard: { writeText: () => {} }
+}))
+import {
+  isDocPreviewCopyShortcut,
+  setupDocPreviewClipboard,
+  type DocPreviewClipboardGuest
+} from './doc-preview-clipboard'
+
+class FakeDocGuest extends EventEmitter implements DocPreviewClipboardGuest {
+  destroyed = false
+  selectionResult: unknown = ''
+
+  isDestroyed(): boolean {
+    return this.destroyed
+  }
+
+  async executeJavaScript(): Promise<unknown> {
+    return this.selectionResult
+  }
+}
+
+const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('doc-preview main-process clipboard copy', () => {
+  it('matches Cmd+C on macOS and Ctrl+C on non-macOS without shift/alt', () => {
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'c', meta: true, control: false, shift: false, alt: false },
+        'darwin'
+      )
+    ).toBe(true)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'c', meta: false, control: true, shift: false, alt: false },
+        'darwin'
+      )
+    ).toBe(false)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'c', meta: false, control: true, shift: false, alt: false },
+        'win32'
+      )
+    ).toBe(true)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'c', meta: true, control: false, shift: true, alt: false },
+        'darwin'
+      )
+    ).toBe(false)
+    expect(
+      isDocPreviewCopyShortcut(
+        { type: 'keyDown', key: 'v', meta: true, control: false, shift: false, alt: false },
+        'darwin'
+      )
+    ).toBe(false)
+  })
+
+  it('intercepts Cmd/Ctrl+C, writes non-empty selection to main clipboard, and leaves clipboard intact when empty', async () => {
+    const guest = new FakeDocGuest()
+    const copied: string[] = []
+    const dispose = setupDocPreviewClipboard(
+      guest,
+      { isDestroyed: () => false },
+      { platform: 'darwin', writeText: (text) => copied.push(text) }
+    )
+
+    guest.selectionResult = 'Copied preview text'
+    let prevented = false
+    guest.emit(
+      'before-input-event',
+      { preventDefault: () => (prevented = true) },
+      { type: 'keyDown', key: 'c', meta: true, control: false, shift: false, alt: false }
+    )
+    expect(prevented).toBe(true)
+    await flushMicrotasks()
+    expect(copied).toEqual(['Copied preview text'])
+
+    // Empty selection must not overwrite the existing clipboard.
+    guest.selectionResult = ''
+    guest.emit(
+      'before-input-event',
+      { preventDefault: () => {} },
+      { type: 'keyDown', key: 'c', meta: true, control: false, shift: false, alt: false }
+    )
+    await flushMicrotasks()
+    expect(copied).toEqual(['Copied preview text'])
+
+    // Non-copy chords pass through untouched.
+    let otherPrevented = false
+    guest.emit(
+      'before-input-event',
+      { preventDefault: () => (otherPrevented = true) },
+      { type: 'keyDown', key: 'f', meta: true, control: false, shift: false, alt: false }
+    )
+    expect(otherPrevented).toBe(false)
+
+    dispose()
+  })
+
+  it('builds a Copy context menu that writes selected text via main-process clipboard', () => {
+    const guest = new FakeDocGuest()
+    const copied: string[] = []
+    let lastMenu: Electron.MenuItemConstructorOptions[] = []
+    const dispose = setupDocPreviewClipboard(
+      guest,
+      { isDestroyed: () => false },
+      {
+        writeText: (text) => copied.push(text),
+        popupContextMenu: (template) => {
+          lastMenu = template
+        }
+      }
+    )
+
+    guest.emit('context-menu', {}, { selectionText: '' })
+    expect(lastMenu).toHaveLength(1)
+    expect(lastMenu[0]?.enabled).toBe(false)
+
+    guest.emit('context-menu', {}, { selectionText: 'Right-click copied text' })
+    expect(lastMenu).toHaveLength(1)
+    expect(lastMenu[0]?.enabled).toBe(true)
+    lastMenu[0]?.click?.({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent)
+    expect(copied).toEqual(['Right-click copied text'])
+
+    dispose()
+  })
+})

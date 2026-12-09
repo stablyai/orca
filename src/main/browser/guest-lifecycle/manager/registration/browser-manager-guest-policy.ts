@@ -10,6 +10,7 @@ import {
   readDocPreviewGuestBoundPageId,
   getWorkspaceDocPageGuest
 } from '../../../document-preview/doc-preview-guest-policy'
+import { setupDocPreviewClipboard } from '../../../document-preview/doc-preview-clipboard'
 import { setupGuestEscapeForwarding } from '../../input/shortcuts/browser-guest-escape-forwarding'
 import { setupGuestShortcutForwarding } from '../../input/shortcuts/browser-guest-shortcut-forwarding'
 import { forwardGuestMousePress } from '../../input/browser-guest-mouse-press'
@@ -249,6 +250,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     host: Electron.WebContents
   ): void {
     const disposeDocPolicy = installDocPreviewGuestPolicy(guest, host)
+    const disposeDocClipboard = setupDocPreviewClipboard(guest, host)
     const publishProtection = (): void => {
       const pageId = readDocPreviewGuestBoundPageId(guest)
       if (!pageId || host.isDestroyed() || getWorkspaceDocPageGuest(pageId, host.id) !== guest) {
@@ -300,6 +302,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     guest.on('will-prevent-unload', allowPageUnload)
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDocPolicy()
+      disposeDocClipboard()
       disposeDiscardProtection()
       disposeEscapeForwarding()
       disposeShortcutForwarding()
