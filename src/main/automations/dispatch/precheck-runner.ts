@@ -43,8 +43,11 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
 // Four bytes per character keeps enough raw output to fill the character cap after decoding.
 const MAX_PRECHECK_OUTPUT_BYTES = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS * 4
 
-// Decode once at the end so cmd.exe messages can be decoded in its code page.
-function decodeByteTail(sink: ReturnType<typeof createOutputSink>): TailBuffer {
+// Decode once at the end so characters split across chunks survive and cmd.exe messages can use its code page.
+function decodeByteTail(
+  sink: ReturnType<typeof createOutputSink>,
+  decode: (bytes: Buffer) => string
+): TailBuffer {
   const bytes = sink.buffer()
   const truncated = sink.truncated()
   let start = 0
@@ -52,7 +55,7 @@ function decodeByteTail(sink: ReturnType<typeof createOutputSink>): TailBuffer {
   while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
     start++
   }
-  return appendTail({ content: '', truncated }, decodeWindowsShellOutput(bytes.subarray(start)))
+  return appendTail({ content: '', truncated }, decode(bytes.subarray(start)))
 }
 
 function createPrecheckResult(args: {
@@ -158,8 +161,8 @@ function runLocalPrecheck(
         createPrecheckResult({
           precheck,
           startedAt,
-          stdout: decodeByteTail(stdout),
-          stderr: decodeByteTail(stderr),
+          stdout: decodeByteTail(stdout, decodeWindowsShellOutput),
+          stderr: decodeByteTail(stderr, decodeWindowsShellOutput),
           exitCode,
           timedOut,
           error
@@ -203,6 +206,8 @@ function runLocalPrecheck(
   })
 }
 
+const decodeUtf8 = (bytes: Buffer): string => bytes.toString('utf8')
+
 function runSshChannelPrecheck(args: {
   precheck: AutomationPrecheck
   channel: ClientChannel
@@ -211,8 +216,8 @@ function runSshChannelPrecheck(args: {
   const { precheck, channel, startedAt } = args
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
-    let stdout: TailBuffer = { content: '', truncated: false }
-    let stderr: TailBuffer = { content: '', truncated: false }
+    const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
+    const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let exitCode: number | null = null
     let timedOut = false
     let settled = false
@@ -228,7 +233,15 @@ function runSshChannelPrecheck(args: {
         timeout = null
       }
       resolve(
-        createPrecheckResult({ precheck, startedAt, stdout, stderr, exitCode, timedOut, error })
+        createPrecheckResult({
+          precheck,
+          startedAt,
+          stdout: decodeByteTail(stdout, decodeUtf8),
+          stderr: decodeByteTail(stderr, decodeUtf8),
+          exitCode,
+          timedOut,
+          error
+        })
       )
     }
 
@@ -242,12 +255,8 @@ function runSshChannelPrecheck(args: {
     }
     channel.on('error', fail)
     channel.stderr.on('error', fail)
-    channel.on('data', (data: Buffer | string) => {
-      stdout = appendTail(stdout, data.toString())
-    })
-    channel.stderr.on('data', (data: Buffer | string) => {
-      stderr = appendTail(stderr, data.toString())
-    })
+    channel.on('data', stdout.write)
+    channel.stderr.on('data', stderr.write)
     channel.on('exit', (code: number | null) => {
       exitCode = typeof code === 'number' ? code : null
     })
@@ -271,7 +280,8 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {
