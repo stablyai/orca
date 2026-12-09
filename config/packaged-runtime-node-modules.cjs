@@ -40,12 +40,9 @@ const requireFromProject = createRequire(join(projectDir, 'package.json'))
 
 const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@anthropic-ai/claude-agent-sdk',
-  '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
   'i18next',
-  'iconv-lite',
-  'jschardet',
   'jsonc-parser',
   'node-pty',
   'proper-lockfile',
