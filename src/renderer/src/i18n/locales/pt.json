@@ -28040,7 +28040,7 @@
       "titleOne": "Mover 1 projeto para o host {{distro}}",
       "titleMany": "Mover {{n}} projetos para o host {{distro}}",
       "why": "O Git e os terminais ficam mais rápidos e confiáveis.",
-      "waits": "Se algo ainda estiver em execução nesses projetos, a mudança espera por isso. O Orca não interrompe nada por você.",
+      "waits": "Não é possível mover um projeto enquanto houver tarefas em execução. O Orca não interrompe essas tarefas por você.",
       "move": "Mover…",
       "notNow": "Agora não",
       "dontAskAgain": "Não perguntar novamente",

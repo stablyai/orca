@@ -27542,7 +27542,7 @@
       "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
       "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
       "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
-      "waits": "Bu projelerde hâlâ çalışan bir şey varsa taşıma onu bekler. Orca bunu sizin yerinize durdurmaz.",
+      "waits": "Bir projede çalışan görevler varsa, görevler bitene kadar projeyi taşıyamazsınız. Orca bu görevleri sizin yerinize durdurmaz.",
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
