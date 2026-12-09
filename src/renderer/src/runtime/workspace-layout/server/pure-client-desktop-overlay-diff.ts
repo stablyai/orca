@@ -117,7 +117,7 @@ export function diffBrowserOverlayEntries(
   const browserPagesRemove: string[] = []
   const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const browserTabMetaRemove: string[] = []
-  const activePageIds = new Set<string>()
+  const activePageWorktreeById = new Map<string, string>()
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
     if (!pages || pages.length === 0 || !areDesktopPages(state, pages)) {
@@ -130,7 +130,7 @@ export function diffBrowserOverlayEntries(
     ) {
       continue
     }
-    activePageIds.add(wsId)
+    activePageWorktreeById.set(wsId, worktreeId)
     const prev = sentPages.get(wsId)
     if (
       prev &&
@@ -160,15 +160,15 @@ export function diffBrowserOverlayEntries(
     }
   }
   for (const wsId of sentPages.keys()) {
-    if (!activePageIds.has(wsId)) {
+    if (!activePageWorktreeById.has(wsId)) {
       sentPages.delete(wsId)
       browserPagesRemove.push(wsId)
     }
   }
   const activeMetaIds = new Set<string>()
-  for (const tabs of Object.values(state.browserTabsByWorktree ?? {})) {
-    for (const tab of tabs) {
-      if (!activePageIds.has(tab.id)) {
+  for (const worktreeId of new Set(activePageWorktreeById.values())) {
+    for (const tab of state.browserTabsByWorktree?.[worktreeId] ?? []) {
+      if (!activePageWorktreeById.has(tab.id)) {
         continue
       }
       if (tab.sessionProfileId === undefined && tab.sessionPartition === undefined) {
