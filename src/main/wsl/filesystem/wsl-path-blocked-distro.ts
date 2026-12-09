@@ -32,9 +32,9 @@ async function blockedDistro(
     startedAfter: performance.now() - leaseMs,
     retryUnverifiable: true
   })
-  // A distro woken during the read, or within a lease of it, may still be booting: a "stopped"
-  // probe that beat the boot keeps the 15 s lease instead of sticking for the hold.
-  const wokenSince = Math.min(readStartedAt, performance.now() - leaseMs)
+  // A distro woken during the read, or within a lease of the list that answered it (itself up to a
+  // lease old), may still be booting: a "stopped" probe that beat the boot keeps the lease, unheld.
+  const wokenSince = Math.min(readStartedAt, performance.now() - 2 * leaseMs)
   if (state === 'stopped' && !wasWslDistroWokenSince(distro, wokenSince)) {
     holdWslDistroStopped(distro)
   }

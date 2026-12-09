@@ -31,6 +31,7 @@ import {
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
+import { rememberWslHome } from '../discovery/wsl-home-cache'
 
 const platform = process.platform
 // The gate's woken, stop-settle and running-list state is module-wide and outlives a test's fake
@@ -108,12 +109,20 @@ describe('the held "stopped" answer for background WSL readers', () => {
     expect(reads.count).toBe(2)
   })
 
-  it('ends when Orca runs wsl.exe in the distro', async () => {
+  it('ends when Orca runs wsl.exe in the distro, including the home probe that remembers a home', async () => {
     await resolveRunningWslDistros(async () => [])
     await ask()
     signalWslDistroLaunched(distro)
     await ask()
     expect(reads.count).toBe(2)
+    // Past that launch's boot window a stopped answer holds again, until the home probe's start.
+    vi.advanceTimersByTime(31_000)
+    await ask()
+    await ask()
+    expect(reads.count).toBe(3)
+    rememberWslHome(distro, `\\\\wsl.localhost\\${distro}\\home\\qa`)
+    await ask()
+    expect(reads.count).toBe(4)
   })
 
   it('ends on a settled confirmed list naming the distro, not one probed while it stopped', async () => {
@@ -177,10 +186,38 @@ describe('the held "stopped" answer for background WSL readers', () => {
     await touch()
     expect(reads.count).toBe(2)
 
-    vi.advanceTimersByTime(15_000)
+    // Two leases on (the answering list may itself be a lease old), a stopped answer holds again.
+    vi.advanceTimersByTime(30_000)
     await touch()
     await touch()
     expect(reads.count).toBe(3)
+  })
+
+  it('does not hold a list that beat a boot, though it answers a lease past the wake', async () => {
+    noteWslDistroWoken(distro)
+    vi.advanceTimersByTime(2_000)
+    await touch()
+    // At 16 s the 2 s list, still inside its lease, answers stopped; the distro has since booted.
+    vi.advanceTimersByTime(14_000)
+    expect(await touch()).toEqual({ distro, state: 'stopped' })
+    reads.state = 'running'
+    vi.advanceTimersByTime(1_000)
+    expect(await touch()).toBeNull()
+  })
+
+  it('does not hold a slow read that a wake overtook early on', async () => {
+    let answer: (state: State) => void = () => {}
+    reads.pending = new Promise<State>((resolve) => (answer = resolve))
+    const slow = touch()
+    vi.advanceTimersByTime(1_000)
+    noteWslDistroWoken(distro)
+    // The read outlasts two leases, so only its start still covers the wake.
+    vi.advanceTimersByTime(39_000)
+    answer('stopped')
+    expect(await slow).toEqual({ distro, state: 'stopped' })
+    reads.pending = null
+    reads.state = 'running'
+    expect(await touch()).toBeNull()
   })
 
   it('lets work drained by a running list see the distro running, on every stop/start cycle', async () => {

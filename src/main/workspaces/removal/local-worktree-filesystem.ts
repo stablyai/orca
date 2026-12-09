@@ -22,9 +22,7 @@ import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failu
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = {
-  wslDistro?: string
-}
+export type LocalWorktreeFilesystemOptions = { wslDistro?: string }
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
