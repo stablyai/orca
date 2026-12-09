@@ -15,6 +15,7 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
+import { useBotHostLabel } from '../bots/use-bot-host-label'
 import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
@@ -104,6 +105,8 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
   const creating = guard[0]
   const [editing, setEditing, isEditing] = useNativeChatViewGuard(undefined, false)
   const card = useBotOfferCard({ ...props, teammate, editing, setEditing, creating: guard })
+  const proposerHost = useBotHostLabel(proposer.hostId)
+  const host = card.hostLabel ?? proposerHost
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
@@ -137,10 +140,16 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
   const details = botProposalDetails(proposal, (text) => botTemplateText(text, t))
   const hasDetails = details.length > 0
   const agent =
-    view.open === null || card.blockedHint
-      ? null
-      : botCreateOfferAgent({ agent: card.agent }, proposer, check, getAgentLabel, say)
-  const agentLabel = agent ? getAgentLabel(agent.agent) : null
+    view.open || (view.createdBotId && proposal.agent)
+      ? botCreateOfferAgent(
+          { ...proposal, agent: card.agent },
+          proposer,
+          check,
+          getAgentLabel,
+          say,
+          created
+        )
+      : null
   const editLabel = say('edit')
   const createDisabled =
     creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
@@ -213,15 +222,6 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
             >
               {view.title}
             </button>
-          ) : agent && agentLabel ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{view.title}</span>
-              <StateIndicatorTooltip label={agentLabel}>
-                <span role="img" aria-label={agentLabel} className="flex shrink-0">
-                  <AgentIcon agent={agent.agent} size={14} />
-                </span>
-              </StateIndicatorTooltip>
-            </span>
           ) : (
             view.title
           )
@@ -267,14 +267,31 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
           )
         }
       >
+        {host || agent ? (
+          <div className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
+            {host ? <NativeChatBotOfferHost host={host} problem={card.blockedHint} /> : null}
+            {agent ? (
+              <StateIndicatorTooltip label={agent.label}>
+                <span
+                  role="img"
+                  aria-label={agent.label}
+                  className="inline-flex min-w-0 items-center gap-1"
+                >
+                  {host ? <span aria-hidden>·</span> : null}
+                  <span className="flex shrink-0" aria-hidden>
+                    <AgentIcon agent={agent.agent} size={12} />
+                  </span>
+                  <span className="[overflow-wrap:anywhere]">{agent.text}</span>
+                </span>
+              </StateIndicatorTooltip>
+            ) : null}
+          </div>
+        ) : null}
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
           {view.takeover ? <p>{view.takeover}</p> : null}
           {view.open?.note ? <p>{view.open.note}</p> : null}
         </div>
-        {card.hostLabel ? (
-          <NativeChatBotOfferHost host={card.hostLabel} problem={card.blockedHint} />
-        ) : null}
         {hasDetails ? (
           <Button
             ref={toggle}
@@ -322,7 +339,9 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialAgent={proposal.agent}
+            initialSetup={
+              proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined
+            }
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)

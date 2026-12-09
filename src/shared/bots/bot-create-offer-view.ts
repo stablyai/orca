@@ -5,7 +5,12 @@ import type { BotCardSay } from '../native-chat/bot-cards/bot-card-copy'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '../workspace/identity/workspace-scope'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import { botTemplate } from './bot-templates'
-import type { BotCreateOffer, BotProposal, botCreateOfferState } from './bot-proposal'
+import {
+  botCreateOfferLaunchText,
+  type BotCreateOffer,
+  type BotProposal,
+  type botCreateOfferState
+} from './bot-proposal'
 
 type BotCreateOfferState = ReturnType<typeof botCreateOfferState>
 
@@ -211,6 +216,7 @@ export type BotCreateOfferAgent = {
   create: 'ready' | 'checking' | 'unavailable'
   /** The icon's spoken name and tooltip. */
   label: string
+  text: string
   /** The warning beside the buttons when this computer can't run the agent asked for. */
   warning: string | null
 }
@@ -219,37 +225,46 @@ export type BotCreateOfferAgent = {
  *  else its proposer's. Null when the proposer's is one this build doesn't know. Only a requested
  *  agent is checked, so an older card creates exactly as it always has. */
 export function botCreateOfferAgent(
-  proposal: Pick<BotProposal, 'agent'>,
-  proposer: { name: string; agent: string },
+  proposal: Pick<BotProposal, 'agent' | 'launch'>,
+  proposer: { name: string; agent: string } | null,
   check: BotOfferAgentCheck,
   agentName: (agent: BotAgent) => string,
-  say: BotCreateOfferSay
+  say: BotCreateOfferSay,
+  created?: { agent: string; launch?: BotProposal['launch'] }
 ): BotCreateOfferAgent | null {
   if (proposal.agent) {
-    const agent = proposal.agent
+    const agent = created?.agent ?? proposal.agent
+    if (!isBotAgent(agent)) {
+      return null
+    }
     const name = agentName(agent)
+    const launch = botCreateOfferLaunchText(created ? created.launch : proposal.launch)
+    const label =
+      check.kind === 'unavailable'
+        ? say('asksFor', { agent: name })
+        : say('runsOn', { agent: name })
     return {
       agent,
       requested: true,
       create: check.kind,
-      label:
-        check.kind === 'unavailable'
-          ? say('asksFor', { agent: name })
-          : say('runsOn', { agent: name }),
+      label: launch ? `${label} · ${launch}` : label,
+      text: launch ? `${name} · ${launch}` : name,
       warning:
         check.kind === 'unavailable'
           ? say('agentUnavailable', { agent: name, reason: check.reason })
           : null
     }
   }
-  if (!isBotAgent(proposer.agent)) {
+  if (!proposer || !isBotAgent(proposer.agent)) {
     return null
   }
+  const name = agentName(proposer.agent)
   return {
     agent: proposer.agent,
     requested: false,
     create: 'ready',
-    label: say('runsOnLike', { agent: agentName(proposer.agent), bot: proposer.name }),
+    label: say('runsOnLike', { agent: name, bot: proposer.name }),
+    text: name,
     warning: null
   }
 }

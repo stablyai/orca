@@ -95,7 +95,7 @@ const remoteOffer: BotCreateOfferRecord = {
   ...ledger,
   proposal: {
     ...ledger.proposal,
-    destination: { version: 1, label: 'Studio server', installationId },
+    destination: { version: 1, label: 'bot-server', installationId },
     agent: 'claude'
   }
 }
@@ -109,6 +109,13 @@ const detailedRemoteOffer: BotCreateOfferRecord = {
   }
 }
 const remoteBot = makeBot('ledger', 'Ledger', 2000, 'mascot:D1')
+const remoteLaunchOffer: BotCreateOfferRecord = {
+  ...detailedRemoteOffer,
+  proposal: {
+    ...detailedRemoteOffer.proposal,
+    launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } }
+  }
+}
 const remoteReceipt: BotOfferSourceState = {
   reservation: {
     offer: { botId: atlas.id, offerId: ledger.offerId },
@@ -139,17 +146,18 @@ const expand = async (frame: HTMLElement): Promise<void> => {
 function remoteFixture(
   state: 'ready' | 'offline' | 'created',
   offer: BotCreateOfferRecord = remoteOffer,
-  expanded = false
+  expanded = false,
+  width = 360
 ) {
   const hostState = state === 'offline' ? 'offline' : 'live'
-  const createdBots = state === 'created' ? [remoteBot] : []
+  const createdBots = state === 'created' ? [{ ...remoteBot, launch: offer.proposal.launch }] : []
   return defineFixture({
-    width: 360,
+    width,
     store: {
       runtimeEnvironments: [
         {
           id: serverId,
-          name: 'Studio server',
+          name: 'bot-server',
           createdAt: 1,
           updatedAt: 1,
           lastUsedAt: null,
@@ -242,6 +250,9 @@ export const remoteOffline = remoteFixture('offline')
 export const remoteCreated = remoteFixture('created', detailedRemoteOffer)
 export const remoteDetailed = remoteFixture('ready', detailedRemoteOffer)
 export const remoteDetailedExpanded = remoteFixture('ready', detailedRemoteOffer, true)
+export const remoteLaunchCreated = remoteFixture('created', remoteLaunchOffer)
+export const remoteLaunchPending = remoteFixture('ready', remoteLaunchOffer)
+export const remoteLaunchNarrow = remoteFixture('created', remoteLaunchOffer, false, 300)
 
 export const localMinimal = defineFixture({
   width: 360,

@@ -90,6 +90,7 @@ describe('a card that names no agent', () => {
         requested: false,
         create: 'ready',
         label: 'Runs on CODEX, like Builder',
+        text: 'CODEX',
         warning: null
       }
     )
