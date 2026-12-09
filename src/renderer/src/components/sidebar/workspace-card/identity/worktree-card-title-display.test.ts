@@ -22,14 +22,17 @@ describe('getWorktreeCardVisibleTitle', () => {
     expect(getWorktreeCardVisibleTitle({ ...pinnedPrimary, newCardStyle: false })).toBe('orca')
   })
 
-  it('keeps the stored name on classic cards without a fallback', () => {
-    expect(
-      getWorktreeCardVisibleTitle({
-        ...pinnedPrimary,
-        branchTitleFallback: undefined,
-        newCardStyle: false,
-        jiraIssueTitle: 'Fix login'
-      })
-    ).toBe('main')
-  })
+  it.each([undefined, '   '])(
+    'keeps the stored name on classic cards without a usable fallback (%j)',
+    (branchTitleFallback) => {
+      expect(
+        getWorktreeCardVisibleTitle({
+          ...pinnedPrimary,
+          branchTitleFallback,
+          newCardStyle: false,
+          jiraIssueTitle: 'Fix login'
+        })
+      ).toBe('main')
+    }
+  )
 })

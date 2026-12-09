@@ -83,7 +83,7 @@ export function getWorktreeCardVisibleTitle({
   newCardStyle,
   ...input
 }: WorktreeCardTitleDisplayInput & { newCardStyle: boolean }): string {
-  return newCardStyle || input.branchTitleFallback
+  return newCardStyle || normalizeComparableTitle(input.branchTitleFallback)
     ? getWorktreeCardTitleDisplay(input)
     : coerceWorktreeCardVisibleTitle(input.storedDisplayName)
 }
