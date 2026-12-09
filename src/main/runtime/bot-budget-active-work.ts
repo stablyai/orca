@@ -11,8 +11,8 @@ export function installBotBudgetActiveWorkIndexes(db: OrchestrationDb['db']): vo
       ON remote_placements(task_id) WHERE state='accepted' AND dispatch_id IS NULL AND never_sent_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_remote_placement_budget_dispatch
       ON remote_placements(dispatch_id) WHERE state='accepted' AND never_sent_at IS NULL;
-    CREATE INDEX IF NOT EXISTS idx_remote_dispatch_budget_active
-      ON remote_dispatches(dispatch_id) WHERE worker_state IS NULL OR worker_state NOT IN ('failed','stopped');
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatch_budget_unproven
+      ON remote_dispatches(dispatch_id) WHERE worker_state IS NULL OR worker_state <> 'stopped';
   `)
 }
 
@@ -40,10 +40,10 @@ export function activeBotBudgetRemoteWork(db: OrchestrationDb): BotBudgetRemoteW
     .prepare(`
     SELECT ${columns} FROM remote_placements p INDEXED BY idx_remote_placement_budget_reserved
       WHERE p.state='reserved' AND p.never_sent_at IS NULL
-    UNION ALL SELECT ${columns} FROM remote_dispatches r INDEXED BY idx_remote_dispatch_budget_active
+    UNION ALL SELECT ${columns} FROM remote_dispatches r INDEXED BY idx_remote_dispatch_budget_unproven
       CROSS JOIN remote_placements p INDEXED BY idx_remote_placement_budget_dispatch ON p.dispatch_id=r.dispatch_id
       WHERE p.state='accepted' AND p.never_sent_at IS NULL
-        AND (r.worker_state IS NULL OR r.worker_state NOT IN ('failed','stopped'))
+        AND (r.worker_state IS NULL OR r.worker_state <> 'stopped')
     UNION ALL SELECT ${columns} FROM remote_placements p INDEXED BY idx_remote_placement_budget_unknown
       WHERE p.state='accepted' AND p.dispatch_id IS NULL AND p.never_sent_at IS NULL
   `)
@@ -83,8 +83,7 @@ export function botBudgetRemoteWorkEnded(db: OrchestrationDb, sourceId: string):
   return Boolean(
     row &&
     `remote-task:${String(row.task_id)}:${String(row.request_key)}` === sourceId &&
-    (row.never_sent_at !== null ||
-      (row.state === 'accepted' && ['failed', 'stopped'].includes(String(row.worker_state))))
+    (row.never_sent_at !== null || (row.state === 'accepted' && row.worker_state === 'stopped'))
   )
 }
 

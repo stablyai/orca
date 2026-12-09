@@ -63,6 +63,13 @@ it('keeps active children after their creator closes and retains unproven remote
     expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
     db.db
       .prepare(
+        "UPDATE remote_dispatches SET worker_state='failed' WHERE dispatch_id='remote-dispatch'"
+      )
+      .run()
+    expect(activeBotBudgetRemoteWork(db).map((work) => work.taskId)).toEqual(['task-remote'])
+    expect(botBudgetRemoteWorkEnded(db, 'remote-task:task-remote:request-1')).toBe(false)
+    db.db
+      .prepare(
         "UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='remote-dispatch'"
       )
       .run()
