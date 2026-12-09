@@ -106,22 +106,34 @@ export function resolveLegacyWorkspaceCreationTarget(args: {
   const hostPriorityOrder = [preferredHostId, focusedHostId, activeHostId].filter(
     (candidate): candidate is ExecutionHostId => Boolean(candidate)
   )
-  // Pick the first host in priority order with a listed ready repo so an unusable default falls through to focusedHostScope.
-  const effectiveFocusedHostScope: ExecutionHostScope =
-    hostPriorityOrder.find((hostId) =>
-      eligibleRepos.some(
-        (repo) =>
-          !isRepoHiddenFromProjects(repo) &&
-          sameExecutionHostId(getRepoExecutionHostId(repo), hostId) &&
-          resolveCandidateRepoTarget(repo) !== null
-      )
-    ) ?? ALL_EXECUTION_HOSTS_SCOPE
+  // For unseeded opens, return the first listed ready target in host priority order directly so a broken sibling doesn't hijack selection.
+  const hasSeededRepo =
+    (draftRepoId != null && reposById.has(draftRepoId)) ||
+    (args.initialRepoId != null && reposById.has(args.initialRepoId)) ||
+    (args.activeRepoId != null &&
+      (reposById.get(args.activeRepoId) ?? []).some((repo) => !isRepoHiddenFromProjects(repo)))
+  if (!hasSeededRepo) {
+    for (const hostId of hostPriorityOrder) {
+      for (const repo of eligibleRepos) {
+        if (
+          isRepoHiddenFromProjects(repo) ||
+          !sameExecutionHostId(getRepoExecutionHostId(repo), hostId)
+        ) {
+          continue
+        }
+        const target = resolveCandidateRepoTarget(repo)
+        if (target) {
+          return { status: 'ready', target }
+        }
+      }
+    }
+  }
   const repoId = resolveNewWorkspaceDialogRepoId({
     eligibleRepos,
     draftRepoId,
     initialRepoId: args.initialRepoId,
     activeRepoId: args.activeRepoId,
-    focusedHostScope: effectiveFocusedHostScope
+    focusedHostScope: ALL_EXECUTION_HOSTS_SCOPE
   })
   const legacyCandidates = repoId ? (reposById.get(repoId) ?? []) : []
   const focusedLegacyRepo = focusedHostId
