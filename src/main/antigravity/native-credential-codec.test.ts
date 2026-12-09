@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { antigravityAccountState } from './native-account-login-view'
+import { antigravityAccountState } from './native-account-state'
 import { readAgyCredentialEmail } from './native-credential-codec'
 
 describe('readAgyCredentialEmail', () => {

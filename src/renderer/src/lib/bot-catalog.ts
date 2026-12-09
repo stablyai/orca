@@ -48,7 +48,13 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 
-export { openBotChat, openBotHome, openBotHomeTab, openBotHomeTabById } from './bot-home-open'
+export {
+  openBotChat,
+  openBotHome,
+  openBotHomeTab,
+  openBotHomeTabById,
+  openBotWorkspace
+} from './bot-home-open'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 

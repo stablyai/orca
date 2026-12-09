@@ -12,7 +12,8 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import {
   announceRuntimeRelaunch,
   relaunchApp,
-  runBeforeRelaunchCleanup
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit
 } from '../startup/quit/app-relaunch'
 import {
   isInstalledBundleReplaced,
@@ -44,6 +45,7 @@ import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
   /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
   onBeforeRelaunchExit?: () => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
@@ -219,7 +221,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     'wsl:resolveMappedDrivePath',
     async (_event, mappedPath: unknown): Promise<string | null> => {
       const { resolveWslMappedDrivePath } = await import('../wsl/filesystem/wsl-mapped-drive-share')
-      return resolveWslMappedDrivePath(mappedPath)
+      // Only a user's add, drop or move asks here; the background menu reads saved answers instead.
+      return resolveWslMappedDrivePath(mappedPath, undefined, { userAct: true })
     }
   )
   ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> => {
@@ -269,12 +272,11 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-    setTimeout(() => {
-      // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
       destroySystemTray()
-      relaunchApp('renderer-request')
-      app.exit(0)
-    }, 150)
+    })
   })
 
   ipcMain.handle(

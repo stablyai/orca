@@ -99,7 +99,8 @@ export function isPotentialBotSummary(args: {
   if (
     isLocalBotOwnerCreated(meta, ownInstallationId) ||
     (meta?.automationProvenance &&
-      automationIndex.automationsById.get(meta.automationProvenance.automationId)?.bot)
+      (automationIndex.status === 'unverified' ||
+        automationIndex.automationsById.get(meta.automationProvenance.automationId)?.bot))
   ) {
     return true
   }
@@ -178,7 +179,11 @@ export function evaluateBotWorkspaceEvidence(args: {
   const hasAnyBotOwnerCreated = meta?.botOwner?.how === 'created'
   const hasLocalBotOwnerCreated = isLocalBotOwnerCreated(meta, ownInstallationId)
 
-  if (args.orchestrationSnapshot.status === 'unverified' || botItemsHolds.status === 'unverified') {
+  if (
+    args.orchestrationSnapshot.status === 'unverified' ||
+    botItemsHolds.status === 'unverified' ||
+    automationIndex.status === 'unverified'
+  ) {
     blockers.push('bot-storage-unverified')
   }
 
@@ -191,15 +196,25 @@ export function evaluateBotWorkspaceEvidence(args: {
       }
     } else {
       const automation = automationIndex.automationsById.get(provenance.automationId)
-      const run = automationIndex.getRun(provenance.automationRunId)
       const isBotAutomation = Boolean(automation?.bot)
-      const runFinished =
-        run !== undefined && isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
-      if (!runFinished && (isBotAutomation || underBotHome || hasAnyBotOwnerCreated)) {
-        blockers.push('bot-work-active')
-      }
-      if (isBotAutomation && automation?.workspaceMode === 'new_per_run' && runFinished) {
-        finishedDedicatedBotAutomation = true
+      const needsBotHold = isBotAutomation || underBotHome || hasAnyBotOwnerCreated
+      const runRead = automationIndex.readRun(provenance.automationRunId)
+      if (automationIndex.status === 'unverified' || runRead.status === 'unverified') {
+        if (needsBotHold) {
+          blockers.push('bot-storage-unverified')
+        }
+      } else {
+        const run = runRead.run
+        // Pruned (>100 final runs without a live terminal) or deleted-automation runs have no row;
+        // live terminals, agents, and usage-limit checks still hold active work independently.
+        const runFinished =
+          run === undefined || (isFinalAutomationRunStatus(run.status) && !run.terminalPtyId)
+        if (!runFinished && needsBotHold) {
+          blockers.push('bot-work-active')
+        }
+        if (isBotAutomation && automation?.workspaceMode === 'new_per_run' && runFinished) {
+          finishedDedicatedBotAutomation = true
+        }
       }
     }
   }

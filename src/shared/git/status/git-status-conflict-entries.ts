@@ -105,17 +105,14 @@ function parseConflictKind(xy: string): GitConflictKind | null {
   }
 }
 
-// Status is an icon/color compatibility value; conflict badges carry semantics. For deleted/added-by variants, inspect worktree presence.
+// Status is an icon/color compatibility value; conflict badges carry semantics.
+// Worktree presence decides it for every kind but both_deleted: a user can delete any conflicted file by hand.
 async function getConflictCompatibilityStatus(
   worktreePath: string,
   filePath: string,
   conflictKind: GitConflictKind,
   modeWorktree?: string
 ): Promise<GitFileStatus> {
-  if (conflictKind === 'both_modified' || conflictKind === 'both_added') {
-    return 'modified'
-  }
-
   if (conflictKind === 'both_deleted') {
     return 'deleted'
   }

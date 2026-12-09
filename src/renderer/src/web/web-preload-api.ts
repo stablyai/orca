@@ -159,6 +159,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     wsl: {
       isAvailable: () => callRuntimeResult<boolean>('host.wsl.isAvailable').catch(() => false),
       listDistros: () => callRuntimeResult<string[]>('host.wsl.listDistros').catch(() => []),
+      // A web client spawns no local wsl.exe, so it never sees the refusal.
+      confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
       resolveMappedDrivePath: () => Promise.resolve(null)
     },
@@ -170,6 +172,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       start: () => Promise.resolve({ outcome: 'refused', code: 'wsl_move_unavailable' }),
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
+      distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>
         Promise.resolve({ outcome: 'failed', detail: 'unavailable' }),
