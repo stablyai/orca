@@ -46,7 +46,7 @@ export function typeIntoBotItemComment(
   if (!inPane || isImeOwnedKeyboardEvent(event)) {
     return
   }
-  if (shouldFocusNativeChatInputForPaste(event, getShortcutPlatform() === 'darwin')) {
+  if (shouldFocusNativeChatInputForPaste(event, getShortcutPlatform())) {
     comment?.focusEnd?.()
     return
   }

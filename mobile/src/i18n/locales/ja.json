@@ -37,7 +37,12 @@
       "usageSignInLabel": "サインアウト済み"
     },
     "usage": {
-      "percentLeft": "残り {{value}}%"
+      "percentLeft": "残り {{value}}%",
+      "balance": "残高",
+      "balanceBreakdown": "チャージ分 {{toppedUp}} · 付与分 {{granted}}",
+      "currencyBalance": "残高（{{currency}}）",
+      "insufficientBalance": "API 呼び出しに必要な残高が不足しています",
+      "noBalanceReported": "残高が報告されていません"
     },
     "hostSignIn": {
       "errors": {
@@ -432,6 +437,8 @@
       "moreActions": "その他の操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "編集して再送信",
+      "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピーする",
@@ -894,6 +901,15 @@
         "handedOff": "引き継ぎ済み",
         "task": "タスク"
       }
+    },
+    "newChat": {
+      "busy": "別のチャットまたはターミナルを開いています。少し待ってから、{{agent}} で新しいチャットを開始し直してください。",
+      "fullMessageUnavailable": "メッセージの全文を読み込めませんでした。",
+      "imageCopyFailed": "このメッセージの画像をコピーできませんでした。",
+      "imagesNotCopied": "一部の画像を新しいチャットにコピーできませんでした。",
+      "terminalImagesNotCopied": "画像をターミナルにコピーできませんでした。",
+      "draftAdded": "メッセージを新しいチャットに追加しました。",
+      "draftNotAdded": "新しいチャットにはすでに入力があるため、メッセージを追加できませんでした。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} はオフラインです · {{time}} 時点",
@@ -1927,6 +1943,14 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "新しいチャットを開始",
+        "compactContext": "会話のコンテキストを圧縮",
+        "mcpManage": "MCP サーバーを管理",
+        "model": "モデルを選択",
+        "effort": "推論レベルを選択",
+        "planSwitch": "プランモードに切り替え"
+      },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
@@ -1934,6 +1958,7 @@
         "showMoreFiles": "さらに {{count}} 個を表示"
       },
       "composer": {
+        "clearDescription": "会話のコンテキストをクリア",
         "planMode": "プラン",
         "exitPlanMode": "プランモードを終了",
         "pastedTextLabel": "貼り付けたテキスト",
@@ -4898,6 +4923,7 @@
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
       "planThinkingLevelInvalid": "思考レベル「{{level}}」は {{model}} では無効です。",
       "commandTemplateEmptyDictationCleanup": "音声入力のクリーンアップ用のコマンドテンプレートが空です。",
+      "claudeCliCannotRunToolFree": "Claude Code の更新が必要です。",
       "dictationCleanupAgentUnsupported": "設定 -> 音声 -> クリーンアップ で、AI クリーンアップに対応した Agent を選択してください。対応している Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateDictationCleanup": "Agent「{{agent}}」は音声入力のクリーンアップに対応していません。対応している Agent: {{agents}}、またはカスタムコマンド。",
       "promptTooLargeForArgument": "{{label}} のプロンプトが大きすぎるため、単一のコマンドライン引数として渡せません。ステージする変更を減らして、もう一度お試しください。",
@@ -6446,6 +6472,7 @@
       "manageMembers": "メンバーを管理",
       "newGroup": "新規グループ",
       "cancel": "キャンセル",
+      "back": "戻る",
       "group": "グループ",
       "groupActions": "グループの操作",
       "pendingRequests": "保留中のリクエスト",
@@ -6475,6 +6502,8 @@
         "needsYouCount": "{{count}} 件が対応待ち",
         "workingCount": "実行中 {{count}} 件"
       },
+      "closeThread": "スレッドを閉じる",
+      "closedThreads": "閉じたスレッド",
       "newThreadTab": "新規スレッド",
       "newThreadHint": "新しく始まります",
       "newThread": "{{name}} の新規スレッド",
@@ -7494,7 +7523,7 @@
       "toolClaudePrepareFailed": "Claude Code で {{name}} を準備できませんでした。ツールの設定を確認してください。",
       "toolNameTaken": "このボットにはすでに {{name}} という名前のツールがあります。",
       "toolNameTakenByAgent": "お使いの {{agent}} にはすでに {{name}} という名前のツールがあり、このボットにも渡されます。--name で別の名前を指定してください。",
-      "toolNameTakenByCodexStdio": "お使いの Codex にはすでに {{name}} という名前のローカルツールがあるため、このボットの {{name}} は動きません。このボットのツール名を変更してください。",
+      "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
       "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",

@@ -366,3 +366,35 @@ it('releases the growth hold when the page hides before the lift arrives', () =>
   expect(latestHeld?.()).toBe(false)
   expect(drawnTexts(renderer!)).toEqual(['r0', 'r1', 'v2'])
 })
+
+it('releases the growth hold on touch pointercancel when no touch contacts remain', () => {
+  const scope = 'touch-pointer-only-cancel'
+  scopes.add(scope)
+  const scroller = createFakeScroller(['r0', 'r1', 'r2'], [150, 150, 150])
+  activeScroller = scroller
+  act(() => {
+    renderer = create(
+      <Harness scope={scope} rows={[message('r0'), message('r1'), message('r2', 'v1')]} />
+    )
+  })
+
+  // Pointer-only touch interaction: pointerdown followed by pointercancel with no touchstart/touchend.
+  act(() => {
+    scroller.dispatch('pointerdown', { pointerType: 'touch', pointerId: 7 })
+  })
+  act(() => {
+    renderer!.update(
+      <Harness scope={scope} rows={[message('r0'), message('r1'), message('r2', 'v2')]} />
+    )
+    vi.advanceTimersByTime(500)
+  })
+  expect(latestHeld?.()).toBe(true)
+  expect(drawnTexts(renderer!)).toEqual(['r0', 'r1', 'v1'])
+
+  act(() => {
+    scroller.dispatch('pointercancel', { pointerType: 'touch', pointerId: 7 })
+    vi.advanceTimersByTime(400)
+  })
+  expect(latestHeld?.()).toBe(false)
+  expect(drawnTexts(renderer!)).toEqual(['r0', 'r1', 'v2'])
+})

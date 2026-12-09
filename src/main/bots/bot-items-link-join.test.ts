@@ -132,7 +132,7 @@ describe('item worker links', () => {
     db.updateTaskStatus(
       db.getDispatchContextById(id)!.task_id,
       'failed',
-      JSON.stringify({ subject: 'Late report', body: null })
+      JSON.stringify({ provenance: 'turn_failure', subject: 'Late report', body: null })
     )
     expect((await itemLink(id, join)).report).toEqual({ subject: 'Late report', body: null })
   })

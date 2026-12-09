@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { TerminalRunCodeBlock } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { codeBlockRunHostCommand } from '../../../../../shared/code-block-terminal-run-request'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -7,7 +7,7 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shel
 import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
 
 export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.runCodeBlock',
     permission: 'workspace',
     share: 'not-shared',

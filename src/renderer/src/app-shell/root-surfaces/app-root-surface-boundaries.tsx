@@ -5,6 +5,7 @@ type BoundaryProps = {
   resetKey?: string | number | boolean | null
   title?: string
   description?: string
+  reportAsCrash?: boolean
   children: React.ReactNode
 }
 

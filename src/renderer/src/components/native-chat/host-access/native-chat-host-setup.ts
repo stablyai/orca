@@ -29,6 +29,12 @@ import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
 import { useNativeChatHostShell } from './native-chat-host-shell'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-session/journal/automatic-switch-note'
+import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import {
+  activeManagedSignInAccountId,
+  activeSignInAccountLabel
+} from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
@@ -91,6 +97,10 @@ export type NativeChatHostSetup = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
+  /** The saved account this chat's sign-in targets, when known. */
+  signInAccountLabel?: string
+  /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
+  switchedToSignInAccount?: boolean
 }
 
 export const NativeChatHostSetupContext = createContext<NativeChatHostSetup | null>(null)
@@ -141,6 +151,8 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
+  /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
+  hasSignInNotice?: boolean
   failure: unknown
   startFailures: readonly { kind: string }[]
   journalItems: readonly AgentJournalRenderItem[]
@@ -151,29 +163,10 @@ type NativeChatHostSetupInput = {
 function useNativeChatSignIn(
   input: NativeChatHostSetupInput,
   terminal: NativeChatHostCommandTerminal | null,
+  accountId: string | null,
   shell: AgentStartupShell | null
 ): NativeChatSignIn | null {
   const managedProvider = input.agent === 'codex' ? 'codex' : 'claude'
-  // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
-  // Codex only when the failure names its managed account, as mobile's notice does.
-  const accountId = useAppStore((s) => {
-    const settings = s.settings
-    if (!settings || input.target.kind !== 'local') {
-      return null
-    }
-    if (input.agent === 'claude' && input.account !== 'system') {
-      return (
-        settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-        settings.activeClaudeManagedAccountId ??
-        null
-      )
-    }
-    return input.agent === 'codex' && input.account === 'managed'
-      ? (settings.activeCodexManagedAccountIdsByRuntime?.host ??
-          settings.activeCodexManagedAccountId ??
-          null)
-      : null
-  })
   const signInFailureRows = input.startFailures.filter((fact) =>
     isNativeChatSignInFailureKind(fact.kind)
   ).length
@@ -281,25 +274,47 @@ function useNativeChatInstall(
 
 /** Sign-in and install for a chat's own host; each is null where that host can't run it. */
 export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeChatHostSetup {
+  // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
+  // Codex only when the failure names its managed account, as mobile's notice does.
+  const accountId = useAppStore((s) => activeManagedSignInAccountId(s.settings, input))
+  const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
   const shell = useNativeChatHostShell(input.target)
-  const signIn = useNativeChatSignIn(input, terminal, shell)
+  const signIn = useNativeChatSignIn(input, terminal, accountId, shell)
+  // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
+  const signInAccountLabel =
+    input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
-  const { target } = input
   // Play types a POSIX-quoted `sh` line; PowerShell and cmd can't run it, while fish, bash and zsh can.
   const codeBlockWorktreeId = shell === 'posix' ? input.worktreeId : null
   const unresolvedFailureRows = useNativeChatUnresolvedFailureRows(input.journalItems)
+  const rows = input.hasSignInNotice ? rowsBesideStreamedText(input.journalItems) : undefined
+  const switchedToSignInAccount = useMemo(
+    () => didLatestAutomaticSwitchMoveTo(rows, signInAccountLabel),
+    [rows, signInAccountLabel]
+  )
   return useMemo(
     () => ({
       signIn,
       install,
       update,
       codeBlockWorktreeId,
-      host: target,
-      unresolvedFailureRows
+      host: input.target,
+      unresolvedFailureRows,
+      ...(signInAccountLabel ? { signInAccountLabel } : {}),
+      ...(switchedToSignInAccount ? { switchedToSignInAccount } : {})
     }),
-    [signIn, install, update, codeBlockWorktreeId, target, unresolvedFailureRows]
+    [
+      signIn,
+      install,
+      update,
+      codeBlockWorktreeId,
+      input.target,
+      unresolvedFailureRows,
+      signInAccountLabel,
+      switchedToSignInAccount
+    ]
   )
 }

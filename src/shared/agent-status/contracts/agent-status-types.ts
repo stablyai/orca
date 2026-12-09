@@ -262,12 +262,18 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message } = value as Record<string, unknown>
+  const { error, message, resetsAt } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
   const text = normalizeOptionalMultilineField(message, MAX_PROVIDER_DIAGNOSTIC_CHARS)
-  return { error, ...(text ? { message: text } : {}) }
+  const reset =
+    typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0 ? resetsAt : undefined
+  return {
+    error,
+    ...(text ? { message: text } : {}),
+    ...(reset !== undefined ? { resetsAt: reset } : {})
+  }
 }
 
 /** Drop malformed mainAgent alone; combined state remains valid, matching the older-host fallback. */

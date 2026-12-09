@@ -42,7 +42,6 @@ export class JournalOutcomeItemProvenance {
       }
       const proxy = new Proxy(value, {
         get(target, key, receiver) {
-          // oxlint-disable-next-line anti-slop/no-reflect-get -- The proxy must preserve normal getters and array operations.
           const child: unknown = Reflect.get(target, key, receiver)
           const descriptor = Reflect.getOwnPropertyDescriptor(target, key)
           if (descriptor && !descriptor.configurable && descriptor.writable === false) {

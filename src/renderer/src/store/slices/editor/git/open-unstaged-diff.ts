@@ -3,6 +3,8 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import { buildDiffEditorFileId, withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import {
@@ -32,6 +34,16 @@ export function createOpenUnstagedDiff(
         const contentOwner = editorOpenOwner(s, worktreeId, options)
         const { runtimeEnvironmentId } = contentOwner
         const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
+        let branchOldPath = staged ? options?.oldPath : undefined
+        // Callers such as `orca file diff --staged` may omit oldPath; the held status supplies it.
+        if (staged && !branchOldPath) {
+          const heldPath = normalizeRelativePath(relativePath, filePath)
+          branchOldPath = stagedRenameSource(
+            s.gitStatusByWorktree[worktreeId]?.find(
+              (entry) => entry.area === 'staged' && entry.path === heldPath
+            )
+          )
+        }
         const id = qualifyEditorContentId(
           buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
           undefined,
@@ -50,7 +62,7 @@ export function createOpenUnstagedDiff(
             ...existing,
             mode: 'diff' as const,
             diffSource,
-            branchOldPath: staged ? options?.oldPath : undefined,
+            branchOldPath,
             conflict: undefined,
             skippedConflicts: undefined,
             conflictReview: undefined,
@@ -71,7 +83,7 @@ export function createOpenUnstagedDiff(
           isDirty: false,
           mode: 'diff',
           diffSource,
-          branchOldPath: staged ? options?.oldPath : undefined,
+          branchOldPath,
           conflict: undefined,
           skippedConflicts: undefined,
           conflictReview: undefined,
