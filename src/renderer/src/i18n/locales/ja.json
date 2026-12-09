@@ -26343,7 +26343,15 @@
     "unmeasuredTerminals": "未計測のターミナル",
     "sharedWithTeammates": "チームメイトと共有",
     "teammateTerminal": "ターミナル",
-    "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。"
+    "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+    "homeFolder": "ホームフォルダー",
+    "moreActions": "その他の操作",
+    "stale": "古い情報",
+    "restartLocalMenu": "ローカルデーモンを再起動…",
+    "terminalsWithNoTab_other": "タブのないターミナル {{count}} 件",
+    "endTerminalsWithNoTab_other": "タブのないターミナル {{count}} 件を終了",
+    "killAllSessionsMenu": "すべてのセッションを強制終了…",
+    "noWorkspacesRunning": "実行中のワークスペースや Agent はありません"
   },
   "workspaceSpace": {
     "table": {
@@ -26353,7 +26361,10 @@
     "compact": {
       "linked": "リンク済み",
       "linkedAndUnavailable": "リンクされたワークツリーの {{value0}} · {{value1}} は使用できません",
-      "linkedAndScannedCount_other": "リンクされたワークツリーで {{size}} 使用 · ワークスペース {{count}} 件"
+      "linkedAndScannedCount_other": "リンクされたワークツリーで {{size}} 使用 · ワークスペース {{count}} 件",
+      "rescan": "再スキャン",
+      "notScanned": "未スキャン",
+      "scanFailed": "スキャンに失敗"
     },
     "changes": {
       "empty": "一致するファイルはありません。",
@@ -30426,7 +30437,7 @@
       "toolClaudePrepareFailed": "Claude Code で {{name}} を準備できませんでした。ツールの設定を確認してください。",
       "toolNameTaken": "このボットにはすでに {{name}} という名前のツールがあります。",
       "toolNameTakenByAgent": "お使いの {{agent}} にはすでに {{name}} という名前のツールがあり、このボットにも渡されます。--name で別の名前を指定してください。",
-      "toolNameTakenByCodexStdio": "お使いの Codex にはすでに {{name}} という名前のローカルツールがあるため、このボットの {{name}} は動きません。このボットのツール名を変更してください。",
+      "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
       "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",
