@@ -165,6 +165,7 @@ Type=simple
 ExecStart=${argv.map(systemdQuote).join(' ')}
 ${environment}
 Restart=on-failure
+RestartPreventExitStatus=78
 RestartSec=10
 TimeoutStopSec=90
 KillMode=process
