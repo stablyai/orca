@@ -190,14 +190,17 @@ export function createStreamFailureLogger(): (what: string, error: unknown) => v
   }
 }
 
+export type LayoutReplyFrameSeqCandidate = {
+  readonly frameSeq?: unknown
+}
+
 export function resolveReplyFrameSeq(
-  result: object,
+  result: LayoutReplyFrameSeqCandidate,
   windowSeq: number | undefined,
   fallbackSeq: number
 ): number {
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&
-    'frameSeq' in result &&
     typeof result.frameSeq === 'number' &&
     Number.isFinite(result.frameSeq)
   ) {
