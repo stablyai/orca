@@ -9,6 +9,8 @@ import {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
+  BOT_FALLBACK_AGENTS_MAX,
+  BotFallbackEntryInputSchema,
   BotMemberSchema,
   BotItemsStaleSchema,
   BotNameSchema,
@@ -160,8 +162,12 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
-        /** Ordered fallback agents when a chat hits a usage limit; null or empty clears it. */
-        fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(10).nullable().optional(),
+        /** Ordered fallback entries when a chat hits a usage limit; null or empty clears it. */
+        fallbackAgents: z
+          .array(BotFallbackEntryInputSchema)
+          .max(BOT_FALLBACK_AGENTS_MAX)
+          .nullable()
+          .optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */

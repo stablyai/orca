@@ -14,6 +14,7 @@ import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capac
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
+import { normalizeBotFallbackAgents } from '../bots/bot-fallback'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -314,12 +315,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (fallbackAgents === null) {
     delete next.fallbackAgents
-  } else if (fallbackAgents !== undefined) {
-    const deduped = [...new Set(fallbackAgents)]
-    if (deduped.length === 0) {
+  } else if (
+    fallbackAgents !== undefined ||
+    (rest.agent !== undefined && rest.agent !== bot.agent)
+  ) {
+    const rawFallbacks = fallbackAgents !== undefined ? fallbackAgents : next.fallbackAgents
+    const normalized = normalizeBotFallbackAgents(rawFallbacks, next.agent)
+    if (normalized.length === 0) {
       delete next.fallbackAgents
     } else {
-      next.fallbackAgents = deduped
+      next.fallbackAgents = normalized
     }
   }
   return next

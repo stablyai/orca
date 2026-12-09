@@ -3,7 +3,11 @@ import { BotSchema } from '../../shared/bot-types'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { getCompiledSchema } from '../schema-validation/zod-schema-compilation'
 import { formatBotChats } from '../../cli/bots/bot-chats-format'
-import { isProviderSwitchAllowedForRecord } from '../native-chat/agent-session-wire/operations/structured-agent-session-direct-switch'
+import { formatBotFallbackEntry, parseBotFallbackSpec } from '../../shared/bots/bot-fallback'
+import {
+  isProviderSwitchAllowedForRecord,
+  switchStructuredAgentSessionProvider
+} from '../native-chat/agent-session-wire/operations/structured-agent-session-direct-switch'
 import {
   BotUsageLimitFallbackCoordinator,
   formatFallbackResetTime,
@@ -69,22 +73,50 @@ function makeRecord(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRe
 }
 
 describe('BotSchema and applyBotUpdates fallbackAgents', () => {
-  it('round-trips, deduplicates, and clears fallbackAgents', () => {
-    const bot = makeBot({ fallbackAgents: ['claude', 'codex'] })
-    expect(bot.fallbackAgents).toEqual(['claude', 'codex'])
+  it('round-trips legacy string and object entries, deduplicates, strips primary agent, and clears', () => {
+    const legacyBot = makeBot({ fallbackAgents: ['claude', 'codex'] })
+    expect(legacyBot.fallbackAgents).toEqual(['claude', 'codex'])
 
-    const deduped = applyBotUpdates(bot, {
-      fallbackAgents: ['antigravity', 'codex', 'antigravity']
+    const deduped = applyBotUpdates(legacyBot, {
+      fallbackAgents: [
+        'claude',
+        { agent: 'antigravity', model: 'gemini-3-pro' },
+        'codex',
+        'antigravity'
+      ]
     })
-    expect(deduped.fallbackAgents).toEqual(['antigravity', 'codex'])
+    expect(deduped.fallbackAgents).toEqual([
+      { agent: 'antigravity', model: 'gemini-3-pro' },
+      { agent: 'codex' }
+    ])
 
-    const cleared = applyBotUpdates(deduped, { fallbackAgents: null })
+    const switchedPrimary = applyBotUpdates(deduped, { agent: 'antigravity' })
+    expect(switchedPrimary.fallbackAgents).toEqual([{ agent: 'codex' }])
+
+    const cleared = applyBotUpdates(switchedPrimary, { fallbackAgents: null })
     expect(cleared.fallbackAgents).toBeUndefined()
   })
 
   it('drops malformed fallbackAgents instead of failing BotSchema parse', () => {
     const bot = makeBot({ fallbackAgents: ['not-an-agent'] })
     expect(bot.fallbackAgents).toBeUndefined()
+  })
+
+  it('parses and formats CLI agent[:model] fallback specs', () => {
+    expect(parseBotFallbackSpec('claude:claude-opus-5-5')).toEqual({
+      agent: 'claude',
+      model: 'claude-opus-5-5'
+    })
+    expect(parseBotFallbackSpec('omp:zai/glm-5.4')).toEqual({
+      agent: 'omp',
+      model: 'zai/glm-5.4'
+    })
+    expect(parseBotFallbackSpec('codex')).toEqual({ agent: 'codex' })
+    expect(formatBotFallbackEntry({ agent: 'claude', model: 'claude-opus-5-5' })).toBe(
+      'claude (claude-opus-5-5)'
+    )
+    expect(formatBotFallbackEntry('codex')).toBe('codex')
+    expect(() => parseBotFallbackSpec('unknown:m')).toThrow(/Invalid fallback agent/)
   })
 })
 
@@ -173,7 +205,7 @@ describe('BotUsageLimitFallbackCoordinator and handleBotUsageLimitFallback', () 
         botByHome: () => ({
           id: 'bot-1',
           name: 'Reviewer',
-          fallbackAgents: ['claude', 'antigravity', 'codex']
+          fallbackAgents: ['claude', 'antigravity', { agent: 'codex', model: 'gpt-5.4' }]
         }),
         store: {
           hostId: 'local',
@@ -205,9 +237,42 @@ describe('BotUsageLimitFallbackCoordinator and handleBotUsageLimitFallback', () 
     )
 
     expect(handled).toBe(true)
-    expect(switchChatProvider).toHaveBeenCalledWith(record.sessionId, { provider: 'codex' })
+    expect(switchChatProvider).toHaveBeenCalledWith(record.sessionId, {
+      provider: 'codex',
+      model: 'gpt-5.4'
+    })
     expect(send).toHaveBeenCalledTimes(1)
     expect(appendItem).not.toHaveBeenCalled()
+  })
+
+  it('opens unloaded conversations outside serialize so bots.chat.setAgent does not deadlock', async () => {
+    const inLane = new Set<string>()
+    const serialize = async <T>(id: string, fn: () => Promise<T>): Promise<T> => {
+      if (inLane.has(id)) {
+        throw new Error(`Deadlock: re-entered serialize for ${id}`)
+      }
+      inLane.add(id)
+      try {
+        return await fn()
+      } finally {
+        inLane.delete(id)
+      }
+    }
+    const ctx = {
+      sessions: new Map(),
+      serialize,
+      conversation: async (id: string) => serialize(id, async () => null),
+      publishStatus: vi.fn()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: returns not_found right after conversation() settles when session is absent.
+    const outcome = await switchStructuredAgentSessionProvider(ctx as never, 'missing-session', {
+      provider: 'claude'
+    })
+    expect(outcome).toEqual({
+      ok: false,
+      code: 'not_found',
+      message: 'Chat session not found.'
+    })
   })
 
   it('notifies once with the earliest reset time when every fallback agent is exhausted', async () => {
@@ -227,7 +292,7 @@ describe('BotUsageLimitFallbackCoordinator and handleBotUsageLimitFallback', () 
       botByHome: () => ({
         id: 'bot-1',
         name: 'Reviewer',
-        fallbackAgents: ['claude', 'codex']
+        fallbackAgents: ['claude' as const, 'codex' as const]
       }),
       store: {
         hostId: 'local',

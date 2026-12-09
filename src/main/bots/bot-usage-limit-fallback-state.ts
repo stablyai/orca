@@ -1,5 +1,6 @@
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isBotAgent, type BotAgent } from '../../shared/bot-types'
+import type { BotAgent } from '../../shared/bot-types'
+import { normalizeBotFallbackAgents } from '../../shared/bots/bot-fallback'
 
 const UNKNOWN_RESET_TTL_MS = 15 * 60 * 1000
 
@@ -7,7 +8,7 @@ type ExhaustedEntry = { resetsAt: number | undefined; notedAt: number }
 
 export type FallbackPick =
   | { kind: 'none' }
-  | { kind: 'switch'; agent: BotAgent }
+  | { kind: 'switch'; agent: BotAgent; model?: string }
   | { kind: 'exhausted'; earliestResetsAt?: number; exhaustedAgents: string[] }
 
 function agentLabel(agent: string): string {
@@ -118,40 +119,44 @@ export class BotUsageLimitFallbackCoordinator {
   pickNextFallback(input: {
     sessionId: string
     currentAgent: string
-    fallbackAgents: readonly string[] | undefined
+    fallbackAgents: readonly (string | { agent: string; model?: string })[] | undefined
     blockedProviders: ReadonlySet<string>
     supportsAgent: (agent: BotAgent) => boolean
     now: number
   }): FallbackPick {
-    const list = (input.fallbackAgents ?? []).filter(isBotAgent)
+    const list = normalizeBotFallbackAgents(input.fallbackAgents)
     if (list.length === 0) {
       return { kind: 'none' }
     }
     this.pruneExpired(input.sessionId, input.now)
     const exhausted = this.exhaustedByChat.get(input.sessionId)
-    const currentIndex = isBotAgent(input.currentAgent) ? list.indexOf(input.currentAgent) : -1
+    const currentIndex = list.findIndex((entry) => entry.agent === input.currentAgent)
     const ordered =
       currentIndex !== -1 ? [...list.slice(currentIndex + 1), ...list.slice(0, currentIndex)] : list
     for (const candidate of ordered) {
-      if (candidate === input.currentAgent) {
+      if (candidate.agent === input.currentAgent) {
         continue
       }
-      const entry = exhausted?.get(candidate)
+      const entry = exhausted?.get(candidate.agent)
       if (entry && (entry.resetsAt === undefined || entry.resetsAt > input.now)) {
         continue
       }
-      if (input.blockedProviders.has(candidate)) {
+      if (input.blockedProviders.has(candidate.agent)) {
         continue
       }
-      if (!input.supportsAgent(candidate)) {
+      if (!input.supportsAgent(candidate.agent)) {
         continue
       }
-      return { kind: 'switch', agent: candidate }
+      return {
+        kind: 'switch',
+        agent: candidate.agent,
+        ...(candidate.model ? { model: candidate.model } : {})
+      }
     }
     const exhaustedAgents: string[] = [input.currentAgent]
     for (const candidate of list) {
-      if (!exhaustedAgents.includes(candidate)) {
-        exhaustedAgents.push(candidate)
+      if (!exhaustedAgents.includes(candidate.agent)) {
+        exhaustedAgents.push(candidate.agent)
       }
     }
     let earliestResetsAt: number | undefined

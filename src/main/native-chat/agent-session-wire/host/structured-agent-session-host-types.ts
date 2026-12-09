@@ -64,6 +64,7 @@ import type {
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
+import type { Bot } from '../../../../shared/bot-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -323,9 +324,7 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
-  botByHome?: (
-    workspaceId: string
-  ) => { id: string; name: string; fallbackAgents?: readonly string[] } | null
+  botByHome?: (workspaceId: string) => Bot | null
   /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
    *  host's tab table never records; absent: none does. */
   teammateListsChat?: (sessionId: string, workspaceId: string) => boolean

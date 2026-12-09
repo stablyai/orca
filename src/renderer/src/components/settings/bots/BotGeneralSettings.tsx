@@ -1,15 +1,6 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { ArrowDown, ArrowUp, Check, Plus, X } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { toast } from 'sonner'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
@@ -34,9 +25,10 @@ import {
   chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { Bot, BotAgent } from '../../../../../shared/bot-types'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { BotFallbackSettings } from './BotFallbackSettings'
 import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -65,23 +57,6 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
     // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
     await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
-  const fallbacks = bot.fallbackAgents ?? []
-  const availableFallbacks = menu.choices.filter((choice) => !fallbacks.includes(choice))
-  const saveFallbacks = (next: BotAgent[]) => {
-    void update({ fallbackAgents: next.length > 0 ? next : null })
-  }
-  const moveFallback = (index: number, delta: -1 | 1) => {
-    const target = index + delta
-    if (target < 0 || target >= fallbacks.length) {
-      return
-    }
-    const next = [...fallbacks]
-    const [moved] = next.splice(index, 1)
-    if (moved) {
-      next.splice(target, 0, moved)
-      saveFallbacks(next)
-    }
-  }
   return (
     <div className="flex flex-col gap-3">
       <SettingsInsetGroup>
@@ -106,95 +81,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           />
         </div>
       </SettingsInsetGroup>
-      <SettingsInsetGroup>
-        <div className="flex flex-col gap-2 px-3 py-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 text-[13px]">
-              <div className="font-medium leading-[18px]">
-                {t('settings.bots.fallbackAgents', 'Fallback order')}
-              </div>
-              <p className="text-xs leading-4 text-muted-foreground">
-                {t(
-                  'settings.bots.fallbackAgentsDescription',
-                  'When a chat hits a usage limit, Orca automatically continues it on the next agent with quota left.'
-                )}
-              </p>
-            </div>
-            {availableFallbacks.length > 0 && fallbacks.length < 10 ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="outline" size="xs" className="shrink-0">
-                    <Plus className="size-3.5" />
-                    {t('settings.bots.addFallbackAgent', 'Add')}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {availableFallbacks.map((candidate) => (
-                    <DropdownMenuItem
-                      key={candidate}
-                      onSelect={() => saveFallbacks([...fallbacks, candidate])}
-                    >
-                      <AgentIcon agent={candidate} className="size-4" />
-                      <span>{getAgentLabel(candidate)}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
-          {fallbacks.length > 0 ? (
-            <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-              {fallbacks.map((agent, index) => (
-                <div
-                  key={agent}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[13px]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-4 text-xs text-muted-foreground">{index + 1}.</span>
-                    <AgentIcon agent={agent} className="size-4 shrink-0" />
-                    <span className="truncate">{getAgentLabel(agent)}</span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={index === 0}
-                      aria-label={t('settings.bots.moveFallbackUp', 'Move up')}
-                      onClick={() => moveFallback(index, -1)}
-                    >
-                      <ArrowUp className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={index === fallbacks.length - 1}
-                      aria-label={t('settings.bots.moveFallbackDown', 'Move down')}
-                      onClick={() => moveFallback(index, 1)}
-                    >
-                      <ArrowDown className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t('settings.bots.removeFallbackAgent', 'Remove')}
-                      onClick={() => saveFallbacks(fallbacks.filter((entry) => entry !== agent))}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {t('settings.bots.noFallbackAgents', 'No fallback agents configured.')}
-            </p>
-          )}
-        </div>
-      </SettingsInsetGroup>
+      <BotFallbackSettings bot={bot} menu={menu} worktreeId={worktreeId} update={update} />
     </div>
   )
 }

@@ -26,19 +26,21 @@ export const BOT_AGENT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot'],
     notes: [
       ...BOT_NOTES,
-      'Shows the bot’s default agent for new chats and its configured fallbackAgents order.'
+      'Shows the bot’s default agent for new chats and its configured fallbackAgents order (with per-entry models).'
     ]
   },
   {
     path: ['bot', 'agent', 'set'],
-    summary: "Set a bot's default agent and optional model for new chats",
-    usage: 'orca bot agent set --agent <agent> [--model <model>] [--bot <name>] [--yes] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'yes'],
-    booleanFlags: ['yes'],
+    summary: "Set a bot's default agent/model and/or fallback order",
+    usage:
+      'orca bot agent set --bot <name> [--agent <agent>] [--model <model>] [--fallback <agent[:model],...>] [--clear-fallback] [--yes] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'fallback', 'clear-fallback', 'yes'],
+    booleanFlags: ['clear-fallback', 'yes'],
     notes: [
       ...BOT_NOTES,
-      'Applies only to new chats created after the change; existing chats keep their current agent.',
-      'When run from a bot’s chat, shows an owner confirmation card like `orca bot create --offer`; from an owner shell, confirm with --yes.'
+      'Default agent changes apply only to new chats created after the change; existing chats keep their current agent.',
+      'Use --fallback claude:claude-opus-5-5,omp:zai/glm-5.4 to set fallback order with optional models, or --clear-fallback to clear it.',
+      'When changing --agent from a bot’s chat, shows an owner confirmation card; updating --fallback requires an owner shell.'
     ]
   }
 ]

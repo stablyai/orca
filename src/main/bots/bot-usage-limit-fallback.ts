@@ -1,5 +1,5 @@
 // Automatic fallback across a bot's configured `fallbackAgents` list when a chat hits a usage limit.
-import type { BotAgent } from '../../shared/bot-types'
+import type { BotAgent, BotFallbackEntryInput } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../shared/agent-session/journal/agent-session-turn-notice'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
@@ -30,7 +30,10 @@ export type BotUsageLimitFallbackDeps = {
   coordinator: BotUsageLimitFallbackCoordinator
   botByHome: (
     workspaceId: string
-  ) => { id: string; name: string; fallbackAgents?: readonly string[] } | null | undefined
+  ) =>
+    | { id: string; name: string; fallbackAgents?: readonly BotFallbackEntryInput[] }
+    | null
+    | undefined
   store: UsageLimitContinueDeps['host']['store'] & {
     getRecord: (id: string) => AgentSessionRecord | null
   }
@@ -187,7 +190,10 @@ export async function handleBotUsageLimitFallback(
       }
       return false
     }
-    const switched = await deps.switchChatProvider(sessionId, { provider: pick.agent })
+    const switched = await deps.switchChatProvider(sessionId, {
+      provider: pick.agent,
+      ...(pick.model ? { model: pick.model } : {})
+    })
     if (!switched.ok) {
       attempted.add(pick.agent)
       deps.coordinator.recordExhausted(sessionId, pick.agent, undefined, now)

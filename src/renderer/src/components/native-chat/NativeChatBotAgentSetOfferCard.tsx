@@ -8,6 +8,23 @@ import { AgentIcon } from '../agent/icons/AgentIcon'
 import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 
+async function applyBotAgentOffer(
+  ref: Parameters<typeof updateBot>[0],
+  offer: Pick<BotAgentSetOfferRecord, 'agent' | 'model'>,
+  setBusy: (busy: boolean) => void
+): Promise<boolean> {
+  setBusy(true)
+  try {
+    await updateBot(ref, {
+      agent: offer.agent,
+      launch: offer.model ? { model: offer.model } : null
+    })
+    return true
+  } finally {
+    setBusy(false)
+  }
+}
+
 export function NativeChatBotAgentSetOfferCard({
   offer,
   messageId,
@@ -30,18 +47,10 @@ export function NativeChatBotAgentSetOfferCard({
   const nextLabel = getAgentLabel(offer.agent)
   const prevLabel = getAgentLabel(offer.previousAgent)
   const handleApply = () => {
-    cardOffer.answer(async () => {
-      setBusy(true)
-      try {
-        await updateBot(ref, {
-          agent: offer.agent,
-          launch: offer.model ? { model: offer.model } : null
-        })
-        return true
-      } finally {
-        setBusy(false)
-      }
-    }, [offer.agent, ...(offer.model ? [offer.model] : [])])
+    cardOffer.answer(
+      () => applyBotAgentOffer(ref, offer, setBusy),
+      [offer.agent, ...(offer.model ? [offer.model] : [])]
+    )
   }
   const status = applied ? (
     <NativeChatCardStatus tone="success">

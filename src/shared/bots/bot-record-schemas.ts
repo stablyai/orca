@@ -60,6 +60,19 @@ export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((a
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
 export const BOT_MAX_MEMBERS = 200
+export const BOT_FALLBACK_AGENTS_MAX = 10
+
+export const BotFallbackEntrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(BOT_AGENTS),
+      model: z.string().trim().min(1).max(256).optional()
+    })
+    .strict()
+)
+export const BotFallbackEntryInputSchema = lazyZodSchema(() =>
+  z.union([z.enum(BOT_AGENTS), BotFallbackEntrySchema])
+)
 
 const BotNameText = lazyZodSchema(() =>
   z
@@ -182,8 +195,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
-    /** Ordered fallback agents to try automatically when a chat hits a usage limit; absent means none. */
-    fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(10).optional().catch(undefined),
+    /** Ordered fallback entries (string or `{ agent, model? }`) tried automatically on usage limits. */
+    fallbackAgents: z
+      .array(BotFallbackEntryInputSchema)
+      .max(BOT_FALLBACK_AGENTS_MAX)
+      .optional()
+      .catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
@@ -277,6 +294,8 @@ export const BotSchema = lazyZodSchema(() =>
 )
 
 export type BotAgent = (typeof BOT_AGENTS)[number]
+export type BotFallbackEntry = z.infer<typeof BotFallbackEntrySchema>
+export type BotFallbackEntryInput = z.infer<typeof BotFallbackEntryInputSchema>
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>

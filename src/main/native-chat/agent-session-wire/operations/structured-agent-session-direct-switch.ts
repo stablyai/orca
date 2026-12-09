@@ -52,8 +52,15 @@ export async function switchStructuredAgentSessionProvider(
     permissionMode?: string
   }
 ): Promise<ChatProviderSwitchOutcome> {
+  if (!ctx.sessions.has(sessionId)) {
+    try {
+      await ctx.conversation(sessionId)
+    } catch {
+      return { ok: false, code: 'not_found', message: 'Chat session not found.' }
+    }
+  }
   return ctx.serialize(sessionId, async (): Promise<ChatProviderSwitchOutcome> => {
-    const session = ctx.sessions.get(sessionId) ?? (await ctx.conversation(sessionId))
+    const session = ctx.sessions.get(sessionId)
     if (!session) {
       return { ok: false, code: 'not_found', message: 'Chat session not found.' }
     }
