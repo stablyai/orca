@@ -2,7 +2,7 @@ import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
 
 const MAX_REDIRECTS = 20
-const PROXY_ENV_KEYS = [
+const PROXY_KEYS = [
   'https_proxy',
   'HTTPS_PROXY',
   'http_proxy',
@@ -10,7 +10,6 @@ const PROXY_ENV_KEYS = [
   'all_proxy',
   'ALL_PROXY'
 ] as const
-const CROSS_ORIGIN_STRIPPED_HEADERS = ['authorization', 'cookie'] as const
 const BODY_HEADERS = [
   'content-length',
   'content-type',
@@ -20,18 +19,87 @@ const BODY_HEADERS = [
 ] as const
 
 const hasEnvProxy = (env: Record<string, string | undefined>): boolean =>
-  PROXY_ENV_KEYS.some((key) => Boolean(env[key]?.trim()))
+  PROXY_KEYS.some((key) => Boolean(env[key]?.trim()))
 
-function resolveHttpProxy(
-  targetUrl: string | URL,
-  env: Record<string, string | undefined>
-): { proxyUrl: URL; targetUrl: URL } | null {
+function resolveHttpProxy(targetUrl: string | URL, env: Record<string, string | undefined>) {
   const resolved = resolveEnvProxyForUrl(targetUrl, env)
   return resolved &&
     (resolved.targetUrl.protocol === 'http:' || resolved.targetUrl.protocol === 'https:')
     ? resolved
     : null
 }
+
+function stampResponseMeta(response: Response, finalUrl: URL, redirected: boolean): Response {
+  const clean = new URL(finalUrl.href)
+  clean.hash = ''
+  Object.defineProperties(response, {
+    url: { value: clean.href },
+    redirected: { value: redirected }
+  })
+  return response
+}
+
+function snapshotMutableBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    const view =
+      body instanceof ArrayBuffer
+        ? new Uint8Array(body)
+        : new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+    return new Uint8Array(view)
+  }
+  if (body instanceof URLSearchParams) {
+    return new URLSearchParams(body)
+  }
+  if (body instanceof FormData) {
+    const copy = new FormData()
+    body.forEach((value, key) => copy.append(key, value))
+    return copy
+  }
+  return body
+}
+
+async function readRequestBody(
+  request: Request,
+  signal?: AbortSignal
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!signal || request.body === null) {
+    return new Uint8Array(await request.arrayBuffer())
+  }
+  const reader = request.body.getReader()
+  if (signal.aborted) {
+    await reader.cancel(abortReason(signal)).catch(() => undefined)
+    throw abortReason(signal)
+  }
+  const onAbort = (): void => {
+    void reader.cancel(abortReason(signal)).catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal.aborted) {
+        throw abortReason(signal)
+      }
+      if (done) {
+        break
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    reader.releaseLock()
+  }
+  const combined = new Uint8Array(total)
+  chunks.reduce((offset, chunk) => (combined.set(chunk, offset), offset + chunk.byteLength), 0)
+  return combined
+}
+
+const dropsRedirectBody = (status: number, method: string): boolean =>
+  (status === 303 && method !== 'GET' && method !== 'HEAD') ||
+  ((status === 301 || status === 302) && method === 'POST')
 
 function advanceRedirect(
   currentUrl: URL,
@@ -49,12 +117,10 @@ function advanceRedirect(
   headers.delete('host')
   headers.delete('proxy-authorization')
   if (nextUrl.origin !== currentUrl.origin) {
-    CROSS_ORIGIN_STRIPPED_HEADERS.forEach((name) => headers.delete(name))
+    headers.delete('authorization')
+    headers.delete('cookie')
   }
-  if (
-    (status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||
-    ((status === 301 || status === 302) && currentMethod === 'POST')
-  ) {
+  if (dropsRedirectBody(status, currentMethod)) {
     BODY_HEADERS.forEach((name) => headers.delete(name))
     return { url: nextUrl, method: 'GET', body: undefined }
   }
@@ -75,13 +141,11 @@ export async function fetchWithNodeEnvProxy(
   if (!hasEnvProxy(env)) {
     return globalThis.fetch(input, init)
   }
-
   const initialResolved = resolveHttpProxy(input, env)
   const redirectMode = init?.redirect ?? 'follow'
   if (!initialResolved && redirectMode !== 'follow') {
     return globalThis.fetch(input, init)
   }
-
   const signal = init?.signal ?? undefined
   if (signal?.aborted) {
     throw abortReason(signal)
@@ -104,30 +168,29 @@ export async function fetchWithNodeEnvProxy(
     if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
       return globalThis.fetch(input, init)
     }
-    const direct = await globalThis.fetch(input, { ...init, redirect: 'manual' })
+    const stableBody = snapshotMutableBody(init?.body)
+    const direct = await globalThis.fetch(input, { ...init, body: stableBody, redirect: 'manual' })
     const location = direct.headers.get('location')
     if (!REDIRECT_STATUSES.has(direct.status) || !location) {
       return direct
     }
     await direct.body?.cancel().catch(() => undefined)
     currentMethod = (init?.method ?? 'GET').toUpperCase()
-    const dropsBody =
-      (direct.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||
-      ((direct.status === 301 || direct.status === 302) && currentMethod === 'POST')
-    const isStreamBody = init?.body instanceof ReadableStream
+    const isStreamBody = stableBody instanceof ReadableStream
     let replayableBody: Uint8Array<ArrayBuffer> | undefined
-    if (!dropsBody && init?.body !== undefined && init.body !== null && !isStreamBody) {
+    if (!dropsRedirectBody(direct.status, currentMethod) && stableBody != null && !isStreamBody) {
       // Materialize via Request so FormData/Blob/URLSearchParams keep Fetch-synthesized Content-Type.
-      const materialized = new Request(currentUrl, { ...init, signal: undefined })
+      const materialized = new Request(currentUrl, { ...init, body: stableBody, signal: undefined })
       headers = new Headers(materialized.headers)
-      replayableBody = new Uint8Array(await materialized.arrayBuffer())
-      if (signal?.aborted) {
-        throw abortReason(signal)
-      }
+      replayableBody = await readRequestBody(materialized, signal)
     } else {
       headers = new Headers(init?.headers)
     }
-    const next = advanceRedirect(
+    ;({
+      url: currentUrl,
+      method: currentMethod,
+      body
+    } = advanceRedirect(
       currentUrl,
       currentMethod,
       headers,
@@ -135,10 +198,7 @@ export async function fetchWithNodeEnvProxy(
       direct.status,
       location,
       isStreamBody
-    )
-    currentUrl = next.url
-    currentMethod = next.method
-    body = next.body
+    ))
     resolved = resolveHttpProxy(currentUrl, env)
     redirects = 1
   } else {
@@ -149,10 +209,7 @@ export async function fetchWithNodeEnvProxy(
     body =
       currentMethod === 'GET' || currentMethod === 'HEAD' || request.body === null
         ? undefined
-        : new Uint8Array(await request.arrayBuffer())
-    if (signal?.aborted) {
-      throw abortReason(signal)
-    }
+        : await readRequestBody(request, signal)
     resolved = initialResolved
   }
 
@@ -173,33 +230,35 @@ export async function fetchWithNodeEnvProxy(
           signal
         })
 
-    if (!REDIRECT_STATUSES.has(response.status)) {
-      return response
-    }
-    if (redirectMode === 'error') {
-      await response.body?.cancel().catch(() => undefined)
-      throw new TypeError(`Unexpected redirect (${response.status})`)
-    }
     const location = response.headers.get('location')
-    if (redirectMode === 'manual' || !location) {
-      return response
+    if (
+      !REDIRECT_STATUSES.has(response.status) ||
+      redirectMode === 'manual' ||
+      (redirectMode !== 'error' && !location)
+    ) {
+      return stampResponseMeta(response, currentUrl, redirects > 0)
     }
     await response.body?.cancel().catch(() => undefined)
-    if (redirects >= MAX_REDIRECTS) {
-      throw new TypeError(`Too many redirects (>${MAX_REDIRECTS})`)
+    if (redirectMode === 'error' || redirects >= MAX_REDIRECTS) {
+      throw new TypeError(
+        redirectMode === 'error'
+          ? `Unexpected redirect (${response.status})`
+          : `Too many redirects (>${MAX_REDIRECTS})`
+      )
     }
-    const next = advanceRedirect(
+    ;({
+      url: currentUrl,
+      method: currentMethod,
+      body
+    } = advanceRedirect(
       currentUrl,
       currentMethod,
       headers,
       body,
       response.status,
-      location,
+      location!,
       false
-    )
-    currentUrl = next.url
-    currentMethod = next.method
-    body = next.body
+    ))
     resolved = resolveHttpProxy(currentUrl, env)
   }
 }

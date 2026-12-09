@@ -6,6 +6,8 @@ import {
 } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { isIP } from 'node:net'
+import { PassThrough, type Readable, type Transform } from 'node:stream'
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import {
   buildProxyAuthorizationHeader,
   HttpConnectProxyAgent,
@@ -20,12 +22,79 @@ export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 export const abortReason = (signal: AbortSignal): unknown =>
   signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
 
+function wrapDecodedStream(
+  response: IncomingMessage,
+  encoding: string | undefined
+): { stream: Readable; decoded: boolean } {
+  const enc = encoding?.trim().toLowerCase()
+  const makeDecoder: (() => Transform) | null =
+    enc === 'gzip' || enc === 'x-gzip'
+      ? createGunzip
+      : enc === 'deflate'
+        ? createInflate
+        : enc === 'br'
+          ? createBrotliDecompress
+          : null
+  if (!makeDecoder) {
+    return { stream: response, decoded: false }
+  }
+  if (response.headers['content-length']?.trim() === '0') {
+    return { stream: response, decoded: true }
+  }
+  // Defer decoder creation until the first non-empty chunk so 0-byte chunked responses do not throw Z_BUF_ERROR.
+  const out = new PassThrough()
+  let decoder: Transform | null = null
+  response.on('error', (error) => {
+    decoder?.destroy(error)
+    out.destroy(error)
+  })
+  response.on('data', (chunk: Buffer) => {
+    if (out.destroyed || chunk.length === 0) {
+      return
+    }
+    if (!decoder) {
+      decoder = makeDecoder()
+      decoder.on('error', (error) => out.destroy(error))
+      decoder.pipe(out)
+    }
+    if (!decoder.write(chunk)) {
+      response.pause()
+      decoder.once('drain', () => response.resume())
+    }
+  })
+  response.on('end', () => {
+    if (!out.destroyed) {
+      if (decoder) {
+        decoder.end()
+      } else {
+        out.end()
+      }
+    }
+  })
+  out.on('close', () => {
+    decoder?.destroy()
+    response.destroy()
+  })
+  return { stream: out, decoded: true }
+}
+
 function toManagedWebBody(
+  stream: Readable,
   response: IncomingMessage,
   req: ClientRequest,
   cleanup: () => void
 ): ReadableStream<Uint8Array> {
-  const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()
+  // Attach before async pull() runs so an error emitted on nextTick never crashes the process.
+  stream.on('error', () => undefined)
+  const chunks: AsyncIterator<Uint8Array> = stream[Symbol.asyncIterator]()
+  const teardown = (): void => {
+    if (stream !== response) {
+      stream.destroy()
+    }
+    response.destroy()
+    req.destroy()
+    cleanup()
+  }
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -37,39 +106,27 @@ function toManagedWebBody(
           controller.enqueue(value)
         }
       } catch (error) {
-        cleanup()
+        teardown()
         controller.error(error)
       }
     },
-    cancel() {
-      response.destroy()
-      req.destroy()
-      cleanup()
-    }
+    cancel: teardown
   })
 }
 
-function openProxiedRequest(
-  proxyUrl: URL,
-  targetUrl: URL,
-  method: string,
-  headers: Headers
-): { req: ClientRequest; agent: HttpConnectProxyAgent | null } {
+function openProxiedRequest(proxyUrl: URL, targetUrl: URL, method: string, headers: Headers) {
   const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
-  // node:http does not auto-decompress responses like undici; avoid compressed payloads unless requested.
   outgoingHeaders['accept-encoding'] ??= 'identity'
   outgoingHeaders['user-agent'] ??= DEFAULT_USER_AGENT
   if (targetUrl.protocol === 'https:') {
     // Proxy credentials belong only on the CONNECT handshake, never inside the tunneled request.
     delete outgoingHeaders['proxy-authorization']
     const agent = new HttpConnectProxyAgent(proxyUrl, targetUrl)
-    const req = httpsRequest(targetUrl, {
-      agent,
-      port: targetUrl.port ? Number(targetUrl.port) : 443,
-      method,
-      headers: outgoingHeaders
-    })
-    return { req, agent }
+    const port = targetUrl.port ? Number(targetUrl.port) : 443
+    return {
+      req: httpsRequest(targetUrl, { agent, port, method, headers: outgoingHeaders }),
+      agent
+    }
   }
   const proxyHost = unbracketHost(proxyUrl.hostname)
   const proxyPort = proxyUrl.port
@@ -87,7 +144,7 @@ function openProxiedRequest(
     delete outgoingHeaders['proxy-authorization']
   }
   // agent: false prevents recursive proxying under NODE_USE_ENV_PROXY=1.
-  const requestOptions = {
+  const opts = {
     host: proxyHost,
     port: proxyPort,
     method,
@@ -97,8 +154,8 @@ function openProxiedRequest(
   }
   const req =
     proxyUrl.protocol === 'https:'
-      ? httpsRequest({ ...requestOptions, servername: isIP(proxyHost) ? '' : proxyHost })
-      : httpRequest(requestOptions)
+      ? httpsRequest({ ...opts, servername: isIP(proxyHost) ? '' : proxyHost })
+      : httpRequest(opts)
   return { req, agent: null }
 }
 
@@ -122,16 +179,22 @@ export function sendProxiedHttpRequest(
     let settled = false
     let cleaned = false
     let activeResponse: IncomingMessage | null = null
+    let activeStream: Readable | null = null
 
     const cleanup = (): void => {
-      if (cleaned) {
-        return
+      if (!cleaned) {
+        cleaned = true
+        signal?.removeEventListener('abort', onAbort)
+        agent?.destroy()
       }
-      cleaned = true
-      signal?.removeEventListener('abort', onAbort)
-      agent?.destroy()
     }
-
+    const destroyActive = (error?: Error): void => {
+      if (activeStream && activeStream !== activeResponse) {
+        activeStream.destroy(error)
+      }
+      activeResponse?.destroy(error)
+      req.destroy(error)
+    }
     const fail = (error: unknown): void => {
       cleanup()
       if (!settled) {
@@ -139,12 +202,9 @@ export function sendProxiedHttpRequest(
         reject(error)
       }
     }
-
     const onAbort = (): void => {
       const reason = abortReason(signal!)
-      const destroyError = reason instanceof Error ? reason : new Error(String(reason))
-      activeResponse?.destroy(destroyError)
-      req.destroy(destroyError)
+      destroyActive(reason instanceof Error ? reason : new Error(String(reason)))
       fail(reason)
     }
 
@@ -152,12 +212,11 @@ export function sendProxiedHttpRequest(
     // Matches undici's default headers/body idle timeout so callers without a signal cannot hang forever.
     req.setTimeout(DEFAULT_IDLE_TIMEOUT_MS, () => {
       const error = new Error(`Proxied request timed out after ${DEFAULT_IDLE_TIMEOUT_MS}ms`)
-      activeResponse?.destroy(error)
-      req.destroy(error)
+      destroyActive(error)
       fail(error)
     })
     req.on('error', (error) => {
-      activeResponse?.destroy(error)
+      destroyActive(error)
       fail(error)
     })
     req.once('response', (response) => {
@@ -168,8 +227,7 @@ export function sendProxiedHttpRequest(
       activeResponse = response
       const status = response.statusCode ?? 0
       if (rejectRedirect && REDIRECT_STATUSES.has(status)) {
-        response.destroy()
-        req.destroy()
+        destroyActive()
         fail(new TypeError(`Unexpected redirect (${status})`))
         return
       }
@@ -179,10 +237,24 @@ export function sendProxiedHttpRequest(
           responseHeaders.append(response.rawHeaders[i]!, response.rawHeaders[i + 1]!)
         }
         const bodyless = NULL_BODY_STATUSES.has(status) || method === 'HEAD'
-        const webResponse = new Response(
-          bodyless ? null : toManagedWebBody(response, req, cleanup),
-          { headers: responseHeaders, status, statusText: response.statusMessage }
-        )
+        let webBody: ReadableStream<Uint8Array> | null = null
+        if (!bodyless) {
+          const { stream, decoded } = wrapDecodedStream(
+            response,
+            response.headers['content-encoding']
+          )
+          activeStream = stream
+          if (decoded) {
+            responseHeaders.delete('content-encoding')
+            responseHeaders.delete('content-length')
+          }
+          webBody = toManagedWebBody(stream, response, req, cleanup)
+        }
+        const webResponse = new Response(webBody, {
+          headers: responseHeaders,
+          status,
+          statusText: response.statusMessage
+        })
         if (bodyless) {
           response.once('end', cleanup)
           response.once('close', cleanup)
@@ -192,8 +264,7 @@ export function sendProxiedHttpRequest(
         settled = true
         resolve(webResponse)
       } catch (error) {
-        response.destroy()
-        req.destroy()
+        destroyActive()
         fail(error)
       }
     })

@@ -7,89 +7,101 @@ import {
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { connect as netConnect, type Socket } from 'node:net'
 import * as tls from 'node:tls'
+import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSelfSignedCertForHost } from '../../shared/network/websocket/test-self-signed-cert'
 import { fetchGoogleIdentity } from '../antigravity/google-userinfo-identity'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { setMainHttpClient } from './http-client'
-import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
+import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
+import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
 
-function listen(
-  server: Server | HttpsServer
-): Promise<{ port: number; close: () => Promise<void> }> {
+type Cleanups = (() => Promise<void> | void)[]
+
+function listen(server: Server | HttpsServer, cleanups: Cleanups): Promise<number> {
   const sockets = new Set<Socket>()
-  server.on('connection', (socket) => {
-    sockets.add(socket)
-    socket.once('close', () => sockets.delete(socket))
+  server.on('connection', (s) => {
+    sockets.add(s)
+    s.once('close', () => sockets.delete(s))
   })
   return new Promise((resolve, reject) => {
     server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
+      const addr = server.address()
+      if (!addr || typeof addr === 'string') {
         reject(new Error('Expected TCP address'))
         return
       }
-      resolve({
-        port: address.port,
-        close: () => {
-          sockets.forEach((s) => s.destroy())
-          return new Promise<void>((done) => server.close(() => done()))
-        }
+      cleanups.push(() => {
+        sockets.forEach((s) => s.destroy())
+        return new Promise<void>((done) => server.close(() => done()))
       })
+      resolve(addr.port)
     })
   })
 }
 
-async function startProxy(options: {
-  connectForwardPort?: number
-  hangConnect?: boolean
-  onHttp?: (req: IncomingMessage, res: ServerResponse, body: string) => void
-}) {
-  const connects: { url: string; proxyAuthorization: string | undefined }[] = []
-  const httpRequests: (string | undefined)[][] = []
+async function startProxy(
+  cleanups: Cleanups,
+  opts: {
+    forwardPort?: number
+    hangConnect?: boolean
+    onHttp?: (req: IncomingMessage, res: ServerResponse) => void
+  }
+) {
+  const connects: { url: string; auth: string | undefined }[] = []
+  const httpReqs: (string | undefined)[][] = []
+  const first = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<void>()
   const server = createHttpServer((req, res) => {
     const chunks: Buffer[] = []
-    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf8')
-      httpRequests.push([
+      const h = req.headers
+      httpReqs.push([
         req.method,
         req.url,
-        req.headers.authorization,
-        req.headers.cookie,
-        req.headers['content-type'],
-        body
+        h.authorization,
+        h.cookie,
+        h['content-type'],
+        Buffer.concat(chunks).toString()
       ])
-      if (options.onHttp) {
-        options.onHttp(req, res, body)
+      if (opts.onHttp) {
+        opts.onHttp(req, res)
       } else {
-        res.writeHead(200, { 'content-type': 'text/plain' })
-        res.end('ok')
+        res.writeHead(200).end('ok')
       }
     })
   })
-  server.on('connect', (req, clientSocket: Socket, head) => {
-    connects.push({ url: req.url ?? '', proxyAuthorization: req.headers['proxy-authorization'] })
-    if (options.hangConnect || !options.connectForwardPort) {
+  server.on('connect', (req, sock: Socket, head) => {
+    connects.push({ url: req.url ?? '', auth: req.headers['proxy-authorization'] })
+    first.resolve()
+    sock.once('close', () => closed.resolve())
+    if (opts.hangConnect || !opts.forwardPort) {
+      sock.once('end', () => sock.destroy())
+      sock.resume()
       return
     }
-    const upstream = netConnect(options.connectForwardPort, '127.0.0.1', () => {
-      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    const up = netConnect(opts.forwardPort, '127.0.0.1', () => {
+      sock.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (head.length > 0) {
-        upstream.write(head)
+        up.write(head)
       }
-      upstream.pipe(clientSocket)
-      clientSocket.pipe(upstream)
+      up.pipe(sock)
+      sock.pipe(up)
     })
-    upstream.on('error', () => clientSocket.destroy())
-    clientSocket.on('error', () => upstream.destroy())
+    up.on('error', () => sock.destroy())
+    sock.on('error', () => up.destroy())
   })
-  return { ...(await listen(server)), connects, httpRequests }
+  return {
+    port: await listen(server, cleanups),
+    connects,
+    httpReqs,
+    firstConnect: first.promise,
+    connectClosed: closed.promise
+  }
 }
 
 describe('fetchWithNodeEnvProxy', () => {
-  const cleanups: (() => Promise<void> | void)[] = []
-
+  const cleanups: Cleanups = []
   afterEach(async () => {
     vi.unstubAllEnvs()
     setMainHttpClient(null)
@@ -99,37 +111,27 @@ describe('fetchWithNodeEnvProxy', () => {
   })
 
   it('tunnels HTTPS Google userinfo via HTTPS_PROXY with Basic auth, User-Agent, and redirect: error', async () => {
-    let originHeaders: IncomingMessage['headers'] = {}
-    let mode: 'ok' | 'redirect' = 'ok'
+    let hdrs: IncomingMessage['headers'] = {}
+    let redirect = false
     const { key, cert } = createSelfSignedCertForHost('openidconnect.googleapis.com')
-    const origin = await listen(
+    const originPort = await listen(
       createHttpsServer({ key, cert }, (req, res) => {
-        originHeaders = req.headers
-        if (mode === 'redirect') {
-          res.writeHead(302, { location: 'https://other.example.invalid/steal' })
-          res.end()
+        hdrs = req.headers
+        if (redirect) {
+          res.writeHead(302, { location: 'https://other.invalid/steal' }).end()
           return
         }
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(
-          JSON.stringify({
-            sub: 'google-sub-1',
-            email: 'headless@example.invalid',
-            email_verified: true
-          })
-        )
-      })
+        const claims = { sub: 'sub-1', email: 'headless@example.invalid', email_verified: true }
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(claims))
+      }),
+      cleanups
     )
-    cleanups.push(origin.close)
-
     const defaultCas = tls.getCACertificates('default')
     tls.setDefaultCACertificates([...defaultCas, cert])
     cleanups.push(() => tls.setDefaultCACertificates(defaultCas))
+    const proxy = await startProxy(cleanups, { forwardPort: originPort })
 
-    const proxy = await startProxy({ connectForwardPort: origin.port })
-    cleanups.push(proxy.close)
-
-    for (const envKey of [
+    for (const k of [
       'https_proxy',
       'HTTP_PROXY',
       'http_proxy',
@@ -138,129 +140,149 @@ describe('fetchWithNodeEnvProxy', () => {
       'NO_PROXY',
       'no_proxy'
     ]) {
-      vi.stubEnv(envKey, '')
+      vi.stubEnv(k, '')
     }
     vi.stubEnv('HTTPS_PROXY', `http://alice%40corp:s3cr%3At@127.0.0.1:${proxy.port}`)
 
     expect(await fetchGoogleIdentity('tok-123')).toEqual({
       issuer: 'https://accounts.google.com',
-      subject: 'google-sub-1',
+      subject: 'sub-1',
       email: 'headless@example.invalid'
     })
-    expect(proxy.connects).toEqual([
-      {
-        url: 'openidconnect.googleapis.com:443',
-        proxyAuthorization: `Basic ${Buffer.from('alice@corp:s3cr:t').toString('base64')}`
-      }
+    const auth = `Basic ${Buffer.from('alice@corp:s3cr:t').toString('base64')}`
+    expect(proxy.connects).toEqual([{ url: 'openidconnect.googleapis.com:443', auth }])
+    expect([hdrs['proxy-authorization'], hdrs.authorization, Boolean(hdrs['user-agent'])]).toEqual([
+      undefined,
+      'Bearer tok-123',
+      true
     ])
-    // Proxy credentials must never leak inside the TLS tunnel to the target origin.
-    expect(originHeaders['proxy-authorization']).toBeUndefined()
-    expect(originHeaders.authorization).toBe('Bearer tok-123')
-    expect(originHeaders['user-agent']).toBeTruthy()
 
-    mode = 'redirect'
+    redirect = true
     await expect(fetchGoogleIdentity('tok-123')).rejects.toThrow('Could not reach Google')
     expect(proxy.connects).toHaveLength(2)
   })
 
-  it('strips auth headers on cross-origin redirects, preserves HEAD on 303, and proxies redirects from NO_PROXY origins', async () => {
-    const proxy = await startProxy({
+  it('strips cross-origin auth, preserves HEAD on 303, snapshots bodies, decodes gzip/empty gzip, and sets url/redirected', async () => {
+    const [startUrl, targetUrl, extUrl, gzUrl, gzEmpty] = [
+      'http://a.invalid/start',
+      'http://b.invalid/target',
+      'http://ext.invalid/file',
+      'http://gz.invalid/json',
+      'http://gz.invalid/empty'
+    ]
+    const proxy = await startProxy(cleanups, {
       onHttp: (req, res) => {
-        if (req.url === 'http://origin-a.example.invalid/start') {
-          res.writeHead(303, { location: 'http://origin-b.example.invalid/target' })
-          res.end()
-          return
+        if (req.url === startUrl) {
+          res.writeHead(303, { location: targetUrl }).end()
+        } else if (req.url === gzUrl) {
+          res
+            .writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' })
+            .end(gzipSync('{"ok":true}'))
+        } else if (req.url === gzEmpty) {
+          res.writeHead(200, { 'content-encoding': 'gzip', 'content-length': '0' }).end()
+        } else {
+          res
+            .writeHead(200, { 'content-type': 'text/plain' })
+            .end(req.method === 'HEAD' ? '' : 'ok')
         }
-        res.writeHead(200, { 'content-type': 'text/plain' })
-        res.end(req.method === 'HEAD' ? '' : 'proxied-ok')
       }
     })
-    cleanups.push(proxy.close)
-
-    const direct = await listen(
-      createHttpServer((req, res) => {
-        res.writeHead(req.method === 'POST' ? 307 : 302, {
-          location: 'http://external.example.invalid/file'
-        })
-        res.end()
-      })
+    const directPort = await listen(
+      createHttpServer((req, res) =>
+        res.writeHead(req.method === 'POST' ? 307 : 302, { location: extUrl }).end()
+      ),
+      cleanups
     )
-    cleanups.push(direct.close)
+    const env = { HTTP_PROXY: `http://u:p@127.0.0.1:${proxy.port}`, NO_PROXY: '127.0.0.1' }
 
-    const env = { HTTP_PROXY: `http://user:pass@127.0.0.1:${proxy.port}`, NO_PROXY: '127.0.0.1' }
-
-    const headRes = await fetchWithNodeEnvProxy(
-      'http://origin-a.example.invalid/start',
-      { method: 'HEAD', headers: { Authorization: 'Bearer secret', Cookie: 'sid=1' } },
+    const headRes = await proxyFetch(
+      startUrl,
+      { method: 'HEAD', headers: { Authorization: 'Bearer s', Cookie: 'c=1' } },
       env
     )
-    expect(headRes.status).toBe(200)
+    expect([headRes.status, headRes.url, headRes.redirected]).toEqual([200, targetUrl, true])
     await cancelUnreadResponseBody(headRes)
+    expect(
+      await (
+        await proxyFetch(
+          startUrl,
+          { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'p' },
+          env
+        )
+      ).text()
+    ).toBe('ok')
 
-    const postRes = await fetchWithNodeEnvProxy(
-      'http://origin-a.example.invalid/start',
-      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'payload' },
-      env
-    )
-    expect(await postRes.text()).toBe('proxied-ok')
-
-    const directPostToProxy = await fetchWithNodeEnvProxy(
-      `http://127.0.0.1:${direct.port}/redirect`,
+    const mutable = new TextEncoder().encode('orig')
+    const directPending = proxyFetch(
+      `http://127.0.0.1:${directPort}/r`,
       {
         method: 'POST',
-        headers: { Authorization: 'Bearer local-secret' },
-        body: new URLSearchParams({ k: 'replay-me' })
+        headers: { Authorization: 'Bearer l', 'Content-Type': 'text/plain' },
+        body: mutable
       },
       env
     )
-    expect(await directPostToProxy.text()).toBe('proxied-ok')
+    mutable.fill(0x58)
+    const directRes = await directPending
+    expect([await directRes.text(), directRes.url, directRes.redirected]).toEqual([
+      'ok',
+      extUrl,
+      true
+    ])
 
-    expect(proxy.httpRequests).toEqual([
-      ['HEAD', 'http://origin-a.example.invalid/start', 'Bearer secret', 'sid=1', undefined, ''],
-      ['HEAD', 'http://origin-b.example.invalid/target', undefined, undefined, undefined, ''],
-      [
-        'POST',
-        'http://origin-a.example.invalid/start',
-        undefined,
-        undefined,
-        'text/plain',
-        'payload'
-      ],
-      ['GET', 'http://origin-b.example.invalid/target', undefined, undefined, undefined, ''],
-      [
-        'POST',
-        'http://external.example.invalid/file',
-        undefined,
-        undefined,
-        'application/x-www-form-urlencoded;charset=UTF-8',
-        'k=replay-me'
-      ]
+    const gzRes = await proxyFetch(gzUrl, { headers: { 'Accept-Encoding': 'gzip' } }, env)
+    expect([
+      gzRes.headers.get('content-encoding'),
+      gzRes.url,
+      gzRes.redirected,
+      await gzRes.json()
+    ]).toEqual([null, gzUrl, false, { ok: true }])
+    expect(
+      await (await proxyFetch(gzEmpty, { headers: { 'Accept-Encoding': 'gzip' } }, env)).text()
+    ).toBe('')
+
+    expect(proxy.httpReqs.slice(0, 5)).toEqual([
+      ['HEAD', startUrl, 'Bearer s', 'c=1', undefined, ''],
+      ['HEAD', targetUrl, undefined, undefined, undefined, ''],
+      ['POST', startUrl, undefined, undefined, 'text/plain', 'p'],
+      ['GET', targetUrl, undefined, undefined, undefined, ''],
+      ['POST', extUrl, undefined, undefined, 'text/plain', 'orig']
     ])
   })
 
-  it('settles on non-standard upstream status codes and aborts hanging CONNECT handshakes cleanly', async () => {
-    const badStatusProxy = await startProxy({
-      onHttp: (_req, res) => {
-        res.socket?.end('HTTP/1.1 600 Bad Status\r\nContent-Length: 0\r\n\r\n')
-      }
+  it('settles on bad status, closes in-flight CONNECT sockets on abort, and cancels stalled upload streams', async () => {
+    const proxy = await startProxy(cleanups, {
+      hangConnect: true,
+      onHttp: (_req, res) => res.socket?.end('HTTP/1.1 600 Bad\r\nContent-Length: 0\r\n\r\n')
     })
-    cleanups.push(badStatusProxy.close)
+    const env = {
+      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
+      HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`
+    }
+    await expect(proxyFetch('http://bad.invalid/', undefined, env)).rejects.toThrow()
 
-    await expect(
-      fetchWithNodeEnvProxy('http://bad-status.example.invalid/test', undefined, {
-        HTTP_PROXY: `http://127.0.0.1:${badStatusProxy.port}`
-      })
-    ).rejects.toThrow()
+    const cAbort = new AbortController()
+    const cPending = proxyFetch('https://hung.invalid/', { signal: cAbort.signal }, env)
+    await proxy.firstConnect
+    cAbort.abort(new Error('cancelled-connect'))
+    await expect(cPending).rejects.toThrow('cancelled-connect')
+    await proxy.connectClosed
 
-    const hangingProxy = await startProxy({ hangConnect: true })
-    cleanups.push(hangingProxy.close)
-    const abort = new AbortController()
-    const pending = fetchWithNodeEnvProxy(
-      'https://hung.example.invalid/test',
-      { signal: abort.signal },
-      { HTTPS_PROXY: `http://127.0.0.1:${hangingProxy.port}` }
-    )
-    abort.abort(new Error('cancelled'))
-    await expect(pending).rejects.toThrow('cancelled')
+    let streamCancelled = false
+    const sAbort = new AbortController()
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'POST',
+      body: new ReadableStream<Uint8Array>({
+        cancel() {
+          streamCancelled = true
+        }
+      }),
+      signal: sAbort.signal,
+      duplex: 'half'
+    }
+    const uPending = proxyFetch('http://up.invalid/', init, env)
+    sAbort.abort(new Error('cancelled-upload'))
+    await expect(uPending).rejects.toThrow('cancelled-upload')
+    expect(streamCancelled).toBe(true)
   })
 })

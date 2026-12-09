@@ -8,11 +8,7 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
-import {
-  resolveAntigravityLoginEmail,
-  resolveStoredAntigravityEmail,
-  type AntigravityNativeCredential
-} from './native-credential-codec'
+import type { AntigravityNativeCredential } from './native-credential-codec'
 import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
@@ -96,7 +92,7 @@ export async function resolvePromptFreeLogin(
         oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
-        email: resolveAntigravityLoginEmail(credential, matched)
+        email: credential.identity?.email ?? matched?.email ?? null
       },
       activeAccountId: matched?.id ?? null
     }
@@ -130,7 +126,7 @@ export async function resolvePromptFreeLogin(
         rewrites,
         oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
-        email: known?.email ?? (matched ? resolveStoredAntigravityEmail(matched) : null)
+        email: known?.email ?? matched?.email ?? null
       },
       activeAccountId
     }
@@ -290,7 +286,7 @@ export async function seedAntigravityCachedUsage(
           ...limits,
           usageMetadata: {
             ...limits.usageMetadata,
-            account: { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
+            account: { id: saved.id, email: saved.email }
           }
         })
         await deps.store.write(latest)

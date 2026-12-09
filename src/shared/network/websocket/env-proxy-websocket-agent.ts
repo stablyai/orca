@@ -4,6 +4,7 @@ import { isIP } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import WebSocket, { type ClientOptions } from 'ws'
+import { unrefTimer } from '../../timers/unref-timer'
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
@@ -142,12 +143,10 @@ export function resolveEnvProxyForUrl(
   return { proxyUrl, targetUrl: parsedTarget }
 }
 
-export function resolveEnvProxyUrlForWebSocket(
+export const resolveEnvProxyUrlForWebSocket = (
   targetUrl: string | URL,
   env: Record<string, string | undefined> = process.env
-): URL | null {
-  return resolveEnvProxyForUrl(targetUrl, env)?.proxyUrl ?? null
-}
+): URL | null => resolveEnvProxyForUrl(targetUrl, env)?.proxyUrl ?? null
 
 export class HttpConnectProxyAgent extends Agent {
   readonly protocol: 'http:' | 'https:'
@@ -243,7 +242,7 @@ export class HttpConnectProxyAgent extends Agent {
     const timer = setTimeout(() => {
       fail(new Error(`Proxy CONNECT handshake timed out after ${timeoutMs}ms`))
     }, timeoutMs)
-    timer.unref?.()
+    unrefTimer(timer)
     this.abortPending = () => fail(new Error('Proxy CONNECT aborted'))
 
     proxyRequest.once('connect', (response, socket, head) => {
