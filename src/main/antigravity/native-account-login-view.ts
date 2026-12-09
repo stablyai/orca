@@ -1,6 +1,7 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   parseAntigravityNativeCredential,
+  readAgyCredentialEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { keychainAccessIsBrief, type AntigravityKeychainRevision } from './native-macos-credentials'
@@ -289,7 +290,9 @@ export class AntigravityLoginReader {
   view(vault: AntigravityAccountVault, current: AntigravityNativeCredential): AntigravityLoginView {
     const active = vault.accounts.find((entry) => this.matches(entry, current))
     return {
-      email: current.identity ? current.identity.email : (active?.email ?? null),
+      email: current.identity
+        ? (current.identity.email ?? readAgyCredentialEmail(current.contents))
+        : (active?.email ?? readAgyCredentialEmail(current.contents)),
       subject: current.identity?.subject ?? active?.subject ?? null,
       authMethod: current.authMethod,
       accountId: active?.id ?? null,
@@ -309,20 +312,19 @@ export function antigravityAccountState(
   now: number
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
-  const activeAccountId =
-    known?.accountId && vault.accounts.some((entry) => entry.id === known.accountId)
-      ? known.accountId
-      : null
+  const accounts = vault.accounts.map((account) => {
+    const { credentials, usage: _usage, signedOutAt: _signedOutAt, ...summary } = account
+    return {
+      ...summary,
+      email: summary.email ?? readAgyCredentialEmail(credentials)
+    }
+  })
+  const activeAccount = known?.accountId
+    ? accounts.find((entry) => entry.id === known.accountId)
+    : undefined
+  const activeAccountId = activeAccount?.id ?? null
   return {
-    accounts: vault.accounts.map((account) => {
-      const {
-        credentials: _credentials,
-        usage: _usage,
-        signedOutAt: _signedOutAt,
-        ...summary
-      } = account
-      return summary
-    }),
+    accounts,
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
     ...(restoresSelectionAtLaunch ? { restoresSelectionAtLaunch: true as const } : {}),
@@ -331,7 +333,7 @@ export function antigravityAccountState(
         ? { email: null, subject: null, authMethod: '', identityKnown: false, unread: true }
         : known
           ? {
-              email: known.email,
+              email: known.email ?? activeAccount?.email ?? null,
               subject: known.subject,
               authMethod: known.authMethod,
               identityKnown: known.subject !== null,
