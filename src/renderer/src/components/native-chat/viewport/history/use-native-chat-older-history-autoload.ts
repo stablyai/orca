@@ -57,7 +57,7 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled = autoLoad && canObserve && failedHistoryKey !== historyKey
+  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -100,20 +100,28 @@ export function useNativeChatOlderHistoryAutoload({
       return
     }
     let observing = true
+    // Fill an underfilled viewport while following; prefetch 600px only while browsing or on first open.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (observing && entries.at(-1)?.isIntersecting) {
+        if (
+          observing &&
+          entries.at(-1)?.isIntersecting &&
+          (autoLoad || root.scrollHeight <= root.clientHeight + 1)
+        ) {
           loadPageFromObserver()
         }
       },
-      { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
+      {
+        root,
+        rootMargin: autoLoad ? `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` : '0px'
+      }
     )
     observer.observe(sentinel)
     return () => {
       observing = false
       observer.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey])
+  }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
 
   return {
     sentinelRef: setSentinel,
