@@ -7,11 +7,15 @@ import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limi
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+import {
+  formatCompactResetDuration,
+  formatWindowLabel as formatLocalizedWindowLabel
+} from '../usage/rate-limit-window-localized-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatWindowLabel } from '../usage/rate-limit-window-localized-label'
 import { formatPoolCardLabel } from '../usage/usage-pool-label'
 
 export type StatusBarUsageSection = {
@@ -44,6 +48,30 @@ function compactWindowUnit(
   return window.windowMinutes === 300 ? 'H' : undefined
 }
 
+export function formatWindowCooldown(
+  section: StatusBarUsageSection,
+  now: number,
+  t: Translate
+): string | null {
+  const resetAt = validResetAt(section.window.resetsAt)
+  if (
+    !section.compactUnit ||
+    section.window.usedPercent < 100 ||
+    resetAt == null ||
+    resetAt <= now
+  ) {
+    return null
+  }
+  const minutes = Math.floor((resetAt - now) / 60_000)
+  const hours = Math.floor(minutes / 60)
+  if (section.compactUnit !== 'H' && hours >= 24) {
+    return `${Math.floor(hours / 24)}${t('auto.components.status.bar.StatusBar.resetDaySuffix', 'd')}`
+  }
+  return hours >= 1
+    ? `${hours}${t('auto.components.status.bar.StatusBar.resetHourSuffix', 'h')}`
+    : `${Math.max(1, minutes)}${t('auto.components.status.bar.StatusBar.resetMinuteSuffix', 'm')}`
+}
+
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
   const headline = getUsageHeadlineSection(p, t, 'primary') ?? getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
@@ -62,7 +90,10 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       ? [p.monthly, p.weekly, p.session].filter((w): w is RateLimitWindow => w != null)
       : [selected]
   const named = p.buckets?.some((bucket) => bucket === selected) ?? false
-  if (compactWindowUnit(p, selected) && !isScopedUsageWindow(p, selected)) {
+  if (
+    compactWindowUnit(p, selected) &&
+    (isGroupedUsagePool(selected) || !isScopedUsageWindow(p, selected))
+  ) {
     return windows
       .sort((a, b) => b.windowMinutes - a.windowMinutes)
       .flatMap((window, index) => {
@@ -73,7 +104,7 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
         const period =
           compactUnit === 'M'
             ? t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
-            : formatWindowLabel(window.windowMinutes)
+            : formatLocalizedWindowLabel(window.windowMinutes)
         const label = isGroupedUsagePool(window)
           ? formatPoolCardLabel(window, p.buckets ?? [], t)
           : named
@@ -102,6 +133,13 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       labelFirst: named
     }
   ]
+}
+
+function formatSectionWindowLabel(window: RateLimitWindow, t: Translate): string {
+  const resetsAt = validResetAt(window.resetsAt)
+  return resetsAt == null
+    ? formatWindowLabel(window.windowMinutes)
+    : formatCompactResetDuration(resetsAt - Date.now(), t)
 }
 
 export function getStatusBarUsageSections(
@@ -135,15 +173,15 @@ export function getStatusBarUsageSections(
     const fallback = p.session ?? p.monthly ?? p.weekly
     // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
-      ? [{ key: 'fallback', window: fallback, label: formatRateLimitWindowChipLabel(fallback) }]
+      ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t) }]
       : getHeadlineSections(p, t)
   }
   return [
     p.session
-      ? { key: 'session', window: p.session, label: formatRateLimitWindowChipLabel(p.session) }
+      ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t) }
       : null,
     p.weekly
-      ? { key: 'weekly', window: p.weekly, label: formatRateLimitWindowChipLabel(p.weekly) }
+      ? { key: 'weekly', window: p.weekly, label: formatSectionWindowLabel(p.weekly, t) }
       : null,
     p.fableWeekly
       ? {
@@ -154,7 +192,7 @@ export function getStatusBarUsageSections(
       : null,
     // Monthly-only providers keep their limit inline; other plans show it in the details.
     p.monthly && !p.session && !p.weekly
-      ? { key: 'monthly', window: p.monthly, label: formatRateLimitWindowChipLabel(p.monthly) }
+      ? { key: 'monthly', window: p.monthly, label: formatSectionWindowLabel(p.monthly, t) }
       : null
   ].filter((section) => section !== null)
 }

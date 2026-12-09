@@ -14,7 +14,9 @@ import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picke
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { demandAgentPickerModelEfforts } from './agent-launch-picker-acquisition'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   agentPickerEntryOptions,
@@ -36,19 +38,39 @@ import {
 export function useAgentLaunchSetupState(
   ...args: Parameters<typeof agentLaunchSetupState>
 ): ReturnType<typeof agentLaunchSetupState> {
-  const [entry, draft, disabled] = args
+  const [entry, draft, disabled, effortDefault] = args
   // Its labels are translated, so a language change refreshes it too.
   const language = useUiLanguageRevision()
   return useMemo(
-    () => ({ language, state: agentLaunchSetupState(entry, draft, disabled) }),
-    [language, entry, draft, disabled]
+    () => ({ language, state: agentLaunchSetupState(entry, draft, disabled, effortDefault) }),
+    [language, entry, draft, disabled, effortDefault]
   ).state
+}
+
+/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
+export function useDemandSetupModelEfforts(
+  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
+  model: string | undefined
+): void {
+  const needs = Boolean(
+    entry.ownerKey &&
+    model &&
+    usesModelSpecificAcpEfforts(entry.agent) &&
+    entry.catalog.origin !== 'unknown' &&
+    entry.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
+  )
+  useEffect(() => {
+    if (needs && entry.ownerKey && model) {
+      demandAgentPickerModelEfforts(entry.ownerKey, entry.agent, model)
+    }
+  }, [needs, entry.ownerKey, entry.agent, entry.catalog, model])
 }
 
 export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
-  disabled?: boolean
+  disabled?: boolean,
+  effortDefault?: boolean
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)
@@ -85,7 +107,8 @@ export function agentLaunchSetupState(
       argumentsView,
       defaultsPending,
       disabled,
-      argumentsKnown
+      argumentsKnown,
+      effortDefault
     })
   }
 }

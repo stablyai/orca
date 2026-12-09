@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
+import {
+  buildUsageFormatValues,
+  getUsageFormatResetTimestamps,
+  renderUsageFormatTemplate
+} from './usage-format-template'
 import { AlertTriangle, Clock } from 'lucide-react'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
@@ -27,12 +31,15 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getTightestUsageSection } from './usage-headline-sections'
+import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, useIntlLocale, type Translate } from '@/i18n/use-translate'
-import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
+import {
+  formatWindowCooldown,
+  getStatusBarUsageSections
+} from '../composition/status-bar-usage-sections'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
@@ -214,11 +221,12 @@ function CustomUsageText({
   now: number
 }): React.JSX.Element {
   const locale = useIntlLocale()
+  const t = useTranslate()
   return (
     <span className="whitespace-pre tabular-nums">
       {renderUsageFormatTemplate(
         template,
-        buildUsageFormatValues(limits, { display, now, locale })
+        buildUsageFormatValues(limits, { display, now, locale, t })
       )}
     </span>
   )
@@ -267,7 +275,12 @@ export function ProviderSegment({
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p && mode === 'verbose' ? getTightestUsageSection(p, t, 'all') : null
+  const tightest =
+    p && mode === 'verbose'
+      ? p.provider === 'antigravity'
+        ? getUsageHeadlineSection(p, t, 'all')
+        : getTightestUsageSection(p, t, 'all')
+      : null
   const sections = getStatusBarUsageSections(p, mode, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
@@ -276,7 +289,7 @@ export function ProviderSegment({
     !countdownActive
       ? []
       : template && p
-        ? [p.session?.resetsAt, p.weekly?.resetsAt, p.fableWeekly?.resetsAt, p.monthly?.resetsAt]
+        ? getUsageFormatResetTimestamps(p)
         : mode === 'verbose'
           ? groupedBuckets
               .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
@@ -384,24 +397,13 @@ export function ProviderSegment({
         </span>
       ) : (
         sections.map((section, index) => {
-          const resetAt = section.window.resetsAt
-          if (
-            section.compactUnit &&
-            section.window.usedPercent >= 100 &&
-            resetAt != null &&
-            resetAt > now
-          ) {
-            const minutes = Math.floor((resetAt - now) / 60_000)
-            const hours = Math.floor(minutes / 60)
+          const cooldown = formatWindowCooldown(section, now, t)
+          if (cooldown) {
             return (
               <span key={section.key} className="inline-flex items-center gap-1 tabular-nums">
                 <span className="text-muted-foreground">{section.compactUnit}</span>
                 <Clock size={11} aria-hidden="true" />
-                {section.compactUnit !== 'H' && hours >= 24
-                  ? `${Math.floor(hours / 24)}d`
-                  : hours >= 1
-                    ? `${hours}h`
-                    : `${Math.max(1, minutes)}m`}
+                {cooldown}
               </span>
             )
           }

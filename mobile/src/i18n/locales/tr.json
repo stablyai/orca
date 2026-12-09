@@ -37,7 +37,12 @@
       "usageSignInLabel": "Oturum kapalı"
     },
     "usage": {
-      "percentLeft": "%{{value}} kaldı"
+      "percentLeft": "%{{value}} kaldı",
+      "balance": "Bakiye",
+      "balanceBreakdown": "Yüklenen: {{toppedUp}} · Verilen: {{granted}}",
+      "currencyBalance": "Bakiye ({{currency}})",
+      "insufficientBalance": "API çağrıları için bakiye yetersiz",
+      "noBalanceReported": "Bakiye bildirilmedi"
     },
     "hostSignIn": {
       "errors": {
@@ -432,6 +437,8 @@
       "moreActions": "Diğer işlemler"
     },
     "messageActionsSheet": {
+      "editAndResend": "Düzenle ve tekrar gönder",
+      "copyAndStartNewChat": "Kopyala, yeni sohbet aç",
       "clipboardRejected": "Metin panoya kopyalanamadı.",
       "copyFailed": "Kopyalanamadı",
       "copyMessage": "Mesajı kopyala",
@@ -860,6 +867,15 @@
       "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
       "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
       "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
+    },
+    "newChat": {
+      "busy": "Başka bir sohbet veya terminal açılıyor. Biraz bekleyip {{agent}} ile sohbet başlatmayı tekrar deneyin.",
+      "fullMessageUnavailable": "Mesajın tamamı yüklenemedi.",
+      "imageCopyFailed": "Bu mesajdaki görsel kopyalanamadı.",
+      "imagesNotCopied": "Bazı görseller yeni sohbete kopyalanamadı.",
+      "terminalImagesNotCopied": "Görseller terminale kopyalanamadı.",
+      "draftAdded": "Mesaj yeni sohbete eklendi.",
+      "draftNotAdded": "Yeni sohbetin giriş alanı zaten dolu. Mesaj eklenmedi."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} çevrimdışı · {{time}} itibarıyla",
@@ -1907,7 +1923,16 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Yeni bir sohbet başlat",
+        "compactContext": "Sohbet bağlamını sıkıştır",
+        "mcpManage": "MCP sunucularını yönet",
+        "model": "Modeli seç",
+        "effort": "Akıl yürütme düzeyini seç",
+        "planSwitch": "Plan moduna geç"
+      },
       "composer": {
+        "clearDescription": "Konuşma bağlamını temizle",
         "planMode": "Plan",
         "exitPlanMode": "Plan modundan çık",
         "pastedTextLabel": "Yapıştırılan metin",
@@ -4897,6 +4922,7 @@
       "planModelWithoutThinking": "“{{model}}” modeli düşünme çabası düzeyini desteklemiyor.",
       "planThinkingLevelInvalid": "“{{level}}” düşünme düzeyi {{model}} için geçerli değil.",
       "commandTemplateEmptyDictationCleanup": "Dikte düzeltmesi için komut şablonu boş.",
+      "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
       "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "promptTooLargeForArgument": "{{label}} istemi tek bir komut satırı argümanı olarak iletilemeyecek kadar büyük. Daha az değişikliği stage'e ekleyip yeniden deneyin.",
@@ -6975,6 +7001,8 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "workingCount": "{{count}} çalışıyor"
       },
+      "closeThread": "İleti dizisini kapat",
+      "closedThreads": "Kapatılan ileti dizileri",
       "newThreadTab": "Yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThread": "{{name}} içinde yeni ileti dizisi",
@@ -8292,7 +8320,7 @@
       "toolClaudePrepareFailed": "{{name}}, Claude Code'da hazırlanamadı. Araç yapılandırmasını kontrol edin.",
       "toolNameTaken": "Bu botta zaten {{name}} adlı bir araç var.",
       "toolNameTakenByAgent": "{{agent}} uygulamanızda zaten {{name}} adlı bir araç var ve bu bot da onu alıyor. --name ile başka bir ad seçin.",
-      "toolNameTakenByCodexStdio": "Codex’inizde {{name}} adlı yerel bir araç zaten var; bu nedenle bu botun {{name}} aracı çalışamaz. Bu botun aracını yeniden adlandırın.",
+      "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
       "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",
