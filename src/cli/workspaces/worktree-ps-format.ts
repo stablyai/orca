@@ -174,7 +174,9 @@ export function formatWorktreePs(
 ): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.worktrees.length === 0) {
-    return `No worktrees found.\n${scope}`
+    return result.truncated
+      ? `No matching worktrees in the rows scanned. Results are truncated.\n${scope}`
+      : `No worktrees found.\n${scope}`
   }
   const names = new Map(
     result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
