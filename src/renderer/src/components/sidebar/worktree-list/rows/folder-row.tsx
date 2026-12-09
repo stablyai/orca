@@ -30,7 +30,7 @@ import type { FolderWorkspaceItemRow } from '../listing/renderable-rows'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
-import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export type FolderWorkspaceRowContext = {
@@ -95,7 +95,7 @@ export function renderFolderWorkspaceOption(args: {
   const { ctx, row, vItem, lineage, frame } = args
   const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
-  const windowMarkerOwnerKey = getWorkspaceMarkerWindowKey(
+  const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorktree.id,
     folderWorktree.hostId,
     ctx.ownershipIndex

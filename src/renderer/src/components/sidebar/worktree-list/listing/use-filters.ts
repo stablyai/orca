@@ -2,7 +2,8 @@ import { useCallback } from 'react'
 import {
   canHidePoppedOut,
   isProjectWindow,
-  isSingleWorkspaceWindow
+  isSingleWorkspaceWindow,
+  isTabWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
@@ -126,6 +127,7 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 }
 
 export function useSidebarWorktreeFilters() {
+  const tabWindow = isTabWindow()
   const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const ignorePoppedOut = !canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
@@ -160,10 +162,12 @@ export function useSidebarWorktreeFilters() {
 
   return {
     filterState,
-    hasFilters: sidebarHasActiveFilters(filterState, {
-      ignoreProjectAndHost: projectScoped,
-      ignorePoppedOut
-    }),
+    hasFilters: tabWindow
+      ? false
+      : sidebarHasActiveFilters(filterState, {
+          ignoreProjectAndHost: projectScoped,
+          ignorePoppedOut
+        }),
     clearFilters: clearSidebarFiltersKeepingActiveRow,
     revealWorkspaceFilters
   }

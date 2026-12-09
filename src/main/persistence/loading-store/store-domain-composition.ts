@@ -148,7 +148,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
   }
   const writes = new PrimaryStateWriteOperations(runtime, serialization)
   const scheduling = new WriteSchedulingOperations(runtime, writes)
-  const flushBarriers = new WriteFlushBarrierOperations(runtime, writes)
+  const flushBarriers = new WriteFlushBarrierOperations(runtime, writes, { runtime, serialization })
   const preferences = new ProfilePreferences(runtime, scheduling)
   const repos = new RepoLifecycleOperations(runtime, scheduling)
   const bindingRecovery = new TerminalBindingRecoveryOperations(runtime)

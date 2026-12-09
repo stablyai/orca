@@ -12,13 +12,14 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
-import { ScopedWindowSidebarList } from './chrome/ScopedWindowSidebarList'
+import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
   isBotWindow,
   isProjectWindow,
   isSingleWorkspaceWindow,
+  isTabWindow,
   useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
@@ -97,6 +98,7 @@ function Sidebar({
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
   const botScoped = isBotWindow()
+  const tabWindow = isTabWindow()
   const workspaceScoped = isSingleWorkspaceWindow()
   const setScoped = projectScoped || botScoped || workspaceScoped
   const sidebarBody = useAppStore((s) =>
@@ -338,8 +340,10 @@ function Sidebar({
                       <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
                     </React.Suspense>
                   ) : workspaceScoped || projectScoped ? (
-                    <ScopedWindowSidebarList
+                    <ScopedWindowSidebarHost
+                      isTab={tabWindow}
                       projectRepoId={projectClaim?.repoId}
+                      onOpenBot={closeWorkspaceBoard}
                       worktreeScrollOffsetRef={worktreeScrollOffsetRef}
                       worktreeScrollAnchorRef={worktreeScrollAnchorRef}
                       workspaceBoardOpen={workspaceBoardOpen}

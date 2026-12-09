@@ -10,7 +10,7 @@ import { buildLineageRowProjection } from '@/components/sidebar/worktree-list/li
 import { useAppStore } from '@/store'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
-  getWorkspaceMarkerWindowKey,
+  getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import {
@@ -123,7 +123,7 @@ export function AttachedWorktreeCards({
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
   const markerOf = (worktree: Worktree, repo: Repo | undefined) => {
     const resolvedHostId = getWorktreeExecutionHostId(worktree, repo, lineOwnerHostId)
-    const ownerKey = getWorkspaceMarkerWindowKey(worktree.id, resolvedHostId, ownershipIndex)
+    const ownerKey = getSidebarWorkspaceMarkerWindowKey(worktree.id, resolvedHostId, ownershipIndex)
     return {
       windowMarkerOwnerKey: ownerKey,
       windowMarkerLabel: ownerKey ? formatWindowLabel(ownerKey, ownershipIndex.snapshot) : null

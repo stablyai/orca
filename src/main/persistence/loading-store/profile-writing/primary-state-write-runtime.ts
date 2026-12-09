@@ -26,6 +26,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'profileMaintenancePending'
   | 'profileStateAuthority'
   | 'protectedSecrets'
+  | 'quitPending'
   | 'quitFlushStarted'
   | 'state'
   | 'writeGeneration'

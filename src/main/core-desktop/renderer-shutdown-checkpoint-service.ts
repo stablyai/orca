@@ -126,8 +126,13 @@ function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointR
     }, SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS)
   })
   // Retry superseded staged writes without chasing unrelated mutations beyond the shutdown deadline.
+  // Skip synchronous leaf entry hashing here; if shutdown is cancelled or non-quit, the sliced seeder catches up.
   const flush = store
-    .flushPendingOrThrowAsync({ signal: controller.signal, drainToStableGeneration: false })
+    .flushPendingOrThrowAsync({
+      signal: controller.signal,
+      drainToStableGeneration: false,
+      skipEntryHashing: true
+    })
     .then((): ShutdownCheckpointResult => ({ ok: true }))
     .catch((error): ShutdownCheckpointResult => {
       console.error('[app] Failed to persist staged renderer state:', error)

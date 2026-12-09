@@ -76,4 +76,5 @@ export type SectionRowsArgs = {
   filterRepoIds: readonly string[]
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
+  ignoreHiddenProjects?: boolean
 }

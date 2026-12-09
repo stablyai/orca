@@ -1,5 +1,8 @@
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import {
+  indexHiddenProjects,
+  NO_HIDDEN_PROJECTS
+} from '../../../../../../shared/project/catalog/hidden-projects'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { shallow } from 'zustand/shallow'
 import type { AppState } from '@/store/types'
@@ -70,8 +73,19 @@ export function useVisibleSidebarWorktrees(args: {
   /** Pass only focused host so unrelated settings writes cannot invalidate the full workspace scan. */
   defaultHostId: ExecutionHostId
   agentSendTargetWorktreeId: string | null
+  ignoreBotListed?: boolean
+  ignoreHiddenProjects?: boolean
 }) {
-  const { filterState, sortBy, sortedIds, repoMap, worktreeLineageById, defaultHostId } = args
+  const {
+    filterState,
+    sortBy,
+    sortedIds,
+    repoMap,
+    worktreeLineageById,
+    defaultHostId,
+    ignoreBotListed = false,
+    ignoreHiddenProjects = false
+  } = args
   const {
     showSleepingWorkspaces,
     filterRepoIds,
@@ -139,8 +153,8 @@ export function useVisibleSidebarWorktrees(args: {
   })
 
   const hiddenProjects = useMemo(
-    () => indexHiddenProjects(repos, defaultHostId),
-    [repos, defaultHostId]
+    () => (ignoreHiddenProjects ? NO_HIDDEN_PROJECTS : indexHiddenProjects(repos, defaultHostId)),
+    [ignoreHiddenProjects, repos, defaultHostId]
   )
   const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
@@ -162,7 +176,7 @@ export function useVisibleSidebarWorktrees(args: {
           windowOwnership: windowOwnershipForList,
           thisWindowKey: thisWindowKeyForList,
           hidePoppedOutWorkspaces,
-          botListedWorktreeIdentities,
+          botListedWorktreeIdentities: ignoreBotListed ? undefined : botListedWorktreeIdentities,
           hideDefaultBranchWorkspace,
           hideAutomationGeneratedWorkspaces,
           hideCliCreatedWorkspaces,
@@ -195,6 +209,7 @@ export function useVisibleSidebarWorktrees(args: {
       windowOwnershipForList,
       thisWindowKeyForList,
       hidePoppedOutWorkspaces,
+      ignoreBotListed,
       botListedWorktreeIdentities,
       filterRepoIds,
       showSleepingWorkspaces,

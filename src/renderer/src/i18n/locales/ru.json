@@ -382,6 +382,50 @@
       "detailsRow": "Строка подробностей",
       "workspaceUnread": "Непрочитанное в этом рабочем пространстве",
       "unreadTab": "Непрочитанная вкладка"
+    },
+    "windowMarker": {
+      "inAnotherWindow": "В другом окне",
+      "inOtherWindows": "В других окнах",
+      "poppedOutTooltip": "В отдельном окне, нажмите, чтобы показать",
+      "aggregateNeedsYou": "{{count}} ждёт вас",
+      "aggregateFailed": "{{count}} с ошибкой",
+      "aggregateWorking": "{{count}} в работе",
+      "aggregateDone": "{{count}} готово"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Открыть в новом окне",
+      "openCountInNewWindow_one": "Открыть {{count}} рабочее пространство в новом окне",
+      "openCountInNewWindow_few": "Открыть {{count}} рабочих пространства в новом окне",
+      "openCountInNewWindow_many": "Открыть {{count}} рабочих пространств в новом окне",
+      "openCountInNewWindow_other": "Открыть {{count}} рабочих пространств в новом окне",
+      "openProjectInNewWindow": "Открыть проект в новом окне",
+      "moveToWindow": "Переместить в окно",
+      "showWindow": "Показать окно",
+      "mainWindow": "Главное окно",
+      "moveBackToMainWindow": "Вернуть в главное окно",
+      "moveCountBackToMainWindow": "Вернуть {{count}} в главное окно",
+      "showHostWindow": "{{host}} (показать окно)",
+      "moveHostBackToMain": "{{host}} (вернуть в главное)",
+      "floatingTerminal": "Плавающий терминал",
+      "destinationsFailed": "Не удалось загрузить действия окна.",
+      "busy": "Рабочее пространство уже перемещается между окнами.",
+      "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
+      "notFound": "Рабочее пространство больше недоступно.",
+      "failed": "Не удалось переместить рабочее пространство в окно.",
+      "projectOpenFailed": "Не удалось открыть проект в новом окне.",
+      "moveBackFailed": "Не удалось вернуть проект в главное окно.",
+      "thisComputer": "Этот компьютер"
+    },
+    "projectWindow": {
+      "searchProject": "Поиск в {{project}}",
+      "settingsOpensInMain": "Настройки (откроются в главном окне)",
+      "emptyWorkspaces": "В {{project}} нет рабочих пространств",
+      "markerWindow": "Окно {{number}}",
+      "markerOtherWindow": "Другое окно"
+    },
+    "botWindow": {
+      "offlineNotice": "Сервер не в сети. Действия недоступны до восстановления подключения.",
+      "offlineBot": "Бот не в сети"
     }
   },
   "app": {
@@ -2873,7 +2917,13 @@
     "toggleFullScreen": "Переключить полноэкранный режим",
     "undo": "Отменить",
     "unhide": "Показать все",
-    "zoom": "Изменить размер окна"
+    "zoom": "Изменить размер окна",
+    "bringAllToFront": "Все окна — на передний план",
+    "mainWindow": "Главное окно",
+    "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
+    "moveTabToNewWindow": "Переместить вкладку в новое окно",
+    "moveBackToMainWindow": "Вернуть в главное окно",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Открыть Orca",
@@ -5311,7 +5361,8 @@
         "61ed600d29": "В «{{value0}}» есть несохранённые изменения. Сохранить их перед закрытием?",
         "5b2c1a9e44": "CLI агента не найден — установите его или выберите агента по умолчанию в настройках.",
         "quitSnapshotSaveFailed": "Выход отменён: не удалось сохранить снимок сессии ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Перезагрузка отменена: не удалось сохранить снимок сессии ({{value0}})."
+        "reloadSnapshotSaveFailed": "Перезагрузка отменена: не удалось сохранить снимок сессии ({{value0}}).",
+        "heldInputRefusedDuringMove": "Часть ввода терминала не удалось доставить во время перемещения окон."
       },
       "TerminalSearch": {
         "db234b7519": "Закрыть",
@@ -8690,7 +8741,8 @@
           "keepDefaultBranch": "Кроме основной ветки",
           "keepDefaultBranchAria": "Оставлять основную ветку видимой, когда спящие рабочие пространства скрыты",
           "otherClients": "Скрыть рабочие пространства других клиентов",
-          "otherClientsAria": "Скрыть рабочие пространства, созданные другими клиентами Orca на общих удалённых серверах"
+          "otherClientsAria": "Скрыть рабочие пространства, созданные другими клиентами Orca на общих удалённых серверах",
+          "poppedOut": "Скрыть вынесенные в отдельные окна рабочие пространства"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Все серверы",
@@ -30944,7 +30996,8 @@
       "deliveryUnconfirmed": "Доставка не подтверждена",
       "starting": "Запуск…",
       "notStarted": "Не запущен",
-      "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}."
+      "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}.",
+      "claimWindowFailed": "Не удалось добавить эту группу в это окно."
     },
     "host": {
       "errors": {
@@ -32502,7 +32555,8 @@
       "hideShared": "Скрыть агентов с общим доступом",
       "hideSleepingBots": "Скрыть спящие Bots",
       "hideSleepingBotsAria": "Скрыть Bots, у которых нет запущенных задач, запросов к вам или непрочитанных событий",
-      "noneMatch": "По этим фильтрам не найдено ни одного Bot."
+      "noneMatch": "По этим фильтрам не найдено ни одного Bot.",
+      "hidePoppedOut": "Скрыть ботов в отдельных окнах"
     },
     "toolApp": {
       "address": "Адрес",
@@ -32727,6 +32781,45 @@
       "viewTabs": "Показать вкладки",
       "viewing": "Рабочее пространство пользователя {{name}}",
       "youOwner": "Вы · владелец"
+    },
+    "windowMenu": {
+      "busy": "Бот уже перемещается между окнами.",
+      "notFound": "Бот больше недоступен.",
+      "failed": "Не удалось открыть бота в новом окне.",
+      "moveBackFailed": "Не удалось вернуть бота в главное окно.",
+      "moveBackToMainWindow": "Вернуть в главное окно",
+      "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
+      "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
+      "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
+      "openCountInNewWindow_other": "Открыть {{count}} ботов в новом окне"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Приостановить ботов",
+      "pauseCount_one": "Приостановить {{count}} бота",
+      "pauseCount_few": "Приостановить {{count}} бота",
+      "pauseCount_many": "Приостановить {{count}} ботов",
+      "pauseCount_other": "Приостановить {{count}} ботов",
+      "resumeCount_one": "Возобновить {{count}} бота",
+      "resumeCount_few": "Возобновить {{count}} бота",
+      "resumeCount_many": "Возобновить {{count}} ботов",
+      "resumeCount_other": "Возобновить {{count}} ботов",
+      "markCountRead": "Отметить {{count}} как прочитанные",
+      "markCountUnread": "Отметить {{count}} как непрочитанные",
+      "deleteDisabled": "Удалить ботов…",
+      "deleteCount_one": "Удалить {{count}} бота…",
+      "deleteCount_few": "Удалить {{count}} бота…",
+      "deleteCount_many": "Удалить {{count}} ботов…",
+      "deleteCount_other": "Удалить {{count}} ботов…",
+      "deleteTitle_one": "Удалить {{count}} бота?",
+      "deleteTitle_few": "Удалить {{count}} бота?",
+      "deleteTitle_many": "Удалить {{count}} ботов?",
+      "deleteTitle_other": "Удалить {{count}} ботов?",
+      "deleteDescription": "Их папки с личностью и памятью останутся на диске: {{names}}.",
+      "deleteConfirm_one": "Удалить {{count}} бота",
+      "deleteConfirm_few": "Удалить {{count}} бота",
+      "deleteConfirm_many": "Удалить {{count}} ботов",
+      "deleteConfirm_other": "Удалить {{count}} ботов",
+      "andMore": "{{names}} и ещё {{count}}"
     }
   },
   "plugins": {
@@ -33329,5 +33422,66 @@
       "earlierSuffix": "(предыдущая заметка)",
       "fromSuffix": "(заметка от {{clock}})"
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Вернуть",
+      "moveBackToMain": "Вернуть в главное окно",
+      "moveBackToProject": "Вернуть в окно проекта",
+      "moveBackToBot": "Вернуть в окно бота"
+    },
+    "tabHeader": {
+      "moveBackTo": "Вернуть в {{window}}",
+      "showWindow": "Показать {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "Все вкладки находятся в других окнах"
+    },
+    "ownership": {
+      "showAction": "Показать",
+      "moveFailedTitle": "Не удалось переместить рабочее пространство в окно",
+      "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
+      "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
+      "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} создано в {{window}}",
+      "projectDescription": "{{project}} находится в отдельном окне.",
+      "show": "Показать",
+      "openWindow": "Открыть {{window}}",
+      "agentLaunchFailedTitle": "Не удалось запустить агента в {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} создано, но агент не запустился: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} создано, но агент не запустился. Откройте его, чтобы запустить агента вручную.",
+      "agentLaunchTimedOutTitle": "Истекло время ожидания {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} создано, но {{window}} не подтвердило запуск агента. Откройте {{window}} для проверки перед повторным запуском.",
+      "promptCopied": "Запрос скопирован в буфер обмена",
+      "copyPrompt": "Копировать запрос",
+      "launchUnavailable": "Запуск агента в другом окне недоступен.",
+      "launchFailedFallback": "Не удалось запустить агента в окне-владельце."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Рабочее пространство не найдено в окне-владельце."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Не удалось переместить плавающий терминал в это окно."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Переместить в новое окно",
+    "moveToWindow": "Переместить в окно",
+    "moveGroupToNewWindow": "Переместить группу в новое окно",
+    "moveGroupToWindow": "Переместить группу в окно",
+    "busy": "Это рабочее пространство уже перемещается между окнами.",
+    "notFound": "Эта вкладка больше не открыта.",
+    "failed": "Не удалось переместить в это окно.",
+    "showWindow": "Показать окно",
+    "moveBack": "Вернуть",
+    "moveBackFailed": "Не удалось вернуть вкладки.",
+    "chip_one": "{{count}} вкладка в {{window}}",
+    "chip_few": "{{count}} вкладки в {{window}}",
+    "chip_many": "{{count}} вкладок в {{window}}",
+    "chip_other": "{{count}} вкладок в {{window}}"
   }
 }
