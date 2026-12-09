@@ -32,11 +32,12 @@ export function buildWindowsRunnerScript(script: string): string {
     }
     // cmd joins a line ending in ^ with the next one, and that ^ escapes the next line's first
     // character, so the joined line keeps it. A rem line does not continue; a :: line does.
-    const segment = continuedCommand ? rawLine.trimEnd() : rawLine.trim()
+    // Trailing blanks stay: a ^ before one escapes it and ends the line.
+    const segment = continuedCommand ? rawLine : rawLine.trimStart()
     const command = `${continuedCommand}${segment}`
     const continues = continuedCommand
-      ? segment === '' || endsWithLineContinuation(segment, 1)
-      : endsWithLineContinuation(segment, 0) && (state.inForSet || !startsWithRem(segment))
+      ? segment === '' || continuesOnNextLine(segment, 1)
+      : continuesOnNextLine(segment, 0) && (state.inForSet || !startsWithRem(segment))
     continuedCommand = continues ? command : ''
     if (continues) {
       continue
@@ -208,32 +209,29 @@ function startsWithRem(line: string): boolean {
 }
 
 function ifConditionEnd(line: string, from: number): number {
-  let [start, end] = cmdToken(line, from, IF_ARGUMENT_SEPARATORS)
-  let token = line.slice(start, end).toLowerCase()
+  let { token, end } = cmdToken(line, from, IF_ARGUMENT_SEPARATORS)
   if (token === '/i') {
-    ;[start, end] = cmdToken(line, end, IF_ARGUMENT_SEPARATORS)
-    token = line.slice(start, end).toLowerCase()
+    ;({ token, end } = cmdToken(line, end, IF_ARGUMENT_SEPARATORS))
   }
   if (token === 'not') {
-    ;[start, end] = cmdToken(line, end, IF_ARGUMENT_SEPARATORS)
-    token = line.slice(start, end).toLowerCase()
+    ;({ token, end } = cmdToken(line, end, IF_ARGUMENT_SEPARATORS))
   }
   if (!token) {
     return -1
   }
   if (!IF_UNARY_OPERATORS.has(token)) {
     // The left operand is read; == may carry the right operand with it.
-    ;[start, end] = cmdToken(line, end, IF_OPERATOR_SEPARATORS)
-    const operator = line.slice(start, end).toLowerCase()
-    if (operator.length > 2 && operator.startsWith('==')) {
-      return end
+    const operator = cmdToken(line, end, IF_OPERATOR_SEPARATORS)
+    if (operator.token.length > 2 && operator.token.startsWith('==')) {
+      return operator.end
     }
-    if (!IF_COMPARISON_OPERATORS.has(operator)) {
+    if (!IF_COMPARISON_OPERATORS.has(operator.token)) {
       return -1
     }
+    end = operator.end
   }
-  ;[start, end] = cmdToken(line, end, IF_ARGUMENT_SEPARATORS)
-  return start === end ? -1 : end
+  const rightOperand = cmdToken(line, end, IF_ARGUMENT_SEPARATORS)
+  return rightOperand.token ? rightOperand.end : -1
 }
 
 // End of the do after a for set's closing ), or -1 when cmd cannot parse it.
@@ -242,16 +240,29 @@ function forDoEnd(line: string, setEnd: number): number {
   return doEnd !== -1 && (line[doEnd] === ' ' || line[doEnd] === '\t') ? doEnd : -1
 }
 
-function cmdToken(line: string, from: number, separators: string): [number, number] {
+// Reads the lowercased token after the separators and returns the index after it.
+function cmdToken(line: string, from: number, separators: string): { token: string; end: number } {
   let start = from
   while (start < line.length && separators.includes(line[start])) {
     start++
   }
-  return [start, scanUntil(line, start, `${separators}&|<>()`)]
+  const end = scanUntil(line, start, `${separators}&|<>()`)
+  return { token: line.slice(start, end).toLowerCase(), end }
 }
 
 // Index of the first terminator outside quotes and ^ escapes, or line.length.
 function scanUntil(line: string, from: number, terminators: string): number {
+  return Math.min(walkCmdText(line, from, terminators), line.length)
+}
+
+// cmd continues a line only when its very last character is a ^ outside quotes and not escaped.
+function continuesOnNextLine(line: string, from: number): boolean {
+  return line.endsWith('^') && walkCmdText(line, from, '') > line.length
+}
+
+// Steps over quoted text and ^ escapes up to a terminator. A ^ on the last character steps
+// over the line break it escapes, one past line.length.
+function walkCmdText(line: string, from: number, terminators: string): number {
   let index = from
   while (index < line.length && !terminators.includes(line[index])) {
     if (line[index] === '"') {
@@ -261,27 +272,7 @@ function scanUntil(line: string, from: number, terminators: string): number {
       index += line[index] === '^' ? 2 : 1
     }
   }
-  return Math.min(index, line.length)
-}
-
-// True when the line ends in a ^ that is outside quotes and not itself escaped.
-function endsWithLineContinuation(line: string, from: number): boolean {
-  if (!line.endsWith('^')) {
-    return false
-  }
-  let index = from
-  while (index < line.length - 1) {
-    if (line[index] === '"') {
-      const closingQuote = line.indexOf('"', index + 1)
-      if (closingQuote === -1) {
-        return false
-      }
-      index = closingQuote + 1
-    } else {
-      index += line[index] === '^' ? 2 : 1
-    }
-  }
-  return index === line.length - 1
+  return index
 }
 
 function skipBlanks(line: string, from: number): number {

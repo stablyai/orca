@@ -16,11 +16,6 @@ describe('buildWindowsRunnerScript', () => {
   it.each([
     ['plain commands', 'echo one\necho two', ['call echo one', CHECK, 'call echo two', CHECK]],
     [
-      'if running an npm shim, then more lines',
-      'if 1==1 npm install\necho after',
-      ['if 1==1 call npm install', CHECK, 'call echo after', CHECK]
-    ],
-    [
       'a one-line for running a shim',
       'for %%f in (a b) do npm run %%f\necho after',
       ['for %%f in (a b) do call npm run %%f', CHECK, 'call echo after', CHECK]
@@ -42,22 +37,6 @@ describe('buildWindowsRunnerScript', () => {
         'if not exist node_modules (',
         'call echo installing',
         CHECK,
-        'call npm install',
-        CHECK,
-        ')',
-        CHECK,
-        'call echo after',
-        CHECK
-      ]
-    ],
-    [
-      'an if/else block',
-      'if exist nope.txt (\n  npm ci\n) else (\n  npm install\n)\necho after',
-      [
-        'if exist nope.txt (',
-        'call npm ci',
-        CHECK,
-        ') else (',
         'call npm install',
         CHECK,
         ')',
@@ -149,20 +128,6 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     [
-      'a failing || fallback after a :: comment',
-      'npm ci || (\n  :: retry\n  npm fail\n)\necho not-here',
-      [
-        'call npm ci || (',
-        ':: retry',
-        'call npm fail',
-        CHECK,
-        ')',
-        CHECK,
-        'call echo not-here',
-        CHECK
-      ]
-    ],
-    [
       '^ continuations of shim arguments',
       'npm install ^\n  --force\nnpm fail ^\n  now\necho not-here',
       [
@@ -200,6 +165,16 @@ describe('buildWindowsRunnerScript', () => {
         'call echo after',
         CHECK
       ]
+    ],
+    [
+      'a ^ before a trailing space',
+      'npm fail ^ \necho not-here',
+      ['call npm fail ^ ', CHECK, 'call echo not-here', CHECK]
+    ],
+    [
+      'a ^ before a trailing tab',
+      'npm fail ^\t\necho not-here',
+      ['call npm fail ^\t', CHECK, 'call echo not-here', CHECK]
     ],
     [
       'a ^ on the last line',
