@@ -2,11 +2,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
 import type { BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemsHost } from './bot-items-runtime'
 import { botItemsStoreFile } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
+import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 
 const state = vi.hoisted(() => ({ directory: '/profile' }))
 const directories: string[] = []
@@ -228,4 +231,56 @@ it('opens an unopened on-disk items store for waitEnded and startup recovery, an
   expect(sendMail).toHaveBeenCalledOnce()
   host.dispose()
   recoveryHost.dispose()
+})
+
+it('runs ownerAnswer through the production BotItemsHost.store() tracking wrapper', async () => {
+  state.directory = await mkdtemp(join(tmpdir(), 'orca-item-owner-answer-host-'))
+  directories.push(state.directory)
+  const db = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
+  const host = hostWith({ db })
+  const actor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
+  try {
+    const store = host.store(false)
+    const { uid } = await store.add(
+      {
+        ownerBotId: actor.botId,
+        chatId: actor.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Confirm rollout',
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    await store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: {
+          questions: [{ prompt: 'Ship now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+        }
+      },
+      actor
+    )
+    const questionEventId = (await store.get(uid))!.questionEvent!
+    const mineRead = host.itemWrites.itemsRevision([uid])
+    const otherRead = host.itemWrites.itemsRevision(['unrelated-item'])
+    const beforeHostRevision = host.itemWrites.value
+
+    const outcome = await store.ownerAnswer(
+      uid,
+      { questionEventId, replies: ['Yes'], idempotencyKey: 'host-wrap-1' },
+      { kind: 'owner' }
+    )
+
+    expect(outcome).toMatchObject({ uid, replayed: false })
+    expect(host.itemWrites.itemsUnchanged(mineRead)).toBe(false)
+    expect(host.itemWrites.itemsUnchanged(otherRead)).toBe(true)
+    expect(host.itemWrites.value).toBeGreaterThan(beforeHostRevision)
+    expect((await store.get(uid))?.status).toBe('working')
+  } finally {
+    host.dispose()
+    db.dispose()
+    closeBotsDbStores()
+  }
 })

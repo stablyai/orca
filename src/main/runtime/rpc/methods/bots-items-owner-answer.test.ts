@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { botItemEventId, type BotItem } from '../../../../shared/bots/bot-items'
 import { botItemPickedReplies, botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
-import { botItemWordsBesideAnswers } from '../../../../shared/bots/bot-item-answer-lines'
+import {
+  botItemAnswer,
+  botItemWordsBesideAnswers
+} from '../../../../shared/bots/bot-item-answer-lines'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { sendOwedBotItemMailOnce } from '../../../bots/bot-item-owed-mail'
+import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -50,11 +55,29 @@ afterEach(() => {
   harnesses.splice(0).forEach((h) => h.dispose())
 })
 
-function createHarness(): Harness {
+function createHarness(options?: {
+  failMailAttempts?: number
+  onResolveItem?: () => Promise<void> | void
+}): Harness {
   const items = BotItemsStore.open(':memory:')
   const mail = new OrchestrationDb(':memory:')
   const notified: string[] = []
   const changedUids: string[] = []
+  let remainingMailFailures = options?.failMailAttempts ?? 0
+  const wrappedStore = options?.onResolveItem
+    ? new Proxy(items, {
+        get(target, prop, receiver) {
+          const value: unknown = Reflect.get(target, prop, receiver)
+          if ((prop === 'get' || prop === 'byNumber') && typeof value === 'function') {
+            return async (...args: unknown[]) => {
+              await options.onResolveItem?.()
+              return Reflect.apply(value, target, args)
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+    : items
   const chats = new Map([
     [
       CHAT_ID,
@@ -103,8 +126,8 @@ function createHarness(): Harness {
       assertEnabled: () => {}
     },
     botItems: {
-      store: () => items,
-      openedStore: () => items,
+      store: () => wrappedStore,
+      openedStore: () => wrappedStore,
       views: async (records: readonly ReturnType<BotItemsStore['get']>[]) =>
         records.filter(Boolean).map((record) => ({
           uid: record!.uid,
@@ -133,12 +156,23 @@ function createHarness(): Harness {
         changedUids.push(...records.map((entry) => entry.uid))
       },
       sendOwedMail: async () => {
-        const { mails } = items.owedMail(0)
-        for (const owed of mails) {
-          if (await sendBotItemMail(runtime, owed)) {
-            items.markMailSent(owed.changes.map(({ event }) => event.id))
-          }
-        }
+        await sendOwedBotItemMailOnce(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendOwedBotItemMailOnce only calls owedMail and markMailSent on the store.
+          {
+            owedMail: async (after: number) => items.owedMail(after),
+            markMailSent: async (ids: readonly number[]) => {
+              items.markMailSent(ids)
+            }
+          } as unknown as BotItemsRemote,
+          async (owed) => {
+            if (remainingMailFailures > 0) {
+              remainingMailFailures -= 1
+              throw new Error('simulated transient mail failure')
+            }
+            return sendBotItemMail(runtime, owed)
+          },
+          () => {}
+        )
       }
     }
   } as unknown as OrcaRuntimeService
@@ -630,5 +664,149 @@ describe('bots.items.owner.answer', () => {
       { caller: DESKTOP_RPC_CALLER, callerScope: OWNER_RPC_CALLER_SCOPE }
     )
     expect(desktopRes.ok).toBe(true)
+  })
+
+  it('matches exact option labels containing arrow syntax before qualified parsing', async () => {
+    const h = createHarness()
+    const created = h.createNeedsYouItem({
+      questions: [
+        {
+          prompt: 'Choice?',
+          options: [{ label: 'Choice? → Yes' }, { label: 'No' }]
+        }
+      ]
+    })
+
+    const res = await h.call({
+      botId: BOT.id,
+      item: created.uid,
+      questionEventId: created.questionEventId,
+      replies: ['Choice? → Yes']
+    })
+
+    expect(res.ok).toBe(true)
+    const events = h.items.events(created.uid, 0, 20)
+    const question = events.find((entry) => botItemEventId(entry.id) === created.questionEventId)!
+    const comment = events.find(
+      (entry) => entry.kind === 'commented' && entry.actor.kind === 'owner'
+    )!
+    expect(comment.data.text).toBe('Choice? → Yes')
+    expect(
+      botItemPickedReplies(botItemQuestionShape(question.data), comment.data).map((picks) =>
+        picks.map((option) => option.label)
+      )
+    ).toEqual([['Choice? → Yes']])
+  })
+
+  it('resolves repeated question heads across multi-line prompts in reply order', async () => {
+    const h = createHarness()
+    const created = h.createNeedsYouItem({
+      questions: [
+        { prompt: 'Deploy?\nStaging', options: [{ label: 'Yes' }, { label: 'No' }] },
+        { prompt: 'Deploy?\nProduction', options: [{ label: 'Yes' }, { label: 'No' }] }
+      ]
+    })
+
+    const res = await h.call({
+      botId: BOT.id,
+      item: created.uid,
+      questionEventId: created.questionEventId,
+      replies: ['Deploy? → Yes', 'Deploy? → No']
+    })
+
+    expect(res.ok).toBe(true)
+    const events = h.items.events(created.uid, 0, 20)
+    const question = events.find((entry) => botItemEventId(entry.id) === created.questionEventId)!
+    const comment = events.find(
+      (entry) => entry.kind === 'commented' && entry.actor.kind === 'owner'
+    )!
+    expect(comment.data.text).toBe('Deploy? → Yes\nDeploy? → No')
+    const shape = botItemQuestionShape(question.data)
+    expect(botItemAnswer(shape, 0, comment.data)).toEqual({ words: 'Yes', picked: true })
+    expect(botItemAnswer(shape, 1, comment.data)).toEqual({ words: 'No', picked: true })
+  })
+
+  it('drains still-owed mail on a matching idempotent retry without duplicating accepted mail', async () => {
+    const h = createHarness({ failMailAttempts: 1 })
+    const created = h.createNeedsYouItem({
+      questions: [{ prompt: 'Ship now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+    })
+    const params = {
+      botId: BOT.id,
+      item: created.uid,
+      questionEventId: created.questionEventId,
+      replies: ['Yes'],
+      idempotencyKey: 'retry-owed-mail'
+    }
+
+    const first = await h.call(params)
+    expect(first.ok).toBe(true)
+    expect(h.changedUids).toEqual([created.uid])
+    // Initial mail delivery failed and left the answer mail owed.
+    expect(h.notified).toEqual([])
+    expect(h.items.owedMail(0).mails).toHaveLength(1)
+
+    // Matching retry replays cleanly without re-notifying changedUids, and drains the owed mail.
+    const second = await h.call(params)
+    expect(second.ok).toBe(true)
+    if (second.ok) {
+      expect(second.result).toMatchObject({ replayed: true })
+    }
+    expect(h.changedUids).toEqual([created.uid])
+    expect(h.notified).toEqual([`orca_session_id:${CHAT_ID}`])
+    expect(h.items.owedMail(0).mails).toEqual([])
+
+    // Another retry after delivery does not duplicate mail or wake notifications.
+    const third = await h.call(params)
+    expect(third.ok).toBe(true)
+    expect(h.notified).toEqual([`orca_session_id:${CHAT_ID}`])
+  })
+
+  it('rechecks plugin approval after async item lookup and aborts before writing', async () => {
+    let active = true
+    let assertActiveCalls = 0
+    let caughtError: unknown
+    const h = createHarness({
+      onResolveItem: async () => {
+        active = false
+      }
+    })
+    const created = h.createNeedsYouItem({
+      questions: [{ prompt: 'Approve?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+    })
+    const beforeCount = h.items.events(created.uid, 0, 50).length
+
+    const res = await h.call(
+      {
+        botId: BOT.id,
+        item: created.uid,
+        questionEventId: created.questionEventId,
+        replies: ['Yes']
+      },
+      {
+        onHandlerError: (error) => {
+          caughtError = error
+        },
+        plugin: {
+          key: 'acme.board',
+          name: 'Board',
+          assertActive: () => {
+            assertActiveCalls += 1
+            if (!active) {
+              throw Object.assign(new Error('plugin approval revoked'), {
+                code: 'consent_required'
+              })
+            }
+          }
+        }
+      }
+    )
+
+    expect(res.ok).toBe(false)
+    expect(assertActiveCalls).toBe(1)
+    expect(caughtError).toMatchObject({ code: 'consent_required' })
+    expect(h.items.get(created.uid)?.status).toBe('needs_you')
+    expect(h.items.events(created.uid, 0, 50)).toHaveLength(beforeCount)
+    expect(h.notified).toEqual([])
   })
 })

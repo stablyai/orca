@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BOT_ITEM_STATUSES } from '../../../../shared/bots/bot-items'
@@ -22,6 +23,13 @@ const BOT_ITEM_FAILURES: ReadonlyMap<string, [PluginErrorCode, string]> = new Ma
 function mapBotItemError(error: unknown): never {
   if (error instanceof PluginRuntimeCallError && error.cause instanceof Error) {
     const raw = error.cause
+    // Preserve approval/cancellation refusals thrown by context.plugin.assertActive() inside the RPC handler.
+    if (
+      raw.cause instanceof PluginHostCallError ||
+      (raw.cause instanceof Error && raw.cause.name === 'AbortError')
+    ) {
+      throw raw.cause
+    }
     const code = 'code' in raw && typeof raw.code === 'string' ? raw.code : undefined
     const mapped = code ? BOT_ITEM_FAILURES.get(code) : undefined
     if (mapped) {
@@ -51,6 +59,14 @@ const ownerAnswerRpcResult = lazyZodSchema(() =>
   })
 )
 
+/** Bounded, collision-resistant per-plugin idempotency namespace well within the 256-char RPC limit. */
+function scopedPluginIdempotencyKey(pluginId: string, key: string): string {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([pluginId, key]))
+    .digest('hex')
+  return `plugin:v1:${digest}`
+}
+
 export const PLUGIN_BOT_ITEM_HANDLERS = {
   'bots.answerItem': bind(api['bots.answerItem'], async (params, ctx) => {
     const { bots } = botsListAnswer.parse(
@@ -74,9 +90,9 @@ export const PLUGIN_BOT_ITEM_HANDLERS = {
       questionEventId: params.questionEventId,
       ...(params.replies ? { replies: params.replies } : {}),
       ...(params.text !== undefined ? { text: params.text } : {}),
-      // Scoped to this plugin so one plugin's idempotency keys never collide with another's.
+      // Scoped to this plugin with bounded length so max-length plugin ids and keys stay within the RPC limit.
       ...(params.idempotencyKey
-        ? { idempotencyKey: `plugin:${ctx.pluginId}:${params.idempotencyKey}` }
+        ? { idempotencyKey: scopedPluginIdempotencyKey(ctx.pluginId, params.idempotencyKey) }
         : {})
     }).catch(mapBotItemError)
     const answer = ownerAnswerRpcResult.parse(raw)

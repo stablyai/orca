@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Answers a bot item's open Needs you question as the host owner, moving the item back to In progress and delivering item mail to wake the bot. Refuses with `conflict` if the item is closed, no longer Needs you, or `questionEventId` no longer matches. Pass `idempotencyKey` so retries return the recorded answer without duplicating events or mail. Since host API 1.11. */
+    /** Answers a bot item's open Needs you question as the host owner, moving the item back to In progress and delivering item mail to wake the bot. Refuses with `conflict` if the item is closed, no longer Needs you, or `questionEventId` no longer matches. When two open questions offer the same label, pass "<question> → <label>" in `replies`. Pass `idempotencyKey` so retries return the recorded answer without duplicating events or mail. Since host API 1.11. */
     "bots.answerItem": {
       params: { bot: string; item: string; questionEventId: string; replies?: string[]; text?: string; idempotencyKey?: string }
       result: { itemUid: string; itemNumber: number; status: "planned" | "working" | "waiting" | "needs_you" | "done" | "canceled"; eventId: string; replayed: boolean }

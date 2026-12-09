@@ -59,6 +59,8 @@ export const BOT_ITEM_OWNER_ANSWER_METHOD = defineMethod({
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
+    // Recheck plugin approval after async item lookup, right before mutating store state.
+    context.plugin?.assertActive?.()
     const outcome = await store.ownerAnswer(
       item.uid,
       {
@@ -72,8 +74,9 @@ export const BOT_ITEM_OWNER_ANSWER_METHOD = defineMethod({
     const updated = (await store.get(item.uid)) ?? item
     if (!outcome.replayed) {
       botItems.changed([updated])
-      await botItems.sendOwedMail()
     }
+    // Drain owed mail on matching retries too so an initial mail-delivery failure recovers without duplicating accepted mail.
+    await botItems.sendOwedMail()
     const [shown] = botItemsForClient(await botItems.views([updated]), context)
     return {
       item: shown!,

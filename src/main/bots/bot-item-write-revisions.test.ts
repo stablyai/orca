@@ -6,14 +6,19 @@ describe('BotItemWriteRevisions', () => {
     const revisions = new BotItemWriteRevisions()
     const read = revisions.itemsRevision(['mine'])
     revisions.sent('comment', ['theirs', 'text'])
+    revisions.sent('ownerAnswer', ['theirs', { questionEventId: 1, text: 'Yes' }])
     revisions.sent('ownerStatus', [{ uids: ['theirs'], to: 'done' }])
     revisions.sent('markFacts', ['bot', ['mine']])
     revisions.sent('markMailSent', [[1, 2]])
     revisions.sent('add', [{ ownerBotId: 'bot', title: 'fresh' }])
     expect(revisions.itemsUnchanged(read)).toBe(true)
 
-    revisions.sent('reassign', ['mine', { kind: 'owner' }])
+    revisions.sent('ownerAnswer', ['mine', { questionEventId: 1, text: 'Yes' }])
     expect(revisions.itemsUnchanged(read)).toBe(false)
+
+    const afterAnswer = revisions.itemsRevision(['mine'])
+    revisions.sent('reassign', ['mine', { kind: 'owner' }])
+    expect(revisions.itemsUnchanged(afterAnswer)).toBe(false)
   })
 
   it('moves a read for every list a write names its items in', () => {

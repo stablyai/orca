@@ -9,17 +9,14 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import {
+  botItemLineHeads,
   botItemPicksText,
   botItemQuestionShape,
   botItemQuickReplyText,
   type BotItemDecision,
   type BotItemQuestionShape
 } from '../../shared/bots/bot-item-ask'
-import {
-  botItemAnswersText,
-  botItemNamedAnswerLines,
-  botItemRideAlongText
-} from '../../shared/bots/bot-item-answer-lines'
+import { botItemAnswersText, botItemRideAlongText } from '../../shared/bots/bot-item-answer-lines'
 import type SyncDatabase from '../sqlite/sync-database'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemText, type BotItemOwnerActor } from './bot-items-input'
@@ -95,13 +92,37 @@ function findDecisionOption(decision: BotItemDecision, label: string) {
 
 function matchReplyToDecision(
   shape: BotItemQuestionShape,
-  rawReply: string
+  rawReply: string,
+  claimed: readonly boolean[]
 ): { index: number; label: string } {
-  const named = botItemNamedAnswerLines(shape, rawReply)
-  const namedIndex = named.findIndex((entry) => entry !== null)
-  if (namedIndex !== -1) {
-    const decision = shape.decisions[namedIndex]!
-    const words = named[namedIndex]!.words
+  // Check unambiguous exact option labels first so an option label containing "→" matches directly.
+  const exactMatches = shape.decisions.flatMap((decision, index) => {
+    const option = findDecisionOption(decision, rawReply)
+    return option ? [{ index, label: option.label }] : []
+  })
+  if (exactMatches.length === 1) {
+    return exactMatches[0]!
+  }
+
+  // Fall back to qualified "<question> → <label>" matching, preserving named-line order across
+  // repeated question heads (longest head wins; equal-length heads advance to the next unclaimed).
+  const heads = botItemLineHeads(shape, rawReply)
+  let best = -1
+  heads.forEach((head, index) => {
+    if (head === undefined) {
+      return
+    }
+    const bestLength = best === -1 ? -1 : (heads[best]?.length ?? -1)
+    const longer = head.length > bestLength
+    const free = head.length === bestLength && claimed[best] && !claimed[index]
+    if (longer || free) {
+      best = index
+    }
+  })
+  if (best !== -1) {
+    const decision = shape.decisions[best]!
+    const head = heads[best]!
+    const words = rawReply.slice(head.length).trim()
     const option = findDecisionOption(decision, words)
     if (!option) {
       const available = decision.replies.map((entry) => entry.label).join(', ')
@@ -112,16 +133,10 @@ function matchReplyToDecision(
           : `Question ${JSON.stringify(decision.question)} has no quick-reply options; pass --text instead.`
       )
     }
-    return { index: namedIndex, label: option.label }
+    return { index: best, label: option.label }
   }
-  const matches = shape.decisions.flatMap((decision, index) => {
-    const option = findDecisionOption(decision, rawReply)
-    return option ? [{ index, label: option.label }] : []
-  })
-  if (matches.length === 1) {
-    return matches[0]!
-  }
-  if (matches.length > 1) {
+
+  if (exactMatches.length > 1) {
     throw new BotItemError(
       'invalid_argument',
       `Reply ${JSON.stringify(rawReply)} matches multiple questions; prefix it with "<question> → ${rawReply}".`
@@ -165,8 +180,9 @@ export function resolveOwnerAnswerText(
   }
 
   const chosenByDecision = shape.decisions.map(() => new Set<string>())
+  const claimedByDecision = shape.decisions.map(() => false)
   for (const rawReply of rawReplies) {
-    const matched = matchReplyToDecision(shape, rawReply)
+    const matched = matchReplyToDecision(shape, rawReply, claimedByDecision)
     const decision = shape.decisions[matched.index]!
     const chosen = chosenByDecision[matched.index]!
     if (!decision.multi && chosen.size > 0 && !chosen.has(matched.label)) {
@@ -178,6 +194,7 @@ export function resolveOwnerAnswerText(
       )
     }
     chosen.add(matched.label)
+    claimedByDecision[matched.index] = true
   }
 
   const picks = shape.decisions.map((decision, index) => {

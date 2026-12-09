@@ -378,4 +378,79 @@ describe('plugin host API bots.answerItem', () => {
     expect(shareHarness.items.get(shareItem.uid)?.status).toBe('needs_you')
     expect(h.items.get(created.uid)?.status).toBe('needs_you')
   })
+
+  it('keeps namespaced idempotency keys within the 256-char RPC limit for max-length plugin ids and keys', async () => {
+    const h = createPluginHarness()
+    const created = h.createNeedsYouItem()
+    const audit = {
+      record: async (entry: PluginAuditEntry) => {
+        h.auditEntries.push(entry)
+      }
+    }
+    const maxPluginId = `${'a'.repeat(64)}.${'b'.repeat(64)}`
+    const otherMaxPluginId = `${'a'.repeat(64)}.${'c'.repeat(64)}`
+    const maxKey = 'k'.repeat(128)
+    expect(maxPluginId).toHaveLength(129)
+    expect(maxKey).toHaveLength(128)
+
+    const first = await executePluginHostCall({
+      pluginId: maxPluginId,
+      method: 'bots.answerItem',
+      params: {
+        bot: BOT.id,
+        item: created.uid,
+        questionEventId: created.questionEventId,
+        replies: ['Canary'],
+        idempotencyKey: maxKey
+      },
+      surface: 'worker',
+      grantedCapabilities: ['bots:answer'],
+      services: h.services,
+      audit
+    })
+    expect(first).toMatchObject({ ok: true, value: { replayed: false, status: 'working' } })
+
+    const commentEvent = h.items
+      .events(created.uid, 0, 20)
+      .find((entry) => entry.kind === 'commented' && entry.actor.kind === 'owner')!
+    const storedKey = commentEvent.data.requestId
+    expect(typeof storedKey).toBe('string')
+    expect((storedKey as string).length).toBeLessThanOrEqual(256)
+
+    // Same max-length plugin + key replays cleanly.
+    const retry = await executePluginHostCall({
+      pluginId: maxPluginId,
+      method: 'bots.answerItem',
+      params: {
+        bot: BOT.id,
+        item: created.uid,
+        questionEventId: created.questionEventId,
+        replies: ['Canary'],
+        idempotencyKey: maxKey
+      },
+      surface: 'worker',
+      grantedCapabilities: ['bots:answer'],
+      services: h.services,
+      audit
+    })
+    expect(retry).toMatchObject({ ok: true, value: { replayed: true } })
+
+    // Distinct max-length plugin with the exact same key does not collide.
+    const otherPlugin = await executePluginHostCall({
+      pluginId: otherMaxPluginId,
+      method: 'bots.answerItem',
+      params: {
+        bot: BOT.id,
+        item: created.uid,
+        questionEventId: created.questionEventId,
+        replies: ['Canary'],
+        idempotencyKey: maxKey
+      },
+      surface: 'worker',
+      grantedCapabilities: ['bots:answer'],
+      services: h.services,
+      audit
+    })
+    expect(otherPlugin).toMatchObject({ ok: false, code: 'conflict' })
+  })
 })
