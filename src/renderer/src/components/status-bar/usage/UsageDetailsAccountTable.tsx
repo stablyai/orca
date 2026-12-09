@@ -1,0 +1,345 @@
+import React from 'react'
+import { Check } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import {
+  getDisplayedUsagePercentage,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsageDetailsAccountRow, UsageDetailsAgentSection } from './usage-details-model'
+import { RowFactsTooltipContent } from './UsageDetailsRow'
+import { UsageBar } from './usage-meter'
+import {
+  buildAccountColorOrder,
+  USAGE_ACCOUNT_CHART_DOT,
+  usageAccountColorIndex
+} from './usage-trend-series'
+
+function AccountStatusCell({
+  account,
+  canSignIn,
+  onSignIn,
+  compact = false
+}: {
+  account: UsageDetailsAccountRow
+  canSignIn: boolean
+  onSignIn: () => void
+  compact?: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (account.status === 'loading') {
+    return (
+      <span className="h-[5px] w-[52px] shrink-0 animate-pulse rounded-full bg-foreground/10 motion-reduce:animate-none" />
+    )
+  }
+  if (account.status === 'failed') {
+    return (
+      <span
+        className="h-[5px] w-[52px] shrink-0 rounded-full"
+        style={{
+          background:
+            'repeating-linear-gradient(135deg, var(--status-warning) 0 2px, transparent 2px 4px)'
+        }}
+      />
+    )
+  }
+  if (account.status === 'signedOut') {
+    return canSignIn ? (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onSignIn()
+        }}
+      >
+        {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+      </Button>
+    ) : (
+      <span className="shrink-0 text-[11px] text-muted-foreground">
+        {t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')}
+      </span>
+    )
+  }
+  if (account.status === 'notChecked') {
+    return (
+      <span className={cn('shrink-0 text-[11px] text-muted-foreground', compact && 'text-right')}>
+        {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+      </span>
+    )
+  }
+  return null
+}
+
+function AccountWindowBar({
+  usedPercent,
+  display,
+  stale,
+  barFillClassName,
+  barWidthClass,
+  pctWidthClass,
+  textClass
+}: {
+  usedPercent: number
+  display: UsagePercentageDisplay
+  stale: boolean
+  barFillClassName: string
+  barWidthClass: string
+  pctWidthClass: string
+  textClass: string
+}): React.JSX.Element {
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <UsageBar
+        usedPercent={usedPercent}
+        display={display}
+        tone="plain"
+        fillClassName={barFillClassName}
+        trackClassName="bg-foreground/10"
+        className={cn('h-[5px] shrink-0', barWidthClass, stale && 'opacity-35')}
+      />
+      <span
+        className={cn(
+          'shrink-0 text-right tabular-nums',
+          pctWidthClass,
+          textClass,
+          stale
+            ? 'font-normal text-muted-foreground'
+            : usedPercent >= 100
+              ? 'font-medium text-destructive'
+              : 'font-medium text-foreground'
+        )}
+      >
+        {getDisplayedUsagePercentage(usedPercent, display)}%
+      </span>
+    </span>
+  )
+}
+
+export function UsageDetailsAccountTable({
+  section,
+  display,
+  now,
+  highlightedAccountId,
+  openRowTipKey,
+  suppressedResetKey,
+  resetAction,
+  canSignIn,
+  onSignIn,
+  onHoverAccount,
+  onOpenRowTipKeyChange,
+  onSuppressedResetKeyChange
+}: {
+  section: UsageDetailsAgentSection
+  display: UsagePercentageDisplay
+  now: number
+  highlightedAccountId: string | null
+  openRowTipKey: string | null
+  suppressedResetKey: string | null
+  resetAction: React.ReactNode
+  canSignIn: boolean
+  onSignIn: () => void
+  onHoverAccount: (accountId: string | null) => void
+  onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
+  onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
+}): React.JSX.Element {
+  const ringKeys = section.pools.map((p) => p.key)
+  const accountColorOrder = buildAccountColorOrder(section.accounts)
+  const stackedWindows = section.pools.length > 2
+  const colCount = Math.max(1, section.pools.length)
+
+  return (
+    <div
+      data-usage-account-table={section.provider}
+      className="mx-auto mt-1 w-full overflow-hidden rounded-lg border border-border/80 bg-background/25"
+    >
+      {section.pools.length === 2 ? (
+        <div
+          className="grid items-center gap-x-2 border-b border-border/70 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
+          style={{ gridTemplateColumns: 'minmax(0, 1fr) repeat(2, 98px)' }}
+        >
+          <span />
+          {section.pools.map((wp) => (
+            <span key={wp.key} className="text-right">
+              {wp.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {section.accounts.map((account, accountIdx) => {
+        const rowKey = `${section.provider}:${account.id}`
+        const dotClass =
+          USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]
+        const hasReading = account.status === 'ok' && account.windows.length > 0
+        const statusNode = (
+          <AccountStatusCell
+            account={account}
+            canSignIn={canSignIn}
+            onSignIn={onSignIn}
+            compact={stackedWindows}
+          />
+        )
+        const identity = (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              aria-hidden
+              data-usage-account-dot={account.id}
+              className={cn(
+                'size-2 shrink-0 rounded-[2px]',
+                hasReading ? dotClass : 'border border-muted-foreground/50 bg-transparent'
+              )}
+            />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate">{account.label}</span>
+                {account.active ? (
+                  <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                ) : null}
+              </span>
+              {account.sub ? (
+                <span className="break-words text-[10px] leading-tight text-muted-foreground">
+                  {account.sub}
+                </span>
+              ) : null}
+            </span>
+            {account.active && resetAction ? (
+              <span
+                className="shrink-0"
+                onMouseEnter={() => onSuppressedResetKeyChange(() => rowKey)}
+                onMouseLeave={() =>
+                  onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))
+                }
+                onFocus={() => onSuppressedResetKeyChange(() => rowKey)}
+                onBlur={() => onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))}
+              >
+                {resetAction}
+              </span>
+            ) : null}
+          </div>
+        )
+
+        return (
+          <Tooltip
+            key={account.id}
+            open={openRowTipKey === rowKey && suppressedResetKey !== rowKey}
+            onOpenChange={(next) =>
+              onOpenRowTipKeyChange((prev) => (next ? rowKey : prev === rowKey ? null : prev))
+            }
+          >
+            <TooltipTrigger asChild>
+              <div
+                data-usage-details-row={rowKey}
+                className={cn(
+                  stackedWindows
+                    ? 'min-h-[44px] px-2.5 py-1.5 hover:bg-accent/60'
+                    : 'grid min-h-[44px] items-center gap-x-2 px-2.5 py-1.5 hover:bg-accent/60',
+                  accountIdx > 0 && 'border-t border-border/60',
+                  highlightedAccountId === account.id && 'bg-accent/60'
+                )}
+                style={
+                  stackedWindows
+                    ? undefined
+                    : { gridTemplateColumns: `minmax(0, 1fr) repeat(${colCount}, 98px)` }
+                }
+                onMouseEnter={() => onHoverAccount(account.id)}
+                onMouseLeave={() => {
+                  onHoverAccount(null)
+                  onOpenRowTipKeyChange((prev) => (prev === rowKey ? null : prev))
+                  onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    onOpenRowTipKeyChange((prev) => (prev === rowKey ? null : prev))
+                    onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))
+                  }
+                }}
+              >
+                {stackedWindows ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      {identity}
+                      {statusNode}
+                    </div>
+                    {account.status === 'ok' ? (
+                      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5">
+                        {section.pools.map(({ key, label }) => {
+                          const win = account.windows.find((w) => w.key === key)
+                          return (
+                            <div
+                              key={key}
+                              className="flex min-w-0 items-center justify-between gap-1"
+                            >
+                              <span className="truncate text-[11px] text-muted-foreground">
+                                {label}
+                              </span>
+                              {win ? (
+                                <AccountWindowBar
+                                  usedPercent={win.usedPercent}
+                                  display={display}
+                                  stale={account.stale}
+                                  barFillClassName={dotClass}
+                                  barWidthClass="w-[32px]"
+                                  pctWidthClass="w-[30px]"
+                                  textClass="text-[11px]"
+                                />
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground">—</span>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {identity}
+                    {account.status !== 'ok' ? (
+                      <div
+                        style={{ gridColumn: '2 / -1' }}
+                        className="flex items-center justify-end"
+                      >
+                        {statusNode}
+                      </div>
+                    ) : (
+                      ringKeys.map((key) => {
+                        const win = account.windows.find((w) => w.key === key)
+                        return win ? (
+                          <div key={key} className="flex items-center justify-end">
+                            <AccountWindowBar
+                              usedPercent={win.usedPercent}
+                              display={display}
+                              stale={account.stale}
+                              barFillClassName={dotClass}
+                              barWidthClass="w-[52px]"
+                              pctWidthClass="w-[34px]"
+                              textClass="text-xs"
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            key={key}
+                            className="flex items-center justify-end text-xs text-muted-foreground"
+                          >
+                            —
+                          </div>
+                        )
+                      })
+                    )}
+                  </>
+                )}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={8}>
+              <RowFactsTooltipContent account={account} display={display} now={now} />
+            </TooltipContent>
+          </Tooltip>
+        )
+      })}
+    </div>
+  )
+}
