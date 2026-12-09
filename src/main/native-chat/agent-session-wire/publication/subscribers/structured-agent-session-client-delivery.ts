@@ -145,40 +145,38 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.read(sessionId, commandsOnRequest)
+  readCommands = this.commandReads.read
 
-  readCommandsSettled = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.settled(sessionId, commandsOnRequest)
+  readCommandsSettled = this.commandReads.settled
 
-  readUsageLimitCut = async (id: string) =>
-    (await this.journalProjection(id))?.usageLimitCut ?? null
+  readUsageLimitCut = async (id: string, sweep = false) => {
+    const p = await this.journalProjection(id)
+    return p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
 
   drainChildWork = (sessionId?: string): Promise<void> => this.statusFeed.drainChildWork(sessionId)
 
-  publishSavedStatusGroup = (
-    visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
-  ): void => this.statusFeed.publishSavedGroup(visit)
+  publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
+    this.statusFeed.publishSavedGroup(visit)
 
-  publishStatus = (sessionId: string): void => {
-    this.statusFeed.publish(sessionId)
-  }
+  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
 
-  publishConversationName = (sessionId: string): void =>
-    this.statusFeed.publishConversationName(sessionId)
+  publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
   publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
+
+  private readonly observeTurnCompletion: NonNullable<
+    Parameters<StructuredAgentSessionStatusFeed['publish']>[3]
+  > = (projection, sessionId) => this.turnCompletionFeed.observeProjection(sessionId, projection)
 
   publishChildWork = (
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(sessionId, evidence, producer, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publishChildWork(sessionId, evidence, producer, this.observeTurnCompletion)
     this.sessions.get(sessionId)?.workChanged?.()
   }
 
@@ -231,6 +229,7 @@ export class StructuredAgentSessionClientDelivery {
     // Invalidate cached work before every reader re-derives.
     session.operationalRevision = (session.operationalRevision ?? 0) + 1
     const { journal } = session
+    this.subscribers.contextUsage.clearIf(sessionId, options.settled)
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
@@ -267,8 +266,10 @@ export class StructuredAgentSessionClientDelivery {
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)
-  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) =>
+  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) => (
+    this.subscribers.contextUsage.clearMany(sessions),
     this.statusFeed.remove(sessions)
+  )
 
   readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
     this.statusFeed.readPublished(sessionId)
@@ -281,14 +282,11 @@ export class StructuredAgentSessionClientDelivery {
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
+    this.subscribers.contextUsage.publish(sessionId, null)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)
-    if (options.listed) {
-      this.statusFeed.revokeLive(sessionId)
-    } else {
-      this.statusFeed.close(sessionId)
-    }
+    this.statusFeed[options.listed ? 'revokeLive' : 'close'](sessionId)
     // Reopen rebaselines instead of reannouncing the prior turn.
     this.turnCompletionFeed.forget(sessionId)
     // Readers outlive the conversation: re-derive what they may open now, before the journal
@@ -296,13 +294,19 @@ export class StructuredAgentSessionClientDelivery {
     this.onChildWorkChanged(sessionId)
   }
 
-  async closeAll(): Promise<void> {
+  stopDelivery(): void {
+    this.turnCompletionFeed.stopPromptHolds()
     this.publications?.endPublications()
+  }
+
+  async closeAll(): Promise<void> {
+    this.stopDelivery()
     await this.drainChildWork()
     await this.drainStatusWrites()
     this.requestFailures.clear()
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
+    this.turnCompletionFeed.clear()
     this.journalObservers.clear()
   }
 
@@ -312,9 +316,7 @@ export class StructuredAgentSessionClientDelivery {
     activity = true,
     inputChanged = true
   ): void {
-    this.statusFeed.publish(sessionId, journal, undefined, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publish(sessionId, journal, undefined, this.observeTurnCompletion)
     this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
     this.queue.onJournalActivity(sessionId, activity, inputChanged)
     this.journalObservers.publish(sessionId, journal)

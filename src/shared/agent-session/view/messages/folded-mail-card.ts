@@ -10,6 +10,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../bots/bot-item-mail-sender'
 import { BACKGROUND_WAKE_SENDER } from '../../../orchestration/mailbox/background-wake-sender'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { agentMessageSavedKind } from './agent-message-presentation'
+import { mailPayloadDisplayText } from './mail-payload-display-text'
 
 export const FOLDED_MAIL_ICON_LIMIT = 5
 
@@ -84,15 +85,6 @@ export function foldedMailSenderLabel(
   return fallback
 }
 
-function fencedPayload(text: string): string {
-  let length = 3
-  for (const match of text.matchAll(/`+/g)) {
-    length = Math.max(length, match[0].length + 1)
-  }
-  const fence = '`'.repeat(length)
-  return `${fence}\n${text}\n${fence}`
-}
-
 function sliceRange(
   text: string,
   range: readonly [number, number] | undefined,
@@ -158,8 +150,9 @@ function extractMailItemFields(
     bodyParts.push(rawBody)
   }
   const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
-  if (rawPayload?.trim()) {
-    bodyParts.push(fencedPayload(rawPayload))
+  const payload = rawPayload?.trim() ? mailPayloadDisplayText(rawPayload) : null
+  if (payload) {
+    bodyParts.push(payload)
   }
   return {
     type,

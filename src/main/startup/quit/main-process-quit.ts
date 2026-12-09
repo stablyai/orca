@@ -3,7 +3,6 @@ import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-br
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
-  quitDataStoreDeadlineMs,
   quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
@@ -20,6 +19,8 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -36,12 +37,7 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
-    fenceDesktopCore(state.core, () => {
-      state.unsubscribeAgentAwakeStatusChanges?.()
-      state.unsubscribeAgentAwakeStatusChanges = null
-      state.agentAwakeService?.dispose()
-      state.agentAwakeService = null
-    })
+    fenceDesktopCore(state.core)
   })
 }
 
@@ -82,6 +78,7 @@ function retireBrowsers(): NamedQuitTeardown[] {
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
+  browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [
@@ -101,9 +98,19 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    fenceMainProcessCloudOnQuit()
+    stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
+    state.core.uninstallHookStatusRepublish = null
+    stopQuitService('keep-awake status updates', () => state.unsubscribeAgentAwakeStatusChanges?.())
+    state.unsubscribeAgentAwakeStatusChanges = null
+    stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
+    state.agentAwakeService = null
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
+      .catch(() => {})
+    void import('../../git/source-control/diffs/git-cat-file-batch-pool')
+      .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
       .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {
@@ -174,7 +181,6 @@ function installWillQuitHandler(): void {
               closeBrowserExtensionProfileStateStore()
             ])
           },
-          dataStoreDeadlineMs: quitDataStoreDeadlineMs(updateQuitInProgress),
           closeWorkerStores: async () => {
             const { closeEnvironmentStore } =
               await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
@@ -192,7 +198,7 @@ function installWillQuitHandler(): void {
         })
         // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
         // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
-        // update restarts so the 8 s exit watchdog has room and the updating bundle is not re-spawned.
+        // update restarts so the update exit watchdog has room and the updating bundle is not re-spawned.
         if (teardownsFulfilled && !isDevParentShutdownRequested()) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')

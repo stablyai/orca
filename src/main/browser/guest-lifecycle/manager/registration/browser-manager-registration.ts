@@ -14,6 +14,10 @@ import {
   cancelBrowserPagePrompts,
   showBrowserPagePromptsAwaitingRegistration
 } from '../../prompts/browser-page-prompts'
+import {
+  clearBrowserPasskeyRequestForPage,
+  syncBrowserPasskeyRequestForGuest
+} from '../../../webauthn/browser-passkey-requests'
 
 export type BrowserGuestRegistration = {
   browserPageId?: string
@@ -70,6 +74,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       return false
     }
 
+    // Why: dispose before updating the renderer map so an active swipe clears on the previous renderer.
+    const previousShortcutCleanup = this.shortcutForwardingCleanupByTabId.get(browserTabId)
+    if (previousShortcutCleanup) {
+      this.shortcutForwardingCleanupByTabId.delete(browserTabId)
+      previousShortcutCleanup()
+    }
+
     const previousWebContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
       if (options?.retainPreviousGuestPolicies) {
@@ -111,10 +122,11 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.flushPendingPermissionEvents(browserTabId, webContentsId)
     this.flushPendingPopupEvents(browserTabId, webContentsId)
     this.flushPendingDownloadRequests(browserTabId, webContentsId)
-    showBrowserPagePromptsAwaitingRegistration(
-      webContentsId,
-      this.getRendererContextForGuest(webContentsId)
-    )
+    const rendererContext = this.getRendererContextForGuest(webContentsId)
+    showBrowserPagePromptsAwaitingRegistration(webContentsId, rendererContext)
+    syncBrowserPasskeyRequestForGuest(webContentsId, rendererContext)
+    // Events before registration named no page; the row reads the page whole now.
+    this.windowPageRows.changed(worktreeId)
     return true
   }
 
@@ -131,6 +143,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.mutedOffscreenPageIds.delete(browserTabId)
     }
     const wcId = this.webContentsIdByTabId.get(browserTabId)
+    // A freed window page's row drops its live fields once the mapping below is gone.
+    const windowPageWorktreeId =
+      wcId !== undefined && !this.isListedAsServerPage(wcId)
+        ? this.worktreeIdByTabId.get(browserTabId)
+        : undefined
+    const closedTabId =
+      reason === 'page-closed' ? this.workspaceIdByPageId.get(browserTabId) : undefined
     const disposers = [
       this.contextMenuCleanupByTabId,
       this.grabShortcutCleanupByTabId,
@@ -151,6 +170,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
         disposeGrabModeStateForPage(browserTabId)
       })
       this.completeGuestCleanup('prompts', () => cancelBrowserPagePrompts(browserTabId))
+      this.completeGuestCleanup('passkeys', () => clearBrowserPasskeyRequestForPage(browserTabId))
       this.completeGuestCleanup('audio', () => this.notifyAudioStateChanged(browserTabId, false))
       this.completeGuestCleanup('agent activity', () => this.agentActivity.end(browserTabId))
       if (wcId !== undefined) {
@@ -191,6 +211,11 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       if (wcId !== undefined) {
         this.pendingNavigationByGuestId.delete(wcId)
       }
+      // A closed tab's mute goes with it; a tab whose other pages stay keeps it.
+      if (closedTabId && ![...this.workspaceIdByPageId.values()].includes(closedTabId)) {
+        this.windowPageRows.forgetTab(closedTabId)
+      }
+      this.windowPageRows.changed(windowPageWorktreeId)
     }
   }
 
@@ -243,6 +268,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.cancelDownloadInternal(downloadId, 'Orca is shutting down.')
     }
     browserDownloadDestinationReservations.clear()
+    // Before the pages go: each one's refresh then reads its tab unmuted, as the window's next start shows it.
+    this.windowPageRows.clearTabMutes()
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
       this.unregisterGuest(browserTabId)
     }

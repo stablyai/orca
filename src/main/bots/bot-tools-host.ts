@@ -3,7 +3,6 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import { z } from 'zod'
 import type {
   BotInheritedTool,
   BotToolProblem,
@@ -14,8 +13,9 @@ import type {
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { readClaudeInheritedTools } from './bot-tools-claude'
 import {
-  codexBotToolsThreadConfig,
   codexTakenToolProblems,
+  codexTakenToolProblem,
+  codexThread,
   codexToolProblems,
   readCodexInheritedToolNames,
   readCodexStdioToolNames
@@ -31,46 +31,16 @@ import { claudeBotToolProblems } from './bot-tools-claude-check'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
-import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
-import type { BotAgent } from '../../shared/bot-types'
+import {
+  hasBotToolsCli,
+  type BotToolsCli,
+  type BotToolsFolder,
+  type BotToolsHome
+} from './bot-tools-home'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-export type BotToolsFolder = {
-  /** The relay grant's owner: the bot, or the host list's reserved owner. */
-  botId: string
-  folder: string
-  /** Claude: a folder of Orca's own where the CLI keeps the bot's servers to sign them in. */
-  signInFolder: string
-  /** The home folders of this host's other bots on the same agent, which may share a sign-in. */
-  otherBotFolders: readonly string[]
-  /** The bot takes the host's MCP list too, so its token keeps reaching it; absent for the list's own. */
-  hostMcpServers?: boolean
-  /** Host-MCP revocation generation captured alongside `hostMcpServers` so a disable wins over awaits. */
-  hostRevocationGeneration?: number
-}
-
-/** The agent CLI a Claude Code or Codex bot's turns run, as the host would launch it now. */
-export type BotToolsCli = BotToolsFolder & {
-  agent: 'claude' | 'codex'
-  command: string
-  prefixArgs: string[]
-  env: Record<string, string>
-  /** Claude: its config dir when not the default; Codex: its CODEX_HOME. */
-  accountHome: string | null
-}
-
-/** A bot's tools on this host. Only Claude Code and Codex have a CLI Orca checks and signs them in
- *  through; another agent's tools are its folder's file, delivered at launch. */
-export type BotToolsHome =
-  | BotToolsCli
-  | (BotToolsFolder & { agent: Exclude<BotAgent, BotToolsCli['agent']> })
-
-export const hasBotToolsCli = (home: BotToolsHome): home is BotToolsCli =>
-  home.agent === 'claude' || home.agent === 'codex'
-
-const StartedThread = lazyZodSchema(() => z.object({ thread: z.object({ id: z.string() }) }))
+export { hasBotToolsCli, type BotToolsCli, type BotToolsFolder, type BotToolsHome }
 
 const CLI_TIMEOUT_MS = 60_000
 
@@ -105,28 +75,12 @@ export function codexSession<T>(
       signal
     },
     body
-  ).catch(() => {
+  ).catch((error: unknown) => {
+    if (error instanceof BotFailureError) {
+      throw error
+    }
     throw new BotFailureError('toolCodexCheckFailed')
   })
-}
-
-/** A thread in the bot folder with the bot's own servers, as its turns start one. */
-export async function codexThread(
-  rpc: Parameters<Parameters<typeof runCodexAppServerSession>[1]>[0],
-  cli: BotToolsCli,
-  tools: SessionMcpTools,
-  ownerStdioNames: ReadonlySet<string>
-): Promise<string> {
-  const started = await rpc.request('thread/start', {
-    cwd: cli.folder,
-    ephemeral: true,
-    config: codexBotToolsThreadConfig(tools, ownerStdioNames)
-  })
-  const id = StartedThread.safeParse(started).data?.thread.id
-  if (!id) {
-    throw new BotFailureError('toolCodexNoThread')
-  }
-  return id
 }
 
 /** The tools the bot gets from its owner's own Claude Code or Codex config; none read for another agent. */
@@ -195,17 +149,40 @@ export async function botToolProblems(
     return taken
   }
   signal?.throwIfAborted()
-  const names = servers.map((server) => server.name)
   const launch = await cliWithLaunchTools(cli, servers)
   if (cli.agent === 'claude') {
     const checked = await claudeBotToolProblems(launch.cli, launch.tools, signal)
     return { ...withRelayProblems(cli, servers, redactBotToolProblems(checked, servers)), ...taken }
   }
+  const known = new Set<string>()
+  const recordRefused = (name: string): void => {
+    known.add(name)
+    taken[name] = codexTakenToolProblem(name)
+  }
+  const incomplete = (): Record<string, BotToolProblem> =>
+    Object.fromEntries(
+      servers
+        .filter(({ name }) => !known.has(name))
+        .map(({ name }) => [name, { kind: 'unconfirmed' }])
+    )
   return codexSession(
     launch.cli,
     CLI_TIMEOUT_MS,
     async (rpc) => {
-      const threadId = await codexThread(rpc, launch.cli, launch.tools, ownerStdioNames)
+      // A remote check starts no command, and the retry would start the owner's one of that name.
+      const { threadId, leftOut } = await codexThread(
+        rpc,
+        launch.cli,
+        launch.tools,
+        ownerStdioNames,
+        (name) => {
+          recordRefused(name)
+          if (remote) {
+            throw new BotFailureError('toolCodexCheckFailed')
+          }
+        }
+      )
+      const names = servers.map(({ name }) => name).filter((name) => !leftOut.includes(name))
       const deadline = Date.now() + 30_000
       let problems: Map<string, BotToolProblem>
       do {
@@ -226,7 +203,12 @@ export async function botToolProblems(
       }
     },
     signal
-  )
+  ).catch((error: unknown) => {
+    if (signal?.aborted || known.size === 0) {
+      throw error
+    }
+    return { ...incomplete(), ...taken }
+  })
 }
 
 /** A name the bot or its owner already uses would merge into, or shadow, the other server. */

@@ -14,6 +14,8 @@ import {
 } from '../transport/framing/daemon-stream-binary-framing'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
+import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+import { answerAfterFence, retryableHelloRefusal } from './daemon-hello-fence'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
 const STREAM_SOCKET_KEEPALIVE_DELAY_MS = 30_000
@@ -40,8 +42,11 @@ type DaemonClientConnectionOptions = {
     providerRelay?: true
     providerRelayKeep?: true
     providerRelayAcks?: true
+    providerRelayTypedDialogs?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
+    /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
+    beforeHello?: (hello: HelloMessage) => Promise<boolean> | undefined
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -59,6 +64,11 @@ type DaemonClientConnectionOptions = {
 export class DaemonClientConnections {
   private readonly clients = new Map<string, ConnectedDaemonClient>()
   private readonly transportSockets = new Set<Socket>()
+  private launchPaths: { launchSocketPath: string; launchTokenPath: string } | null = null
+
+  setLaunchEndpointPaths(launchSocketPath: string, launchTokenPath: string): void {
+    this.launchPaths ??= { launchSocketPath, launchTokenPath }
+  }
 
   constructor(private readonly options: DaemonClientConnectionOptions) {}
 
@@ -73,14 +83,7 @@ export class DaemonClientConnections {
     socket.on('error', () => socket.destroy())
 
     if (!this.options.isAcceptingWork()) {
-      socket.end(
-        encodeNdjson({
-          type: 'hello',
-          ok: false,
-          error: 'Daemon temporarily unavailable; reconnect',
-          retryable: true
-        })
-      )
+      socket.end(retryableHelloRefusal())
       return
     }
     const decoder = new StringDecoder('utf8')
@@ -158,7 +161,16 @@ export class DaemonClientConnections {
       socket.end(encodeNdjson({ type: 'hello', ok: false, error: 'Invalid role' }))
       return
     }
+    const fence = this.options.identity.beforeHello?.(hello)
+    if (fence) {
+      answerAfterFence(socket, fence, () => this.acceptHello(socket, hello, toolRelay))
+      return
+    }
+    this.acceptHello(socket, hello, toolRelay)
+  }
 
+  private acceptHello(socket: Socket, hello: HelloMessage, toolRelay: boolean): void {
+    const front = this.options.identity.toolRelayFront
     const streamFraming: DaemonStreamFraming =
       hello.role === 'stream' && hello.streamFraming === BINARY_STREAM_FRAMING
         ? BINARY_STREAM_FRAMING
@@ -184,13 +196,15 @@ export class DaemonClientConnections {
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
+                ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
+                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
+                ...this.launchPaths
               }
             }
           : {})
@@ -201,7 +215,7 @@ export class DaemonClientConnections {
       this.installControlSocket(socket, hello.clientId)
       return
     }
-    if (toolRelay && hello.frontConnectionId !== undefined) {
+    if (toolRelay && front && hello.frontConnectionId !== undefined) {
       // Its own connection, not a client's; nothing past its hello is read before the splice.
       // The front owns it from here, so its close (one per tool call) re-runs no idle check.
       this.transportSockets.delete(socket)

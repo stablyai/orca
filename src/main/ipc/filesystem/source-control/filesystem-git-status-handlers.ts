@@ -1,4 +1,8 @@
 import { ipcMain } from 'electron'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
@@ -31,6 +35,8 @@ import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-s
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { isWslDistroStillUsedByProjects } from '../wsl-distro-still-used'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
@@ -107,6 +113,13 @@ export async function registerFilesystemGitStatusHandlers(
           noteWslDistroWokenForPath(args.worktreePath, wakeDistro)
         }
         return status
+      } catch (error) {
+        // Polls may be paused (hidden window); the running signal re-asks once the distro runs.
+        void broadcastWhenRefusedWslDistroRuns(error, {
+          key: 'git-status',
+          stillWanted: (distro) => isWslDistroStillUsedByProjects(store, distro)
+        })
+        throw error
       } finally {
         gitStatusCancellations.finish(event, args.requestToken, controller)
       }
@@ -233,6 +246,7 @@ export async function registerFilesystemGitStatusHandlers(
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
+        encoding?: GitDiffEncodingOptions
         oldPath?: string
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
@@ -253,6 +267,10 @@ export async function registerFilesystemGitStatusHandlers(
             {
               ...gitOptions,
               admissionTier: 'interactive',
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding
+              ),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})

@@ -10,8 +10,13 @@ import { normalizeOrcadMigrationStagedCatalogs } from '../../../../shared/orcad-
 import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-interaction-merge'
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
-import { normalizePersistedBots, splitBotsByOlderBuildSupport } from '../../../../shared/bot-types'
-import { migrateRetiredBotAgent } from '../../../../shared/bots/bot-retired-agents'
+import { normalizePersistedBots } from '../../../../shared/bot-types'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import {
+  moveRecordSharesToStore,
+  sharesLiveInStore,
+  withoutRecordShareFields
+} from '../../../../shared/bots/bot-share-store'
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
@@ -32,6 +37,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
+import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -63,14 +69,18 @@ export function normalizeLoadedProfileState(
     parsed.bots === undefined && parsed.botsNewerAgents === undefined
       ? undefined
       : normalizePersistedBots(savedBots)
-  // Saved Gemini CLI bots load as Antigravity bots; save once so the switch is on disk.
-  if (savedBots.some((bot) => migrateRetiredBotAgent(bot) !== bot)) {
+  // Shares an earlier preview kept on records move to the share store; the move is saved with the
+  // records in one write, so a failed save leaves them on the records to move again.
+  const sharesMove = moveRecordSharesToStore(savedBots, parsed.botShares)
+  if (sharesMove.moved) {
     markNeedsSave()
   }
-  const allBots =
+  const botShares = sharesMove.store
+  const allBots = (
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
+  )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
   const { readable: bots, newer: botsNewerAgents } = allBots
     ? splitBotsByOlderBuildSupport(allBots)
     : { readable: undefined, newer: [] }
@@ -123,10 +133,11 @@ export function normalizeLoadedProfileState(
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
     botOrder: _parsedBotOrder,
+    botShares: _parsedBotShares,
     ...restParsed
   } = parsed
 
-  return {
+  const state: PersistedState = {
     ...defaults,
     ...restParsed,
     featureInteractionTelemetryBuckets: normalizeFeatureInteractionTelemetryBuckets(
@@ -198,6 +209,7 @@ export function normalizeLoadedProfileState(
       markNeedsSave
     ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
+    ...(botShares !== undefined ? { botShares } : {}),
     ...(bots === undefined
       ? {}
       : {
@@ -223,4 +235,9 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
+  // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
+  if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  return state
 }

@@ -16,11 +16,13 @@ export type ActionSheetAction = {
   destructive?: boolean
   disabled?: boolean
   hint?: string
+  hintLines?: number
+  accessibilityLabel?: string
   /** Short trailing state, e.g. "↑2" or "Up to date". */
   status?: string
   /** Marks the choice that is current, as a trailing check. */
   checked?: boolean
-  /** Opens another screen or sheet: a trailing chevron. */
+  /** Pushes another page (or a page inside this sheet): a trailing chevron. */
   navigates?: boolean
   /** Actions sharing a group sit in one rounded group, the groups in order of first use. */
   group?: string
@@ -172,6 +174,8 @@ export function ActionSheetContent({
                 key={action.id ?? action.label}
                 title={action.label}
                 subtitle={action.hint}
+                subtitleLines={action.hintLines}
+                accessibilityLabel={action.accessibilityLabel}
                 value={action.status}
                 leading={
                   action.renderIcon?.() ?? (

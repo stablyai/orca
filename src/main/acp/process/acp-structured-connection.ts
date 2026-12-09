@@ -1,6 +1,33 @@
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
+import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+
+export type KeptAcpAdoptedPrompt = {
+  answered: (
+    received?: (response: PromptResponse) => void,
+    rejected?: (error: unknown) => void
+  ) => Promise<PromptResponse>
+}
+
+export type AcpKeptSessionLike = Pick<
+  AcpKeptSession,
+  | 'initialize'
+  | 'answerStart'
+  | 'agentExited'
+  | 'freshOwed'
+  | 'replaySettled'
+  | 'launchOutgrown'
+  | 'owesPrompt'
+  | 'replayKey'
+  | 'promptReplayedWhole'
+  | 'earlierPrompt'
+  | 'openWork'
+  | 'openWorkUntracked'
+  | 'releaseOutput'
+> & {
+  earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
+}
 
 export type AcpStructuredConnection = Pick<
   AcpAgentConnection,
@@ -32,7 +59,18 @@ export type AcpStructuredConnection = Pick<
 > & {
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
-  readonly kept?: AcpAgentConnection['kept']
+  readonly kept?: AcpKeptSessionLike | null
+  /** Relay id for a relayed shared-server lease, so request/message identity survives restarts. */
+  readonly relayId?: string
+  readonly onAgentTurnEnded?: () => void
+  /** Multiplexed onto a shared ACP server process; single-chat recovery must never signal its PID. */
+  readonly shared?: true
+  /** True when the shared server is still open and serving live sibling leases (not a failed solo stop). */
+  readonly sharedHasLiveSiblings?: boolean
+  /** True once the underlying shared server has been drained by login invalidation and should move at idle or next send. */
+  readonly sharedServerLoginInvalidated?: boolean
+  /** Retires a degraded shared server from the pool when no other lease is active on it. */
+  retireSharedServer?: () => void
   /** The earlier app's prompt to a kept agent, when this agent reads its failure differently. */
   earlierPrompt?: (sentAt?: number) => ReturnType<AcpKeptSession['earlierPrompt']>
 }

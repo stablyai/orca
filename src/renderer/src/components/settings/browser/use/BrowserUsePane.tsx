@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import {
@@ -24,6 +24,8 @@ import { BrowserUseExamples } from './BrowserUseExamples'
 import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -61,15 +63,24 @@ function BrowserUseSetupContent({
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
   const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+
+  const hostLabel = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
+  const parsedHostId = parseExecutionHostId(hostId)
+  const importDestinationRoute =
+    parsedHostId?.kind === 'ssh'
+      ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
+      : parsedHostId?.kind === 'runtime'
+        ? ({ kind: 'remote-runtime', hostLabel } as const)
+        : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
 
-  const [browserUseEnabled, setBrowserUseEnabled] = useState<boolean>(() => {
-    return localStorage.getItem(BROWSER_USE_ENABLED_STORAGE_KEY) === '1'
-  })
+  const browserUseEnabled = settings?.agentBrowserUseEnabled !== false
 
   const toggleBrowserUse = (value: boolean): void => {
-    setBrowserUseEnabled(value)
+    void updateSettings({ agentBrowserUseEnabled: value })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, value ? '1' : '0')
     if (value) {
       useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
@@ -210,6 +221,7 @@ function BrowserUseSetupContent({
           cookiesImported={cookiesImported}
           isImportingDefault={isImportingDefault}
           sourceLabel={sourceLabel}
+          destinationRoute={importDestinationRoute}
           onConfigureMoreBrowsers={onConfigureMoreBrowsers}
         />
       ) : null}

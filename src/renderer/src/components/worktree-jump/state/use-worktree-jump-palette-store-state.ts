@@ -3,10 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
 import {
   readHiddenVmCheckouts,
@@ -74,7 +77,9 @@ export function useWorktreeJumpPaletteStoreState({
     () =>
       resultsReady
         ? dedupePaletteWorktrees([
-            ...Object.values(worktreesByRepo).flat(),
+            ...withoutUnlistedSessionWorkspaces(Object.values(worktreesByRepo).flat(), (repoId) =>
+              getIndexedReposById(repos, repoId)
+            ),
             ...folderWorkspaces.map((folder) => {
               const result = resolveQualifiedIndexedFolderWorkspace(
                 { folderWorkspaces, repos, projectGroups },
@@ -110,7 +115,7 @@ export function useWorktreeJumpPaletteStoreState({
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
   const pendingWorktreeCreations = useAppStore((state) => state.pendingWorktreeCreations)
-  const pluginCommands = usePluginCommands()
+  const pluginCommands = useRunnablePluginCommands()
   const pluginNewFiles = usePluginNewFiles()
   const paletteStatusInputsActive = (visible || lingering) && resultsReady
   const { ptyIdsByTabId, terminalLayoutsByTabId, tabsByWorktree } = useAppStore(
@@ -149,10 +154,17 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const {
     agentStatusByPaneKey,
-    runtimePaneTitlesByTabId,
+    runtimePaneTitlesByTabId: baselineRuntimePaneTitlesByTabId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes
   } = paletteIndexStatus
+  const runtimePaneTitlesByTabId = useMemo(
+    () =>
+      paletteStatusInputsActive
+        ? readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+        : baselineRuntimePaneTitlesByTabId,
+    [paletteStatusInputsActive, baselineRuntimePaneTitlesByTabId]
+  )
   const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)

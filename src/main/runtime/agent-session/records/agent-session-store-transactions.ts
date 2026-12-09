@@ -1,6 +1,8 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
+import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
+import type { AgentSessionClearIndex } from './agent-session-record-lineage'
 import {
   applyAgentSessionStoreCommand,
   type AgentSessionStoreCommand,
@@ -70,7 +72,8 @@ export class AgentSessionStoreTransactions {
     private readonly journalDatabase: JournalSqlDatabase,
     loaded: AgentSessionStoreState,
     hostId: string,
-    readonly legacySessionTabIds: readonly string[]
+    readonly legacySessionTabIds: readonly string[],
+    readonly clearIndex: AgentSessionClearIndex
   ) {
     this.published = {
       ...loaded,
@@ -102,6 +105,8 @@ export class AgentSessionStoreTransactions {
   }
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
+  queueTail = (): Promise<unknown> => this.queue
+  drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
 
   readCommandReceipt(
     scope: CommandReceiptScope,
@@ -148,10 +153,7 @@ export class AgentSessionStoreTransactions {
       }
       assertJournalChatReadable(this.readOnly)
       const [result] = await this.journalDatabase.effects([
-        {
-          kind: 'store',
-          mutation: { input, runtime: this.runtimeStamp() }
-        }
+        { kind: 'store', mutation: { input, runtime: this.runtimeStamp() } }
       ])
       const [store] = this.publishResults([result])
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store effect returns the result of this exact typed mutation.
@@ -291,6 +293,7 @@ export class AgentSessionStoreTransactions {
       }
       if (changes.lineage) {
         this.lineage = {}
+        this.clearIndex.applyCommitted(published, draft, writes.records)
       }
       if (adopt) {
         adopt()
@@ -309,10 +312,8 @@ export class AgentSessionStoreTransactions {
         this.deathEvidenceListeners.forEach((listener) => listener(id))
       }
       // Cleanup can delete the last chat, so held flips both ways.
-      if (
-        heldBefore !==
-        (this.published.records.size > 0 || this.published.unreadableRecords.size > 0)
-      ) {
+      const heldNow = this.published.records.size > 0 || this.published.unreadableRecords.size > 0
+      if (heldBefore !== heldNow) {
         this.heldChangeListeners.forEach((listener) => listener())
       }
       this.recordsChanged.notify(writes)

@@ -1,0 +1,45 @@
+// Server-bound diagnostic bundles strip local filesystem paths (usernames, workspaces, repo names)
+// while local trace files retain them for self-debugging.
+
+const SERVER_PATH_KEY_EXACT = new Set([
+  'cwd',
+  'workdir',
+  'working_dir',
+  'working_directory',
+  'worktree_root',
+  'repo_root',
+  'workspace_root',
+  'home_dir',
+  'homedir'
+])
+
+const SERVER_PATH_KEY_SUFFIX = /(?:^|[._-])(?:path|dir|cwd)$/i
+
+const SERVER_PATH_PATTERNS = [
+  /file:\/\/[^\s"'`<>)]+/gi,
+  /(["'`])(?:\/[A-Za-z0-9._-]+\/|~[\\/])(?:(?!\1)[^<>\n\r])+\1/g,
+  /(["'`])[A-Za-z]:[\\/](?:(?!\1)[^<>\n\r])+\1/gi,
+  /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
+  /(?<![A-Za-z0-9._/-])~[\\/](?:\\ |[^\s"'`<>)])+/g,
+  /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
+  /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:\\ |[^\s"'`<>\n\r)]*)/gi,
+  /\\\\[^\\\s"'`<>\n\r)]+\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
+  /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
+]
+
+export function isServerPathKey(key: string): boolean {
+  const normalized = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
+  return SERVER_PATH_KEY_EXACT.has(normalized) || SERVER_PATH_KEY_SUFFIX.test(normalized)
+}
+
+/** Redacts embedded local filesystem paths (POSIX, macOS, Windows, UNC, file://, ~/, ~\, %ENV%) idempotently. */
+export function redactServerPaths(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
+  }
+  let out = input
+  for (const pattern of SERVER_PATH_PATTERNS) {
+    out = out.replace(pattern, '[redacted:path]')
+  }
+  return out
+}
