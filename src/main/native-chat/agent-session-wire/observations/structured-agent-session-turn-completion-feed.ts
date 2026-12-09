@@ -45,7 +45,10 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
   /** True while an automatic account switch may take over this usage-limit cut. */
-  switchHoldsEnd?: (sessionId: string, cut: HostUsageLimitCut | null | undefined) => boolean
+  switchHoldsEnd?: (
+    sessionId: string,
+    cut: HostUsageLimitCut | null | undefined
+  ) => boolean | 'pending' | 'moved'
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
@@ -279,7 +282,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       request,
       () => this.deps.readChildWork(sessionId),
       () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId),
-      () => usageLimitCut !== null && this.deps.switchHoldsEnd?.(sessionId, usageLimitCut) === true
+      () => usageLimitCut !== null && Boolean(this.deps.switchHoldsEnd?.(sessionId, usageLimitCut))
     )
     if (hold) {
       if (hold === 'goal' || hold === 'switch' || sameMark(baseline.held, request)) {

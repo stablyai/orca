@@ -199,7 +199,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.eligible
     )
 
-  switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): boolean =>
+  switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, cut) ?? false
 
   awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>

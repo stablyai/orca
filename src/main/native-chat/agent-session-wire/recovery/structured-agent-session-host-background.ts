@@ -43,7 +43,7 @@ export type UsageLimitDeliveryHooks = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
-  holdsEnd?: (id: string, cut: HostUsageLimitCut | null | undefined) => boolean
+  holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
 }
 
 function createAccountSwitchController(

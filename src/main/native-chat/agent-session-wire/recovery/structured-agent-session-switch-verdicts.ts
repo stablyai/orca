@@ -15,6 +15,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 
 export type AccountSwitchVerdict = 'moved' | 'stays'
+export type AccountSwitchHold = boolean | 'pending' | 'moved'
 
 export type AccountSwitchRuntimeHooks = {
   running: () => boolean
@@ -199,14 +200,14 @@ export function createAccountSwitchVerdicts(
       ? Promise.resolve(entry.verdict)
       : new Promise((resolve) => entry.waiters.add(resolve))
 
-  const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): boolean => {
+  const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): AccountSwitchHold => {
     if (!cut) {
       return false
     }
     const key = automaticSwitchCutIdentity(id, cut)
     const existing = entries.get(key)
-    if (existing?.verdict !== undefined) {
-      return existing.verdict === 'moved'
+    if (existing) {
+      return existing.verdict === 'stays' ? false : (existing.verdict ?? 'pending')
     }
     if (
       !eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling) ||
@@ -214,12 +215,10 @@ export function createAccountSwitchVerdicts(
     ) {
       return false
     }
-    if (!existing) {
-      dropSettledForSession(id, key)
-      insert(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
-      hooks.onHold()
-    }
-    return true
+    dropSettledForSession(id, key)
+    insert(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
+    hooks.onHold()
+    return 'pending'
   }
 
   const awaitSwitch = async (
