@@ -31,7 +31,7 @@ export function browserClientUploadTooLargeError(): BrowserClientPageCommandErro
 
 export function browserClientUploadFileCountExceededError(): BrowserClientPageCommandError {
   return new BrowserClientPageCommandError('browser_client_upload_file_count_exceeded', {
-    detail: `upload is limited to ${BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND} files per command for a page shown on the paired desktop. Split the files across several uploads.`
+    detail: `upload is limited to ${BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND} files per command for a page shown on the paired desktop. A later upload to the same input replaces its files rather than adding to them.`
   })
 }
 
@@ -81,7 +81,15 @@ export async function fetchBrowserClientUploadFiles(options: {
       if (!parsed.success) {
         throw new BrowserClientPageCommandError('browser_client_upload_chunk_invalid')
       }
-      const chunk = decodeBrowserClientFileChannelChunk(parsed.data.contentBase64)
+      let chunk: Buffer
+      try {
+        // Why: the schema admits base64 that does not round-trip; the decoder rejects it.
+        chunk = decodeBrowserClientFileChannelChunk(parsed.data.contentBase64)
+      } catch (error) {
+        throw new BrowserClientPageCommandError('browser_client_upload_chunk_invalid', {
+          cause: error
+        })
+      }
       if (chunk.byteLength !== parsed.data.bytesRead) {
         throw new BrowserClientPageCommandError('browser_client_upload_chunk_invalid')
       }

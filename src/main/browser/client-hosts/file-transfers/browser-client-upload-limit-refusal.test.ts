@@ -5,12 +5,14 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { BrowserClientPageCommandExecutor } from '../../client-pages/execution/browser-client-page-command-executor'
+import { BrowserClientPageCommandError } from '../../client-pages/execution/browser-client-page-command-failure'
 import {
   createCommand,
   createHarness
 } from '../../client-pages/execution/browser-client-page-command-executor-test-harness'
 import { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
 import { BrowserClientUploadStaging } from './browser-client-upload-staging'
+import { fetchBrowserClientUploadFiles } from './browser-client-upload-transfer'
 
 let stagingRoot = ''
 
@@ -82,4 +84,22 @@ it('refuses an upload of too many files with its own code before reading any fil
   } finally {
     await executor.close()
   }
+})
+
+it('refuses a chunk whose base64 does not round-trip with the invalid-chunk code', async () => {
+  // "Zh==" matches the base64 pattern but decodes to "f", which re-encodes as "Zg==".
+  const readChunk = vi.fn(async () => ({
+    contentBase64: 'Zh==',
+    bytesRead: 1,
+    totalBytes: 1,
+    eof: true
+  }))
+
+  const refusal = await fetchBrowserClientUploadFiles({
+    readChunk,
+    remotePaths: ['docs/file.txt']
+  }).catch((error: unknown) => error)
+
+  expect(refusal).toBeInstanceOf(BrowserClientPageCommandError)
+  expect(refusal).toMatchObject({ message: 'browser_client_upload_chunk_invalid' })
 })
