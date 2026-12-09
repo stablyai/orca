@@ -271,7 +271,6 @@ describe('PR 4 review fixes (M1-M3, S1, S2, S4, S6)', () => {
 
     // main saves ws1 draft + local browser page; win-popout saves ws2 draft + local browser page.
     manager.partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
-      draftsInitialized: true,
       draftsSet: {
         [key1]: {
           filePath: `/srv/${WS_1}/README.md`,
@@ -302,7 +301,6 @@ describe('PR 4 review fixes (M1-M3, S1, S2, S4, S6)', () => {
       }
     })
     manager.partitions.applyDesktopOverlayPatch(ENV_ID, 'win-popout', {
-      draftsInitialized: true,
       draftsSet: {
         [key2]: {
           filePath: `/srv/${WS_2}/README.md`,

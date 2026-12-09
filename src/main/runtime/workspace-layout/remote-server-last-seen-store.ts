@@ -8,11 +8,12 @@ import { join } from 'node:path'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
+  mergeDesktopOverlayIntoSession,
   projectLastSeenWorkspaceSession,
   stripLivePaneBindings
 } from './remote-server-last-seen-projection'
 
-export { projectLastSeenWorkspaceSession, stripLivePaneBindings }
+export { mergeDesktopOverlayIntoSession, projectLastSeenWorkspaceSession, stripLivePaneBindings }
 
 export const REMOTE_SERVER_LAST_SEEN_FILE_NAME = 'remote-server-last-seen.json'
 const LAST_SEEN_VERSION = 1
@@ -149,11 +150,11 @@ export class RemoteServerLastSeenStore {
     return this.entries.get(environmentId)?.workspaces ?? null
   }
 
-  /** Replace the full workspace set for a server (used on initial freeze or full snapshot reset). */
+  /** Replace the full workspace set for a server; returns workspace keys removed from the previous copy. */
   update(
     environmentId: string,
     workspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
-  ): void {
+  ): string[] {
     this.mutatedEnvs.add(environmentId)
     let fingerprints = this.workspaceFingerprints.get(environmentId)
     let entry = this.entries.get(environmentId)
@@ -166,10 +167,12 @@ export class RemoteServerLastSeenStore {
       entry = { savedAt: Date.now(), workspaces: {} }
       this.entries.set(environmentId, entry)
     }
+    const removedKeys: string[] = []
     for (const existingKey of fingerprints.keys()) {
       if (!(existingKey in workspaces)) {
         fingerprints.delete(existingKey)
         delete entry.workspaces[existingKey]
+        removedKeys.push(existingKey)
         changed = true
       }
     }
@@ -186,6 +189,7 @@ export class RemoteServerLastSeenStore {
       entry.savedAt = Date.now()
       this.scheduleSave()
     }
+    return removedKeys
   }
 
   /** Incrementally update only the changed/removed workspaces without touching the rest of the server (S4). */

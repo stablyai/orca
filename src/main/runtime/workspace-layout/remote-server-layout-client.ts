@@ -97,9 +97,9 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     settled: boolean,
     stored?: WorkspaceSessionState | null,
     windowKey = MAIN_WINDOW_KEY
-  ): void => {
+  ): boolean => {
     const snap = settled ? snapshotMapFromRemoteCache(this.sessions.get(envId)?.cache) : null
-    this.partitions.setHandoverSettled(envId, settled, snap, stored, windowKey)
+    return this.partitions.setHandoverSettled(envId, settled, snap, stored, windowKey)
   }
 
   onWindowClosed = (windowKey: string): void =>

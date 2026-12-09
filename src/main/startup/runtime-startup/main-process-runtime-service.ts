@@ -170,6 +170,16 @@ export function initializeMainProcessRuntime(
       readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
       onHandBackToStore: (hostId, session) => {
         store.handBackDowngradedRuntimeSession(hostId, session)
+      },
+      onFreezeChanged: (environmentId, frozen) => {
+        for (const entry of fullAppWindows()) {
+          if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
+            entry.window.webContents.send('session:pure-client-frozen-changed', {
+              environmentId,
+              frozen
+            })
+          }
+        }
       }
     })
     const detachWindowWatch = onAppWindowsChanged((event) => {

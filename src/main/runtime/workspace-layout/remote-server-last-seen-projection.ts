@@ -105,6 +105,49 @@ function mergeDirtyEditorFiles(
   return merged
 }
 
+/** Merge desktop-only unsaved editor drafts and local webview pages onto a session copy (R4-1). */
+export function mergeDesktopOverlayIntoSession(
+  environmentId: string,
+  base: WorkspaceSessionState,
+  desktopOverlay: PureClientDesktopOverlay
+): WorkspaceSessionState {
+  const openFilesByWorktree = mergeDirtyEditorFiles(
+    base.openFilesByWorktree ?? {},
+    environmentId,
+    desktopOverlay.openFilesWithDrafts
+  )
+  const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
+    ...base.browserPagesByWorkspace
+  }
+  const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
+  for (const [wsKey, browserTabs] of Object.entries(base.browserTabsByWorktree ?? {})) {
+    browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
+      const overlayPages = desktopOverlay.browserPagesByWorkspace?.[tab.id]
+      if (!overlayPages || overlayPages.length === 0) {
+        return tab
+      }
+      browserPagesByWorkspace[tab.id] = overlayPages.map((page) => ({
+        ...page,
+        browserRuntimeEnvironmentId: null
+      }))
+      const active = overlayPages.find((p) => p.id === tab.activePageId) ?? overlayPages[0]!
+      const meta = desktopOverlay.browserTabMetaByWorkspace?.[tab.id]
+      return {
+        ...tab,
+        url: active.url || tab.url,
+        title: active.title || tab.title,
+        activePageId: active.id,
+        pageIds: overlayPages.map((page) => page.id),
+        ...(meta?.sessionProfileId !== undefined
+          ? { sessionProfileId: meta.sessionProfileId }
+          : {}),
+        ...(meta?.sessionPartition !== undefined ? { sessionPartition: meta.sessionPartition } : {})
+      }
+    })
+  }
+  return { ...base, openFilesByWorktree, browserTabsByWorktree, browserPagesByWorkspace }
+}
+
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
 export function projectLastSeenWorkspaceSession(
   environmentId: string,
@@ -225,41 +268,13 @@ export function projectLastSeenWorkspaceSession(
       mirroredFromRuntimeSession: true
     }))
   }
-  const openFilesByWorktree = mergeDirtyEditorFiles(
-    baseOpenFiles,
-    environmentId,
-    desktopOverlay?.openFilesWithDrafts
-  )
   const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
     ...saved.browserPagesByWorkspace
   }
   const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
   for (const [wsKey, browserTabs] of Object.entries(saved.browserTabsByWorktree ?? {})) {
     browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
-      const overlayPages = desktopOverlay?.browserPagesByWorkspace?.[tab.id]
-      if (overlayPages && overlayPages.length > 0) {
-        browserPagesByWorkspace[tab.id] = overlayPages.map((page) => ({
-          ...page,
-          browserRuntimeEnvironmentId: null
-        }))
-        const active = overlayPages.find((p) => p.id === tab.activePageId) ?? overlayPages[0]!
-        const meta = desktopOverlay?.browserTabMetaByWorkspace?.[tab.id]
-        return {
-          ...tab,
-          url: active.url || tab.url,
-          title: active.title || tab.title,
-          activePageId: active.id,
-          pageIds: overlayPages.map((page) => page.id),
-          ...(meta?.sessionProfileId !== undefined
-            ? { sessionProfileId: meta.sessionProfileId }
-            : {}),
-          ...(meta?.sessionPartition !== undefined
-            ? { sessionPartition: meta.sessionPartition }
-            : {})
-        }
-      }
-      const isDesktopOnly = tab.clientHost?.desktopOnly === true
-      const ownerEnv = isDesktopOnly ? null : environmentId
+      const ownerEnv = tab.clientHost?.desktopOnly === true ? null : environmentId
       const existing = browserPagesByWorkspace[tab.id]
       if (existing && existing.length > 0) {
         browserPagesByWorkspace[tab.id] = existing.map((page) => ({
@@ -286,10 +301,11 @@ export function projectLastSeenWorkspaceSession(
       return tab
     })
   }
-  return {
+  const base: WorkspaceSessionState = {
     ...saved,
-    openFilesByWorktree,
+    openFilesByWorktree: baseOpenFiles,
     browserTabsByWorktree,
     browserPagesByWorkspace
   }
+  return desktopOverlay ? mergeDesktopOverlayIntoSession(environmentId, base, desktopOverlay) : base
 }
