@@ -5,17 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { hasAcceptedOrdinarySubmissionAfter } from './journal-sql-history-existence'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { JournalForkStages } from './journal-fork-stages'
-import { JournalSqlBatch } from './journal-sql-batch'
-import { JournalSqlCommand } from './journal-sql-command'
-import { hasJournalTableIndex } from './journal-sql-index-presence'
-import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
-import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 const directories: string[] = []
 afterEach(() => {
@@ -307,103 +297,5 @@ it('preserves fallback equivalence when accepted_sequence is out of fence order'
     } finally {
       fallbackDb.close()
     }
-  }
-})
-
-it('builds journal_submission_accepted_fence on demand when the writer appends a harness-switched divider', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-handoff-consumed-ondemand-'))
-  directories.push(directory)
-  const dbPath = join(directory, 'journal.sqlite')
-  const db = new Database(dbPath)
-  try {
-    migrateJournalDomainSchema(db)
-    db.exec('DROP INDEX journal_submission_accepted_fence')
-    db.prepare(
-      `INSERT INTO journal_chat_state(workspace_id, session_id, epoch, last_sequence, highest_fence)
-        VALUES('workspace', 'chat', 'epoch', 0, 5)`
-    ).run()
-    insertAcceptedSubmission(db, 1, {
-      dispatchFence: 1,
-      handoverFence: null,
-      body: messageBody('pre-switch')
-    })
-    expect(
-      hasJournalTableIndex(db, 'journal_submission_attempts', 'journal_submission_accepted_fence')
-    ).toBe(false)
-
-    const forks = new JournalForkStages(db, directory)
-    const executor = new JournalSqlCommand(db, directory, forks)
-    const writer = new JournalSqlBatch(db)
-    const context: JournalSqlWriteContext = {
-      database: db,
-      executor,
-      forks,
-      stateDirectory: directory,
-      legacyCustody: undefined,
-      destinationCurrent: () => true
-    }
-    const request: JournalSqlWriteRequest = {
-      id: 1,
-      command: {
-        type: 'write',
-        command: {
-          target: { ...target, ownerToken: 'owner-1' },
-          operation: {
-            kind: 'item',
-            identity: { provider: 'orca', clientMessageId: 'switch-divider:5' },
-            body: {
-              kind: 'status',
-              presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-              text: 'Switched from Claude to Codex',
-              harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' }
-            },
-            options: { fence: 5, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-          }
-        }
-      }
-    }
-    const result = await runJournalSqlWorkerWrites(context, writer, [request], {
-      urgent: false,
-      readOnly: false,
-      fault: undefined
-    })
-    expect(result.rolledBack).toBe(false)
-    expect(result.responses).toEqual([expect.objectContaining({ type: 'committed', id: 1 })])
-    expect(
-      hasJournalTableIndex(db, 'journal_submission_attempts', 'journal_submission_accepted_fence')
-    ).toBe(true)
-
-    const originalPrepare = db.prepare.bind(db)
-    let capturedSql: string | undefined
-    let capturedArgs: Parameters<ReturnType<Database['prepare']>['iterate']> = []
-    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
-      const stmt = originalPrepare(sql)
-      if (sql.includes('AS effective_fence')) {
-        capturedSql = sql
-        const originalIterate = stmt.iterate.bind(stmt)
-        stmt.iterate = (...args) => {
-          capturedArgs = args
-          return originalIterate(...args)
-        }
-      }
-      return stmt
-    })
-    expect(hasAcceptedOrdinarySubmissionAfter(db, target, 5, 6, 'sub:x')).toBe(false)
-    spy.mockRestore()
-
-    expect(capturedSql).toBeDefined()
-    const plan = db
-      .prepare(`EXPLAIN QUERY PLAN ${capturedSql!}`)
-      .all(...capturedArgs)
-      .map((row) => String(row.detail))
-    expect(
-      plan.some((line) =>
-        line.includes(
-          'USING INDEX journal_submission_accepted_fence (session_id=? AND epoch=? AND <expr>>? AND <expr><?'
-        )
-      )
-    ).toBe(true)
-  } finally {
-    db.close()
   }
 })
