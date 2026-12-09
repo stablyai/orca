@@ -48,6 +48,7 @@ import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+import type { MobileDeviceIdentity } from '../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
@@ -66,6 +67,8 @@ export type DeviceSelfRpcContext = {
     account: DeclareOrcaAccountParams['account'],
     clientInstanceId?: DeclareOrcaAccountParams['clientInstanceId']
   ): void
+  /** A phone's claimed device and app; ignored for any other device. */
+  declareMobileIdentity(identity: MobileDeviceIdentity): void
   /** What this connection declared, so desktops sharing one paired row each name their own. */
   orcaAccount(): DeclareOrcaAccountParams['account']
   /** The desktop installation this connection declared, if any. */

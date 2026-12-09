@@ -9,6 +9,10 @@ import {
   pendingPairingOffers
 } from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import {
+  sameMobileDeviceIdentity,
+  type MobileDeviceIdentity
+} from '../../../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 
 // Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
 const LAST_SEEN_FLUSH_DELAY_MS = 250
@@ -28,6 +32,18 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     return createdByDeviceId === undefined
       ? offers
       : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
+  }
+
+  /** A phone's claimed model and app build, sent on each connect; display only, the name is left alone. */
+  setMobileIdentity(deviceId: string, identity: MobileDeviceIdentity): boolean {
+    const current = this.getDevice(deviceId)
+    if (current?.scope !== 'mobile') {
+      return false
+    }
+    if (sameMobileDeviceIdentity(current.mobileIdentity, identity)) {
+      return true
+    }
+    return this.replaceRow(deviceId, (device) => ({ ...device, mobileIdentity: identity }))
   }
 
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {

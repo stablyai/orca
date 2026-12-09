@@ -175,6 +175,7 @@ export function registerMobileHandlers(
           name: d.name,
           pairedAt: d.pairedAt,
           lastSeenAt: d.lastSeenAt,
+          ...(d.mobileIdentity ? { identity: d.mobileIdentity } : {}),
           usesLegacyEncryption: usesLegacyE2EE(d),
           ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
         }))

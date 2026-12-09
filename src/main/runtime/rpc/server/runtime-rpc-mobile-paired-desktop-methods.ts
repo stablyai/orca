@@ -24,6 +24,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'pairing.getEndpoints',
   'pairing.getDirectEndpoints',
   'pairing.provisionRelay',
+  'pairing.declareMobileDevice',
   'pairing.registerDeviceKey',
   'pairing.exchangeTicket',
   // The agents shared with this computer's account, and the phone's own key to each.
