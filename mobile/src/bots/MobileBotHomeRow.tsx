@@ -35,8 +35,6 @@ import {
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-const FOLD_HIT_SLOP = { top: 0, bottom: 0, left: 12, right: 12 } as const
-
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
   item,
@@ -58,6 +56,8 @@ export function MobileBotHomeRow({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const foldPressStyle = (pressed: boolean) =>
+    pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const now = useSharedNow(30_000)
@@ -156,7 +156,7 @@ export function MobileBotHomeRow({
           {fold ? (
             <Pressable
               disabled={isReadOnly}
-              hitSlop={FOLD_HIT_SLOP}
+              hitSlop={{ top: 0, bottom: 0, left: 12, right: 12 }}
               onPress={(event) => {
                 event.stopPropagation()
                 fold.toggle()
@@ -165,13 +165,7 @@ export function MobileBotHomeRow({
               accessibilityLabel={fold.label}
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
-              style={({ pressed }) => [
-                styles.fold,
-                pressFeedbackStyle('button', pressed, {
-                  fill: colors.translucentFill,
-                  reduceMotion: false
-                })
-              ]}
+              style={({ pressed }) => [styles.fold, foldPressStyle(pressed)]}
             >
               {view.lineageCollapsed ? (
                 // The status of its most urgent live workspace, then how many it has in all.
