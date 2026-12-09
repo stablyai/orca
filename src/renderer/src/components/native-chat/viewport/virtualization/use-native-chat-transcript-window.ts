@@ -16,7 +16,7 @@ import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnch
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
-import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
+import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
   measureNativeChatRowElement,
@@ -187,8 +187,7 @@ export function useNativeChatTranscriptWindow({
   // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source); preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
-    const written = scrollRef.current?.scrollTop ?? offset
-    if (Math.abs(written - offset) > UNSEEN_SCROLL_PX) {
+    if (hasUnseenScrollWrite(offset, scrollRef.current)) {
       return false
     }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {

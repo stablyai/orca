@@ -41,7 +41,7 @@ export function WorkspaceDocPagePane({
 
   return (
     // Retain inactive guests, scroll position and in-flight grabs, matching URL panes.
-    <div className="absolute inset-0 flex min-h-0 flex-col" hidden={!isActive}>
+    <div className="absolute inset-0 z-10 isolate flex min-h-0 flex-col" hidden={!isActive}>
       <HtmlDocPreview
         isActive={isActive}
         holdsGuestFocus={isActive && isReaderSurface}
