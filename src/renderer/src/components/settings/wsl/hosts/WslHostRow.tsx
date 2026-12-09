@@ -30,6 +30,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
   wslHostDeferredUpdateAction,
@@ -182,7 +183,9 @@ export function WslHostRow({
               onCheckedChange={(enabled) => onConnectOnLaunchChange?.(enabled)}
             />
           )}
-          {extraFooter}
+          {/* Why: the overflow item alone went unfound (#53572); a running move's line speaks instead. */}
+          {extraFooter ??
+            (unavailableLabel || !acceptsNewWork ? null : <WslMoveHostRowOffer distro={distro} />)}
         </>
       }
       stackPrimaryActionOnNarrow={notWslHost}

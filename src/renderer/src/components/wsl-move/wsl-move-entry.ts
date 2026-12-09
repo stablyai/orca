@@ -3,6 +3,7 @@
  * offered only where WSL hosts are: the internal gate open (the preload omits the API otherwise)
  * and the WSL hosts switch on. Main refuses every call with the gate closed regardless.
  */
+import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
@@ -88,4 +89,17 @@ export function useWslMoveTargetForRepo(
     repo?.path,
     !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/**
+ * How many local projects open this distro's files over \\wsl.localhost, from the catalog alone:
+ * never asks main, never touches the distro. Drive-letter projects aren't counted here.
+ */
+export function useWslMoveCandidateCount(distro: string): number {
+  const repos = useAppStore((s) => s.repos)
+  const folders = useAppStore(selectFolderWorkspaces)
+  return useMemo(() => {
+    const candidates = wslMoveCatalogCandidates({ repos, folders }, distro)
+    return candidates.repoIds.length + candidates.folderWorkspaceIds.length
+  }, [repos, folders, distro])
 }

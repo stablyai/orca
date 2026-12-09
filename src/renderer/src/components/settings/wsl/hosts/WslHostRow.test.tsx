@@ -1,16 +1,25 @@
 // @vitest-environment happy-dom
 // QA: after an empty replacement the record is done, and the row showed no status line, so the
 // "weren't found" line and its Remove never appeared.
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
 import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { TooltipProvider } from '../../../ui/tooltip'
 import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
 
+const openWslMoveDialog = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../../wsl-move/wsl-move-dialog-store', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  openWslMoveDialog
+}))
+
 afterEach(() => {
   cleanup()
   useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  openWslMoveDialog.mockClear()
 })
 
 const done = (
@@ -25,8 +34,14 @@ const done = (
   newDistroProjects: { projects }
 })
 
-function renderRow(record: WslMoveOrchestratorRecord) {
-  useWslMoveOrchestratorStatus.setState({ records: { ubuntu: record }, choicesLoaded: true })
+function renderRow(
+  record: WslMoveOrchestratorRecord | null,
+  rowProps: Partial<WslHostRowProps> = {}
+) {
+  useWslMoveOrchestratorStatus.setState({
+    records: record ? { ubuntu: record } : {},
+    choicesLoaded: true
+  })
   const props = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row reads only id, name and the distro.
     environment: {
@@ -44,7 +59,8 @@ function renderRow(record: WslMoveOrchestratorRecord) {
     onRestart: () => {},
     onRemove: () => {},
     connectOnLaunch: false,
-    onConnectOnLaunchChange: null
+    onConnectOnLaunchChange: null,
+    ...rowProps
   } satisfies WslHostRowProps
   return render(
     <TooltipProvider>
@@ -76,5 +92,46 @@ describe('a WSL host row after Move to host on a replaced distro', () => {
       ])
     )
     expect(screen.queryByTestId('wsl-move-not-found')).toBeNull()
+  })
+})
+
+// #53572: Move lived only in the row's overflow menu, so users with legacy projects never found it.
+describe('a WSL host row with projects still opened from Windows', () => {
+  const repo = (id: string, path: string) => ({
+    id,
+    path,
+    displayName: id,
+    badgeColor: '#000',
+    addedAt: 0
+  })
+
+  it("shows a Move button counting the distro's legacy projects, which opens the move", () => {
+    useAppStore.setState({
+      repos: [
+        repo('a', '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'),
+        repo('b', '\\\\wsl$\\ubuntu\\home\\me\\b'),
+        repo('other', '\\\\wsl.localhost\\Debian\\home\\me\\c'),
+        repo('win', 'C:\\code\\d')
+      ]
+    })
+    renderRow(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Move 2 projects…' }))
+    expect(openWslMoveDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ distro: 'Ubuntu', only: undefined })
+    )
+  })
+
+  it.each<[string, Partial<WslHostRowProps>, string]>([
+    ['no project opens the distro from Windows', {}, '\\\\wsl.localhost\\Debian\\home\\me\\a'],
+    ['new work is paused', { acceptsNewWork: false }, '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'],
+    [
+      'the host is unavailable',
+      { unavailableLabel: 'Unavailable' },
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'
+    ]
+  ])('shows no Move button when %s', (_name, rowProps, path) => {
+    useAppStore.setState({ repos: [repo('a', path)] })
+    renderRow(null, rowProps)
+    expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
   })
 })
