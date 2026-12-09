@@ -32,7 +32,11 @@ const snapshot: SessionOptionDescriptor[] = [
     transport: 'agent-session',
     valueSource: 'applied',
     settable: true,
-    kind: { type: 'select', currentValue: 'opus', choices: [{ value: 'opus', label: 'Opus 5.5' }] }
+    kind: {
+      type: 'select',
+      currentValue: 'opus',
+      choices: [{ value: 'opus', label: 'Opus 5.5' }]
+    }
   }
 ]
 const surface: SessionOptionsSurface = {
@@ -42,38 +46,73 @@ const surface: SessionOptionsSurface = {
   invokeAction: async () => ({ snapshot })
 }
 
-function chipFixture(account: NativeChatClaudeAccountChipProps['account']) {
+// Two accounts whose emails share a local part, with no saved labels.
+const sameNameA = {
+  kind: 'managed',
+  accountId: 'a',
+  email: 'name@team-a.example.test'
+} as const
+const sameNameB = {
+  kind: 'managed',
+  accountId: 'b',
+  email: 'name@team-b.example.test'
+} as const
+
+type ChipAccount = NativeChatClaudeAccountChipProps['account']
+
+function ComposerRow({ account }: { account: ChipAccount }): React.JSX.Element {
+  return (
+    <div
+      data-composer-field
+      className="native-chat-appearance rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5"
+    >
+      <NativeChatComposerActions
+        attachDisabled={false}
+        dictationDisabled
+        sendDisabled={false}
+        isWorking={false}
+        isDictating={false}
+        isDictationHoldMode={false}
+        onAttach={noop}
+        onDictationToggle={noop}
+        onDictationHoldStart={noop}
+        onDictationHoldEnd={noop}
+        onSend={noop}
+        sessionOptionsSurface={surface}
+        sessionOptionsSnapshot={snapshot}
+        claudeAccount={{ account, target: { kind: 'local' } }}
+        agent="claude"
+      />
+    </div>
+  )
+}
+
+/** One composer per account. A single chip opens its tooltip; several are compared side by
+ *  side, so no tooltip covers the next one. */
+function chipFixture(...accounts: ChipAccount[]) {
   return defineFixture({
     width: 560,
     store: { settings: getDefaultSettings('/home/fixture') },
     render: () => (
-      <div className="pb-24">
-        <div
-          data-composer-field
-          className="native-chat-appearance rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5"
-        >
-          <NativeChatComposerActions
-            attachDisabled={false}
-            dictationDisabled
-            sendDisabled={false}
-            isWorking={false}
-            isDictating={false}
-            isDictationHoldMode={false}
-            onAttach={noop}
-            onDictationToggle={noop}
-            onDictationHoldStart={noop}
-            onDictationHoldEnd={noop}
-            onSend={noop}
-            sessionOptionsSurface={surface}
-            sessionOptionsSnapshot={snapshot}
-            claudeAccount={{ account, target: { kind: 'local' } }}
-            agent="claude"
-          />
-        </div>
+      <div className="flex flex-col gap-2 pb-24">
+        {accounts.map((account, index) => (
+          <ComposerRow key={index} account={account} />
+        ))}
       </div>
     ),
     interact: async (frame) => {
       await paint()
+      if (accounts.length > 1) {
+        const texts = [
+          ...frame.querySelectorAll(
+            '[data-composer-control="claude-account"] [data-composer-label]'
+          )
+        ].map((label) => label.textContent)
+        if (new Set(texts).size !== accounts.length) {
+          throw new Error('Each account chip must read differently')
+        }
+        return
+      }
       const chip = frame.querySelector<HTMLButtonElement>(
         '[data-composer-control="claude-account"] button'
       )
@@ -107,3 +146,17 @@ export const mismatch = chipFixture({
   history: personal,
   mismatch: true
 })
+
+export const mismatchPinned = chipFixture({
+  status: 'ok',
+  runsOn: work,
+  history: personal,
+  mismatch: true,
+  pinned: true
+})
+
+// Without labels, each chip keeps its email's domain whole, so the two accounts read apart.
+export const sameLocalPart = chipFixture(
+  { status: 'ok', runsOn: sameNameA, history: null, mismatch: false },
+  { status: 'ok', runsOn: sameNameB, history: null, mismatch: false }
+)
