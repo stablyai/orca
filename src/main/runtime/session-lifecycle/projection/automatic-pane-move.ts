@@ -33,14 +33,10 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
 }
 
-/** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
+/** Moves a usage-limited local terminal off its spent account once it is idle. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
   private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
-  private readonly pendingSpentAccounts = new Map<
-    AutomaticSwitchProvider,
-    { accounts: Set<string | null>; allowAny: boolean }
-  >()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
@@ -62,33 +58,6 @@ export class AutomaticPaneMover {
     if (set?.size === 0) {
       this.notedLimitedByProvider.delete(provider)
     }
-  }
-
-  moveAfterSwitch(
-    provider: AutomaticSwitchProvider,
-    terminal: AutomaticSwitchTerminalAdapter,
-    fromAccountId: string | null | undefined
-  ): Promise<void> {
-    let pending = this.pendingSpentAccounts.get(provider)
-    if (!pending) {
-      pending = { accounts: new Set(), allowAny: false }
-      this.pendingSpentAccounts.set(provider, pending)
-    }
-    if (fromAccountId === undefined) {
-      pending.allowAny = true
-    } else {
-      pending.accounts.add(fromAccountId)
-    }
-    const next = (this.chains.get(provider) ?? Promise.resolve())
-      .then(() => this.runPass(provider, terminal))
-      .catch((error: unknown) => {
-        console.warn('[runtime] could not move running terminals after automatic account switch', {
-          provider,
-          error
-        })
-      })
-    this.chains.set(provider, next)
-    return next
   }
 
   /** Moves one already-idle pane off a spent account onto the host's current account. */
@@ -137,74 +106,6 @@ export class AutomaticPaneMover {
       })
     this.chains.set(provider, next)
     return next
-  }
-
-  private async runPass(
-    provider: AutomaticSwitchProvider,
-    terminal: AutomaticSwitchTerminalAdapter
-  ): Promise<void> {
-    const pending = this.pendingSpentAccounts.get(provider)
-    if (!pending || (!pending.allowAny && pending.accounts.size === 0)) {
-      return
-    }
-    const clear = () => {
-      pending.accounts.clear()
-      pending.allowAny = false
-    }
-    if (!this.deps.isSwitchingEnabled()) {
-      clear()
-      return
-    }
-    const targetAccount = terminal.hostAccount()
-    const panes = await terminal.panes()
-    const holders = new Map<string, number>()
-    for (const { session } of panes) {
-      if (session) {
-        holders.set(session.id, (holders.get(session.id) ?? 0) + 1)
-      }
-    }
-    let superseded = false
-    for (const pane of panes) {
-      if (!this.deps.isSwitchingEnabled()) {
-        clear()
-        return
-      }
-      if (terminal.hostAccount() !== targetAccount) {
-        superseded = true
-        break
-      }
-      const account = terminal.paneAccount(pane)
-      if (
-        account === undefined ||
-        account === targetAccount ||
-        (!pending.allowAny && !pending.accounts.has(account))
-      ) {
-        continue
-      }
-      if (
-        !terminal.resumes ||
-        pane.cannotFollow ||
-        (pane.session && (holders.get(pane.session.id) ?? 0) > 1) ||
-        !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
-        this.deps.restartRefusalBeforeStop(pane.pty) !== null
-      ) {
-        continue
-      }
-      const noted = this.notedLimitedByProvider.get(provider)
-      const moved = await this.restartPane(
-        provider,
-        terminal,
-        pane,
-        targetAccount,
-        Boolean(noted?.has(pane.paneKey))
-      )
-      if (moved) {
-        noted?.delete(pane.paneKey)
-      }
-    }
-    if (!superseded && terminal.hostAccount() === targetAccount) {
-      clear()
-    }
   }
 
   private async restartPane(

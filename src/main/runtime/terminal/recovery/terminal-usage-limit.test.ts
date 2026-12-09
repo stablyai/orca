@@ -175,13 +175,14 @@ function makeClaudeHarness(options?: {
       currentPaneAccount = nextAccount
     }
   }
+  let cooldowns = options?.cooldowns
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
     if (options?.switchImpl) {
       return options.switchImpl(req.cuts)
     }
-    const from = hostAccount
     hostAccount = 'acc-b'
-    void paneMover.moveAfterSwitch('claude', terminalAdapter, from)
+    // The committed switch records the spent account's cooldown, as the real one does.
+    cooldowns = { ...cooldowns, 'acc-a': NOW + 3600_000 }
     return { ...req.cuts[0], movedTo: 'Account B' }
   })
   const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -205,7 +206,7 @@ function makeClaudeHarness(options?: {
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: () => row ?? null,
     phaseOf: () => 'done',
-    readCooldowns: () => options?.cooldowns,
+    readCooldowns: () => cooldowns,
     now: () => NOW
   })
   return {
@@ -477,10 +478,11 @@ describe('TerminalUsageLimit', () => {
         accountByPty.set(ptyId, nextAccount)
       }
     }
+    let cooldowns: Record<string, number> | undefined
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
       host = 'acc-b'
-      void paneMover.moveAfterSwitch('claude', terminal, 'acc-a')
+      cooldowns = { 'acc-a': NOW + 3600_000 }
       return { ...req.cuts[0], movedTo: 'Account B' }
     })
     const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -504,7 +506,7 @@ describe('TerminalUsageLimit', () => {
       hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
       readHookRow: (k) => makeRow({ paneKey: k }),
       phaseOf: () => 'done',
-      readCooldowns: () => undefined,
+      readCooldowns: () => cooldowns,
       now: () => NOW
     })
     trigger.observe(movedToDone({ paneKey: 't:1' }))

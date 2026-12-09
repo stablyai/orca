@@ -180,8 +180,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       onAutomaticClaudeAccountSelected: () => {
         this.claudeSelectionEpoch += 1
       },
-      paneMover,
-      paneMove,
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,

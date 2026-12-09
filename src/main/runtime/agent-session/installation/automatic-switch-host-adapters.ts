@@ -24,10 +24,6 @@ import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structure
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
 import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
-import {
   createAntigravityAutomaticTerminalAdapter,
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
@@ -61,8 +57,6 @@ export type HostAutomaticSwitchAdapterDeps = {
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
   onAutomaticClaudeAccountSelected: () => void
-  paneMover?: AutomaticPaneMover
-  paneMove: AutomaticPaneMoveDeps
   terminalRuntime: AutomaticTerminalRuntime
 }
 
@@ -70,7 +64,6 @@ export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
-  const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
 
@@ -142,13 +135,9 @@ export function createHostAutomaticSwitchAdapters(
               },
               canPrepare: selection.accountMutationIdle,
               select: async (id, beforeCommit) => {
-                const fromAccountId = terminal?.hostAccount()
                 const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
-                if (moved?.activeAccountId === id && terminal) {
-                  if (provider === 'claude') {
-                    deps.onAutomaticClaudeAccountSelected()
-                  }
-                  void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
+                if (moved?.activeAccountId === id && provider === 'claude') {
+                  deps.onAutomaticClaudeAccountSelected()
                 }
                 return moved
               }
@@ -182,17 +171,11 @@ export function createHostAutomaticSwitchAdapters(
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =
         await import('../../../providers/accounts/automatic-antigravity-account-switch')
-      let switchedFrom: string | null | undefined = agyTerminal.hostAccount() ?? undefined
-      const outcome = await switchAntigravityAfterLimit(input, {
+      return switchAntigravityAfterLimit(input, {
         runtime: {
           requireStore: () => store,
           getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: (change) => {
-            if (change.to !== null && change.from !== null) {
-              switchedFrom = change.from
-            }
-            return deps.onAntigravityAccountSwitched(change)
-          }
+          onAntigravityAccountSwitched: (change) => deps.onAntigravityAccountSwitched(change)
         },
         settings: deps.settings,
         saveState: (patch) => {
@@ -207,10 +190,6 @@ export function createHostAutomaticSwitchAdapters(
           resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
         now: Date.now
       })
-      if (outcome && 'movedTo' in outcome && outcome.movedTo !== undefined) {
-        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom)
-      }
-      return outcome
     }
   }
 
