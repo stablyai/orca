@@ -56,12 +56,10 @@ import {
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
 
-async function runAgentLaunch(
+async function admitLaunchBudget(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
-  context: HostLaunchContext,
-  view: AgentLaunchView,
-  replaySafe?: ReplaySafeLaunch
-): Promise<AgentLaunchResult> {
+  context: HostLaunchContext
+): Promise<void> {
   await requireBotBudgetLaunchAdmission(
     context.runtime,
     {
@@ -70,6 +68,14 @@ async function runAgentLaunch(
     },
     decidedMode.mode === 'structured' ? 'structured' : 'unsupported'
   )
+}
+
+async function runAgentLaunch(
+  { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
+  context: HostLaunchContext,
+  view: AgentLaunchView,
+  replaySafe?: ReplaySafeLaunch
+): Promise<AgentLaunchResult> {
   const callerNavigationId = agentLaunchCallerNavigationId(context)
   const result = await executeAgentLaunch({
     runtime: context.runtime,
@@ -107,17 +113,16 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
-      await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-      }),
-      context,
-      {
-        early: null,
-        presentation: params.presentation
-      }
-    )
+  const execute = async () => {
+    const resolved = await resolveUnlaunchedIntent(params, context.runtime, null, {
+      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+    })
+    await admitLaunchBudget(resolved, context)
+    return runAgentLaunch(resolved, context, {
+      early: null,
+      presentation: params.presentation
+    })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
@@ -181,6 +186,7 @@ async function executeAdmittedAgentLaunch(
     resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
       callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
     })
+    await admitLaunchBudget(resolved, context)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error

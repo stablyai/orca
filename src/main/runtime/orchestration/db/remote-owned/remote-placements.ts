@@ -150,21 +150,20 @@ export function reserveRemotePlacement(
   }
 }
 
-/**
- * The server said the start applied nothing, so the Task goes back to where it was and is free to
- * start again. A Task the start itself created ends failed, as a local start that fails after
- * creating its Task leaves it: others may already depend on it.
- */
+/** Release only this refused send attempt; fail its new Task or restore its prior state. */
 export function releaseRemotePlacement(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
-  { createdByStart = false }: { createdByStart?: boolean } = {}
+  { createdByStart = false, sendAttempt }: { createdByStart?: boolean; sendAttempt: number }
 ): void {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'release_remote_placement')
-  try {
+  runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
     const placement = getRemotePlacement(db, taskId)
-    if (placement?.state === 'reserved' && placement.request_key === requestKey) {
+    if (
+      placement?.state === 'reserved' &&
+      placement.request_key === requestKey &&
+      placement.send_attempt === sendAttempt
+    ) {
       // A refused retry leaves the attempt it retried as the Task's current one.
       if (placement.dispatch_id) {
         db.db
@@ -185,11 +184,7 @@ export function releaseRemotePlacement(
         })
       }
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+  })
 }
 
 /**

@@ -1,3 +1,5 @@
+import { OrchestrationError } from '../orchestration-error'
+import { errorData } from '../federation/remote-owned/remote-owned-answers'
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { retryWorkspaceGoneError } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 
@@ -85,4 +87,12 @@ export function federatedUnknownReceipt(
       `orca orchestration worker-abandon --dispatch ${worker.dispatch_id} --json`
     ]
   }
+}
+
+export function remoteStartRefusedWithoutEffects(error: unknown): boolean {
+  return (
+    error instanceof OrchestrationError &&
+    error.code !== 'operation_unknown' &&
+    errorData(error)?.effectsApplied === false
+  )
 }

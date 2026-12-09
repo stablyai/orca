@@ -142,7 +142,6 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       protocolVersion: federationProtocolVersion
     }
   })
-  // A remote retry can replace a failed local attempt whose terminal is still live here.
   releaseRetriedWorkerTerminal(runtime, db, { retryOf: params.retryOf })
   const createdTask = started.task
   const taskForRemote = task ?? createdTask
@@ -188,10 +187,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             dispatchId: started.dispatch.id,
             taskId: taskForRemote.id,
             taskSpec: taskForRemote.spec,
-            // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
             depth: started.dispatch.depth,
             protocolVersion: federationProtocolVersion,
-            // A server creates new-child as top-level plus this parent, so older servers parse it too.
             worktree: createsWorktree ? 'new-top-level' : worktree,
             ...federatedAttachParent(childParent),
             ...federatedWorkerWorkspaceFields(params, createsWorktree, creationSetupSource),
@@ -282,12 +279,13 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       })
     }
   } catch (error) {
-    if (!sent) {
+    if (!sent || receipts.remoteStartRefusedWithoutEffects(error)) {
       await cleanup?.()
     }
     const reason = error instanceof Error ? error.message : String(error)
     if (
       !sent ||
+      receipts.remoteStartRefusedWithoutEffects(error) ||
       (error instanceof OrchestrationError && receipts.isKnownRemoteStartFailure(error.code))
     ) {
       const worker = db.failWorkerStart(started.dispatch.id, 'remote_attach', reason)

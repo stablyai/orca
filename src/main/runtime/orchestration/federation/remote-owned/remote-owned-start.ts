@@ -313,7 +313,7 @@ async function settleUnansweredStart(
   if (named) {
     recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
   } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
+    releaseRemotePlacement(db, taskId, key, { createdByStart, sendAttempt })
   } else if (nothingSent && failedBeforeSending(error)) {
     markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
   }
