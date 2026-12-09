@@ -16,29 +16,29 @@ export function wslMovedProjectMatchesHostRow(
   environments: readonly PublicKnownRuntimeEnvironment[],
   row: { id: string; hostId: string | null | undefined; path: string }
 ): boolean {
-  if (!isOnDistroHost(project, environments, row.hostId)) {
+  if (!wslMovedProjectOnHost(project, environments, row.hostId)) {
     return false
   }
   const folder = wslMovedProjectLinuxPath(project)
   return row.id === project.id || (folder !== null && normalizePosixPath(row.path) === folder)
 }
 
-/** Whether the row's host is the WSL host of the distro the project moved to. */
-function isOnDistroHost(
-  project: WslMovedProject,
+/** The moved project a row on a WSL host stands for: its id, on the host of the distro it moved to. */
+export function wslMovedProjectOnHost(
+  project: WslMovedProject | null,
   environments: readonly PublicKnownRuntimeEnvironment[],
   hostId: string | null | undefined
-): boolean {
-  const host = parseExecutionHostId(hostId)
-  if (host?.kind !== 'runtime') {
-    return false
+): WslMovedProject | null {
+  const host = project ? parseExecutionHostId(hostId) : null
+  if (!project || host?.kind !== 'runtime') {
+    return null
   }
   const environment = environments.find((candidate) => candidate.id === host.environmentId)
-  return Boolean(
-    environment &&
+  return environment &&
     isWslHostRuntimeEnvironment(environment) &&
     environment.orcadDeployment.distro.toLowerCase() === project.distro.toLowerCase()
-  )
+    ? project
+    : null
 }
 
 /** The moved project's folder inside its distro; null when its old path names no folder there. */

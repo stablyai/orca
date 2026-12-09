@@ -38,6 +38,8 @@ import {
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { wslMovedProjectMatchesHostRow } from './wsl-moved-project-host-row'
 
+export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
+
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
 export async function fetchWslMovedProjects(
