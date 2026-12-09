@@ -121,7 +121,16 @@ function subscribeHostWorktreeRowsRefresh(
       : hasHomeCatalog
         ? (homeExisting?.state.dataUpdatedAt ?? 0)
         : 0
-    if (servedAt === 0 || Date.now() - servedAt >= NEW_WORKSPACE_ROWS_STALE_MS) {
+    const servedInvalidated = hasCatalog
+      ? existing?.state.isInvalidated === true
+      : hasHomeCatalog
+        ? homeExisting?.state.isInvalidated === true
+        : false
+    if (
+      servedAt === 0 ||
+      servedInvalidated ||
+      Date.now() - servedAt >= NEW_WORKSPACE_ROWS_STALE_MS
+    ) {
       refresh(false)
     }
   }
@@ -170,6 +179,7 @@ function subscribeHostWorktreeRowsRefresh(
         scheduleRefresh()
       }
     } else if (event.type === 'ready') {
+      refreshedForConnectionAt = null
       checkFreshness()
     }
   })
