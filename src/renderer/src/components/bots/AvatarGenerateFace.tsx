@@ -215,9 +215,11 @@ function DescriptionField({
         maxLength={MAX_AVATAR_DESCRIPTION_CHARS}
         placeholder={placeholder}
         aria-label={t('bots.avatar.generate.describe', 'Picture description')}
-        onChange={(event) => face.setDescription(event.currentTarget.value)}
+        onChange={(event) =>
+          face.setDescription(event.currentTarget.value.replace(/\s*\n\s*/g, ' '))
+        }
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
             if (ready) {
               face.generate()
