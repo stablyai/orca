@@ -6947,10 +6947,6 @@
       "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
-    "workspaces": {
-      "show": "{{name}}의 워크스페이스 표시",
-      "hide": "{{name}}의 워크스페이스 숨기기"
-    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, 봇 {{total}}개, 확인 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",
