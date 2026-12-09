@@ -4,7 +4,7 @@ import {
   tokenizeStartupCommand
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
-import { resolveWindowsShellLaunchArgs } from './shell-args'
+import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
 import {
   resolveWindowsPowerShellSpawnChain,
@@ -27,6 +27,10 @@ const CMD_PLAIN_WORD = /^[\w\-.:\\/+=]+$/
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
  * quotePowerShellLiteral literals, with `& ` before a quoted program. Null for anything PowerShell evaluates. */
 export function convertPowerShellStartupCommandToCmd(command: string): string | null {
+  // cmd.exe cannot run a longer line from /K or its prompt; skip tokenizing large inlined prompts.
+  if (command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS) {
+    return null
+  }
   const callOperator = /^&\s+/.exec(command)?.[0] ?? ''
   const line = command.slice(callOperator.length)
   const tokenized = tokenizeStartupCommand(line, 'powershell')

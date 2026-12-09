@@ -3,7 +3,8 @@ import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/t
 import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   buildWindowsPowerShellSpawnAttempts,
-  convertPowerShellStartupCommandToCmd
+  convertPowerShellStartupCommandToCmd,
+  windowsAttemptStartupCommand
 } from './shell-fallback-chain'
 
 const resolveOptions = {
@@ -35,7 +36,8 @@ describe('Windows PowerShell spawn chain startup command', () => {
       agentArgs: '--dangerously-skip-permissions'
     })
     const command = plan?.launchCommand ?? ''
-    const [powershell, cmd] = attemptsFor(command)
+    const attempts = attemptsFor(command)
+    const [powershell, cmd] = attempts
 
     expect(powershell.shellPath).toBe(
       'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
@@ -47,6 +49,9 @@ describe('Windows PowerShell spawn chain startup command', () => {
     )
     // Quotes cannot survive cmd /K argv, so this line is typed into cmd.exe instead.
     expect(cmd.startupCommandDeliveredInShellArgs).toBe(false)
+    // Spawners look the winner up by the shell path that actually spawned.
+    expect(windowsAttemptStartupCommand(attempts, cmd.shellPath)).toBe(cmd.startupCommand)
+    expect(windowsAttemptStartupCommand(attempts, powershell.shellPath)).toBeUndefined()
   })
 
   it('delivers a plain converted line in cmd.exe /K argv', () => {
@@ -81,7 +86,9 @@ describe('Windows PowerShell spawn chain startup command', () => {
     'claude a,b',
     'Remove-Item Env:X -ErrorAction SilentlyContinue; claude',
     "if ($x) { claude 'x' }",
-    "claude 'unterminated"
+    "claude 'unterminated",
+    // Longer than cmd.exe can run, so the large inlined prompt is not tokenized.
+    `claude '${'x'.repeat(8192)}'`
   ])('keeps %j unchanged because PowerShell would evaluate it', (command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
