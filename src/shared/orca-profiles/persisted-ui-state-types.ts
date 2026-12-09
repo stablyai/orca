@@ -146,6 +146,8 @@ export type PersistedUIState = {
   workspaceStatuses?: WorkspaceStatusDefinition[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
+  /** Exclude each git repository's primary (main) worktree from the Workspace board; task worktrees and folder workspaces stay visible. */
+  workspaceBoardHideMainWorktrees?: boolean
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean

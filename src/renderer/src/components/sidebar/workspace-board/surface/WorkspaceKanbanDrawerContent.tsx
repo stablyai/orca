@@ -55,6 +55,10 @@ export default function WorkspaceKanbanDrawerContent({
   )
   const workspaceBoardColumnWidth = useAppStore((s) => s.workspaceBoardColumnWidth)
   const setWorkspaceBoardColumnWidth = useAppStore((s) => s.setWorkspaceBoardColumnWidth)
+  const workspaceBoardHideMainWorktrees = useAppStore((s) => s.workspaceBoardHideMainWorktrees)
+  const setWorkspaceBoardHideMainWorktrees = useAppStore(
+    (s) => s.setWorkspaceBoardHideMainWorktrees
+  )
   const sortBy = useAppStore((s) => s.sortBy)
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
@@ -81,6 +85,7 @@ export default function WorkspaceKanbanDrawerContent({
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
     allWorktrees,
+    hideMainWorktrees: workspaceBoardHideMainWorktrees,
     open,
     repoMap,
     sortBy,
@@ -247,6 +252,8 @@ export default function WorkspaceKanbanDrawerContent({
         onQueryChange: setQuery,
         onClearQuery: clearQuery,
         workspaceStatuses: localWorkspaceStatuses,
+        workspaceBoardHideMainWorktrees,
+        onWorkspaceBoardHideMainWorktreesChange: setWorkspaceBoardHideMainWorktrees,
         syncTaskStatusFromWorkspaceBoard,
         onSyncTaskStatusFromWorkspaceBoardChange: setSyncTaskStatusFromWorkspaceBoard,
         onRenameStatus: handleRenameStatus,

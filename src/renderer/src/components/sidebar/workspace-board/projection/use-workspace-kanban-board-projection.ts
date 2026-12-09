@@ -23,6 +23,7 @@ export function useWorkspaceKanbanBoardProjection(args: {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   allWorktrees: readonly Worktree[]
+  hideMainWorktrees: boolean
   open: boolean
   repoMap: ReturnType<typeof useRepoMap>
   sortBy: ReturnType<typeof useAppStore.getState>['sortBy']
@@ -44,11 +45,15 @@ export function useWorkspaceKanbanBoardProjection(args: {
         }),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
-        sortBy: args.sortBy
+        sortBy: args.sortBy,
+        hideMainWorktrees: args.hideMainWorktrees,
+        repoMap: args.repoMap
       }),
     [
       worktreeActivityStamps,
       args.allWorktrees,
+      args.hideMainWorktrees,
+      args.repoMap,
       args.sortBy,
       args.workspaceStatuses,
       visibleWorktreeIds

@@ -159,6 +159,10 @@ export function updatePersistedUI(
     workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(
       sanitizedUpdates.workspaceBoardColumnWidth ?? operations.state.ui?.workspaceBoardColumnWidth
     ),
+    workspaceBoardHideMainWorktrees:
+      sanitizedUpdates.workspaceBoardHideMainWorktrees !== undefined
+        ? sanitizedUpdates.workspaceBoardHideMainWorktrees === true
+        : operations.state.ui?.workspaceBoardHideMainWorktrees === true,
     // An explicit null is the double-click reset, so it must not fall back to the saved height.
     sidebarBotsHeight:
       normalizeSidebarBotsHeight(
