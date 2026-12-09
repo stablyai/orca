@@ -384,11 +384,12 @@ pub fn read_session(
             )
             .ok()?;
         let mut captured = 0;
-        for (index, raw) in rows.filter_map(Result::ok).enumerate() {
+        for (index, row) in rows.enumerate() {
             // Node fails the whole read past either bound and never publishes a partial transcript.
             if index == OPENCODE_CAPTURE_RECORD_LIMIT {
                 return None;
             }
+            let raw = row.ok()?;
             if let Some(msg) = decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
             {
                 captured += msg.text.encode_utf16().count();
@@ -501,6 +502,50 @@ pub fn read_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn capture_fixture(rows: &[&str]) -> (std::path::PathBuf, Connection) {
+        let path = std::env::temp_dir().join(format!("orca-capture-{}.db", uuid::Uuid::new_v4()));
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE agent_session_records(session_id TEXT, record_json TEXT, adopted_native_id TEXT);
+             CREATE TABLE journal_chat_state(session_id TEXT PRIMARY KEY, epoch TEXT, last_sequence INTEGER, last_activity_at INTEGER);
+             CREATE TABLE journal_items(session_id TEXT, epoch TEXT, hidden INTEGER, root INTEGER, kind TEXT, message_role TEXT, sequence INTEGER, sequence_index INTEGER, ordinal INTEGER, context_clear INTEGER, payload_json);",
+        )
+        .unwrap();
+        let record = json!({"provider":"claude","location":{"executionHostId":"local"}});
+        conn.execute(
+            "INSERT INTO agent_session_records VALUES ('s', ?, NULL)",
+            [record.to_string()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO journal_chat_state VALUES ('s', 'epoch', 2, 1)",
+            [],
+        )
+        .unwrap();
+        for (ordinal, payload) in rows.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO journal_items VALUES ('s', 'epoch', 0, 1, 'message', 'user', ?, 0, ?, 0, ?)",
+                params![ordinal as i64 + 1, ordinal as i64, payload.parse::<i64>().map_or_else(|_| payload.to_string().into(), rusqlite::types::Value::from)],
+            )
+            .unwrap();
+        }
+        (path, conn)
+    }
+
+    #[test]
+    fn capture_fails_when_a_later_row_cannot_be_read() {
+        let message = r#"{"itemId":"i1","revision":1,"observedAt":1,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"hi"}]}}"#;
+        let (ok_path, _ok) = capture_fixture(&[message, message]);
+        let read = read_session(&ok_path, "s", false, true, None);
+        std::fs::remove_file(&ok_path).unwrap();
+        assert_eq!(read.map(|(_, messages)| messages.len()), Some(2));
+
+        let (bad_path, _bad) = capture_fixture(&[message, "7"]);
+        let read = read_session(&bad_path, "s", false, true, None);
+        std::fs::remove_file(&bad_path).unwrap();
+        assert!(read.is_none());
+    }
 
     #[test]
     fn tied_journal_rows_follow_session_id_order() {
