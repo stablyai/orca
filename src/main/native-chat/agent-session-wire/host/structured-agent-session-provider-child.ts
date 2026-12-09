@@ -31,6 +31,7 @@ export function indexProviderChild(
 ): void {
   if (session.child !== child) {
     session.child?.catalogSource?.release?.()
+    session.child?.releaseLaunchSnapshot?.()
   }
   session.child = child
   session.workChanged?.()
@@ -103,6 +104,7 @@ export function recordProviderChildEnd(
     return false
   }
   child.catalogSource?.release?.()
+  child.releaseLaunchSnapshot?.()
   session.lastEndedChild = {
     ...ended,
     ...(child.startedFor === undefined ? {} : { startedFor: child.startedFor }),

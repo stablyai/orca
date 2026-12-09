@@ -95,6 +95,8 @@ export async function publishAttachedChild(
           fence,
           phase: 'starting' as const,
           catalogSource: attempt.catalogSource,
+          releaseLaunchSnapshot: () =>
+            context.deps.launchTools?.releaseLaunchGeneration?.(sessionId, acquisitionGeneration),
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
@@ -131,13 +133,12 @@ export async function publishAttachedChild(
   context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
   indexProviderChild(conversation, candidate.child)
-  if (owner === 'acquired' && attempt.startup) {
-    context.deps.launchTools?.noteLaunched?.({
+  if (owner === 'acquired') {
+    context.deps.launchTools?.noteLaunched?.(
       sessionId,
-      provider: attempt.startup.identity.agent,
-      location: attempt.startup.launch.location,
-      botLaunchSeed: attempt.startup.botLaunchSeed
-    })
+      acquisitionGeneration,
+      attempt.startup?.botLaunchSnapshot
+    )
   }
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {

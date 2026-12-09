@@ -86,14 +86,14 @@ export function attachStartupAttemptFields(
   launchTools?: StructuredAgentSessionHostDeps['launchTools']
 ): Pick<
   AttachFlowInput,
-  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'captureBotLaunchSeed'
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'captureBotLaunchSnapshot'
 > {
   return {
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
     ...(options.accountFence ? { accountFence: options.accountFence } : {}),
-    ...(launchTools?.captureBotLaunchSeed
-      ? { captureBotLaunchSeed: launchTools.captureBotLaunchSeed }
+    ...(launchTools?.captureBotLaunchSnapshot
+      ? { captureBotLaunchSnapshot: launchTools.captureBotLaunchSnapshot }
       : {})
   }
 }

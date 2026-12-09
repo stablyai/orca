@@ -120,8 +120,10 @@ export function botStructuredSessionWiring(deps: {
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const launchedLaunches = createBotLaunchSessionTracker(botById, (workspaceId) =>
-    lookup.byHome(workspaceId)
+  const launchedLaunches = createBotLaunchSessionTracker(
+    botById,
+    lookup.byHome,
+    () => deps.store().getSettings?.() ?? null
   )
   const botKey = (id: string): string | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')

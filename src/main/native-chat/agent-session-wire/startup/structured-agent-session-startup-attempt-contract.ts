@@ -2,14 +2,23 @@
 
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
-  AgentSessionRecord,
   AgentSessionExecutionLocation,
+  AgentSessionRecord,
   AgentSessionProcessIdentity
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+export type BotSessionLaunchSnapshot = {
+  botId: string
+  provider: string
+  appliedRevision: number
+  hadExplicitBotLaunch: boolean
+  ownedKeys: readonly string[]
+  actualLaunched: Readonly<Record<string, string>>
+}
 
 /** The MCP servers and fixed bot launch seed a chat's agent launched with from Orca. */
 export type StructuredAgentSessionLaunchTools = {
@@ -20,17 +29,16 @@ export type StructuredAgentSessionLaunchTools = {
   /** The host-list servers the running chat got that Orca has since removed or changed. */
   hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
   /** Captures the bot-owned launch seed adopted by a real acquisition before spawn/publish. */
-  captureBotLaunchSeed?: (
-    record: Pick<AgentSessionRecord, 'provider' | 'location' | 'options'>,
+  captureBotLaunchSnapshot?: (
+    record: Pick<AgentSessionRecord, 'provider' | 'location' | 'options' | 'botLaunchRevision'>,
     launchedOptions?: Readonly<Record<string, string>>
-  ) => Readonly<Record<string, string>> | undefined
-  /** Records the bot-owned launch seed captured on a newly published child generation. */
-  noteLaunched?: (launched: {
-    sessionId: string
-    provider: AgentSessionRecord['provider']
-    location: AgentSessionRecord['location']
-    botLaunchSeed?: Readonly<Record<string, string>>
-  }) => void
+  ) => BotSessionLaunchSnapshot | undefined
+  noteLaunched?: (
+    sessionId: string,
+    generation: string | null,
+    snapshot: BotSessionLaunchSnapshot | undefined
+  ) => void
+  releaseLaunchGeneration?: (sessionId: string, generation: string | null) => void
 }
 
 /** Absolute registration-time ceiling, independent of protocol readiness. */
@@ -53,7 +61,7 @@ export type StructuredAgentSessionStartupAttempt = {
   /** Saved launch intent, never catalog guesses. */
   readonly options?: Readonly<Record<string, string>>
   /** Bot-owned launch seed adopted at acquisition, excluding global/inferred and provider defaults. */
-  readonly botLaunchSeed?: Readonly<Record<string, string>>
+  readonly botLaunchSnapshot?: BotSessionLaunchSnapshot
   readonly permissionMode?: AgentChatPermissionChoice
   /** Provider events may begin before spawn returns. */
   readonly events?: StructuredAgentSessionEventSink

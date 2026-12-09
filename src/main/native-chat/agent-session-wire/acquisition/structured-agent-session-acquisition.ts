@@ -68,7 +68,7 @@ export async function acquireOwner(
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
-    const botLaunchSeed = input.captureBotLaunchSeed?.(
+    const botLaunchSnapshot = input.captureBotLaunchSnapshot?.(
       record,
       input.startupOptions ?? record.options
     )
@@ -81,7 +81,7 @@ export async function acquireOwner(
       ...(input.eventSink ? { events: input.eventSink } : {}),
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
-      ...(botLaunchSeed !== undefined ? { botLaunchSeed } : {}),
+      ...(botLaunchSnapshot !== undefined ? { botLaunchSnapshot } : {}),
       ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {}),
       ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })

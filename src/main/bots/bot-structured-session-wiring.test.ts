@@ -1,3 +1,7 @@
+import { createSessionLaunchedToolsStore } from '../mcp-servers/session-mcp-launch'
+import { advanceBotToolsEpoch, botToolsEpoch } from './bot-tools-revision'
+import { currentBotToolsRevision } from './bot-tools-file'
+import { createBotLaunchSessionTracker } from './bot-launch-session-tracker'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -22,6 +26,7 @@ import { retireOutgrownStructuredAgentSessionChild } from '../native-chat/agent-
 import { composeStructuredLaunchRead } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { mintStructuredAgentSessionStartupAttempt } from '../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-mint'
+import { applySavedBotUpdate } from './bot-controller-store'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { makeTestBot } from './bot.test-fixture'
 import { botStartOptions } from './bot-start-options'
@@ -78,10 +83,11 @@ async function runRetirement(
   return stopped
 }
 
-function makeWiring(getBot: () => Bot) {
+function makeWiring(getBot: () => Bot, defaultModel?: string) {
   return botStructuredSessionWiring({
     store: () => ({
       getBots: () => [getBot()],
+      getSettings: () => ({ agentLaunchChoices: { claude: { model: defaultModel } } }),
       getRepos: () => [],
       getProjects: () => [],
       getProjectHostSetups: () => []
@@ -119,13 +125,11 @@ function makeUpdateBotContext(
     callerScope: { kind: 'desktop' },
     runtime: {
       bots: {
+        list: () => [getBot()],
         update: async (_id: string, edit: (saved: Bot) => { launch?: Bot['launch'] | null }) => {
           const current = getBot()
           const patch = edit(current)
-          const next: Bot = {
-            ...current,
-            launch: patch.launch ?? undefined
-          }
+          const next = applySavedBotUpdate(current, patch, false)
           setBot(next)
           return next
         }
@@ -150,6 +154,50 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     rig = undefined
   })
 
+  it.each([undefined, 'claude-haiku'])(
+    'retires a cleared launch once with global default %s',
+    async (defaultModel) => {
+      let bot = makeTestBot({
+        agent: 'claude',
+        launch: { model: 'claude-opus' },
+        launchRevision: 1
+      })
+      const tools = makeWiring(() => bot, defaultModel).launchTools
+      const sessionId = 'clear-chat'
+      const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+      const record = {
+        ...base,
+        provider: 'claude' as const,
+        botLaunchRevision: 1,
+        location: {
+          ...base.location,
+          workspaceKind: 'folder' as const,
+          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+        }
+      }
+      const first = tools.captureBotLaunchSnapshot?.(record, { model: 'claude-opus' })
+      tools.noteLaunched?.(sessionId, 'old', first)
+      // Churn exited historical sessions while the original child stays alive.
+      for (let n = 0; n <= 2_000; n++) {
+        tools.noteLaunched?.(String(n), 'ended', first)
+        tools.releaseLaunchGeneration?.(String(n), 'ended')
+      }
+      bot = { ...bot, launch: undefined, launchRevision: 2 }
+      expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(true)
+      const next = tools.captureBotLaunchSnapshot?.(
+        { ...record, botLaunchRevision: 2 },
+        defaultModel ? { model: defaultModel } : {}
+      )
+      tools.noteLaunched?.(sessionId, 'replacement', next)
+      tools.releaseLaunchGeneration?.(sessionId, 'old')
+      expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(false)
+      bot = { ...bot, launch: { model: 'claude-sonnet' }, launchRevision: 3 }
+      expect(tools.outdated(sessionId)).toBe(true)
+      tools.releaseLaunchGeneration?.(sessionId, 'replacement')
+      expect(tools.outdated(sessionId)).toBe(false)
+    }
+  )
+
   it('marks a live session outgrown when bot.launch changes, and clears after relaunch', async () => {
     let bot = makeTestBot({
       id: 'bot-hb',
@@ -166,12 +214,14 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
     // Real child publish records the attempt's captured bot-owned launch seed.
-    wiring.launchTools.noteLaunched?.({
+    wiring.launchTools.noteLaunched?.(
       sessionId,
-      provider: 'antigravity',
-      location,
-      botLaunchSeed: { model: 'gemini-4-neon' }
-    })
+      null,
+      wiring.launchTools.captureBotLaunchSnapshot?.(
+        { provider: 'antigravity', location },
+        { model: 'gemini-4-neon' }
+      )
+    )
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'm1')).toBe('not-due')
@@ -185,12 +235,14 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await runRetirement(sessionId, () => wiring.launchTools.changed(sessionId))).toBe(true)
 
     // Next turn relaunches the child on the new seed, clearing drift so subsequent turns stay warm.
-    wiring.launchTools.noteLaunched?.({
+    wiring.launchTools.noteLaunched?.(
       sessionId,
-      provider: 'antigravity',
-      location,
-      botLaunchSeed: { model: 'gemini-4-hydrogen' }
-    })
+      null,
+      wiring.launchTools.captureBotLaunchSnapshot?.(
+        { provider: 'antigravity', location },
+        { model: 'gemini-4-hydrogen' }
+      )
+    )
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'm3')).toBe('not-due')
@@ -230,8 +282,8 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
     // 1. Capture bot-owned seed at acquisition: excludes global default model and provider fastMode.
-    const capturedSeed = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
-    expect(capturedSeed).toEqual({ effort: 'high' })
+    const capturedSeed = wiring.launchTools.captureBotLaunchSnapshot?.(record, record.options)
+    expect(capturedSeed?.actualLaunched).toMatchObject({ effort: 'high' })
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: {
@@ -242,18 +294,13 @@ describe('botStructuredSessionWiring launch change retirement', () => {
         providerHandle: null
       },
       spawnToken: 'spawn-option-only-1',
-      botLaunchSeed: capturedSeed
+      botLaunchSnapshot: capturedSeed
     })
-    expect(attempt.botLaunchSeed).toEqual({ effort: 'high' })
+    expect(attempt.botLaunchSnapshot?.actualLaunched).toMatchObject({ effort: 'high' })
 
     // Publishing twice with no config change stays warm (outdated=false, changed=false, not-due).
     for (let generation = 0; generation < 2; generation++) {
-      wiring.launchTools.noteLaunched?.({
-        sessionId,
-        provider: attempt.identity.agent,
-        location: attempt.launch.location,
-        botLaunchSeed: attempt.botLaunchSeed
-      })
+      wiring.launchTools.noteLaunched?.(sessionId, null, attempt.botLaunchSnapshot)
       expect(wiring.launchTools.outdated(sessionId)).toBe(false)
       expect(await wiring.launchTools.changed(sessionId)).toBe(false)
       expect(await refreshDue(sessionId, `turn-${generation}`)).toBe('not-due')
@@ -262,41 +309,26 @@ describe('botStructuredSessionWiring launch change retirement', () => {
 
     // 2. Mid-startup edit (high -> low) after attempt capture MUST NOT be masked at publish time.
     bot = { ...bot, launch: { options: { effort: 'low' } } }
-    wiring.launchTools.noteLaunched?.({
-      sessionId,
-      provider: attempt.identity.agent,
-      location: attempt.launch.location,
-      botLaunchSeed: attempt.botLaunchSeed
-    })
+    wiring.launchTools.noteLaunched?.(sessionId, null, attempt.botLaunchSnapshot)
     expect(wiring.launchTools.outdated(sessionId)).toBe(true)
     expect(await wiring.launchTools.changed(sessionId)).toBe(true)
     expect(await refreshDue(sessionId, 'turn-after-mid-edit')).toBe('due')
 
     // 3. Stale record (still effort:'high') captured when bot is already effort:'low' still reports drift.
-    const staleCaptured = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
-    expect(staleCaptured).toEqual({ effort: 'high' })
-    wiring.launchTools.noteLaunched?.({
-      sessionId,
-      provider: 'claude',
-      location: record.location,
-      botLaunchSeed: staleCaptured
-    })
+    const staleCaptured = wiring.launchTools.captureBotLaunchSnapshot?.(record, record.options)
+    expect(staleCaptured?.actualLaunched).toMatchObject({ effort: 'high' })
+    wiring.launchTools.noteLaunched?.(sessionId, null, staleCaptured)
     expect(wiring.launchTools.outdated(sessionId)).toBe(true)
     expect(await wiring.launchTools.changed(sessionId)).toBe(true)
 
     // 4. Publishing a new attempt actually launched with effort:'low' clears drift cleanly.
     const updatedRecord = { ...record, options: { model: 'claude-sonnet-4-6', effort: 'low' } }
-    const nextCaptured = wiring.launchTools.captureBotLaunchSeed?.(
+    const nextCaptured = wiring.launchTools.captureBotLaunchSnapshot?.(
       updatedRecord,
       updatedRecord.options
     )
-    expect(nextCaptured).toEqual({ effort: 'low' })
-    wiring.launchTools.noteLaunched?.({
-      sessionId,
-      provider: 'claude',
-      location: updatedRecord.location,
-      botLaunchSeed: nextCaptured
-    })
+    expect(nextCaptured?.actualLaunched).toMatchObject({ effort: 'low' })
+    wiring.launchTools.noteLaunched?.(sessionId, null, nextCaptured)
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'turn-after-b-published')).toBe('not-due')
@@ -399,6 +431,75 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     await current.settleAccepted(turn3.id, 'turn3-done')
   })
 
+  it('delivers a preexisting queued turn exactly once when the MCP epoch and bot launch both change', async () => {
+    let bot = makeTestBot({
+      id: 'bot-mcp-edit',
+      agent: 'claude',
+      folderWorkspaceId: 'home-mcp-edit',
+      launch: { model: 'claude-sonnet-4-5' }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const launchedTools = createSessionLaunchedToolsStore()
+    const launchTools = createBotLaunchSessionTracker(
+      () => bot,
+      () => bot
+    ).launchTools(launchedTools, () => null)
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      location: { ...HOST_TEST_LOCATION, workspaceId: home, workspaceKind: 'folder' },
+      attach: { options: { model: 'claude-sonnet-4-5', permissionMode: 'auto' } },
+      hostDeps: { launchTools },
+      wrapAdapter: (scripted) => ({
+        ...scripted,
+        open: async (input) => {
+          const opened = await scripted.open(input)
+          launchedTools.set(input.sessionId, {
+            bot: {
+              folder: home,
+              revision: await currentBotToolsRevision(home),
+              epoch: botToolsEpoch(home)
+            },
+            host: null
+          })
+          return opened
+        }
+      })
+    })
+    rig = current
+    const active = await current.workingSend()
+    const queued = current.send('Already queued before the edit', 'queue-if-active', {
+      carried: { model: 'claude-sonnet-4-5' }
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+    advanceBotToolsEpoch(home)
+    await updateBot(
+      { botId: bot.id, updates: { launch: { model: 'claude-opus-4-6' } } },
+      makeUpdateBotContext(
+        () => bot,
+        (next) => {
+          bot = next
+        },
+        current.store
+      )
+    )
+    expect(await launchTools.hostChanges?.(HOST_TEST_SESSION)).toEqual(new Map())
+    await current.settleAccepted(active, 'first-done')
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+    const handoff = await current.handoffId(queued.id)
+    expect(current.dispatch.mock.calls[1]?.[0]).toMatchObject({
+      clientMessageId: handoff,
+      executionOptions: { model: 'claude-sonnet-4-5' }
+    })
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    await current.settleAccepted(handoff, 'queued-done')
+    const next = current.send('Composed after the edit')
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    await current.settleAccepted(next.id, 'next-done')
+  })
+
   it('does not refresh the launch snapshot when child acquisition fails before publish', async () => {
     let bot = makeTestBot({
       id: 'bot-failed-launch',
@@ -456,7 +557,7 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
 
     // 3. Failed relaunch attempt (prepareSessionLaunch runs with record B, then acquire throws before publish)
-    //    MUST NOT overwrite the warm A snapshot with B.
+    //    must leave no generation after A exits and B fails to publish.
     failNextAcquire = true
     const failedTurn = current.send('Turn 2 hits failed acquire')
     await failedTurn.result
@@ -465,8 +566,8 @@ describe('botStructuredSessionWiring launch change retirement', () => {
       expect(current.store.getRecord(HOST_TEST_SESSION)?.lease.claimStatus).toBe('released')
     })
     expect(prepareLaunchSpy).toHaveBeenCalledTimes(1)
-    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
-    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(false)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(false)
 
     // 4. Once launch succeeds, child B is published and snapshot updates cleanly to B.
     const fenceAfterFailure = current.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
@@ -503,12 +604,14 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const wiring = makeWiring(() => bot)
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
-    wiring.launchTools.noteLaunched?.({
+    wiring.launchTools.noteLaunched?.(
       sessionId,
-      provider: 'claude',
-      location,
-      botLaunchSeed: { fastMode: 'true' }
-    })
+      null,
+      wiring.launchTools.captureBotLaunchSnapshot?.(
+        { provider: 'claude', location },
+        { fastMode: 'true' }
+      )
+    )
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
 
@@ -519,12 +622,11 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await refreshDue(sessionId, 'fast-off')).toBe('due')
 
     // The next child publishes with Fast off: the snapshot is the empty bot-owned seed and stays warm.
-    wiring.launchTools.noteLaunched?.({
+    wiring.launchTools.noteLaunched?.(
       sessionId,
-      provider: 'claude',
-      location,
-      botLaunchSeed: {}
-    })
+      null,
+      wiring.launchTools.captureBotLaunchSnapshot?.({ provider: 'claude', location }, {})
+    )
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'fast-off-warm')).toBe('not-due')
@@ -545,12 +647,11 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
     for (let generation = 0; generation < 2; generation++) {
-      wiring.launchTools.noteLaunched?.({
+      wiring.launchTools.noteLaunched?.(
         sessionId,
-        provider: 'claude',
-        location,
-        botLaunchSeed: {}
-      })
+        null,
+        wiring.launchTools.captureBotLaunchSnapshot?.({ provider: 'claude', location }, {})
+      )
       expect(wiring.launchTools.outdated(sessionId)).toBe(false)
       expect(await wiring.launchTools.changed(sessionId)).toBe(false)
       expect(await refreshDue(sessionId, `fast-off-${generation}`)).toBe('not-due')
@@ -578,15 +679,10 @@ describe('botStructuredSessionWiring launch change retirement', () => {
       options: { fastMode: 'true' },
       location
     }
-    const captured = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
-    expect(captured).toEqual({ fastMode: 'true' })
+    const captured = wiring.launchTools.captureBotLaunchSnapshot?.(record, record.options)
+    expect(captured?.actualLaunched).toMatchObject({ fastMode: 'true' })
 
-    wiring.launchTools.noteLaunched?.({
-      sessionId,
-      provider: 'claude',
-      location,
-      botLaunchSeed: captured
-    })
+    wiring.launchTools.noteLaunched?.(sessionId, null, captured)
     expect(wiring.launchTools.outdated(sessionId)).toBe(true)
     expect(await wiring.launchTools.changed(sessionId)).toBe(true)
     expect(await refreshDue(sessionId, 'capture-fast-on')).toBe('due')

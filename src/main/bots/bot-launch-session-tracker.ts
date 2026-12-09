@@ -1,7 +1,9 @@
 import type { Bot } from '../../shared/bot-types'
 import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../shared/bots/bot-launch'
-import { BoundedMap } from '../../shared/collections/bounded-map'
+import type { BotSessionLaunchSnapshot } from '../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
+import { botChatLaunchDefaults, type BotLaunchSettings } from './bot-start-options'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import {
   type createSessionLaunchedToolsStore,
@@ -31,40 +33,64 @@ function projectBotSeedForProvider(
   return Object.keys(supported).length > 0 ? supported : undefined
 }
 
-/** Whether the raw seed names any key the provider supports, before default normalization drops it.
- *  An explicit Fast off normalizes away, yet switching Fast on->off still has to be compared. */
-function hasSupportedSeed(
-  provider: string,
-  raw: Readonly<Record<string, string>> | undefined
-): boolean {
-  return raw !== undefined && Object.keys(supportedStructuredSeedOptions(provider, raw)).length > 0
+function selectLaunchKeys(
+  options: Readonly<Record<string, string>> | undefined,
+  keys: Iterable<string>
+): Record<string, string> {
+  const selected: Record<string, string> = {}
+  for (const key of keys) {
+    const value = options?.[key]
+    if (value !== undefined) {
+      selected[key] = value
+    }
+  }
+  return selected
 }
 
 /** Tracks the bot-owned launch seed each session actually started with so a later launch change retires it on the next turn. */
 export function createBotLaunchSessionTracker(
   botById: (botId: string) => Bot | undefined,
-  botByHome: (workspaceId: string) => Bot | null
+  botByHome: (workspaceId: string) => Bot | null,
+  settings: () => BotLaunchSettings = () => null
 ) {
-  const launched = new BoundedMap<
+  const active = new Map<
     string,
-    { botId: string; provider: string; seed: Readonly<Record<string, string>> }
-  >({ maxEntries: 2_000 })
+    { generation: string | null; snapshot: BotSessionLaunchSnapshot }
+  >()
 
   const changed = (sessionId: string): boolean => {
-    const entry = launched.get(sessionId)
-    if (!entry) {
+    const snapshot = active.get(sessionId)?.snapshot
+    if (!snapshot) {
       return false
     }
-    const bot = botById(entry.botId)
-    if (!bot || bot.agent !== entry.provider) {
+    const bot = botById(snapshot.botId)
+    if (!bot || bot.agent !== snapshot.provider) {
       return false
     }
-    const raw = botLaunchSeedOptions(bot.launch)
-    if (!hasSupportedSeed(entry.provider, raw)) {
+    const revision = bot.launchRevision ?? 0
+    if (revision > 0 && snapshot.appliedRevision >= revision) {
       return false
     }
-    const currentSeed = projectBotSeedForProvider(entry.provider, raw) ?? {}
-    return !sameBotLaunchSeed(entry.seed, currentSeed)
+    const own = supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
+    const ownKeys = Object.keys(own)
+    if (ownKeys.length === 0) {
+      if (revision === 0) {
+        return false
+      }
+      const defaults = botChatLaunchDefaults(settings, bot)
+      if (Object.keys(defaults).length === 0) {
+        return snapshot.hadExplicitBotLaunch
+      }
+      return !sameBotLaunchSeed(
+        snapshot.actualLaunched,
+        projectBotSeedForProvider(bot.agent, defaults)
+      )
+    }
+    const keys = new Set([...snapshot.ownedKeys, ...ownKeys])
+    return !sameBotLaunchSeed(
+      selectLaunchKeys(snapshot.actualLaunched, keys),
+      projectBotSeedForProvider(bot.agent, own)
+    )
   }
 
   return {
@@ -72,43 +98,38 @@ export function createBotLaunchSessionTracker(
       launchedTools: LaunchedToolsStore,
       botKey: (id: string) => string | null | undefined
     ): LaunchTools => ({
-      captureBotLaunchSeed: (record, launchedOptions) => {
+      captureBotLaunchSnapshot: (record, launchedOptions) => {
         const bot = botByHome(record.location.workspaceId)
         if (!bot || bot.agent !== record.provider) {
           return undefined
         }
-        // The bot-owned key range is fixed before default normalization: an explicit Fast off still
-        // names a key the bot owns, and the snapshot must keep what this attempt actually launched
-        // with even if the bot has since saved a different value.
         const ownedKeys = Object.keys(
           supportedStructuredSeedOptions(record.provider, botLaunchSeedOptions(bot.launch))
         )
-        if (ownedKeys.length === 0) {
-          return {}
-        }
-        const actual = supportedStructuredSeedOptions(
-          record.provider,
-          botLaunchSeedOptions({ options: launchedOptions })
+        const actual = selectLaunchKeys(
+          botLaunchSeedOptions({ options: launchedOptions }),
+          STRUCTURED_LAUNCH_SEED_OPTION_IDS
         )
-        const adopted: Record<string, string> = {}
-        for (const key of ownedKeys) {
-          if (key in actual) {
-            adopted[key] = actual[key]
-          }
-        }
-        return projectBotSeedForProvider(record.provider, adopted) ?? {}
-      },
-      noteLaunched: ({ sessionId, provider, location, botLaunchSeed }) => {
-        const bot = botByHome(location.workspaceId)
-        if (!bot) {
-          launched.delete(sessionId)
-          return
-        }
-        launched.set(sessionId, {
+        return {
           botId: bot.id,
-          provider,
-          seed: projectBotSeedForProvider(provider, botLaunchSeed) ?? {}
-        })
+          provider: record.provider,
+          appliedRevision: record.botLaunchRevision ?? 0,
+          hadExplicitBotLaunch: ownedKeys.length > 0,
+          ownedKeys,
+          actualLaunched: projectBotSeedForProvider(record.provider, actual) ?? {}
+        }
+      },
+      noteLaunched: (sessionId, generation, snapshot) => {
+        if (snapshot) {
+          active.set(sessionId, { generation, snapshot })
+        } else {
+          active.delete(sessionId)
+        }
+      },
+      releaseLaunchGeneration: (sessionId, generation) => {
+        if (active.get(sessionId)?.generation === generation) {
+          active.delete(sessionId)
+        }
       },
       changed: async (id) => {
         if (changed(id)) {

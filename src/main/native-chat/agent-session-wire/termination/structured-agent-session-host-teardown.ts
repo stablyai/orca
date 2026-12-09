@@ -128,6 +128,7 @@ async function tearDownStructuredAgentSessionHost(input: {
     if (result.status === 'fulfilled') {
       // Retain failed closes for retry.
       if (sessionId !== undefined) {
+        input.sessions.get(sessionId)?.child?.releaseLaunchSnapshot?.()
         input.sessions.delete(sessionId)
         input.acknowledgeSessionRelease?.(sessionId)
       }

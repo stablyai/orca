@@ -120,6 +120,7 @@ export type StructuredAgentSessionChildClose = {
 
 /** Written only by structured-agent-session-provider-child. */
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
+  releaseLaunchSnapshot?: () => void
   /** No input or authoritative options until host open settles. */
   phase: StructuredAgentSessionProviderChildPhase
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */

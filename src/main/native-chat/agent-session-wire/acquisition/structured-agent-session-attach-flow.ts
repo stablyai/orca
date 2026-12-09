@@ -86,7 +86,7 @@ export type AttachFlowInput = {
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
   /** Captures the bot-owned launch seed adopted at acquisition before spawn/publish. */
-  captureBotLaunchSeed?: StructuredAgentSessionLaunchTools['captureBotLaunchSeed']
+  captureBotLaunchSnapshot?: StructuredAgentSessionLaunchTools['captureBotLaunchSnapshot']
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
   launchPermissionMode?: (
