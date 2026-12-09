@@ -27,7 +27,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Runs in the foreground and prints the bound endpoint, advertised endpoint, and pairing status. Stop it with Ctrl+C.',
-      'ORCA_USER_DATA_PATH selects the complete Orca data root for this command; standalone orcad uses ORCA_USER_DATA. Profile state requires SQLite WAL shared memory. If the data root is on an incompatible network filesystem, close every Orca and orcad using it, copy the complete directory including database sidecars to a writable local filesystem, and set the matching variable to that copy. Keep the original files.',
+      'ORCA_USER_DATA_PATH selects the complete Orca data root for this command; standalone orcad uses ORCA_USER_DATA. Profile state requires SQLite WAL shared memory. If the data root is on an incompatible network filesystem, close every Orca and orcad using it, copy the complete directory including database sidecars to a writable local filesystem, and set the matching variable to that copy. Keep the original files. If a service pins the old data root, stop and uninstall that service before copying, then install it again after setting the new root.',
       'With --port, serve exits with an error when that port is already in use. Without it, serve uses 6768 and moves to another port when 6768 is taken.',
       '--pairing-address changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint.',
       '--bind controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0. --mobile-pairing needs no --bind or --bind 0.0.0.0.',

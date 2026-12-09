@@ -16,6 +16,7 @@ import {
 } from '../../connection/runtime-listener-probe'
 import { getOfflineRuntimeAdmission, type OfflineRuntimeAdmission } from '../../status/status'
 import { RuntimeClientError } from '../../connection/types'
+import { ServeConfigurationBlockedError } from '../supervision/serve-supervised-service'
 
 /** Only an absent owner permits a new serve process. */
 export type ServeProfileVerdict =
@@ -93,6 +94,21 @@ function writeRefusal(
   } else {
     process.stderr.write(`${envelope.error.message}\n`)
   }
+}
+
+export function refuseServeConfiguration(
+  args: { json?: boolean; recipeJson?: boolean; supervise?: boolean },
+  reason: string,
+  userDataPath: string
+): number {
+  writeRefusal(
+    args,
+    refusalEnvelope('runtime_serve_configuration', `[serve] ${reason}`, { userDataPath })
+  )
+  if (args.supervise) {
+    throw new ServeConfigurationBlockedError(reason)
+  }
+  return 78
 }
 
 /** Separate launchd sessions, SSH environments, and app sandboxes. */

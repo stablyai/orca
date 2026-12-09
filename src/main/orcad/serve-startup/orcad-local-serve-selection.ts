@@ -41,6 +41,7 @@ export type ServeRuntimeSelectionInput = {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   userDataPath: string
+  usesMacUpdateHandoff?: boolean
   templateDirs: readonly string[]
   hostTarget?: () => string
   materializeSlot?: typeof materializeOrcadArtifact
@@ -73,6 +74,11 @@ export async function selectServeRuntime(
   const profileSelection = requested ? null : profileServeSelection(input)
   if (profileSelection) {
     return profileSelection
+  }
+  if (input.usesMacUpdateHandoff && !requested) {
+    return electron(
+      'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
+    )
   }
   const target = (input.hostTarget ?? (() => nativeSlotName(detectNativeHostAbi())))()
   if (!isServerTarget(target)) {

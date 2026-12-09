@@ -24,6 +24,7 @@ async function run(argv: readonly string[]): Promise<void> {
     env: process.env,
     platform: process.platform,
     userDataPath,
+    usesMacUpdateHandoff: argv.includes(FLAGS.macUpdateHandoff),
     templateDirs: [
       ...(process.resourcesPath ? [join(process.resourcesPath, 'orcad-template')] : []),
       join(appRoot, 'out', 'orcad-template')

@@ -32,6 +32,11 @@ export const SERVE_INSTALL_HOLD_STUCK_MS = 30 * 60_000
 /** After this delay, exit so the service manager can find the updated launcher. */
 export const SERVE_EXECUTABLE_MISSING_EXIT_MS = 2 * 60_000
 
+/** A preflight configuration refusal must not be recorded as a crashed server. */
+export class ServeConfigurationBlockedError extends Error {
+  readonly exitCode = 78
+}
+
 type StopListener = () => void
 
 export type SupervisedServeOptions = {
@@ -284,6 +289,9 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
             : `exited with code ${code}`
       } else {
         const error: unknown = attempt.settled.reason
+        if (error instanceof ServeConfigurationBlockedError) {
+          return error.exitCode
+        }
         failure = (error instanceof Error ? error.message : String(error))
           .replace(/^Orca serve /, '')
           .replace(/\.$/, '')

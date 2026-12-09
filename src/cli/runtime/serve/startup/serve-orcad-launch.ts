@@ -11,6 +11,8 @@ import {
   type ServeRuntimeSelection
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { waitForRecipeJson } from './serve-recipe-json'
+import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
 import { isSupervisedSpawnHeld } from '../supervision/serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
@@ -40,22 +42,23 @@ export async function resolveLocalServeRuntime(
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
-  // orcad has no updater; keep Electron for packaged macOS update handoffs unless orcad is asked for,
-  // e.g. over SSH with no desktop login, where Electron cannot start.
-  if (options.usesMacUpdateHandoff && (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad') {
-    return {
-      kind: 'electron',
-      reason:
-        'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
-    }
-  }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
   deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
     const result = await run({
       program: options.executable,
-      args: [entry, FLAGS.userData, options.userDataPath, FLAGS.appRoot, options.appRoot],
+      args: [
+        entry,
+        FLAGS.userData,
+        options.userDataPath,
+        FLAGS.appRoot,
+        options.appRoot,
+        ...(options.usesMacUpdateHandoff &&
+        (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad'
+          ? [FLAGS.macUpdateHandoff]
+          : [])
+      ],
       // Run from the executable's real OS directory (entry may live inside app.asar) so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env.
       cwd: dirname(options.executable),
       env: { ...selectionEnv, ELECTRON_RUN_AS_NODE: '1', BUN_BE_BUN: '1' },
@@ -75,6 +78,15 @@ export async function resolveLocalServeRuntime(
       reason: `the app could not check orcad: ${error instanceof Error ? error.message : String(error)}`
     }
   }
+}
+
+/** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */
+export function servedAppImageForBrowser(executable: string): string | undefined {
+  // Extract-and-run means no FUSE here, so the file itself could not start.
+  if (appImageEphemeralRootOf(executable)?.kind === 'extract') {
+    return undefined
+  }
+  return resolveAppImageBuildWatch(executable)?.appImagePath
 }
 
 /** What a supervisor that owns its child over IPC adds to the launch; absent, the launch is unchanged. */
