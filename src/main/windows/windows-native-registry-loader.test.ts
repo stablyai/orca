@@ -11,6 +11,10 @@ const { requireFake } = vi.hoisted(() => {
   return { requireFake: fake }
 })
 
+const bun = vi.hoisted(() => ({ compiled: false }))
+vi.mock('../../shared/runtime/bun-compiled-executable', () => ({
+  isBunCompiledExecutable: () => bun.compiled
+}))
 vi.mock('../../shared/runtime/install-sibling-require', () => ({
   installSiblingDir: () => '/slot',
   installSiblingRequire: () => requireFake
@@ -40,6 +44,7 @@ beforeEach(() => {
   vi.resetModules()
   requireFake.mockReset()
   requireFake.resolve.mockReset()
+  bun.compiled = false
 })
 
 afterEach(() => {
@@ -77,6 +82,16 @@ describe('loading the Windows registry binding', () => {
 
   it('fails closed in an orcad slot missing its binding, never searching parent node_modules', async () => {
     vi.stubEnv('ORCA_ORCAD_SLOT_BUNDLE', '1')
+    requireAnswers(() => {
+      throw codeError('MODULE_NOT_FOUND')
+    })
+    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
+    expect(() => loadWindowsNativeRegistry()).toThrow(/missing windows-registry.node/)
+    expect(packageCalls()).toHaveLength(0)
+  })
+
+  it('fails closed in a standalone Bun orcad, whose main exe has no bundle define', async () => {
+    bun.compiled = true
     requireAnswers(() => {
       throw codeError('MODULE_NOT_FOUND')
     })

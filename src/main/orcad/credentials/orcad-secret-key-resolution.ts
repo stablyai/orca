@@ -164,13 +164,18 @@ function adoptUnnamedRecord(
   if (machineId === null) {
     return null
   }
-  const unnamed = readStoredRecord(join(keyDir, orcadSecretStateFileName(null)))
+  const unnamedPath = join(keyDir, orcadSecretStateFileName(null))
+  const unnamed = readStoredRecord(unnamedPath)
   if (unnamed.kind === 'absent') {
     return null
   }
   if (unnamed.kind === 'unreadable') {
-    // It may hold the only copy of the key: never mint a new one beside it.
-    return context.unavailable(unnamed.reason)
+    // It may hold the only copy of the key: never mint a new one beside it. Name it, not the
+    // record this machine's ID would use, which doesn't exist yet.
+    return {
+      kind: 'unavailable',
+      message: describeOrcadSealingUnavailable(unnamed.reason, unnamedPath)
+    }
   }
   const published = publishRecordExclusively(context.statePath, unnamed.stored)
   if (published === 'published') {

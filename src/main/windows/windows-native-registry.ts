@@ -1,5 +1,6 @@
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import {
   installSiblingDir,
   installSiblingRequire
@@ -119,9 +120,10 @@ export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   if (registry) {
     return registry
   }
-  // Orcad bundles define this. A slot always ships the binding, and a bare package lookup from it
-  // would walk up to a C:\node_modules another local user can create.
-  if (process.env.ORCA_ORCAD_SLOT_BUNDLE === '1') {
+  // Orcad's Node bundles define this, and a compiled Bun exe is only ever a standalone orcad. A slot
+  // always ships the binding, and a bare package lookup from it would walk up to a C:\node_modules
+  // another local user can create.
+  if (process.env.ORCA_ORCAD_SLOT_BUNDLE === '1' || isBunCompiledExecutable()) {
     throw new Error(`This orcad slot is missing ${ORCAD_WINDOWS_REGISTRY_FILENAME}; reinstall it`)
   }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
