@@ -84,7 +84,8 @@ export function createServerHandleWaits(now: () => number = Date.now): ServerHan
 export function followServerHandles(
   environmentId: string,
   translator: Pick<ServerLayoutFrameTranslator, 'handleWaitDeadline' | 'keys' | 'rebind'>,
-  receive: (frame: WorkspaceLayoutRecordsFrame) => void
+  receive: (frame: WorkspaceLayoutRecordsFrame) => void,
+  options?: { readonly listenMirroredHandles?: boolean }
 ): { schedule: () => void; stop: () => void } {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { schedule: () => {}, stop: () => {} }
@@ -116,13 +117,16 @@ export function followServerHandles(
       Math.max(0, at - Date.now())
     )
   }
-  const stopHandles = onMirroredTerminalHandlesChanged((environment, worktreeId) => {
-    const frame = environment === environmentId ? translator.rebind(worktreeId) : null
-    if (frame) {
-      receive(frame)
-    }
-    schedule()
-  })
+  const stopHandles =
+    options?.listenMirroredHandles === false
+      ? () => {}
+      : onMirroredTerminalHandlesChanged((environment, worktreeId) => {
+          const frame = environment === environmentId ? translator.rebind(worktreeId) : null
+          if (frame) {
+            receive(frame)
+          }
+          schedule()
+        })
   return {
     schedule,
     stop: () => {

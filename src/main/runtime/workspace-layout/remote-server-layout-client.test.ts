@@ -12,8 +12,10 @@ import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  applyWorkspaceLayoutRecordChange,
   diffPublishedLayouts,
   indexPublishedLayout
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -45,6 +47,28 @@ const WS_A = 'repo::/ws-a'
 const WS_B = 'repo::/ws-b'
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
+
+function foldFramesFor(
+  frames: readonly WorkspaceLayoutStreamFrame[],
+  workspaceKey: string
+): (PublishedWorkspaceLayout | undefined)[] {
+  let current: PublishedWorkspaceLayout | undefined
+  const history: (PublishedWorkspaceLayout | undefined)[] = []
+  for (const frame of frames) {
+    if (frame.type === 'snapshot') {
+      current = frame.workspaces.find((w) => w.key === workspaceKey)?.layout
+      history.push(current)
+    } else if (frame.type === 'records') {
+      for (const change of frame.workspaces) {
+        if (change.key === workspaceKey) {
+          current = applyWorkspaceLayoutRecordChange(current, change)
+        }
+      }
+      history.push(current)
+    }
+  }
+  return history
+}
 
 function makeLayout(
   worktreeId: string,
@@ -116,7 +140,7 @@ function statusSnapshot(
 }
 
 describe('RemoteServerLayoutCache state machine and full-recompute oracle', () => {
-  it('applies snapshots, gapless records, same-epoch reconnect diffs, new-epoch resets, disconnect preservation, and offline last-seen seeding', () => {
+  it('applies snapshots, gapless records, same-epoch reconnect diffs, new-epoch resets, and disconnect preservation', () => {
     const cache = new RemoteServerLayoutCache(ENV)
     const appliedFrames: WorkspaceLayoutChangeFrame[] = []
 
@@ -131,13 +155,11 @@ describe('RemoteServerLayoutCache state machine and full-recompute oracle', () =
       [terminalTab('tab-b', LEAF_2, { ptyId: 'pty-b', terminalHandle: 'h-b' })]
     )
 
-    // Offline last-seen seeding strips live PTYs/handles and never feeds splitWorkspaceLayoutPort.
-    cache.seedLastSeenSnapshot([{ key: WS_A, layout: wsA1 }])
-    expect(cache.lastSeenOnly).toBe(true)
+    // Before first snapshot: cache has no live snapshot and exposes no desktop layout.
+    expect(cache.hadLiveSnapshot).toBe(false)
     expect(cache.desktopLayout(WS_A)).toBeUndefined()
-    expect(cache.get(WS_A)?.tabs[0]?.terminal?.panes[0]).toEqual({ leafId: LEAF_1 })
 
-    // 1. First live snapshot atomically replaces offline last-seen copy.
+    // 1. First live snapshot populates cache and indexes.
     const snap1: WorkspaceLayoutChangeFrame = {
       type: 'snapshot',
       epoch: 'epoch-1',
@@ -149,7 +171,6 @@ describe('RemoteServerLayoutCache state machine and full-recompute oracle', () =
     }
     expect(cache.applyFrame(snap1).kind).toBe('reset')
     appliedFrames.push(snap1)
-    expect(cache.lastSeenOnly).toBe(false)
     expect(cache.hadLiveSnapshot).toBe(true)
     verifyRemoteServerLayoutCacheOracle(cache, appliedFrames)
 
@@ -234,10 +255,6 @@ describe('RemoteServerLayoutCache state machine and full-recompute oracle', () =
       toRemoteRuntimePtyId('h-9', ENV)
     )
     verifyRemoteServerLayoutCacheOracle(cache, appliedFrames)
-
-    // Exported last-seen snapshot strips live bindings.
-    const exported = cache.exportLastSeenSnapshot()
-    expect(exported[0]?.layout.tabs[0]?.terminal?.panes[0]).toEqual({ leafId: LEAF_1 })
   })
 })
 
@@ -314,6 +331,50 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     )
     const detach = manager.attachTransport(transport)
 
+    // M1: upstream opens eagerly as soon as pure-client capability is verified, before any window subscribes.
+    expect(upstreamOpens).toHaveLength(1)
+
+    // M1: splitWorkspaceLayoutPort NEVER falls back to runtime:* disk partitions for pure-client hosts,
+    // even before the first live snapshot arrives (when readPartition would return stale disk state).
+    const staleDiskWorkspace = workspaceLayoutFromPublished(
+      makeLayout(
+        WS_A,
+        [{ id: 'g-stale-disk', tabIds: ['tab-stale'] }],
+        [terminalTab('tab-stale', LEAF_1, { title: 'Stale Disk Tab' })]
+      )
+    )
+    const readPartition = vi.fn(() => ({
+      layout: {
+        hostId: HOST_ID,
+        workspaces: { [WS_A]: staleDiskWorkspace },
+        records: {},
+        legacy: { terminalRowOwners: {} }
+      },
+      desktopView: {
+        activeRepoId: null,
+        activeWorktreeId: null,
+        activeTabId: null,
+        groups: {},
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
+      },
+      facts: { tabLabels: {}, terminalRows: {}, scrollback: {}, browserTabs: {} }
+    }))
+    const port = splitWorkspaceLayoutPort({
+      ownership: new WindowOwnershipService({}),
+      sessionHostOf: () => HOST_ID,
+      readPartition,
+      remoteLayouts: () => manager,
+      resolveWorkspace: (key) => workspaceIdentityOf(HOST_ID, key),
+      apply: async () => ({ ok: false, code: 'workspace_not_found' })
+    })
+    expect(port.hasLayoutPartition?.(wsAId)).toBe(false)
+    expect(port.readWorkspace?.(wsAId)).toBeUndefined()
+    expect(port.tabLabel?.(wsAId, toWebTerminalSurfaceTabId('tab-1'))).toBeNull()
+    expect(port.readWorkspaceTabOverview?.(wsAId)).toEqual([])
+    expect(readPartition).not.toHaveBeenCalled()
+
     const mainFrames: WorkspaceLayoutStreamFrame[] = []
     const popFrames: WorkspaceLayoutStreamFrame[] = []
     const satelliteFrames: WorkspaceLayoutStreamFrame[] = []
@@ -337,7 +398,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       emit: (frame) => satelliteFrames.push(frame)
     })
 
-    // 3 windows subscribed -> exactly 1 upstream stream opened on the server!
+    // 3 windows subscribed -> still exactly 1 upstream stream opened on the server!
     expect(upstreamOpens).toHaveLength(1)
 
     const initialA = makeLayout(
@@ -389,15 +450,6 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     })
 
     // splitWorkspaceLayoutPort serves WS_A purely from memory with 0 disk partition reads.
-    const readPartition = vi.fn(() => null)
-    const port = splitWorkspaceLayoutPort({
-      ownership: new WindowOwnershipService({}),
-      sessionHostOf: () => HOST_ID,
-      readPartition,
-      remoteLayouts: () => manager,
-      resolveWorkspace: (key) => workspaceIdentityOf(HOST_ID, key),
-      apply: async () => ({ ok: false, code: 'workspace_not_found' })
-    })
     expect(port.hasLayoutPartition?.(wsAId)).toBe(true)
     expect(port.readWorkspace?.(wsAId)?.tabs.map((t) => t.id)).toEqual([
       toWebTerminalSurfaceTabId('tab-1'),
@@ -410,7 +462,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     ])
     expect(readPartition).not.toHaveBeenCalled()
 
-    // applyInCommit translates desktop tab ID -> server tab ID, waits for frameSeq, commits tab-window share, and fans out!
+    // applyInCommit holds workspace fanout until commit() updates shares so source window NEVER sees g-pop (M2).
     const tabWinFrames: WorkspaceLayoutStreamFrame[] = []
     const subTabWin = manager.subscribeForWindow({
       environmentId: ENV,
@@ -418,6 +470,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       windowKey: 'win-tab',
       emit: (frame) => tabWinFrames.push(frame)
     })
+    const mainCountBeforeCommit = mainFrames.length
     const commitReply = await port.applyInCommit!(
       wsAId,
       {
@@ -430,6 +483,8 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       (result, written) => {
         expect(result.groupId).toBe('g-pop')
         expect(written?.groups.map((g) => g.id)).toEqual(['g-1', 'g-pop'])
+        // Upstream seq 2 already arrived, yet fanout was held so main window saw zero intermediate frames.
+        expect(mainFrames).toHaveLength(mainCountBeforeCommit)
         shares.set(`${MAIN_WINDOW_KEY}|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-1']) })
         shares.set(`win-tab|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-pop']) })
         return true
@@ -445,6 +500,17 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
         direction: 'right'
       }
     ])
+    // Source window never received g-pop in any frame and now sees only g-1.
+    const mainHistory = foldFramesFor(mainFrames, WS_A)
+    for (const layout of mainHistory) {
+      expect(layout?.groups.map((g) => g.id) ?? []).not.toContain('g-pop')
+    }
+    const lastMainFrame = mainFrames.at(-1)
+    expect(lastMainFrame?.type).toBe('records')
+    if (lastMainFrame?.type === 'records') {
+      expect(lastMainFrame.sourceSeq).toBe(2)
+    }
+    expect(mainHistory.at(-1)?.groups).toEqual([{ id: 'g-1', tabIds: ['tab-1'] }])
     // Satellite window with zero claims stayed completely silent after the initial empty snapshot!
     expect(satelliteFrames).toHaveLength(1)
     // Tab window received its claimed group share via publishOwnerChange.
@@ -477,6 +543,317 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     subPop.unsubscribe()
     subSat.unsubscribe()
     subTabWin.unsubscribe()
+    detach()
+    manager.dispose()
+  })
+
+  it('holds fanout when frameSeq arrives after applyLayout resolves (M2) and fails commit on disconnect without calling commit() (S1)', async () => {
+    const status = statusSnapshot()
+    const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
+    const transport: RemoteServerLayoutTransport = {
+      getInitialStatuses: () => [status],
+      getStatus: (id) => (id === ENV ? status : null),
+      onStatusChanged: () => () => {},
+      subscribeLayout: async (_envId, callbacks) => {
+        upstreamOpens.push(callbacks)
+        return { close: () => {} }
+      },
+      applyLayout: async () => ({
+        ok: true,
+        result: { groupId: 'g-pop' },
+        frameSeq: 2
+      })
+    }
+    const wsAId = workspaceIdentityOf(HOST_ID, WS_A)
+    const shares = new Map<string, WorkspaceShare>([
+      [`${MAIN_WINDOW_KEY}|${wsAId}`, { kind: 'all' }],
+      [`win-tab|${wsAId}`, { kind: 'none' }]
+    ])
+    const manager = new RemoteServerLayoutManager(
+      (windowKey, ws) => shares.get(`${windowKey}|${ws}`) ?? { kind: 'none' }
+    )
+    const detach = manager.attachTransport(transport)
+    const mainFrames: WorkspaceLayoutStreamFrame[] = []
+    const tabFrames: WorkspaceLayoutStreamFrame[] = []
+    const subMain = manager.subscribeForWindow({
+      environmentId: ENV,
+      subscriptionId: 'sub-main',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: (frame) => mainFrames.push(frame)
+    })
+    const subTab = manager.subscribeForWindow({
+      environmentId: ENV,
+      subscriptionId: 'sub-tab',
+      windowKey: 'win-tab',
+      emit: (frame) => tabFrames.push(frame)
+    })
+
+    const initialA = makeLayout(
+      WS_A,
+      [{ id: 'g-1', tabIds: ['tab-1', 'tab-2'] }],
+      [
+        terminalTab('tab-1', LEAF_1, { ptyId: 'pty-1', terminalHandle: 'h-1', title: 'One' }),
+        terminalTab('tab-2', LEAF_2, { ptyId: 'pty-2', terminalHandle: 'h-2', title: 'Two' })
+      ]
+    )
+    upstreamOpens[0]!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: {
+        type: 'snapshot',
+        epoch: 'ep-1',
+        seq: 1,
+        workspaces: [{ key: WS_A, layout: initialA }]
+      },
+      _meta: { runtimeId: 'rt-1' }
+    })
+
+    // M2 second wire ordering: applyLayout resolves FIRST, then records frame seq 2 arrives while awaiting waitForSeq.
+    const commitPromise = manager.applyInCommit(
+      wsAId,
+      {
+        type: 'splitGroup',
+        workspace: WS_A,
+        tabId: toWebTerminalSurfaceTabId('tab-2'),
+        besideGroupId: 'g-1',
+        direction: 'right'
+      },
+      (_result, written) => {
+        expect(written?.groups.map((g) => g.id)).toEqual(['g-1', 'g-pop'])
+        expect(mainFrames).toHaveLength(1)
+        shares.set(`${MAIN_WINDOW_KEY}|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-1']) })
+        shares.set(`win-tab|${wsAId}`, { kind: 'groups', groupIds: new Set(['g-pop']) })
+        return true
+      }
+    )
+    await Promise.resolve()
+    const afterSplit = makeLayout(
+      WS_A,
+      [
+        { id: 'g-1', tabIds: ['tab-1'] },
+        { id: 'g-pop', tabIds: ['tab-2'] }
+      ],
+      [
+        terminalTab('tab-1', LEAF_1, { ptyId: 'pty-1', terminalHandle: 'h-1', title: 'One' }),
+        terminalTab('tab-2', LEAF_2, { ptyId: 'pty-2', terminalHandle: 'h-2', title: 'Two' })
+      ]
+    )
+    upstreamOpens[0]!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: {
+        type: 'records',
+        epoch: 'ep-1',
+        seq: 2,
+        workspaces: [{ key: WS_A, change: 'layout', layout: afterSplit }]
+      },
+      _meta: { runtimeId: 'rt-1' }
+    })
+    expect((await commitPromise).ok).toBe(true)
+    expect(mainFrames).toHaveLength(2)
+    const mainHistory2 = foldFramesFor(mainFrames, WS_A)
+    for (const layout of mainHistory2) {
+      expect(layout?.groups.map((g) => g.id) ?? []).not.toContain('g-pop')
+    }
+    expect(mainFrames[1]?.type).toBe('records')
+    if (mainFrames[1]?.type === 'records') {
+      expect(mainFrames[1].sourceSeq).toBe(2)
+    }
+    expect(mainHistory2.at(-1)?.groups).toEqual([{ id: 'g-1', tabIds: ['tab-1'] }])
+    expect(foldFramesFor(tabFrames, WS_A).at(-1)?.groups).toEqual([
+      { id: 'g-pop', tabIds: ['tab-2'] }
+    ])
+
+    // S1: disconnect while awaiting seq 3 must fail with group_set_changed and NEVER invoke commit() on stale layout.
+    const commitSpy = vi.fn(() => true)
+    const disconnectedTransport: RemoteServerLayoutTransport = {
+      ...transport,
+      applyLayout: async () => ({ ok: true, result: { groupId: 'g-3' }, frameSeq: 3 })
+    }
+    const manager2 = new RemoteServerLayoutManager(
+      (windowKey, ws) => shares.get(`${windowKey}|${ws}`) ?? { kind: 'none' }
+    )
+    const detach2 = manager2.attachTransport(disconnectedTransport)
+    upstreamOpens.at(-1)!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: {
+        type: 'snapshot',
+        epoch: 'ep-1',
+        seq: 1,
+        workspaces: [{ key: WS_A, layout: initialA }]
+      },
+      _meta: { runtimeId: 'rt-1' }
+    })
+    const pendingCommit = manager2.applyInCommit(
+      wsAId,
+      {
+        type: 'splitGroup',
+        workspace: WS_A,
+        tabId: toWebTerminalSurfaceTabId('tab-2'),
+        besideGroupId: 'g-1',
+        direction: 'right'
+      },
+      commitSpy
+    )
+    await Promise.resolve()
+    upstreamOpens.at(-1)!.onClose()
+    const failedReply = await pendingCommit
+    expect(failedReply).toEqual({ ok: false, code: 'group_set_changed' })
+    expect(commitSpy).not.toHaveBeenCalled()
+
+    subMain.unsubscribe()
+    subTab.unsubscribe()
+    detach()
+    detach2()
+    manager.dispose()
+    manager2.dispose()
+  })
+
+  it('remembers layout.subscribe refusal per (pairingRevision, runtimeId) and fires onLayoutCommitted only for structural changes (S2, S6)', async () => {
+    const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
+    let currentStatus = statusSnapshot()
+    const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
+    const transport: RemoteServerLayoutTransport = {
+      getInitialStatuses: () => [currentStatus],
+      getStatus: (id) => (id === ENV ? currentStatus : null),
+      onStatusChanged: (listener) => {
+        statusListeners.add(listener)
+        return () => statusListeners.delete(listener)
+      },
+      subscribeLayout: async (_envId, callbacks) => {
+        upstreamOpens.push(callbacks)
+        return { close: () => {} }
+      },
+      applyLayout: async () => null
+    }
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    const commits: string[] = []
+    const offCommit = manager.onLayoutCommitted((envId) => commits.push(envId))
+    const detach = manager.attachTransport(transport)
+
+    const refusedCodes: string[] = []
+    const sub1 = manager.subscribeForWindow({
+      environmentId: ENV,
+      subscriptionId: 'sub-1',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: () => {},
+      onRefused: (code) => refusedCodes.push(code)
+    })
+    expect(upstreamOpens).toHaveLength(1)
+
+    // S2: upstream refuses layout.subscribe -> window gets onRefused, not silent retry loop.
+    upstreamOpens[0]!.onResponse({
+      id: 'sub',
+      ok: false,
+      error: { code: 'method_not_found', message: 'method_not_found' }
+    })
+    expect(refusedCodes).toEqual(['method_not_found'])
+    expect(manager.isPureClientEnvironment(ENV)).toBe(false)
+
+    // Same (pairingRevision, runtimeId) status tick and resubscribe do NOT reopen upstream.
+    for (const listener of statusListeners) {
+      listener(currentStatus)
+    }
+    const sub2 = manager.subscribeForWindow({
+      environmentId: ENV,
+      subscriptionId: 'sub-2',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: () => {},
+      onRefused: (code) => refusedCodes.push(code)
+    })
+    expect(upstreamOpens).toHaveLength(1)
+    expect(refusedCodes).toEqual(['method_not_found', 'method_not_found'])
+
+    // Server restarts with a new runtimeId -> refusal clears and a fresh upstream opens.
+    currentStatus = statusSnapshot({
+      status: { ...currentStatus.status!, runtimeId: 'rt-2' }
+    })
+    for (const listener of statusListeners) {
+      listener(currentStatus)
+    }
+    expect(manager.isPureClientEnvironment(ENV)).toBe(true)
+    expect(upstreamOpens).toHaveLength(2)
+
+    // S6: onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
+    const ws1 = makeLayout(
+      WS_A,
+      [{ id: 'g-1', tabIds: ['tab-1'] }],
+      [terminalTab('tab-1', LEAF_1, { ptyId: 'pty-1', terminalHandle: 'h-1', title: 'Shell' })]
+    )
+    upstreamOpens[1]!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: { type: 'snapshot', epoch: 'ep-2', seq: 1, workspaces: [{ key: WS_A, layout: ws1 }] },
+      _meta: { runtimeId: 'rt-2' }
+    })
+    expect(commits).toHaveLength(1)
+
+    // Non-structural bindings-only + paneTrees liveTitle records frame -> 0 extra commit notifications.
+    const ws2 = makeLayout(
+      WS_A,
+      [{ id: 'g-1', tabIds: ['tab-1'] }],
+      [
+        {
+          ...terminalTab('tab-1', LEAF_1, {
+            ptyId: 'pty-1',
+            terminalHandle: 'h-2',
+            title: 'Shell'
+          }),
+          terminal: {
+            root: { type: 'leaf', leafId: LEAF_1 },
+            panes: [{ leafId: LEAF_1, ptyId: 'pty-1', terminalHandle: 'h-2', liveTitle: 'vim' }]
+          }
+        }
+      ]
+    )
+    const nonStructuralDiff = diffPublishedLayouts(
+      WS_A,
+      indexPublishedLayout(ws1),
+      indexPublishedLayout(ws2),
+      ws2
+    )!
+    upstreamOpens[1]!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: {
+        type: 'records',
+        epoch: 'ep-2',
+        seq: 2,
+        workspaces: [nonStructuralDiff]
+      },
+      _meta: { runtimeId: 'rt-2' }
+    })
+    expect(commits).toHaveLength(1)
+
+    // Structural tabs/groups change -> fires onLayoutCommitted!
+    const ws3 = makeLayout(
+      WS_A,
+      [{ id: 'g-1', tabIds: ['tab-1', 'tab-2'] }],
+      [ws2.tabs[0]!, terminalTab('tab-2', LEAF_2)]
+    )
+    const structuralDiff = diffPublishedLayouts(
+      WS_A,
+      indexPublishedLayout(ws2),
+      indexPublishedLayout(ws3),
+      ws3
+    )!
+    upstreamOpens[1]!.onResponse({
+      id: 'sub',
+      ok: true,
+      result: {
+        type: 'records',
+        epoch: 'ep-2',
+        seq: 3,
+        workspaces: [structuralDiff]
+      },
+      _meta: { runtimeId: 'rt-2' }
+    })
+    expect(commits).toHaveLength(2)
+
+    sub1.unsubscribe()
+    sub2.unsubscribe()
+    offCommit()
     detach()
     manager.dispose()
   })

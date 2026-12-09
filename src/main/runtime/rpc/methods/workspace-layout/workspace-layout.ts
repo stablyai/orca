@@ -61,6 +61,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
           emit({ type: 'end' })
           return
         }
+        let refusedCode: string | null = null
         await new Promise<void>((resolve) => {
           const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
           const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
@@ -79,11 +80,18 @@ export const WORKSPACE_LAYOUT_METHODS = [
             subscriptionId,
             windowKey,
             wanted,
-            emit: forward
+            emit: forward,
+            onRefused: (code) => {
+              refusedCode = code
+              ended = true
+              release()
+            }
           })
           if (ended) {
             sub.unsubscribe()
-            emit({ type: 'end' })
+            if (refusedCode === null) {
+              emit({ type: 'end' })
+            }
             resolve()
             return
           }
@@ -92,7 +100,9 @@ export const WORKSPACE_LAYOUT_METHODS = [
             () => {
               sub.unsubscribe()
               signal?.removeEventListener('abort', release)
-              emit({ type: 'end' })
+              if (refusedCode === null) {
+                emit({ type: 'end' })
+              }
               resolve()
             },
             connectionId
@@ -102,6 +112,9 @@ export const WORKSPACE_LAYOUT_METHODS = [
             release()
           }
         })
+        if (refusedCode !== null) {
+          throw new Error(refusedCode)
+        }
         return
       }
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.

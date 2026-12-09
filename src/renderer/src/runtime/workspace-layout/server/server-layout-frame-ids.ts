@@ -65,15 +65,15 @@ export function createServerLayoutFrameTranslator(
 
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
     const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
-    const wait = usesFrameHandles ? null : handleWaits.begin(key)
+    const wait = handleWaits.begin(key)
     const translated = serverLayoutForDesktop(
       drawn,
       environmentId,
       handleOf(layout.worktreeId),
-      wait ? wait.awaitsHandle : () => false,
+      wait.awaitsHandle,
       usesFrameHandles
     )
-    wait?.end()
+    wait.end()
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)
     shown.set(key, drawn)
@@ -145,7 +145,7 @@ export function createServerLayoutFrameTranslator(
       return index < 0 ? serverTabId : (desktop.get(key)?.layout.tabs[index]?.id ?? serverTabId)
     },
     serverLayout: (key) => server.get(key),
-    handleWaitDeadline: usesFrameHandles ? () => null : handleWaits.deadline,
+    handleWaitDeadline: handleWaits.deadline,
     rebind: (key) => {
       const layout = server.get(key)
       const workspaces = layout ? changeTo(key, layout) : []
