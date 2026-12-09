@@ -2,10 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import {
-  isListedRemoteServer,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -22,15 +19,27 @@ import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-serve
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
-/** With `pairings`, the host refuses updater calls for a server re-paired since they were read. */
-function createTransport(pairings?: ReadonlyMap<string, number>): RemoteServerUpdateTransport {
-  const callUpdater = <TResult>(
+/**
+ * With `pairings`, the host refuses updater calls for a server re-paired since they were read.
+ * With `owned`, nothing more is sent once it returns false, which ends a superseded check.
+ */
+function createTransport(
+  pairings?: ReadonlyMap<string, number>,
+  owned?: () => boolean
+): RemoteServerUpdateTransport {
+  const host = (): typeof window.api.runtimeEnvironments => {
+    if (owned && !owned()) {
+      throw new Error('Superseded')
+    }
+    return window.api.runtimeEnvironments
+  }
+  const callUpdater = async <TResult>(
     environmentId: string,
     method: string,
     params?: unknown,
     timeoutMs = 15_000
   ): Promise<TResult> =>
-    window.api.runtimeEnvironments
+    host()
       .call({
         selector: environmentId,
         method,
@@ -40,8 +49,8 @@ function createTransport(pairings?: ReadonlyMap<string, number>): RemoteServerUp
       })
       .then((response) => unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>))
   return {
-    getRuntimeStatus: (environmentId, timeoutMs, options) =>
-      window.api.runtimeEnvironments
+    getRuntimeStatus: async (environmentId, timeoutMs, options) =>
+      host()
         .getStatus({ selector: environmentId, timeoutMs, ...options })
         .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
     getUpdaterStatus: (environmentId, timeoutMs) =>
@@ -61,29 +70,22 @@ function createTransport(pairings?: ReadonlyMap<string, number>): RemoteServerUp
   }
 }
 
-const transport = createTransport()
-
-type SetUpdates = (
-  update: (state: AppState) => AppState | Pick<AppState, 'remoteServerUpdates'>
-) => void
-
 /**
  * A check or update may only replace the entry it put there. A re-pair, a removal or a newer check
  * swaps that entry, which ends the older writer's say whatever order catalogs arrive in.
  */
+const ownsEntry = (get: () => AppState, own: RemoteServerUpdateEntry) => (): boolean =>
+  get().remoteServerUpdates.get(own.environmentId) === own
+
 function replaceOwnEntry(
-  set: SetUpdates,
+  get: () => AppState,
+  set: (updates: Pick<AppState, 'remoteServerUpdates'>) => void,
   own: RemoteServerUpdateEntry,
   next: RemoteServerUpdateEntry
 ): void {
-  set((state) => {
-    if (state.remoteServerUpdates.get(own.environmentId) !== own) {
-      return state
-    }
-    const entries = new Map(state.remoteServerUpdates)
-    entries.set(own.environmentId, next)
-    return { remoteServerUpdates: entries }
-  })
+  if (ownsEntry(get, own)()) {
+    set({ remoteServerUpdates: new Map(get().remoteServerUpdates).set(own.environmentId, next) })
+  }
 }
 
 export type RemoteServerUpdateCheck = {
@@ -179,10 +181,11 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       const clientVersion = await window.api.updater.getVersion()
       await Promise.allSettled(
         environments.map(async (environment) => {
+          const own = initial.get(environment.id)!
           const entry = await inspectRemoteServerUpdate(
             environment,
             clientVersion,
-            transport,
+            createTransport(undefined, ownsEntry(get, own)),
             checkOptions
           )
           const previousEntry = previous.get(environment.id)
@@ -192,8 +195,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             previousEntry?.phase === 'failed' &&
             previousEntry.targetVersion === entry.targetVersion
           replaceOwnEntry(
+            get,
             set,
-            initial.get(environment.id)!,
+            own,
             keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
           )
         })
@@ -265,7 +269,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             entry,
             batchTransport,
             (progress) => {
-              replaceOwnEntry(set, shown, progress)
+              replaceOwnEntry(get, set, shown, progress)
               shown = progress
             },
             checkOptions ? { checkOptions } : undefined
@@ -279,17 +283,14 @@ export const createRemoteServerUpdatesSlice: StateCreator<
 
   forgetRemoteServerUpdates: (environmentIds) => {
     const entries = new Map(get().remoteServerUpdates)
-    const restarted: [PublicKnownRuntimeEnvironment, RemoteServerUpdateEntry][] = []
-    for (const id of environmentIds) {
-      if (!entries.has(id)) {
-        continue
-      }
+    const restarted: [AppState['runtimeEnvironments'][number], RemoteServerUpdateEntry][] = []
+    for (const id of environmentIds.filter((item) => entries.has(item))) {
       const environment = get().runtimeEnvironments.find((item) => item.id === id)
       if (environment && isListedRemoteServer(environment)) {
         // Still listed, so re-paired: the new pairing starts from its own check.
-        const placeholder = checkingRemoteServerUpdateEntry(environment)
-        entries.set(id, placeholder)
-        restarted.push([environment, placeholder])
+        const own = checkingRemoteServerUpdateEntry(environment)
+        entries.set(id, own)
+        restarted.push([environment, own])
       } else {
         entries.delete(id)
       }
@@ -298,23 +299,30 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       return
     }
     set({ remoteServerUpdates: entries })
-    if (restarted.length > 0) {
-      // The track the other rows were checked on, so Update installs what this row shows.
-      const checkOptions = get().remoteServerUpdateCheckOptions ?? undefined
-      void window.api.updater
-        .getVersion()
-        .then((clientVersion) =>
-          Promise.all(
-            restarted.map(async ([environment, placeholder]) =>
-              replaceOwnEntry(
-                set,
-                placeholder,
-                await inspectRemoteServerUpdate(environment, clientVersion, transport, checkOptions)
+    // The track the other rows were checked on, so Update installs what this row shows.
+    const checkOptions = get().remoteServerUpdateCheckOptions ?? undefined
+    // A tick later, a check that published this re-pair itself, or a newer re-pair, has taken the
+    // row over. Whoever no longer owns it sends nothing, so one check per server is in flight.
+    void Promise.resolve()
+      .then(async () => {
+        const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
+        const clientVersion = owned.length > 0 ? await window.api.updater.getVersion() : ''
+        await Promise.all(
+          owned.map(async ([environment, own]) =>
+            replaceOwnEntry(
+              get,
+              set,
+              own,
+              await inspectRemoteServerUpdate(
+                environment,
+                clientVersion,
+                createTransport(undefined, ownsEntry(get, own)),
+                checkOptions
               )
             )
           )
         )
-        .catch(() => {})
-    }
+      })
+      .catch(() => {})
   }
 })

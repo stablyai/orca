@@ -34,6 +34,7 @@ function setup() {
       remoteUpdateSupport: SUPPORT
     }
   }))
+  const getVersion = vi.fn(async () => '1.4.276')
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: {
@@ -41,10 +42,10 @@ function setup() {
         getStatus,
         call
       },
-      updater: { getVersion: async () => '1.4.276' }
+      updater: { getVersion }
     }
   })
-  return { store, state: store.getState, publish, call, list, getStatus }
+  return { store, state: store.getState, publish, call, list, getStatus, getVersion }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -201,21 +202,45 @@ it('restarts a re-paired server from its own check, dropping the old pairing’s
   expect(state().remoteServerUpdates.has(HOST)).toBe(false)
 })
 
-it('checks a re-paired server on the release track the other rows were checked on', async () => {
-  const { state, publish, call } = setup()
+it('checks a re-paired server on the explicit track, and only for its newest pairing', async () => {
+  const { state, publish, call, getStatus } = setup()
   publish(paired(1))
   await state().refreshRemoteServerUpdates({ includePrerelease: true })
+  const status = await getStatus()
+  let releaseOlder = (): void => {}
+  const held = new Promise<void>((resolve) => (releaseOlder = resolve))
+  getStatus.mockClear()
+  getStatus.mockImplementationOnce(() => held.then(() => status))
   call.mockClear()
 
   publish(paired(2))
-  await vi.waitFor(() =>
-    expect(call).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: 'updater.check',
-        params: expect.objectContaining({ includePrerelease: true })
-      })
-    )
+  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
+  publish(paired(3))
+  await vi.waitFor(() => expect(call).toHaveBeenCalled())
+  releaseOlder()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(call).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      method: 'updater.check',
+      params: expect.objectContaining({ includePrerelease: true })
+    })
   )
+})
+
+it('checks a server once when the check itself publishes its re-pair', async () => {
+  const { store, state, publish, list, getStatus, getVersion } = setup()
+  store.setState({ setRuntimeEnvironments: publish })
+  list.mockResolvedValue(paired(1))
+  await state().refreshRemoteServerUpdates()
+  getStatus.mockClear()
+  getVersion.mockClear()
+
+  list.mockResolvedValue(paired(2))
+  await state().refreshRemoteServerUpdates()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(getVersion).toHaveBeenCalledTimes(1)
+  expect(getStatus).toHaveBeenCalledTimes(1)
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
 })
 
 it('records nothing more from an update whose server is re-paired while it runs', async () => {
