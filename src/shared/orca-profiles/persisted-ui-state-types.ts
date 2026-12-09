@@ -102,6 +102,8 @@ export type PersistedUIState = {
   /** Per-worktree notification mute. Missing entries inherit the default: not muted. */
   notificationsMutedByWorktree?: Record<string, boolean>
   filterRepoIds: string[]
+  /** Workspace-options group filter. Empty or absent shows every project group. */
+  filterProjectGroupIds?: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds
   /** Agents-view project filter; empty = all projects. Separate from filterRepoIds (workspace nav). */
