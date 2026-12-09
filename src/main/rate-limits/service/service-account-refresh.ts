@@ -261,7 +261,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
-        idempotencyKey: options.idempotencyKey
+        idempotencyKey: options.idempotencyKey,
+        networkProxySettings: this.networkProxySettingsResolver?.()
       })
       const state = await this.fetchCodexResetResultState(
         codexTarget,

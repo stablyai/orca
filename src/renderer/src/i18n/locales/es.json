@@ -998,7 +998,6 @@
       "title": "Bots",
       "description": "Tu compañero de IA con nombre, memoria y automatizaciones.",
       "slackConnected": "Conectado",
-      "permissionSameAsChats": "Igual que los chats",
       "enable": "Activar bots",
       "enableDescription": "Muestra los bots en este equipo, incluidos los de tus servidores, y permite que los bots de este equipo reciban mensajes y ejecuten automatizaciones. Al desactivarlo se ocultan; sus carpetas, memoria y chats siguen donde están.",
       "slackStatus": {

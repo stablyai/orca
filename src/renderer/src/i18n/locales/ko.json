@@ -956,7 +956,6 @@
       "title": "Bots",
       "description": "이름, 메모리, 자동화를 갖춘 나의 AI 팀원입니다.",
       "slackConnected": "연결됨",
-      "permissionSameAsChats": "채팅과 동일",
       "enable": "봇 활성화",
       "enableDescription": "서버에 있는 봇을 포함해 이 컴퓨터에 봇을 표시하고, 이 컴퓨터의 봇이 메시지를 받고 자동화를 실행하게 합니다. 끄면 봇이 숨겨지며, 봇의 폴더, 메모리, 채팅은 그대로 남습니다.",
       "slackStatus": {
