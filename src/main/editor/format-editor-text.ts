@@ -1,6 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import { basename, dirname, join, matchesGlob, relative } from 'node:path'
 import { lstat, realpath } from 'node:fs/promises'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   editorFormatterArgv,
   editorFormatterSchema,
@@ -91,7 +92,9 @@ export async function formatEditorText(
     throw new Error('Formatter output exceeded the 512 KB limit.')
   }
   if (result.code !== 0) {
-    throw new Error(result.stderr.trim().slice(0, 2000) || `Formatter exited with ${result.code}.`)
+    throw new Error(
+      sliceAtCodeUnitLimit(result.stderr.trim(), 2000) || `Formatter exited with ${result.code}.`
+    )
   }
   if (text.trim() && !result.stdout.trim()) {
     throw new Error('Formatter returned no text for a non-empty buffer.')
