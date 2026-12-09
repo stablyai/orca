@@ -19,25 +19,43 @@ type RecheckDeps = {
 let timer: ReturnType<typeof setTimeout> | null = null
 let dueAt = 0
 let delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
+let ticking = false
+// A distro first refused while a tick was in flight: that tick's list may predate its refusal.
+let restartAfterTick = false
+// Distros this run of the poll already watches: one list answers every reader of a distro.
+const watched = new Set<string>()
 
 async function tick(deps: RecheckDeps): Promise<void> {
-  // Hidden: neither prune (a registry read) nor list; back off like a listing tick would.
-  const visible = deps.canProbe()
-  if (visible) {
-    await deps.prune?.().catch(() => {})
+  ticking = true
+  try {
+    // Hidden: neither prune (a registry read) nor list; back off like a listing tick would.
+    const visible = deps.canProbe()
+    if (visible) {
+      await deps.prune?.().catch(() => {})
+    }
+    if (!deps.hasDeferredWork()) {
+      endRun()
+      return
+    }
+    if (visible) {
+      await deps.probe().catch(() => {})
+    }
+    delayMs = restartAfterTick
+      ? WSL_DEFERRED_RECHECK_FIRST_MS
+      : Math.min(delayMs * 2, WSL_DEFERRED_RECHECK_MAX_MS)
+  } finally {
+    ticking = false
+    restartAfterTick = false
   }
-  if (!deps.hasDeferredWork()) {
-    delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
-    return
-  }
-  if (visible) {
-    await deps.probe().catch(() => {})
-  }
-  delayMs = Math.min(delayMs * 2, WSL_DEFERRED_RECHECK_MAX_MS)
   // A newer arm may have scheduled already; it owns the cadence then.
   if (timer === null && deps.hasDeferredWork()) {
     schedule(deps)
   }
+}
+
+function endRun(): void {
+  delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
+  watched.clear()
 }
 
 function schedule(deps: RecheckDeps): void {
@@ -51,12 +69,26 @@ function schedule(deps: RecheckDeps): void {
 }
 
 /**
- * New refused work (a distro and reader not already waiting): restart the backoff so the next
- * recheck is at most the first interval away. A recheck already due sooner is kept, so refusals
- * arriving faster than it fires can't postpone it.
+ * Refused work now waits on `distro`. A distro the poll does not watch yet restarts the backoff,
+ * so its first recheck is at most the first interval away (one already due sooner is kept). Another
+ * reader of a watched distro, or one re-registered after a prune, keeps the cadence: the same list
+ * answers it, and resetting per reader would list every 30 s for as long as refusals keep coming.
  */
-export function armWslDeferredRunningRecheck(deps: RecheckDeps): void {
+export function armWslDeferredRunningRecheck(deps: RecheckDeps, distro: string): void {
+  const key = distro.trim().toLowerCase()
+  if (watched.has(key)) {
+    if (timer === null && !ticking) {
+      schedule(deps)
+    }
+    return
+  }
+  watched.add(key)
   delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
+  if (ticking) {
+    // The tick in flight reschedules when it ends, at the first interval.
+    restartAfterTick = true
+    return
+  }
   if (timer && dueAt <= Date.now() + WSL_DEFERRED_RECHECK_FIRST_MS) {
     return
   }
@@ -72,5 +104,7 @@ export function disposeWslDeferredRunningRecheck(): void {
     clearTimeout(timer)
     timer = null
   }
-  delayMs = WSL_DEFERRED_RECHECK_FIRST_MS
+  ticking = false
+  restartAfterTick = false
+  endRun()
 }

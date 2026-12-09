@@ -1,4 +1,6 @@
 import { BrowserWindow } from 'electron'
+import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
+import { hasMainWindowBeenShown } from '../../window/visibility/main-window-visibility'
 import {
   deferUntilWslDistroRunning,
   readConfirmedRunningWslDistros
@@ -72,9 +74,18 @@ async function pruneUnwantedReasks(): Promise<void> {
   }
 }
 
+// Only a window the user can see: a hidden helper, or an app window never shown (a background
+// launch), is not one, even where Windows reports it visible.
 function anyWindowVisible(): boolean {
-  return BrowserWindow.getAllWindows().some(
-    (window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+  return (
+    hasMainWindowBeenShown() &&
+    BrowserWindow.getAllWindows().some(
+      (window) =>
+        !window.isDestroyed() &&
+        !isHiddenHelperContents(window.webContents) &&
+        window.isVisible() &&
+        !window.isMinimized()
+    )
   )
 }
 
@@ -112,7 +123,7 @@ export function broadcastWhenWslDistroRunning(
   })
   reasks.set(id, { distro, registeredAt: Date.now(), cancel, stillWanted: options.stillWanted })
   // A distro started outside Orca is seen by no Orca probe; look again while renderers wait.
-  armWslDeferredRunningRecheck(rendererReaskRecheck)
+  armWslDeferredRunningRecheck(rendererReaskRecheck, distro)
 }
 
 /** A refusal for a distro the registry no longer lists will never run again: nothing to wait for. */

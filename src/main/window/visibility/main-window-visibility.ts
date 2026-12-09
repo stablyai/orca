@@ -31,7 +31,16 @@ const becameVisible = createMainWindowSignal()
 const focused = createMainWindowSignal()
 const hidden = createMainWindowSignal()
 
-export const notifyMainWindowBecameVisible = becameVisible.notify
+// Windows can report a never-shown window as visible; only a real show or restore proves one was.
+let mainWindowShown = false
+export function notifyMainWindowBecameVisible(): void {
+  mainWindowShown = true
+  becameVisible.notify()
+}
+/** Whether a main window was ever actually shown (a 'show' or 'restore' event), not only created. */
+export function hasMainWindowBeenShown(): boolean {
+  return mainWindowShown
+}
 export const onMainWindowBecameVisible = becameVisible.subscribe
 export const notifyMainWindowFocused = focused.notify
 export const onMainWindowFocused = focused.subscribe

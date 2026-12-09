@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const sent = vi.hoisted((): unknown[][] => [])
-const windows = vi.hoisted((): { visible: boolean } => ({ visible: true }))
+const windows = vi.hoisted((): { visible: boolean; shown: boolean } => ({
+  visible: true,
+  shown: true
+}))
+vi.mock('../../window/visibility/main-window-visibility', () => ({
+  hasMainWindowBeenShown: () => windows.shown
+}))
 vi.mock('electron', () => ({
   BrowserWindow: {
     getAllWindows: () => [
@@ -46,6 +52,8 @@ const { broadcastWhenRefusedWslDistroRuns, PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL 
 const { RENDERER_REASK_POLL_LIFETIME_MS, resetRendererReasksForTests } =
   await import('./wsl-renderer-reask-deferrals')
 const { WslDistroStoppedError } = await import('../../wsl/filesystem/wsl-unc-access-gate')
+const { readConfirmedRunningWslDistros } =
+  await import('../../wsl/discovery/wsl-background-distro-gate')
 const { awaitsWslDistroStart } = await import('../../wsl/host-lifecycle/wsl-stopped-distro-recheck')
 const { disposeWslDeferredRunningRecheck, WSL_DEFERRED_RECHECK_FIRST_MS } =
   await import('../../wsl/discovery/wsl-deferred-running-recheck')
@@ -59,6 +67,7 @@ beforeEach(() => {
   registry.unregistered.clear()
   registry.reads = 0
   windows.visible = true
+  windows.shown = true
 })
 
 afterEach(() => {
@@ -161,4 +170,38 @@ it('reads the registry once for a wait, not again for each repeat refusal', asyn
     await vi.advanceTimersByTimeAsync(60_000)
   }
   expect(registry.reads).toBe(1)
+})
+
+// QA's 12 minutes: s2a stopped, its workspace open, one refusal a minute from its readers in turn.
+async function refuseEveryMinuteFor12Minutes(): Promise<{ gateLists: number; pollLists: number }> {
+  const readers = ['git-status', 'fs-read', 'preflight-refused']
+  let gateLists = 0
+  for (let minute = 0; minute < 12; minute++) {
+    // The gate's own list for this refusal (its lease long expired a minute on).
+    const before = running.probes
+    await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+    gateLists += running.probes - before
+    await broadcastWhenRefusedWslDistroRuns(new WslDistroStoppedError('orca-qa-s2a'), {
+      key: readers[minute % readers.length]
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  return { gateLists, pollLists: running.probes - gateLists }
+}
+
+it('lists only for the refusals themselves while the window is hidden', async () => {
+  windows.visible = false
+  expect(await refuseEveryMinuteFor12Minutes()).toEqual({ gateLists: 12, pollLists: 0 })
+  expect(registry.reads).toBe(3)
+})
+
+it('polls at most once per backoff step while readers of one distro refuse in turn', async () => {
+  // Steps at 30 s, 90 s, then every 120 s: 30, 90, 210, 330, 450, 570, 690.
+  expect((await refuseEveryMinuteFor12Minutes()).pollLists).toBeLessThanOrEqual(7)
+})
+
+it('never polls for a launch whose window was never shown, though Windows calls it visible', async () => {
+  // A background launch: created, never shown; Electron can still report it visible.
+  windows.shown = false
+  expect((await refuseEveryMinuteFor12Minutes()).pollLists).toBe(0)
 })
