@@ -147,6 +147,31 @@ function planOpeningLine(input: Record<string, unknown>): string {
     : ''
 }
 
+/** A wrapper nests the real arguments one key down (`{"Arguments": {…}}`). */
+function unwrapArguments(input: unknown): unknown {
+  if (!isRecord(input)) {
+    return input
+  }
+  const entries = Object.entries(input)
+  const inner = entries.length === 1 && entries[0][0] === 'Arguments' ? entries[0][1] : null
+  return isRecord(inner) ? inner : input
+}
+
+/** What a call says about itself when it names no path and no command: why it runs. */
+function readableArgument(input: unknown): string | null {
+  const envelope = unwrapArguments(input)
+  if (!isRecord(envelope)) {
+    return null
+  }
+  for (const key of ['toolSummary', 'thought', 'current_step']) {
+    const text = envelope[key]
+    if (typeof text === 'string' && text.trim()) {
+      return summarizeToolInput(text.trim())
+    }
+  }
+  return null
+}
+
 type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
   completed: NativeChatToolRowVerb
@@ -286,6 +311,11 @@ export function nativeChatToolLineLabel(
         failed: 'triedSearchWeb'
       })
     }
+  }
+  // A call no branch rewrote still names itself: a wrapper's envelope or an MCP summary beats JSON.
+  if (target === display.label) {
+    target = readableArgument(call.input) ?? target
+    title = target
   }
   return { verb, target, title, command, filePath, fullCommand, commandDetail, commandLanguage }
 }

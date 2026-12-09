@@ -28,6 +28,24 @@ describe('Antigravity task rows', () => {
     ).toMatchObject({ verb: 'scheduled', target: 'capture the settled shot' })
   })
 
+  it('reads a wrapped call by what it says about itself', () => {
+    expect(
+      row('execute', {
+        Arguments: {
+          current_step: 'GENERATE_STITCH_SCREEN_1',
+          thought: 'Generate Screen 1 in Google Stitch.',
+          toolSummary: 'Generate stitch screen'
+        }
+      })
+    ).toMatchObject({ target: 'Generate stitch screen' })
+    expect(
+      row('mcp_composio_COMPOSIO_MULTI_EXECUTE_TOOL', {
+        current_step: 'RETRY_DOWNLOAD_SCREENSHOT',
+        toolSummary: 'Retry downloading Stitch screenshot'
+      }).target
+    ).toBe('Retry downloading Stitch screenshot')
+  })
+
   it('names the plan a review hands back by its first line', () => {
     expect(
       row('exit_plan_mode', { plan: '\n# Plan: rename the helper\n\n1. Update callers' })
