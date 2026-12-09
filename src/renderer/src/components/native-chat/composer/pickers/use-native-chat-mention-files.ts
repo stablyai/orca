@@ -4,10 +4,19 @@ import { useAppStore } from '@/store/index'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
-import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
+import {
+  chatWorkspaceByTabId as findTerminalTabWorktreeId,
+  workspaceTabById
+} from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
 import { nativeChatOpenFileMentionPaths } from './native-chat-open-file-mentions'
+import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison,
+  resolveRuntimePath
+} from '../../../../../../shared/file-access/cross-platform-path'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
@@ -43,6 +52,13 @@ export function useNativeChatMentionFiles(args: {
     recentPaths: history
   })
   const failed = list.loadError !== null
+  const openFileRoot = useAppStore((state) => {
+    if (!enabled || !worktreeId) {
+      return null
+    }
+    const tab = workspaceTabById(state.unifiedTabsByWorktree[worktreeId], terminalTabId)
+    return resolveNativeChatTabDirectory(state, terminalTabId, worktreeId, tab?.executionHostId)
+  })
   const openFiles = useAppStore(
     useShallow((state) =>
       enabled ? nativeChatOpenFileMentionPaths(state, terminalTabId, worktreeId) : NO_FILES
@@ -56,13 +72,19 @@ export function useNativeChatMentionFiles(args: {
     const openMatches = rankQuickOpenFilesWithHistory(query, openFiles, history)
       .slice(0, MENTION_FILE_LIMIT)
       .map((item) => item.path)
-    const openPaths = new Set(openMatches)
+    const identity = (path: string, root: string | null) =>
+      normalizeRuntimePathForComparison(
+        root
+          ? resolveRuntimePath(root, path, isWindowsAbsolutePathLike(root) ? 'windows' : 'posix')
+          : path
+      )
+    const openPaths = new Set(openMatches.map((path) => identity(path, openFileRoot)))
     const workspaceMatches = rankQuickOpenFilesWithHistory(
       query,
       withFolderPaths(list.files),
       history
     )
-      .filter((item) => !openPaths.has(item.path))
+      .filter((item) => !openPaths.has(identity(item.path, worktreePath)))
       .slice(0, MENTION_FILE_LIMIT - openMatches.length)
       .map((item) => item.path)
     return {
@@ -71,5 +93,5 @@ export function useNativeChatMentionFiles(args: {
       loading: list.loading,
       failed
     }
-  }, [failed, history, list.files, list.loading, openFiles, query])
+  }, [failed, history, list.files, list.loading, openFileRoot, openFiles, query, worktreePath])
 }
