@@ -71,9 +71,9 @@ describe('System default Codex usage fallback when refresh is due (#48856)', () 
     expect(result.session?.usedPercent).toBe(37)
     expect(spawn).not.toHaveBeenCalled()
     expect(httpFetch).toHaveBeenCalledTimes(1)
-    const headers = httpFetch.mock.calls[0]?.[1]?.headers as Record<string, string>
-    expect(headers['User-Agent']).toBe('Orca')
-    expect(headers.originator).toBe('orca')
+    const headers = new Headers(httpFetch.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('user-agent')).toBe('Orca')
+    expect(headers.get('originator')).toBe('orca')
   })
 
   it.each([

@@ -14,6 +14,7 @@ import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
+import * as codexBackendAuth from './codex-backend-auth'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 
@@ -41,40 +42,55 @@ type FakeHandler = (
   emitClose: (code: number | null, signal: NodeJS.Signals | null) => void
 ) => void
 
+function parseRpcRequest(line: string): { id?: number; method: string; params?: unknown } {
+  const parsed: unknown = JSON.parse(line)
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Expected JSON-RPC request object')
+  }
+  const id = Reflect.get(parsed, 'id')
+  const method = Reflect.get(parsed, 'method')
+  const params = Reflect.get(parsed, 'params')
+  return {
+    ...(typeof id === 'number' ? { id } : {}),
+    method: typeof method === 'string' ? method : '',
+    params
+  }
+}
+
 function createFakeAppServerChild(handler: FakeHandler) {
-  const child = new EventEmitter() as EventEmitter & {
-    stdin: EventEmitter & { write: (data: string) => boolean }
-    stdout: EventEmitter
-    stderr: EventEmitter
-    kill: () => boolean
-    exitCode: number | null
-  }
-  child.stdout = new EventEmitter()
-  child.stderr = new EventEmitter()
-  child.exitCode = null
-  const emitStdout = (line: string) => child.stdout.emit('data', Buffer.from(`${line}\n`))
-  const emitClose = (code: number | null, signal: NodeJS.Signals | null) => {
-    child.exitCode = code
-    child.emit('close', code, signal)
-  }
-  child.kill = () => {
-    if (child.exitCode === null) {
-      queueMicrotask(() => emitClose(0, null))
-    }
-    return true
-  }
-  child.stdin = Object.assign(new EventEmitter(), {
-    write: (data: string) => {
-      for (const line of data.split('\n')) {
-        if (!line.trim()) {
-          continue
-        }
-        const message = JSON.parse(line) as { id?: number; method: string; params?: unknown }
-        queueMicrotask(() => handler(message, emitStdout, emitClose))
+  const stdout = new EventEmitter()
+  const stderr = new EventEmitter()
+  let exitCode: number | null = null
+  const emitStdout = (line: string) => stdout.emit('data', Buffer.from(`${line}\n`))
+  const child = Object.assign(new EventEmitter(), {
+    stdout,
+    stderr,
+    get exitCode() {
+      return exitCode
+    },
+    kill: () => {
+      if (exitCode === null) {
+        queueMicrotask(() => emitClose(0, null))
       }
       return true
-    }
+    },
+    stdin: Object.assign(new EventEmitter(), {
+      write: (data: string) => {
+        for (const line of data.split('\n')) {
+          if (!line.trim()) {
+            continue
+          }
+          const message = parseRpcRequest(line)
+          queueMicrotask(() => handler(message, emitStdout, emitClose))
+        }
+        return true
+      }
+    })
   })
+  const emitClose = (code: number | null, signal: NodeJS.Signals | null) => {
+    exitCode = code
+    child.emit('close', code, signal)
+  }
   return child
 }
 
@@ -148,17 +164,29 @@ describe('Codex app-server-first usage with honest HTTP fallback', () => {
       await releaseLock.promise
     })
     await lockEntered.promise
-    const pending = fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
-    // Yield so fetchCodexRateLimits passes the pre-lock check and queues on the home lock.
-    await new Promise((r) => setTimeout(r, 10))
-    vi.setSystemTime(NOW_MS + 121_000)
-    releaseLock.resolve()
-    await holder
-    const result = await pending
-    expect(result.status).toBe('ok')
-    expect(result.session?.usedPercent).toBe(42)
-    expect(spawn).not.toHaveBeenCalled()
-    expect(httpFetch).toHaveBeenCalledTimes(1)
+    const preLockCheckDone = Promise.withResolvers<void>()
+    const origFresh = codexBackendAuth.isCodexAuthFreshForAppServer
+    const freshSpy = vi
+      .spyOn(codexBackendAuth, 'isCodexAuthFreshForAppServer')
+      .mockImplementation(async (...args) => {
+        const result = await origFresh(...args)
+        preLockCheckDone.resolve()
+        return result
+      })
+    try {
+      const pending = fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
+      await preLockCheckDone.promise
+      vi.setSystemTime(NOW_MS + 121_000)
+      releaseLock.resolve()
+      await holder
+      const result = await pending
+      expect(result.status).toBe('ok')
+      expect(result.session?.usedPercent).toBe(42)
+      expect(spawn).not.toHaveBeenCalled()
+      expect(httpFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      freshSpy.mockRestore()
+    }
   })
 
   it('falls back to honest-client HTTP for System default when Codex CLI is missing (ENOENT)', async () => {
@@ -263,9 +291,9 @@ describe('Codex reset credit redemption via app-server first', () => {
       })
       expect(actual).toBe('reset')
       expect(httpFetch).toHaveBeenCalledTimes(1)
-      const headers = httpFetch.mock.calls[0]?.[1]?.headers as Record<string, string>
-      expect(headers['User-Agent']).toBe('Orca')
-      expect(headers.originator).toBe('orca')
+      const headers = new Headers(httpFetch.mock.calls[0]?.[1]?.headers)
+      expect(headers.get('user-agent')).toBe('Orca')
+      expect(headers.get('originator')).toBe('orca')
     }
   )
 

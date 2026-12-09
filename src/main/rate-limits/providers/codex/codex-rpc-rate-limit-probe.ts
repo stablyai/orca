@@ -228,6 +228,28 @@ function codexRpcErrorResult(
   }
 }
 
+function formatCodexRpcFailure(
+  response: Exclude<CodexAppServerRpcResult, { kind: 'ok' | 'aborted' | 'timeout' }>,
+  codexCommand: string
+): { message: string; missingBinary: boolean } {
+  let rawMessage: string
+  if (response.kind === 'exit') {
+    rawMessage = describeCodexRpcExit(response.code, response.signal, response.stderr)
+  } else if (response.kind === 'spawn-error') {
+    const enoent = isSpawnEnoent(response.error) ? codexSpawnEnoent(codexCommand) : null
+    if (enoent) {
+      return { message: enoent.message, missingBinary: enoent.missing }
+    }
+    rawMessage = response.error.message
+  } else {
+    rawMessage = response.message
+  }
+  return {
+    message: withMacTailscaleDnsHint(rawMessage, response.stderr),
+    missingBinary: false
+  }
+}
+
 export async function readCodexRateLimitsViaRpc(
   options: Omit<CodexAppServerBaseOptions, 'signal'> & { fetchOptions?: CodexRateLimitFetchOptions }
 ): Promise<ProviderRateLimits> {
@@ -236,32 +258,20 @@ export async function readCodexRateLimitsViaRpc(
     signal: options.fetchOptions?.signal,
     method: 'account/rateLimits/read'
   })
-  switch (response.kind) {
-    case 'ok':
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
-      return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse)
-    case 'aborted':
-      return abortedCodexRateLimitResult()
-    case 'timeout':
-      return codexRpcErrorResult('RPC timeout')
-    case 'spawn-error': {
-      const enoent = isSpawnEnoent(response.error) ? codexSpawnEnoent(options.codexCommand) : null
-      return codexRpcErrorResult(
-        enoent?.message ?? withMacTailscaleDnsHint(response.error.message, response.stderr),
-        enoent?.missing ? 'unavailable' : 'error'
-      )
-    }
-    case 'exit':
-      return codexRpcErrorResult(
-        describeCodexRpcExit(response.code, response.signal, response.stderr)
-      )
-    case 'rpc-error':
-      return codexRpcErrorResult(
-        withMacTailscaleDnsHint(response.message, response.stderr),
-        'error',
-        classifyCodexRpcErrorFailureKind(response.message)
-      )
+  if (response.kind === 'ok') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
+    return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse)
   }
+  if (response.kind === 'aborted') {
+    return abortedCodexRateLimitResult()
+  }
+  if (response.kind === 'timeout') {
+    return codexRpcErrorResult('RPC timeout')
+  }
+  const { message, missingBinary } = formatCodexRpcFailure(response, options.codexCommand)
+  const failureKind =
+    response.kind === 'rpc-error' ? classifyCodexRpcErrorFailureKind(response.message) : undefined
+  return codexRpcErrorResult(message, missingBinary ? 'unavailable' : 'error', failureKind)
 }
 
 export async function consumeCodexResetCreditViaRpc(
@@ -272,33 +282,21 @@ export async function consumeCodexResetCreditViaRpc(
     method: 'account/rateLimitResetCredit/consume',
     params: { idempotencyKey: options.idempotencyKey }
   })
-  switch (response.kind) {
-    case 'ok':
-      return mapRpcConsumeOutcome(response.result)
-    case 'aborted':
-      throw new Error('Codex reset aborted')
-    case 'timeout':
-      throw new Error('Codex reset timed out')
-    case 'spawn-error': {
-      const enoent = isSpawnEnoent(response.error) ? codexSpawnEnoent(options.codexCommand) : null
-      throw new Error(
-        enoent?.message ?? withMacTailscaleDnsHint(response.error.message, response.stderr)
-      )
-    }
-    case 'exit':
-      throw new Error(describeCodexRpcExit(response.code, response.signal, response.stderr))
-    case 'rpc-error': {
-      if (
-        response.code === JSON_RPC_METHOD_NOT_FOUND ||
-        (response.code === JSON_RPC_INVALID_REQUEST && response.message.includes('unknown variant'))
-      ) {
-        throw new CodexRpcMethodUnsupportedError(response.message)
-      }
-      throw new Error(
-        `Codex reset failed: ${withMacTailscaleDnsHint(response.message, response.stderr)}`
-      )
-    }
+  if (response.kind === 'ok') {
+    return mapRpcConsumeOutcome(response.result)
   }
+  if (response.kind === 'aborted' || response.kind === 'timeout') {
+    throw new Error(response.kind === 'aborted' ? 'Codex reset aborted' : 'Codex reset timed out')
+  }
+  if (
+    response.kind === 'rpc-error' &&
+    (response.code === JSON_RPC_METHOD_NOT_FOUND ||
+      (response.code === JSON_RPC_INVALID_REQUEST && response.message.includes('unknown variant')))
+  ) {
+    throw new CodexRpcMethodUnsupportedError(response.message)
+  }
+  const { message } = formatCodexRpcFailure(response, options.codexCommand)
+  throw new Error(response.kind === 'rpc-error' ? `Codex reset failed: ${message}` : message)
 }
 
 // Reauthentication classification and surfaced diagnostics must share the same sanitized text.
@@ -316,10 +314,7 @@ function describeCodexRpcExit(
   const detail = sanitizeAgentFailureDetail(
     redactString(excerptAgentFailureOutput('', stderr) ?? '')
   )
-  return withMacTailscaleDnsHint(
-    detail
-      ? `Codex RPC process exited (${reason}): ${detail}`
-      : `Codex RPC process exited (${reason})`,
-    stderr
-  )
+  return detail
+    ? `Codex RPC process exited (${reason}): ${detail}`
+    : `Codex RPC process exited (${reason})`
 }
