@@ -207,7 +207,7 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      test_files: '["tests/layout-owner-e2e/workspace-layout-oracle-headless.spec.ts","tests/layout-owner-e2e/server-layout-owner-isolation.spec.ts","tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts","tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts","tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts"]'
+      test_files: '["tests/layout-owner-e2e/workspace-layout-oracle-headless.spec.ts","tests/layout-owner-e2e/server-layout-owner-isolation.spec.ts","tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts","tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts","tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts","tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts"]'
       playwright_config: tests/layout-owner-playwright.config.ts
       artifact_suffix: -layout-owner-servers
       layout_owner: main
