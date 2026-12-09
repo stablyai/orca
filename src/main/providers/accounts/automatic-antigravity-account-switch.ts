@@ -9,7 +9,6 @@ import {
   agyCooldownKey,
   collectAgyGroupResets,
   isAgyCredentialSignedIn,
-  parseEligibleAgySwitchCut,
   pickAgySwitchCandidate,
   readAgySwitchBackups,
   type AgyQuotaGroup
@@ -26,10 +25,7 @@ import {
   AntigravitySelectionSuperseded,
   isDefinitePrePublishFailure
 } from '../../antigravity/native-account-selection-commit'
-import {
-  usageLimitCutLaunch,
-  sameAccountHome
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import {
@@ -39,7 +35,6 @@ import {
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import { hostShellEnvironmentRevision } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
-  automaticSwitchCutIdentity,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
@@ -47,6 +42,14 @@ import {
 import { restoreAutomaticSwitchStatePatch } from './automatic-switch-reason'
 import { automaticSwitchOutMarker } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
+import {
+  agyCutAccount as sourceOf,
+  agyCutId as cutIdOf,
+  eligibleAgyCuts,
+  queuedAgyCooldowns,
+  saveLateAgyCooldowns,
+  withQueuedAgyCuts
+} from './automatic-antigravity-quota-cuts'
 import type {
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -78,25 +81,8 @@ export async function switchAntigravityAfterLimit(
   ) {
     return undefined
   }
-  const cutIdOf = (t: HostAutomaticAccountSwitchRequest['cuts'][number]) =>
-    automaticSwitchCutIdentity(t.id, t.cut)
-  const sourceOf = (t: HostAutomaticAccountSwitchRequest['cuts'][number]) =>
-    t.record
-      ? usageLimitCutLaunch(t.record.launchedAccount, t.cut.fence).accountId
-      : t.launchedAccountId
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
-  const eligibleCuts = input.cuts.flatMap((trigger) => {
-    const parsed =
-      trigger.record || trigger.subject?.kind === 'terminal'
-        ? parseEligibleAgySwitchCut(trigger, after, now, handled, {
-            cutId: cutIdOf(trigger),
-            isCurrent: input.isCurrent,
-            source: trigger.onward?.accountId ?? sourceOf(trigger),
-            sameHome: !trigger.record || sameAccountHome(trigger.home, trigger.record.accountHome)
-          })
-        : null
-    return parsed ? [parsed] : []
-  })
+  const eligibleCuts = eligibleAgyCuts(input, after, now, handled)
   if (!eligibleCuts.length) {
     return undefined
   }
@@ -107,7 +93,8 @@ export async function switchAntigravityAfterLimit(
     latest.antigravityChatAuth === settings.antigravityChatAuth &&
     latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
     latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
-  return service.serializeAutomaticSwitch(async () => {
+  const request = { cuts: eligibleCuts, isCurrent: input.isCurrent }
+  return withQueuedAgyCuts(service, request, async (waiting) => {
     if (!(await service.automaticSelectionReady()) || !sameSettings()) {
       return undefined
     }
@@ -208,7 +195,7 @@ export async function switchAntigravityAfterLimit(
             now,
             { isCurrent: input.isCurrent, launchAccountId: sourceOf, cutIdentity: cutIdOf }
           )
-      return input.commitAtCut(trigger, async () => {
+      const outcome = await input.commitAtCut(trigger, async () => {
         if (!current() || (!onward && resetAt <= deps.now())) {
           return undefined
         }
@@ -230,7 +217,8 @@ export async function switchAntigravityAfterLimit(
             {
               source,
               prepare: async () => {
-                if (!stillEligible(deps.now())) {
+                const at = deps.now()
+                if (!stillEligible(at)) {
                   return undefined
                 }
                 beforeState = deps.settings()
@@ -240,8 +228,8 @@ export async function switchAntigravityAfterLimit(
                   onward ? undefined : agyCooldownKey(source, group),
                   resetAt,
                   handledIds,
-                  deps.now(),
-                  groupResets
+                  at,
+                  queuedAgyCooldowns(waiting, source, home, beforeState, at, groupResets)
                 )
                 deps.saveState(recorded)
                 settings = deps.settings()
@@ -298,6 +286,13 @@ export async function switchAntigravityAfterLimit(
           }
         }
       })
+      if (outcome) {
+        // Selection already committed, so its normal pane move must still run on a save failure.
+        await saveLateAgyCooldowns(waiting, source, home, deps).catch((error: unknown) => {
+          console.warn('[runtime] could not persist concurrent Antigravity quota resets', error)
+        })
+      }
+      return outcome
     }
     return reasons.length && stillValid() ? { reasons } : undefined
   })

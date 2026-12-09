@@ -500,8 +500,9 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
   })
 })
 
-it('switches on a terminal pane cut with group-scoped cooldown and deduplicates concurrent chat + terminal cuts (d2)', async () => {
-  const h = await createAgyHarness()
+it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
+  const onSwitched = vi.fn<() => void>()
+  const h = await createAgyHarness({ onSwitched })
   const home = antigravityHostAccountHome(root)
   const makeTerminalCut = (
     id: string,
@@ -527,13 +528,22 @@ it('switches on a terminal pane cut with group-scoped cooldown and deduplicates 
     }
   })
 
-  // Concurrent chat cut and terminal cut on account a in the same second: exactly one switch (a -> b, never a -> b -> c).
   const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
-  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'gemini-4-neon-high')
+  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
+  let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
+  let lateCut: ReturnType<typeof h.runSwitch> | undefined
+  onSwitched.mockImplementationOnce(() => {
+    cooldownsAtSwitch = h.settings().accountCooldowns
+    lateCut = h.runSwitch([
+      makeTerminalCut('tab-1:leaf-3', 'a', 'claude-opus-5-5-high', RESET + 120_000)
+    ])
+  })
   const [chatOutcome, paneOutcome] = await Promise.all([
     h.runSwitch([chatCutOnA]),
     h.runSwitch([paneCutOnA])
   ])
+  await expect(lateCut).resolves.toBeUndefined()
+  expect(onSwitched).toHaveBeenCalledTimes(1)
   const movedOutcomes = [chatOutcome, paneOutcome].filter(
     (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
   )
@@ -543,7 +553,18 @@ it('switches on a terminal pane cut with group-scoped cooldown and deduplicates 
   ).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+  expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000
+  })
+
+  h.setPaused(['c'])
+  const thirdPartyCutOnB = makeTerminalCut('tab-1:leaf-4', 'b', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([thirdPartyCutOnB])).toEqual({
+    reasons: [{ cut: thirdPartyCutOnB, reason: 'all-cooling-down' }]
+  })
+  h.setPaused([])
 
   // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
   const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
@@ -552,6 +573,7 @@ it('switches on a terminal pane cut with group-scoped cooldown and deduplicates 
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:gemini': RESET,
+    'a:3p': RESET + 120_000,
     'b:all': RESET
   })
 })
