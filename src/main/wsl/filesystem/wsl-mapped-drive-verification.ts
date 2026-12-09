@@ -71,7 +71,14 @@ export function recheckWslMappedDriveInBackground(
   queueMicrotask(() => {
     const letters = dueLetters
     dueLetters = []
-    void reverify(letters).finally(() => letters.forEach((due) => rechecking.delete(due)))
+    // With no install verdict yet, the service queries come first: a host without WSL never classifies.
+    const run =
+      peekWslInstallation() === null
+        ? readWslInstallation().then((found) =>
+            noWslDistros(found) ? undefined : reverify(letters)
+          )
+        : reverify(letters)
+    void run.catch(() => undefined).finally(() => letters.forEach((due) => rechecking.delete(due)))
   })
 }
 

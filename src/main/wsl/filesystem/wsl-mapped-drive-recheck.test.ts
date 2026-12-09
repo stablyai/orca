@@ -106,7 +106,7 @@ describe('launch classification', () => {
     const gate = await import('./wsl-unc-access-gate')
     await classifyProjectDriveLetters(['E:\\src\\app', 'L:\\src\\app'])
     expect(runProcess).not.toHaveBeenCalled()
-    // Before any classification: the saved answer alone keeps the mapped project's distro stopped.
+    // With launch's classification still held, the saved answer alone refuses the mapped project.
     await expect(gate.assertWslUncPathRunning('L:\\src\\app')).rejects.toBeInstanceOf(
       gate.WslDistroStoppedError
     )
@@ -216,6 +216,22 @@ describe('mid-session rechecks', () => {
     expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
     await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
     expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the WSL services before a recheck classifies, so a host without WSL never does', async () => {
+    wsl.installation = null
+    wsl.probe = Promise.resolve('absent')
+    classifierSays(`E||${SHARE}`)
+    const gate = await import('./wsl-unc-access-gate')
+    gate.wslDistroForPath('D:\\src\\app')
+    await wsl.probe
+    // Once WSL is known, a later recheck runs: only for the letter it was asked about.
+    wsl.installation = 'present'
+    gate.wslDistroForPath('E:\\src\\app')
+    await vi.waitFor(() => expect(gate.wslDistroForPath('E:\\src\\app')).toBe('orca-qa-own'))
+    expect(runProcess.mock.calls.map(([request]) => String(request.args.at(-1)))).not.toEqual(
+      expect.arrayContaining([expect.stringContaining("'D'")])
+    )
   })
 
   it("gets its rechecks from main's Windows startup, not from an import", async () => {
