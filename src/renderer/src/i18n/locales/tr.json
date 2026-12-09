@@ -6220,6 +6220,9 @@
             "6cd6650b4c": "Oturumu Yeniden Başlat",
             "25d8bbde69": "Sıfırlama kullanılıyor…",
             "e159fc1fd7": "Şimdi sıfırla",
+            "retryResetTooltip": "Sıfırlama tamamlanmadı. Yeniden denemek ikinci bir sıfırlama hakkı kullanmaz.",
+            "useResetTooltip_one": "{{count}} sıfırlama hakkından 1’i kullanılır",
+            "useResetTooltip_other": "{{count}} sıfırlama hakkından 1’i kullanılır",
             "972a1ff497": "Codex sınırları sıfırlansın mı?",
             "6d1042aa6f": "Bu, etkin hesap için bir Codex hız sınırı sıfırlama kredisi kullanır ve uygun kullanım pencerelerini hemen sıfırlar.",
             "f077f586db": "Tekrar sorma",
@@ -6241,6 +6244,8 @@
             "staleCodexSessions_other": "{{count}} Codex oturumu hâlâ eski hesapta.",
             "staleCodexSessions_one": "{{count}} Codex oturumu hâlâ eski hesapta.",
             "confirmHostReset": "Bu işlem, {{host}} üzerindeki {{account}} hesabından bir Codex kota sıfırlama kredisi kullanır ve uygun kullanım dönemlerini hemen sıfırlar.",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} sıfırlama hakkı kullanılabilir · Antigravity’de alın",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} sıfırlama hakkı kullanılabilir · Antigravity’de alın",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} sıfırlama hakkı kullanılabilir · WSL'de henüz yok",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} sıfırlama hakkı kullanılabilir · WSL'de henüz yok",
             "signedOutAccounts": "Oturum kapalı",
@@ -6249,7 +6254,12 @@
             "museUsageMenu": "Muse kullanımı",
             "antigravityUsageMenu": "Antigravity Kullanımı",
             "copilotUsageMenu": "Copilot kullanımı",
-            "deepseekUsageMenu": "DeepSeek bakiyesi"
+            "deepseekUsageMenu": "DeepSeek bakiyesi",
+            "claudeRetryResetTooltip": "Sıfırlama tamamlanmadı. Yeniden denemek ikinci bir sıfırlama hakkı kullanmaz.",
+            "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1’i kullanılır",
+            "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1’i kullanılır",
+            "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
+            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -25831,6 +25841,11 @@
     "updateServerToRemove": "Bu projenin hazır ayarlarını kaldırmak için projenin sunucusunda Orca’yı güncelleyin."
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "Diğer {{agent}} hesapları kontrol edilemediği için bu sohbet mevcut hesapta kalıyor.",
+      "onwardMoved": "{{from}} hesabında oturum açık değil. {{to}} hesabına geçildi.",
+      "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın."
+    },
     "wslAccountNotApplied": {
       "title": "Hesap seçimi {{distro}} dağıtımında uygulanmadı",
       "description": "WSL'deki Orca güncellenene kadar buradaki ajanlar dağıtımın varsayılan Claude ve Codex hesaplarını kullanır."
@@ -25966,7 +25981,11 @@
       "notReadYet": "Henüz okunmadı",
       "notReadYetHint": "Bu hesap etkinken güncellenir",
       "gateway": "Yapılandırılmış ağ geçidi",
-      "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz"
+      "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz",
+      "selectedAccount": "seçili hesap",
+      "terminalAccountFallbackActual": "Antigravity, {{account}} hesabıyla açıldı",
+      "terminalAccountFallbackCurrent": "Antigravity hesap değiştirmeden açıldı",
+      "terminalAccountFallbackDescription": "{{selected}} kullanılamadı: {{reason}}"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
@@ -26052,6 +26071,7 @@
       "personalOrganization": "Kişisel"
     },
     "codex": {
+      "signInAgain": "Yeniden oturum aç",
       "usageSignInLabel": "Oturum kapalı",
       "usageSignInMessage": "Kullanımı görmek için oturum açın.",
       "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın."
@@ -26098,6 +26118,7 @@
     },
     "rename": {
       "action": "Yeniden adlandır",
+      "inputLabel": "Hesap adı",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
     },
     "lastSignedInTooltip": "Son oturum açma: {{value0}}",
@@ -26115,6 +26136,11 @@
       "moveDown": "Aşağı taşı",
       "moveUp": "Yukarı taşı",
       "saveFailed": "Hesap sırası kaydedilemedi"
+    },
+    "rowMenu": {
+      "moreActions": "Diğer işlemler",
+      "moreActionsFor": "{{label}} için diğer işlemler",
+      "remove": "Kaldır…"
     }
   },
   "fileSearch": {
@@ -31446,6 +31472,7 @@
     "argumentsTerminalHint": "Yalnızca terminal (CLI) başlatmaları için geçerlidir",
     "searchAgentModels": "{{agent}} modellerini ara…",
     "searchAllModelsAndAgents": "Tüm modellerde ve ajanlarda ara",
+    "fewerModels": "Daha az model",
     "moreModelsWithCount": "Daha fazla model ({{total}})",
     "search": "Ara, ör. Opus 5.5…",
     "configure": "{{agent}} yapılandır",
@@ -31474,7 +31501,10 @@
     "chatTag": "(Sohbet)",
     "agents": "Ajanlar",
     "openAsChat": "Sohbet olarak aç",
-    "openAsTerminal": "Terminal olarak aç"
+    "openAsTerminal": "Terminal olarak aç",
+    "openIn": "Şurada aç",
+    "surfaceChat": "Sohbet",
+    "surfaceTerminal": "Terminal"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

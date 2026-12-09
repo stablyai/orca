@@ -5533,6 +5533,10 @@
             "6cd6650b4c": "Reiniciar sesión",
             "25d8bbde69": "Aplicando reset…",
             "e159fc1fd7": "Reiniciar ahora",
+            "retryResetTooltip": "El reinicio no se completó. Al reintentar no se gastará un segundo reinicio.",
+            "useResetTooltip_one": "Usa 1 reinicio de {{count}} en total",
+            "useResetTooltip_other": "Usa 1 reinicio de {{count}} en total",
+            "useResetTooltip_many": "Usa 1 reinicio de {{count}} en total",
             "972a1ff497": "¿Restablecer límites de Codex?",
             "6d1042aa6f": "Esto usa un crédito de reinicio de rate limit de Codex para la cuenta activa y reinicia de inmediato las ventanas de uso elegibles.",
             "f077f586db": "No volver a preguntar",
@@ -5547,6 +5551,9 @@
             "cursorUsageMenu": "Uso de Cursor",
             "hiddenUsageProviders": "También: {{value0}}",
             "zcodeUsageMenu": "Uso del código Z",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} reinicio disponible · canjéalo en Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} reinicios disponibles · canjéalos en Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_many": "{{count}} reinicios disponibles · canjéalos en Antigravity",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reinicio disponible · aún no en WSL",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} reinicios disponibles · aún no en WSL",
             "rateLimitResetsUnsupportedWsl_many": "{{count}} reinicios disponibles · aún no en WSL",
@@ -5564,7 +5571,14 @@
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
             "antigravityUsageMenu": "Uso de Antigravity",
-            "deepseekUsageMenu": "Saldo de DeepSeek"
+            "deepseekUsageMenu": "Saldo de DeepSeek",
+            "claudeRetryResetTooltip": "El reinicio no se completó. Al reintentar no se gastará un segundo reinicio.",
+            "claudeUseMultiKindTooltip_one": "Usa 1 reinicio de {{count}} en total",
+            "claudeUseMultiKindTooltip_other": "Usa 1 reinicio de {{count}} en total",
+            "claudeUseMultiKindTooltip_many": "Usa 1 reinicio de {{count}} en total",
+            "claudeLimitResetsAvailable_one": "{{count}} reinicio disponible",
+            "claudeLimitResetsAvailable_other": "{{count}} reinicios disponibles",
+            "claudeLimitResetsAvailable_many": "{{count}} reinicios disponibles"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -25333,6 +25347,11 @@
     }
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
+      "onwardMoved": "No has iniciado sesión en {{from}}. Se cambió a {{to}}.",
+      "onwardStopped": "No has iniciado sesión en {{from}} y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar."
+    },
     "wslAccountNotApplied": {
       "title": "No se aplicó la selección de cuenta en {{distro}}",
       "description": "Los agentes allí usan las cuentas predeterminadas de Claude y Codex de la distribución hasta que se actualice Orca en WSL."
@@ -25484,7 +25503,11 @@
       "notReadYet": "Aún sin leer",
       "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
       "gateway": "Puerta de enlace configurada",
-      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada",
+      "selectedAccount": "la cuenta seleccionada",
+      "terminalAccountFallbackActual": "Antigravity se abrió con {{account}}",
+      "terminalAccountFallbackCurrent": "Antigravity se abrió sin cambiar de cuenta",
+      "terminalAccountFallbackDescription": "No se pudo usar {{selected}}: {{reason}}"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
@@ -25573,6 +25596,7 @@
       "personalOrganization": "Personal"
     },
     "codex": {
+      "signInAgain": "Volver a iniciar sesión",
       "usageSignInLabel": "Sesión cerrada",
       "usageSignInMessage": "Inicia sesión para ver el uso.",
       "usageSignInSettingsMessage": "Abre Ajustes → Cuentas para iniciar sesión."
@@ -25607,6 +25631,7 @@
     },
     "rename": {
       "action": "Cambiar nombre",
+      "inputLabel": "Nombre de la cuenta",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
     },
     "lastSignedInTooltip": "Último inicio de sesión: {{value0}}",
@@ -25624,6 +25649,11 @@
       "moveDown": "Bajar",
       "moveUp": "Subir",
       "saveFailed": "No se pudo guardar el orden de las cuentas"
+    },
+    "rowMenu": {
+      "moreActions": "Más acciones",
+      "moreActionsFor": "Más acciones para {{label}}",
+      "remove": "Quitar…"
     }
   },
   "osDocumentOpen": {
@@ -27897,6 +27927,7 @@
     "argumentsTerminalHint": "Solo se aplica a los lanzamientos en terminal (CLI)",
     "searchAgentModels": "Buscar modelos de {{agent}}…",
     "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
+    "fewerModels": "Menos modelos",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
     "promptPlaceholder": "Agregar un prompt (opcional): / para skills, @ para archivos",
@@ -27919,7 +27950,10 @@
     "chatTag": "(Chat)",
     "agents": "Agentes",
     "openAsChat": "Abrir como chat",
-    "openAsTerminal": "Abrir como terminal"
+    "openAsTerminal": "Abrir como terminal",
+    "openIn": "Abrir en",
+    "surfaceChat": "Chat",
+    "surfaceTerminal": "Terminal"
   },
   "wslMove": {
     "entry": {

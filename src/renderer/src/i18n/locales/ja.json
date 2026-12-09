@@ -5418,6 +5418,8 @@
             "6cd6650b4c": "セッションを再開する",
             "25d8bbde69": "リセットを使用中…",
             "e159fc1fd7": "今すぐリセット",
+            "retryResetTooltip": "リセットが完了しませんでした。再試行してもリセット回数は追加で消費されません。",
+            "useResetTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
             "972a1ff497": "Codex の制限をリセットしますか？",
             "6d1042aa6f": "アクティブなアカウントの Codex レート制限リセット枠を 1 回使用し、対象の使用量ウィンドウを直ちにリセットします。",
             "f077f586db": "今後表示しない",
@@ -5434,6 +5436,7 @@
             "cursorUsageMenu": "Cursor の使用状況",
             "hiddenUsageProviders": "ほかに: {{value0}}",
             "zcodeUsageMenu": "ZCode の使用量",
+            "rateLimitResetsUnsupportedAntigravity_other": "リセットが {{count}} 回利用可能 · Antigravity で受け取れます",
             "rateLimitResetsUnsupportedWsl_other": "レート制限リセットが {{count}} 回利用可能 · WSL では未対応",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
             "signedOutAccounts": "サインアウト済み",
@@ -5443,7 +5446,10 @@
             "museUsageMenu": "Muse 使用量",
             "confirmHostReset": "{{host}} の {{account}} の Codex レート制限リセット枠を 1 回使用し、対象の使用量ウィンドウを直ちにリセットします。",
             "antigravityUsageMenu": "Antigravity 使用量",
-            "deepseekUsageMenu": "DeepSeek の残高"
+            "deepseekUsageMenu": "DeepSeek の残高",
+            "claudeRetryResetTooltip": "リセットが完了しませんでした。再試行してもリセット回数は追加で消費されません。",
+            "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
+            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -25266,6 +25272,11 @@
     "updateServerToRemove": "プリセットを削除するには、このプロジェクトのサーバーの Orca を更新してください。"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "ほかの {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
+      "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
+      "onwardStopped": "{{from}} はサインインしておらず、ほかに使える {{agent}} アカウントがありません。続けるには {{from}} にサインインしてください。"
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",
       "description": "WSL 内の Orca が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
@@ -25409,7 +25420,11 @@
       "notReadYet": "未取得",
       "notReadYetHint": "このアカウントがアクティブなときに更新されます",
       "gateway": "設定済みゲートウェイ",
-      "gatewayOption": "設定済みの Antigravity ゲートウェイ"
+      "gatewayOption": "設定済みの Antigravity ゲートウェイ",
+      "selectedAccount": "選択したアカウント",
+      "terminalAccountFallbackActual": "Antigravity を {{account}} で開きました",
+      "terminalAccountFallbackCurrent": "アカウントを切り替えずに Antigravity を開きました",
+      "terminalAccountFallbackDescription": "{{selected}} を使えませんでした：{{reason}}"
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
@@ -25492,6 +25507,7 @@
       "personalOrganization": "個人"
     },
     "codex": {
+      "signInAgain": "もう一度サインイン",
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
       "usageSignInSettingsMessage": "サインインするには、設定 → アカウントを開いてください。"
@@ -25526,6 +25542,7 @@
     },
     "rename": {
       "action": "名前を変更",
+      "inputLabel": "アカウント名",
       "unsupportedHost": "この設定を変更するには、{{host}} の Orca を更新してください。"
     },
     "lastSignedInTooltip": "最終サインイン: {{value0}}",
@@ -25543,6 +25560,11 @@
       "moveDown": "下へ移動",
       "moveUp": "上へ移動",
       "saveFailed": "アカウントの順序を保存できませんでした"
+    },
+    "rowMenu": {
+      "moreActions": "その他の操作",
+      "moreActionsFor": "{{label}} のその他の操作",
+      "remove": "削除…"
     }
   },
   "osDocumentOpen": {
@@ -27049,6 +27071,7 @@
     "argumentsTerminalHint": "ターミナル（CLI）からの起動にのみ適用",
     "searchAgentModels": "{{agent}} のモデルを検索…",
     "searchAllModelsAndAgents": "すべてのモデルと Agent を検索",
+    "fewerModels": "追加のモデルを折りたたむ",
     "moreModelsWithCount": "その他のモデル ({{total}})",
     "select": "Agent を選択",
     "promptPlaceholder": "プロンプトを追加 (オプション): / でスキル、@ でファイル",
@@ -27070,7 +27093,10 @@
     "chatTag": "（チャット）",
     "agents": "Agent",
     "openAsChat": "チャットとして開く",
-    "openAsTerminal": "ターミナルとして開く"
+    "openAsTerminal": "ターミナルとして開く",
+    "openIn": "開く場所",
+    "surfaceChat": "チャット",
+    "surfaceTerminal": "ターミナル"
   },
   "wslMove": {
     "entry": {

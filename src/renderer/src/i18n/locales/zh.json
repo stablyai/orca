@@ -5393,6 +5393,8 @@
             "6cd6650b4c": "重新启动会话",
             "25d8bbde69": "正在使用重置…",
             "e159fc1fd7": "立即重置",
+            "retryResetTooltip": "重置未完成，重试不会再消耗一次重置。",
+            "useResetTooltip_other": "使用 {{count}} 次重置中的 1 次",
             "972a1ff497": "重置 Codex 限额？",
             "6d1042aa6f": "这会为当前账户使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
             "confirmHostReset": "这会为 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
@@ -5408,6 +5410,7 @@
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
             "zcodeUsageMenu": "Z代码使用",
+            "rateLimitResetsUnsupportedAntigravity_other": "可重置 {{count}} 次 · 在 Antigravity 中领取",
             "rateLimitResetsUnsupportedWsl_other": "可重置速率限制 {{count}} 次 · WSL 暂不支持",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "staleCodexSessions_other": "{{count}} 个 Codex 会话仍在使用旧账户",
@@ -5419,7 +5422,10 @@
             "museUsageMenu": "Muse 使用情况",
             "antigravityUsageMenu": "Antigravity 用量",
             "deepseekUsageMenu": "DeepSeek 余额",
-            "copilotUsageMenu": "Copilot 用量"
+            "copilotUsageMenu": "Copilot 用量",
+            "claudeRetryResetTooltip": "重置未完成，重试不会再消耗一次重置。",
+            "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重置中的 1 次",
+            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -25324,6 +25330,11 @@
     "addTypedPathCode": "添加 <path/>"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "无法检查其他 {{agent}} 账号，此聊天将继续使用当前账号。",
+      "onwardMoved": "{{from}} 未登录，已切换到 {{to}}。",
+      "onwardStopped": "{{from}} 未登录，其他 {{agent}} 账号也未就绪。请登录 {{from}} 后继续。"
+    },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
       "description": "在 WSL 中的 Orca 更新之前，那里的代理将使用该发行版默认的 Claude 和 Codex 账户"
@@ -25467,7 +25478,11 @@
       "notReadYet": "尚未读取",
       "notReadYetHint": "此账号处于活跃状态时更新",
       "gateway": "已配置的网关",
-      "gatewayOption": "已配置的 Antigravity 网关"
+      "gatewayOption": "已配置的 Antigravity 网关",
+      "selectedAccount": "所选账号",
+      "terminalAccountFallbackActual": "Antigravity 已使用 {{account}} 打开",
+      "terminalAccountFallbackCurrent": "Antigravity 已打开，账号未切换",
+      "terminalAccountFallbackDescription": "无法使用{{selected}}：{{reason}}"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
@@ -25550,6 +25565,7 @@
       "personalOrganization": "个人"
     },
     "codex": {
+      "signInAgain": "重新登录",
       "usageSignInLabel": "已退出登录",
       "usageSignInMessage": "登录后即可查看使用量",
       "usageSignInSettingsMessage": "打开“设置 → 账户”登录"
@@ -25578,6 +25594,7 @@
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
     "rename": {
       "action": "重命名",
+      "inputLabel": "账号名称",
       "unsupportedHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置"
     },
     "selection": {
@@ -25585,6 +25602,11 @@
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
       "codexSystemDefaultIncludingWsl": "使用你当前 {{value0}} 的 Codex 登录（包括 WSL）",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
+    },
+    "rowMenu": {
+      "moreActions": "更多操作",
+      "moreActionsFor": "{{label}} 的更多操作",
+      "remove": "移除…"
     }
   },
   "osDocumentOpen": {
@@ -27023,6 +27045,7 @@
     "noModels": "没有与搜索匹配的模型",
     "argumentsTerminalHint": "仅适用于终端（CLI）启动",
     "searchAgentModels": "搜索 {{agent}} 模型…",
+    "fewerModels": "收起更多模型",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "select": "选择智能体",
     "promptPlaceholder": "添加提示词（可选）：/ 选择技能，@ 选择文件",
@@ -27039,7 +27062,10 @@
     "effortDefault": "默认",
     "chatChoicesNote": "没有 CLI 标志的 {{agent}} 模型或推理力度选项适用于聊天",
     "composedChoicesNote": "{{agent}} 的推理力度和速度选项包含在模型参数中",
-    "searchAgents": "搜索智能体…"
+    "searchAgents": "搜索智能体…",
+    "openIn": "打开方式",
+    "surfaceChat": "聊天",
+    "surfaceTerminal": "终端"
   },
   "wslMove": {
     "entry": {

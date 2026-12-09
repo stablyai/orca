@@ -5939,6 +5939,10 @@
             "6cd6650b4c": "Redémarrer la session",
             "25d8bbde69": "Utilisation de la réinitialisation…",
             "e159fc1fd7": "Réinitialiser maintenant",
+            "retryResetTooltip": "La réinitialisation n’a pas abouti. Réessayer ne consommera pas de deuxième réinitialisation.",
+            "useResetTooltip_one": "Utilise 1 réinitialisation sur {{count}}",
+            "useResetTooltip_other": "Utilise 1 réinitialisation sur {{count}}",
+            "useResetTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
             "972a1ff497": "Réinitialiser les limites Codex ?",
             "6d1042aa6f": "Cela consomme un crédit de réinitialisation de limite de débit Codex pour le compte actif et réinitialise immédiatement toute fenêtre d'utilisation éligible.",
             "confirmHostReset": "Cette action utilise un crédit de réinitialisation des limites Codex pour {{account}} sur {{host}} et réinitialise immédiatement toutes les fenêtres d'utilisation éligibles.",
@@ -5954,6 +5958,9 @@
             "cursorUsageMenu": "Utilisation Cursor",
             "hiddenUsageProviders": "Aussi : {{value0}}",
             "zcodeUsageMenu": "Utilisation du code Z",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} réinitialisation disponible · à réclamer dans Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_many": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} réinitialisation disponible · pas encore dans WSL",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} réinitialisations disponibles · pas encore dans WSL",
             "rateLimitResetsUnsupportedWsl_many": "{{count}} réinitialisations disponibles · pas encore dans WSL",
@@ -5972,7 +5979,14 @@
             "resetHourSuffix": "h",
             "resetDaySuffix": "j",
             "copilotUsageMenu": "Utilisation de Copilot",
-            "deepseekUsageMenu": "Solde DeepSeek"
+            "deepseekUsageMenu": "Solde DeepSeek",
+            "claudeRetryResetTooltip": "La réinitialisation n’a pas abouti. Réessayer ne consommera pas de deuxième réinitialisation.",
+            "claudeUseMultiKindTooltip_one": "Utilise 1 réinitialisation sur {{count}}",
+            "claudeUseMultiKindTooltip_other": "Utilise 1 réinitialisation sur {{count}}",
+            "claudeUseMultiKindTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
+            "claudeLimitResetsAvailable_one": "{{count}} réinitialisation disponible",
+            "claudeLimitResetsAvailable_other": "{{count}} réinitialisations disponibles",
+            "claudeLimitResetsAvailable_many": "{{count}} réinitialisations disponibles"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -26054,6 +26068,11 @@
     "addTypedPathCode": "Ajouter <path/>"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}}. Ce chat reste donc sur le compte actuel.",
+      "onwardMoved": "Vous n’êtes pas connecté à {{from}}. Le chat est passé sur {{to}}.",
+      "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer."
+    },
     "wslAccountNotApplied": {
       "title": "Sélection de compte non appliquée dans {{distro}}",
       "description": "Les agents y utilisent les comptes Claude et Codex par défaut de la distribution jusqu'à la mise à jour d'Orca dans WSL."
@@ -26205,7 +26224,11 @@
       "notReadYet": "Pas encore lu",
       "notReadYetHint": "Se met à jour lorsque ce compte est actif",
       "gateway": "Passerelle configurée",
-      "gatewayOption": "Votre passerelle Antigravity configurée"
+      "gatewayOption": "Votre passerelle Antigravity configurée",
+      "selectedAccount": "le compte sélectionné",
+      "terminalAccountFallbackActual": "Antigravity s’est ouvert avec le compte {{account}}",
+      "terminalAccountFallbackCurrent": "Antigravity s’est ouvert sans changer de compte",
+      "terminalAccountFallbackDescription": "Impossible d’utiliser {{selected}} : {{reason}}"
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
@@ -26294,6 +26317,7 @@
       "personalOrganization": "Personnelle"
     },
     "codex": {
+      "signInAgain": "Se reconnecter",
       "usageSignInLabel": "Déconnecté",
       "usageSignInMessage": "Connectez-vous pour voir l’utilisation.",
       "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter."
@@ -26328,6 +26352,7 @@
     },
     "rename": {
       "action": "Renommer",
+      "inputLabel": "Nom du compte",
       "unsupportedHost": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre."
     },
     "lastSignedInTooltip": "Dernière connexion : {{value0}}",
@@ -26345,6 +26370,11 @@
       "moveDown": "Descendre",
       "moveUp": "Monter",
       "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
+    },
+    "rowMenu": {
+      "moreActions": "Plus d’actions",
+      "moreActionsFor": "Plus d’actions pour {{label}}",
+      "remove": "Retirer…"
     }
   },
   "osDocumentOpen": {
@@ -27894,6 +27924,7 @@
     "argumentsTerminalHint": "S’applique uniquement aux lancements dans le terminal (CLI)",
     "searchAgentModels": "Rechercher des modèles {{agent}}…",
     "searchAllModelsAndAgents": "Rechercher parmi tous les modèles et agents",
+    "fewerModels": "Moins de modèles",
     "moreModelsWithCount": "Plus de modèles ({{total}})",
     "select": "Choisir un agent",
     "promptPlaceholder": "Ajouter un prompt (facultatif) : / pour les skills, @ pour les fichiers",
@@ -27909,7 +27940,10 @@
     "sameAsTextDefault": "Identique au modèle par défaut · {{value0}}",
     "effortDefault": "Par défaut",
     "chatChoicesNote": "Les choix de modèle ou d’effort de {{agent}} sans option CLI s’appliquent aux chats.",
-    "composedChoicesNote": "Les choix d’effort et de vitesse de {{agent}} sont inclus dans l’argument du modèle."
+    "composedChoicesNote": "Les choix d’effort et de vitesse de {{agent}} sont inclus dans l’argument du modèle.",
+    "openIn": "Ouvrir dans",
+    "surfaceChat": "Chat",
+    "surfaceTerminal": "Terminal"
   },
   "wslMove": {
     "entry": {

@@ -6211,6 +6211,9 @@
             "6cd6650b4c": "Sitzung neu starten",
             "25d8bbde69": "Zurücksetzung wird verwendet…",
             "e159fc1fd7": "Jetzt zurücksetzen",
+            "retryResetTooltip": "Die Zurücksetzung wurde nicht abgeschlossen. Beim erneuten Versuch wird keine zweite Zurücksetzung verbraucht.",
+            "useResetTooltip_one": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
+            "useResetTooltip_other": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "972a1ff497": "Codex-Limits zurücksetzen?",
             "6d1042aa6f": "Dabei wird ein Credit zur Zurücksetzung des Codex-Ratenlimits für das aktive Konto verbraucht und alle berechtigten Nutzungszeitfenster werden sofort zurückgesetzt.",
             "f077f586db": "Nicht erneut fragen",
@@ -6225,6 +6228,8 @@
             "cursorUsageMenu": "Cursor-Nutzung",
             "hiddenUsageProviders": "Außerdem: {{value0}}",
             "zcodeUsageMenu": "ZCode-Nutzung",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} Zurücksetzung verfügbar · in Antigravity einlösen",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} Zurücksetzungen verfügbar · in Antigravity einlösen",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} Ratenlimit-Zurücksetzung verfügbar · noch nicht in WSL",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} Ratenlimit-Zurücksetzungen verfügbar · noch nicht in WSL",
             "rateLimitResetsAvailable_one": "{{count}} Ratenlimit-Zurücksetzung verfügbar",
@@ -6240,7 +6245,12 @@
             "museUsageMenu": "Muse-Nutzung",
             "antigravityUsageMenu": "Antigravity-Nutzung",
             "copilotUsageMenu": "Copilot-Nutzung",
-            "deepseekUsageMenu": "DeepSeek-Guthaben"
+            "deepseekUsageMenu": "DeepSeek-Guthaben",
+            "claudeRetryResetTooltip": "Die Zurücksetzung wurde nicht abgeschlossen. Beim erneuten Versuch wird keine zweite Zurücksetzung verbraucht.",
+            "claudeUseMultiKindTooltip_one": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
+            "claudeUseMultiKindTooltip_other": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
+            "claudeLimitResetsAvailable_one": "{{count}} Zurücksetzung verfügbar",
+            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -25821,6 +25831,11 @@
     "updateServerToRemove": "Aktualisiere Orca auf dem Server dieses Projekts, um seine Voreinstellungen zu entfernen."
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
+      "onwardMoved": "Bei {{from}} bist du nicht angemeldet. Zu {{to}} gewechselt.",
+      "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren."
+    },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
       "description": "Die Agenten dort verwenden die Standardkonten der Distribution für Claude und Codex, bis Orca in WSL aktualisiert wird."
@@ -25956,7 +25971,11 @@
       "notReadYet": "Noch nicht gelesen",
       "notReadYetHint": "Wird aktualisiert, wenn dieses Konto aktiv ist",
       "gateway": "Konfiguriertes Gateway",
-      "gatewayOption": "Dein konfiguriertes Antigravity-Gateway"
+      "gatewayOption": "Dein konfiguriertes Antigravity-Gateway",
+      "selectedAccount": "das ausgewählte Konto",
+      "terminalAccountFallbackActual": "Antigravity wurde mit {{account}} geöffnet",
+      "terminalAccountFallbackCurrent": "Antigravity wurde ohne Kontowechsel geöffnet",
+      "terminalAccountFallbackDescription": "{{selected}} konnte nicht verwendet werden: {{reason}}"
     },
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
@@ -26042,6 +26061,7 @@
       "personalOrganization": "Persönlich"
     },
     "codex": {
+      "signInAgain": "Erneut anmelden",
       "usageSignInLabel": "Abgemeldet",
       "usageSignInMessage": "Anmelden, um die Nutzung zu sehen.",
       "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten öffnen."
@@ -26088,6 +26108,7 @@
     },
     "rename": {
       "action": "Umbenennen",
+      "inputLabel": "Kontoname",
       "unsupportedHost": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern."
     },
     "lastSignedInTooltip": "Zuletzt angemeldet: {{value0}}",
@@ -26105,6 +26126,11 @@
       "moveDown": "Nach unten verschieben",
       "moveUp": "Nach oben verschieben",
       "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
+    },
+    "rowMenu": {
+      "moreActions": "Weitere Aktionen",
+      "moreActionsFor": "Weitere Aktionen für {{label}}",
+      "remove": "Entfernen…"
     }
   },
   "fileSearch": {
@@ -31063,6 +31089,7 @@
     "argumentsTerminalHint": "Gilt nur für Terminalstarts (CLI)",
     "searchAgentModels": "{{agent}}-Modelle suchen…",
     "searchAllModelsAndAgents": "Alle Modelle und Agenten durchsuchen",
+    "fewerModels": "Weniger Modelle",
     "moreModelsWithCount": "Weitere Modelle ({{total}})",
     "search": "Suchen, z. B. Opus 5.5…",
     "configure": "{{agent}} konfigurieren",
@@ -31091,7 +31118,10 @@
     "chatTag": "(Chat)",
     "agents": "Agenten",
     "openAsChat": "Als Chat öffnen",
-    "openAsTerminal": "Als Terminal öffnen"
+    "openAsTerminal": "Als Terminal öffnen",
+    "openIn": "Öffnen in",
+    "surfaceChat": "Chat",
+    "surfaceTerminal": "Terminal"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",

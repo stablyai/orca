@@ -6129,6 +6129,8 @@
             "6cd6650b4c": "重新啟動工作階段",
             "25d8bbde69": "正在使用重設…",
             "e159fc1fd7": "立即重設",
+            "retryResetTooltip": "重設未完成，重試不會再用掉一次重設。",
+            "useResetTooltip_other": "使用 {{count}} 次重設中的 1 次",
             "972a1ff497": "重設 Codex 限額？",
             "6d1042aa6f": "這會為目前帳戶使用一次 Codex 速率限制重設額度，並立即重設所有符合條件的用量週期。",
             "confirmHostReset": "這會為 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設所有符合條件的用量週期。",
@@ -6146,6 +6148,7 @@
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
             "zcodeUsageMenu": "ZCode 用量",
+            "rateLimitResetsUnsupportedAntigravity_other": "可重設 {{count}} 次 · 在 Antigravity 中領取",
             "rateLimitResetsUnsupportedWsl_other": "可重設速率限制 {{count}} 次 · 尚不支援 WSL",
             "rateLimitResetsAvailable_other": "可重設速率限制 {{count}} 次",
             "signedOutAccounts": "已登出",
@@ -6153,7 +6156,10 @@
             "staleCodexSessions_other": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "windowWeeks": "{{value0}} 週",
             "museUsageMenu": "Muse 用量",
-            "antigravityUsageMenu": "Antigravity 用量"
+            "antigravityUsageMenu": "Antigravity 用量",
+            "claudeRetryResetTooltip": "重設未完成，重試不會再用掉一次重設。",
+            "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重設中的 1 次",
+            "claudeLimitResetsAvailable_other": "可重設 {{count}} 次"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -25418,6 +25424,11 @@
     "addTypedPathCode": "新增 <path/>"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "無法檢查其他 {{agent}} 帳號，因此這個聊天會繼續使用目前的帳號。",
+      "onwardMoved": "{{from}} 尚未登入，已切換至 {{to}}。",
+      "onwardStopped": "{{from}} 尚未登入，其他 {{agent}} 帳號也未就緒。請登入 {{from}} 後繼續。"
+    },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中套用帳戶選擇",
       "description": "在 WSL 中的 Orca 更新之前，那裡的代理程式將使用該發行版預設的 Claude 和 Codex 帳戶。"
@@ -25549,7 +25560,11 @@
       "notReadYet": "尚未讀取",
       "notReadYetHint": "此帳號處於使用中狀態時更新",
       "gateway": "已設定的閘道",
-      "gatewayOption": "已設定的 Antigravity 閘道"
+      "gatewayOption": "已設定的 Antigravity 閘道",
+      "selectedAccount": "所選帳號",
+      "terminalAccountFallbackActual": "Antigravity 已使用 {{account}} 開啟",
+      "terminalAccountFallbackCurrent": "Antigravity 已開啟，帳號未切換",
+      "terminalAccountFallbackDescription": "無法使用{{selected}}：{{reason}}"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -25632,6 +25647,7 @@
       "personalOrganization": "個人"
     },
     "codex": {
+      "signInAgain": "重新登入",
       "usageSignInLabel": "已登出",
       "usageSignInMessage": "登入即可查看用量。",
       "usageSignInSettingsMessage": "開啟「設定 → 帳戶」進行登入。"
@@ -25678,6 +25694,7 @@
     },
     "rename": {
       "action": "重新命名",
+      "inputLabel": "帳號名稱",
       "unsupportedHost": "請更新 {{host}} 上的 Orca，才能在那裡變更此設定。"
     },
     "lastSignedInTooltip": "上次登入：{{value0}}",
@@ -25695,6 +25712,11 @@
       "moveDown": "向下移動",
       "moveUp": "向上移動",
       "saveFailed": "無法儲存帳戶順序"
+    },
+    "rowMenu": {
+      "moreActions": "更多操作",
+      "moreActionsFor": "{{label}} 的更多操作",
+      "remove": "移除…"
     }
   },
   "fileSearch": {
@@ -30630,6 +30652,7 @@
     "argumentsTerminalHint": "僅適用於終端機（CLI）啟動",
     "searchAgentModels": "搜尋 {{agent}} 模型…",
     "searchAllModelsAndAgents": "搜尋所有模型和代理程式",
+    "fewerModels": "收合更多模型",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "search": "搜尋，例如 Opus 5.5…",
     "searchAgents": "搜尋代理程式…",
@@ -30652,7 +30675,10 @@
     "sameAsTextDefault": "與預設值相同 · {{value0}}",
     "effortDefault": "預設",
     "chatChoicesNote": "沒有 CLI 旗標的 {{agent}} 模型或推理力度選項適用於聊天。",
-    "composedChoicesNote": "{{agent}} 的推理力度和速度選項包含在模型引數中。"
+    "composedChoicesNote": "{{agent}} 的推理力度和速度選項包含在模型引數中。",
+    "openIn": "開啟方式",
+    "surfaceChat": "聊天",
+    "surfaceTerminal": "終端機"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",

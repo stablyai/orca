@@ -5452,6 +5452,8 @@
             "6cd6650b4c": "세션 다시 시작",
             "25d8bbde69": "재설정 사용 중…",
             "e159fc1fd7": "지금 재설정",
+            "retryResetTooltip": "재설정이 완료되지 않았습니다. 다시 시도해도 재설정 횟수가 추가로 차감되지 않습니다.",
+            "useResetTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "972a1ff497": "Codex 한도를 재설정할까요?",
             "6d1042aa6f": "활성 계정의 Codex 사용량 한도 재설정 크레딧 1회를 사용해 재설정 가능한 사용량 구간을 즉시 초기화합니다.",
             "confirmHostReset": "{{host}}의 {{account}}에 대해 Codex 요청 한도 초기화 크레딧 1개를 사용하며, 해당되는 모든 사용량 구간이 즉시 초기화됩니다.",
@@ -5469,6 +5471,7 @@
             "cursorUsageMenu": "Cursor 사용량",
             "hiddenUsageProviders": "그 외: {{value0}}",
             "zcodeUsageMenu": "ZCode 사용량",
+            "rateLimitResetsUnsupportedAntigravity_other": "재설정 {{count}}회 사용 가능 · Antigravity에서 받기",
             "rateLimitResetsUnsupportedWsl_one": "요청 한도 초기화 {{count}}회 사용 가능 · WSL에서는 아직 지원되지 않음",
             "rateLimitResetsUnsupportedWsl_other": "요청 한도 초기화 {{count}}회 사용 가능 · WSL에서는 아직 지원되지 않음",
             "rateLimitResetsAvailable_one": "요청 한도 초기화 {{count}}회 사용 가능",
@@ -5480,7 +5483,10 @@
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
             "antigravityUsageMenu": "Antigravity 사용량",
-            "deepseekUsageMenu": "DeepSeek 잔액"
+            "deepseekUsageMenu": "DeepSeek 잔액",
+            "claudeRetryResetTooltip": "재설정이 완료되지 않았습니다. 다시 시도해도 재설정 횟수가 추가로 차감되지 않습니다.",
+            "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
+            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -25597,6 +25603,11 @@
     "addTypedPathCode": "<path/> 추가"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정에 남습니다.",
+      "onwardMoved": "{{from}} 계정에 로그인되어 있지 않습니다. {{to}} 계정으로 전환했습니다.",
+      "onwardStopped": "{{from}} 계정에 로그인되어 있지 않고 사용할 수 있는 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}} 계정에 로그인하세요."
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}}에서 계정 선택이 적용되지 않았습니다",
       "description": "WSL의 Orca가 업데이트될 때까지 해당 에이전트는 배포판의 기본 Claude 및 Codex 계정을 사용합니다."
@@ -25740,7 +25751,11 @@
       "notReadYet": "아직 확인되지 않음",
       "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다",
       "gateway": "구성된 게이트웨이",
-      "gatewayOption": "구성된 Antigravity 게이트웨이"
+      "gatewayOption": "구성된 Antigravity 게이트웨이",
+      "selectedAccount": "선택한 계정",
+      "terminalAccountFallbackActual": "Antigravity를 {{account}} 계정으로 열었습니다",
+      "terminalAccountFallbackCurrent": "계정을 전환하지 않고 Antigravity를 열었습니다",
+      "terminalAccountFallbackDescription": "{{selected}} 사용 불가: {{reason}}"
     },
     "claude": {
       "added": "계정이 추가되었습니다. 다음에 시작하는 Claude에 사용하려면 이 계정을 선택하세요.",
@@ -25826,6 +25841,7 @@
       "personalOrganization": "개인"
     },
     "codex": {
+      "signInAgain": "다시 로그인",
       "usageSignInLabel": "로그아웃됨",
       "usageSignInMessage": "사용량을 보려면 로그인하세요.",
       "usageSignInSettingsMessage": "로그인하려면 설정 → 계정을 여세요."
@@ -25860,6 +25876,7 @@
     },
     "rename": {
       "action": "이름 바꾸기",
+      "inputLabel": "계정 이름",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",
@@ -25877,6 +25894,11 @@
       "moveDown": "아래로 이동",
       "moveUp": "위로 이동",
       "saveFailed": "계정 순서를 저장할 수 없습니다"
+    },
+    "rowMenu": {
+      "moreActions": "추가 작업",
+      "moreActionsFor": "{{label}}의 추가 작업",
+      "remove": "제거…"
     }
   },
   "osDocumentOpen": {
@@ -27398,6 +27420,7 @@
     "argumentsTerminalHint": "터미널(CLI) 실행에만 적용",
     "searchAgentModels": "{{agent}} 모델 검색…",
     "searchAllModelsAndAgents": "모든 모델과 에이전트 검색",
+    "fewerModels": "추가 모델 접기",
     "moreModelsWithCount": "모델 더 보기 ({{total}})",
     "select": "에이전트 선택",
     "promptPlaceholder": "프롬프트 추가(선택사항): 스킬은 /, 파일은 @",
@@ -27413,7 +27436,10 @@
     "sameAsTextDefault": "기본값과 동일 · {{value0}}",
     "effortDefault": "기본값",
     "chatChoicesNote": "CLI 플래그가 없는 {{agent}} 모델 또는 추론 수준 선택은 채팅에 적용됩니다.",
-    "composedChoicesNote": "{{agent}}의 추론 수준 및 속도 선택은 모델 인수에 포함됩니다."
+    "composedChoicesNote": "{{agent}}의 추론 수준 및 속도 선택은 모델 인수에 포함됩니다.",
+    "openIn": "열기 방식",
+    "surfaceChat": "채팅",
+    "surfaceTerminal": "터미널"
   },
   "wslMove": {
     "entry": {
