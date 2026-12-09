@@ -15,7 +15,11 @@ function parseWebUrl(url: string): URL | null {
   } catch {
     return null
   }
-  return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null
+  }
+  // WHATWG URL parsing allows commas in hostnames, which lets comma-joined addresses parse as a bogus site.
+  return parsed.hostname.includes(',') ? null : parsed
 }
 
 /** `scheme://host[:port]` of an http(s) URL, as the WHATWG parser serialises it; null otherwise. */

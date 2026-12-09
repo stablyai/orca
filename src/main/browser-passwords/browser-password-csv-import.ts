@@ -1,3 +1,5 @@
+import { toBrowserPasswordOrigin } from './browser-password-origin'
+
 export type BrowserPasswordCsvRow = {
   url: string
   username: string
@@ -39,6 +41,120 @@ const HEADER_ALIASES: Record<CsvColumn, readonly string[]> = {
 }
 
 const COLUMNS: readonly CsvColumn[] = ['url', 'username', 'password', 'note', 'name']
+const HTTP_SCHEME = /^https?:\/\//i
+const NEXT_SCHEME_URL = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/i
+const COMPLETE_HOST = /^(?:\[[0-9a-f:.]+\]|localhost|[^.\s@:/?#\\,]+\.[^/\s@:?#\\,]+)$/i
+const NON_HIERARCHICAL_SCHEME =
+  /^(?:mailto|ssh|otpauth|sip|sips|xmpp|acct|tel|sms|urn|news|data|javascript|about|cid|mid|im|pres|geo|magnet|bitcoin):/i
+
+function isCompleteHostPort(value: string): boolean {
+  return COMPLETE_HOST.test(value.replace(/:\d{1,5}$/, ''))
+}
+
+function firstNonEmptySegment(value: string, start: number): string | undefined {
+  let pos = start
+  while (pos < value.length) {
+    const next = value.indexOf(',', pos)
+    const end = next === -1 ? value.length : next
+    const trimmed = value.slice(pos, end).trim()
+    if (trimmed.length > 0) {
+      return trimmed
+    }
+    if (next === -1) {
+      break
+    }
+    pos = next + 1
+  }
+  return undefined
+}
+
+function isLaterAuthorityItem(authority: string, rest: string, afterComma: number): boolean {
+  if (/^[\s,]*$/.test(rest.slice(afterComma))) {
+    return true
+  }
+  const nextChar = authority[afterComma]
+  if (nextChar !== undefined && /\s/.test(nextChar)) {
+    return true
+  }
+  const nextItem = firstNonEmptySegment(authority, afterComma)
+  return (
+    nextItem !== undefined &&
+    (isCompleteHostPort(nextItem) || NON_HIERARCHICAL_SCHEME.test(nextItem))
+  )
+}
+
+function trimHttpAuthorityComma(candidate: string): string | null {
+  const schemeMatch = HTTP_SCHEME.exec(candidate)
+  if (!schemeMatch) {
+    return candidate
+  }
+  const schemeLength = schemeMatch[0].length
+  const rest = candidate.slice(schemeLength)
+  const pathStart = rest.search(/[/?#\\]/)
+  const authority = pathStart === -1 ? rest : rest.slice(0, pathStart)
+  const firstComma = authority.indexOf(',')
+  if (firstComma === -1) {
+    return candidate
+  }
+  const lastAt = authority.lastIndexOf('@')
+  if (lastAt !== -1 && firstComma < lastAt) {
+    // Raw whitespace cannot survive WHATWG userinfo serialization (`%20`), so `, ` is unambiguously a
+    // Proton Pass separator; any non-whitespace comma after a complete host before `@` fails closed.
+    let prevComma = -1
+    let prevAt = -1
+    for (
+      let comma = firstComma;
+      comma !== -1 && comma < lastAt;
+      comma = authority.indexOf(',', comma + 1)
+    ) {
+      const atInSlice = authority.slice(prevComma + 1, comma).lastIndexOf('@')
+      if (atInSlice !== -1) {
+        prevAt = prevComma + 1 + atInSlice
+      }
+      if (prevComma <= prevAt) {
+        const host = authority.slice(prevAt + 1, comma).trimEnd()
+        if (isCompleteHostPort(host)) {
+          const nextChar = authority[comma + 1]
+          if (nextChar !== undefined && /\s/.test(nextChar)) {
+            return candidate.slice(0, schemeLength + comma).trimEnd()
+          }
+          return null
+        }
+      }
+      prevComma = comma
+    }
+  }
+  const hostStart = lastAt + 1
+  const hostComma = authority.indexOf(',', hostStart)
+  if (hostComma !== -1) {
+    const beforeHost = authority.slice(hostStart, hostComma).trimEnd()
+    if (isCompleteHostPort(beforeHost) && isLaterAuthorityItem(authority, rest, hostComma + 1)) {
+      return candidate.slice(0, schemeLength + hostComma).trimEnd()
+    }
+  }
+  return candidate
+}
+
+/** Bitwarden and Proton Pass join multiple URIs with `,` or `, `; pick the first valid http(s) URL. */
+function extractFirstWebUrl(cell: string): string {
+  if (!cell.includes(',')) {
+    return cell
+  }
+  for (const rawPart of cell.split(NEXT_SCHEME_URL)) {
+    const raw = rawPart.trim()
+    if (!HTTP_SCHEME.test(raw)) {
+      continue
+    }
+    const cleaned = trimHttpAuthorityComma(raw)
+    if (cleaned === null) {
+      return ''
+    }
+    if (toBrowserPasswordOrigin(cleaned) !== null) {
+      return cleaned
+    }
+  }
+  return ''
+}
 
 /**
  * RFC 4180 records: quoted fields, doubled quotes, embedded newlines, CRLF or LF.
@@ -172,7 +288,7 @@ export function parseBrowserPasswordCsv(text: string): BrowserPasswordCsvParseRe
       continue
     }
     const row: BrowserPasswordCsvRow = {
-      url: cell(record, 'url').trim(),
+      url: extractFirstWebUrl(cell(record, 'url').trim()),
       // Proton Pass leaves `username` empty when a login has only an email.
       username: cell(record, 'username') || (record[emailIndex] ?? ''),
       password: cell(record, 'password'),
