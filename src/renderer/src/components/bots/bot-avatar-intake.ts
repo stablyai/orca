@@ -1,6 +1,7 @@
 // Every way a picture comes in (file chooser, paste, drop) ends as one Blob cropped to a 512 px PNG.
 import { BOT_AVATAR_SOURCE_TYPES, MAX_BOT_AVATAR_SOURCE_BYTES } from '../../../../shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '../../../../shared/bots/bot-avatar-square'
+import { clipboardEventImageYieldsToText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
 import { squareAvatarPng } from './bot-avatar-upload'
 
@@ -16,9 +17,12 @@ export class BotAvatarIntakeFailure extends Error {
 /** The file chooser offers what the intake reads. */
 export const BOT_AVATAR_ACCEPT = [...BOT_AVATAR_SOURCE_TYPES, '.icns'].join(',')
 
-/** Image data is the picture; any other paste (a link, text) is left alone. */
-export function pastedAvatarSource(data: DataTransfer | null): Blob | null {
-  return Array.from(data?.files ?? []).find((file) => file.type.startsWith('image/')) ?? null
+/** Image data is the picture; any other paste (a link, text, an Office copy's picture of its text) is left alone. */
+export function pastedAvatarSource(event: { clipboardData: DataTransfer | null }): Blob | null {
+  const image = Array.from(event.clipboardData?.files ?? []).find((file) =>
+    file.type.startsWith('image/')
+  )
+  return image && !clipboardEventImageYieldsToText(event) ? image : null
 }
 
 /** Whether a drag carries files; a link-only drag is not a picture. */

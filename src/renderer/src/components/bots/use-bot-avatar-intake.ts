@@ -191,7 +191,7 @@ export function useBotAvatarIntakeHost(
       setDragging(false)
     }
     const onPaste = (event: ClipboardEvent): void => {
-      const image = pastedAvatarSource(event.clipboardData)
+      const image = pastedAvatarSource(event)
       if (image) {
         event.preventDefault()
         event.stopPropagation()

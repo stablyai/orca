@@ -20,7 +20,7 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
     ) {
       return
     }
-    const image = pastedAvatarSource(event.clipboardData)
+    const image = pastedAvatarSource(event)
     if (!image) {
       return
     }

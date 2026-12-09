@@ -64,3 +64,10 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   const names = Array.from(event.clipboardData?.files ?? [], (file) => file.name)
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
 }
+
+/** Real text beats pasted images: Office copies carry a picture of their text, Finder copies only name files. */
+export function clipboardEventImageYieldsToText<F extends ClipboardFileLike>(
+  event: ClipboardEventDataLike<F>
+): boolean {
+  return clipboardEventPromptText(event, true) !== ''
+}
