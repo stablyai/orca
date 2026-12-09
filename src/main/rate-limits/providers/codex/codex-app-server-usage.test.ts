@@ -1,14 +1,42 @@
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
+const { httpFetch, spawn, wslHome } = vi.hoisted(() => ({
+  httpFetch: vi.fn(),
+  spawn: vi.fn(),
+  wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    access: (path: string) =>
+      path === join(wslHome, 'auth.json') ? Promise.resolve() : fs.access(path),
+    readFile: (path: string, encoding: BufferEncoding) =>
+      path === join(wslHome, 'auth.json')
+        ? Promise.resolve('{"tokens":{"access_token":"qa-token","account_id":"acct"}}')
+        : fs.readFile(path, encoding)
+  }
+})
 vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
 vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () => ({
   spawnProcessOnWorkerThread: spawn
 }))
+vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  blockedWslDistroForPath: async () => null
+}))
+vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    readCodexStateDbBackfillPendingStateOffMain: async (home: string) =>
+      home === wslHome ? 'not-pending' : actual.readCodexStateDbBackfillPendingStateOffMain(home)
+  }
+})
 
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
@@ -120,6 +148,39 @@ function usageRpcChild(usedPercent: number) {
     }
   })
 }
+
+it('reads WSL usage over HTTP with Orca headers without starting app-server', async () => {
+  const realPlatform = process.platform
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    spawn.mockImplementation(() => usageRpcChild(99))
+    httpFetch
+      .mockResolvedValueOnce(
+        Response.json({
+          plan_type: 'plus',
+          rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } }
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ available_count: 0 }))
+
+    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
+
+    expect(spawn).not.toHaveBeenCalled()
+    expect(result.session?.usedPercent).toBe(37)
+    expect(result.rateLimitResetCredits?.availableCount).toBe(0)
+    expect(httpFetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      '/backend-api/wham/usage',
+      '/backend-api/wham/rate-limit-reset-credits'
+    ])
+    for (const [, request] of httpFetch.mock.calls) {
+      const headers = new Headers(request.headers)
+      expect(headers.get('user-agent')).toBe('Orca')
+      expect(headers.get('originator')).toBe('orca')
+    }
+  } finally {
+    Object.defineProperty(process, 'platform', { value: realPlatform })
+  }
+})
 
 it.each([
   ['fresh', NOW_SECONDS + 3600, 1],

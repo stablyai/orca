@@ -228,18 +228,26 @@ async function readCodexRateLimits(
     return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
   }
 
-  const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
-  const homeRefusal =
-    isWslHome && options?.codexHomePath ? await stoppedWslHomeRefusal(options.codexHomePath) : null
+  const home = options?.codexHomePath
+  const wslHome = home && parseWslUncPath(home) ? home : null
+  const wslBackendResult = wslHome ? await fetchBackendUsage(options) : null
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  if (wslBackendResult?.status === 'ok') {
+    return wslBackendResult
+  }
+
+  // The pending check reads state.sqlite over UNC after the auth probe and HTTP read.
+  const homeRefusal = wslHome ? await stoppedWslHomeRefusal(wslHome) : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
   if (homeRefusal) {
-    return homeRefusal
+    return wslBackendResult ?? homeRefusal
   }
 
   // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.
-  const home = options?.codexHomePath
   const backfillPending = home && (await readCodexStateDbBackfillPendingStateOffMain(home))
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -247,12 +255,10 @@ async function readCodexRateLimits(
   if (home && backfillPending === 'pending') {
     void startCodexStateDbBackfillRecoveryInBackground(home)
     // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
-    const backendResult = await fetchBackendUsage(options)
-    if (options?.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-    if (backendResult) {
-      return backendResult
+    const backendResult = wslHome ? wslBackendResult : await fetchBackendUsage(options)
+    const result = options?.signal?.aborted ? abortedCodexRateLimitResult() : backendResult
+    if (result) {
+      return result
     }
     return codexUnavailable(
       hasCodexStateDbBackfillRecoveryGivenUp(home)
@@ -271,7 +277,10 @@ async function readCodexRateLimits(
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    if (rpcResult.status === 'ok' || (rpcResult.status === 'unavailable' && !isWslHome)) {
+    if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
+      if (rpcResult.status === 'unavailable' && wslBackendResult) {
+        return wslBackendResult
+      }
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }
@@ -280,9 +289,12 @@ async function readCodexRateLimits(
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
       }
+      if (wslBackendResult && rejection.usageMetadata?.failureKind !== 'usage-unavailable') {
+        return wslBackendResult
+      }
       return await resolveManagedCodexAuthFallback(
         rejection,
-        isWslHome,
+        Boolean(wslHome),
         options?.codexHomePath,
         options?.signal,
         () => fetchBackendUsage(options)
@@ -300,7 +312,7 @@ async function readCodexRateLimits(
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).
-  const backendResult = await fetchBackendUsage(options)
+  const backendResult = wslHome ? wslBackendResult : await fetchBackendUsage(options)
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
