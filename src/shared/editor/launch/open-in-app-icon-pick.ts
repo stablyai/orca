@@ -9,8 +9,14 @@ export type OpenInAppIconPickFailureCode = keyof typeof OPEN_IN_APP_ICON_PICK_FA
 
 export type OpenInAppIconPickFailure = { ok: false; error: string; errorCode?: string }
 
+export type OpenInAppIconPendingImage = {
+  bytes: Uint8Array
+  mimeType: 'image/webp'
+}
+
 export type OpenInAppIconPickResult =
   | { dataUrl: string; fileName: string }
+  | { pendingImage: OpenInAppIconPendingImage; fileName: string }
   | OpenInAppIconPickFailure
   | null
 

@@ -151,4 +151,63 @@ describe('OpenInMenuSetting incomplete rows', () => {
       }
     }
   })
+
+  it('disables Reset while an icon upload is pending and re-enables it after completion', async () => {
+    const iconDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC'
+    let resolvePick: (
+      result: { ok: false; error: string; errorCode: string } | null
+    ) => void = () => {}
+    const pendingPick = new Promise<{ ok: false; error: string; errorCode: string } | null>(
+      (resolve) => {
+        resolvePick = resolve
+      }
+    )
+
+    const previousApi = window.api
+    const previousShell = previousApi?.shell
+    Reflect.set(window, 'api', {
+      ...previousApi,
+      shell: {
+        ...previousShell,
+        pickOpenInAppIcon: vi.fn(() => pendingPick)
+      }
+    })
+
+    try {
+      const updateSettings = vi.fn()
+      const customApp: OpenInApplication = {
+        id: 'custom-ide',
+        label: 'My IDE',
+        command: 'my-ide',
+        iconDataUrl
+      }
+      render(<OpenInMenuSetting applications={[customApp]} updateSettings={updateSettings} />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit app' }))
+      const uploadButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Upload icon' })
+      const resetButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Reset' })
+      expect(uploadButton.disabled).toBe(false)
+      expect(resetButton.disabled).toBe(false)
+
+      fireEvent.click(uploadButton)
+      expect(uploadButton.disabled).toBe(true)
+      expect(resetButton.disabled).toBe(true)
+
+      resolvePick({ ok: false, error: 'Could not read that image file.', errorCode: 'undecodable' })
+      await waitFor(() => expect(resetButton.disabled).toBe(false))
+      expect(uploadButton.disabled).toBe(false)
+
+      fireEvent.click(resetButton)
+      expect(updateSettings).toHaveBeenCalledWith({
+        openInApplications: [{ id: 'custom-ide', label: 'My IDE', command: 'my-ide' }]
+      })
+    } finally {
+      if (previousApi === undefined) {
+        Reflect.deleteProperty(window, 'api')
+      } else {
+        Reflect.set(window, 'api', previousApi)
+      }
+    }
+  })
 })

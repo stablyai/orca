@@ -66,6 +66,10 @@ export function encodeOpenInAppIconBytes(
   fileName: string,
   encodePng: (bytes: Uint8Array, maxEdge: number) => Uint8Array | null = encodeRepoIconPng
 ): OpenInAppIconPickResult {
+  if (bytes.byteLength > OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES) {
+    return openInAppIconPickFailure('tooLarge')
+  }
+
   const normalizedExtension = normalizeExtension(extension)
   const validateMagicBytes = Object.hasOwn(MAGIC_BYTE_VALIDATORS, normalizedExtension)
     ? MAGIC_BYTE_VALIDATORS[normalizedExtension]
@@ -82,6 +86,13 @@ export function encodeOpenInAppIconBytes(
 
   const png = encodePng(bytes, OPEN_IN_APP_ICON_MAX_EDGE_PX)
   if (!png) {
+    // Electron nativeImage lacks WebP decoding; validated WebP bytes are rasterized in the renderer canvas.
+    if (normalizedExtension === 'webp') {
+      return {
+        pendingImage: { bytes: Uint8Array.from(bytes), mimeType: 'image/webp' },
+        fileName
+      }
+    }
     return openInAppIconPickFailure('undecodable')
   }
 

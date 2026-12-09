@@ -1,10 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { encodeBrowserImageBlobToOpenInIconPng } from '@/lib/files/os-open/open-in-app-icon-encode'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import {
-  OPEN_IN_APP_ICON_MAX_EDGE_PX,
-  OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES,
-  sanitizeOpenInAppIconDataUrl
-} from '../../../../../shared/editor/launch/open-in-applications'
+import { OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES } from '../../../../../shared/editor/launch/open-in-applications'
 import {
   openInAppIconPickFailure,
   type OpenInAppIconPickResult
@@ -53,38 +50,8 @@ async function pickBrowserOpenInAppIcon(): Promise<OpenInAppIconPickResult> {
     return openInAppIconPickFailure('tooLarge')
   }
 
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image()
-      element.onload = () => resolve(element)
-      element.onerror = () => reject(new Error('undecodable'))
-      element.src = objectUrl
-    })
-    if (image.naturalWidth <= 0 || image.naturalHeight <= 0) {
-      return openInAppIconPickFailure('undecodable')
-    }
-    const scale = Math.min(
-      1,
-      OPEN_IN_APP_ICON_MAX_EDGE_PX / Math.max(image.naturalWidth, image.naturalHeight)
-    )
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      return openInAppIconPickFailure('undecodable')
-    }
-    context.drawImage(image, 0, 0, width, height)
-    const dataUrl = sanitizeOpenInAppIconDataUrl(canvas.toDataURL('image/png'))
-    return dataUrl ? { dataUrl, fileName: file.name } : openInAppIconPickFailure('undecodable')
-  } catch {
-    return openInAppIconPickFailure('undecodable')
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
+  const dataUrl = await encodeBrowserImageBlobToOpenInIconPng(file)
+  return dataUrl ? { dataUrl, fileName: file.name } : openInAppIconPickFailure('undecodable')
 }
 
 export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {

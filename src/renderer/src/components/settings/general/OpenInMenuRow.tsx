@@ -1,15 +1,68 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Image, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { openInAppIconPickFailure } from '../../../../../shared/editor/launch/open-in-app-icon-pick'
 import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { encodeBrowserImageBytesToOpenInIconPng } from '@/lib/files/os-open/open-in-app-icon-encode'
 import { getOpenInAppPreset, OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { openInAppIconPickFailureText } from './open-in-app-icon-pick-failure-text'
+
+async function pickAndApplyOpenInAppIcon({
+  requestId,
+  mountedRef,
+  iconPickRequestIdRef,
+  importFailedMessage,
+  onIconChange,
+  onSettled
+}: {
+  requestId: number
+  mountedRef: { readonly current: boolean }
+  iconPickRequestIdRef: { readonly current: number }
+  importFailedMessage: string
+  onIconChange: (iconDataUrl: string | undefined) => void
+  onSettled: () => void
+}): Promise<void> {
+  const isCurrent = (): boolean => mountedRef.current && iconPickRequestIdRef.current === requestId
+  try {
+    const result = await window.api.shell.pickOpenInAppIcon()
+    if (!result || !isCurrent()) {
+      return
+    }
+    if ('error' in result) {
+      toast.error(openInAppIconPickFailureText(result))
+      return
+    }
+    const dataUrl =
+      'dataUrl' in result
+        ? result.dataUrl
+        : await encodeBrowserImageBytesToOpenInIconPng(
+            result.pendingImage.bytes,
+            result.pendingImage.mimeType
+          )
+    if (!isCurrent()) {
+      return
+    }
+    if (!dataUrl) {
+      toast.error(openInAppIconPickFailureText(openInAppIconPickFailure('undecodable')))
+      return
+    }
+    onIconChange(dataUrl)
+  } catch (error) {
+    if (isCurrent()) {
+      toast.error(error instanceof Error ? error.message : importFailedMessage)
+    }
+  } finally {
+    if (isCurrent()) {
+      onSettled()
+    }
+  }
+}
 
 export function OpenInMenuRow({
   application,
@@ -31,6 +84,7 @@ export function OpenInMenuRow({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const [pickingIcon, setPickingIcon] = useState(false)
+  const iconPickRequestIdRef = useRef(0)
   const preset = getOpenInAppPreset(application)
   const isPreset =
     preset !== null &&
@@ -38,29 +92,24 @@ export function OpenInMenuRow({
       application.label.trim().toLowerCase() === preset.label.toLowerCase())
   const hasCustomIcon = Boolean(application.iconDataUrl)
 
-  const handleUploadIcon = async (): Promise<void> => {
+  const handleUploadIcon = (): void => {
+    const requestId = iconPickRequestIdRef.current + 1
+    iconPickRequestIdRef.current = requestId
     setPickingIcon(true)
-    try {
-      const result = await window.api.shell.pickOpenInAppIcon()
-      if (!result || !mountedRef.current) {
-        return
-      }
-      if ('error' in result) {
-        toast.error(openInAppIconPickFailureText(result))
-        return
-      }
-      onIconChange(result.dataUrl)
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('settings.openInApp.icon.importFailed', 'Failed to import app icon')
-      )
-    } finally {
-      if (mountedRef.current) {
-        setPickingIcon(false)
-      }
-    }
+    void pickAndApplyOpenInAppIcon({
+      requestId,
+      mountedRef,
+      iconPickRequestIdRef,
+      importFailedMessage: t('settings.openInApp.icon.importFailed', 'Failed to import app icon'),
+      onIconChange,
+      onSettled: () => setPickingIcon(false)
+    })
+  }
+
+  const handleResetIcon = (): void => {
+    iconPickRequestIdRef.current += 1
+    setPickingIcon(false)
+    onIconChange(undefined)
   }
 
   return (
@@ -199,7 +248,8 @@ export function OpenInMenuRow({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => onIconChange(undefined)}
+                    disabled={pickingIcon}
+                    onClick={handleResetIcon}
                   >
                     <RotateCcw className="size-3.5" />
                     {t('settings.openInApp.icon.reset', 'Reset')}
