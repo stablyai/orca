@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
+import { modelProviderPresentation } from '@/components/agent/icons/model-provider'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
@@ -139,10 +140,17 @@ function SessionOptionPopover(props: {
   const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel =
+  const shownModelLabel =
     harnessSwitch?.targetModelLabel ??
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
+  const shownModelId =
+    targetSelection || pendingSwitch
+      ? (targetSelection?.options?.model ?? pendingSwitch?.model)
+      : (model.fallbackModel ?? (knownModel ? knownModel.value : undefined))
+  const { label: modelLabel, provider } = shownModelId
+    ? modelProviderPresentation(shownModelId, shownModelLabel)
+    : { label: shownModelLabel, provider: undefined }
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
@@ -215,6 +223,7 @@ function SessionOptionPopover(props: {
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
+        modelProviderId={provider?.id}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}

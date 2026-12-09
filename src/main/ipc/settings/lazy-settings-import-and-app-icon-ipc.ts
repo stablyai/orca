@@ -11,6 +11,7 @@ const SETTINGS_IMPORT_CHANNELS = [
 const CUSTOM_APP_ICON_CHANNELS = [
   'appIcon:importCustom',
   'appIcon:readCustomPreview',
+  'appIcon:readModelProviders',
   'appIcon:removeCustom'
 ] as const
 

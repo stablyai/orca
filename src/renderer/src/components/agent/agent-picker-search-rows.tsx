@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { ModelProviderIcon } from './icons/ModelProviderIcon'
+import { modelProviderPresentation } from './icons/model-provider'
 import { CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -159,6 +161,7 @@ export function AgentPickerSearchResults({
         const effort = setup.model.efforts.find(
           (choice) => choice.value === setup.choices.options?.effort
         )
+        const { label, provider } = modelProviderPresentation(setup.model.id, setup.model.label)
         return (
           <CommandItem
             key={setupRowKey(setup)}
@@ -171,8 +174,9 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
+            <ModelProviderIcon providerId={provider?.id} />
             <span className="min-w-0 flex-1 truncate">
-              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
+              {highlight([label, effort?.label].filter(Boolean).join(' · '))}
               {details.has(setup) ? (
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
               ) : null}
@@ -220,8 +224,10 @@ const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
 function duplicateResultDetails(
   results: readonly AgentPickerSetup[]
 ): ReadonlyMap<AgentPickerSetup, string> {
-  const key = (setup: AgentPickerSetup) =>
-    `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`
+  const key = (setup: AgentPickerSetup) => {
+    const { label } = modelProviderPresentation(setup.model.id, setup.model.label)
+    return `${setup.entry.agent}\u0000${label}\u0000${setup.choices.options?.effort ?? ''}`
+  }
   const counts = new Map<string, number>()
   for (const setup of results) {
     counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)

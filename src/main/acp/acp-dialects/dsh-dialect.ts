@@ -1,6 +1,7 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
+import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
 
 const DSH_PROVIDER_DEFAULT_EFFORT = 'default'
 
@@ -8,26 +9,6 @@ const DSH_AUTH_PATTERN =
   /no api key for provider route|deepseek_api_key|api key.*missing|unauthorized|authentication required|invalid api key|not signed in/i
 
 const DSH_ERROR_PREFIX = /^(?:Internal error:\s*)?(?:turn failed:\s*)?(?:Invalid params:\s*)?/i
-
-function parseDshModelTuple(wireId: string): readonly [string, string] | null {
-  if (!wireId.startsWith('[')) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(wireId)
-    if (
-      Array.isArray(parsed) &&
-      parsed.length === 2 &&
-      typeof parsed[0] === 'string' &&
-      typeof parsed[1] === 'string'
-    ) {
-      return [parsed[0], parsed[1]]
-    }
-  } catch {
-    return null
-  }
-  return null
-}
 
 function resolveDshModelWireId(
   value: string,

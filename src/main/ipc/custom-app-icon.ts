@@ -8,6 +8,7 @@ import {
 import { translateMain } from '../i18n/main-i18n'
 import { showSingleFlightOpenDialog } from './dialogs/single-flight-open-dialog'
 import { applyAppIcon } from '../window/desktop-integration/app-icon'
+import { readModelProviderIcons } from '../window/desktop-integration/model-provider-icons'
 import {
   CUSTOM_APP_ICON_FILE_EXTENSIONS,
   importCustomAppIcon,
@@ -46,6 +47,7 @@ export function registerCustomAppIconHandlers(
   })
 
   ipc.handle('appIcon:readCustomPreview', (): string | null => readCustomAppIconPreview())
+  ipc.handle('appIcon:readModelProviders', () => readModelProviderIcons())
 
   ipc.handle('appIcon:removeCustom', async (): Promise<void> => {
     await removeCustomAppIcon()

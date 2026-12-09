@@ -4,13 +4,16 @@ import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { ModelProviderIcon } from '@/components/agent/icons/ModelProviderIcon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { LocalModelProviderIconId } from '../../../../../../../shared/native-chat/input/session-options/model-provider-icons'
 
 export function NativeChatSessionOptionPickerTrigger({
   triggerRef,
   ...props
 }: {
   agentIcon?: string | null
+  modelProviderId?: LocalModelProviderIconId | 'qoder'
   modelLabel: string
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
@@ -63,11 +66,17 @@ export function NativeChatSessionOptionPickerTrigger({
                   <AgentVariantIcon agent={props.agentIcon} size={12} />
                 </span>
               ) : null}
+              <ModelProviderIcon providerId={props.modelProviderId} />
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>
               {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
               <ChevronDown className="size-3 shrink-0" />
             </span>
-            <SlidersHorizontal data-composer-compact-icon className="hidden size-3.5" />
+            <span data-composer-compact-icon className="hidden">
+              <ModelProviderIcon
+                providerId={props.modelProviderId}
+                fallback={<SlidersHorizontal className="size-3.5" />}
+              />
+            </span>
           </Button>
         </PopoverTrigger>
       </TooltipTrigger>

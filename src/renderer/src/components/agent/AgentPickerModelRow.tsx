@@ -1,5 +1,7 @@
 import { Check } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
+import { ModelProviderIcon } from './icons/ModelProviderIcon'
+import { modelProviderPresentation } from './icons/model-provider'
 
 /**
  * One model row in the agent picker, for every agent: the live chat's own list and every other
@@ -7,7 +9,7 @@ import { CommandItem } from '@/components/ui/command'
  */
 export function AgentPickerModelRow({
   value,
-  label,
+  label: modelLabel,
   detail,
   current,
   disabled,
@@ -21,6 +23,7 @@ export function AgentPickerModelRow({
   disabled?: boolean
   onSelect: () => void
 }) {
+  const { label, provider } = modelProviderPresentation(value, modelLabel)
   return (
     <CommandItem
       value={value}
@@ -33,6 +36,7 @@ export function AgentPickerModelRow({
       // Keep focus in search; a pick that leaves the picker open keeps typing and Shift+Tab working.
       onMouseDown={(event) => event.preventDefault()}
     >
+      <ModelProviderIcon providerId={provider?.id} />
       <span
         className="flex min-w-0 flex-1 items-baseline gap-2"
         title={detail ? `${label} ${detail}` : undefined}

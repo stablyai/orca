@@ -7,6 +7,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { modelProviderPresentation } from '@/components/agent/icons/model-provider'
 import type {
   SessionOptionsCliUpdate,
   SessionOptionSelectChoice
@@ -41,6 +42,10 @@ type NativeChatModelComboboxProps = {
   placeholder?: string
 }
 
+function displayedModelChoiceLabel(choice: SessionOptionSelectChoice): string {
+  return modelProviderPresentation(choice.value, nativeChatSessionChoiceLabel(choice, say)).label
+}
+
 export function NativeChatModelCombobox({
   choices,
   currentValue,
@@ -64,7 +69,7 @@ export function NativeChatModelCombobox({
   const searching = matcher !== null
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
   const searchTexts = searching
-    ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
+    ? nativeChatModelSearchIndex(choices, displayedModelChoiceLabel)
     : null
   // Why not cmdk's scorer: it matches scattered letters and reorders the host's list.
   const modelChoiceFilter = (value: string, search: string, keywords?: string[]): number => {
@@ -86,9 +91,7 @@ export function NativeChatModelCombobox({
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
-  const duplicateDetails = nativeChatModelDuplicateNameDetails(listed, (choice) =>
-    nativeChatSessionChoiceLabel(choice, say)
-  )
+  const duplicateDetails = nativeChatModelDuplicateNameDetails(listed, displayedModelChoiceLabel)
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
