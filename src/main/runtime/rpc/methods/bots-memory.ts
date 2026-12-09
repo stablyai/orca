@@ -11,6 +11,7 @@ import {
   BotChat,
   BotMemoryEdit,
   BotMemoryForget,
+  BotMemoryList,
   BotMemoryUndo
 } from '../../../../shared/rpc-contract/bots-params'
 import type {
@@ -44,6 +45,17 @@ async function historyView(
 }
 
 export const BOT_MEMORY_METHODS = [
+  defineMethod({
+    name: 'bots.memory.list',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotMemoryList,
+    handler: async (params, context) => {
+      context.runtime.bots.assertEnabled()
+      const { bot } = namedOrCallerBot(params, context)
+      return { facts: await context.runtime.bots.memoryFacts(bot.id) }
+    }
+  }),
   defineMethod({
     // The one way a fact leaves a bot's MEMORY.md: a turn end puts back any other removal.
     name: 'bots.memory.forget',

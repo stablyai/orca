@@ -799,6 +799,7 @@
     "bots.memory.edit",
     "bots.memory.forget",
     "bots.memory.history",
+    "bots.memory.list",
     "bots.memory.undo",
     "bots.offer.abandon",
     "bots.offer.create",
