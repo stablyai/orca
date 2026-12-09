@@ -175,10 +175,12 @@ describe('secureOAuthFetch proxy routing', () => {
   it('waits for proxy session readiness and follows Electron proxy rules for proxied vs direct URLs', async () => {
     const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
     const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
+    const setProxyEntered = Promise.withResolvers<void>()
     const releaseSetProxy = Promise.withResolvers<void>()
     let appliedRule = 'DIRECT'
     const proxySessionImpl: ProxySession = {
       setProxy: async (config) => {
+        setProxyEntered.resolve()
         await releaseSetProxy.promise
         appliedRule = config.proxyRules ? `PROXY 127.0.0.1:${proxy.port}` : 'DIRECT'
       },
@@ -202,11 +204,19 @@ describe('secureOAuthFetch proxy routing', () => {
       proxySession: () => proxySession
     })
 
-    const discovery = discoverBotToolAuth(APP_URL, { lookup: failingLookup })
+    const gated = secureOAuthFetch({ resource: APP_URL, lookup: failingLookup })(
+      `${APP_ORIGIN}/.well-known/oauth-authorization-server`
+    )
+    // Wait until setProxy is mid-flight and drain microtasks so skipping the readiness wait reads stale DIRECT.
+    await setProxyEntered.promise
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve()
+    }
     releaseSetProxy.resolve()
     await applying
 
-    expect(await discovery).toMatchObject({
+    expect((await gated).status).toBe(200)
+    expect(await discoverBotToolAuth(APP_URL, { lookup: failingLookup })).toMatchObject({
       kind: 'oauth',
       issuer: APP_ORIGIN,
       resource: APP_URL,
@@ -221,6 +231,38 @@ describe('secureOAuthFetch proxy routing', () => {
       code: 'private-endpoint',
       origin: `https://${INTERNAL_HOST}`
     })
+  })
+
+  it('treats a PAC rule with a DIRECT fallback as direct so local address checks still run', async () => {
+    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
+    const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
+    const proxySessionImpl: ProxySession = {
+      setProxy: async () => undefined,
+      resolveProxy: async (targetUrl: string) =>
+        new URL(targetUrl).hostname === INTERNAL_HOST
+          ? `PROXY 127.0.0.1:${proxy.port}; DIRECT`
+          : `PROXY 127.0.0.1:${proxy.port}`
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: proxy readiness and lookup helpers only touch ProxySession methods.
+    const proxySession = proxySessionImpl as unknown as Session
+
+    setMainHttpClient({
+      fetch: (url, init) =>
+        fetchWithNodeEnvProxy(url, init, {
+          HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`
+        }),
+      proxySession: () => proxySession
+    })
+
+    const secure = secureOAuthFetch({
+      resource: APP_URL,
+      lookup: async (host) => (host === INTERNAL_HOST ? ['10.0.0.5'] : failingLookup(host))
+    })
+    await expect(secure(`https://${INTERNAL_HOST}/token`)).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: `https://${INTERNAL_HOST}`
+    })
+    expect(proxy.connects).toEqual([])
   })
 
   it('still refuses literal private IP endpoints through a proxy unless the resource is a literal private IP', async () => {

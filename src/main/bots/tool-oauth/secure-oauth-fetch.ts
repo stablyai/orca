@@ -74,7 +74,11 @@ async function isProxiedByClient(url: URL): Promise<boolean> {
       return false
     }
     const parsed = parseSystemProxyRule(await coalescedResolveProxy(proxySession, url.href))
-    return !parsed.directFirst && (parsed.proxies.length > 0 || parsed.hasUnsupportedProxy)
+    return (
+      !parsed.directFirst &&
+      !parsed.hasDirectFallback &&
+      (parsed.proxies.length > 0 || parsed.hasUnsupportedProxy)
+    )
   } catch {
     return false
   }
