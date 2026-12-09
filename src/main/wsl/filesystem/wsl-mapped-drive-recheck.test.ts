@@ -27,7 +27,8 @@ type WslSetup = {
 const wsl = vi.hoisted((): WslSetup => ({
   installation: 'present',
   distros: ['Ubuntu'],
-  probe: null
+  probe: null,
+  registryReadable: true
 }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: () => wsl.installation,
