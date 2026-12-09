@@ -601,6 +601,7 @@
       "clearNotes": "Notları temizle",
       "resetZoom": "Yakınlaştırmayı sıfırla",
       "resetViewport": "Görüntü alanı boyutunu sıfırla",
+      "stopFitWidth": "Genişliğe sığdırmayı durdur",
       "findOnPage": "Sayfada bul",
       "profile": "Profil",
       "annotateModeWithShortcut": "Not ekle, öğeyi yakala veya çiz ({{value0}})",
@@ -19343,6 +19344,7 @@
             "appearanceMatchOrca": "Orca ile eşleştir",
             "appearanceLight": "Açık",
             "appearanceDark": "Koyu",
+            "fitWidth": "Genişliğe sığdır",
             "zoomPercent": "Yakınlaştırma %{{value0}}"
           },
           "GrabConfirmationSheet": {

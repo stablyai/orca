@@ -429,6 +429,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
+      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
+      - name: Build the Windows registry addons for the desktop template
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        shell: bash
+        run: |
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
+          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
+      - name: Keep the Windows registry addons for the desktop template
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-windows-registry
+          path: .build/windows-registry/*/windows-registry.node
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Build Rust helpers for standalone Bun desktop template
         if: inputs.build_template && inputs.standalone_bun && runner.os != 'Linux'
         shell: bash
@@ -968,6 +985,12 @@ jobs:
         with:
           name: orcad-windows-security
           path: .build/windows-security
+      - name: Collect the Windows registry addons
+        if: hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-windows-registry
+          path: .build/windows-registry
       - name: Merge the lanes and gate the full slot matrix
         shell: bash
         run: |

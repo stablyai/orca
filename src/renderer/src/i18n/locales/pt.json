@@ -1573,6 +1573,7 @@
       "clearNotes": "Limpar notas",
       "resetZoom": "Redefinir zoom",
       "resetViewport": "Redefinir tamanho da viewport",
+      "stopFitWidth": "Parar de ajustar à largura",
       "findOnPage": "Localizar na página",
       "profile": "Perfil",
       "annotateModeWithShortcut": "Anotar, capturar ou desenhar ({{value0}})",
@@ -19559,6 +19560,7 @@
             "appearanceMatchOrca": "Usar aparência do Orca",
             "appearanceLight": "Claro",
             "appearanceDark": "Escuro",
+            "fitWidth": "Ajustar à largura",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {

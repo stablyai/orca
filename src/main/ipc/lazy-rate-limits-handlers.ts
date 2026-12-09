@@ -14,6 +14,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:fetchInactiveClaudeAccounts',
   'rateLimits:fetchInactiveCodexAccounts',
   'rateLimits:refreshGrok',
+  'rateLimits:refreshKimi',
   'rateLimits:refreshCursor',
   'rateLimits:refreshCopilot',
   'rateLimits:refreshOpenCodeGo',
