@@ -196,6 +196,11 @@ const EnvSchema = z.object({
   // of being placed on a GCE cell. A no-op until edge.json carries both. '0' (default): such an ask
   // is judged 'none' exactly as before.
   ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: z.enum(['0', '1']).default('0'),
+  // '1': a phone's /v1/resolve of a host that is not on the edge and has no live assignment row is
+  // answered 503 host_unassigned (Retry-After) instead of placing the offline host on a GCE cell;
+  // the desktop's own /v1/assign places it (edge or GCE), and the phone's next resolve finds it.
+  // '0' (default): resolve places the host as before.
+  ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: z.enum(['0', '1']).default('0'),
   ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.coerce.number().int().min(0).optional()
@@ -572,6 +577,7 @@ function parseEdgeConfig(
       : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),
     ...(parsed.ORCA_RELAY_EDGE_STICKY_VERIFY === '1' ? { stickyVerify: true } : {}),
     ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT === '1' ? { regionlessDrainCohort: true } : {}),
-    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT === '1' ? { regionlessGeneralCohort: true } : {})
+    ...(parsed.ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT === '1' ? { regionlessGeneralCohort: true } : {}),
+    ...(parsed.ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT === '1' ? { resolveNoPlacement: true } : {})
   }
 }

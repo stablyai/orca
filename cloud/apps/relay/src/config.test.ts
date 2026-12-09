@@ -486,6 +486,26 @@ describe('relay edge configuration', () => {
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: 'yes' })).toThrow()
   })
 
+  it('stops /v1/resolve placing a host only for ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT=1 (default off)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('resolveNoPlacement')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: '0' }).edge).not.toHaveProperty(
+      'resolveNoPlacement'
+    )
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: '1' }).edge?.resolveNoPlacement).toBe(true)
+    // Independent of the cohort flags.
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: '1' }).edge).not.toHaveProperty(
+      'regionlessGeneralCohort'
+    )
+    // Without an edge there is no edge config, so the flag cannot apply.
+    expect(loadRelayConfig({ ...directorEnvironment(), ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: '1' }).edge).toBeUndefined()
+    expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_RESOLVE_NO_PLACEMENT: 'yes' })).toThrow()
+  })
+
   it('skips a load balancer hop before the ask country only for ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES (default none)', () => {
     const env = {
       ...directorEnvironment(),
