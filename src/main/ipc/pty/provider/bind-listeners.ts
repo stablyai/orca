@@ -132,11 +132,12 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; preserve the renderer event contract.
+        // Exit cause belongs to runtime records; preserve the renderer event contract and forward host loss so mounted panes arm reveal recovery.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
-          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {})
+          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
+          ...(payload.hostLost ? { hostLost: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

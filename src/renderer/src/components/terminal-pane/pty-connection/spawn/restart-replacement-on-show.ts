@@ -30,5 +30,11 @@ export function consumeRestartReplacement(session: ConnectPanePtySession): void 
   ) {
     return
   }
+  // Clear the dead binding so fresh spawn isn't rejected by stale-layout guards when a new PTY ID is allocated.
+  session.clearExitedPanePtyLayoutBinding(ptyId)
+  session.deps.clearTabPtyId(session.deps.tabId, ptyId)
+  if (session.activePanePtyBinding === ptyId) {
+    session.activePanePtyBinding = null
+  }
   void session.spawnColdRestoreAgentResume()
 }
