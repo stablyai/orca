@@ -149,11 +149,13 @@ export function mayStartWslMove(
   if (state.kind === 'moving') {
     return false
   }
+  // The user's Move from `distro-replaced` moves to the new host; a gone distro has none.
   if (trigger === 'user') {
     return state.kind !== 'distro-gone'
   }
   // Stage 2 moves only distros that never answered the prompt, whatever state they reached since.
-  if (wslMoveOrchestratorAnswerOf(record)) {
+  // A wake may still resume the user's own Move to a new host, which keeps the answer until it starts.
+  if (wslMoveOrchestratorAnswerOf(record) && !record.userAsked) {
     return false
   }
   switch (state.kind) {
@@ -168,7 +170,7 @@ export function mayStartWslMove(
     case 'parked':
       return parkedMayStart(state, record.appVersion !== appVersion)
     case 'distro-gone':
-    case 'restore-offered':
+    case 'distro-replaced':
       return false
   }
 }
@@ -196,7 +198,10 @@ export function withWslMoveOrchestratorState(
   state: WslMoveOrchestratorState,
   now: number,
   changes: Partial<
-    Pick<WslMoveOrchestratorRecord, 'attempts' | 'appVersion' | 'answer' | 'userAsked'>
+    Pick<
+      WslMoveOrchestratorRecord,
+      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt'
+    >
   > = {}
 ): WslMoveOrchestratorRecord {
   return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })

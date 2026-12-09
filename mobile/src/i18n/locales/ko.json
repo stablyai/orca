@@ -37,7 +37,12 @@
       "usageSignInLabel": "로그아웃됨"
     },
     "usage": {
-      "percentLeft": "{{value}}% 남음"
+      "percentLeft": "{{value}}% 남음",
+      "balance": "잔액",
+      "balanceBreakdown": "충전액 {{toppedUp}} · 지급액 {{granted}}",
+      "currencyBalance": "잔액 ({{currency}})",
+      "insufficientBalance": "API 호출에 필요한 잔액이 부족합니다",
+      "noBalanceReported": "잔액 정보가 없습니다"
     },
     "hostSignIn": {
       "errors": {
@@ -1933,6 +1938,14 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "새 채팅 시작",
+        "compactContext": "대화 컨텍스트 압축",
+        "mcpManage": "MCP 서버 관리",
+        "model": "모델 선택",
+        "effort": "추론 수준 선택",
+        "planSwitch": "계획 모드로 전환"
+      },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
         "changed_other": "변경된 파일 {{count}}개",
@@ -1940,6 +1953,7 @@
         "showMoreFiles": "{{count}}개 더 보기"
       },
       "composer": {
+        "clearDescription": "대화 컨텍스트 지우기",
         "planMode": "계획",
         "exitPlanMode": "계획 모드 종료",
         "pastedTextLabel": "붙여넣은 텍스트",
@@ -2761,7 +2775,7 @@
       "unpin": "고정 해제",
       "rename": "이름 변경",
       "markRead": "읽음으로 표시",
-      "markUnread": "읽지 않은 것으로 표시",
+      "markUnread": "읽지 않음으로 표시",
       "muteNotifications": "알림 음소거",
       "unmuteNotifications": "알림 음소거 해제",
       "status": "상태",
@@ -6946,6 +6960,7 @@
       "manageMembers": "멤버 관리",
       "newGroup": "새 그룹",
       "cancel": "취소",
+      "back": "뒤로",
       "group": "그룹",
       "groupActions": "그룹 작업",
       "pendingRequests": "대기 중인 요청",
@@ -8428,7 +8443,7 @@
       "toolClaudePrepareFailed": "Claude Code에서 {{name}}을(를) 준비하지 못했습니다. 도구 구성을 확인하세요.",
       "toolNameTaken": "이 봇에 이미 {{name}}(이)라는 도구가 있습니다.",
       "toolNameTakenByAgent": "사용 중인 {{agent}}에 이미 {{name}}(이)라는 도구가 있으며, 이 봇도 그 도구를 받습니다. --name으로 다른 이름을 고르세요.",
-      "toolNameTakenByCodexStdio": "사용 중인 Codex에 이미 {{name}}(이)라는 로컬 도구가 있어 이 봇의 {{name}}을(를) 실행할 수 없습니다. 이 봇의 도구 이름을 바꾸세요.",
+      "toolNameTakenByCodexStdio": "Codex에 이미 {{name}}(이)라는 도구가 있습니다. 이 봇의 {{name}} 도구 이름을 바꾸세요.",
       "toolNotUpdated": "도구가 업데이트되지 않았습니다.",
       "toolSignInAddressIncomplete": "로그인 페이지가 마지막에 표시한 주소 전체를 붙여 넣으세요.",
       "toolSignInAddressWrong": "이 로그인이 끝나는 주소가 아닙니다. 연결로 다시 시작해 로그인한 다음 브라우저에 표시된 주소를 붙여 넣으세요.",

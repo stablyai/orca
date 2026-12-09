@@ -34,7 +34,8 @@ import {
 } from './mobile-web-react-compiler-plugin.mjs'
 import {
   MOBILE_WEB_APP_NATIVE_PARITY_STYLE,
-  MOBILE_WEB_APP_ROOT_RESET
+  MOBILE_WEB_APP_ROOT_RESET,
+  readMobileWebScrollbarStyle
 } from './mobile-web-app-page-styles.mjs'
 import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
 import {
@@ -633,10 +634,7 @@ export async function buildMobileWebAppBundle({
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
     readLocaleCatalogs(),
-    readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
-      // The shared desktop stylesheet can be checked out as CRLF on Windows.
-      style.replace(/\r\n/g, '\n')
-    )
+    readMobileWebScrollbarStyle(projectDir)
   ])
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')

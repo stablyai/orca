@@ -359,10 +359,16 @@ it('round-trips optional evictedIdle death evidence and reads older evidence wit
   expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
 })
 
-it('preserves a fractional message clock across a journal round trip', () => {
+it('preserves the reopen time and fractional message clock across a journal round trip', () => {
+  const reopenedAt = 1700000000000
   const latestMessageAt = 1700000000123.456
-  const stored = encodeAgentSessionRecord({ ...agentSessionRecordFixture(), latestMessageAt })
+  const stored = encodeAgentSessionRecord({
+    ...agentSessionRecordFixture(),
+    reopenedAt,
+    latestMessageAt
+  })
   const decoded = decodePersistedAgentSessionRecord(stored)
   expect(decoded.normalized).toBe(false)
+  expect(decoded.record.reopenedAt).toBe(reopenedAt)
   expect(decoded.record.latestMessageAt).toBe(latestMessageAt)
 })
