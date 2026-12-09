@@ -9,9 +9,7 @@ import { resolveWorktreeDeleteDialogError } from './worktree-delete-error-displa
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { DeleteWorktreeKeepChildren } from './DeleteWorktreeKeepChildren'
 import { DeleteWorktreeLineageReview } from './DeleteWorktreeLineageReview'
-import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
-import { DeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {
@@ -124,8 +122,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           },
     [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
   )
-  // One Orca Cloud workspace: its own copy, Archive instead, and no Force step when it's asleep.
-  const cloud = cloudDelete.useCloudDeleteTarget(isBatchDelete ? undefined : worktree)
   // Git cannot remove the original clone with worktree remove; block it before the force-delete dead end.
   const isMainWorktree = !isBatchDelete && (worktree?.isMainWorktree ?? false)
   const childWorkspaceCount = lineageDelete.descendants.length
@@ -331,17 +327,16 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         busy={isDeleting || isSavingForcePreference || isDetachingChildren}
         initialFocus="cancel"
       >
-        <cloudDelete.CloudDeleteHeading cloud={cloud} dirtyCounts={dirtyChanges.counts}>
-          <DeleteWorktreeDialogHeading
-            title={title}
-            worktree={worktree}
-            hostLabelById={hostLabelById}
-            mainWorktreeBlocker={isMainWorktree ? deleteCopy.mainWorktreeBlocker : null}
-            targetClassName={deleteCopy.targetClassName}
-            targetName={isBatchDelete ? undefined : worktree?.displayName}
-            description={deleteAllLineage ? lineageDeleteDescription : deleteCopy.description}
-          />
-        </cloudDelete.CloudDeleteHeading>
+        <cloudDelete.DeleteWorktreeDialogHeading
+          dirtyCounts={dirtyChanges.counts}
+          title={title}
+          worktree={worktree}
+          hostLabelById={hostLabelById}
+          mainWorktreeBlocker={isMainWorktree ? deleteCopy.mainWorktreeBlocker : null}
+          targetClassName={deleteCopy.targetClassName}
+          targetName={isBatchDelete ? undefined : worktree?.displayName}
+          description={deleteAllLineage ? lineageDeleteDescription : deleteCopy.description}
+        />
 
         {isMainWorktree ? null : hasLineageReview && worktree ? (
           <DeleteWorktreeLineageReview
@@ -371,8 +366,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
               atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
             />
           </div>
-        ) : worktree && !cloud ? (
-          <DeleteWorktreeChangesSummary
+        ) : worktree ? (
+          <cloudDelete.DeleteWorktreeChangesSummary
             worktree={worktree}
             dirtyChanges={dirtyChanges}
             unsavedFiles={unsavedFiles}
@@ -383,8 +378,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         {error}
 
         <cloudDelete.DeleteWorktreeDialogFooter
-          cloud={cloud}
-          onCloudDelete={() => handleDelete(true)}
+          cloud={{ target: isBatchDelete ? null : worktree, onDelete: () => handleDelete(true) }}
           start={
             hasLineageReview && (
               <DeleteWorktreeKeepChildren
