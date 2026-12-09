@@ -1,12 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PaneResumeHint } from '../../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import { SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY as CAP } from '../../../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-
-const cached = vi.hoisted(() => vi.fn<(env: string, cap: string) => boolean | null>())
-vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
-  readCachedRuntimeEnvironmentCapability: cached
-}))
-const { hostActivationResumeHintParams } = await import('./host-activation-resume-hint')
+import { hostActivationResumeHintParams } from './host-activation-resume-hint'
 
 const HINT: PaneResumeHint = {
   agent: 'claude',
@@ -14,30 +8,18 @@ const HINT: PaneResumeHint = {
 }
 
 describe('the resume hint a mirrored pane offers its host', () => {
-  beforeEach(() => {
-    cached.mockReset()
+  it('goes with a user open, whatever the client knows of the host yet', () => {
+    expect(hostActivationResumeHintParams('user', () => HINT)).toEqual({ resumeHint: HINT })
   })
 
-  it('goes with a user open to a host whose cached status advertises it', () => {
-    cached.mockReturnValue(true)
-    expect(hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({
-      resumeHint: HINT
-    })
-    expect(cached).toHaveBeenCalledWith('wsl:ubuntu', CAP)
-  })
-
-  it('is withheld when the cached status lacks it or is not known yet', () => {
-    cached.mockReturnValue(false)
-    expect(hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({})
-    cached.mockReturnValue(null)
-    expect(hostActivationResumeHintParams('wsl:ubuntu', 'user', () => HINT)).toEqual({})
+  it('is absent when the pane saved no conversation', () => {
+    expect(hostActivationResumeHintParams('user', () => undefined)).toEqual({})
+    expect(hostActivationResumeHintParams('user', undefined)).toEqual({})
   })
 
   it('never goes with an automatic open, and reads nothing then', () => {
-    cached.mockReturnValue(true)
     const readHint = vi.fn(() => HINT)
-    expect(hostActivationResumeHintParams('wsl:ubuntu', 'automatic', readHint)).toEqual({})
+    expect(hostActivationResumeHintParams('automatic', readHint)).toEqual({})
     expect(readHint).not.toHaveBeenCalled()
-    expect(cached).not.toHaveBeenCalled()
   })
 })

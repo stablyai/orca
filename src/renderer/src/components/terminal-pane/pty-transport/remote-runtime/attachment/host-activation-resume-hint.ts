@@ -1,13 +1,14 @@
 // A user's open of a mirrored pane carries the conversation this client saved for it (#9827), so a
-// host that lost its own record still resumes it. Only advertising hosts get it: older ones strip it.
+// host that lost its own record still resumes it.
+// Why no capability gate: every shipped host parses session.tabs.activate with a non-strict
+// z.object, so an older host strips the field and opens as before. A gate would also miss the
+// reported case: after a reboot the user's open is the first contact with a stopped distro, so no
+// status is cached yet.
 
-import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY } from '../../../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { PaneResumeHint } from '../../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TabActivationIntent } from '../../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 
 export function hostActivationResumeHintParams(
-  environmentId: string,
   intent: TabActivationIntent,
   readHint: (() => PaneResumeHint | undefined) | undefined
 ): { resumeHint?: PaneResumeHint } {
@@ -16,14 +17,5 @@ export function hostActivationResumeHintParams(
     return {}
   }
   const resumeHint = readHint()
-  if (!resumeHint) {
-    return {}
-  }
-  // Why cached only: the open must make no extra call; an unknown host gets no hint.
-  return readCachedRuntimeEnvironmentCapability(
-    environmentId,
-    SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY
-  ) === true
-    ? { resumeHint }
-    : {}
+  return resumeHint ? { resumeHint } : {}
 }

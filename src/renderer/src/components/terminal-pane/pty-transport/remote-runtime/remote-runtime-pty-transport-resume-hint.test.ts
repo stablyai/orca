@@ -11,11 +11,6 @@ vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
 vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
-const advertised = vi.hoisted((): { value: boolean | null } => ({ value: true }))
-vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  readCachedRuntimeEnvironmentCapability: () => advertised.value
-}))
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
@@ -83,19 +78,11 @@ describe('a mirrored pane’s user open carries its saved conversation', () => {
     )
   })
 
-  it('sends the hint with the user activation to a host whose cached status advertises it', async () => {
-    advertised.value = true
+  it('sends the hint with the user activation on a cold open, with no host status known', async () => {
     const seen = recordActivations()
     await openMirroredPane()
     await vi.waitFor(() => expect(seen.some((call) => call.intent === 'user')).toBe(true))
     expect(seen.find((call) => call.intent === 'user')?.resumeHint).toEqual(HINT)
-  })
-
-  it('sends no hint to a host whose capabilities are not cached yet', async () => {
-    advertised.value = null
-    const seen = recordActivations()
-    await openMirroredPane()
-    await vi.waitFor(() => expect(seen.some((call) => call.intent === 'user')).toBe(true))
-    expect(seen.every((call) => call.resumeHint === undefined)).toBe(true)
+    expect(runtimeCall.mock.calls.some(([request]) => request.method === 'status.get')).toBe(false)
   })
 })
