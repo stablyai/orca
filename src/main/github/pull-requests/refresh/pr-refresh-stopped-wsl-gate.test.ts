@@ -4,6 +4,7 @@ import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-re
 const gate = vi.hoisted(() => ({ checks: 0 }))
 
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  WSL_UNC_RUNNING_LEASE_MS: 15_000,
   wslDistroForPath: (path: string) => (path.startsWith('\\\\wsl.localhost\\') ? 'Ubuntu' : null),
   // Each check is one `wsl --list --running` once the 15 s running lease has lapsed.
   blockedWslDistroForPath: async () => {
@@ -14,6 +15,7 @@ vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
 
 import { reportVisiblePRRefreshCandidates } from './pr-refresh-coordinator'
 import { setPRRefreshRendererPort } from './pr-refresh-renderer-port'
+import { noteWslDistroWoken } from '../../../wsl/discovery/wsl-background-distro-gate'
 
 const WINDOW_ID = 7
 const repoPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
@@ -28,11 +30,20 @@ const bridgeRow: GitHubPRRefreshCandidate = {
   isSelected: false
 }
 
+// Fake clocks restart per test while the coordinator's holds persist: each case uses its own row.
+function rowNamed(name: string): Partial<GitHubPRRefreshCandidate> {
+  return {
+    cacheKey: `local::${repoPath}::${name}`,
+    worktreeId: `repo-1::${repoPath}::${name}`,
+    branch: name
+  }
+}
+
 let generation = 0
 // The renderer drops timed bridge rows on blur and shows them again on focus.
-async function blurThenFocus(): Promise<void> {
+async function blurThenFocus(row: GitHubPRRefreshCandidate = bridgeRow): Promise<void> {
   reportVisiblePRRefreshCandidates([], ++generation, WINDOW_ID)
-  reportVisiblePRRefreshCandidates([bridgeRow], ++generation, WINDOW_ID)
+  reportVisiblePRRefreshCandidates([row], ++generation, WINDOW_ID)
   await vi.advanceTimersByTimeAsync(1_000)
 }
 
@@ -62,6 +73,33 @@ describe('a bridge PR row on a stopped distro', () => {
 
     await vi.advanceTimersByTimeAsync(60_000)
     await blurThenFocus()
+    expect(gate.checks).toBe(2)
+  })
+
+  it('re-asks a stale no-PR row by 120 s, not after its 15 min interval', async () => {
+    const noPR = {
+      ...bridgeRow,
+      ...rowNamed('no-pr'),
+      cachedHasPR: false,
+      cachedFetchedAt: Date.now() - 60 * 60_000
+    }
+    await blurThenFocus(noPR)
+    expect(gate.checks).toBe(1)
+    await vi.advanceTimersByTimeAsync(119_000)
+    await blurThenFocus(noPR)
+    expect(gate.checks).toBe(2)
+  })
+
+  it('lets the row read at once when main hears its distro started', async () => {
+    const row = { ...bridgeRow, ...rowNamed('started') }
+    await blurThenFocus(row)
+    expect(gate.checks).toBe(1)
+    await blurThenFocus(row)
+    expect(gate.checks).toBe(1)
+
+    noteWslDistroWoken('Ubuntu')
+    await vi.advanceTimersByTimeAsync(0)
+    await blurThenFocus(row)
     expect(gate.checks).toBe(2)
   })
 })

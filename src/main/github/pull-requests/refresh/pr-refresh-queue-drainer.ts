@@ -16,7 +16,7 @@ import type { PRRefreshPacing } from './pr-refresh-pacing'
 import type { PRRefreshQueue } from './pr-refresh-queue'
 import { PRWatchJobRunner } from './pr-refresh-watch-jobs'
 import { prRefreshRateLimitPausedUntil } from './pr-refresh-rate-limit-gate'
-import { skipForStoppedWslDistro } from './pr-refresh-stopped-wsl-gate'
+import { StoppedWslPRHolds } from './pr-refresh-stopped-wsl-gate'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 import type { PRRefreshVisibility } from './pr-refresh-visibility'
 import { HostedPRReadJobs } from './hosted-pr-read-jobs'
@@ -33,6 +33,7 @@ export class PRRefreshQueueDrainer {
   readonly hostedJobs: HostedPRReadJobs
   readonly scheduler: PRRefreshQueueScheduler
   private readonly admission: PRRefreshAdmission
+  private readonly stoppedWsl: StoppedWslPRHolds
 
   constructor(
     private readonly queue: PRRefreshQueue,
@@ -42,6 +43,7 @@ export class PRRefreshQueueDrainer {
     private readonly events: PRRefreshEventPublisher
   ) {
     this.watchJobs = new PRWatchJobRunner(queue, retry, this)
+    this.stoppedWsl = new StoppedWslPRHolds(queue, () => this.schedule())
     this.scheduler = new PRRefreshQueueScheduler(
       queue,
       pacing,
@@ -118,7 +120,7 @@ export class PRRefreshQueueDrainer {
           !(this.registrationCheck?.(next.candidate) ?? true) ||
           (next.reason === 'visible' && !this.visibility.has(next.key)) ||
           // A queued refresh keeps the current status while the repo's distro is stopped.
-          (await skipForStoppedWslDistro(this.queue, next))
+          (await this.stoppedWsl.skip(next))
         ) {
           next.hosted?.finish(null)
           this.events.broadcast({
