@@ -10,12 +10,24 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey
+} from '../../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { agentHomeOwnerHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import {
@@ -37,6 +49,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
+const personWorkspaceWorktreeCache = new Map<string, { home: Worktree; worktree: Worktree }>()
 
 import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
 
@@ -93,6 +106,39 @@ export function findKnownWorktreeById(
       floatingWorkspaceWorktreeCache = { path, worktree: floatingWorkspaceToWorktree(path) }
     }
     return floatingWorkspaceWorktreeCache.worktree
+  }
+  if (isPersonWorkspaceKey(worktreeId)) {
+    // A view's row is its Home's, on the view's host; the Home runs on the shared agent's host on a
+    // teammate's window, on this computer on the owner's.
+    const person = parsePersonWorkspaceKey(worktreeId)
+    const hostId = teammateViewHostId(worktreeId)
+    if (!person || (executionHostId && executionHostId !== hostId)) {
+      return undefined
+    }
+    const home = folderWorkspaceKey(person.folderWorkspaceId)
+    const homeWorktree = findKnownWorktreeById(
+      state,
+      home,
+      agentHomeOwnerHostId(home, {
+        rows: selectFolderWorkspaces(state),
+        botId: person.botId
+      })
+    )
+    if (!homeWorktree) {
+      return undefined
+    }
+    const cached = personWorkspaceWorktreeCache.get(worktreeId)
+    if (cached?.home === homeWorktree) {
+      return cached.worktree
+    }
+    const worktree: Worktree = {
+      ...homeWorktree,
+      id: worktreeId,
+      hostId,
+      runtimeOwnerEnvironmentId: teammateViewOwner(worktreeId)
+    }
+    personWorkspaceWorktreeCache.set(worktreeId, { home: homeWorktree, worktree })
+    return worktree
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {

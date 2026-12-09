@@ -141,6 +141,7 @@ function acceptStructuredConversationCommand(
     envelope: params.envelope,
     ...(params.instructions ? { instructions: params.instructions } : {}),
     ...(params.delivery ? { delivery: params.delivery } : {}),
+    ...(params.idle ? { idle: true } : {}),
     priorRecord
   })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
@@ -164,12 +165,15 @@ function acceptUnderSerialize(
       ...plan,
       run: async (ctx) => {
         // Queue first so commands obey the same holds as sends before active-work admission.
-        const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, {
-          envelope: params.envelope,
-          body: structuredAgentSessionCompactBody(params.instructions),
-          ...(params.userSend ? { userSend: params.userSend } : {}),
-          ...(params.delivery ? { delivery: params.delivery } : {})
-        })
+        // An idle compaction never waits: anything that would queue it means the chat isn't idle.
+        const queued = params.idle
+          ? null
+          : await maybeQueueStructuredAgentSessionSend(context, ctx, {
+              envelope: params.envelope,
+              body: structuredAgentSessionCompactBody(params.instructions),
+              ...(params.userSend ? { userSend: params.userSend } : {}),
+              ...(params.delivery ? { delivery: params.delivery } : {})
+            })
         if (queued && !queued.ok) {
           return queued
         }

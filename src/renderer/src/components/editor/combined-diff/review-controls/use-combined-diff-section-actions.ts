@@ -34,7 +34,6 @@ export function useCombinedDiffSectionActions({
   isBranchMode,
   isCommitMode,
   sectionsRef,
-  setSectionHeights,
   setSections
 }: {
   activeGroupId: string | undefined
@@ -49,7 +48,6 @@ export function useCombinedDiffSectionActions({
   isCommitMode: boolean
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
-  setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }): CombinedDiffSectionActions {
   const openAllDiffs = useAppStore((s) => s.openAllDiffs)
@@ -60,7 +58,6 @@ export function useCombinedDiffSectionActions({
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
     sectionsRef,
-    setSectionHeights,
     setSections
   })
 

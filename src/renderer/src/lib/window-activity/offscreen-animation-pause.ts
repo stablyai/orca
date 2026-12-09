@@ -16,7 +16,10 @@ function getObserver(): IntersectionObserver | null {
     for (const entry of entries) {
       const attribute = attributeByTarget.get(entry.target)
       if (attribute !== undefined) {
-        entry.target.toggleAttribute(attribute, !entry.isIntersecting)
+        const offscreen = !entry.isIntersecting
+        if (entry.target.hasAttribute(attribute) !== offscreen) {
+          entry.target.toggleAttribute(attribute, offscreen)
+        }
       }
     }
   })

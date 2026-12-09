@@ -1,21 +1,14 @@
 import { useEffect } from 'react'
+import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import {
   FLOATING_WORKSPACE_GUEST_CLOSE_EVENT,
   FLOATING_WORKSPACE_GUEST_SELECT_INDEX_EVENT,
   type FloatingWorkspaceGuestCloseDetail,
   type FloatingWorkspaceGuestSelectIndexDetail
 } from '@/components/floating-terminal/workspace/floating-workspace-guest-bridge'
-import type { FloatingTerminalPanelShortcuts } from '../shortcuts/use-floating-terminal-panel-shortcuts'
-
-type FloatingTerminalGuestBridgeInput = Pick<
-  FloatingTerminalPanelShortcuts,
-  'floatingShortcutListenersRef'
-> & { open: boolean }
-
-export function useFloatingTerminalGuestBridge({
-  floatingShortcutListenersRef,
-  open
-}: FloatingTerminalGuestBridgeInput): void {
+export function useFloatingTerminalGuestBridge(open: boolean): void {
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
       return
@@ -23,17 +16,17 @@ export function useFloatingTerminalGuestBridge({
     const handleGuestClose = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestCloseDetail>).detail
       if (detail) {
-        floatingShortcutListenersRef.current.closeFloatingItemConfirmed(detail.sourceId, {
-          guestOwned: true
+        dispatchWorkspaceTabCommand({
+          type: 'close',
+          target: { kind: 'browser-source', sourceId: detail.sourceId },
+          floatingPanelGuestOwned: true
         })
       }
     }
     const handleGuestSelectIndex = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestSelectIndexDetail>).detail
-      const listeners = floatingShortcutListenersRef.current
-      const visibleId = detail ? listeners.visibleFloatingTabOrder[detail.index] : undefined
-      if (visibleId) {
-        listeners.activateFloatingItem(visibleId)
+      if (detail) {
+        activateTabNumberShortcut(detail.index, FLOATING_TERMINAL_WORKTREE_ID)
       }
     }
     window.addEventListener(FLOATING_WORKSPACE_GUEST_CLOSE_EVENT, handleGuestClose)
@@ -45,5 +38,5 @@ export function useFloatingTerminalGuestBridge({
         handleGuestSelectIndex
       )
     }
-  }, [floatingShortcutListenersRef, open])
+  }, [open])
 }

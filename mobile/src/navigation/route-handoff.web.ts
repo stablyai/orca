@@ -4,7 +4,10 @@ import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
-import { BRIDGE_SESSION_PANE_RETURN_GRANT } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
+  BRIDGE_SESSION_PANE_RETURN_GRANT
+} from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
@@ -96,6 +99,19 @@ export function handOffRoute(
   return servedHere(client, target) ? 'local' : postRouteToShell(client, target, report, replace)
 }
 
+const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
+
+function isRelayedGroupHref(href: string): boolean {
+  const queryStart = href.indexOf('?')
+  if (queryStart === -1 || !GROUP_ROUTE_PATHNAME.test(href.slice(0, queryStart))) {
+    return false
+  }
+  const hashStart = href.indexOf('#', queryStart)
+  const search =
+    hashStart === -1 ? href.slice(queryStart + 1) : href.slice(queryStart + 1, hashStart)
+  return Boolean(new URLSearchParams(search).get('executionHost'))
+}
+
 function postRouteToShell(
   client: BridgeRpcClient,
   target: string,
@@ -105,6 +121,14 @@ function postRouteToShell(
   // Validate the full href before posting: send success cannot prove shell acceptance, and pathname matching alone ignores refused fragments.
   if (target.length > BRIDGE_MAX_ROUTE_HREF_CHARS || !BRIDGE_ROUTE_HREF_PATTERN.test(target)) {
     report('malformed-href', target)
+    return 'refused'
+  }
+  // Older native shells drop executionHost on /group/ routes and would open the paired computer instead.
+  if (
+    isRelayedGroupHref(target) &&
+    !(client.getShellSession()?.grants.native ?? []).includes(BRIDGE_RELAYED_GROUP_ROUTE_GRANT)
+  ) {
+    report('shell-refused', target)
     return 'refused'
   }
   if (!client.notifyNavigate(target, replace)) {

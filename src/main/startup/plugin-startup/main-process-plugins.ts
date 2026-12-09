@@ -34,6 +34,7 @@ import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-sta
 import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
+import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
 import { PluginRegisteredImages } from '../../plugins/media/plugin-registered-images'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
@@ -133,6 +134,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     getKeybindings: () => core.keybindings?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
       core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
+    getWorkspaceBoardAvailable: () => isWorkspaceBoardAvailable(store.getSettings()),
     getPluginKillListEntry: getPluginBlock,
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
     getDesktopFrameServices: getPluginDesktopFrameServices,
@@ -259,10 +261,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {
-    const payload = projectPluginAgentStatusChangedPayload(enriched, store)
-    if (payload) {
-      forwardAgentStatus(payload, enriched.terminalHandle)
-    }
+    forwardAgentStatus(
+      () => projectPluginAgentStatusChangedPayload(enriched, store),
+      enriched.terminalHandle
+    )
   })
   watchPluginWorkspaceContext({
     delegate: pluginDelegate,

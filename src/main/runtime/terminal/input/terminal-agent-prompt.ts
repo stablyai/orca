@@ -18,7 +18,6 @@ import {
   agentPromptSubmitJoinsPasteFrame,
   getAgentPromptHeldSubmitBudgetMs,
   getAgentPromptSubmitDelayMs,
-  getTerminalPasteIngestMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 
@@ -32,7 +31,6 @@ import {
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import {
-  discardWindowsAntigravityPromptFile,
   prepareWindowsAntigravityPromptWrite,
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
@@ -73,12 +71,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const submitWithPaste = agentPromptSubmitJoinsPasteFrame(
       pty?.foregroundAgent ?? pty?.launchAgent
     )
-    const pasteByteLength = Buffer.byteLength(pastePayload, 'utf8')
-    const pasteIngestMs = getTerminalPasteIngestMs(writeHostPlatform, pasteByteLength)
-    // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
-    const renderGate = options.composerReady
-      ? null
-      : this.createAgentPromptRenderGate(ptyId, pasteIngestMs, options.promptForSchedule)
     const waitTextCache: AgentPromptWaitTextCache = {}
     const preSubmitBaseline = submitWithPaste
       ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
@@ -97,6 +89,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
+    let renderGate: ReturnType<
+      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
+    > = null
     try {
       await beforeWrite(admissionSignal)
       assertWritable(admissionSignal)
@@ -125,6 +120,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         assertWritable(admissionSignal)
         permission.assertSafe()
       }
+      // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
+      // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
+      renderGate = options.composerReady
+        ? null
+        : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
       // Claude can lose the start of a large bracketed paste split across writes; send the whole frame together.
       renderGate?.arm()
       const initialWrite = submitWithPaste
@@ -135,6 +135,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         throw new Error('terminal_not_writable')
       }
       pastedAt = Date.now()
+      this.windowsAntigravityPromptFiles.track(ptyId, stagedFilePath)
       if (submitWithPaste) {
         enteredAt = pastedAt
         options.onSubmitWritten?.()
@@ -195,8 +196,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         }
       }
     } catch (error) {
-      if (stagedFilePath && pastedAt === 0) {
-        void discardWindowsAntigravityPromptFile(stagedFilePath)
+      if (stagedFilePath && (pastedAt === 0 || lifecycleSignal.aborted)) {
+        void this.windowsAntigravityPromptFiles.discardFile(stagedFilePath)
       }
       this.assertAgentPromptGeneration(ptyId, generation)
       throw error
@@ -237,6 +238,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         timeoutMs: effectTimeoutMs,
         signal: observationSignal
       })
+      const turnStarted = !withheldFor && baseline.status !== 'working'
+      this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, turnStarted)
       return { submits, bytesWritten }
     }
     const binding = this.getTerminalPromptRequestBinding(handle)
@@ -282,6 +285,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
       })
       this.forgetAgentPromptRequest(ptyId, generation, options.requestId)
+      this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath)
       return {
         submits,
         bytesWritten,

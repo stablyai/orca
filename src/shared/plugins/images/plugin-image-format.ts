@@ -69,7 +69,7 @@ function readJpeg(bytes: Uint8Array): PluginImageInfo | string {
     if (bytes[offset] !== 0xff) {
       return 'JPEG markers are malformed'
     }
-    // Any number of 0xFF fill bytes may precede a marker (ITU-T T.81, B.1.1.2).
+    // Why: any number of 0xFF fill bytes may precede a marker code (ITU T.81 B.1.1.2).
     if (bytes[offset + 1] === 0xff) {
       offset += 1
       continue

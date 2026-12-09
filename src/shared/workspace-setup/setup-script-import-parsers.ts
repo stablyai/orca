@@ -1,6 +1,7 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
 import { parseDocument } from 'yaml'
+import { withoutByteOrderMark } from '../text/byte-order-mark'
 import { MAX_ORCA_YAML_ALIAS_COUNT } from './orca-yaml-file-limit'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
 
@@ -10,12 +11,6 @@ export function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
-}
-
-// Editors on Windows often save a BOM, which the parsers otherwise report as an error.
-// A charCode check, not a regex literal: bundlers emit that as a raw BOM, which the orcad bundle rejects.
-function withoutByteOrderMark(content: string): string {
-  return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
 }
 
 export function parseJsonObject(content: string | null): Record<string, unknown> | null {

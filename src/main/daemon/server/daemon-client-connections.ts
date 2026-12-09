@@ -42,6 +42,7 @@ type DaemonClientConnectionOptions = {
     providerRelay?: true
     providerRelayKeep?: true
     providerRelayAcks?: true
+    providerRelayTypedDialogs?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
     /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
@@ -63,6 +64,11 @@ type DaemonClientConnectionOptions = {
 export class DaemonClientConnections {
   private readonly clients = new Map<string, ConnectedDaemonClient>()
   private readonly transportSockets = new Set<Socket>()
+  private launchPaths: { launchSocketPath: string; launchTokenPath: string } | null = null
+
+  setLaunchEndpointPaths(launchSocketPath: string, launchTokenPath: string): void {
+    this.launchPaths ??= { launchSocketPath, launchTokenPath }
+  }
 
   constructor(private readonly options: DaemonClientConnectionOptions) {}
 
@@ -190,13 +196,15 @@ export class DaemonClientConnections {
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
+                ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
+                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
+                ...this.launchPaths
               }
             }
           : {})

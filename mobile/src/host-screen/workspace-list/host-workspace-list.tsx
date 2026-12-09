@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'reac
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import { TransientToast } from '../../components/feedback/TransientToast'
-import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
@@ -29,6 +28,7 @@ import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-disp
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
+import { HostListHeader } from './host-list-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -298,18 +298,16 @@ export function HostWorkspaceList({
       />
     )
 
-  // A per-connection fact, not a transient notice: mounted under the title only when shown, with no animation owners.
-  const desktopLinkBanner =
-    chatsHidden && connState === 'connected' ? (
-      <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
-    ) : null
-  const listHeader = desktopLinkBanner ? (
-    <>
-      {pageTitle?.element}
-      {desktopLinkBanner}
-    </>
-  ) : (
-    pageTitle?.element
+  const listHeader = (
+    <HostListHeader
+      title={pageTitle?.element}
+      connState={connState}
+      linkBanner={chatsHidden}
+      onRepair={() => router.push('/pair-scan')}
+      serverHosts={state.serverWorkspaces.hosts}
+      serverRows={state.serverWorkspaces.worktrees}
+      hostName={state.hostName}
+    />
   )
 
   return (

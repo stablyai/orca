@@ -12,6 +12,7 @@ import {
 export function spawnSttUtilityProcess(options: { cpuOnly: boolean }): SttWorkerProcess {
   const child = utilityProcess.fork(getSttWorkerPath(), [], {
     serviceName: STT_UTILITY_PROCESS_NAME,
+    execArgv: ['--js-flags=--max-semi-space-size=4'],
     stdio: ['ignore', 'ignore', 'pipe'],
     env: sttWorkerEnv(options)
   })

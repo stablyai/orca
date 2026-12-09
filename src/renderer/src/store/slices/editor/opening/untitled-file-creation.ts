@@ -13,7 +13,7 @@ import {
 } from '@/lib/editor/file-operations/create-untitled-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { findGroupForTab } from '../../tabs/tab-group-state'
+import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 
@@ -22,14 +22,15 @@ export type UntitledFileCreationContext = {
   worktreeId: string
   connectionId: string | undefined
   target: RuntimeClientTarget
-  operationProvenance: EditorFileOperationProvenance
+  /** Absent for the floating workspace, whose files no host owns. */
+  operationProvenance?: EditorFileOperationProvenance
   expectedSshConnectionGeneration?: number
   expectedSshTargetId?: string
   expectedExecutionHostId?: 'local' | `ssh:${string}`
-  assertOperationCurrent: () => void
+  assertOperationCurrent?: () => void
 }
 
-/** Creates an untitled file at the active workspace's root on its own host (local, SSH or a
+/** Creates an untitled file at the owning workspace's root on its own host (local, SSH or a
  *  runtime) and opens it; null from `create` means the user cancelled. */
 export async function createUntitledFileInActiveWorkspace(
   get: EditorGet,
@@ -38,7 +39,11 @@ export async function createUntitledFileInActiveWorkspace(
   failureMessage: string
 ): Promise<boolean> {
   const state = get()
-  const worktreeId = state.activeWorktreeId
+  const target = resolveCreationTarget(state, groupId)
+  const worktreeId = target.worktreeId
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return createUntitledFloatingFile(get, target.groupId, create, failureMessage)
+  }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
   if (!worktreeId || !worktree) {
     return false
@@ -78,44 +83,47 @@ export async function createUntitledFileInActiveWorkspace(
   }
 }
 
-/** Seeds `untitled<extension>` in the floating workspace for floating targets, else the active one. */
+/** Floating files live in this app's own scratch directory, never on the focused runtime. */
+async function createUntitledFloatingFile(
+  get: EditorGet,
+  groupId: string | undefined,
+  create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
+  failureMessage: string
+): Promise<boolean> {
+  try {
+    const directory = await window.api.app.getFloatingMarkdownDirectory()
+    if (!directory) {
+      return false
+    }
+    const fileInfo = await create({
+      worktreePath: directory,
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      connectionId: undefined,
+      target: { kind: 'local' }
+    })
+    if (!fileInfo) {
+      return false
+    }
+    get().openFile(fileInfo, {
+      preview: false,
+      targetGroupId: groupId,
+      focusEditor: true,
+      suppressActiveRuntimeFallback: true
+    })
+    return true
+  } catch (err) {
+    toast.error(extractIpcErrorMessage(err, failureMessage))
+    return false
+  }
+}
+
+/** Seeds `untitled<extension>` in the workspace that owns `groupId`. */
 async function openSeededUntitledFile(
   get: EditorGet,
   extension: string,
   readContent: () => Promise<string>,
   groupId?: string
 ): Promise<boolean> {
-  const failureMessage = translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
-  // An empty floating panel's + menu passes the workspace ID in place of a group ID.
-  const emptyFloatingPanel = groupId === FLOATING_TERMINAL_WORKTREE_ID
-  if (
-    emptyFloatingPanel ||
-    (groupId && findGroupForTab(get().groupsByWorktree, FLOATING_TERMINAL_WORKTREE_ID, groupId))
-  ) {
-    try {
-      const directory = await window.api.app.getFloatingMarkdownDirectory()
-      if (!directory) {
-        return false
-      }
-      const fileInfo = await createUntitledMarkdownFile(
-        directory,
-        FLOATING_TERMINAL_WORKTREE_ID,
-        undefined,
-        { kind: 'local' },
-        { newFile: { extension, content: await readContent() } }
-      )
-      get().openFile(fileInfo, {
-        preview: false,
-        targetGroupId: emptyFloatingPanel ? undefined : groupId,
-        focusEditor: true,
-        suppressActiveRuntimeFallback: true
-      })
-      return true
-    } catch (err) {
-      toast.error(extractIpcErrorMessage(err, failureMessage))
-      return false
-    }
-  }
   return createUntitledFileInActiveWorkspace(
     get,
     groupId,
@@ -134,7 +142,7 @@ async function openSeededUntitledFile(
           assertOperationCurrent: context.assertOperationCurrent
         }
       ),
-    failureMessage
+    translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
   )
 }
 

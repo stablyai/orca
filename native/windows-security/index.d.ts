@@ -48,6 +48,17 @@ export declare function readFileWithDacl(
 /** Missing returns null; native read failures carry syscall='CredReadW' and numeric win32Code. */
 export declare function readGenericCredential(target: string): Uint8Array | null
 export declare function writeGenericCredential(target: string, user: string, data: Uint8Array): void
+/**
+ * Reads and compares the stored blob against `expected` (null requires absence) immediately before
+ * `CredWriteW` in one synchronous native call; returns whether it wrote. Win32 Credential Manager
+ * has no cross-process atomic CAS, so this narrows the window rather than eliminating it entirely.
+ */
+export declare function compareAndWriteGenericCredential(
+  target: string,
+  user: string,
+  data: Uint8Array,
+  expected: Uint8Array | null
+): boolean
 
 /**
  * Adds an allow rule for `sid` to the existing DACL, keeping its protection state; Windows orders

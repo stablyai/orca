@@ -5,8 +5,7 @@ import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/he
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
@@ -19,11 +18,8 @@ import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-// oxfmt-ignore
-import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
-// oxfmt-ignore
-import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -55,6 +51,7 @@ import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-c
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
+import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
 export type DesktopCorePaths = {
@@ -77,9 +74,7 @@ export type DesktopCoreNative = {
     claudeUsage: AutomationUsageClient
     codexUsage: AutomationUsageClient
   }
-  getDesktopWindowStatus(): RuntimeDesktopWindowStatus
-  sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
-  attachBrowserHost(runtime: OrcaRuntimeService): void
+  desktopHost: RuntimeDesktopHostPorts
   createAgentBrowserBridge(
     onTabsChanged: (worktreeId?: string) => void
   ): Promise<AgentBrowserBridge>
@@ -135,6 +130,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)
+  feedPRRefreshStats(core.stats, () => store.getRepos())
   const usageWorktrees = new UsageWorktreeHistory(
     store,
     join(getCanonicalUserDataPath(), 'orca-usage-worktree-history.json')
@@ -232,9 +228,7 @@ export async function composeDesktopCore(
     userDataPath: paths.userData,
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
-    getDesktopWindowStatus: native.getDesktopWindowStatus,
-    sendTerminalSideEffects: native.sendTerminalSideEffects,
-    attachBrowserHost: native.attachBrowserHost,
+    desktopHost: native.desktopHost,
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
@@ -294,12 +288,10 @@ export async function composeDesktopCore(
     deps.registerCleanup(startMcpAgentFileSync())
   })
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  const birthProof = ensureAgentHookBirthProof(store, paths.userData)
   startCodexHooks({
-    startAfter: birthProof?.then(() => providerMaintenanceReady) ?? providerMaintenanceReady,
+    startAfter: providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
-    shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(store.getSettings(), 'codex'),
     resolveLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
@@ -308,12 +300,10 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    runAfterAgentHookBirthProof(birthProof, () => {
-      void reconcileStartupManagedAgentHooks({
-        getSettings: () => store.getSettings(),
-        isQuitting: native.isQuitting,
-        shouldHydrateShellPath: paths.isPackaged
-      })
+    reconcileStartupManagedAgentHooks({
+      getSettings: () => store.getSettings(),
+      isQuitting: native.isQuitting,
+      shouldHydrateShellPath: paths.isPackaged
     })
   }
   native.startCrashObservers()

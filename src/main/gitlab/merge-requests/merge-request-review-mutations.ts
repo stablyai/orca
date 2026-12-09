@@ -98,31 +98,26 @@ export async function addMRInlineComment(
       }
       await acquire()
       try {
-        const oldPath = input.oldPath ?? input.path
+        // Why: glab sends POST fields as JSON and rejects bracketed names there, so the position goes in the query.
+        const position = new URLSearchParams({
+          'position[position_type]': 'text',
+          'position[base_sha]': input.baseSha,
+          'position[start_sha]': input.startSha,
+          'position[head_sha]': input.headSha,
+          'position[old_path]': input.oldPath ?? input.path,
+          'position[new_path]': input.path,
+          'position[new_line]': String(input.line),
+          ...(input.oldLine !== undefined ? { 'position[old_line]': String(input.oldLine) } : {})
+        })
         const { stdout } = await glabExecFileAsync(
           [
             'api',
             ...glabHostnameArgs(projectRef, connectionId),
             '-X',
             'POST',
-            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions`,
+            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions?${position}`,
             '-f',
-            `body=${body}`,
-            '-f',
-            'position[position_type]=text',
-            '-f',
-            `position[base_sha]=${input.baseSha}`,
-            '-f',
-            `position[start_sha]=${input.startSha}`,
-            '-f',
-            `position[head_sha]=${input.headSha}`,
-            '-f',
-            `position[old_path]=${oldPath}`,
-            '-f',
-            `position[new_path]=${input.path}`,
-            '-f',
-            `position[new_line]=${input.line}`,
-            ...(input.oldLine !== undefined ? ['-f', `position[old_line]=${input.oldLine}`] : [])
+            `body=${body}`
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )

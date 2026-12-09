@@ -4,33 +4,53 @@ import {
   NATIVE_CHAT_DOCK_INVALIDATE_EVENT,
   NATIVE_CHAT_DOCK_ITEM_SELECTOR,
   NATIVE_CHAT_DOCK_OBSERVED_SELECTOR,
+  currentNativeChatDockFitLevel,
   invalidateNativeChatDockFit,
   runNativeChatDockFit
 } from './native-chat-dock-fit'
 
 /** Keep the dock's controls reachable in a short pane: re-fit whenever an observed box or the dock's items change. */
-export function useNativeChatDockFit(dockRef: RefObject<HTMLElement | null>): void {
+export function useNativeChatDockFit(dockRef: RefObject<HTMLElement | null>, active = true): void {
   useLayoutEffect(() => {
     const dock = dockRef.current
     // From the dock, not a ref: an ancestor's ref is not attached yet when this child's layout effect runs.
     const root = dock?.closest<HTMLElement>('[data-native-chat-root]')
-    if (!root || !dock || typeof ResizeObserver === 'undefined') {
+    if (!active || !root || !dock || typeof ResizeObserver === 'undefined') {
       return
     }
     return watchNativeChatDock(root, dock)
+  }, [active, dockRef])
+  // Clear the root's fit attribute only when the dock itself leaves the tree, not on visibility hide.
+  useLayoutEffect(() => {
+    const root = dockRef.current?.closest<HTMLElement>('[data-native-chat-root]')
+    return () => {
+      root?.removeAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+    }
   }, [dockRef])
 }
 
 /** Re-fit on any observed size change, newly mounted box, invalidation or capped-field content change; returns the teardown. */
 function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   let queued = false
+  let queuedGrowthOnly = false
   let disposed = false
-  const run = (): void => {
+  let skipNextSelfResize = false
+  const boxHeights = new WeakMap<Element, number>()
+  let contentHeights = new WeakMap<Element, number>()
+  const run = (growthOnly = false): void => {
     queued = false
+    queuedGrowthOnly = false
     // A pass queued before teardown must not mark a root the dock has left.
     if (!disposed) {
+      const from = growthOnly ? currentNativeChatDockFitLevel(root) : 0
+      const before = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
       const start = performance.now()
-      runNativeChatDockFit(root, dock)
+      runNativeChatDockFit(root, dock, from)
+      const after = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
+      if (!after) {
+        contentHeights = new WeakMap()
+      }
+      skipNextSelfResize = after !== before
       // Dev builds attribute the pass in the performance timeline; production records nothing.
       if (import.meta.env.DEV) {
         performance.measure('native-chat-dock-fit', { start })
@@ -38,14 +58,39 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
     }
   }
   // Coalesce invalidations from one commit; a microtask still runs before the browser paints.
-  const schedule = (): void => {
+  const schedule = (growthOnly = false): void => {
+    skipNextSelfResize = false
     if (!queued) {
       queued = true
-      queueMicrotask(run)
+      queuedGrowthOnly = growthOnly
+      queueMicrotask(() => run(queuedGrowthOnly))
+    } else if (!growthOnly) {
+      queuedGrowthOnly = false
     }
   }
   // Resize callbacks run after layout and before paint, so a level change never shows a stale frame.
-  const resize = new ResizeObserver(run)
+  const resize = new ResizeObserver((entries) => {
+    let allGrew = entries.length > 0
+    for (const entry of entries) {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+      const previous = boxHeights.get(entry.target)
+      boxHeights.set(entry.target, height)
+      if (entry.target === root || previous === undefined || height <= previous) {
+        allGrew = false
+      }
+    }
+    if (
+      skipNextSelfResize &&
+      entries.every(
+        ({ target }) => target !== root && !target.hasAttribute('data-native-chat-dock-content')
+      )
+    ) {
+      skipNextSelfResize = false
+      return
+    }
+    skipNextSelfResize = false
+    run(allGrew)
+  })
   const observed = new WeakSet<Element>()
   const observeNew = (): boolean => {
     let added = false
@@ -67,26 +112,34 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   }
   observeNew()
   run()
-  // Only newly mounted boxes need a pass; removed ones resize their observed parents.
-  const mutations = new MutationObserver(() => {
-    if (observeNew()) {
+  // Observe newly mounted boxes and hidden toggles on display:contents wrappers (e.g. collapsed cards).
+  const mutations = new MutationObserver((records) => {
+    const added = observeNew()
+    const visibilityChanged = records.some(
+      (record) =>
+        record.type === 'attributes' &&
+        record.target instanceof Element &&
+        record.target.hasAttribute('data-native-chat-dock-contents')
+    )
+    if (added || visibilityChanged) {
       schedule()
     }
   })
-  mutations.observe(dock, { childList: true, subtree: true })
-  dock.addEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, schedule)
+  mutations.observe(dock, { childList: true, subtree: true, attributeFilter: ['hidden'] })
+  const onInvalidate = (): void => schedule()
+  dock.addEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, onInvalidate)
   // A capped field keeps its box while its text shrinks, so while a fallback holds, a change in
   // its content height (not every keystroke) asks for a pass that may lift the cap.
-  const contentHeights = new WeakMap<Element, number>()
   const input = (event: Event): void => {
     const field = event.target
     if (!(field instanceof HTMLElement) || !root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)) {
       return
     }
     const height = field.scrollHeight
-    if (contentHeights.get(field) !== height) {
+    const previous = contentHeights.get(field)
+    if (previous !== height) {
       contentHeights.set(field, height)
-      schedule()
+      schedule(previous !== undefined && height > previous)
     }
   }
   dock.addEventListener('input', input)
@@ -94,9 +147,8 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
     disposed = true
     resize.disconnect()
     mutations.disconnect()
-    dock.removeEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, schedule)
+    dock.removeEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, onInvalidate)
     dock.removeEventListener('input', input)
-    root.removeAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
   }
 }
 

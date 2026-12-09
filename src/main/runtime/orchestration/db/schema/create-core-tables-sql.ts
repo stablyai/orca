@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS mutation_caller_identities (
   caller_fingerprint  TEXT NOT NULL UNIQUE
 );
 
+CREATE TABLE IF NOT EXISTS sent_session_request_publications (
+  caller_fingerprint TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  publication TEXT NOT NULL,
+  mail_nudged INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (caller_fingerprint, request_id),
+  FOREIGN KEY (caller_fingerprint, request_id)
+    REFERENCES mutation_receipts (caller_fingerprint, request_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
 -- Attempt evidence stays additive so old Task/Dispatch/worker CHECK enums remain wire-compatible.
 CREATE TABLE IF NOT EXISTS attempt_observation_facts (
   id                    TEXT PRIMARY KEY,

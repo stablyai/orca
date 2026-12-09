@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
@@ -18,6 +19,15 @@ const BACKGROUND_REPORT_MAX_CHARS = 500
 type BackgroundedCall =
   | { state: 'running'; turn?: string; liveInTurn: boolean }
   | { state: 'settled'; update: AcpBackgroundTaskUpdate; liveInTurn: boolean }
+
+export type AcpToolBackgroundOptions = {
+  executeOnly?: boolean
+  excludeCallId?: string
+  liveInTurn?: boolean
+  liveExecuteOnly?: boolean
+  ownerTurn?: string
+  at?: number
+}
 
 export class AcpToolBackgroundHandoff {
   // Kept after settlement: the row is still Orca's inference, and settled verdicts latch.
@@ -96,7 +106,7 @@ export class AcpToolBackgroundHandoff {
     }
     const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
     const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
-    const report = readOutput(normalized)?.trim().slice(-BACKGROUND_REPORT_MAX_CHARS)
+    const report = outputTail(readOutput(normalized)?.trim())
     const settled: AcpBackgroundTaskUpdate = {
       taskId: normalized.toolCallId,
       state: failed ? 'blocked' : 'done',
@@ -133,6 +143,16 @@ export class AcpToolBackgroundHandoff {
     return updates
   }
 
+  /** Keep live-dock ownership across a concurrent steer when the next turn opens immediately. */
+  transferInTurn(fromTurn: string, toTurn: string): void {
+    for (const [taskId, entry] of this.entries.entries()) {
+      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== fromTurn) {
+        continue
+      }
+      this.entries.set(taskId, { state: 'running', turn: toTurn, liveInTurn: true })
+    }
+  }
+
   /** Drop live-dock visibility when a normal turn ends with an in-turn task still running (e.g. daemon). */
   demoteInTurn(turn: string): string[] {
     const demoted: string[] = []
@@ -149,4 +169,13 @@ export class AcpToolBackgroundHandoff {
   clear(): void {
     this.entries.clear()
   }
+}
+
+/** The output's end, which usually holds the result or error, led by an ellipsis when earlier output was cut. */
+function outputTail(output: string | undefined): string | undefined {
+  if (output === undefined || output.length <= BACKGROUND_REPORT_MAX_CHARS) {
+    return output
+  }
+  // Escaped: the orcad server bundle must stay ASCII.
+  return `\u2026${sliceTailAtCodeUnitLimit(output, BACKGROUND_REPORT_MAX_CHARS - 1)}`
 }

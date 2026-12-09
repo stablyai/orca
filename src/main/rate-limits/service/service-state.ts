@@ -20,20 +20,26 @@ import {
   type ClaudeOAuthUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
+  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
+import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-read'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import { UsagePollScheduler } from './service-poll-scheduler'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
     claude: null,
     codex: null,
+    gemini: null,
     opencodeGo: null,
     kimi: null,
     minimax: null,
@@ -51,12 +57,14 @@ export abstract class RateLimitServiceState {
   protected copilotAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
-  protected timer: ReturnType<typeof setInterval> | null = null
+  protected readonly pollScheduler = new UsagePollScheduler()
   protected deferredStartupRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  protected readonly credentialChangeWatcher = new CredentialChangeWatcher()
   // Coalesce focus/show/restore bursts into provider-throttled retries.
   protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
+    gemini: 0,
     'opencode-go': 0,
     kimi: 0,
     minimax: 0,
@@ -72,6 +80,7 @@ export abstract class RateLimitServiceState {
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
+    gemini: 0,
     'opencode-go': 0,
     kimi: 0,
     minimax: 0,
@@ -88,10 +97,13 @@ export abstract class RateLimitServiceState {
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
+  // A thrown cycle saves no reading to pace the next automatic refresh.
+  protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
+  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -157,11 +169,13 @@ export abstract class RateLimitServiceState {
   protected zcodePlanConfigResolver:
     | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
     | null = null
+  protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
   protected deepSeekConfigResolver:
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
+  protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
@@ -170,8 +184,19 @@ export abstract class RateLimitServiceState {
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
+  protected claudeResetInFlight = false
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeFetchInFlight = false
+  protected inactiveClaudeActivePass: {
+    promise: Promise<void>
+    forced: boolean
+    generation: number
+    nativeChatPreview: boolean
+    isAborted: () => boolean
+  } | null = null
+  protected inactiveClaudeQueuedForce: {
+    nativeChatPreview: boolean
+    deferred: PromiseWithResolvers<void>
+  } | null = null
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
@@ -179,22 +204,11 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
-  protected stateListeners = new Set<(state: RateLimitState) => void>()
-
-  private publicationPending = false
-  private publicationInFlight: Promise<void> | null = null
-  protected publicationStopped = false
-
+  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
-  onStateChange(listener: (state: RateLimitState) => void): () => void {
-    this.stateListeners.add(listener)
-    return () => {
-      this.stateListeners.delete(listener)
-    }
-  }
-
   protected abstract getState(): Promise<RateLimitState>
+  protected abstract pushToRenderer(): void
 
   protected buildInactiveArray(
     cache: Map<string, ProviderRateLimits>,
@@ -239,69 +253,48 @@ export abstract class RateLimitServiceState {
           : { home, provenance }
   }
 
+  protected advanceConfigHash(
+    hashKey: 'lastOpencodeConfigHash' | 'lastMiniMaxConfigHash' | 'lastZcodeConfigHash',
+    genKey: 'opencodeFetchGeneration' | 'minimaxFetchGeneration' | 'zcodeFetchGeneration',
+    skipped: boolean,
+    nextHash: () => string
+  ): boolean {
+    if (skipped) {
+      return false
+    }
+    const next = nextHash()
+    if (next === this[hashKey]) {
+      return false
+    }
+    this[hashKey] = next
+    this[genKey] += 1
+    return true
+  }
+
   protected updateState(next: InternalRateLimitState): void {
     this.state = next
     this.pushToRenderer()
   }
 
+  protected pruneInactiveMap(
+    ids: readonly { id: string }[] | undefined,
+    cache: Map<string, ProviderRateLimits>,
+    fetching: Set<string>
+  ): void {
+    const currentIds = new Set((ids ?? []).map((account) => account.id))
+    for (const accountId of cache.keys()) {
+      if (!currentIds.has(accountId)) {
+        cache.delete(accountId)
+      }
+    }
+    for (const accountId of fetching) {
+      if (!currentIds.has(accountId)) {
+        fetching.delete(accountId)
+      }
+    }
+  }
+
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]
-  }
-
-  protected pushToRenderer(): void {
-    if (this.publicationStopped) {
-      return
-    }
-    this.publicationPending = true
-    if (!this.publicationInFlight) {
-      this.publicationInFlight = Promise.resolve().then(() => this.publishLatestState())
-      void this.publicationInFlight.catch((error: unknown) =>
-        console.warn('[rate-limits] Failed to publish usage state', error)
-      )
-    }
-  }
-
-  private async publishLatestState(): Promise<void> {
-    try {
-      while (this.publicationPending && !this.publicationStopped) {
-        this.publicationPending = false
-        if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
-          continue
-        }
-        const claudeGeneration = this.claudeFetchGeneration
-        const codexGeneration = this.codexFetchGeneration
-        const antigravityGeneration = this.antigravityFetchGeneration
-        let state: RateLimitState
-        try {
-          state = await this.getState()
-        } catch (error) {
-          if (this.publicationPending && !this.publicationStopped) {
-            continue
-          }
-          throw error
-        }
-        // Usage-only updates can progress, but account switches invalidate snapshot attribution.
-        if (
-          this.publicationStopped ||
-          claudeGeneration !== this.claudeFetchGeneration ||
-          codexGeneration !== this.codexFetchGeneration ||
-          antigravityGeneration !== this.antigravityFetchGeneration
-        ) {
-          continue
-        }
-        for (const listener of this.stateListeners) {
-          try {
-            listener(state)
-          } catch {
-            // One failing listener must not interrupt delivery.
-          }
-        }
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-          this.mainWindow.webContents.send('rateLimits:update', state)
-        }
-      }
-    } finally {
-      this.publicationInFlight = null
-    }
   }
 }

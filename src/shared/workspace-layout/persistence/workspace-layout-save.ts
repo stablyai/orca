@@ -37,7 +37,8 @@ function saveWorkspace(
   key: string,
   workspace: WorkspaceLayout,
   loaded: LoadedWorkspaceLayout,
-  session: WorkspaceMaps
+  session: WorkspaceMaps,
+  keepEmptyGroups: boolean
 ): void {
   const { facts, desktopView: view } = loaded
   const { worktreeId } = workspace
@@ -73,7 +74,7 @@ function saveWorkspace(
     session.tabsByWorktree[key] = rows
   }
   const groups: TabGroup[] = workspace.groups
-    .filter((group) => group.tabOrder.length > 0)
+    .filter((group) => keepEmptyGroups || group.tabOrder.length > 0)
     .map((group) => {
       const selection = view.groups[key]?.[group.id]
       const activeTabId = selection?.activeTabId
@@ -159,7 +160,11 @@ function saveWorkspaceRecords({
   }
 }
 
-export function saveWorkspaceLayout(loaded: LoadedWorkspaceLayout): WorkspaceSessionState {
+/** `keepEmptyGroups` is for a window drawing main's frames only: a saved profile never holds an empty group. */
+export function saveWorkspaceLayout(
+  loaded: LoadedWorkspaceLayout,
+  options: { keepEmptyGroups?: true } = {}
+): WorkspaceSessionState {
   const { layout, desktopView: view, facts, carried } = loaded
   const { records, legacy } = layout
   const maps: WorkspaceMaps = {
@@ -172,7 +177,7 @@ export function saveWorkspaceLayout(loaded: LoadedWorkspaceLayout): WorkspaceSes
     browserTabsByWorktree: {}
   }
   for (const [key, workspace] of Object.entries(layout.workspaces)) {
-    saveWorkspace(key, workspace, loaded, maps)
+    saveWorkspace(key, workspace, loaded, maps, options.keepEmptyGroups === true)
   }
   return {
     ...pickStoredFields(view, VIEW_SESSION_FIELDS),

@@ -3,12 +3,19 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { CodexAppServerUnsupportedError } from '../codex-app-server-request-error'
+import {
+  CodexAppServerUnsupportedError,
+  toCodexAppServerResponseError
+} from '../codex-app-server-request-error'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter, stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import {
+  seedRunningCodexTurns,
+  stopCodexLeaseWriter,
+  stopUnopenedKeptCodexChat
+} from './codex-shared-server-writer-stop'
 import { discoverCodexLoadedSubtree, stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
@@ -140,6 +147,65 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
 }
 
 describe('Codex chat delete subtree stop and unsubscribe', () => {
+  it.each(['child', 'grandchild'])('accounts for a late %s before closing', async (depth) => {
+    const fake = scriptedCodexServer({})
+    const pool = new CodexSharedServerPool(
+      fake.connect,
+      async () => true,
+      () => undefined
+    )
+    const a = await pool.open(launch(), chat().handlers, {
+      sessionId: 'a',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const b = await pool.open(launch(), chat().handlers, {
+      sessionId: 'b',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const root = await startThread(a)
+    const sibling = await startThread(b)
+    fake.threads.get(root)!.runningTurnId = 'root-turn'
+    fake.threads.get(sibling)!.runningTurnId = 'sibling-turn'
+    const request = fake.connection.request.bind(fake.connection)
+    fake.connection.request = (method, params, options) => {
+      if (method === 'thread/turns/list') {
+        if (params?.threadId === root && !fake.threads.has('late-child')) {
+          fake.threads.get(root)!.runningTurnId = null
+          fake.threads.set('late-child', { parentThreadId: root, runningTurnId: 'child-turn' })
+          fake.loaded.add('late-child')
+        }
+        if (
+          depth === 'grandchild' &&
+          params?.threadId === 'late-child' &&
+          !fake.threads.has('late-grandchild')
+        ) {
+          fake.threads.get('late-child')!.runningTurnId = null
+          fake.threads.set('late-grandchild', {
+            parentThreadId: 'late-child',
+            runningTurnId: 'grandchild-turn'
+          })
+          fake.loaded.add('late-grandchild')
+        }
+      }
+      return request(method, params, options)
+    }
+
+    if (depth === 'grandchild') {
+      expect(await a.close()).toBe(false)
+      expect(fake.threads.get('late-grandchild')?.runningTurnId).toBe('grandchild-turn')
+    }
+    expect(await a.close()).toBe(true)
+    const lateThread = `late-${depth}`
+    expect(fake.threads.get(lateThread)?.runningTurnId).toBeNull()
+    expect(fake.loaded.has(lateThread)).toBe(false)
+    expect(fake.threads.get(sibling)?.runningTurnId).toBe('sibling-turn')
+    expect(fake.requests.filter(({ method }) => method === 'turn/interrupt')).toEqual([
+      { method: 'turn/interrupt', params: { threadId: lateThread, turnId: `${depth}-turn` } }
+    ])
+  })
+
   it('interrupts root, nested native subagents, and post-interrupt mailbox turns without archiving', async () => {
     const fake = scriptedCodexServer({
       'sub-1': {
@@ -538,6 +604,47 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(secondChat.exits).toHaveLength(0)
 
     await expect(second.close()).resolves.toBe(true)
+  })
+
+  it('closes concurrent ephemeral shared Codex leases cleanly when idle and refuses stop proof when active', async () => {
+    const { fakeCodex, chat } = await import('./codex-shared-server-pool-fixture')
+    const codex = fakeCodex()
+    const firstChat = chat()
+    const secondChat = chat()
+    const first = await codex.pool.open(launch(), firstChat.handlers, {
+      sessionId: 'tidy-ephemeral-1',
+      skillRoots: [],
+      keepable: false
+    })
+    const second = await codex.pool.open(launch(), secondChat.handlers, {
+      sessionId: 'tidy-ephemeral-2',
+      skillRoots: [],
+      keepable: false
+    })
+
+    expect(codex.servers).toHaveLength(1)
+    await first.request('thread/start', { cwd: '/work', ephemeral: true })
+    await second.request('thread/start', { cwd: '/work', ephemeral: true })
+
+    await expect(first.close()).resolves.toBe(true)
+    expect(second.closed).toBe(false)
+    expect(secondChat.exits).toHaveLength(0)
+    await expect(second.close()).resolves.toBe(true)
+
+    const activeReads: Pick<CodexAppServerConnection, 'request'> = {
+      request: async (method) => {
+        if (method === 'thread/turns/list') {
+          throw toCodexAppServerResponseError('thread/turns/list', {
+            code: -32600,
+            message: 'ephemeral threads do not support thread/turns/list'
+          })
+        }
+        return { thread: { id: 'ephemeral-active', ephemeral: true, status: { type: 'active' } } }
+      }
+    }
+    await expect(
+      seedRunningCodexTurns(activeReads, ['ephemeral-active'], new CodexSharedServerTurns(), 2_000)
+    ).resolves.toBe(false)
   })
 
   it('fails closed when thread/loaded/list is unsupported so unclaimed subagents cannot keep running', async () => {

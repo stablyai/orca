@@ -5,8 +5,14 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import {
+  applyAccountUsageUpdates,
+  readAccountUsageDelta,
+  readAccountsRosterRevision
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getClientForEnvironment,
   requireActiveEnvironmentOrNull
@@ -83,14 +89,29 @@ function startStream(): void {
   }
   streamStarting = true
   let handle: { unsubscribe: () => void } | null = null
+  let streamState: RateLimitState | null = null
+  let rosterRevision: number | undefined
   // Start in the promise chain: disconnected getClientForEnvironment throws synchronously, but streamStarting must reset for resubscribe.
   void Promise.resolve()
     .then(() =>
       getClientForEnvironment(environment).subscribe('accounts.subscribe', null, {
         onResponse: (response) => {
-          const state = response.ok ? readSnapshotRateLimits(response.result) : null
+          if (!response.ok) {
+            return
+          }
+          const delta = readAccountUsageDelta(response.result)
+          if (delta) {
+            if (streamState && delta.rosterRevision === rosterRevision) {
+              streamState = applyAccountUsageUpdates(streamState, delta.updates)
+              publishRateLimits(streamState)
+            }
+            return
+          }
+          const state = readSnapshotRateLimits(response.result)
           // Why: a server whose snapshot predates usage publishes nothing, not empty bars.
           if (state) {
+            streamState = state
+            rosterRevision = readAccountsRosterRevision(response.result)
             publishRateLimits(state)
           }
         },
@@ -135,7 +156,21 @@ async function readRateLimits(
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    let snapshot: ProviderAccountsSnapshot
+    try {
+      snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    } catch (error) {
+      // Older servers without the new refreshProvider enum value reject with invalid_argument; fall back once.
+      if (
+        refreshProvider &&
+        error instanceof RuntimeRpcCallError &&
+        error.code === 'invalid_argument'
+      ) {
+        snapshot = await fetchAccountsSnapshot(refreshUsage, undefined, displayedAccounts)
+      } else {
+        throw error
+      }
+    }
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -178,17 +213,24 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'noCredit',
       state: await readRateLimits(false)
     }),
+    useClaudeResetGrant: async () => ({
+      outcome: 'ineligible',
+      state: await readRateLimits(false)
+    }),
     refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
     refreshGrok: () => readRateLimits(true, 'grok'),
+    refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
     refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
+    refreshAntigravity: () => readRateLimits(true),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
+    readAntigravityUsageForTarget: async () => null,
     onUpdate: (callback) => {
       listeners.add(callback)
       startStream()

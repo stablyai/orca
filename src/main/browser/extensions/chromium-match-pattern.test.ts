@@ -15,6 +15,9 @@ describe('matchesChromiumPattern', () => {
     expect(matchesChromiumPattern('Price: 5*3', 'Price: 5\\*3')).toBe(true)
     expect(matchesChromiumPattern('Price: 513', 'Price: 5\\*3')).toBe(false)
     expect(matchesChromiumPattern('', '\\')).toBe(true)
+    expect(matchesChromiumPattern('a', '*\\')).toBe(true)
+    expect(matchesChromiumPattern('aa', '*\\a\\')).toBe(true)
+    expect(matchesChromiumPattern('ab', '*\\a\\')).toBe(false)
   })
 
   it('reads * as any run of characters', () => {

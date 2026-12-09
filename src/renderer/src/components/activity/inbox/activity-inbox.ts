@@ -209,7 +209,7 @@ export function readActivityInboxBotKeys(botsEnabled: boolean): string {
 
 /**
  * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
- * Needs you count (snoozed and stale items aren't counted), nor an offline or unlisted host's: those come back.
+ * Needs you count (which excludes snoozed items), nor an offline or unlisted host's: those come back.
  * Nor any bot of an empty list, which a host without its store answers.
  */
 export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {

@@ -1,21 +1,19 @@
 import type Database from '../../sqlite/sync-database'
 import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import { otherPersonTypistOf } from '../../../shared/agent-session/journal/agent-journal-typed-by'
+import {
+  personTypistOf,
+  typistOtherThanViewer
+} from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import {
   AgentSessionRefusalError,
   refuseUnclassified
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import {
-  queuedCardOptionsSupersededByProviderSwitch,
-  type AgentSessionJournalPosition
-} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
@@ -24,22 +22,36 @@ import {
   readJournalDomainQueuePauses
 } from './journal-domain-queue-reads'
 import { JournalSqlScope } from './journal-sql-scope'
-import { insertJournalDomainQueueRow } from './journal-domain-queue-rows'
+import {
+  insertJournalDomainQueueRow,
+  replaceJournalDomainQueueRow
+} from './journal-domain-queue-rows'
+import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import type { JournalDomainSubmissionTarget } from './journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import {
   queueBatchRevision,
+  queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
+import {
+  publishedQueuedBodyBytes,
+  queuedMessagePublishedBytesRefusal
+} from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueueBatchBlock
+} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
-function refuseBatch(message: string): never {
-  throw new AgentSessionRefusalError(refuseUnclassified('agent_session_operation_invalid', message))
+function refuseBatch(block: AgentSessionQueueBatchBlock): never {
+  throw new AgentSessionRefusalError(
+    refuseUnclassified('agent_session_operation_invalid', QUEUE_BATCH_BLOCK_COPY[block])
+  )
 }
-
-const QUEUE_BATCH_CHANGED = 'The queue changed. Check the latest messages and try again.'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -61,61 +73,6 @@ export function retainQueueBatchFallback(
   })
 }
 
-function hasIndependentDelivery({ body, unattended, recovers }: QueuedMessageRow): boolean {
-  return Boolean(
-    unattended ||
-    recovers ||
-    body.from ||
-    body.origin ||
-    body.sentAs ||
-    body.automationRun ||
-    body.connectorDelivery ||
-    body.connectorClaim ||
-    body.connectorConversation ||
-    body.asker ||
-    body.carriedAskers ||
-    body.leaveEligible ||
-    body.tookOver ||
-    body.carriedCards ||
-    body.itemOwner ||
-    body.memorySource ||
-    body.triggeredBy
-  )
-}
-
-function isQueuedSlashCommand(body: AgentJournalMessageItem): boolean {
-  const first = body.blocks.find((block) => block.type === 'text' && block.text.length > 0)
-  return body.command !== undefined || (first?.type === 'text' && first.text.startsWith('/'))
-}
-
-function batchOptions(card: QueuedMessageRow, switchedAt: AgentSessionJournalPosition | undefined) {
-  return queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, switchedAt)
-    ? null
-    : readAgentSessionExecutionOptions(card.options)
-}
-
-function assertBatchCompatible(
-  cards: readonly QueuedMessageRow[],
-  switchedAt: AgentSessionJournalPosition | undefined
-) {
-  const options = batchOptions(cards[0]!, switchedAt)
-  for (const card of cards) {
-    if (card.holdReason !== null) {
-      refuseBatch('A queued message is held and must be sent on its own.')
-    }
-    if (isQueuedSlashCommand(card.body)) {
-      refuseBatch('Queued slash commands must be sent on their own.')
-    }
-    if (hasIndependentDelivery(card)) {
-      refuseBatch('A queued message must be delivered separately.')
-    }
-    if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
-      refuseBatch('Queued messages use different settings.')
-    }
-  }
-  return options
-}
-
 function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
   const blocks: AgentJournalMessageItem['blocks'] = []
   const skills: NonNullable<AgentJournalMessageItem['skills']> = []
@@ -127,7 +84,10 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     }
   }
   for (const [index, { body }] of cards.entries()) {
-    const typist = otherPersonTypistOf(body.typedBy)?.name.replace(/[\r\n]+/g, ' ')
+    const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
+      /[\r\n]+/g,
+      ' '
+    )
     text.push(
       `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
@@ -159,23 +119,16 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     ...(skills.length ? { skills } : {})
   })
   if (!parsed.success) {
-    refuseBatch('The queued messages exceed the limits for one message.')
+    refuseBatch('limits')
   }
   const typedBy =
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
-  // The heading labels each author. Retain the restrictive device stamp for authorization.
-  return {
-    ...parsed.data,
-    ...(typedBy
-      ? {
-          typedBy:
-            typedBy.by === 'device'
-              ? { by: 'device', deviceId: typedBy.deviceId, own: typedBy.own }
-              : typedBy
-        }
-      : {})
-  }
+  const normalizedTypedBy =
+    typedBy?.by === 'device'
+      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
+      : typedBy
+  return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }
 
 /** The displayed batch and current-work check share the submission transaction. */
@@ -186,31 +139,31 @@ export function admitJournalQueueBatch(
   facts: JournalWriterHostFacts,
   savedAt: number
 ) {
-  const { batch, clientMessageId, fence } = operation
+  const { batch } = operation
   if (facts.send?.handle !== target.ownerToken) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   if (isBotGroupMemberSession(target.sessionId)) {
-    refuseBatch('These queued messages must be delivered separately.')
+    refuseBatch('separate')
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
   const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   const work = journalDomainInputEligibility(
     new JournalSqlScope(db, target.sessionId, target.epoch),
     facts.send
   )
-  if (work.blocked || !work.record || work.record.pendingProviderSwitch) {
-    refuseBatch('Wait for the conversation to be ready before sending the queue.')
+  if (work.blocked || !work.record) {
+    refuseBatch('unavailable')
   }
   if (work.prompts.length) {
-    refuseBatch('Answer the pending request before sending the queue.')
+    refuseBatch('prompt')
   }
   if (work.work.working() || work.activeTurnId || work.pending || work.handover.length) {
-    refuseBatch('Wait for the agent to finish before sending the queue.')
+    refuseBatch('working')
   }
 
   const pause = visibleResumableQueuePause(pauses, liveCards)
@@ -236,23 +189,121 @@ export function admitJournalQueueBatch(
     rows.length !== batch.messageIds.length ||
     rows.some(({ card }, index) => card.messageId !== batch.messageIds[index])
   ) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
-    refuseBatch('Finish editing the queued message before sending the queue.')
+    refuseBatch('editing')
   }
-  const cards = rows.map(({ card }) => card)
-  const options = assertBatchCompatible(cards, work.record.providerSwitchedAt)
-  const body = combinedQueueBody(cards)
+  const compatible = queueBatchCompatibility(
+    rows.map(({ card }) => card),
+    work.record.provider,
+    operation.picksApply === true,
+    work.record.providerSwitchedAtFence
+  )
+  if (compatible.block) {
+    refuseBatch(compatible.block)
+  }
+  const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
+  const runs = compatible.runs.map((run) => ({
+    cards: run.cards,
+    rows: run.cards.map((card) => rowById.get(card.messageId)!),
+    options: run.options,
+    ...(operation.picksApply && run.targetSelection ? { targetSelection: run.targetSelection } : {})
+  }))
+  const firstRun = runs[0]
+  if (!firstRun) {
+    throw new Error('queue batch produced no submissions')
+  }
+  const { clientMessageId, fence } = operation
+  if (runs.length > 1) {
+    const later = runs.slice(1).map((run) => ({
+      run,
+      body: run.rows.length === 1 ? run.cards[0]!.body : combinedQueueBody(run.cards)
+    }))
+    const otherBytes = live.reduce(
+      (t, { card }) =>
+        requested.has(card.messageId) || (card.state !== 'waiting' && card.state !== 'returned')
+          ? t
+          : t + publishedQueuedBodyBytes(card.body),
+      0
+    )
+    const remaining = later.reduce((t, e) => t + publishedQueuedBodyBytes(e.body), otherBytes)
+    if (queuedMessagePublishedBytesRefusal(remaining, true)) {
+      refuseBatch('limits')
+    }
+    const changedIds: string[] = []
+    const cleared = { holdReason: null, returnedReason: null, returnedRejection: null } as const
+    const waitingBase = { ...cleared, state: 'waiting' as const, consumedAs: null }
+    for (const [offset, { run, body }] of later.entries()) {
+      const first = run.rows[0]!
+      if (run.rows.length === 1) {
+        if (first.card.state !== 'waiting' || first.card.holdReason !== null) {
+          replaceJournalDomainQueueRow(db, target, first, { ...first.card, ...waitingBase })
+          changedIds.push(first.card.messageId)
+        }
+        continue
+      }
+      for (const row of run.rows) {
+        replaceJournalDomainQueueRow(db, target, row, {
+          ...row.card,
+          ...cleared,
+          state: 'withdrawn'
+        })
+        changedIds.push(row.card.messageId)
+      }
+      const id = `${clientMessageId}:split:${offset + 1}`
+      insertJournalDomainQueueRow(db, target, {
+        messageId: id,
+        body,
+        position: first.card.position,
+        fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
+        ...waitingBase,
+        queuedAt: first.card.queuedAt,
+        deliveryMode: 'queue',
+        unattended: false,
+        ...(run.options
+          ? {
+              options: run.options,
+              optionsAgent: run.targetSelection?.agent ?? work.record.provider
+            }
+          : {}),
+        ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
+      })
+      changedIds.push(id)
+    }
+    const needsHold = later.some(
+      ({ run }) =>
+        !queuePauseHolding(pauses, { ...run.rows[0]!.card, state: 'waiting', holdReason: null })
+    )
+    if (changedIds.length > 0 || needsHold) {
+      const head = db
+        .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+        .get(target.sessionId, target.epoch)
+      if (!head) {
+        throw new Error('queue batch targets a retired chat epoch')
+      }
+      const splitSeq = Number(head.last_sequence) + 1
+      if (needsHold) {
+        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq)
+      }
+      const change = { items: [], submissions: [], cards: changedIds }
+      appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })
+    }
+  }
+  const firstSingle = firstRun.rows.length === 1
+  const body = firstSingle ? firstRun.cards[0]!.body : combinedQueueBody(firstRun.cards)
   const input: JournalSubmissionInput = {
     clientMessageId,
     fence,
     origin: 'client',
     handoverRecorded: true,
-    queuedMessageId: `queue-batch:${clientMessageId}`,
+    queuedMessageId: firstSingle ? firstRun.cards[0]!.messageId : `queue-batch:${clientMessageId}`,
     body,
-    payloadFingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-    ...(options ? { options } : {})
+    payloadFingerprint: firstSingle
+      ? firstRun.cards[0]!.fingerprint
+      : agentSessionSendBodyFingerprint(target.sessionId, body),
+    ...(firstRun.options ? { options: firstRun.options } : {}),
+    ...(firstRun.targetSelection ? { targetSelection: firstRun.targetSelection } : {})
   }
-  return { input, rows }
+  return { input, rows: firstRun.rows }
 }
