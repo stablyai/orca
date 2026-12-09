@@ -837,7 +837,7 @@
 1 src/main/orcad/browser-providers/orcad-sidecar-runtime-client.ts
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts
-10 src/main/orcad/credentials/orcad-secret-key-resolution.ts
+13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
 2 src/main/orcad/credentials/orcad-secret-store-startup.ts
 3 src/main/orcad/credentials/orcad-secret-store.ts
 3 src/main/orcad/daemon/orcad-daemon-supervision.ts
