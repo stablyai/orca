@@ -6,9 +6,10 @@ export function parseCheckoutSkippedPaths(stderr: string): string[] {
   return [...new Set([...stderr.matchAll(UNLINK_FAILURE)].map((match) => match[1]))]
 }
 
-const OVERWRITTEN_PATHS = /files would be overwritten by checkout:\n((?:\t[^\n]*\n)+)/
+const OVERWRITTEN_PATHS =
+  /(?:files would be overwritten by checkout|directories would lose untracked files in them):\n((?:\t[^\n]*\n)+)/
 
-/** Files Git refused to replace, from checkout stderr (it lists ignored ones as untracked). */
+/** Files and directories Git refused to replace, from checkout stderr (it lists ignored ones as untracked). */
 export function parseCheckoutOverwrittenPaths(stderr: string): string[] {
   const block = OVERWRITTEN_PATHS.exec(stderr)?.[1] ?? ''
   return block
