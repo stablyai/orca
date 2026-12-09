@@ -15,6 +15,7 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
@@ -521,5 +522,181 @@ describe('TerminalUsageLimit', () => {
       { ptyId: 'pty-1', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE },
       { ptyId: 'pty-2', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
     ])
+  })
+
+  it('switches and resumes a Codex terminal on usage_limit_exceeded, and skips non-limit / WSL / history-sharing-off', async () => {
+    const pty = makePty('pty-codex')
+    let hostAccount: string | null = 'codex-a'
+    let paneAccountRecord: { selectionKey: string; accountId: string | null } | null = {
+      selectionKey: 'host',
+      accountId: 'codex-a'
+    }
+    let shareHistory = true
+    let accountsWarm = false
+    const codexRow = (failure?: { error: string; message?: string; resetsAt?: number }) =>
+      makeRow({
+        agentType: 'codex',
+        providerSession: {
+          key: 'session_id',
+          id: '019b-codex-thread',
+          transcriptPath: '/tmp/codex-a/sessions/rollout-019b-codex-thread.jsonl'
+        },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: NOW - 1000,
+          ...(failure ? { failure } : {})
+        }
+      })
+
+    let currentRow = codexRow({
+      error: 'usage_limit_exceeded',
+      message: "You've hit your usage limit.",
+      resetsAt: NOW + 3600_000
+    })
+    const realCodex = createCodexAutomaticTerminalAdapter({
+      ...makeMockRuntime(pty, {
+        getAgentStatusRowsForPane: () => [currentRow],
+        snapshotAgyHostPtys: () => [pty]
+      }),
+      store: () => ({
+        getSettings: () => ({
+          activeCodexManagedAccountId: hostAccount,
+          codexShareHistoryAcrossAccounts: shareHistory
+        })
+      }),
+      isCodexPaneAccountsWarm: () => accountsWarm,
+      warmCodexPaneAccounts: async () => {
+        accountsWarm = true
+      },
+      codexPaneAccount: (id) =>
+        id === pty.ptyId ? paneAccountRecord : { selectionKey: 'host', accountId: hostAccount }
+    })
+
+    expect(realCodex.paneForKey).toBeUndefined()
+    expect(await realCodex.panes()).toHaveLength(1)
+    expect(realCodex.paneForKey).toBeDefined()
+    expect(realCodex.limit?.(codexRow(), NOW)).toBeNull()
+    expect(realCodex.limit?.(codexRow({ error: 'cyber_policy' }), NOW)).toBeNull()
+    expect(realCodex.limit?.(currentRow, NOW)).toEqual({ resetsAt: NOW + 3600_000 })
+
+    paneAccountRecord = { selectionKey: 'wsl:Ubuntu', accountId: 'codex-a' }
+    expect(realCodex.paneAccount(realCodex.paneForKey!(PANE_KEY)!)).toBeUndefined()
+    paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
+    shareHistory = false
+    expect(realCodex.resumes).toBe(false)
+    shareHistory = true
+    expect(realCodex.resumes).toBe(true)
+
+    const restarted: { ptyId: string; followupPrompt?: string; useSelectedAccount?: true }[] = []
+    let currentPty = pty
+    const paneMover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, s) => {
+        restarted.push({
+          ptyId,
+          followupPrompt: s.followupPrompt,
+          useSelectedAccount: s.useSelectedAccount
+        })
+        currentPty = makePty(`${ptyId}-next`)
+        return { ok: true, ptyId: currentPty.ptyId }
+      }
+    })
+    const terminal = {
+      ...realCodex,
+      paneForKey: (k: string) => {
+        const p = realCodex.paneForKey!(k)
+        return p ? { ...p, pty: currentPty } : null
+      },
+      panes: async () => {
+        const p = realCodex.paneForKey!(PANE_KEY)
+        return p ? [{ ...p, pty: currentPty }] : []
+      },
+      paneStillMoves: () => true
+    }
+    const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
+      hostAccount = 'codex-b'
+      void paneMover.moveAfterSwitch('codex', terminal, 'codex-a')
+      return { ...req.cuts[0], movedTo: 'Codex B' }
+    })
+    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+      [
+        'codex',
+        {
+          provider: 'codex',
+          label: 'Codex',
+          after: () => 0,
+          idle: () => true,
+          stateKey: () => 'k',
+          terminal,
+          switch: switchSpy
+        }
+      ]
+    ])
+    const trigger = new TerminalUsageLimit({
+      isSwitchingEnabled: () => true,
+      adapters: () => adapters,
+      paneMover: () => paneMover,
+      hostLaunchHome: async () => ({ variable: 'CODEX_HOME', path: '/tmp/codex-a' }),
+      readHookRow: () => currentRow,
+      phaseOf: () => 'done',
+      readCooldowns: () => undefined,
+      now: () => NOW
+    })
+
+    trigger.observe(movedToDone())
+    expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(switchSpy).toHaveBeenCalledTimes(1)
+    expect(restarted).toEqual([
+      {
+        ptyId: 'pty-codex',
+        followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
+        useSelectedAccount: true
+      }
+    ])
+
+    // Disabling history sharing before stop cancels an admitted move, and keptOldAccount reports unmoved.
+    const moveResults: boolean[] = []
+    let keptFallback = false
+    const mover2 = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
+        if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
+          return { ok: false, reason: 'busy' }
+        }
+        return keptFallback
+          ? { ok: true, ptyId: `${ptyId}-fallback`, keptOldAccount: true }
+          : { ok: true, ptyId: `${ptyId}-ok` }
+      }
+    })
+    hostAccount = 'codex-b'
+    currentPty = pty
+    paneAccountRecord = { selectionKey: 'host', accountId: 'codex-a' }
+    const paneForMove = { ...realCodex.paneForKey!(PANE_KEY)!, pty }
+    // Disable sharing during stillCurrent -> refused before stop.
+    const terminalToggle = {
+      ...terminal,
+      get resumes() {
+        return shareHistory
+      },
+      paneStillMoves: async () => {
+        shareHistory = false
+        return true
+      }
+    }
+    moveResults.push(await mover2.movePane('codex', terminalToggle, paneForMove))
+    shareHistory = true
+    keptFallback = true
+    moveResults.push(await mover2.movePane('codex', terminal, paneForMove))
+    expect(moveResults).toEqual([false, false])
   })
 })

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
-import { gitFetch } from '../../remotes/remote'
+import { gitFetch, gitPull } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
 
 let root = ''
@@ -138,5 +138,16 @@ describe('no-upstream status cache after Fetch', () => {
 
     expect(await nextPoll).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
     await slowPoll
+  })
+})
+
+describe('no-upstream status cache after Pull', () => {
+  it('keeps the upstream a Pull fetched for a branch pushed without -u', async () => {
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    git(pusher, ['push', '-q', 'origin', 'main:refs/heads/feat'])
+    await gitPull(work)
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
   })
 })

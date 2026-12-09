@@ -12,6 +12,7 @@ import {
   getRuntimeEnvironmentStatusOwner
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { findRelayableEnvironment } from '../../ipc/runtime-environments/mobile-relay/relayable-runtime-environments'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 const FIRST_RETRY_MS = 1_000
@@ -28,7 +29,14 @@ export function createOrcadRelayHosts(userDataPath: string): {
     listRelayable: async () =>
       (await listEnvironments(userDataPath))
         .filter(isRelayableServer)
-        .map((environment) => ({ environment, reach: null }))
+        .map((environment) => ({ environment, reach: null })),
+    // The desktop's exact-ID lookup (no names, shared hosts or teammate views), WSL hosts excluded.
+    findRelayable: async (environmentId) => {
+      const entry = await findRelayableEnvironment(userDataPath, environmentId)
+      return entry && isRelayableServer(entry.environment)
+        ? { environment: entry.environment, reach: null }
+        : undefined
+    }
   })
   const retirementListeners = new Set<(environmentId: string) => void>()
   const watch = watchSavedServers({

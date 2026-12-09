@@ -652,6 +652,7 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
+      "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",
       "annotateModeWithShortcut": "Annotate, grab or draw ({{value0}})",
@@ -1755,7 +1756,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {
@@ -1798,7 +1810,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -1860,7 +1872,6 @@
       "title": "Bots",
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
-      "permissionSameAsChats": "Same as chats",
       "permissionDefaultShort": "Default",
       "permissionDefaultTooltip": "From Settings → Agents",
       "permissionDefaultTooltipOnHost": "From Settings → Agents on {{host}}",
@@ -2142,7 +2153,6 @@
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
-      "organizationManaged": "Set by your organization",
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
@@ -2331,7 +2341,6 @@
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
-      "organizationDisabled": "Disabled by your organization",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },
@@ -3680,6 +3689,7 @@
         "ports": {
           "serverPortForward": {
             "updateServer": "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
+            "unavailableInWeb": "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
             "failed": "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
             "forwarded": "Forwarded port {{port}} from {{host}}",
             "opened": "Opened {{address}} in your default browser.",
@@ -20208,6 +20218,7 @@
             "appearanceMatchOrca": "Match Orca",
             "appearanceLight": "Light",
             "appearanceDark": "Dark",
+            "fitWidth": "Fit to Width",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -22274,6 +22285,10 @@
         "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
         "antigravityNotSignedIn": "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
         "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+        "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
+        "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
+        "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
+        "antigravityApiKeyMissing": "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity.",
         "cliMissing": "{{agent}} wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents.",
         "cliMissingInWslDistro": "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
         "signInFirst": "Sign in first.",
@@ -25244,8 +25259,23 @@
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
-        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+        "remoteHostDescription": "Control terminals and agents on {{host}} from your phone.",
+        "remote": {
+          "title": "Pair a phone to {{host}}",
+          "overview": "Your phone connects directly to {{host}}.",
+          "offline": "{{host}} is offline. Reconnect to {{host}} to pair a phone.",
+          "updateRequired": "Update Orca on {{host}} to pair a phone from here.",
+          "terminalFallback": "Until then, run this in a terminal on {{host}}:",
+          "pathGroup": "How the phone reaches {{host}}",
+          "relayDescription": "Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.",
+          "localDescription": "Phone must be on the same network or Tailscale as {{host}}.",
+          "relaySignedOutTitle": "{{host}} needs to sign in to Orca for Relay.",
+          "signInWaiting": "Approve the sign-in in your browser. Confirmation code: {{code}}",
+          "signInHost": "Sign {{host}} in to Orca",
+          "relayNotEntitled": "Orca Relay isn’t included with the Orca account {{host}} is signed in to.",
+          "useRelay": "Use Relay",
+          "relayOnlyNote": "Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay."
+        }
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
@@ -25844,6 +25874,7 @@
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
       "undoCreateKeptContent": "'{{name}}' has content added after it was created, so Undo kept it.",
+      "redoDeleteKeptChanges": "'{{name}}' changed after Undo restored it, so Redo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
@@ -27866,7 +27897,6 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-      "organizationUpdatePolicy": "Your organization manages Orca updates.",
       "teamUpdatePolicy": "Your team manages Orca updates."
     },
     "automatic": {
@@ -28054,7 +28084,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
@@ -28072,6 +28105,7 @@
       "windowsGitTooOld": "Update Git for Windows to 2.31 or newer (it has {{version}}), then choose Repair again.",
       "blockedTitle": "Repair changed nothing",
       "blockedMissing": "{{path}} (its folder is gone)",
+      "blockedUnreadable": "{{path}} (Orca can’t access its folder)",
       "blockedOutOfReach": "{{path}} (this Git can’t reach it)",
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
@@ -28257,7 +28291,7 @@
       "titleOne": "Move 1 project to the {{distro}} host",
       "titleMany": "Move {{n}} projects to the {{distro}} host",
       "why": "Git and terminals get faster and more reliable.",
-      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "waits": "Projects with running work can't move until it ends. Orca won't stop it for you.",
       "move": "Move…",
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
@@ -29181,6 +29215,7 @@
       "agent": "Agent",
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
+      "sessionInChat": "Continues the chat",
       "agentSameAsBot": "Same as {{name}}"
     },
     "botEvents": {
@@ -32700,6 +32735,9 @@
         "sendOther": "Send answer",
         "answered": "Answered",
         "answeredCount": "{{count}} of {{total}} answered",
+        "answeredSkippedCount": "{{count}} answered, {{skipped}} skipped",
+        "skip": "Skip",
+        "skipQuestion": "Skip this question",
         "change": "Change",
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
@@ -33647,6 +33685,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {

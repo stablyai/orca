@@ -74,10 +74,12 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 export function createPairedServerRelayHosts(options: {
   userDataPath: string
   listRelayable: () => Promise<RelayableEnvironment[]>
+  /** Point lookup of one listed server by its exact saved ID: no full registry read per call. */
+  findRelayable: (environmentId: string) => Promise<RelayableEnvironment | undefined>
   /** Reach changes the saved list does not show, e.g. a WSL host stopping. */
   onReachChanged?: (listener: StatusListener) => () => void
 }): PairedServerRelayHosts {
-  const { userDataPath, listRelayable } = options
+  const { userDataPath, listRelayable, findRelayable } = options
   // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
   const catalogChanges = sharedRegistryWatch(userDataPath)
   return {
@@ -131,7 +133,7 @@ export function createPairedServerRelayHosts(options: {
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal) => {
-      if (!(await listRelayable()).some(({ environment }) => environment.id === environmentId)) {
+      if (!(await findRelayable(environmentId))) {
         return null
       }
       const prepared = await prepareManagedRuntimeRequest(
@@ -199,11 +201,12 @@ export function createPairedServerRelayHosts(options: {
         expected,
         preparation: PHONE_CALL_PREPARATION,
         findEnvironment: async () => {
-          const environment = (await listRelayable()).find(
-            (entry) => entry.environment.id === host.environmentId
-          )?.environment
-          return environment
-            ? { pairingRevision: pairingRevision(environment), runtimeId: environment.runtimeId }
+          const entry = await findRelayable(host.environmentId)
+          return entry
+            ? {
+                pairingRevision: pairingRevision(entry.environment),
+                runtimeId: entry.environment.runtimeId
+              }
             : undefined
         },
         callbacks
@@ -241,7 +244,8 @@ function sharedRegistryWatch(userDataPath: string): {
             }
           }
         },
-        'Phone server list'
+        'Phone server list',
+        { deferInitialBind: true }
       )
       return () => {
         listeners.delete(entry)
