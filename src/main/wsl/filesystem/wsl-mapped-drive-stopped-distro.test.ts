@@ -176,6 +176,19 @@ describe('user acts and live shells on the drive', () => {
       holdPassiveRestoreOfStoppedWslDistro({ ...restore, isNewSession: true }, undefined)
     ).resolves.toBeUndefined()
   })
+
+  it('holds a restore even when its shell is still live, as a \\\\wsl.localhost one', async () => {
+    const { holdPassiveRestoreOfStoppedWslDistro } =
+      await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
+    const restore = { wslPassiveRestore: true as const, sessionId: 's1', cwd: 'L:\\src\\app' }
+    // Why: a liveness callback the hold might grow must not exempt a live shell from the Start gate.
+    const hold: (
+      opts: typeof restore,
+      distro: undefined,
+      isSessionLive: () => Promise<boolean>
+    ) => Promise<void> = holdPassiveRestoreOfStoppedWslDistro
+    await expect(hold(restore, undefined, async () => true)).rejects.toThrow(/orca-qa-own/)
+  })
 })
 
 describe('classifying project drive letters at launch', () => {
