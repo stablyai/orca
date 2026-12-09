@@ -28058,7 +28058,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
