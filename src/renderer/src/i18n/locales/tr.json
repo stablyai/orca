@@ -25751,6 +25751,7 @@
       "full": "Repo kökü",
       "back": "{{path}} yoluna dön",
       "retry": "Tekrar dene",
+      "startingDistro": "{{distro}} başlatılıyor…",
       "sparseStatus": "Sparse checkout",
       "scopeDetails": "Sparse checkout kapsamı hakkında",
       "scopeExplanation": "Klasör seçici, çalışma alanına alınan dosyaları değil, gördüklerinizi değiştirir. Repo kökü, çalışma alanına alınan kök ve üst klasörlerdeki dosyaları içerir.",
