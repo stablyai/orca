@@ -193,13 +193,13 @@ export class ClaudeAccountSelection {
       accountId,
       null
     )
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings({
       claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
         (entry) => entry.id !== accountId
       ),
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)

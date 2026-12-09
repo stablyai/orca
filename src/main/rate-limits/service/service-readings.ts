@@ -11,22 +11,6 @@ import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 import { RateLimitServiceState } from './service-state'
 
-const INTERNAL_STATE_PROVIDER_KEYS: readonly (keyof InternalRateLimitState)[] = [
-  'claude',
-  'codex',
-  'gemini',
-  'opencodeGo',
-  'kimi',
-  'minimax',
-  'grok',
-  'antigravity',
-  'cursor',
-  'copilot',
-  'zcode',
-  'muse',
-  'deepseek'
-]
-
 export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   protected readingsStore: UsageReadingsStore | null = null
 
@@ -79,7 +63,7 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
     if (!this.readingsStore) {
       return
     }
-    for (const key of INTERNAL_STATE_PROVIDER_KEYS) {
+    for (const key of Object.keys(next) as (keyof InternalRateLimitState)[]) {
       if (next[key] !== previous[key]) {
         this.recordUsageReading(next[key])
       }
