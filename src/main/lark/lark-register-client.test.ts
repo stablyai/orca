@@ -1,7 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
-import { LARK_GROUP_MSG_SCOPE } from '../../shared/connector-bot-lark-contract'
+import { gunzipSync } from 'node:zlib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  LARK_CALLBACKS,
+  LARK_GROUP_MSG_SCOPE,
+  LARK_SETUP_TENANT_SCOPES,
+  LARK_TENANT_EVENTS
+} from '../../shared/connector-bot-lark-contract'
 import { beginLarkRegistration, pollLarkRegistration } from './lark-register-client'
 
 type FormHandler = (params: URLSearchParams, res: ServerResponse) => void
@@ -40,14 +46,19 @@ describe('lark-register-client', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     for (const close of closers.splice(0)) {
       await close()
     }
   })
 
-  it('sends minimal addons with im:message.group_msg, create_only, and app_preset without avatar', async () => {
+  it('matches @larksuiteoapi/node-sdk begin body, URL params/addons encoding, and sanitized logging', async () => {
     const beginCalls: URLSearchParams[] = []
     let pollCount = 0
+    const infoLogs: unknown[][] = []
+    vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
+      infoLogs.push(args)
+    })
 
     const server = await startRegistrationServer((params, res) => {
       const action = params.get('action')
@@ -59,9 +70,11 @@ describe('lark-register-client', () => {
         beginCalls.push(params)
         sendJson(res, 200, {
           device_code: 'dev_code_1',
-          verification_uri_complete: 'https://accounts.larksuite.com/qr/dev_code_1',
+          user_code: 'ABCD-EFGH',
+          verification_uri: 'https://open.larksuite.com/page/launcher',
+          verification_uri_complete: 'https://open.larksuite.com/page/launcher?user_code=ABCD-EFGH',
           interval: 5,
-          expires_in: 600
+          expires_in: 3600
         })
         return
       }
@@ -91,25 +104,45 @@ describe('lark-register-client', () => {
       { region: 'lark', botName: 'Scout', botDesc: 'Ask Scout from Lark.' },
       options
     )
-    expect(session).toEqual({
-      deviceCode: 'dev_code_1',
-      verificationUriComplete: 'https://accounts.larksuite.com/qr/dev_code_1',
-      intervalSec: 5,
-      expiresAt: 601_000,
-      region: 'lark'
+    expect(session.deviceCode).toBe('dev_code_1')
+    expect(session.intervalSec).toBe(5)
+    expect(session.expiresAt).toBe(3_601_000)
+    expect(session.region).toBe('lark')
+
+    // Begin POST body must contain only the 4 SDK fields (no create_only/app_preset/addons).
+    const seenBeginParams = beginCalls[0]
+    expect(Object.fromEntries(seenBeginParams?.entries() ?? [])).toEqual({
+      action: 'begin',
+      archetype: 'PersonalAgent',
+      auth_method: 'client_secret',
+      request_user_info: 'open_id'
     })
 
-    const seenBeginParams = beginCalls[0]
-    expect(seenBeginParams?.get('create_only')).toBe('true')
-    expect(seenBeginParams?.get('archetype')).toBe('PersonalAgent')
-    const appPreset: unknown = JSON.parse(seenBeginParams?.get('app_preset') ?? '{}')
-    expect(appPreset).toEqual({ name: 'Scout', desc: 'Ask Scout from Lark.' })
-    const addons: unknown = JSON.parse(seenBeginParams?.get('addons') ?? '{}')
-    expect(addons).toMatchObject({
+    // Decorated verification_uri_complete must match @larksuiteoapi/node-sdk registerApp().
+    const qrUrl = new URL(session.verificationUriComplete)
+    expect(`${qrUrl.origin}${qrUrl.pathname}`).toBe('https://open.larksuite.com/page/launcher')
+    expect(qrUrl.searchParams.get('user_code')).toBe('ABCD-EFGH')
+    expect(qrUrl.searchParams.get('from')).toBe('sdk')
+    expect(qrUrl.searchParams.get('source')).toBe('node-sdk/orca')
+    expect(qrUrl.searchParams.get('tp')).toBe('sdk')
+    expect(qrUrl.searchParams.get('name')).toBe('Scout')
+    expect(qrUrl.searchParams.get('desc')).toBe('Ask Scout from Lark.')
+    expect(qrUrl.searchParams.get('createOnly')).toBe('true')
+    expect(qrUrl.searchParams.get('avatar')).toBeNull()
+
+    const rawAddons = qrUrl.searchParams.get('addons') ?? ''
+    expect(rawAddons).toMatch(/^[A-Za-z0-9_-]+$/)
+    const base64 = rawAddons.replace(/-/g, '+').replace(/_/g, '/')
+    const decodedAddons: unknown = JSON.parse(
+      gunzipSync(Buffer.from(base64, 'base64')).toString('utf8')
+    )
+    expect(decodedAddons).toEqual({
       preset: false,
-      callbacks: { items: ['card.action.trigger'] }
+      scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
+      events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
+      callbacks: { items: [...LARK_CALLBACKS] }
     })
-    expect(JSON.stringify(addons)).toContain(LARK_GROUP_MSG_SCOPE)
+    expect(JSON.stringify(decodedAddons)).toContain(LARK_GROUP_MSG_SCOPE)
 
     expect(await pollLarkRegistration(session, options)).toEqual({
       status: 'pending',
@@ -128,6 +161,17 @@ describe('lark-register-client', () => {
       region: 'lark',
       ownerOpenId: 'ou_owner_10'
     })
+
+    // Sanitized logs record region/status/expires_in and never leak codes or secrets.
+    expect(infoLogs).toContainEqual([
+      '[lark] startQr',
+      { region: 'lark', status: 'ok', expires_in: 3600, interval: 5 }
+    ])
+    expect(infoLogs).toContainEqual(['[lark] pollQr', { region: 'lark', status: 'completed' }])
+    const serializedLogs = JSON.stringify(infoLogs)
+    expect(serializedLogs).not.toContain('ABCD-EFGH')
+    expect(serializedLogs).not.toContain('dev_code_1')
+    expect(serializedLogs).not.toContain('sec_created_10')
   })
 
   it('handles symmetric feishu -> lark and lark -> feishu tenant_brand switches and expiry', async () => {

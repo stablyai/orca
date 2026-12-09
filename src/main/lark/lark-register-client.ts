@@ -1,4 +1,6 @@
 // RFC 8628 QR Scan-to-Create client for Feishu/Lark (`POST /oauth/v1/app/registration`).
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import {
   LARK_CALLBACKS,
   LARK_SETUP_TENANT_SCOPES,
@@ -9,9 +11,11 @@ import {
 import { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 const REGISTRATION_PATH = '/oauth/v1/app/registration'
+const SDK_SOURCE = 'node-sdk/orca'
 const DEFAULT_POLL_INTERVAL_SEC = 5
 const DEFAULT_EXPIRES_IN_SEC = 600
 const DEFAULT_TIMEOUT_MS = 15_000
+const gzipAsync = promisify(gzip)
 
 export type LarkRegistrationSession = {
   deviceCode: string
@@ -84,6 +88,38 @@ async function postRegistrationForm(
   }
 }
 
+async function encodeLarkAddons(addons: {
+  preset: boolean
+  scopes: { tenant: readonly string[] }
+  events: { items: { tenant: readonly string[] } }
+  callbacks: { items: readonly string[] }
+}): Promise<string> {
+  // Fixed platform pipeline matching @larksuiteoapi/node-sdk: JSON -> gzip -> base64url (no padding).
+  const compressed = await gzipAsync(Buffer.from(JSON.stringify(addons), 'utf8'))
+  return compressed.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function buildLarkRegistrationUrl(
+  rawUrl: string,
+  input: { botName: string; botDesc?: string }
+): Promise<string> {
+  const url = new URL(rawUrl)
+  url.searchParams.set('from', 'sdk')
+  url.searchParams.set('source', SDK_SOURCE)
+  url.searchParams.set('tp', 'sdk')
+  url.searchParams.set('name', input.botName)
+  url.searchParams.set('desc', input.botDesc ?? `Ask ${input.botName} from Feishu or Lark.`)
+  const encodedAddons = await encodeLarkAddons({
+    preset: false,
+    scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
+    events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
+    callbacks: { items: [...LARK_CALLBACKS] }
+  })
+  url.searchParams.set('addons', encodedAddons)
+  url.searchParams.set('createOnly', 'true')
+  return url.toString()
+}
+
 export async function beginLarkRegistration(
   input: {
     region: LarkRegion
@@ -99,44 +135,39 @@ export async function beginLarkRegistration(
     // Let begin surface any real network/platform error.
   }
 
-  const appPreset = {
-    name: input.botName,
-    desc: input.botDesc ?? `Ask ${input.botName} from Feishu or Lark.`
-  }
-  const addons = {
-    preset: false,
-    scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
-    events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
-    callbacks: { items: [...LARK_CALLBACKS] }
-  }
-
   const { status, body } = await postRegistrationForm(
     input.region,
     {
       action: 'begin',
       archetype: 'PersonalAgent',
       auth_method: 'client_secret',
-      request_user_info: 'open_id',
-      create_only: 'true',
-      app_preset: JSON.stringify(appPreset),
-      addons: JSON.stringify(addons)
+      request_user_info: 'open_id'
     },
     options
   )
 
   const deviceCode = asLarkString(body.device_code)
-  const verificationUriComplete =
+  const rawVerificationUri =
     asLarkString(body.verification_uri_complete) ?? asLarkString(body.verification_uri)
-  if (status >= 400 || !deviceCode || !verificationUriComplete) {
+  if (status >= 400 || !deviceCode || !rawVerificationUri) {
     const errorCode = asLarkString(body.error) ?? `http_${status}`
     const desc =
       asLarkString(body.error_description) ?? asLarkString(body.msg) ?? 'Registration failed'
+    console.warn('[lark] startQr', { region: input.region, status: errorCode })
     throw new Error(`Lark registration begin failed (${errorCode}): ${desc}`)
   }
 
+  const verificationUriComplete = await buildLarkRegistrationUrl(rawVerificationUri, input)
   const now = (options?.now ?? Date.now)()
-  const expiresInSec = asLarkNumber(body.expires_in) ?? DEFAULT_EXPIRES_IN_SEC
+  const expiresInSec =
+    asLarkNumber(body.expires_in) ?? asLarkNumber(body.expire_in) ?? DEFAULT_EXPIRES_IN_SEC
   const intervalSec = asLarkNumber(body.interval) ?? DEFAULT_POLL_INTERVAL_SEC
+  console.info('[lark] startQr', {
+    region: input.region,
+    status: 'ok',
+    expires_in: expiresInSec,
+    interval: intervalSec
+  })
   return {
     deviceCode,
     verificationUriComplete,
@@ -147,6 +178,27 @@ export async function beginLarkRegistration(
 }
 
 export async function pollLarkRegistration(
+  session: LarkRegistrationSession,
+  options?: LarkRegisterOptions & {
+    onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
+  }
+): Promise<LarkRegistrationPollResult> {
+  const result = await pollLarkRegistrationOnce(session, options)
+  const region =
+    result.status === 'pending' ||
+    result.status === 'domain_switched' ||
+    result.status === 'completed'
+      ? result.region
+      : session.region
+  console.info('[lark] pollQr', {
+    region,
+    status: result.status,
+    ...(result.status === 'error' ? { error: result.error } : {})
+  })
+  return result
+}
+
+async function pollLarkRegistrationOnce(
   session: LarkRegistrationSession,
   options?: LarkRegisterOptions & {
     onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
