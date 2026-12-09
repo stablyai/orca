@@ -23,7 +23,7 @@ export const BOT_BUDGET_HANDLERS: Record<string, CommandHandler> = {
         `Next reset: ${status.resetsAt === null ? 'not configured' : new Date(status.resetsAt).toISOString()}`,
         `Observed at: ${new Date(status.observedAt).toISOString()}`,
         `Coverage began: ${new Date(status.coverageStartedAt).toISOString()}`,
-        `Unpriced events: ${status.unpricedEvents}; incomplete turns: ${status.incompleteTurns}`,
+        `Unpriced events: ${status.unpricedEvents}; incomplete turns or coverage gaps: ${status.incompleteTurns}`,
         'Sources: qualified Claude SDK query-pipeline list estimates and verified Codex token deltas; external helper charges are outside this coverage.',
         'Observed-cost admission guard; admitted work may finish and exceed the threshold.'
       ].join('\n')

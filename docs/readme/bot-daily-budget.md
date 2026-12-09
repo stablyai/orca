@@ -11,6 +11,8 @@ orca bot budget --bot <name> --json
 
 The status includes used/limit, cost basis, coverage, observation time, blocking reason and next reset. The CLI is read-only. Policy writes require an authenticated owner client; bot, worker, CLI, plugin and shared-bot callers cannot raise or disable the limit. Updates use a revision check to avoid overwriting another owner edit.
 
+Ordinary runtime pairing credentials do not authorize budget writes. A paired desktop needs the owner-granted `desktop-control` permission. Phone authorization follows the server’s delegation and key-migration records; missing, cyclic or unprivileged provenance refuses writes.
+
 ## Admission and recovery
 
 The guard checks new protected input and checks queued work again immediately before provider enqueue. After observed usage reaches the limit, new work waits or receives `budget_exhausted`. Already admitted work may finish and exceed the limit; its process and results are preserved.

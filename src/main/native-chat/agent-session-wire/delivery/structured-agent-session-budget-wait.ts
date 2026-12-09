@@ -54,8 +54,21 @@ export function structuredAgentSessionBudgetBlocked(
 export async function assertStructuredAgentSessionBudget(
   journal: SqlAgentSessionJournal,
   clientMessageId: string,
-  source?: BotBudgetSourceEvidence | null
+  source?:
+    | BotBudgetSourceEvidence
+    | null
+    | (() => BotBudgetSourceEvidence | null | Promise<BotBudgetSourceEvidence | null>)
 ): Promise<void> {
+  if (typeof source === 'function') {
+    const current = await readStructuredAgentSessionBudget(journal, clientMessageId)
+    if (current === null) {
+      return
+    }
+    if (structuredAgentSessionBudgetBlocked(current)) {
+      throw new StructuredAgentSessionBudgetBlocked(current, clientMessageId)
+    }
+    source = await source()
+  }
   const status = await readStructuredAgentSessionBudget(journal, clientMessageId, source)
   if (structuredAgentSessionBudgetBlocked(status)) {
     throw new StructuredAgentSessionBudgetBlocked(status, clientMessageId)
@@ -125,14 +138,14 @@ async function readScheduledBudgetFailure(
     : null
 }
 
-export function assertHandoverBudget(
+export async function assertHandoverBudget(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string
 ): Promise<void> {
   return assertStructuredAgentSessionBudget(
     ctx.journal,
     clientMessageId,
-    ctx.adapter.budgetCoverage?.(ctx.sessionId) ?? null
+    () => ctx.adapter.budgetCoverage?.(ctx.sessionId) ?? null
   )
 }
 
@@ -253,7 +266,7 @@ export async function waitForStructuredAgentSessionBudget(input: {
   journal: SqlAgentSessionJournal
   clientMessageId: string
   status: BotDailyBudgetStatus
-  source: () => BotBudgetSourceEvidence | null
+  source: () => BotBudgetSourceEvidence | null | Promise<BotBudgetSourceEvidence | null>
   current: () => boolean
   signal?: AbortSignal
 }): Promise<void> {
@@ -276,7 +289,7 @@ export async function waitForStructuredAgentSessionBudget(input: {
     status = await readStructuredAgentSessionBudget(
       input.journal,
       input.clientMessageId,
-      input.source()
+      await input.source()
     )
   }
 }
