@@ -1,12 +1,15 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { createFloatingTerminalPanelFocusSelector } from './state/floating-terminal-panel-inputs'
+import { resolveFloatingWorkspaceSurfaceModel } from './workspace/floating-workspace-surface-model'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceInSettings } from '../../../../shared/settings/floating-workspace-cohort'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { createFloatingTerminalPanelDragActions } from './geometry/floating-terminal-panel-drag-actions'
 import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel-types'
-import { useFloatingTerminalCloseActions } from './workspace/use-floating-terminal-close-actions'
-import { useFloatingTerminalCreateActions } from './workspace/use-floating-terminal-create-actions'
+import { floatingTerminalCreateActions } from './workspace/use-floating-terminal-create-actions'
 import { useFloatingTerminalFocusLifecycle } from './focus/use-floating-terminal-focus-lifecycle'
 import { useFloatingTerminalGlobalShortcutListeners } from './shortcuts/use-floating-terminal-global-shortcut-listeners'
 import { useFloatingTerminalGuestBridge } from './workspace/use-floating-terminal-guest-bridge'
@@ -15,7 +18,6 @@ import { useFloatingTerminalOrchestrationDismissal } from './orchestration/use-f
 import { useFloatingTerminalOrchestrationVisibility } from './orchestration/use-floating-terminal-orchestration-visibility'
 import { useFloatingTerminalPanelFocusReclaim } from './focus/use-floating-terminal-panel-focus-reclaim'
 import { useFloatingTerminalPanelGeometry } from './geometry/use-floating-terminal-panel-geometry'
-import { useFloatingWorkspaceChromeModel } from './workspace/use-floating-workspace-chrome-model'
 import { useFloatingTerminalPanelLocalState } from './state/use-floating-terminal-panel-local-state'
 import { useFloatingTerminalPanelMaximize } from './geometry/use-floating-terminal-panel-maximize'
 import { useFloatingTerminalPanelShortcuts } from './shortcuts/use-floating-terminal-panel-shortcuts'
@@ -30,7 +32,18 @@ export function useFloatingTerminalPanelController({
   const storeState = useFloatingTerminalPanelStoreState()
   const shortcutDetails = useFloatingTerminalShortcutDetails()
   const localState = useFloatingTerminalPanelLocalState()
-  const items = useFloatingWorkspaceChromeModel()
+  const surface = useAppStore(useShallow(resolveFloatingWorkspaceSurfaceModel))
+  const [selectFocus] = useState(createFloatingTerminalPanelFocusSelector)
+  const {
+    activeTabId = null,
+    activeTabEntityId = null,
+    activeTabContentType = null
+  } = useAppStore((state) =>
+    selectFocus(state, open, surface.kind === 'workspace' ? surface.focusedGroupId : undefined)
+  )
+  const activeTerminalId = activeTabContentType === 'terminal' ? activeTabEntityId : null
+  const activeTabType = activeTabContentType ? toVisibleTabType(activeTabContentType) : null
+  const hasVisibleFloatingTabs = surface.kind === 'workspace'
 
   // New profiles never see Floating Workspace in Settings, so an implicit open must not tour it.
   const tourEligible = useAppStore((state) => isFloatingWorkspaceInSettings(state.settings))
@@ -57,40 +70,34 @@ export function useFloatingTerminalPanelController({
   const geometry = useFloatingTerminalPanelGeometry({
     ...storeState,
     ...localState,
-    needsTerminalCwd: open || hasNonBrowserFloatingTab,
-    needsMarkdownCwd: open
+    needsTerminalCwd: open || hasNonBrowserFloatingTab
   })
-  useFloatingTerminalInitialFocusEffects({ ...items, ...localState, open })
+  useFloatingTerminalInitialFocusEffects({
+    ...localState,
+    activeTerminalId,
+    hasVisibleFloatingTabs,
+    open
+  })
   const orchestrationVisibility = useFloatingTerminalOrchestrationVisibility({
     ...localState,
     open
   })
-  const createActions = useFloatingTerminalCreateActions({
-    ...storeState,
-    ...localState,
-    ...items
-  })
-  const closeActions = useFloatingTerminalCloseActions({
-    ...items
-  })
   const focusReclaim = useFloatingTerminalPanelFocusReclaim({
-    ...storeState,
     ...localState,
-    ...items
+    hasVisibleFloatingTabs
   })
   const maximize = useFloatingTerminalPanelMaximize({ ...storeState, ...localState, open })
   const shortcuts = useFloatingTerminalPanelShortcuts({
     ...localState,
-    ...items,
-    ...createActions,
-    ...closeActions,
+    activeTabId,
+    activeTabContentType,
     ...maximize,
     open,
     onOpenChange
   })
   useFloatingTerminalGlobalShortcutListeners({ ...localState, ...shortcuts, open })
-  useFloatingTerminalGuestBridge({ ...shortcuts, open })
-  useFloatingTerminalFocusLifecycle({ ...localState, ...items, open })
+  useFloatingTerminalGuestBridge(open)
+  useFloatingTerminalFocusLifecycle({ ...localState, activeTerminalId, open })
   const dragActions = createFloatingTerminalPanelDragActions({
     ...localState,
     ...geometry,
@@ -98,6 +105,19 @@ export function useFloatingTerminalPanelController({
     ...maximize
   })
   const orchestrationDismissal = useFloatingTerminalOrchestrationDismissal(localState)
+  const { dragRef } = localState
+  const { commitUserBounds } = geometry
+  // A drag the panel closed under never sees its release; finish it so reopening starts clean.
+  useEffect(() => {
+    const drag = dragRef.current
+    if (open || !drag) {
+      return
+    }
+    dragRef.current = null
+    if (drag.moved) {
+      commitUserBounds()
+    }
+  }, [commitUserBounds, dragRef, open])
 
   return {
     open,
@@ -105,11 +125,11 @@ export function useFloatingTerminalPanelController({
     ...storeState,
     ...shortcutDetails,
     ...localState,
-    ...items,
+    surface,
+    activeTabType,
     ...geometry,
     ...orchestrationVisibility,
-    ...createActions,
-    ...closeActions,
+    ...floatingTerminalCreateActions,
     ...focusReclaim,
     ...maximize,
     ...shortcuts,

@@ -21,8 +21,8 @@ export type GeneratedAvatar = { png: string; description: string }
 
 /** The picker (or its host) that asked, while it is mounted. */
 export type AvatarRequestHost = {
-  /** The picture made. `apply` is true when the host should place it itself: for a bot not yet made,
-   *  when no newer choice was made since. A bot that exists gets it here instead. */
+  /** The picture made; `apply` is true when no newer choice was made since. A bot not yet made is
+   *  placed by its host; a bot that exists is uploaded here when its host can check the revision. */
   landed: (made: GeneratedAvatar, apply: boolean) => void
   failed: (failure: AvatarGenerationFailure, agent: AvatarImageAgent) => void
   /** Back to idle with nothing made (canceled). */
@@ -93,12 +93,12 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
   }
   const { ref, name } = request.owner
   if (!request.eligible) {
-    // A newer choice won; an open picker keeps the picture in its slot.
+    // A newer choice won: the picture is dropped.
     finish(request)
     return
   }
   if (!canCheckRevision(ref)) {
-    // No upload without the revision check; an open picker keeps it for an explicit pick.
+    // No upload without the revision check; an open picker has already applied it (see landed).
     finish(request)
     if (!request.host) {
       failedForToast(name)

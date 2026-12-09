@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { listAgentPickerEntries } from './agent-launch-picker-listing'
+import {
+  agentInstallOfferCandidates,
+  isAgentMenuZeroReady,
+  listAgentPickerEntries
+} from './agent-launch-picker-listing'
 import type { AgentPickerEntry } from './agent-launch-picker'
 
 it('lists only agents the host can launch until a search names another', () => {
@@ -26,7 +30,46 @@ it('lists only agents the host can launch until a search names another', () => {
     listAgentPickerEntries(...args).map((row) => row.label)
   expect(listed(entries, '')).toEqual(['Claude', 'Codex'])
   expect(listed(entries, 'cli')).toEqual(['Cline'])
-  // The agent in use stays, and a host with none ready keeps a first agent findable.
-  expect(listed(entries, ' ', 'grok')).toEqual(['Claude', 'Codex', 'Grok'])
+  // `kept` stays only when it has a launchable surface; an unlaunchable default is dropped.
+  expect(listed(entries, ' ', 'cline')).toEqual(['Claude', 'Codex', 'Cline'])
+  expect(listed(entries, ' ', 'grok')).toEqual(['Claude', 'Codex'])
   expect(listed(notInstalled, '')).toEqual(['Cline', 'Grok'])
+})
+
+it('detects 0-ready settled menus and filters disabled install offer candidates', () => {
+  expect(isAgentMenuZeroReady(undefined)).toBe(false)
+  expect(isAgentMenuZeroReady({ state: 'loading' })).toBe(false)
+  expect(isAgentMenuZeroReady({ state: 'settled', rows: [] })).toBe(true)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [
+        { kind: 'chat', agent: 'claude', setup: true },
+        { kind: 'chat-unavailable', agent: 'codex', reason: 'not-installed' }
+      ]
+    })
+  ).toBe(true)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [],
+      detection: { detectedIds: null, detectionFailed: true, needsServerUpdate: false }
+    })
+  ).toBe(false)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [],
+      detection: { detectedIds: [], detectionFailed: false, needsServerUpdate: true }
+    })
+  ).toBe(false)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [{ kind: 'cli', agent: 'codex' }]
+    })
+  ).toBe(false)
+  expect(agentInstallOfferCandidates(undefined)).toEqual(['claude', 'codex'])
+  expect(agentInstallOfferCandidates(['claude'])).toEqual(['codex'])
+  expect(agentInstallOfferCandidates(['claude', 'codex'])).toEqual([])
 })
