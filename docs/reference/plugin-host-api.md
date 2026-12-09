@@ -27,7 +27,6 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`settings.set`](#settingsset) | `settings:own` | worker, panel, editor | yes | 1.0 | Writes one setting the plugin owns. |
 | [`shell.openExternal`](#shellopenexternal) | none | panel, editor | no | 1.1 | Opens an http:, https: or mailto: URL in the default browser. Needs a click or key press in the frame; desktop app only. Orca asks the person before an http(s) host the plugin was not allowed; `opened` is false if they cancel. |
 | [`files.saveAs`](#filessaveas) | none | panel, editor | yes | 1.1 | Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the plugin never learns the path. Needs a click or key press in the frame; desktop app only. |
-| [`agent.listConversationActivity`](#agentlistconversationactivity) | `conversation:activity` | worker | no | 1.11 | Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes. |
 | [`plugin.request`](#pluginrequest) | none | panel, editor | no | 1.2 | Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. |
 | [`agents.list`](#agentslist) | `agent:read` | worker, panel, editor | no | 1.2 (`workspaceId`: 1.10) | The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. |
 | [`events.subscribe`](#eventssubscribe) | none | panel, editor | no | 1.2 | Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. |
@@ -54,6 +53,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`automation.update`](#automationupdate) | `automation:write` | worker | yes | 1.8 | Changes an automation's name, prompt, schedule, time zone or whether it is enabled. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. Orca also asks before a new prompt or schedule, or resuming, for any automation whose runs use extra agent settings the person chose. |
 | [`automation.delete`](#automationdelete) | `automation:write` | worker | yes | 1.8 | Deletes an automation. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. |
 | [`agent.listSessions`](#agentlistsessions) | `history:read` | worker | no | 1.9 | Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. |
+| [`agent.listConversationActivity`](#agentlistconversationactivity) | `conversation:activity` | worker | no | 1.11 | Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes. |
 | [`editor.readTypography`](#editorreadtypography) | none | worker, panel, editor | no | 1.6 | The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. |
 
 ### `workspace.readContext`
@@ -174,14 +174,6 @@ Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the p
 
 ```ts
 (params: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer }) => { status: "saved" | "cancelled" }
-```
-
-### `agent.listConversationActivity`
-
-Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes.
-
-```ts
-(params: { sessionIds: string[] }) => { conversations: { sessionId: string; createdAt: number | null; lastMessageAt: number | null; unread: boolean | null; latestReplyRevision: string | null }[] }
 ```
 
 ### `plugin.request`
@@ -390,6 +382,14 @@ Past agent sessions in Orca's Agent Session History on this computer (WSL distri
 
 ```ts
 (params?: { workspaceId?: string; limit?: number }) => { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
+```
+
+### `agent.listConversationActivity`
+
+Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes.
+
+```ts
+(params: { sessionIds: string[] }) => { conversations: { sessionId: string; createdAt: number | null; lastMessageAt: number | null; unread: boolean | null; latestReplyRevision: string | null }[] }
 ```
 
 ### `editor.readTypography`

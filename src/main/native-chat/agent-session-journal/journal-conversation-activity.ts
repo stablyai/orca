@@ -9,7 +9,9 @@ export function readJournalConversationActivity(db: Database.Database, sessionId
     )
     .get(sessionId)
   const unknown = { sessionId, lastMessageAt: null, latestReplyRevision: null }
-  if (!head) return unknown
+  if (!head) {
+    return unknown
+  }
   // A chat with a long trailing run of tool output is unknown rather than an unbounded scan.
   const candidates = db
     .prepare(`SELECT item_id, revision, message_role, kind, assistant_prose, context_clear FROM journal_items
@@ -24,7 +26,9 @@ export function readJournalConversationActivity(db: Database.Database, sessionId
         (row.message_role === 'assistant' && row.assistant_prose === 1))
   )
   const last = messages[0]
-  if (!last) return unknown
+  if (!last) {
+    return unknown
+  }
   const observed = db
     .prepare(
       `SELECT json_extract(payload_json, '$.observedAt') at FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`

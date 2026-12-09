@@ -14,7 +14,9 @@ describe('metadata-only conversation activity', () => {
       const head = db.prepare(
         "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES(?,'same','current')"
       )
-      for (const id of ids) head.run(id)
+      for (const id of ids) {
+        head.run(id)
+      }
       const item = db.prepare(
         "INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,kind,message_role,assistant_prose,root,hidden,context_clear,payload_json) VALUES(?,?,?,?,1,?,0,0,'message',?,?,?,?,?,?)"
       )
@@ -28,7 +30,7 @@ describe('metadata-only conversation activity', () => {
         item.run(
           id,
           epoch,
-          'msg' + n,
+          `msg${n}`,
           n,
           n,
           role,
@@ -51,7 +53,9 @@ describe('metadata-only conversation activity', () => {
           kind: 'conversation-activity',
           sessionIds: ids
         })
-        if (result.kind !== 'conversation-activity') throw Error('unexpected')
+        if (result.kind !== 'conversation-activity') {
+          throw new Error('unexpected')
+        }
         return result.rows
       }
       const [a, b] = read()

@@ -14,8 +14,9 @@ export function localPluginConversationRecord(
     !isNativeLocalLocation(record.location) ||
     isPersonWorkspaceKey(record.location.workspaceId) ||
     host?.deps.store.deletedChats.hasSession(id)
-  )
+  ) {
     return null
+  }
   try {
     return owns?.(id) === true ? record : null
   } catch {

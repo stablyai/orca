@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import type { PluginSurface } from '../frames/plugin-protocol'
 import * as stored from './plugin-host-api-storage-schemas'
-import { PLUGIN_CONVERSATION_ACTIVITY_API } from './plugin-host-api-conversation-activity'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
 import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
@@ -287,7 +286,6 @@ export const PLUGIN_HOST_API = {
     params: filesSaveAsParams,
     result: filesSaveAsResult
   }),
-  ...PLUGIN_CONVERSATION_ACTIVITY_API,
   ...PLUGIN_PANEL_BRIDGE_API,
   ...PLUGIN_WORKER_ACTIONS_API,
   ...PLUGIN_EDITOR_TYPOGRAPHY_API

@@ -124,12 +124,6 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
-    /** Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes. Since host API 1.11. */
-    "agent.listConversationActivity": {
-      params: { sessionIds: string[] }
-      result: { conversations: { sessionId: string; createdAt: number | null; lastMessageAt: number | null; unread: boolean | null; latestReplyRevision: string | null }[] }
-      surfaces: "worker"
-    }
     /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. Since host API 1.2. */
     "plugin.request": {
       params: { name: string; input?: JsonValue; timeoutMs?: number }
@@ -284,6 +278,12 @@ declare module 'orca/host' {
     "agent.listSessions": {
       params: { workspaceId?: string; limit?: number } | undefined
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
+      surfaces: "worker"
+    }
+    /** Reads native unread and message activity for up to 32 known local Orca conversation IDs. Unknown values are null. No conversation content, titles, or read-state changes. Since host API 1.11. */
+    "agent.listConversationActivity": {
+      params: { sessionIds: string[] }
+      result: { conversations: { sessionId: string; createdAt: number | null; lastMessageAt: number | null; unread: boolean | null; latestReplyRevision: string | null }[] }
       surfaces: "worker"
     }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. Since host API 1.6. */

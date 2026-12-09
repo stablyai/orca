@@ -30,9 +30,11 @@ it('never discloses a teammate chat id; revocation before delivery and a remote 
         deletedChats: { hasSession: () => false }
       }
     },
-    onJournalPublication: (f: typeof journal) => {
-      journal = f
-      return () => {}
+    observeJournalPublications: {
+      onAnySession: (f: typeof journal) => {
+        journal = f
+        return () => {}
+      }
     }
   })
   const delivered: unknown[] = []
