@@ -230,3 +230,15 @@ it.each([
   expect(mime.inReplyTo).toBe(inReplyTo)
   expect(mime.references).toBe(references)
 })
+
+it('replies all to the mailboxes inside recipient groups', async () => {
+  const grouped = replyApi(['INBOX'], {
+    From: 'sender@example.net',
+    To: 'Team: reader@example.com, alice@example.com, bob@example.com;',
+    Cc: 'Undisclosed recipients:;',
+    Subject: 'Plan'
+  })
+  const { mime } = await reply(grouped, { replyAll: true })
+  expect(mime.to).toEqual(['sender@example.net'])
+  expect(mime.cc).toEqual(['alice@example.com', 'bob@example.com'])
+})

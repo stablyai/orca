@@ -1,0 +1,88 @@
+import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportSummary,
+  BrowserHistoryEntry
+} from '../workspaces/browser-workspace-types'
+import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-cookie-clear'
+
+export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'extensions'
+
+export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
+
+export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
+
+export type BrowserCookiesImportCategoryResult = {
+  status: BrowserImportCategoryStatus
+  importedCookies: number
+  skippedCookies: number
+  writeRejectedCookies?: number
+  summary?: BrowserCookieImportSummary
+  reasonCode?: string
+  reasonParams?: BrowserCookieImportFailureParams
+  reasonDetail?: string
+  error?: string
+  warning?: string
+  googleCookieClearTarget?: GoogleCookieClearLocalReceipt
+}
+
+export type BrowserPasswordsImportCategoryResult = {
+  status: BrowserImportCategoryStatus
+  imported: number
+  duplicates: number
+  conflicts: number
+  invalid: number
+  undecryptable: number
+  error?: string
+  warning?: string
+}
+
+export type BrowserHistoryImportCategoryResult = {
+  status: BrowserImportCategoryStatus
+  importedCount: number
+  skippedCount: number
+  entries?: BrowserHistoryEntry[]
+  error?: string
+}
+
+export type BrowserExtensionImportSkippedItem = {
+  id: string
+  name: string
+  reason: string
+}
+
+export type BrowserExtensionsImportCategoryResult = {
+  status: BrowserImportCategoryStatus
+  installedCount: number
+  alreadyInstalledCount: number
+  installedNames: string[]
+  skippedItems: BrowserExtensionImportSkippedItem[]
+  error?: string
+}
+
+export type BrowserDataImportCategoryResults = {
+  passwords?: BrowserPasswordsImportCategoryResult
+  cookies?: BrowserCookiesImportCategoryResult
+  history?: BrowserHistoryImportCategoryResult
+  extensions?: BrowserExtensionsImportCategoryResult
+}
+
+export type BrowserDataImportRequest = {
+  profileId: string
+  browserFamily: string
+  browserProfile?: string
+  categories: BrowserDataImportSelection
+  sshTargetId?: string
+}
+
+export type BrowserDataImportResult =
+  | {
+      ok: true
+      browserFamily: string
+      browserLabel: string
+      profileLabel?: string
+      categories: BrowserDataImportCategoryResults
+    }
+  | {
+      ok: false
+      reason: string
+    }

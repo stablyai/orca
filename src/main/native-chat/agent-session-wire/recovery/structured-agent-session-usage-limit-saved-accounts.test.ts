@@ -7,6 +7,11 @@ import {
   resetAgyDirectLoginRevisionForTesting
 } from '../../../antigravity/agy-direct-login-revision'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { usageLimitLimitedAccountMethodForCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
+import { structuredStatusSummariesEqual } from '../observations/structured-agent-session-status-summary-equality'
+import type { UsageLimitAccountLabel } from './structured-agent-session-usage-limit-account-types'
+import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
@@ -38,7 +43,13 @@ function chat(fence: number, launchedOn: string) {
   }
 }
 
-function host(records: Record<string, ReturnType<typeof chat>>, selected: () => string) {
+function host(
+  records: Record<string, ReturnType<typeof chat>>,
+  selected: () => string,
+  accountLabel = (_provider: string, id: string): UsageLimitAccountLabel | undefined => ({
+    label: `${id}@example.com`
+  })
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
   return {
     store: { getRecord: (id: string) => records[id] },
@@ -46,7 +57,7 @@ function host(records: Record<string, ReturnType<typeof chat>>, selected: () => 
     usageLimitAutoContinue: {
       accountWitness: () => selected(),
       launchAccountId: () => selected(),
-      accountLabel: (_provider: string, id: string) => `${id}@example.com`
+      accountLabel
     }
   } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
 }
@@ -112,6 +123,44 @@ it('waits for the account it moved to when that account is known to be out of qu
   expect(verdict.resetsAt).toBe(personalResets)
   expect(verdict.limitedAccount).toBe('personal@example.com')
   expect(holds.ready('chat', cut('turn-1', 3), SWITCHED + 20_000)).toBe(false)
+})
+
+it("publishes the limited account's sign-in method for its own cut only", async () => {
+  const holds = new UsageLimitAccountHolds()
+  const keyResets = ENDED + 5 * 3_600_000
+  const limited = host(
+    { chat: chat(3, 'auth:oauth-personal'), other: chat(7, 'auth:gemini-api-key') },
+    () => 'auth:gemini-api-key',
+    agyUsageLimitAccounts().accountLabel
+  )
+  await holds.attribute('other', limited, cut('turn-9', 7, keyResets), SWITCHED)
+  await holds.attribute('chat', limited, cut('turn-1', 3), SWITCHED)
+  const verdict = holds.verdict('chat', cut('turn-1', 3), SWITCHED + 1)
+  const published = publishedUsageLimitContinue(cut('turn-1', 3), verdict, 'scheduled')
+  expect(published).toMatchObject({
+    limitedAccount: 'Gemini API key',
+    limitedAccountMethod: 'gemini-api-key'
+  })
+  expect(
+    [cut('turn-1', 3), cut('turn-2', 3), cut('turn-1', 3, RESETS + 1)].map((shown) =>
+      usageLimitLimitedAccountMethodForCut(published, shown)
+    )
+  ).toEqual(['gemini-api-key', undefined, undefined])
+
+  const summary: AgentSessionStatusSummary = {
+    sessionId: 'chat',
+    workspaceId: 'ws-1',
+    agent: 'antigravity',
+    status: 'idle',
+    latestPrompt: '',
+    updatedAt: SWITCHED,
+    usageLimitContinue: published
+  }
+  const { limitedAccountMethod: _, ...unnamed } = published
+  expect(structuredStatusSummariesEqual(summary, { ...summary })).toBe(true)
+  expect(structuredStatusSummariesEqual(summary, { ...summary, usageLimitContinue: unnamed })).toBe(
+    false
+  )
 })
 
 it('keeps the cut reset while the agent that hit it has open work, then frees the chat', async () => {

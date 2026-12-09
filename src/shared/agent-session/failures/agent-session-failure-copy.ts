@@ -220,7 +220,14 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sessionRestoredWithHistory:
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
-    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  agentSwitchUnavailable:
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+  agentSwitchNoAccount:
+    "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+  agentSwitchDropsApprovals:
+    "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+  agentSwitchFailed: "Couldn't switch agents, so this chat stays on {{agent}}."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
@@ -231,6 +238,7 @@ export type AgentSessionFailureCopyValues = {
   installedVersion?: string
   minimumVersion?: string
   agent?: string
+  targetAgent?: string
   plugin?: string
   command?: string
   loginCommand?: string

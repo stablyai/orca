@@ -25,7 +25,6 @@ export function createOpenConflictReview(
       let openedConflictFile = true
       let conflictFileId = absolutePath
       set((s) => {
-        const conflict = toOpenConflictMetadata(entry)
         const reviewFile = s.openFiles.find((file) => file.id === reviewFileId)
         const contentOwner = reviewFile
           ? {
@@ -46,6 +45,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
+        const conflict = toOpenConflictMetadata(entry, existing)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

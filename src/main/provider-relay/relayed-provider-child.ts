@@ -9,9 +9,10 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
+import { RelayedProviderAttachSnapshot } from './relayed-provider-attach-snapshot'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
-import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
+import type { RelayedProviderOutput, ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import {
   attachContinuation,
@@ -85,12 +86,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   private handingOff = false
   private readonly exitCleanup: RelayedProviderExitCleanup
   private transportEpoch = 0
+  /** Whether the work its daemon tracked at the attach still holds (an unopened hand-back). */
+  readonly attachSnapshot = new RelayedProviderAttachSnapshot()
 
   constructor(private readonly options: RelayedProviderChildOptions) {
     super()
     this.pid = options.pid
     this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
-    this.output = new RelayedProviderOutput({
+    this.output = this.attachSnapshot.output({
       stdout: this.stdout,
       ack: (seq, keepFrom, flags, signal) =>
         this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
@@ -151,6 +154,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       exit: (exit) => this.end(exit, false),
       disconnected: (explicit) => {
         this.transportEpoch++
+        this.attachSnapshot.spend()
         this.output.kept.cancelPreamble()
         this.output.pauseAcks()
         if (!explicit) {
@@ -254,10 +258,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   /** The agent keeps running under the daemon; this app stops seeing it. A policy given as a
    *  function is read once nothing more is read, so its open work covers every line handled. */
-  async detach(
-    policy: ProviderRelayDetachPolicy | (() => ProviderRelayDetachPolicy),
-    waitMs?: number
-  ): Promise<void> {
+  async detach(policy: RelayedDetachPolicy, waitMs?: number): Promise<void> {
     if (this.state === 'exited' || this.handedOff) {
       return
     }

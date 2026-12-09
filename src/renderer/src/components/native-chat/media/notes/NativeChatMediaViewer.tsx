@@ -166,7 +166,7 @@ function ViewerBody({
   const showWidePanel = annotating && !panelHidden && !narrow
   const showNarrowSheet = annotating && !panelHidden && narrow
   const { notes } = editor
-  // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
+  // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(
     (): void => viewportRef.current?.focus({ preventScroll: true }),
     []
@@ -327,7 +327,7 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
+            'relative size-full touch-none overflow-hidden outline-none',
             !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >

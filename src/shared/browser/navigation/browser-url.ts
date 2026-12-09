@@ -175,7 +175,13 @@ export function normalizeKagiSessionLink(rawLink: string): string | null {
 }
 
 export function redactKagiSessionToken(rawUrl: string): string {
-  if (!rawUrl.includes('?')) {
+  const queryIndex = rawUrl.indexOf('?')
+  if (queryIndex === -1) {
+    return rawUrl
+  }
+  // Fast-path only plain ASCII prefixes that cannot normalize to kagi.com via percent-decoding or IDNA.
+  const prefix = rawUrl.slice(0, queryIndex)
+  if (!/[%\t\r\n\u0080-\uffff]/.test(prefix) && !/kagi\.com/i.test(prefix)) {
     return rawUrl
   }
   try {

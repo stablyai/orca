@@ -139,7 +139,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     path: ['calendar', 'update'],
     summary: 'Change a calendar event: time, title, place, guests, Meet link',
     usage:
-      'orca calendar update <calendar:…:event:…> [--title <text>] [--start <time|day>] [--end <time|day> | --duration <30m>] [--tz <zone>] [--where <text>] [--body <text> | --body-file <path|->] [--with <email>] [--without <email>] [--meet] [--series] [--no-notify] [--account <email>] [--json]',
+      'orca calendar update <calendar:…:event:…> [--title <text>] [--start <time|day>] [--end <time|day> | --duration <30m>] [--all-day] [--tz <zone>] [--where <text>] [--body <text> | --body-file <path|->] [--with <email>] [--without <email>] [--meet] [--series] [--no-notify] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'ref',
@@ -147,6 +147,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'start',
       'end',
       'duration',
+      'all-day',
       'tz',
       'where',
       'body',
@@ -161,16 +162,18 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     ],
     positionalArgs: ['ref'],
     repeatableFlags: ['with', 'without'],
-    booleanFlags: ['meet', 'series', 'no-notify'],
+    booleanFlags: ['all-day', 'meet', 'series', 'no-notify'],
     notes: [
       AS_OWNER,
       'Only what you pass changes; a new --start keeps the event’s length. --with invites people, --without uninvites them.',
+      'A timed event becomes all-day with --start <day> --all-day (one day unless --end <last day>); an all-day event becomes timed with --start <time> (30 minutes unless --end or --duration).',
       'Pass --where "" (or --where=) to clear the location.',
       ONE_OCCURRENCE,
       NOTIFY
     ],
     examples: [
       'orca calendar update calendar:primary:event:7a1b2c_20261105T190000Z --start 2026-11-05T15:00',
+      'orca calendar update calendar:primary:event:7a1b2c --start 2026-11-06 --all-day',
       'orca calendar update calendar:primary:event:7a1b2c --with ana@acme.dev'
     ]
   },

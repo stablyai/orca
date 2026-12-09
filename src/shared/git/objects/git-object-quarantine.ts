@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, readdir, rename, stat } from 'node:fs/promises'
+import { mkdtemp, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
@@ -94,33 +94,6 @@ async function quarantineAlternates(objects: GitObjectsDirectory): Promise<strin
     : realStore
 }
 
-/** Retain partial-clone fetch packs so future checks do not redownload blobs; merge-tree’s throwaway writes are loose objects. */
-async function keepFetchedPacks(scratchHostPath: string, objectsHostPath: string): Promise<void> {
-  const path = pathApiForGitPath(objectsHostPath)
-  const scratchPackDir = path.join(scratchHostPath, 'pack')
-  // Ignore in-progress tmp_pack files; only pack- files are usable.
-  const files = (await readdir(scratchPackDir).catch(() => [])).filter((file) =>
-    file.startsWith('pack-')
-  )
-  // Move .idx last because Git discovers packs through their indexes.
-  const ordered = [
-    ...files.filter((file) => !file.endsWith('.idx')),
-    ...files.filter((file) => file.endsWith('.idx'))
-  ]
-  for (const file of ordered) {
-    const target = path.join(objectsHostPath, 'pack', file)
-    // Content-hashed pack names can reuse existing files, as Git does.
-    const exists = await lstat(target).then(
-      () => true,
-      () => false
-    )
-    if (!exists) {
-      // Stop on the first failure so no index lands without its pack.
-      await rename(path.join(scratchPackDir, file), target)
-    }
-  }
-}
-
 /** Resolves the objects dir once per quarantine; each run gets its own scratch dir. */
 export function createGitObjectQuarantine(
   resolveObjectsDirectory: () => Promise<GitObjectsDirectory | undefined>
@@ -152,9 +125,6 @@ export function createGitObjectQuarantine(
       }
       const scratch = scratchHostPath
       const cleanUp = async (): Promise<void> => {
-        await keepFetchedPacks(scratch, objects.hostPath).catch((error: unknown) => {
-          console.warn('[git-object-quarantine] could not keep a fetched pack', error)
-        })
         await removeTree(scratch).catch((error: unknown) => {
           // Quarantine starts only after --write-tree support (2.38+), whose gc can prune leftover tmp_* dirs.
           console.warn('[git-object-quarantine] could not remove scratch dir', scratch, error)

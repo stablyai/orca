@@ -288,6 +288,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   } finally {
     // Settle at the child’s own fence, then release on proven root exit even if writes fail; next open retries recovery.
     let released = false
+    let settledCleanly = false
     if (settlement) {
       const settled = await settleStructuredAgentSessionLeftovers({
         store: context.store,
@@ -298,15 +299,20 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       })
       if (!settled.ok) {
         logExitFailure(context, sessionId, 'exit-settlement', settled.error)
+      } else {
+        settledCleanly = settled.planned === 0
       }
     }
+    const cleanIdleEvict =
+      expected && !exitedDuringStartup && (close?.cause ?? 'evict') === 'evict' && settledCleanly
     released = await releaseExitedStructuredAgentSessionOwner(
       context,
       sessionId,
       child.fence,
       { ...exit, expected },
       observedAt,
-      exitedDuringStartup ? undefined : session.journal
+      exitedDuringStartup ? undefined : session.journal,
+      cleanIdleEvict
     )
     endChild()
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.
