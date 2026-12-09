@@ -40,8 +40,19 @@ pub fn agent_item_subagent_id(item: &Value) -> Option<&str> {
 }
 
 pub fn is_context_clear(body: &Value) -> bool {
-    body.get("kind").and_then(Value::as_str) == Some("status")
-        && body.get("contextClear").and_then(Value::as_bool) == Some(true)
+    if body.get("kind").and_then(Value::as_str) != Some("status") {
+        return false;
+    }
+    let marker = &body["contextClear"];
+    marker.as_bool() == Some(true) || is_context_boundary(marker)
+}
+
+fn is_context_boundary(marker: &Value) -> bool {
+    let operation_id = marker["operationId"].as_str();
+    let is_index = |key: &str| marker[key].as_u64().is_some_and(|v| v <= i64::MAX as u64);
+    operation_id.is_some_and(|id| !id.is_empty() && id.encode_utf16().count() <= 512)
+        && is_index("afterFence")
+        && is_index("clearedAt")
 }
 
 pub fn read_turn(body: &Value) -> Option<&Value> {
@@ -1210,7 +1221,25 @@ pub fn _unused_placeholders(_h: &HashMap<String, String>, _s: &HashSet<String>) 
 
 #[cfg(test)]
 mod tests {
-    use super::strip_sent_image_prompt_markers;
+    use super::{is_context_clear, latest_context_facts, strip_sent_image_prompt_markers};
+    use serde_json::json;
+
+    #[test]
+    fn context_clear_object_resets_usage_before_later_turns() {
+        let clear = json!({"kind": "status", "contextClear": {"operationId": "op-1", "afterFence": 3, "clearedAt": 9}});
+        assert!(is_context_clear(&clear));
+        let items = vec![
+            json!({"sequence": 1, "body": {"kind": "turn", "contextUsage": {"used": {"kind": "percentage", "value": 40}}}}),
+            json!({"sequence": 2, "body": clear}),
+            json!({"sequence": 3, "body": {"kind": "turn", "contextUsage": {"window": {"size": 8}}}}),
+        ];
+        assert_eq!(latest_context_facts(&items, 0), json!({"window": {"size": 8}}));
+    }
+
+    #[test]
+    fn partial_clear_object_is_not_a_boundary() {
+        assert!(!is_context_clear(&json!({"kind": "status", "contextClear": {"operationId": ""}})));
+    }
 
     #[test]
     fn backtick_opener_with_backtick_in_info_string_is_prose() {
