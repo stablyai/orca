@@ -1,4 +1,5 @@
-import { readdir, stat } from 'node:fs/promises'
+// Why: Electron's patched fs lists a *.asar as a folder and holds it open on Windows.
+import { readdirWithFileTypes, stat } from '../../../filesystem/asar-transparent-fs'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -11,20 +12,20 @@ import {
 } from '../../../../shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
-  const trimmed = pathValue.trim() || '~'
-  if (trimmed.includes('\0')) {
+  const value = pathValue.trim() === '' ? '~' : pathValue
+  if (value.includes('\0')) {
     throw new Error('Path cannot contain null bytes')
   }
-  if (trimmed === '~') {
+  if (value === '~') {
     return homedir()
   }
-  if (/^~[\\/]/.test(trimmed)) {
-    return resolve(homedir(), trimmed.slice(2))
+  if (/^~[\\/]/.test(value)) {
+    return resolve(homedir(), value.slice(2))
   }
-  if (isAbsolute(trimmed)) {
-    return resolve(trimmed)
+  if (isAbsolute(value)) {
+    return resolve(value)
   }
-  return resolve(homedir(), trimmed)
+  return resolve(homedir(), value)
 }
 
 // Follow symlinked directories; Dirent alone reports false. Broken/looped links remain files (ENOENT/ELOOP).
@@ -51,12 +52,22 @@ export async function browseServerDirectory(
   if (isServerDriveListRequest(pathValue)) {
     return listWindowsDrives()
   }
-  const dirPath = resolveServerBrowsePath(pathValue)
-  const dirStat = await stat(dirPath)
+  let dirPath = resolveServerBrowsePath(pathValue)
+  // Why: a listed name may end in whitespace, so the exact path wins; typed paths keep their trim.
+  let dirStat = await stat(dirPath).catch((error: unknown) => {
+    if (pathValue.trim() === pathValue) {
+      throw error
+    }
+    return null
+  })
+  if (!dirStat) {
+    dirPath = resolveServerBrowsePath(pathValue.trim())
+    dirStat = await stat(dirPath)
+  }
   if (!dirStat.isDirectory()) {
     throw new Error(`${dirPath} is not a directory`)
   }
-  const entries = await readdir(dirPath, { withFileTypes: true })
+  const entries = await readdirWithFileTypes(dirPath)
   const mapped = await Promise.all(
     entries
       .filter((entry) => entry.name !== '.' && entry.name !== '..')

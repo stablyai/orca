@@ -99,6 +99,28 @@ describe('FileExplorerHostList', () => {
     expect(shouldIgnoreFileExplorerKeyTarget(row ?? null)).toBe(true)
   })
 
+  it('tells an empty folder apart from a filter that matches nothing', async () => {
+    await render({ ...hostMode([codes, documents]), filterQuery: 'zzz' })
+    expect(container.textContent).toContain("No matches for 'zzz'")
+    expect(container.textContent).not.toContain('No files in this folder')
+
+    await render({ ...hostMode([]), filterQuery: 'zzz' })
+    expect(container.textContent).toContain('No files in this folder')
+  })
+
+  it('calls an empty host-filtered page a filter miss, not an empty folder', async () => {
+    const filtered = {
+      resolvedPath: '/big',
+      pathFlavor: 'posix' as const,
+      total: 0,
+      hasMore: false
+    }
+    await render({ ...hostMode([], { listing: { ...filtered, entries: [] } }), filterQuery: 'zzz' })
+
+    expect(container.textContent).toContain("No matches for 'zzz'")
+    expect(container.textContent).not.toContain('No files in this folder')
+  })
+
   it('mounts only a window of rows for very large folders', async () => {
     const many = Array.from({ length: 5_000 }, (_, index) => ({
       name: `f${index}`,

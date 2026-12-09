@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
+  filterForListing,
   hostFilterRefetchPath,
   planHostFileOpen,
   resolveHostEntry,
@@ -144,7 +145,7 @@ export function useFileExplorerHostBrowser({
         return
       }
       const generation = ++listingGenerationRef.current
-      const listedFor = filterRef.current
+      const listedFor = filterForListing(dirPath, sessionRef.current, filterRef.current)
       setSession((prev) =>
         prev?.key === sessionKey
           ? { ...prev, pendingPath: dirPath }

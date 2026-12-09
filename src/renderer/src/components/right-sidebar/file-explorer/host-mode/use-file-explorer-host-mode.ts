@@ -82,6 +82,15 @@ export function useFileExplorerHostMode({
     worktreePath,
     filter: { query: filterQuery, showDotfiles }
   })
+  // Why: a filter belongs to the folder it was typed in; refreshing the same folder keeps it.
+  const listedPath = browser.listing?.resolvedPath ?? null
+  const [filteredPath, setFilteredPath] = useState(listedPath)
+  if (filteredPath !== listedPath) {
+    setFilteredPath(listedPath)
+    if (filteredPath !== null) {
+      setFilterQuery('')
+    }
+  }
 
   const enter = useCallback(() => {
     if (hostKey && activeWorktreeId) {
@@ -93,7 +102,9 @@ export function useFileExplorerHostMode({
     setFilterQuery('')
   }, [])
 
-  // Why: a workspace Contents search (seed or focus request) must be visible, not run behind the Host overlay.
+  // Why: a workspace Contents search (seed or focus request) or a Reveal in Explorer must be
+  // visible, not run behind the Host overlay. Exiting here lands in the same commit the tree
+  // first handles the request in, so the tree is uncovered by then.
   useEffect(() => {
     if (!active || !activeWorktreeId) {
       return
@@ -101,9 +112,11 @@ export function useFileExplorerHostMode({
     return useAppStore.subscribe((state, prev) => {
       const next = state.fileSearchStateByWorktree[activeWorktreeId]
       const before = prev.fileSearchStateByWorktree[activeWorktreeId]
+      const reveal = state.pendingExplorerReveal
       if (
         next?.seedRequestId !== before?.seedRequestId ||
-        next?.focusRequestId !== before?.focusRequestId
+        next?.focusRequestId !== before?.focusRequestId ||
+        (reveal !== prev.pendingExplorerReveal && reveal?.worktreeId === activeWorktreeId)
       ) {
         exit()
       }

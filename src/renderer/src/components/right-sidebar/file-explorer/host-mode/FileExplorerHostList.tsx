@@ -61,6 +61,23 @@ export function FileExplorerHostList({
       isLoading={browser.showLoading && !browser.listing}
       error={browser.error}
       isEmpty={browser.listing !== null && entries.length === 0}
+      emptyMessage={
+        // Why: a paged reply was filtered by the host, so an empty one is a miss, not an empty folder.
+        deferredQuery.trim() && (listingEntries?.length || browser.listing?.hasMore !== undefined)
+          ? isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
+            ? t(
+                'auto.components.sidebar.RemoteFileBrowser.largeInputNoMatches',
+                'No matches for this long input'
+              )
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.00c4235c10',
+                "No matches for '{{value0}}'",
+                {
+                  value0: deferredQuery
+                }
+              )
+          : undefined
+      }
       scopedToFolder
     />
   )

@@ -1,4 +1,5 @@
 import { joinPath } from '@/lib/path'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
 import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
@@ -39,7 +40,9 @@ export function getHostBrowseSource(
 }
 
 export function hasDesktopHostBrowseApi(): boolean {
+  // Why: the web client's window.api answers every missing member with a callable fallback.
   return (
+    !isWebClientLocation() &&
     typeof window.api.fs.browseHostDir === 'function' &&
     typeof window.api.fs.resolveHostBrowseEntry === 'function'
   )
@@ -143,6 +146,15 @@ export function hostFilterRefetchPath(
     session.listing !== null &&
     hostListingAnswers(session.listing, session.listedFor, filter)
   return answered ? null : path
+}
+
+/** Another folder is listed unfiltered: useFileExplorerHostMode clears the filter once it shows. */
+export function filterForListing(
+  dirPath: string,
+  session: { listing: HostDirectoryListing | null } | null,
+  filter: HostBrowseFilter
+): HostBrowseFilter {
+  return dirPath === session?.listing?.resolvedPath ? filter : { ...filter, query: '' }
 }
 
 async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {

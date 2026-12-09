@@ -523,6 +523,24 @@ describe('useFileExplorerHostBrowser filter refetch and page loads', () => {
     expect(latest.listing?.resolvedPath).toBe('/big/dsrc')
   })
 
+  it('lists an entered folder once, unfiltered, when entering it clears the filter', async () => {
+    await render({ active: true, source: remote, query: 'd' })
+    fetchListingMock.mockResolvedValueOnce(at('/big', ['dsrc'], true))
+    await run(() => latest.navigate('/big'))
+    fetchListingMock.mockImplementation(async (_source: unknown, path: string) =>
+      at(path, ['inner'], false)
+    )
+
+    await run(() => latest.navigate('/big/dsrc'))
+    // Why: useFileExplorerHostMode clears the filter once another folder's listing shows.
+    await render({ active: true, source: remote, query: '' })
+    await debounce()
+
+    expect(fetchListingMock.mock.calls.slice(2).map((call) => [call[1], call[2].query])).toEqual([
+      ['/big/dsrc', '']
+    ])
+  })
+
   it('keeps the parent opened right after clearing a host-side filter', async () => {
     await render({ active: true, source: remote, query: 'x' })
     fetchListingMock.mockResolvedValueOnce(at('/a/b', ['x1'], false))

@@ -87,4 +87,21 @@ describe('files.browseServerDir paging', () => {
     expect(names(matching)).toEqual(['file2.txt'])
     expect(matching).toMatchObject({ total: 2, hasMore: true })
   })
+
+  it('pages a folder whose name ends in whitespace, not its trimmed sibling', async () => {
+    await mkdir(join(root, 'src '))
+    for (const name of ['one', 'two']) {
+      await writeFile(join(root, 'src ', name), '')
+    }
+
+    const first = await browse({ path: join(root, 'src '), limit: 1 })
+    const rest = await browse({
+      path: join(root, 'src '),
+      limit: 1,
+      after: { name: 'one', isDirectory: false }
+    })
+
+    expect([...names(first), ...names(rest)]).toEqual(['one', 'two'])
+    expect(rest).toMatchObject({ resolvedPath: join(root, 'src '), total: 2, hasMore: false })
+  })
 })
