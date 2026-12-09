@@ -323,7 +323,7 @@ describe('TerminalUsageLimit', () => {
     expect(team.restarted).toEqual([])
   })
 
-  it('moves spent-account panes at turn end (normal finish or concurrent switch) with no second switch', async () => {
+  it('leaves a pane whose turn ended normally on a spent account, and moves a limited pane after a concurrent switch', async () => {
     const normal = makeClaudeHarness({
       row: makeRow({ mainAgent: { state: 'done', stateStartedAt: NOW - 1000 } }),
       hostAccount: 'acc-b',
@@ -333,7 +333,8 @@ describe('TerminalUsageLimit', () => {
     normal.trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
     expect(normal.switchSpy).not.toHaveBeenCalled()
-    expect(normal.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
+    // A restart drops the terminal's scrollback: only the pane that hit the limit pays it.
+    expect(normal.restarted).toEqual([])
 
     let setHost!: (next: string | null) => void
     const concurrent = makeClaudeHarness({
@@ -356,7 +357,7 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('moves a busy Antigravity pane at turn end and skips fleet inventory for unmovable team panes', async () => {
+  it('leaves an Antigravity pane whose turn ended normally on a spent account, and skips fleet inventory for unmovable team panes', async () => {
     const pty = makePty('pty-agy')
     const agyRow = makeRow({
       agentType: 'antigravity',
@@ -413,7 +414,7 @@ describe('TerminalUsageLimit', () => {
     })
     trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
-    expect(restarted).toEqual([{ ptyId: 'pty-agy', followupPrompt: undefined }])
+    expect(restarted).toEqual([])
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(

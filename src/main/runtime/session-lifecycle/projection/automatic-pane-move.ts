@@ -13,7 +13,6 @@ import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
-  beforeIdleMove?: (paneKey: string) => Promise<void>
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   restartAgentPaneInPlace: (
@@ -33,10 +32,9 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
 }
 
-/** Moves a usage-limited local terminal off its spent account once it is idle. */
+/** Moves a local terminal whose own turn hit a usage limit off its spent account once it is idle. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
-  private readonly notedLimitedByProvider = new Map<AutomaticSwitchProvider, Set<string>>()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
@@ -46,26 +44,10 @@ export class AutomaticPaneMover {
     return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
   }
 
-  noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider) ?? new Set()
-    this.notedLimitedByProvider.set(provider, set)
-    set.add(paneKey)
-  }
-
-  unnoteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
-    const set = this.notedLimitedByProvider.get(provider)
-    set?.delete(paneKey)
-    if (set?.size === 0) {
-      this.notedLimitedByProvider.delete(provider)
-    }
-  }
-
-  /** Moves one already-idle pane off a spent account onto the host's current account. */
   movePane(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
-    pane: AutomaticSwitchTerminalPane,
-    options?: { continueAfterLimit?: boolean }
+    pane: AutomaticSwitchTerminalPane
   ): Promise<boolean> {
     const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(async () => {
@@ -92,13 +74,7 @@ export class AutomaticPaneMover {
         ) {
           return false
         }
-        return this.restartPane(
-          provider,
-          terminal,
-          pane,
-          target,
-          options?.continueAfterLimit === true
-        )
+        return this.restartPane(provider, terminal, pane, target)
       })
       .catch((error: unknown) => {
         console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -112,21 +88,16 @@ export class AutomaticPaneMover {
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    targetAccount: string | null,
-    continueAfterLimit: boolean
+    targetAccount: string | null
   ): Promise<boolean> {
     try {
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.hostAccount() === targetAccount &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
-      const followupPrompt =
-        continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-          : undefined
-      if (!continueAfterLimit && !this.notedLimitedByProvider.get(provider)?.has(pane.paneKey)) {
-        await this.deps.beforeIdleMove?.(pane.paneKey)
-      }
+      const followupPrompt = this.continuesAfterLimit()
+        ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+        : undefined
       const result = await this.deps.restartAgentPaneInPlace(
         pane.pty.ptyId,
         {
@@ -146,7 +117,7 @@ export class AutomaticPaneMover {
         })
         return false
       }
-      // Record targetAccount even if another switch landed mid-spawn so the queued pass moves it onward.
+      // Record targetAccount even if another switch landed mid-spawn, so a later move compares against it.
       terminal.noteRestarted?.(result.ptyId, targetAccount, {
         previousPtyId: pane.pty.ptyId,
         session: pane.session
