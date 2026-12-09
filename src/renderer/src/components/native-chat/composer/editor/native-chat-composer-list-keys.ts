@@ -60,9 +60,11 @@ export function handleNativeChatListKey(
     return false
   }
   const change = changeFor(event, input.value, from, to)
-  if (!change || !input.applyTextChange(change)) {
+  if (!change) {
     return false
   }
+  // A rejected edit still owns the key. Falling through would send the draft.
+  input.applyTextChange(change)
   event.preventDefault()
   return true
 }
