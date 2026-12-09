@@ -1,14 +1,9 @@
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  claudeLaunchAccountId,
-  type ClaudeHostFolders
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
-import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   claudePooledUsageLimit,
   claudeStopFailureFact
@@ -20,6 +15,11 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import {
+  createClaudeHostSnapshotReader,
+  type ClaudeHostSettingsStore,
+  type ClaudeHostSnapshot
+} from './claude-host-snapshot-cache'
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 
 type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
@@ -39,20 +39,9 @@ export type AutomaticTerminalRuntime = {
   readonly handleByPtyId: ReadonlyMap<string, string>
   readonly claudeAgentTeams: { holdsHandle(handle: string): boolean }
   readonly accounts: {
-    getClaudeAccountsSnapshot(): ClaudeHostFolders & { activeAccountId: string | null }
+    getClaudeAccountsSnapshot(): ClaudeHostSnapshot
   }
-  readonly store: () =>
-    | {
-        getSettings(): Partial<
-          Pick<
-            GlobalSettings,
-            | 'activeClaudeManagedAccountId'
-            | 'activeClaudeManagedAccountIdsByRuntime'
-            | 'claudeManagedAccounts'
-          >
-        >
-      }
-    | undefined
+  readonly store: ClaudeHostSettingsStore
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
@@ -92,20 +81,7 @@ const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'ant
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
 ): AutomaticSwitchTerminalAdapter {
-  let cachedKey: string | null = null
-  let cachedSnapshot: (ClaudeHostFolders & { activeAccountId: string | null }) | null = null
-  const getSnapshot = () => {
-    // Why the saved selection too: a switch that keeps running sessions bumps no epoch.
-    const settings = rt.store()?.getSettings()
-    const host = settings ? normalizeClaudeRuntimeSelection(settings).host : null
-    const key = `${rt.getClaudeSelectionEpoch()}:${host ?? ''}`
-    if (cachedSnapshot && cachedKey === key) {
-      return cachedSnapshot
-    }
-    cachedKey = key
-    cachedSnapshot = rt.accounts.getClaudeAccountsSnapshot()
-    return cachedSnapshot
-  }
+  const getSnapshot = createClaudeHostSnapshotReader(rt)
   const isTeam = (ptyId: string) => {
     const handle = rt.handleByPtyId.get(ptyId)
     return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
