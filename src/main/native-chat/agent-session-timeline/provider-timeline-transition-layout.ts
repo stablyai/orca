@@ -1,3 +1,4 @@
+import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import {
   providerTimelineSettlementId,
   type ProviderTimelineContext
@@ -62,14 +63,21 @@ export function planProviderTimelineBarrier(
     streams.planRelease(plan, release)
     return
   }
-  const release =
-    event.type !== 'input.accepted'
-      ? (() => {
-          const agentId = 'producer' in event ? event.producer?.agentId : undefined
-          return (stream: ProviderTimelineStream) =>
-            !stream.named && stream.producer?.agentId === agentId
-        })()
-      : undefined
+  const keepsOpenText =
+    event.type === 'input.accepted' ||
+    event.type === 'request.withdrawn' ||
+    event.type === 'request.subject' ||
+    (event.type === 'item.update' &&
+      event.body.kind === 'message' &&
+      event.body.role === 'system' &&
+      event.body.blocks.some(isBackgroundTaskBlock))
+  const release = !keepsOpenText
+    ? (() => {
+        const agentId = 'producer' in event ? event.producer?.agentId : undefined
+        return (stream: ProviderTimelineStream) =>
+          !stream.named && stream.producer?.agentId === agentId
+      })()
+    : undefined
   streams.planFlush(plan, replaced, release)
   if (replaced) {
     streams.planRelease(plan, (stream) => stream === replaced)

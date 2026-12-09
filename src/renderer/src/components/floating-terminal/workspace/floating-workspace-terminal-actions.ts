@@ -21,6 +21,7 @@ import { resolveBrowserWorkspaceOwner } from '../../../lib/browser/workspace/bro
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 import '../shortcuts/floating-workspace-shortcut-policy'
 
@@ -217,7 +218,8 @@ export function handleEmptyFloatingWorkspacePanelCloseShortcut(
   if (
     event.repeat ||
     !selectEmptyFloatingWorkspacePanelVisible(state) ||
-    !keybindingMatchesAction('tab.close', event, platform, keybindings, { context: 'app' })
+    !keybindingMatchesAction('tab.close', event, platform, keybindings, { context: 'app' }) ||
+    isModalBackdropShown()
   ) {
     return false
   }

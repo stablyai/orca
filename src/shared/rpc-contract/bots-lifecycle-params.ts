@@ -127,7 +127,9 @@ export const WorktreeReleaseBotHome = lazyZodSchema(() =>
   z.object({
     botHomeKey: z.string().regex(/^folder:.+/, 'A bot home is a folder workspace key.'),
     /** The computer the home is on: links to it from this server go too. Older senders omit it. */
-    installationId: z.string().min(1).optional()
+    installationId: z.string().min(1).optional(),
+    /** The deleted bot's id, so stamped `botOwner` rows on this host are released too. Older senders omit it. */
+    botId: z.string().min(1).optional()
   })
 )
 
