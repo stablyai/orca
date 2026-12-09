@@ -1,27 +1,41 @@
-import { link, lstat, mkdir } from 'node:fs/promises'
-import { basename, dirname, join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { lstat, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   getCodexSessionBackfillStateDirPath,
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
+import { runCodexSessionIndexHeal } from '../index/codex-session-index-heal'
 import {
-  isCodexSessionRolloutPath,
-  listCodexSessionBackfillFilesForDates
-} from './codex-session-backfill-date'
-import { runCodexSessionBackfillAndHealPass } from './codex-session-backfill-pass'
+  hasDueFailedHealThreads,
+  isOverflowHealRetryDue,
+  isUnsupportedHealRetryDue,
+  readCodexSessionIndexHealState,
+  type CodexSessionIndexHealPaths,
+  type PendingHealThread
+} from '../index/codex-session-index-heal-state'
+import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
+import {
+  captureCodexSessionBackfillMarkerGeneration,
+  markCodexSessionBackfillMarkerNeedsFullScan,
+  readCodexSessionBackfillBaseline,
+  writeCodexSessionBackfillMarker as writeBackfillMarker
+} from './codex-session-backfill-marker'
+import { resolveCodexSessionBackfillScanPlan } from './codex-session-backfill-scan-dates'
 import type {
   CodexSessionBackfillOptions,
   CodexSessionBackfillPaths,
   CodexSessionBackfillScanProgress,
   CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
+import {
+  backfillManagedCodexSessionsIntoSystemHome,
+  probeCodexBackfillTargetOrSkip
+} from './codex-session-backfill-walk'
 
-export { runCodexSessionBackfillAndHealPass }
+export { backfillManagedCodexSessionsIntoSystemHome, probeCodexBackfillTargetOrSkip }
 
-let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
+const SECONDARY_LEGACY_FILES = ['index-heal-ledger.jsonl', 'index-heal-complete.json'] as const
 
 /** Custom CODEX_HOME users need history where their own codex resume looks. */
 export function resolveCodexSessionBackfillPaths(
@@ -35,231 +49,150 @@ export function resolveCodexSessionBackfillPaths(
   }
 }
 
-export function startCodexSessionBackfillInBackground(
-  options: CodexSessionBackfillOptions = {},
-  systemCodexHomePathOverride?: string
-): Promise<CodexSessionBackfillSummary | null> {
-  if (backgroundBackfillTask) {
-    return backgroundBackfillTask
-  }
-  const task = runCodexSessionBackfillAndHealPass(
-    resolveCodexSessionBackfillPaths(systemCodexHomePathOverride),
-    options
-  ).catch((error: unknown) => {
-    console.warn('[codex-session-backfill] Background session backfill failed:', error)
-    return null
-  })
-  backgroundBackfillTask = task
-  void task.finally(() => {
-    if (backgroundBackfillTask === task) {
-      backgroundBackfillTask = null
-    }
-  })
-  return task
-}
-
-/** Hardlink mutable rollouts without replacing existing targets; cross-volume snapshots cannot stay coherent. */
-export async function backfillManagedCodexSessionsIntoSystemHome(
+export async function runCodexSessionBackfillAndHealPass(
   paths: CodexSessionBackfillPaths,
-  options: CodexSessionBackfillOptions = {},
-  progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false }
-): Promise<CodexSessionBackfillSummary> {
-  const summary: CodexSessionBackfillSummary = {
-    stopped: false,
-    scannedFiles: 0,
-    linkedFiles: 0,
-    copiedFiles: 0,
-    skippedExistingFiles: 0,
-    skippedArchivedFiles: 0,
-    skippedUnexpectedFiles: 0,
-    skippedSymlinkFiles: 0,
-    skippedUnsupportedFilesystemFiles: 0,
-    failedDirectories: 0,
-    failedFiles: 0,
-    failedHealAuditRecords: 0
+  options: CodexSessionBackfillOptions = {}
+): Promise<CodexSessionBackfillSummary | null> {
+  const stateDir = dirname(paths.markerPath)
+  const hasLegacyAudit = await lstat(join(stateDir, 'audit.jsonl')).then(
+    () => true,
+    () => false
+  )
+  const healPaths: CodexSessionIndexHealPaths = {
+    systemSessionsRoot: paths.systemSessionsRoot,
+    healStatePath: join(stateDir, 'index-heal-state.json')
   }
-  const ensuredTargetDirectories = new Set<string>()
-  const managedSessionsRootExists = await checkManagedSessionsRoot(paths, summary)
-  if (managedSessionsRootExists) {
-    for await (const managedSessionFilePath of listCodexSessionBackfillFilesForDates(
-      paths.managedSessionsRoot,
-      options,
+  const now = options.healOptions?.now?.() ?? Date.now()
+  const loadedHealState = await readCodexSessionIndexHealState(healPaths)
+  if (loadedHealState.readError) {
+    return null
+  }
+  const recoveryScanNeeded =
+    hasLegacyAudit ||
+    loadedHealState.corrupt ||
+    isUnsupportedHealRetryDue(loadedHealState.state, now) ||
+    isOverflowHealRetryDue(loadedHealState.state, now)
+  const forceFullScan = options.fullScanRequired === true || recoveryScanNeeded
+  if (forceFullScan) {
+    // Pass newFullScanRequest=true on recovery so any in-progress cursor replays earlier chunks.
+    markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, recoveryScanNeeded)
+  }
+  const markerGeneration = captureCodexSessionBackfillMarkerGeneration()
+  const baseline = readCodexSessionBackfillBaseline(paths.markerPath, paths.systemSessionsRoot)
+  const scanPlan =
+    recoveryScanNeeded && options.boundedScan !== true
+      ? { boundedScan: false, scanFrom: undefined }
+      : resolveCodexSessionBackfillScanPlan(baseline, {
+          ...options,
+          fullScanRequired: forceFullScan
+        })
+  const runHeal = (items: readonly PendingHealThread[], hasMoreRecoveryChunks = false) =>
+    runCodexSessionIndexHeal(healPaths, items, {
+      ...options.healOptions,
+      now: () => now,
+      shouldStop: options.shouldStop,
+      loadedState: loadedHealState,
+      hasMoreRecoveryChunks
+    })
+  if (!scanPlan) {
+    if (hasDueFailedHealThreads(loadedHealState.state, now)) {
+      await runHeal([])
+    }
+    return null
+  }
+
+  const candidates = new Map<string, PendingHealThread>()
+  const progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false }
+  const summary = await backfillManagedCodexSessionsIntoSystemHome(
+    paths,
+    {
+      ...options,
+      ...scanPlan,
+      onHealCandidate: (targetPath) => {
+        options.onHealCandidate?.(targetPath)
+        const parsed = parseCodexRolloutThreadId(targetPath)
+        if (parsed) {
+          candidates.set(parsed.threadId, { ...parsed, rolloutPath: targetPath })
+        }
+      }
+    },
+    progress
+  )
+  if (summary.stopped || options.shouldStop?.() === true) {
+    logPassSummary(summary)
+    return summary
+  }
+
+  const heal = await runHeal([...candidates.values()], progress.truncated)
+  Object.assign(summary, {
+    healOutcome: heal.outcome,
+    healedThreads: heal.healedThreads,
+    missingHealThreads: heal.missingThreads,
+    failedHealThreads: heal.failedThreads
+  })
+  summary.stopped ||= heal.outcome === 'stopped'
+  const healSettled =
+    heal.outcome === 'completed' || heal.outcome === 'up-to-date' || heal.outcome === 'unsupported'
+  // Certify only after heal settles this pass's candidates so a crash reruns the same scan.
+  const coverage =
+    !scanPlan.scanFrom && (!scanPlan.boundedScan || (!baseline?.hasBaseline && !progress.truncated))
+      ? 'full'
+      : 'bounded'
+  if (
+    !summary.stopped &&
+    options.shouldStop?.() !== true &&
+    options.canWriteCompletionMarker?.() !== false &&
+    summary.failedFiles === 0 &&
+    summary.failedDirectories === 0 &&
+    healSettled
+  ) {
+    writeBackfillMarker(paths.markerPath, paths.systemSessionsRoot, summary, markerGeneration, {
+      coverage,
+      coveredScanDates: baseline?.pendingScanDates ?? [],
       progress,
-      () => {
-        // Incomplete walks must remain retryable instead of certifying unreadable dates.
-        summary.failedDirectories += 1
-      }
-    )) {
-      if (options.shouldStop?.()) {
-        // Opt-out permits at most the file mutation already in flight.
-        summary.stopped = true
-        break
-      }
-      summary.scannedFiles += 1
-      if (!isCodexSessionRolloutPath(paths.managedSessionsRoot, managedSessionFilePath)) {
-        summary.skippedUnexpectedFiles += 1
-        continue
-      }
-      // Sequential async writes bound disk pressure without blocking UI or PTY work.
-      await backfillOneManagedSessionFile(
-        paths,
-        managedSessionFilePath,
-        summary,
-        ensuredTargetDirectories,
-        options.onHealCandidate
-      )
+      resumed: !!scanPlan.scanCursor,
+      scanFrom: scanPlan.scanFrom,
+      retainPendingScanDates: options.retainPendingScanDates === true
+    })
+    if (hasLegacyAudit && coverage === 'full' && !progress.truncated) {
+      await removeLegacyFilesKeepTriggerLast(stateDir)
     }
   }
-  summary.scanTruncated = progress.truncated
-  summary.stopped ||= options.shouldStop?.() === true
+  logPassSummary(summary)
   return summary
 }
 
-export async function probeCodexBackfillTargetOrSkip(
-  summary: CodexSessionBackfillSummary,
-  systemSessionsRoot: string,
-  source: string,
-  target: string,
-  onHealCandidate?: (targetPath: string) => void
-): Promise<boolean> {
-  const plainTarget = target.replace(/\.zst$/, '')
-  const plain = await pathExists(plainTarget)
-  const existingTarget = plain
-    ? plainTarget
-    : (await pathExists(`${plainTarget}.zst`))
-      ? `${plainTarget}.zst`
-      : null
-  if (existingTarget) {
-    summary.skippedExistingFiles += 1
-    onHealCandidate?.(existingTarget)
-    return true
-  }
-  const archivedRoot = join(dirname(systemSessionsRoot), 'archived_sessions')
-  const name = basename(source).replace(/\.zst$/, '')
-  const checks = await Promise.all(
-    [join(archivedRoot, name), join(archivedRoot, `${name}.zst`)].map((p) =>
-      lstat(p).then(
-        () => 'archived' as const,
-        (error: unknown) => (isDefinitiveAbsence(error) ? ('absent' as const) : ('error' as const))
+/** Delete audit.jsonl last so any partial cleanup failure retries on the next pass. */
+async function removeLegacyFilesKeepTriggerLast(stateDir: string): Promise<void> {
+  const results = await Promise.all(
+    SECONDARY_LEGACY_FILES.map((name) =>
+      rm(join(stateDir, name), { force: true }).then(
+        () => true,
+        (error: unknown) => {
+          console.warn(`[codex-session-backfill] Failed to remove legacy ${name}:`, error)
+          return false
+        }
       )
     )
   )
-  if (checks.includes('archived')) {
-    summary.skippedArchivedFiles = (summary.skippedArchivedFiles ?? 0) + 1
-    return true
-  }
-  if (checks.includes('error')) {
-    summary.failedFiles += 1
-    return true
-  }
-  return false
-}
-
-async function checkManagedSessionsRoot(
-  paths: CodexSessionBackfillPaths,
-  summary: CodexSessionBackfillSummary
-): Promise<boolean> {
-  try {
-    await lstat(paths.managedSessionsRoot)
-    return true
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return false
-    }
-    // Access failures cannot count as absence and incorrectly certify completion.
-    summary.failedDirectories += 1
-    return false
+  if (results.every(Boolean)) {
+    await rm(join(stateDir, 'audit.jsonl'), { force: true }).catch((error: unknown) => {
+      console.warn('[codex-session-backfill] Failed to remove legacy audit.jsonl:', error)
+    })
   }
 }
 
-async function backfillOneManagedSessionFile(
-  paths: CodexSessionBackfillPaths,
-  managedSessionFilePath: string,
-  summary: CodexSessionBackfillSummary,
-  ensuredTargetDirectories: Set<string>,
-  onHealCandidate?: (targetPath: string) => void
-): Promise<void> {
-  if (await isSymbolicLink(managedSessionFilePath)) {
-    // Bridge symlinks already point into the system home; materializing them could duplicate history.
-    summary.skippedSymlinkFiles += 1
-    return
-  }
-  const relativePath = relative(paths.managedSessionsRoot, managedSessionFilePath)
-  const systemSessionFilePath = join(paths.systemSessionsRoot, relativePath)
+function logPassSummary(s: CodexSessionBackfillSummary): void {
   if (
-    await probeCodexBackfillTargetOrSkip(
-      summary,
-      paths.systemSessionsRoot,
-      managedSessionFilePath,
-      systemSessionFilePath,
-      onHealCandidate
-    )
+    s.linkedFiles ||
+    s.failedFiles ||
+    s.failedDirectories ||
+    s.skippedUnsupportedFilesystemFiles ||
+    s.healedThreads ||
+    s.failedHealThreads
   ) {
-    return
-  }
-
-  let linkAttempted = false
-  try {
-    const targetDirectory = dirname(systemSessionFilePath)
-    if (!ensuredTargetDirectories.has(targetDirectory)) {
-      await mkdir(targetDirectory, { recursive: true })
-      ensuredTargetDirectories.add(targetDirectory)
-    }
-    linkAttempted = true
-    const linked = await linkCodexRolloutUnlessHeld(managedSessionFilePath, () =>
-      link(managedSessionFilePath, systemSessionFilePath)
+    console.info(
+      `[codex-session-backfill] pass scanned=${s.scannedFiles} linked=${s.linkedFiles} existing=${s.skippedExistingFiles} failed=${s.failedFiles} dirsFailed=${s.failedDirectories} heal=${s.healOutcome ?? 'skipped'} healed=${s.healedThreads ?? 0} healFailed=${s.failedHealThreads ?? 0}`
     )
-    if (linked === 'held') {
-      // Being deleted with its workspace; left uncertified so a kept rollout is retried.
-      summary.failedFiles += 1
-      return
-    }
-    summary.linkedFiles += 1
-    onHealCandidate?.(systemSessionFilePath)
-  } catch (linkError) {
-    if (linkAttempted && isExistsError(linkError)) {
-      summary.skippedExistingFiles += 1
-      onHealCandidate?.(systemSessionFilePath)
-      return
-    }
-    if (isNotFoundError(linkError)) {
-      ensuredTargetDirectories.delete(dirname(systemSessionFilePath))
-    }
-    if (linkAttempted && isUnsupportedHardlinkError(linkError)) {
-      summary.skippedUnsupportedFilesystemFiles += 1
-      return
-    }
-    summary.failedFiles += 1
   }
-}
-
-/** A broken symlink at the target still counts as taken. */
-async function pathExists(entryPath: string): Promise<boolean> {
-  try {
-    await lstat(entryPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function isSymbolicLink(filePath: string): Promise<boolean> {
-  try {
-    return (await lstat(filePath)).isSymbolicLink()
-  } catch {
-    return false
-  }
-}
-
-function isExistsError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST'
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
-}
-
-function isUnsupportedHardlinkError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
 }

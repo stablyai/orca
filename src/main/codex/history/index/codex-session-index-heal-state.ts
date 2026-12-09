@@ -1,8 +1,7 @@
-import { mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import {
   isCodexAppServerUnsupportedError,
@@ -141,23 +140,20 @@ export function hasCodexSessionIndexHealStateChanged(
       next.unsupportedAt !== undefined || next.overflowRetryAt !== undefined || nextKeys.length > 0
     )
   }
-  if (
-    loaded.normalized ||
-    loaded.state.unsupportedAt !== next.unsupportedAt ||
-    loaded.state.overflowRetryAt !== next.overflowRetryAt
-  ) {
-    return true
-  }
   const prev = loaded.state.failed
   return (
-    Object.keys(prev).length !== nextKeys.length || nextKeys.some((k) => prev[k] !== next.failed[k])
+    loaded.normalized ||
+    loaded.state.unsupportedAt !== next.unsupportedAt ||
+    loaded.state.overflowRetryAt !== next.overflowRetryAt ||
+    Object.keys(prev).length !== nextKeys.length ||
+    nextKeys.some((k) => prev[k] !== next.failed[k])
   )
 }
 
-export function writeCodexSessionIndexHealState(
+export async function writeCodexSessionIndexHealState(
   paths: CodexSessionIndexHealPaths,
   state: CodexSessionIndexHealState
-): boolean {
+): Promise<boolean> {
   const payload: CodexSessionIndexHealState = {
     v: CODEX_SESSION_INDEX_HEAL_STATE_VERSION,
     systemSessionsRoot: paths.systemSessionsRoot,
@@ -165,11 +161,14 @@ export function writeCodexSessionIndexHealState(
     ...(state.overflowRetryAt !== undefined ? { overflowRetryAt: state.overflowRetryAt } : {}),
     failed: capFailedHealEntries(state.failed)
   }
+  const tmpPath = `${paths.healStatePath}.${process.pid}.${randomUUID()}.tmp`
   try {
-    mkdirSync(dirname(paths.healStatePath), { recursive: true })
-    writeFileAtomically(paths.healStatePath, `${JSON.stringify(payload, null, 2)}\n`)
+    await mkdir(dirname(paths.healStatePath), { recursive: true })
+    await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8')
+    await rename(tmpPath, paths.healStatePath)
     return true
   } catch (error) {
+    await rm(tmpPath, { force: true }).catch(() => {})
     console.warn('[codex-session-index-heal] Failed to write heal state:', error)
     return false
   }

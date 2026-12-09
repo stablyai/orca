@@ -1,11 +1,9 @@
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
 import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
-import { getCodexSessionBackfillStateDirPath } from '../../configuration/homes/codex-home-paths'
-import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
 import {
   filterPendingCodexHealThreads,
   type FilterPendingCodexHealOptions
@@ -80,28 +78,22 @@ export type CodexSettledThreadRead = { threadId: string; outcome: HealLedgerOutc
 export type CodexThreadReadOutcome = HealLedgerOutcome
 export type CodexThreadReadPassOutcome = 'completed' | 'stopped' | 'unsupported' | 'aborted'
 
-export function resolveCodexSessionIndexHealPaths(
-  systemCodexHomePathOverride?: string
-): CodexSessionIndexHealPaths {
-  const { systemSessionsRoot } = resolveCodexSessionBackfillPaths(systemCodexHomePathOverride)
-  return {
-    systemSessionsRoot,
-    healStatePath: join(getCodexSessionBackfillStateDirPath(), 'index-heal-state.json')
-  }
-}
-
 const HEAL_OUTCOME_FIELD = {
   healed: 'healedThreads',
   missing: 'missingThreads',
   failed: 'failedThreads'
 } as const
 
-function createHealSummary(
+const createHealSummary = (
   outcome: CodexSessionIndexHealSummary['outcome'],
   pendingThreads = 0
-): CodexSessionIndexHealSummary {
-  return { outcome, pendingThreads, healedThreads: 0, missingThreads: 0, failedThreads: 0 }
-}
+): CodexSessionIndexHealSummary => ({
+  outcome,
+  pendingThreads,
+  healedThreads: 0,
+  missingThreads: 0,
+  failedThreads: 0
+})
 
 export async function runCodexSessionIndexHeal(
   paths: CodexSessionIndexHealPaths,
@@ -137,7 +129,7 @@ export async function runCodexSessionIndexHeal(
     }
     if (
       hasCodexSessionIndexHealStateChanged(loaded, cleared) &&
-      !writeCodexSessionIndexHealState(paths, cleared)
+      !(await writeCodexSessionIndexHealState(paths, cleared))
     ) {
       return createHealSummary('aborted')
     }
@@ -195,7 +187,7 @@ export async function runCodexSessionIndexHeal(
   }
   if (
     hasCodexSessionIndexHealStateChanged(loaded, nextState) &&
-    !writeCodexSessionIndexHealState(paths, nextState)
+    !(await writeCodexSessionIndexHealState(paths, nextState))
   ) {
     return { ...summary, outcome: 'aborted' }
   }
@@ -290,11 +282,10 @@ async function runAfterBatch(
   }
 }
 
-function resolveHealWorkLimit(value: number | undefined, maximum: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
+const resolveHealWorkLimit = (value: number | undefined, maximum: number): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
     ? Math.min(Math.floor(value), maximum)
     : maximum
-}
 
 export function buildNativeHealInvocation(
   codexHomePath: string,
@@ -303,10 +294,8 @@ export function buildNativeHealInvocation(
   const command = resolveCodexCommand()
   return {
     command,
-    // Disable plugins so batch teardown cannot leave marketplace clones running.
     args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS],
     cliPath: command,
-    // Override inherited managed homes to avoid indexing the wrong database.
     env: { CODEX_HOME: codexHomePath },
     timeoutMs
   }
