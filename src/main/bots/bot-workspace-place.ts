@@ -73,11 +73,12 @@ export function botOwnerOf(
   workspace: BotOwnerWorkspaceInput,
   options: {
     ownInstallationId?: string
+    includeDisabledBots?: boolean
     readExtraHomeFolderIds?: () => readonly string[]
     rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
-  if (!store || store.getSettings?.()?.botsEnabled === false) {
+  if (!store || (!options.includeDisabledBots && store.getSettings?.()?.botsEnabled === false)) {
     return null
   }
   const ownInstallationId =

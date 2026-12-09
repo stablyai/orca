@@ -1,3 +1,4 @@
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
@@ -61,6 +62,10 @@ async function runAgentLaunch(
   view: AgentLaunchView,
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
+  await requireBotBudgetLaunchAdmission(context.runtime, {
+    caller: context.orchestrationCaller,
+    workspaceIds: intent.target.kind === 'existing' ? [intent.target.worktree] : []
+  })
   const callerNavigationId = agentLaunchCallerNavigationId(context)
   const result = await executeAgentLaunch({
     runtime: context.runtime,
@@ -276,6 +281,7 @@ export async function launchAgentOnHost(
     throw new Error('agent_launch_unsupported')
   }
   assertAgentLaunchTargetAuthorized(params.target, host)
+  await requireBotBudgetLaunchAdmission(context.runtime, { caller: context.orchestrationCaller })
   if (!operationId) {
     return runLegacyAgentLaunch(params, host)
   }

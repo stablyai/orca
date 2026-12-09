@@ -13,6 +13,13 @@ import {
 } from '../../../ipc/pty/delivery/pty-first-size'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
+  protected abstract assertBotTerminalBudgetAllowed(workspaceId: string): Promise<void>
+
+  protected abstract beginBotTerminalBudgetWork(
+    workspaceId: string,
+    sourceId: string
+  ): Promise<void>
+
   async resolveAgentTerminalCreateOptions(
     workspace: TerminalWorkspaceLaunchScope,
     opts: TerminalCreateOptions,
@@ -28,6 +35,9 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
+    if (resolvedLaunch.startupAgent || resolvedLaunch.launchAgent || resolvedLaunch.launchConfig) {
+      await this.assertBotTerminalBudgetAllowed(workspace.id)
+    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
   }
 

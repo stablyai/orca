@@ -1,3 +1,4 @@
+import { prepareTerminalAgentTeamStartup } from './terminal-agent-team-startup'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
@@ -104,22 +105,14 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       let result!: Awaited<ReturnType<NonNullable<RuntimePtyController['spawn']>>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
-        const agentTeams = await teamAllocation
-          .prepare(
-            {
-              launchConfig: launchOpts.launchConfig,
-              command: launchOpts.command,
-              claudeAgentTeamsSourceCommand: launchOpts.claudeAgentTeamsSourceCommand,
-              claudeAgentTeamsMode: this.store?.getSettings?.().claudeAgentTeamsMode,
-              baseEnv: { ...process.env, ...baseEnv },
-              adoptedBeforeLaunch: null
-            },
-            preAllocatedHandle
-          )
-          .catch((error: unknown) => {
-            releaseStablePaneCreate()
-            throw error
-          })
+        const agentTeams = await prepareTerminalAgentTeamStartup(
+          teamAllocation,
+          launchOpts,
+          baseEnv,
+          preAllocatedHandle,
+          this.store?.getSettings?.().claudeAgentTeamsMode,
+          releaseStablePaneCreate
+        )
         const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
         const env = this.buildTerminalWorkspaceEnv(
@@ -131,6 +124,12 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         )
         if (launchOpts.signal?.aborted) {
           throw new Error('client_disconnected')
+        }
+        if (launchOpts.startupAgent || launchOpts.launchAgent || effectiveLaunchConfig) {
+          await this.beginBotTerminalBudgetWork(
+            workspace.id,
+            launchToken ? `terminal-token:${launchToken}` : `terminal-pane:${paneKey}`
+          )
         }
         try {
           launchOpts.onPtySpawnDispatched?.({
