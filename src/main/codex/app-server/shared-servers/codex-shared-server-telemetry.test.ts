@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   codexServerLaunchedSchema,
   codexSharedServerProblemSchema
 } from '../../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
+import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import {
   setCodexServerLaunchTelemetry,
   setCodexSharedServerProblemTelemetry,
@@ -216,5 +220,61 @@ describe('shared Codex server isolation and telemetry', () => {
       codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
         .success
     ).toBe(false)
+  })
+
+  it('reports a missing executable separately from a later silent initialize', async () => {
+    const reports: CodexSharedServerProblemFacts['props'][] = []
+    setCodexSharedServerProblemTelemetry((reason, { props }) => {
+      if (reason === 'join_failed') {
+        reports.push(props)
+      }
+    })
+    const initializeSent = Promise.withResolvers<void>()
+    const pool = withKnownVersion(
+      new CodexSharedServerPool(
+        async (spec, handlers) => {
+          const connection = await spawnCodexAppServerConnection(spec, handlers)
+          if (spec.command === process.execPath) {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+            const request = connection.request
+            connection.request = (...args) => {
+              const pending = request(...args)
+              if (args[0] === 'initialize') {
+                initializeSent.resolve()
+              }
+              return pending
+            }
+          }
+          return connection
+        },
+        undefined,
+        () => undefined
+      )
+    )
+    const open = codexConnectionOpener(
+      { sharedServers: () => true },
+      'c7',
+      {},
+      {},
+      'linux',
+      () => pool
+    )
+    const cwd = process.cwd()
+    await expect(
+      open({ command: join(tmpdir(), randomUUID(), 'codex'), cwd, args: [] }, {})
+    ).rejects.toMatchObject({ stage: 'spawn' })
+
+    const failure = open(
+      { command: process.execPath, cwd, args: ['-e', 'process.stdin.resume()'] },
+      {}
+    ).catch((error: unknown) => error)
+    await initializeSent.promise
+    vi.advanceTimersByTime(30_000)
+    vi.useRealTimers()
+    expect(await failure).toMatchObject({ stage: 'initialize' })
+    expect(reports).toMatchObject([
+      { stage: 'spawn', error_class: 'executable_missing' },
+      { stage: 'initialize', error_class: 'timeout' }
+    ])
   })
 })
