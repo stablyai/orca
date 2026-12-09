@@ -371,8 +371,7 @@ export function orcadArtifactFilenames(
   } else {
     filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
   }
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return filenames.concat(mobileWebAssets)
 }
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */
