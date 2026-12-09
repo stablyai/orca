@@ -7,6 +7,7 @@ import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
+import { hasTextconvDriver } from './textconv-driver'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -76,7 +77,16 @@ async function loadDiffThroughSettledCache(
   // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
   const stamp = await readWorktreeDiffStamp(worktreePath, filePath, !staged, options)
   const cached = settledDiffCache.get(readKey, stamp)
-  if (cached) {
+  // Config and attributes can enable conversion without changing HEAD, index or file bytes.
+  if (
+    cached &&
+    !(await hasTextconvDriver(worktreePath, filePath, options)) &&
+    !(
+      staged &&
+      options.oldPath !== undefined &&
+      (await hasTextconvDriver(worktreePath, options.oldPath, options))
+    )
+  ) {
     return cached
   }
   const loaded = await loadDiff(worktreePath, filePath, staged, compareAgainstHead, options)
