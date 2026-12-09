@@ -55,7 +55,7 @@ export function toCommitCompareSnapshot(
 // Why: a dirty tab stays editable when its file is deleted on disk; a placeholder would hide the unsaved buffer.
 export function toOpenConflictMetadata(
   entry: GitStatusEntry,
-  openFile?: Pick<OpenFile, 'isDirty'> | null
+  openFile?: Pick<OpenFile, 'isDirty'>
 ): OpenConflictMetadata | undefined {
   if (!entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
     return undefined

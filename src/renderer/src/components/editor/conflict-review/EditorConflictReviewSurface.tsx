@@ -84,7 +84,8 @@ export function EditorConflictReviewSurface({
       activeFile.worktreeId,
       absolutePath
     )
-    const conflict = toOpenConflictMetadata(entry, recordView)
+    // Why: overview rows are read-only, so a missing file shows the placeholder even when its tab is dirty.
+    const conflict = toOpenConflictMetadata(entry)
 
     return {
       contentFile: {
