@@ -24,11 +24,11 @@ function noWslDistros(installation = peekWslInstallation()): boolean {
 
 /**
  * Cached reads only, never a spawn: true when no drive here can map into a distro. Either WSL is
- * absent or has no distros, or its verdict is still pending while the registry shows no WSL service.
+ * absent, or its verdict is still pending while the registry shows no WSL service. A cached empty
+ * distro list doesn't count: a distro added since would be ignored until something re-lists.
  */
 export function noWslForMappedDrives(): boolean {
-  const installation = peekWslInstallation()
-  return !mayHaveWsl(installation) || noWslDistros(installation)
+  return !mayHaveWsl(peekWslInstallation())
 }
 
 // An unreadable registry can't rule WSL out: an unanswered drive may map there.

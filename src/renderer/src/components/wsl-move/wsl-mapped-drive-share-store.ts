@@ -21,6 +21,24 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = (): ReadonlyMap<string, Entry> => entries
 
+type DriveAnswer = { letter: string; share: string | null }
+
+/** A malformed reply settles like a failed one, so its letters aren't left unanswered. */
+function wellFormedAnswers(reply: unknown): DriveAnswer[] {
+  if (!Array.isArray(reply)) {
+    return []
+  }
+  return reply.filter(
+    (answer: unknown): answer is DriveAnswer =>
+      typeof answer === 'object' &&
+      answer !== null &&
+      'letter' in answer &&
+      typeof answer.letter === 'string' &&
+      'share' in answer &&
+      (answer.share === null || typeof answer.share === 'string')
+  )
+}
+
 /**
  * Asks main again about each letter with no answer yet or an answer older than a minute. The due
  * letters share one request, so main classifies every cold letter in one run.
@@ -30,6 +48,10 @@ export function refreshWslMappedDriveShares(
   now: number = Date.now()
 ): void {
   const due = [...new Set(letters)].filter((letter) => {
+    // C: is never mapped to a share (main never classifies it), so it isn't asked about.
+    if (letter === 'C') {
+      return false
+    }
     const entry = entries.get(letter)
     return !inFlight.has(letter) && !(entry && now - entry.at < REFRESH_AFTER_MS)
   })
@@ -41,6 +63,7 @@ export function refreshWslMappedDriveShares(
   // client has no drive bridge; its throw lands in the catch.
   void Promise.resolve()
     .then(() => window.api.wslDriveProject.mappedDrives(due))
+    .then(wellFormedAnswers)
     .catch(() => [])
     .then((answers) => {
       const at = Date.now()

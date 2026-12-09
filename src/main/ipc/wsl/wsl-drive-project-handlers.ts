@@ -82,13 +82,15 @@ function registerWindowsTargetHandlers(store: Store): void {
         .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
         .map(({ letter, share }) => ({ letter, share }))
     ]
-    // No WSL or no distros here: no unanswered drive can map into one, so nothing is classified.
-    if (noWslForMappedDrives()) {
-      return known
-    }
     const unknown = (Array.isArray(letters) ? letters : [])
       .filter((letter): letter is string => typeof letter === 'string')
-      .filter((letter) => !known.some((answer) => answer.letter === letter.toUpperCase()))
+      .map((letter) => letter.toUpperCase())
+      .filter((letter) => !known.some((answer) => answer.letter === letter))
+    // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
+    // drive (the open-time ask can offer "Use Windows") and nothing is classified.
+    if (noWslForMappedDrives()) {
+      return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+    }
     return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
   })
 }
