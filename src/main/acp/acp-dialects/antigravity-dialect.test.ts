@@ -440,3 +440,51 @@ it('treats a top-level Session not found for this session as session loss', () =
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-1'), 'agy-1')).toBe(true)
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-2'), 'agy-1')).toBe(false)
 })
+
+// agy lists grouped gateway selectors, but reports thought levels only for the running model.
+it('gives a grouped gateway selector the efforts of the family its display name names', () => {
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+  const title = (level: string) => `${level[0].toUpperCase()}${level.slice(1)}`
+  const options = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
+  options.adoptSession(
+    {
+      models: {
+        currentModelId: 'gemini-4-neon-·-copilot',
+        availableModels: [
+          ...levels.map((level) => ({
+            modelId: `copilot/gpt-6.2-sol:${level}`,
+            name: `GPT-6.2 Sol · Copilot (${title(level)})`
+          })),
+          ...levels.map((level) => ({
+            modelId: `gemini-4-neon:${level}`,
+            name: `Gemini 4 Neon (${title(level)})`
+          }))
+        ]
+      },
+      configOptions: [
+        {
+          id: 'model',
+          category: 'model',
+          name: 'Model',
+          type: 'select',
+          currentValue: 'gemini-4-neon-·-copilot',
+          options: [
+            { value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' },
+            { value: 'gpt-6.2-sol-·-copilot', name: 'GPT-6.2 Sol · Copilot' }
+          ]
+        },
+        {
+          id: 'thought_level',
+          category: 'thought_level',
+          name: 'Thinking Level',
+          type: 'select',
+          currentValue: 'low',
+          options: levels.map((level) => ({ value: level, name: title(level) }))
+        }
+      ]
+    },
+    'new'
+  )
+  const grouped = options.read().models.find((model) => model.id === 'gpt-6.2-sol-·-copilot')
+  expect(grouped?.efforts.map((effort) => effort.value)).toEqual([...levels])
+})

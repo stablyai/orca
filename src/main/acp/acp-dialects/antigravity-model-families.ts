@@ -117,10 +117,33 @@ function indexColonVariantEfforts(
   return result
 }
 
+/** Maps a grouped selector's display name to its family when the variants under it agree. */
+function groupedFamilyByLabel(models: readonly ModelInfo[]): Map<string, string> {
+  const familiesByLabel = new Map<string, Set<string>>()
+  for (const model of models) {
+    const parsed = parseAntigravityLevelModelId(model.modelId)
+    if (parsed?.separator !== ':') {
+      continue
+    }
+    const label = model.name.replace(/\s*\([^()]+\)$/, '')
+    const families = familiesByLabel.get(label) ?? new Set<string>()
+    families.add(parsed.family)
+    familiesByLabel.set(label, families)
+  }
+  const byLabel = new Map<string, string>()
+  for (const [label, families] of familiesByLabel) {
+    if (families.size === 1) {
+      byLabel.set(label, [...families][0])
+    }
+  }
+  return byLabel
+}
+
 /** Efforts of listed model families from per-effort variants (`<family>:<level>` with or without a
  *  base entry, or `<family>-<level>` when `<family>` is not itself a model). */
 export function antigravityFamilyEfforts(
-  models: readonly ModelInfo[]
+  models: readonly ModelInfo[],
+  listed: readonly AcpListedModelChoice[] = []
 ): Map<string, AcpAdvertisedEfforts> {
   const ids = new Set<string>()
   const colonByFamily = new Map<string, Map<AntigravityEffortLevel, string>>()
@@ -151,6 +174,19 @@ export function antigravityFamilyEfforts(
   for (const [family, levels] of colonByFamily) {
     if (levels.size > 1) {
       result.set(family, { efforts: collectOrderedEfforts(levels) })
+    }
+  }
+  if (listed.length > 0) {
+    const familyByLabel = groupedFamilyByLabel(models)
+    for (const choice of listed) {
+      if (result.has(choice.id) || models.some((model) => model.modelId === choice.id)) {
+        continue
+      }
+      const family = familyByLabel.get(choice.label)
+      const efforts = family ? result.get(family) : undefined
+      if (efforts) {
+        result.set(choice.id, efforts)
+      }
     }
   }
   return result
