@@ -129,14 +129,14 @@ export async function prepareWindowsCodexAccountRestart(args: {
   try {
     const resolved = prepared ? await prepared.preparation : null
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
-      if (stopStarted) {
+      if (stopStarted && args.hasStopResult()) {
         return fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
     return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
   } catch (error) {
-    if (stopStarted) {
+    if (stopStarted && args.hasStopResult()) {
       return fallbackOldSession()
     }
     throw error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE
