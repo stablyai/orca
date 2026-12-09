@@ -112,7 +112,12 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
     canRemoveSession: () => false,
     canRemoveGeneratedOutput: createTemporaryGeneratedOutputGate(),
     isGeneratedOutput: proveIgnoredUntrackedGeneratedDirectory,
-    onFailure: (path, error) => failures.push({ path, error: String(error) }),
+    onFailure: (path, error) => {
+      failures.push({ path, error: String(error) })
+      process.stderr.write(
+        `${JSON.stringify({ at: new Date().toISOString(), event: 'preservation-kept', path, reason: String(error) })}\n`
+      )
+    },
     onIncomplete: () => {
       incomplete = true
     }
@@ -156,7 +161,7 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
         {
           stateDirectory: resolve(directory),
           generatedOnly: !options.reclaimCheckouts,
-          incomplete,
+          incomplete: incomplete || failures.length > 0,
           failures,
           ...result
         },
@@ -182,7 +187,7 @@ export async function runChatTemporaryBudgetMode(args, output = console.log) {
       output('Preview only. Add --apply to reclaim eligible generated directories.')
     }
   }
-  if (result.failed) {
+  if (result.failed || failures.length) {
     process.exitCode = 1
   }
   return result

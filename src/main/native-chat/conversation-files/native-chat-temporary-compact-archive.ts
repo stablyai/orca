@@ -19,6 +19,7 @@ import { temporaryRecoveryFiles } from './native-chat-temporary-recovery-files'
 import { temporaryPublishedBases } from './native-chat-temporary-published-bases'
 import {
   createTemporaryRecoveryBundle,
+  TEMPORARY_RECOVERY_MERGE_REFS,
   type TemporaryRecoveryMetadata
 } from './native-chat-temporary-recovery-bundle'
 import { withTemporaryArchiveSpace } from './native-chat-temporary-archive-space'
@@ -34,6 +35,19 @@ export async function archiveCompactTemporaryCheckout(
 ): Promise<{ recordPath: string; snapshot: TemporaryCheckoutSnapshot }> {
   archive.assertLocked()
   const { git } = archive
+  for (const name of [
+    'rebase-merge',
+    'rebase-apply',
+    'sequencer',
+    'CHERRY_PICK_HEAD',
+    'REVERT_HEAD',
+    'REBASE_HEAD'
+  ]) {
+    if (await lstat(join(snapshot.gitDirectory, name)).catch(() => null)) {
+      throw new Error('In-progress rebase or sequencer recovery is unavailable; checkout retained')
+    }
+  }
+  const merging = await lstat(join(snapshot.gitDirectory, 'MERGE_HEAD')).catch(() => null)
   const id = randomUUID()
   const directory = join(archive.directory, 'records', id)
   await temporaryArchiveDirectory(directory)
@@ -75,7 +89,14 @@ export async function archiveCompactTemporaryCheckout(
     addDirectory(name)
   }
   for (const [root, names] of [
-    [snapshot.gitDirectory, ['index', 'config.worktree']],
+    [
+      snapshot.gitDirectory,
+      [
+        'index',
+        'config.worktree',
+        ...(merging ? [...TEMPORARY_RECOVERY_MERGE_REFS, 'MERGE_MSG', 'MERGE_MODE'] : [])
+      ]
+    ],
     [snapshot.commonDirectory, ['config', 'info/exclude', 'info/sparse-checkout']]
   ] as const) {
     for (const name of names) {

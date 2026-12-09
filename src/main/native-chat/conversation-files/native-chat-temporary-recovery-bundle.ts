@@ -1,5 +1,5 @@
 import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
-import { copyFile, lstat, open, rm, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import {
   temporaryArchiveDirectory,
@@ -16,6 +16,44 @@ export type TemporaryRecoveryMetadata = Omit<
   CompactTemporaryRecoveryRecord,
   'checkpoint' | 'bundle' | 'bundleDigest'
 >
+
+export const TEMPORARY_RECOVERY_MERGE_REFS = [
+  'MERGE_HEAD',
+  'AUTO_MERGE',
+  'ORIG_HEAD',
+  'MERGE_AUTOSTASH'
+] as const
+
+async function temporaryRecoveryIndexTree(
+  store: string,
+  git: TemporaryStorageGit
+): Promise<string> {
+  const stages = new Map<string, string[]>()
+  for (const entry of (await git(store, ['ls-files', '--stage', '-z']))
+    .split('\0')
+    .filter(Boolean)) {
+    const match = /^([0-7]{6}) ([0-9a-f]{40}) ([0-3])\t([\s\S]+)$/.exec(entry)
+    if (!match) {
+      throw new Error('Unverified recovery index entry')
+    }
+    const [, mode, oid, stage, path] = match
+    const entries = stages.get(stage) ?? []
+    entries.push(`${mode} ${oid} 0\t${path}\0`)
+    stages.set(stage, entries)
+  }
+  if (![...stages.keys()].some((stage) => stage !== '0')) {
+    return (await git(store, ['write-tree', '--missing-ok'])).trim()
+  }
+  const trees: string[] = []
+  for (const [stage, entries] of stages) {
+    // Separate trees retain every conflict version, including file/directory conflicts.
+    await git(store, ['read-tree', '--empty'])
+    await git(store, ['update-index', '-z', '--index-info'], entries.join(''))
+    const tree = (await git(store, ['write-tree', '--missing-ok'])).trim()
+    trees.push(`040000 tree ${tree}\tstage-${stage}\n`)
+  }
+  return (await git(store, ['mktree'], trees.join(''))).trim()
+}
 
 export async function createTemporaryRecoveryBundle(
   directory: string,
@@ -48,8 +86,36 @@ export async function createTemporaryRecoveryBundle(
     await ((await lstat(sourceIndex).catch(() => null))
       ? copyFile(sourceIndex, join(store, 'index'))
       : git(store, ['read-tree', '--empty']))
-    const staged = (await git(store, ['write-tree', '--missing-ok'])).trim()
+    const staged = await temporaryRecoveryIndexTree(store, git)
     await writeFile(join(store, 'objects', 'info', 'alternates'), alternates, { mode: 0o600 })
+    const mergeRoots: string[] = []
+    const mergeTrees: string[] = []
+    for (const name of TEMPORARY_RECOVERY_MERGE_REFS) {
+      if (!metadata.files.some((file) => file.path === `.git/${name}`)) {
+        continue
+      }
+      const path = join(snapshot.gitDirectory, name)
+      if ((await lstat(path)).size > 64 * 1024) {
+        throw new Error('Recovery merge references exceed their size limit')
+      }
+      const oids = (await readFile(path, 'utf8')).trim().split(/\r?\n/)
+      if ((name !== 'MERGE_HEAD' && oids.length !== 1) || mergeRoots.length + oids.length > 256) {
+        throw new Error('Too many recovery merge references')
+      }
+      for (const oid of oids) {
+        if (!/^[0-9a-f]{40}$/.test(oid)) {
+          throw new Error('Invalid recovery merge reference')
+        }
+        const type = (await git(store, ['cat-file', '-t', oid])).trim()
+        if (type !== (name === 'AUTO_MERGE' ? 'tree' : 'commit')) {
+          throw new Error('Unexpected recovery merge object type')
+        }
+        mergeRoots.push(oid)
+        if (type === 'tree') {
+          mergeTrees.push(`040000 tree ${oid}\tauto-merge\n`)
+        }
+      }
+    }
     const blob = (
       await git(store, ['hash-object', '-w', '--stdin'], JSON.stringify(metadata))
     ).trim()
@@ -57,12 +123,13 @@ export async function createTemporaryRecoveryBundle(
       await git(
         store,
         ['mktree'],
-        `100644 blob ${blob}\tmanifest.json\n040000 tree ${staged}\tstaging\n`
+        `100644 blob ${blob}\tmanifest.json\n040000 tree ${staged}\tstaging\n${mergeTrees.join('')}`
       )
     ).trim()
     const roots = [
       ...new Set([
         ...metadata.refs.map((ref) => ref.oid),
+        ...mergeRoots,
         ...(snapshot.head ? [snapshot.head] : [])
       ])
     ]
