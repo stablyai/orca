@@ -188,6 +188,7 @@ function commandMayChangeWaitingCards(
     case 'queue-move':
     case 'queue-steer':
     case 'automatic-submission':
+    case 'queue-batch':
     case 'send-admission':
     case 'submission':
     case 'dispatch':

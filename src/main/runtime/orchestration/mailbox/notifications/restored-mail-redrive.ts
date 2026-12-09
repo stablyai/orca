@@ -3,6 +3,7 @@
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { canResumeEvictedIdleWorker } from '../structured-pointer/restored-mail-admission'
 
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
@@ -51,7 +52,7 @@ class StageQueue {
 
 export class RestoredMailRedrive {
   private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
-  private readonly queued = new Map<string, Entry>()
+  private readonly queued = new Set<string>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking = false
@@ -76,9 +77,8 @@ export class RestoredMailRedrive {
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
     for (const handle of handles) {
       if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
-        const entry = { handle, dueAt }
-        this.queued.set(handle, entry)
-        this.stages[0].push(entry)
+        this.queued.add(handle)
+        this.stages[0].push({ handle, dueAt })
       }
     }
     this.arm()
@@ -86,10 +86,6 @@ export class RestoredMailRedrive {
 
   stop(): void {
     this.clearPending()
-  }
-
-  cancel(handle: string): void {
-    this.queued.delete(handle)
   }
 
   get pending(): number {
@@ -160,11 +156,7 @@ export class RestoredMailRedrive {
   private next(): { stage: number; entry: Entry } | null {
     let next: { stage: number; entry: Entry } | null = null
     for (const [stage, queue] of this.stages.entries()) {
-      let entry = queue.peek()
-      while (entry && this.queued.get(entry.handle) !== entry) {
-        queue.shift()
-        entry = queue.peek()
-      }
+      const entry = queue.peek()
       if (entry && (!next || entry.dueAt < next.entry.dueAt)) {
         next = { stage, entry }
       }
@@ -255,9 +247,7 @@ export class RestoredMailRedrive {
           return
         }
         if (agent === 'error') {
-          if (this.queued.get(entry.handle) === entry) {
-            this.queued.delete(entry.handle)
-          }
+          this.queued.delete(entry.handle)
           if (this.consecutiveProbeErrors >= RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS) {
             this.clearPending()
             return
@@ -265,16 +255,11 @@ export class RestoredMailRedrive {
           // Yield after a synchronous probe fault so a locked DB cannot block a full batch on main.
           break
         }
-        if (this.queued.get(entry.handle) !== entry) {
-          continue
-        }
         if (agent === 'unknown' && stage + 1 < this.stages.length) {
-          const nextEntry = {
+          this.stages[stage + 1].push({
             handle: entry.handle,
             dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-          }
-          this.queued.set(entry.handle, nextEntry)
-          this.stages[stage + 1].push(nextEntry)
+          })
           continue
         }
         this.queued.delete(entry.handle)
@@ -312,14 +297,17 @@ export function createRuntimeRestoredMailRedrive(deps: {
       if (sessionId === undefined) {
         return 'none'
       }
-      if (host.agentRunning(sessionId)) {
-        return host.reads?.agentStarting?.(sessionId) ? 'unknown' : 'running'
+      if (host.agentRunning(sessionId) || canResumeEvictedIdleWorker(host, sessionId, handle)) {
+        return 'running'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
         return 'none'
       }
-      return 'unknown'
+      // A saved process identity proves nothing until reconciliation has checked it.
+      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
+        ? 'unknown'
+        : 'running'
     },
     deliver: deps.deliver,
     stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),

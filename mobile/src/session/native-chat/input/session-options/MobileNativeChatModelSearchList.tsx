@@ -64,10 +64,9 @@ export function MobileNativeChatModelSearchList({
   let items: SelectListItem[]
   if (matches) {
     // Built on a list's first search and reused after, not on every keystroke.
-    const texts = nativeChatModelSearchIndex(choices, (choice) => [
-      nativeChatSessionChoiceLabel(choice, say, model.id),
-      choice.description ?? ''
-    ])
+    const texts = nativeChatModelSearchIndex(choices, (choice) =>
+      nativeChatSessionChoiceLabel(choice, say, model.id)
+    )
     items = choices.filter((choice) => matches(texts.get(choice.value) ?? ''))
   } else {
     items = browsedSelectItems(model, moreChoices)

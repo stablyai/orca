@@ -71,6 +71,16 @@ export function settlePendingPaneSerializer(paneKey: string, gen: number): boole
   return true
 }
 
+/** Delete a generation-to-PTY binding unless a different live pane declaration currently owns that generation. */
+export function deletePendingPtyIdIfUnowned(gen: number): void {
+  for (const pending of pendingByPaneKey.values()) {
+    if (pending.gen === gen) {
+      return
+    }
+  }
+  pendingPtyIdBySerializerGeneration.delete(gen)
+}
+
 export function hasPendingRendererSerializerForPaneKey(paneKey: string): boolean {
   return isValidPaneKey(paneKey) && pendingByPaneKey.has(paneKey)
 }

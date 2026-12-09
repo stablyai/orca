@@ -10,6 +10,7 @@ import {
   Send,
   SquareTerminal
 } from 'lucide-react-native'
+import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -19,7 +20,10 @@ import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
-import { MobileQueuedTypedByLine } from '../../transcript/messages/MobileNativeChatUserMessageMarks'
+import {
+  MobileQueuedTypedByLine,
+  usePhoneOtherPersonTypist
+} from '../../transcript/messages/MobileNativeChatUserMessageMarks'
 import {
   QUEUE_ICON_SIZE,
   QUEUE_SEND_HIT_SLOP,
@@ -108,6 +112,7 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
+  const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
@@ -146,12 +151,12 @@ function QueuedMessageCardContents({
                     name: resolveBotItemOwnerName(card.itemOwner)
                   })}
                 </Text>
-                {card.typedByOther ? (
-                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                {typist ? (
+                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
                 ) : null}
               </>
-            ) : card.typedByOther ? (
-              <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+            ) : typist ? (
+              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
             ) : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
@@ -179,13 +184,22 @@ function QueuedMessageCardContents({
             onToggle={onToggleExpanded}
           />
           {card.caption && !returned ? (
-            <Text style={styles.caption} numberOfLines={2}>
-              {card.caption}
-            </Text>
+            card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
+              <View style={styles.metaLine}>
+                <MobileAgentIcon agentId={card.switchesTo} size={12} />
+                <Text style={styles.caption} numberOfLines={2}>
+                  {card.caption}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.caption} numberOfLines={2}>
+                {card.caption}
+              </Text>
+            )
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {card.waitsForAgent ? null : (
+          {card.waitsForAgent || sendNow === null ? null : (
             <MobilePendingButton
               label={
                 interrupts

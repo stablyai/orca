@@ -2,22 +2,34 @@ import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
-/** The chats the sidebar lists: only those with an open tab; an older host doesn't say, so its open chats all list. */
-export function botSidebarListedChats(
+/** A shared agent's chats with `tab` as this computer has them: the host's tabs are its owner's, so
+ *  a chat has one here when a tab of it (or of its /clear successor) is open here. */
+export function withViewerChatTabs(
   chats: readonly BotChatTreeChat[],
-  listsChat?: (chat: BotChatTreeChat) => boolean
+  openSessionIds: ReadonlySet<string>
 ): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && chat.tab !== false && (listsChat?.(chat) ?? true))
+  return chats.map((chat) => ({
+    ...chat,
+    tab:
+      openSessionIds.has(chat.chatId) ||
+      (chat.liveSessionId !== undefined && openSessionIds.has(chat.liveSessionId))
+  }))
 }
 
-/** Workspaces without an origin go under Home Chat when listed. Unlisted origins keep their own list. */
+/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
+ *  only with an open tab (an older host doesn't say, so its open chats all list). */
+export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
+  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+}
+
+/** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
+ *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is left out. */
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>,
-  listsChat?: (chat: BotChatTreeChat) => boolean
-): { groups: BotSidebarChatGroup<T>[]; unmatchedWorkspaces: T[] } {
-  const open = botSidebarListedChats(chats, listsChat)
+  workspaceChats: Readonly<Record<string, string>>
+): BotSidebarChatGroup<T>[] {
+  const open = botSidebarListedChats(chats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')
@@ -27,13 +39,11 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces)
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
-  const unmatchedWorkspaces: T[] = []
   for (const workspace of ranked) {
     const chatId = workspaceChats[workspace.id] ?? homeId
-    const group = chatId === undefined ? undefined : byChatId.get(chatId)
-    ;(group?.workspaces ?? unmatchedWorkspaces).push(workspace)
+    ;(chatId === undefined ? undefined : byChatId.get(chatId))?.workspaces.push(workspace)
   }
-  return { groups, unmatchedWorkspaces }
+  return groups
 }
 
 /** The workspaces with any a worker waits on the owner in first, then running ones, else in given order. */

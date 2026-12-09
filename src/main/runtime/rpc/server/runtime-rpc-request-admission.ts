@@ -1,4 +1,5 @@
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { watchRuntimeMetadataOwnership } from './runtime-metadata-ownership-watch'
 import { writeRuntimeMetadata } from './runtime-metadata'
 import type { RpcMessageContext } from '../transport'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
@@ -21,7 +22,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     rawMessage: string,
     context?: RpcMessageContext
   ): Promise<RpcResponse> {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       return this.idleStopRefusal(rawMessage)
     }
     // Oversized clients arrive as empty messages before transport closes them.
@@ -178,7 +179,35 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     return errorResponse(id, { runtimeId: this.runtime.getRuntimeId() }, code, message)
   }
 
+  /** Republishes metadata lost to a dead runtime. A fenced candidate has published none, so it starts at commit. */
+  protected watchMetadataOwnership(): void {
+    if (this.candidateFenced || this.metadataOwnershipWatch) {
+      return
+    }
+    this.metadataOwnershipWatch = watchRuntimeMetadataOwnership({
+      userDataPath: this.userDataPath,
+      ownedPid: this.pid,
+      ownedRuntimeId: this.runtime.getRuntimeId(),
+      pollIntervalMs: this.metadataOwnershipPollMs,
+      republish: () => {
+        // Never publish torn-down endpoints.
+        if (this.activeTransports.length === 0) {
+          return
+        }
+        this.writeMetadata()
+      },
+      onReclaim: (previous) => {
+        console.warn(
+          `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
+        )
+      }
+    })
+  }
+
   protected writeMetadata(): void {
+    if (this.candidateFenced) {
+      return
+    }
     const metadata: RuntimeMetadata = {
       runtimeId: this.runtime.getRuntimeId(),
       pid: this.pid,

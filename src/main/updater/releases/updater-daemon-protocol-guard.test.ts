@@ -37,8 +37,7 @@ function manifestYaml(version: string, protocol: number | null): string {
 function serveReleases(releases: Release[], manifestName: string, latestStable: string): string[] {
   const manifestUrls: string[] = []
   netFetchMock.mockImplementation((url: string) => {
-    const respond = (status: number, body = '') =>
-      Promise.resolve({ ok: status < 300, status, text: () => Promise.resolve(body) })
+    const respond = (status: number, body = '') => Promise.resolve(new Response(body, { status }))
     if (url === `${RELEASES}.atom`) {
       return respond(
         200,

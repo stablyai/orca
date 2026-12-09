@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { applyEdits, modify } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
-import type { HookConfigSnapshot } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
+import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -27,26 +25,38 @@ export function hasOrcaEnvVars(config: Record<string, unknown>): boolean {
   return Array.isArray(listed) && listed.some((name) => names.includes(name))
 }
 
+export type MuseSettingsSource = {
+  text: string | null
+  config: Record<string, unknown>
+}
+
 export function parseMuseSettingsText(
   text: string,
   diagnosticName: string
 ): Record<string, unknown> | null {
-  return decodeHooksJsonc(text, diagnosticName, {}).config
+  const errors: ParseError[] = []
+  const parsed = parseJsonc(text, errors)
+  if (errors.length > 0) {
+    console.warn(
+      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
+    )
+    return null
+  }
+  if (parsed === undefined) {
+    return {}
+  }
+  return isPlainObject(parsed) ? parsed : null
 }
 
-export function readMuseSettingsSource(
-  configPath: string
-): HookConfigSnapshot<Record<string, unknown>> {
-  let raw: string
+export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
+  let text: string
   try {
-    raw = readFileSync(configPath, 'utf-8')
+    text = readFileSync(configPath, 'utf-8')
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { raw: null, config: {} }
-    }
-    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
+    return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  return { raw, ...decodeHooksJsonc(raw, 'Muse settings.json', {}) }
+  const config = parseMuseSettingsText(text, 'Muse settings.json')
+  return config === null ? null : { text, config }
 }
 
 export function serializeMuseSettings(

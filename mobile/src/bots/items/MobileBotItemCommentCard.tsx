@@ -8,6 +8,7 @@ import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { Bot } from '../../../../src/shared/bot-types'
 import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
@@ -65,6 +66,7 @@ function CommentFace({
 }
 
 export function MobileBotItemCommentCard({
+  viewer,
   item,
   entry,
   attachments,
@@ -77,6 +79,8 @@ export function MobileBotItemCommentCard({
   sent,
   asking = false
 }: {
+  /** The bot as this phone has it: a teammate's copy names who is looking. */
+  viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   entry: Pick<Extract<BotItemActivityEntry, { kind: 'comment' }>, 'event' | 'replyTo' | 'waiting'> &
     Partial<
@@ -110,7 +114,7 @@ export function MobileBotItemCommentCard({
   const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
-  const name = botItemActorName(event, item, t)
+  const name = botItemActorName(event, item, t, viewer)
   return (
     <View ref={ref} style={styles.card}>
       {flash ? <CommentFlash key={flash.at} still={flash.still} end={flash.end} /> : null}

@@ -21,3 +21,19 @@ export function markdownPlainLine(line: string): string {
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
+
+/** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
+ *  huge line; `skipLine` passes over lines that hold only structure. */
+export function firstMarkdownPlainLine(
+  text: string,
+  { lineLimit, skipLine }: { lineLimit?: number; skipLine?: RegExp } = {}
+): string {
+  // markdownPlainLine trims a CRLF's '\r'.
+  for (const line of text.split('\n')) {
+    const plain = skipLine?.test(line) ? '' : markdownPlainLine(line.slice(0, lineLimit))
+    if (plain) {
+      return plain
+    }
+  }
+  return ''
+}

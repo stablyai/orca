@@ -56,6 +56,7 @@ function installRuntimeRpc(
     orcadSidecar: isOrcadSidecarLaunch(),
     serveOptions
   })
+  const installRemoteHooks = state.core.installRemoteManagedAgentHooks
   const runtimeRpc = new OrcaRuntimeRpcServer({
     runtime,
     // Pairing must use pre-setName canonical userData or restarts can lose devices.
@@ -63,6 +64,11 @@ function installRuntimeRpc(
     enableWebSocket: true,
     // STA-2370: desktop stays loopback until pairing; serve explicitly opts into remote access and E2E needs harness-wide bind.
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    onRemoteRuntimeClientReady: installRemoteHooks && {
+      notify: installRemoteHooks,
+      // A default serve link is also used by local browsers. A configured address can front a tunnel.
+      includeForwardedPairings: serveOptions === null || Boolean(serveOptions.pairingAddress)
+    },
     ...(pinnedBindHost !== undefined ? { pinnedBindHost } : {}),
     ...(serveOptions
       ? {
@@ -103,6 +109,17 @@ function installRuntimeRpc(
       }
       state.core.pendingUnpairedDeviceAuthFailure = false
       return true
+    },
+    consumePendingPairingNotifications: (webContentsId) => {
+      if (
+        !state.mainWindow ||
+        state.mainWindow.isDestroyed() ||
+        state.mainWindow.webContents.id !== webContentsId ||
+        state.core.pendingDesktopPairingNotifications.length === 0
+      ) {
+        return []
+      }
+      return state.core.pendingDesktopPairingNotifications.splice(0)
     }
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
@@ -111,6 +128,23 @@ function installRuntimeRpc(
       state.mainWindow.webContents.send('mobile:devicesChanged')
     }
   })
+  // Surface CLI-minted pairing offers and first-time device connections on desktop.
+  if (!serveOptions) {
+    runtimeRpc.setOnDesktopPairingNotification((notification) => {
+      const queue = state.core.pendingDesktopPairingNotifications
+      const existingIndex = queue.findIndex((item) => item.deviceId === notification.deviceId)
+      if (existingIndex !== -1) {
+        queue.splice(existingIndex, 1)
+      }
+      queue.push(notification)
+      if (queue.length > 8) {
+        queue.splice(0, queue.length - 8)
+      }
+      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+        state.mainWindow.webContents.send('mobile:pairingNotification')
+      }
+    })
+  }
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.

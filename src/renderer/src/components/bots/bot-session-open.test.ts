@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
     fetchFolderWorkspaces: vi.fn(),
     admit: vi.fn(),
     activate: vi.fn(),
+    shownChat: vi.fn<() => { entityId: string; id: string } | null>(() => null),
     unavailable: vi.fn(),
     callBotRpc: vi.fn(),
     /** The user shows another workspace, as a workspace switch writes the store. */
@@ -71,11 +72,7 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: mocks.admit
 }))
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
-  activateAiVaultStructuredSession: mocks.activate,
-  structuredSessionOpenFeedback: {}
-}))
-vi.mock('@/lib/agent-session/open/open-existing-structured-session', () => ({
-  pairedBotChatOpenDeps: () => ({})
+  activateAiVaultStructuredSession: mocks.activate
 }))
 vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
@@ -84,7 +81,7 @@ vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
 }))
 vi.mock('@/lib/agent-session/open/bot-link-item-target', () => ({ targetBotChatLatest: vi.fn() }))
-vi.mock('@/lib/focused-chat-workers', () => ({ selectFocusedChatTab: () => null }))
+vi.mock('@/lib/focused-chat-workers', () => ({ selectFocusedChatTab: mocks.shownChat }))
 vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({
   requestNativeChatComposerFocus: vi.fn()
 }))
@@ -105,6 +102,7 @@ import {
   runBotThreadOpen
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotChatTab, openBotSession, startAndOpenBotChat } from './bot-session-open'
 
 const opened = { opened: {} }
@@ -163,11 +161,25 @@ function reset(): void {
   mocks.state.fetchFolderWorkspaces = mocks.fetchFolderWorkspaces
   mocks.fetchFolderWorkspaces.mockResolvedValue(undefined)
   mocks.activate.mockResolvedValue(true)
+  mocks.shownChat.mockReturnValue(null)
   mocks.callBotRpc.mockResolvedValue(undefined)
 }
 
 describe('openBotChatTab', () => {
   beforeEach(reset)
+
+  it('retires an older pending open when the user reopens the visible bot chat', () => {
+    mocks.show('folder:home-1')
+    mocks.shownChat.mockReturnValue({ entityId: 'chat-1', id: 'tab-1' })
+    const older = watchChatOpenIntent('pending-chat')
+    try {
+      openBotSession(serverBot, 'chat-1')
+      expect(older.moved()).toBe(true)
+      expect(mocks.listeners.size).toBe(0)
+    } finally {
+      older.stop()
+    }
+  })
 
   it('opens a server bot Home before the chat, on the bot’s host', async () => {
     mocks.admit.mockReturnValue(opened)

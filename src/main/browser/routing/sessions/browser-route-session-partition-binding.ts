@@ -1,4 +1,5 @@
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { bindingAnswersTo } from '../partitions/browser-route-partition-binding-file'
 import type {
   BrowserRoutePartitionIdentity,
   DerivedBrowserRoutePartition
@@ -8,36 +9,33 @@ import {
   type ResolvedBrowserRoutePartition
 } from '../partitions/browser-route-partition-migration'
 import {
+  hasRetiringBrowserRoutePartitions,
   isBrowserRoutePartitionRetiring,
+  listRetiringBrowserRoutePartitions,
   waitForBrowserRoutePartitionRetirement
 } from '../partitions/browser-route-partition-retirement-gate'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
 import type { BrowserRoutePreparePageInput } from './browser-route-session-state'
 
-function candidateRoutePartitions(
+function retiringBoundRoutePartitions(
   dependencies: BrowserRouteSessionRegistryDependencies,
-  input: BrowserRoutePreparePageInput,
-  derivePartition: (identity: BrowserRoutePartitionIdentity) => DerivedBrowserRoutePartition
+  derivedFingerprint: string,
+  compatibleFingerprint: string
 ): string[] {
-  const derived = derivePartition(input.identity)
-  const compatible = input.compatibleIdentity ? derivePartition(input.compatibleIdentity) : derived
-  const candidates = new Set<string>([derived.partition])
-  const bound = dependencies.bindingStore.findPartitionByFingerprint(derived.bindingFingerprint)
-  if (bound) {
-    candidates.add(bound)
-  }
-  if (compatible.bindingFingerprint !== derived.bindingFingerprint) {
-    const compatibleBound = dependencies.bindingStore.findPartitionByFingerprint(
-      compatible.bindingFingerprint
-    )
-    if (compatibleBound) {
-      candidates.add(compatibleBound)
+  const fingerprints =
+    compatibleFingerprint === derivedFingerprint
+      ? [derivedFingerprint]
+      : [derivedFingerprint, compatibleFingerprint]
+  // One binding-store read covers both fingerprints against only currently retiring partitions.
+  const bindings = dependencies.bindingStore.listBindings()
+  const matches: string[] = []
+  for (const partition of listRetiringBrowserRoutePartitions()) {
+    const binding = bindings.get(partition)
+    if (binding && fingerprints.some((fingerprint) => bindingAnswersTo(binding, fingerprint))) {
+      matches.push(partition)
     }
   }
-  if (input.legacyIdentity) {
-    candidates.add(derivePartition(input.legacyIdentity).partition)
-  }
-  return [...candidates]
+  return matches
 }
 
 /** Waits for any in-flight retirement of candidate partitions before resolving the binding. */
@@ -49,11 +47,25 @@ export async function resolveBrowserRouteSessionPartitionAfterRetirement(
   metadata?: BrowserClientProfileMetadata
 ): Promise<ResolvedBrowserRoutePartition> {
   dependencies.validateProfile(input.identity.browserProfileId, metadata)
+  if (!hasRetiringBrowserRoutePartitions()) {
+    return resolveBrowserRouteSessionPartition(dependencies, input, derivePartition)
+  }
+  const derived = derivePartition(input.identity)
+  const compatible = input.compatibleIdentity ? derivePartition(input.compatibleIdentity) : derived
+  const directPartitions = input.legacyIdentity
+    ? [...new Set([derived.partition, derivePartition(input.legacyIdentity).partition])]
+    : [derived.partition]
   let waited = false
-  for (;;) {
-    const retiring = candidateRoutePartitions(dependencies, input, derivePartition).filter(
-      isBrowserRoutePartitionRetiring
-    )
+  while (hasRetiringBrowserRoutePartitions()) {
+    const directRetiring = directPartitions.filter(isBrowserRoutePartitionRetiring)
+    const retiring =
+      directRetiring.length > 0
+        ? directRetiring
+        : retiringBoundRoutePartitions(
+            dependencies,
+            derived.bindingFingerprint,
+            compatible.bindingFingerprint
+          )
     if (retiring.length === 0) {
       break
     }

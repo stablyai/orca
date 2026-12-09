@@ -2,7 +2,11 @@ import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  isBunCompiledExecutable,
+  isBunStandaloneRuntime
+} from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
@@ -57,6 +61,9 @@ export function buildDaemonScriptArgs(
     extractedGeneration,
     macosLoginSessionWatch
   } = options
+  if (!pidPath.trim() || !launchNonce.trim()) {
+    throw new Error('Daemon launch requires non-empty pidPath and launchNonce')
+  }
   return [
     '--socket',
     socketPath,
@@ -103,6 +110,9 @@ export function spawnDaemonChildProcess(
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath
+  }
+  if (isBunStandaloneRuntime()) {
+    deleteEnvKeys(daemonEnv, ['BUN_OPTIONS'])
   }
   // Every PTY inherits this environment (#21119).
   removeChromiumDisabledSessionBus(daemonEnv)

@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/worktree/branch-auto-rename-attempt'
 import {
   clearFirstWorkGenerationFailures,
+  pauseFirstWorkAutomaticAttempts,
   recordFirstWorkGenerationFailure,
   resetFirstWorkGenerationBackoff
 } from './first-work-generation-backoff'
@@ -14,6 +15,8 @@ export type FirstWorkRenameVerdict = {
   settles: boolean
   /** Counts toward the automatic backoff. */
   generationFailed?: true
+  /** No checked-out branch: pauses automatic attempts without counting as a failure. */
+  noBranch?: true
 }
 
 export type FirstWorkAttemptResult = {
@@ -173,16 +176,20 @@ async function settleAttempt(
       settles: false
     }
   }
-  // A replaced workspace's verdict must not gate or back off its successor.
-  if (incarnationCurrent()) {
+  // A replaced or superseded attempt's verdict must not gate, pause or back off its successor.
+  const isEntry = inFlight.get(worktreeId) === entry
+  if (isEntry && incarnationCurrent()) {
     if (verdict.settles) {
       clearFirstWorkGenerationFailures(worktreeId)
       rememberSettled(worktreeId, entry.incarnation)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
+    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+      // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
+      pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }
   }
-  if (inFlight.get(worktreeId) === entry) {
+  if (isEntry) {
     inFlight.delete(worktreeId)
   }
   const result = { attemptId: entry.attemptId, outcome: verdict.outcome, finishedAt: Date.now() }

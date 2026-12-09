@@ -41,15 +41,21 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** Runs the update through a fake `claude` whose update is `body`; returns the result and fake seconds it took. */
-async function runFakeUpdater(body: string) {
+/**
+ * Runs the update through a fake `claude` whose update is `body`; returns the result and fake seconds
+ * it took. `released` appears once `releaseAfterSeconds` fake seconds have passed.
+ */
+async function runFakeUpdater(
+  body: string,
+  { realPath, releaseAfterSeconds }: { realPath?: string; releaseAfterSeconds?: number } = {}
+) {
   dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
   const program = join(dir, 'claude')
   writeFileSync(
     program,
     [
       '#!/bin/sh',
-      'if [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi',
+      `if [ "$1" = "--version" ]; then cat '${join(dir, 'version')}' 2>/dev/null || echo "1.0.0"; exit 0; fi`,
       // A child that keeps the updater's output open for good.
       `sleep 100000 & echo "$$ $!" > '${join(dir, 'pids')}'`,
       body
@@ -58,7 +64,7 @@ async function runFakeUpdater(body: string) {
   chmodSync(program, 0o755)
   findOwnAgentCli.mockResolvedValue({
     program,
-    realPath: program,
+    realPath: realPath ?? program,
     env: { PATH: process.env.PATH ?? '' },
     command: 'claude',
     version: { prefixArgs: [], env: { PATH: process.env.PATH ?? '' } }
@@ -74,6 +80,9 @@ async function runFakeUpdater(body: string) {
     async () => {
       await vi.advanceTimersByTimeAsync(1_000)
       seconds += 1
+      if (seconds === releaseAfterSeconds) {
+        writeFileSync(join(dir, 'released'), '')
+      }
       expect(settled).toBe(true)
     },
     { timeout: 25_000, interval: 5 }
@@ -103,6 +112,26 @@ describe('runAgentCliUpdate', () => {
       expect(seconds).toBeLessThan(30)
       expect(result.ok ? '' : result.output).toContain('left a process holding its output')
       expect(alive(child)).toBe(false)
+    },
+    30_000
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'lets an npm install stay silent past the idle stop and finish',
+    async () => {
+      const { result, seconds } = await runFakeUpdater(
+        [
+          'kill $!',
+          'while [ ! -e "${0%/*}/released" ]; do sleep 0.02; done',
+          'echo "2.0.0" > "${0%/*}/version"'
+        ].join('\n'),
+        {
+          realPath: '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js',
+          releaseAfterSeconds: 4 * 60
+        }
+      )
+      expect(result).toEqual({ ok: true })
+      expect(seconds).toBeGreaterThan(4 * 60)
     },
     30_000
   )

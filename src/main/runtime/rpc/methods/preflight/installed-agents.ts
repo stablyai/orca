@@ -11,10 +11,13 @@ import {
   detectAgentsOnHost,
   type AgentDetectionHost
 } from '../../../../preflight/workspace-agent-detection'
+import { getPreflightWslTarget } from '../../../../ipc/preflight/preflight-runtime-target'
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 
 type InstalledAgentsRuntime = Pick<
   OrcaRuntimeService,
@@ -139,11 +142,29 @@ export async function readInstalledAgentsOnHost(
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
+  const terminalAgents = await detectAgentsOnHost(
+    host,
+    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
+  )
+  const agents = [...terminalAgents]
+  const known = new Set(terminalAgents)
+  if (
+    host.kind === 'local' &&
+    !getPreflightWslTarget(host.context) &&
+    (!onlyTuiAgent || !known.has(onlyTuiAgent))
+  ) {
+    const chatAgents = await installedStructuredChatAgents(runtime, {
+      onlyAgent: onlyTuiAgent,
+      skipAgents: known
+    })
+    for (const agent of chatAgents) {
+      if (isTuiAgent(agent)) {
+        agents.push(agent)
+      }
+    }
+  }
   return {
-    agents: await detectAgentsOnHost(
-      host,
-      onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
-    ),
+    agents,
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent

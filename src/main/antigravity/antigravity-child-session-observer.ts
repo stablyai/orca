@@ -1,8 +1,6 @@
 // Observe Antigravity's local Swarm metadata and subagent transcripts and emit child-session
 // updates into Orca's shared ACP child-session pipeline.
 
-import { stat } from 'node:fs/promises'
-import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import type {
   AcpChildSessionObserver,
   AcpChildSessionObserverFactory
@@ -12,23 +10,24 @@ import {
   antigravityTranscriptPath,
   emptyFileTail,
   isSafeAntigravityConversationId,
-  readAppendedLines,
-  readExistingSubagentSnapshots,
-  resolveAntigravityBrainDir,
-  seedFileTailAtEnd
+  resolveAntigravityBrainDir
 } from './antigravity-brain-paths'
 import {
-  applyAntigravityParentDirective,
-  syncAntigravitySwarmMembers,
-  type DirectiveApplyContext
+  runAntigravityChildPollTick,
+  seedAntigravityObserverState,
+  type DirectiveApplyContext,
+  type ParentDirectiveQueue,
+  type PendingInvokeLabel,
+  type SwarmSyncState
 } from './antigravity-child-directive-handler'
-import { AntigravityChildRoster, type TrackedAntigravityChild } from './antigravity-child-roster'
+import { AntigravityChildRoster } from './antigravity-child-roster'
+import { isChildTriggerUpdate } from './antigravity-child-transcript-codec'
+import { createAntigravityChildTranscriptEmitter } from './antigravity-child-transcript-emitter'
 import {
-  drainChildTranscript,
-  isChildTriggerUpdate,
-  parseParentTranscriptEntry,
-  parseTranscriptLines
-} from './antigravity-child-transcript-codec'
+  createSubagentKillWatch,
+  readParentTranscriptWatermark,
+  stopKilledSwarmChildren
+} from './antigravity-swarm-kill-reconciliation'
 
 export { isSafeAntigravityConversationId, resolveAntigravityBrainDir }
 
@@ -60,160 +59,154 @@ export function createAntigravityChildSessionObserver(
   const parentTranscriptPath = antigravityTranscriptPath(brainDir, providerSessionId)
   const membersPath = antigravitySwarmMembersPath(brainDir, providerSessionId)
   const parentTail = emptyFileTail()
-  const swarmState = {
+  const swarmState: SwarmSyncState = {
     stat: { mtimeMs: 0, size: 0 },
     hasSeenSnapshot: false,
-    retryPending: false
+    hasBlockedMembers: false
   }
-  const pendingInvokeLabels: string[] = []
+  const pendingInvokeLabels: PendingInvokeLabel[] = []
+  const parentDirectiveQueue: ParentDirectiveQueue = { items: [], index: 0 }
   const roster = new AntigravityChildRoster(providerSessionId, options.maxTrackedChildren)
 
   let disposed = false
   let started = input.deferred !== true
+  let paused = false
+  let resumeRequested = false
+  let killWatchRequested = false
   let pendingActivate = false
   let active = false
   let pendingUntil = 0
-  let polling = false
+  let activePoll: Promise<void> | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
+  let timerDueAt = 0
 
   const clearTimer = (): void => {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
+      timerDueAt = 0
     }
   }
 
-  const emitStatus = (child: TrackedAntigravityChild, forceStarted = false): void => {
-    if (disposed) {
-      return
-    }
-    const payload = roster.buildStatusNotification(child, forceStarted)
-    if (payload) {
-      emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, payload)
-    }
-  }
+  const childEmitter = createAntigravityChildTranscriptEmitter({
+    brainDir,
+    providerSessionId,
+    roster,
+    emit,
+    isDisposed: () => disposed,
+    isPaused: () => paused
+  })
 
-  const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<boolean> => {
-    let drained
-    try {
-      drained = await drainChildTranscript(
-        antigravityTranscriptPath(brainDir, child.id),
-        child.id,
-        child.tail,
-        child.stepCursor
-      )
-    } catch {
-      // Leave needsFinalDrain intact so the next tick retries without blocking other children.
-      return false
-    }
-    if (disposed) {
-      return false
-    }
-    child.stepCursor = drained.nextStepCursor
-    if (drained.turnEnded !== undefined) {
-      child.turnEnded = drained.turnEnded
-    }
-    for (const update of drained.updates) {
-      emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, {
-        type: 'update',
-        rootSessionId: providerSessionId,
-        childSessionId: child.id,
-        label: child.label,
-        update
-      })
-    }
-    if (drained.addedTokens > 0) {
-      child.tokens += drained.addedTokens
-      emitStatus(child)
-    }
-    if (
-      child.kind === 'subagent' &&
-      child.state === 'working' &&
-      child.repliedToParent &&
-      child.turnEnded
-    ) {
-      child.state = 'completed'
-      emitStatus(child)
-    }
-    roster.refreshFinalDrain(child)
-    return true
-  }
+  const killWatch = createSubagentKillWatch(brainDir, providerSessionId, roster, () => {
+    void runPoll('kill-watch')
+  })
 
   const directiveCtx: DirectiveApplyContext = {
     brainDir,
     providerSessionId,
     roster,
     pendingInvokeLabels,
+    killWatch,
+    readParentStopAllWatermark: () =>
+      readParentTranscriptWatermark(parentTranscriptPath, parentTail),
     isDisposed: () => disposed,
-    emitStatus,
-    pollChildTranscript
-  }
-
-  const pollParentTranscript = async (): Promise<void> => {
-    const lines = await readAppendedLines(parentTranscriptPath, parentTail)
-    if (disposed) {
-      return
-    }
-    for (const entry of parseTranscriptLines(lines)) {
-      for (const directive of parseParentTranscriptEntry(entry)) {
-        if (disposed) {
-          return
-        }
-        await applyAntigravityParentDirective(directiveCtx, directive)
-      }
-    }
+    isPaused: () => paused,
+    emitStatus: childEmitter.emitStatus,
+    pollChildTranscript: childEmitter.pollChildTranscript
   }
 
   const schedule = (): void => {
-    if (disposed || !active || !started) {
+    if (disposed || !active || !started || paused) {
+      clearTimer()
+      killWatch.syncWatching(false)
       return
     }
-    clearTimer()
+    killWatch.syncWatching(true)
+    const currentNow = now()
     const hasPendingReads =
-      roster.hasActiveWork() || swarmState.retryPending || parentTail.offset < parentTail.size
+      roster.hasActiveWork() ||
+      killWatch.hasPending() ||
+      (swarmState.hasBlockedMembers && roster.hasAdmissionCapacity()) ||
+      parentTail.offset < parentTail.size ||
+      parentDirectiveQueue.index < parentDirectiveQueue.items.length
     const delay =
-      hasPendingReads || now() < pendingUntil
+      hasPendingReads || currentNow < pendingUntil
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
         : roster.hasIdleSwarm()
           ? (options.idleSwarmPollMs ?? IDLE_SWARM_POLL_MS)
           : null
     if (delay === null) {
+      clearTimer()
       active = false
       return
     }
+    const nextDueAt = currentNow + delay
+    // Never push an already-armed timer further out; only shorten a slower idle poll timer.
+    if (timer !== null && timerDueAt <= nextDueAt) {
+      return
+    }
+    clearTimer()
+    timerDueAt = nextDueAt
     timer = setTimeout(() => {
       timer = null
-      void tick()
+      timerDueAt = 0
+      void runPoll('full')
     }, delay)
     timer.unref?.()
   }
 
-  const tick = async (): Promise<void> => {
-    if (disposed || polling || !started) {
+  const runPoll = async (mode: 'full' | 'kill-watch'): Promise<void> => {
+    if (disposed || !started || paused) {
       return
     }
-    polling = true
-    try {
-      await seedPromise
-      if (disposed) {
-        return
+    if (activePoll) {
+      if (mode === 'kill-watch') {
+        killWatchRequested = true
+      } else {
+        resumeRequested = true
       }
-      await syncAntigravitySwarmMembers(directiveCtx, membersPath, swarmState)
-      await pollParentTranscript()
-      for (const child of roster.values()) {
-        if (disposed) {
+      return
+    }
+    if (mode === 'full') {
+      resumeRequested = false
+    } else {
+      killWatchRequested = false
+    }
+    activePoll = (async () => {
+      try {
+        await seedPromise
+        if (disposed || paused) {
           return
         }
-        if (roster.shouldPollTranscript(child)) {
-          await pollChildTranscript(child)
+        await (mode === 'kill-watch'
+          ? stopKilledSwarmChildren(directiveCtx, false)
+          : runAntigravityChildPollTick(
+              directiveCtx,
+              membersPath,
+              swarmState,
+              parentTranscriptPath,
+              parentTail,
+              parentDirectiveQueue,
+              childEmitter.flushAllPending
+            ))
+      } catch {
+        // A file can vanish or refuse a read between stat and open; the next tick retries.
+      } finally {
+        activePoll = null
+        if (!disposed && !paused && started && resumeRequested && active) {
+          resumeRequested = false
+          queueMicrotask(() => void runPoll('full'))
+        } else {
+          // Keep the full-poll timer armed while servicing kill-watch events so full polling never starves.
+          schedule()
+          if (!disposed && !paused && started && killWatchRequested) {
+            killWatchRequested = false
+            queueMicrotask(() => void runPoll('kill-watch'))
+          }
         }
       }
-    } catch {
-      // A file can vanish or refuse a read between stat and open; the next tick retries.
-    } finally {
-      polling = false
-      schedule()
-    }
+    })()
+    await activePoll
   }
 
   const activate = (): void => {
@@ -227,32 +220,57 @@ export function createAntigravityChildSessionObserver(
     pendingUntil = Math.max(pendingUntil, now() + PENDING_SPAWN_WINDOW_MS)
     if (!active) {
       active = true
-      void tick()
-    } else if (timer !== null) {
+      if (!paused) {
+        void runPoll('full')
+      }
+    } else if (!paused && timer !== null) {
       schedule()
     }
   }
 
-  const seedPromise = (async () => {
-    await seedFileTailAtEnd(parentTranscriptPath, parentTail)
-    const priorSubagents = await readExistingSubagentSnapshots(brainDir, providerSessionId)
-    if (disposed) {
+  const pause = (): void => {
+    if (disposed || paused) {
       return
     }
-    for (const prior of priorSubagents) {
-      roster.seedRetired(prior.id, prior.label, prior.tail)
+    paused = true
+    resumeRequested = false
+    killWatchRequested = false
+    clearTimer()
+    killWatch.close()
+  }
+
+  const resume = (): void => {
+    if (disposed || !paused) {
+      return
     }
-    try {
-      const st = await stat(membersPath)
-      if (!disposed && st.isFile()) {
-        activate()
+    paused = false
+    if (!started) {
+      return
+    }
+    killWatch.markSweepAll(true)
+    if (pendingActivate) {
+      pendingActivate = false
+      activate()
+      return
+    }
+    if (active) {
+      if (activePoll) {
+        resumeRequested = true
       } else {
-        swarmState.hasSeenSnapshot = true
+        clearTimer()
+        void runPoll('full')
       }
-    } catch {
-      swarmState.hasSeenSnapshot = true
     }
-  })()
+  }
+
+  const seedPromise = seedAntigravityObserverState(
+    directiveCtx,
+    parentTranscriptPath,
+    parentTail,
+    membersPath,
+    swarmState,
+    activate
+  )
 
   return {
     observeUpdate: (update) => {
@@ -270,18 +288,28 @@ export function createAntigravityChildSessionObserver(
         activate()
       }
     },
+    pause,
+    resume,
     dispose: () => {
       disposed = true
-      active = false
+      paused = active = resumeRequested = killWatchRequested = false
       clearTimer()
+      killWatch.dispose()
       roster.clear()
       pendingInvokeLabels.length = 0
+      parentDirectiveQueue.items = []
+      parentDirectiveQueue.index = 0
+      parentDirectiveQueue.endOffset = undefined
     },
     readyForTest: seedPromise,
     flushForTest: async () => {
       started = true
       active = true
-      await tick()
+      while (activePoll) {
+        await activePoll
+      }
+      killWatch.markSweepAll()
+      await runPoll('full')
       clearTimer()
     }
   }

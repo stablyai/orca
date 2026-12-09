@@ -5,8 +5,7 @@ import type {
   PaneExternalDropHandler,
   PaneExternalDropResolver,
   PaneDropTaker,
-  PaneExternalDropTarget,
-  PaneStyleOptions
+  PaneExternalDropTarget
 } from '../pane-manager-types'
 import { detachPaneFromTree, insertPaneNextTo } from './pane-tree-ops'
 import { findPaneChildren } from './pane-tree-equalization'
@@ -22,11 +21,9 @@ export type DragReorderState = {
 export type DragReorderCallbacks = {
   getPanes: () => Map<number, ManagedPaneInternal>
   getRoot: () => HTMLElement
-  getStyleOptions: () => PaneStyleOptions
   isDestroyed: () => boolean
   safeFit: (pane: ManagedPane) => void
-  applyPaneOpacity: () => void
-  applyDividerStyles: () => void
+  applyActivePaneStyles: () => void
   refitPanesUnder: (el: HTMLElement) => void
   requestPaneReparentFrame?: (callback: FrameRequestCallback) => void
   onLayoutChanged?: () => void
@@ -142,8 +139,7 @@ function movePaneNextTo(
   for (const p of panes.values()) {
     callbacks.safeFit(p)
   }
-  callbacks.applyPaneOpacity()
-  callbacks.applyDividerStyles()
+  callbacks.applyActivePaneStyles()
   updateMultiPaneState(callbacks)
   callbacks.onLayoutChanged?.()
 }

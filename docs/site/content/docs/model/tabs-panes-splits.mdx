@@ -1,6 +1,6 @@
 ---
 title: Tabs, panes & split layouts
-description: Drag-to-split panes, tab groups, and pinned boundaries.
+description: Organize terminals, editors, diffs, and browser tabs into split panes, tab groups, and pinned boundaries across every Orca worktree.
 ---
 
 import { ImagePlaceholder } from '@/components/docs/prose'
@@ -8,7 +8,7 @@ import { ImagePlaceholder } from '@/components/docs/prose'
 Orca's pane system is designed for watching multiple agents work without losing context. Tabs group into panes; panes split into layouts.
 
 <ImagePlaceholder
-  src="/docs/tab-split.gif"
+  src="/docs/videos/tab-split.mp4"
   caption="Drag a tab to a pane edge to split — terminals, diffs, and browser tabs side by side"
 />
 
@@ -18,8 +18,10 @@ Each tab holds one thing: a terminal, an editor buffer, a browser, a diff, a PR.
 
 - Drag a tab up-down within a group to reorder.
 - Drag a tab onto another group to move it.
+- Right-click a terminal, editor, or browser tab and choose **Copy Tab ID** to copy a stable reference (such as `orcaTabId: abc123`) for that exact tab — handy when you want to point an agent at the precise tab. It works on inactive and pinned tabs and does not rename, activate, or close the tab.
 - Close every editor file tab in the active worktree with `Cmd+Option+W` on macOS or `Ctrl+Alt+W` on Windows / Linux.
 - An active-tab color bar marks which pane is focused.
+- Hover anywhere on a tab to see its full title, with the tab's icon and program on a row below. Moving to the next tab shows its card right away with a short slide, so truncated titles are easy to identify without aiming at their text.
 
 ### Switching tabs
 
@@ -40,7 +42,14 @@ Drag a tab to the edge of a pane to create a split:
 - **Right edge** — splits left/right (horizontal split).
 - **Bottom edge** — splits top/bottom (vertical split).
 
+In an empty split pane, press `/` to search for an agent or file, then use the arrow keys and Enter to open it.
+
 Splits nest. You can have an agent terminal on the left, a diff view on the top-right, and a browser tab on the bottom-right — all at once.
+
+<ImagePlaceholder
+  src="/docs/split-anything.webp"
+  caption="Any tab type can split with any other — agent terminal, diff, browser, editor, PR view all coexist in one pane tree."
+/>
 
 Terminal tabs can also split inside the tab. Use the terminal tab menu for **Split terminal right** or **Split terminal down**, or use the split button in the active terminal pane header for a right split.
 

@@ -218,6 +218,8 @@ export async function attachMainWindowServices(
     }
   )
 
+  // A reloaded window starts with no tab muted; main's copy of its mutes follows.
+  mainWindow.webContents.on('did-navigate', () => browserManager.windowPageRows.clearTabMutes())
   mainWindow.on('closed', () => {
     // Drop guest registrations so stale tab/webContents IDs cannot survive close or hot reload.
     browserManager.unregisterAll()

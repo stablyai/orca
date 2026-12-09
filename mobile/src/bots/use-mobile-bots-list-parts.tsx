@@ -13,11 +13,7 @@ import {
 } from './MobileBotsSectionHeader'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
-import {
-  MobileBotChatPaging,
-  MobileBotChatRow,
-  MobileBotWorkspacesHeading
-} from './MobileBotChatRows'
+import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
@@ -28,7 +24,6 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
     (view.botFacts ||
       view.botGroupFacts ||
       view.botWorkspace ||
-      view.botWorkspaceCount ||
       view.botChat ||
       view.botChatPaging ||
       view.botsShowMore)
@@ -83,9 +78,6 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     view: WorktreeRowView,
     isReadOnly: boolean
   ): ReactElement | null => {
-    if (view.botWorkspaceCount !== undefined) {
-      return <MobileBotWorkspacesHeading total={view.botWorkspaceCount} />
-    }
     if (view.botChat) {
       return (
         <MobileBotChatRow
@@ -115,8 +107,8 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
-        onPress={() => groupEditor.open(groupFacts.group)}
-        onLongPress={() => groupEditor.showActions(groupFacts.group)}
+        onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
+        onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null
   }

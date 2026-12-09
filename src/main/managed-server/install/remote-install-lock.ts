@@ -24,6 +24,7 @@ import {
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
+import { isLocalInstallGateError } from './remote-install-local-gate'
 
 const INSTALL_LOCK_POLL_MS = 1_000
 // Fresh locks may become stale during our wait; infrequent rechecks permit recovery without an exec per poll.
@@ -51,7 +52,7 @@ async function unlessUnconfirmed<T>(work: Promise<T>, fallback: T): Promise<T> {
   try {
     return await work
   } catch (err) {
-    if (isUnconfirmedSshCommandTermination(err)) {
+    if (isUnconfirmedSshCommandTermination(err) || isLocalInstallGateError(err)) {
       throw err
     }
     return fallback
@@ -198,7 +199,7 @@ export async function acquireInstallLock(
       }
       sawHolder = true
     } catch (err) {
-      if (isUnconfirmedSshCommandTermination(err)) {
+      if (isUnconfirmedSshCommandTermination(err) || isLocalInstallGateError(err)) {
         throw err
       }
       options?.signal?.throwIfAborted()
@@ -217,7 +218,7 @@ export async function acquireInstallLock(
         options?.signal
       )
       if (steal) {
-        console.warn(`[ssh] Stealing ${stealReason(steal)} install lock at ${lockDir}`)
+        console.warn(`[ssh] Stealing ${stealReason(steal.trim())} install lock at ${lockDir}`)
         if (await keptAfterGcRecheck()) {
           return
         }
@@ -255,7 +256,7 @@ export async function acquireInstallLock(
       )
       options?.signal?.throwIfAborted()
       if (steal.trim().endsWith('OK')) {
-        const reason = stealReason(steal)
+        const reason = stealReason(steal.trim())
         if (exitedOwner && reason === 'exited-owner') {
           options?.exitedOwner?.reclaimed(exitedOwner.token)
         }
@@ -283,8 +284,7 @@ export async function acquireInstallLock(
   }
 }
 
-function stealReason(steal: string): string {
-  const result = steal.trim()
+function stealReason(result: string): string {
   if (result.endsWith('REBOOT_OK')) {
     return 'previous-boot'
   }

@@ -185,6 +185,8 @@ export function CreateHostedReviewComposer({
 
   // Lock fields during generation to preserve the untouched revisions required for safe hydration.
   const fieldsLocked = generating
+  // Generate-before-create holds isCreating through generation; show Creating only once the request runs.
+  const showCreatingProgress = isCreating && !generating
   const generateDetailsLabel = t(
     'auto.components.right.sidebar.SourceControl.02d8c04339',
     'Generate {{value0}} details with AI',
@@ -199,17 +201,22 @@ export function CreateHostedReviewComposer({
     ? stopGeneratingDetailsLabel
     : (generateDisabledReason ?? generateDetailsLabel)
   const generateButton = generating ? (
+    // The field skeletons carry progress, so Stop stays quiet instead of adding a second spinner.
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="xs"
       onClick={() => onCancelGenerate()}
       className="text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
       aria-label={stopGeneratingDetailsLabel}
     >
-      <RefreshCw className="size-3 animate-spin" />
-      <span>{t('auto.components.right.sidebar.SourceControl.e868cec4e1', 'Generating…')}</span>
       <Square className="size-2.5 fill-current" />
+      <span>
+        {t(
+          'auto.components.right.sidebar.CreateHostedReviewComposer.stopGeneratingDetails',
+          'Stop'
+        )}
+      </span>
     </Button>
   ) : (
     <Button
@@ -300,7 +307,7 @@ export function CreateHostedReviewComposer({
             )}
             title={createDisabledReason ?? primaryAction.title}
           >
-            {isCreating ? (
+            {showCreatingProgress ? (
               <RefreshCw className="size-3.5 animate-spin" />
             ) : (
               <ReviewIcon className="size-3.5" />
@@ -308,7 +315,7 @@ export function CreateHostedReviewComposer({
             <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
               {getCreateButtonLabel(
                 {
-                  isCreating,
+                  isCreating: showCreatingProgress,
                   pushBeforeCreate,
                   draft: effectiveDraft,
                   stacked: effectiveStacked,
