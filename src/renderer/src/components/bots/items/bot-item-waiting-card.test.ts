@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { botItemSnoozeTimeFormat } from '../../../../../shared/bots/bot-item-snooze'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import {
@@ -219,6 +220,19 @@ describe('botItemWaitingCard', () => {
     expect(botItemWaitingAutomation(item)?.ref).toBe('sooner')
     expect(botItemWaitingCard(item, NOW, t, formatTime)?.heading).toBe(
       'Waiting on PR merge · until 4:24 AM'
+    )
+  })
+
+  it('reuses stable Intl.DateTimeFormatOptions identities across calls', () => {
+    const dayMs = 24 * 60 * 60_000
+    expect(botItemSnoozeTimeFormat(NOW + 60_000, NOW)).toBe(
+      botItemSnoozeTimeFormat(NOW + 120_000, NOW)
+    )
+    expect(botItemSnoozeTimeFormat(NOW + 2 * dayMs, NOW)).toBe(
+      botItemSnoozeTimeFormat(NOW + 3 * dayMs, NOW)
+    )
+    expect(botItemSnoozeTimeFormat(NOW + 10 * dayMs, NOW)).toBe(
+      botItemSnoozeTimeFormat(NOW + 12 * dayMs, NOW)
     )
   })
 })
