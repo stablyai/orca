@@ -132,8 +132,16 @@ export function signInOfferReply(
   source: OfferSource,
   /** The host's link to Orca Cloud (ConnectorCloudStatus); undefined without Orca Cloud. */
   status: string | undefined,
-  server?: OrcaSignInServer
+  server?: OrcaSignInServer,
+  /** The host takes webhooks itself (local webhooks are on). */
+  webhooksLocal = false
 ): { offered: boolean; message: string } | null {
+  if (source === 'webhook' && webhooksLocal) {
+    return {
+      offered: false,
+      message: `${thisHost(server)} takes webhooks itself, so they need no Orca Cloud sign-in and no card; no card was shown. Set up the webhook again.`
+    }
+  }
   const signedOut = orcaCloudNeedsSignIn(status)
   if (source === 'google' || (source !== 'webhook' && !(signedOut && connected(bot, source)))) {
     return null

@@ -39,12 +39,10 @@ import { LocalWebhookSettlement } from './local/local-webhook-settlement'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
-const CLOUD_WEBHOOKS_FEATURE = 'webhooks'
-
 /** What the automation controller asks of webhooks when it saves an automation. */
 export type AutomationWebhooks = Pick<
   WebhookHostService,
-  'advertised' | 'signedOut' | 'settle' | 'saved' | 'abandoned'
+  'advertised' | 'signedOut' | 'local' | 'settle' | 'saved' | 'abandoned'
 >
 
 export type WebhookHostServiceDeps = {
@@ -153,16 +151,16 @@ export class WebhookHostService {
     this.settlement.stop()
   }
 
-  /** Signed out of Orca, so no event or webhook call reaches this host's bots. */
+  /** Signed out of Orca, so no event, nor a webhook call unless local() takes it, reaches this host's bots. */
   signedOut(): boolean {
-    return !this.local() && orcaCloudNeedsSignIn(this.deps.cloud()?.status?.())
+    return orcaCloudNeedsSignIn(this.deps.cloud()?.status?.())
   }
 
   /** Whether this host's Orca Cloud takes webhooks; until a hello says, assume it does and let the mint decide. */
   advertised(): boolean {
     // No connector at all (a build without Orca Cloud): nothing would take a hook's calls.
     const cloud = this.deps.cloud()
-    return this.local() || (cloud?.cloudFeatures()?.has(CLOUD_WEBHOOKS_FEATURE) ?? Boolean(cloud))
+    return this.local() || (cloud?.cloudFeatures()?.has('webhooks') ?? Boolean(cloud))
   }
 
   /** Local webhooks are on: hooks live on this host, and the hello lists none of their rules. */

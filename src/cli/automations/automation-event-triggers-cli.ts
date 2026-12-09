@@ -91,13 +91,11 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   if (withRules.length === 0) {
     return listed
   }
-  const { bots, webhooks, connectorStatus, signInServer } = await callBots<BotsListResult>(
-    client,
-    'bots.list'
-  ).then(
-    ({ result }) => result,
-    (): BotsListResult => ({ bots: [], threadReplies: false })
-  )
+  const { bots, webhooks, webhooksLocal, connectorStatus, signInServer } =
+    await callBots<BotsListResult>(client, 'bots.list').then(
+      ({ result }) => result,
+      (): BotsListResult => ({ bots: [], threadReplies: false })
+    )
   const notes = withRules.flatMap(({ id, bot: target, on }) => {
     // A deleted bot's automation runs nowhere; the listing says nothing more about its rules.
     const bot = bots.find((entry) => entry.id === target?.botId)
@@ -107,6 +105,7 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
         {
           ...bot,
           webhooks,
+          webhooksLocal: webhooksLocal === true,
           cloudSignedOut: orcaCloudNeedsSignIn(connectorStatus),
           ...(signInServer !== undefined ? { signInServer } : {})
         },
