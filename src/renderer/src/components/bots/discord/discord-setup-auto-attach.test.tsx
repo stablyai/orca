@@ -68,6 +68,8 @@ function makeGuild(guildId: string, name: string, connectedAt = 100): ConnectorD
 
 function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
   let guilds = [...initialGuilds]
+  let stateGate: Promise<void> | null = null
+  let failNextUpdate = false
   const copied: string[] = []
   const updated: { botId: string; discordServers: BotDiscordServer[] }[] = []
   let joinCalls = 0
@@ -97,6 +99,9 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
             return { ok: true, result: { bots: [...botMap.values()] } }
           }
           if (method === 'bots.discord.state') {
+            if (stateGate) {
+              await stateGate
+            }
             stateCalls += 1
             return { ok: true, result: { ok: true, value: discordState() } }
           }
@@ -133,6 +138,10 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
             return { ok: true, result: { ok: false, error: 'github_off' } }
           }
           if (method === 'bots.update') {
+            if (failNextUpdate) {
+              failNextUpdate = false
+              return { ok: false, error: { code: 'runtime_error', message: 'save_failed' } }
+            }
             const botId = String(params?.botId)
             const rawUpdates = params?.updates
             const rawServers =
@@ -167,6 +176,12 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
   return {
     setGuilds: (next: ConnectorDiscordGuild[]) => {
       guilds = next
+    },
+    setStateGate: (gate: Promise<void> | null) => {
+      stateGate = gate
+    },
+    setFailNextUpdate: (fail: boolean) => {
+      failNextUpdate = fail
     },
     copied,
     updated,
@@ -429,5 +444,75 @@ describe('Discord setup auto-attach paths', () => {
 
     expect(runtime.updated).toEqual([])
     expect(readPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID, cedar.id)).toBeNull()
+  })
+
+  it('does not auto-attach pre-existing account servers when copying before the fresh state read lands', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const legacy = makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)
+    const runtime = setupRuntime([legacy], [cedar])
+    // Seed cached ready state with the pre-existing account server, then hold back the mount's fresh read.
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+    const gate = Promise.withResolvers<void>()
+    runtime.setStateGate(gate.promise)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    // Click Copy while the fresh state read is still in flight.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBe('checking')
+
+    // Release the fresh state read; Legacy Guild must not be treated as newly approved.
+    runtime.setStateGate(null)
+    gate.resolve()
+    await flush()
+
+    expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+  })
+
+  it('falls back to normal Step 2 when auto-attach fails on reopen', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Guild is installed while closed, cached state already reflects it on reopen, and updateBot fails once.
+    const river = makeGuild(GUILD_RIVER, 'River Guild', 400)
+    runtime.setGuilds([river])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+    runtime.setFailNextUpdate(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    // Step 2 remains usable: existing-server list and invite controls are populated instead of a dead dialog.
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+    expect(screen.getByText('River Guild')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy invite link' })).toBeTruthy()
+    const addToDiscord = screen.getByRole('button', { name: 'Add to Discord' })
+    expect(addToDiscord.hasAttribute('disabled')).toBe(false)
+
+    // Clicking Add on the existing server row recovers and completes setup.
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await flush()
+    expect(runtime.updated).toEqual([
+      {
+        botId: cedar.id,
+        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+      }
+    ])
+    expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
   })
 })

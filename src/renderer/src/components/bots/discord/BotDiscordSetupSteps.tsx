@@ -29,6 +29,15 @@ export type DiscordInstallUiState = {
   joiningGuildId: string | null
 }
 
+export const INITIAL_DISCORD_INSTALL_UI: DiscordInstallUiState = {
+  link: null,
+  minting: false,
+  error: null,
+  waiting: false,
+  joinable: [],
+  joiningGuildId: null
+}
+
 const STEP_STYLE = {
   done: ['bg-muted/40 px-3 py-2.5', 'bg-status-success text-white'],
   active: ['gap-2.5 bg-card px-3.5 py-3', 'bg-primary text-primary-foreground'],

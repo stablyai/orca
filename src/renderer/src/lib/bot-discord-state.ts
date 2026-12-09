@@ -106,13 +106,15 @@ export function clearPendingDiscordInstall(hostId: ExecutionHostId): void {
 
 export function startDiscordInstallWatch(
   hostId: ExecutionHostId,
-  pending: Omit<PendingDiscordInstall, 'account'>
+  pending: Omit<PendingDiscordInstall, 'account'> | null
 ): DiscordWait {
-  pendingInstalls.set(hostId, {
-    ...pending,
-    account: hostConnectorAccount(hostId),
-    baselineGuildIds: new Set(pending.baselineGuildIds)
-  })
+  if (pending) {
+    pendingInstalls.set(hostId, {
+      ...pending,
+      account: hostConnectorAccount(hostId),
+      baselineGuildIds: new Set(pending.baselineGuildIds)
+    })
+  }
   return awaitDiscordChange(hostId)
 }
 
