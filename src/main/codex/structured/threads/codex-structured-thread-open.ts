@@ -106,6 +106,9 @@ export async function hasUnfinishedImport(
   return Boolean(view.unfinishedImports?.size)
 }
 
+/** What the opens of one start learned about the saved thread they resume. */
+export type CodexResumeEvidence = { archived: boolean }
+
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request'>,
   launch: {
@@ -119,6 +122,7 @@ export async function openCodexThread(
     commandEnv?: Record<string, string>
     developerInstructions?: string
     ephemeral?: boolean
+    resumeEvidence?: CodexResumeEvidence
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -207,14 +211,14 @@ export async function openCodexThread(
         }
       }
     }
-    // An archived thread was saved, so it is never replaced by a new one.
-    let archived = false
+    // A retry without a refused MCP server must still protect an archived conversation.
+    const evidence = launch.resumeEvidence ?? { archived: false }
     try {
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
           throw error
         }
-        archived = true
+        evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
@@ -243,7 +247,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved || archived) {
+      if (!launch.supersedeIfUnsaved || evidence.archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),

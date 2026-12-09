@@ -12,7 +12,7 @@ import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { RichMarkdownTable } from '../tables/rich-markdown-table'
+import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
@@ -260,7 +260,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownTaskList,
     RichMarkdownTaskItem.configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
-    RichMarkdownTable.configure({ resizable: false }),
+    createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     TableHeader,
     TableCell,
