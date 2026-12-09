@@ -3,6 +3,7 @@
 
 import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import { antigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/antigravity-chat-home'
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
@@ -69,6 +70,23 @@ export async function syncAntigravityUsageAfterAccountMutation(
     .getUsageRateLimits?.()
     ?.syncAntigravityAccountsSnapshot(target, { refreshIfActiveChanged: true })
     .catch(() => {})
+}
+
+export async function handleInAppAgySignedIn(
+  intent: string,
+  saveCurrentLogin: () => Promise<void>
+): Promise<void> {
+  // Invalidate cached keychain cdat for every sign-in intent before optionally saving the new login (#60744).
+  try {
+    await (
+      await getAntigravityAccountService({ runtime: 'host' })
+    ).invalidateVerifiedKeychainRevision()
+  } catch {
+    // Non-fatal: do not abort post-sign-in save/refresh if the host account service failed to initialize.
+  }
+  if (intent === 'changeAccount') {
+    await saveCurrentLogin()
+  }
 }
 
 export async function refreshAntigravityUsageAfterSignIn(

@@ -89,9 +89,7 @@ const agySignInHost = (runtime: OrcaRuntimeService): chatSignIn.AntigravityChatS
   },
   signedIn: async (intent) => {
     const outgoing = intent === 'changeAccount' ? (selectionSignedInOver?.replacing ?? null) : null
-    if (intent === 'changeAccount') {
-      await saveCurrentAgyLogin()
-    }
+    await loginChange.handleInAppAgySignedIn(intent, saveCurrentAgyLogin)
     await reconcileAgyLoginWatchAfterInAppSignIn()
     void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
   }

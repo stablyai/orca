@@ -77,24 +77,38 @@ export async function writeAndVerifyAntigravitySelection(
   current: AntigravityNativeCredential | null,
   matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
   logins: {
-    read: () => Promise<{ current: AntigravityNativeCredential | null; fingerprint: string | null }>
-    note: (fingerprint: string | null, login: AntigravityNativeCredential | null) => void
+    read: () => Promise<{
+      current: AntigravityNativeCredential | null
+      fingerprint: string | null
+      createdAt?: string
+    }>
+    note: (
+      fingerprint: string | null,
+      login: AntigravityNativeCredential | null,
+      createdAt?: string
+    ) => void
+    invalidateBeforeWrite?: () => Promise<void>
+    persistNoted?: (fingerprint: string, createdAt?: string) => Promise<void>
   },
   wrote?: () => void,
   beforeWrite?: () => void
 ): Promise<AntigravityNativeCredential> {
   let didWrite = false
   if (!current || !matches(selected, current)) {
+    await logins.invalidateBeforeWrite?.()
     await writeAntigravitySelectionCredential(backend, selected, current, wrote, beforeWrite)
     didWrite = true
   }
   try {
-    const { current: readback, fingerprint } = await logins.read()
-    logins.note(fingerprint, readback)
+    const { current: readback, fingerprint, createdAt } = await logins.read()
+    logins.note(fingerprint, readback, createdAt)
     if (!readback || !matches(selected, readback)) {
       throw new Error(
         'Antigravity account switching could not be verified; refresh before retrying.'
       )
+    }
+    if (didWrite && fingerprint) {
+      await logins.persistNoted?.(fingerprint, createdAt)
     }
     return readback
   } catch (error) {

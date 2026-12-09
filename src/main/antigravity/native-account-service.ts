@@ -51,14 +51,15 @@ export class AntigravityAccountService {
       backend,
       store,
       (account, login) => this.matches(account, login),
-      accountSwitchingEnabled
+      accountSwitchingEnabled,
+      this.withVaultWrite
     )
   }
 
   /** Resolves once every account operation queued before it has finished. */
-  settled(): Promise<void> {
-    return this.serialize(async () => {}, false)
-  }
+  settled = () => this.serialize(async () => {}, false)
+  /** Clears cached keychain `cdat` matching after an in-app `agy` sign-in (#60744). */
+  invalidateVerifiedKeychainRevision = () => this.logins.invalidateBeforeWrite().catch(() => {})
 
   readonly automaticSelectionIdle = () =>
     Boolean(this.backend.automaticSelection) && !this.logins.briefAccessFailed && this.pending === 0
@@ -74,18 +75,18 @@ export class AntigravityAccountService {
     // Queued work may be waiting on a keychain dialog, which a keychain login lists without.
     const early = this.prompting > 0 ? await this.backend.readWithoutPrompt?.() : undefined
     return early && 'fingerprint' in early
-      ? this.listKeychainLogin(early.fingerprint, false)
+      ? this.listKeychainLogin(early, false)
       : this.serialize(async () => {
           const quiet = await this.backend.readWithoutPrompt?.()
           return quiet && 'fingerprint' in quiet
-            ? this.listKeychainLogin(quiet.fingerprint, true)
+            ? this.listKeychainLogin(quiet, true)
             : this.state(await this.reconcile(undefined, quiet))
         }, false)
   }
 
-  private async listKeychainLogin(fingerprint: string, persist: boolean) {
+  private async listKeychainLogin(rev: loginView.AntigravityKeychainRevisionRef, persist: boolean) {
     const vault = await this.store.read()
-    return this.summary(vault, await this.logins.listed(vault, fingerprint, persist))
+    return this.summary(vault, await this.logins.listed(vault, rev, persist))
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -233,10 +234,7 @@ export class AntigravityAccountService {
         },
         identifyForLaunch: (current) => this.rewrittenLogins.identifyForLaunch(current),
         readNative: () => this.backend.read(),
-        persistVerifiedLogin: (fingerprint) =>
-          this.withVaultWrite(async () => {
-            await this.logins.known(await this.store.read(), fingerprint, true)
-          }),
+        persistVerifiedLogin: (fingerprint) => this.logins.persistNoted(fingerprint),
         saveCurrentLogin: (vault, current, replacing) =>
           this.saveCurrentLogin(vault, current, { replacing }),
         switchNative: (selected, current) => this.switchNative(selected, current),
@@ -286,7 +284,7 @@ export class AntigravityAccountService {
       // Re-read after network identity lookup so a delayed read never restores an older vault.
       vault = await this.store.read()
     }
-    this.logins.note(native.fingerprint, current)
+    this.logins.note(native.fingerprint, current, native.createdAt)
     if (selectedId !== undefined) {
       const selected = vault.accounts.find((account) => account.id === selectedId)
       if (!selected) {

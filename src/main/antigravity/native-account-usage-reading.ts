@@ -30,6 +30,7 @@ export type AntigravityUsageLoginToken = (
   | {
       kind: 'keychain'
       fingerprint: string
+      createdAt?: string
       accountId: string | null
       email: string | null
     }
@@ -103,7 +104,7 @@ export async function resolvePromptFreeLogin(
     if ('credential' in quiet) {
       return credentialLogin(quiet.credential)
     }
-    const known = await deps.logins.known(vault, quiet.fingerprint, persistVerified)
+    const known = await deps.logins.known(vault, quiet, persistVerified)
     const activeAccountId =
       known?.accountId && vault.accounts.some((account) => account.id === known.accountId)
         ? known.accountId
@@ -115,6 +116,7 @@ export async function resolvePromptFreeLogin(
       login: {
         kind: 'keychain',
         fingerprint: quiet.fingerprint,
+        ...(quiet.createdAt ? { createdAt: quiet.createdAt } : {}),
         oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
         email: known?.email ?? matched?.email ?? null
@@ -176,6 +178,7 @@ export async function recordAntigravityUsageReading(
       accounts: buildAntigravityAccountUsageList(vault, target, null)
     }
   }
+  const signedOut = limits.status !== 'ok' && readingNeedsSignIn(limits)
   let account: { id: string | null; email: string | null } | null = null
   if (before.kind === 'credential') {
     if (
@@ -195,28 +198,35 @@ export async function recordAntigravityUsageReading(
         : null)
     account = { id: accountId, email: after.login.email ?? before.email }
   } else if (after.login.kind === 'keychain') {
-    if (after.login.fingerprint === before.fingerprint) {
-      const accountId =
-        after.activeAccountId ??
-        (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
-          ? before.accountId
-          : null)
-      account = { id: accountId, email: after.login.email ?? before.email }
-    } else if (
-      after.activeAccountId &&
-      before.accountId &&
-      after.activeAccountId !== before.accountId
-    ) {
+    if (after.activeAccountId && before.accountId && after.activeAccountId !== before.accountId) {
       return {
         switched: true,
         account: null,
         accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
       }
     }
+    const sameFingerprint = after.login.fingerprint === before.fingerprint
+    // Never transfer a pre-refresh sign-out failure onto a refreshed keychain credential.
+    const sameVerifiedRefresh = Boolean(
+      !sameFingerprint &&
+      !signedOut &&
+      before.createdAt &&
+      after.login.createdAt &&
+      after.login.createdAt === before.createdAt &&
+      before.accountId !== null &&
+      after.activeAccountId === before.accountId
+    )
+    if (sameFingerprint || sameVerifiedRefresh) {
+      const accountId =
+        after.activeAccountId ??
+        (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
+          ? before.accountId
+          : null)
+      account = { id: accountId, email: after.login.email ?? before.email }
+    }
   }
 
   let finalVault = vault
-  const signedOut = limits.status !== 'ok' && readingNeedsSignIn(limits)
   if (account?.id && (limits.status === 'ok' || signedOut)) {
     const accountId = account.id
     const stampedAccount = account
