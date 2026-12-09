@@ -397,7 +397,7 @@ export function MobileNativeChatView({
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
                         contentContainerStyle={styles.listContent}
-                        {...{ itemJump, pinchGesture }}
+                        {...{ itemJump, pinchGesture, resolveRow: turns.resolveRow }}
                         promptCardState={promptCardState}
                       />
                     </MobileWorkerApprovalReceiptsContext>

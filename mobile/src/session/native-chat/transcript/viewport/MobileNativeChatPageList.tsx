@@ -60,6 +60,7 @@ type Held = {
   footer: ReactElement | null
   // Freeze renderItem too: grouping/turn context changes a row even if its message is unchanged.
   renderItem: (row: Row) => ReactElement
+  resolveRow?: chatWindow.ResolveRowDisclosure
   layoutKey: string
 }
 
@@ -75,6 +76,7 @@ type Props = {
   rowKeys: Pick<MobileNativeChatRowKeys, 'scope' | 'keyOf' | 'current' | 'placement'>
   renderItem: (row: Row) => ReactElement
   runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
+  resolveRow?: chatWindow.ResolveRowDisclosure
   // Regrouping changes layout, so preserve the reading place through the update.
   layoutKey: string
   contentContainerStyle: StyleProp<ViewStyle>
@@ -97,6 +99,7 @@ export function MobileNativeChatPageList({
   rowKeys,
   renderItem,
   runs,
+  resolveRow,
   layoutKey,
   contentContainerStyle,
   header,
@@ -137,22 +140,25 @@ export function MobileNativeChatPageList({
   )
   const rowHeightsRef = useRef<chatWindow.RowHeightsState | null>(null)
   const heights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
-  const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, last, heights)
+  const rowState: chatWindow.ResolveRowDisclosure = (i, item) =>
+    held && i >= heldFrom ? held.resolveRow?.(i - heldAt, item) : resolveRow?.(i, item)
+  const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, heights, rowState)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
   const touching = useRef(false)
   const readerScrolledAt = useRef(0)
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const live = useRef<Held>({ rows: liveRows, footer: liveFooter, renderItem, layoutKey })
+  const liveSnap: Held = { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey }
+  const live = useRef(liveSnap)
   const ask = useRef(onNearTop)
   // Read latest committed geometry from event handlers between renders.
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
-  const latest = useRef(commit)
+  const latest = useRef({ ...commit, resolveRow: rowState })
   useLayoutEffect(() => {
-    latest.current = commit
+    latest.current = { ...commit, resolveRow: rowState }
     ask.current = onNearTop
-    live.current = { rows: liveRows, footer: liveFooter, renderItem, layoutKey }
+    live.current = liveSnap
     if (heldRef.current && heldRef.current.layoutKey !== layoutKey) {
       heldRef.current = live.current
     }
@@ -254,12 +260,7 @@ export function MobileNativeChatPageList({
     ref,
     () => ({
       scrollToEnd: () => {
-        const cur = latest.current
-        setDrawn((was) =>
-          was.scope === cur.rowKeys.scope && was.firstKey === null && was.lastKey === undefined
-            ? was
-            : { scope: cur.rowKeys.scope, firstKey: null, count: 0 }
-        )
+        setDrawn((was) => chatWindow.resetDrawnToTail(was, latest.current.rowKeys.scope))
         const s = scroller()
         if (s) {
           write(s, 0)

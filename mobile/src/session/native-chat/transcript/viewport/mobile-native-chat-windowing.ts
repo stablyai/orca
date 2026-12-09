@@ -9,11 +9,33 @@ import {
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
 import {
-  clearSavedMobileNativeChatHeights,
   savedMobileNativeChatDrawn,
   type MeasuredRowHeight,
   type MobileNativeChatDrawn
 } from './use-mobile-native-chat-place-keeper'
+import {
+  estimatedRowHeight,
+  fallbackRowHeight,
+  isTrustedRowHeight,
+  rowDisclosureState,
+  sumBottomSpacerHeight,
+  syncRowHeights,
+  syncViewportWidth,
+  type ResolveRowDisclosure,
+  type RowDisclosure,
+  type RowHeightsState,
+  type ScrollMotion
+} from './mobile-native-chat-row-heights'
+
+export {
+  sumBottomSpacerHeight,
+  syncRowHeights,
+  syncViewportWidth,
+  type ResolveRowDisclosure,
+  type RowDisclosure,
+  type RowHeightsState,
+  type ScrollMotion
+}
 
 export const FIRST_ROWS = 24
 const DRAW_BATCH = 12
@@ -22,19 +44,6 @@ const TRIM_SCREENS = 6
 // Once scrolled off the tail, keep generous fetch headroom so fast flicks on slow links do not stall at the top.
 const FETCH_AHEAD_ROWS = 40
 const FETCH_REACH_SCREENS = 10
-const FALLBACK_ROW_HEIGHT = 88
-
-export type RowHeightsState = {
-  scope: string
-  layoutKey: string
-  heights: Map<string, MeasuredRowHeight>
-}
-export type ScrollMotion = {
-  scope: string
-  top: number
-  dir: 'up' | 'down' | 'idle'
-  width: number
-}
 
 export function syncScrollMotion(motion: ScrollMotion, scope: string): void {
   if (motion.scope !== scope) {
@@ -54,41 +63,6 @@ export function trackScrollMotion(m: ScrollMotion, scrollTop: number, byReader: 
 export const initialMobileNativeChatDrawn = (scope: string): MobileNativeChatDrawn =>
   savedMobileNativeChatDrawn(scope) ?? { scope, firstKey: null, count: 0 }
 
-export function syncViewportWidth(
-  motion: ScrollMotion,
-  width: number,
-  cur: { heights: Map<string, MeasuredRowHeight>; last: number; n: number },
-  onSpacerInvalidated: () => void
-): void {
-  if (width <= 0) {
-    return
-  }
-  if (motion.width > 0 && Math.abs(width - motion.width) >= 1) {
-    cur.heights.clear()
-    clearSavedMobileNativeChatHeights()
-    if (cur.last < cur.n) {
-      onSpacerInvalidated()
-    }
-  }
-  motion.width = width
-}
-
-export function syncRowHeights(
-  ref: { current: RowHeightsState | null },
-  scope: string,
-  layoutKey: string
-): Map<string, MeasuredRowHeight> {
-  const cur = ref.current
-  if (cur?.scope === scope && cur.layoutKey === layoutKey) {
-    return cur.heights
-  }
-  const saved = cur?.scope !== scope ? savedMobileNativeChatDrawn(scope) : null
-  const reusable = saved?.layoutKey === layoutKey ? saved.heights : undefined
-  const heights = reusable ? new Map(reusable) : new Map<string, MeasuredRowHeight>()
-  ref.current = { scope, layoutKey, heights }
-  return heights
-}
-
 export const drawnStateFor = (
   scope: string,
   keys: readonly string[],
@@ -101,31 +75,13 @@ export const drawnStateFor = (
   ...(last < keys.length ? { lastKey: keys[last - 1] ?? null } : {})
 })
 
-function fallbackRowHeight(heights: ReadonlyMap<string, MeasuredRowHeight>): number {
-  let sum = 0
-  let count = 0
-  heights.forEach((e) => {
-    if (e.height > 0) {
-      sum += e.height
-      count += 1
-    }
-  })
-  return count > 0 ? Math.round(sum / count) : FALLBACK_ROW_HEIGHT
-}
-
-export function sumBottomSpacerHeight(
-  keys: readonly string[],
-  last: number,
-  heights: ReadonlyMap<string, MeasuredRowHeight>
-): number {
-  let height = 0
-  let fallback: number | undefined
-  for (let i = last; i < keys.length; i += 1) {
-    const measured = heights.get(keys[i]!)
-    height += measured ? measured.height : (fallback ??= fallbackRowHeight(heights))
-  }
-  return height
-}
+export const resetDrawnToTail = (
+  was: MobileNativeChatDrawn,
+  scope: string
+): MobileNativeChatDrawn =>
+  was.scope === scope && was.firstKey === null && was.lastKey === undefined
+    ? was
+    : { scope, firstKey: null, count: 0 }
 
 export function resolveMobileNativeChatWindow(
   n: number,
@@ -154,16 +110,6 @@ export function resolveMobileNativeChatWindow(
   return { first, last }
 }
 
-// Reject near-zero cached heights (e.g. folded interior rows) so expanding a turn cannot trust stale ~0 px entries.
-const isTrusted = (
-  heights: ReadonlyMap<string, MeasuredRowHeight>,
-  key: string,
-  row: NativeChatMessage | undefined
-) => {
-  const entry = heights.get(key)
-  return entry !== undefined && entry.item === row && entry.height > 1
-}
-
 export function stepMobileNativeChatWindow(
   s: MobileNativeChatScrollNode,
   cur: {
@@ -174,13 +120,15 @@ export function stepMobileNativeChatWindow(
     keys: readonly string[]
     indexOf: ReadonlyMap<string, number>
     heights: Map<string, MeasuredRowHeight>
+    resolveRow?: ResolveRowDisclosure
   },
   following: boolean,
   scrollDir: 'up' | 'down' | 'idle',
   resting: boolean,
   canCorrectMidScroll = false
 ): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean } {
-  const { first: at, last: end, opening, rows, keys, indexOf: rowAt, heights } = cur
+  const { first: at, last: end, opening, rows, keys, indexOf: rowAt, heights, resolveRow } = cur
+  const rowState = (idx: number) => rowDisclosureState(resolveRow, idx, rows[idx])
   const total = keys.length
   if (s.clientHeight <= 0) {
     return { nextFirst: at, nextLast: end, shouldFetchOlder: false }
@@ -222,7 +170,12 @@ export function stepMobileNativeChatWindow(
         let cursor = end
         let hitTop = false
         for (let acc = 0; cursor < total && acc < drawAheadPx - belowPx; cursor += 1) {
-          acc += heights.get(keys[cursor]!)?.height ?? fallback
+          acc += estimatedRowHeight(
+            heights.get(keys[cursor]!),
+            rows[cursor],
+            rowState(cursor),
+            () => fallback
+          )
           if (!hitTop && acc >= topTarget) {
             nextFirst = Math.max(0, cursor - DRAW_BATCH)
             hitTop = true
@@ -236,7 +189,7 @@ export function stepMobileNativeChatWindow(
     } else {
       // On Chromium (scroll writes keep momentum) mount within 1 screen and anchor synchronously; on WebKit defer untrusted rows to rest.
       const allowUntrusted = resting || (canCorrectMidScroll && belowScreens < 1)
-      if (allowUntrusted || isTrusted(heights, keys[end]!, rows[end])) {
+      if (allowUntrusted || isTrustedRowHeight(heights, keys[end]!, rows[end], rowState(end))) {
         let cursor = end
         for (
           let acc = 0, trusted = true;
@@ -247,7 +200,7 @@ export function stepMobileNativeChatWindow(
             : trusted && acc < drawAheadPx - belowPx);
           cursor += 1
         ) {
-          if (!isTrusted(heights, keys[cursor]!, rows[cursor])) {
+          if (!isTrustedRowHeight(heights, keys[cursor]!, rows[cursor], rowState(cursor))) {
             trusted = false
             if (!allowUntrusted) {
               break
@@ -271,7 +224,7 @@ export function stepMobileNativeChatWindow(
       measureMobileNativeChatRowHeightsFrom(s, keys[candidate]!).forEach((height, k) => {
         const idx = rowAt.get(k)
         if (idx !== undefined && rows[idx]) {
-          heights.set(k, { height, item: rows[idx] })
+          heights.set(k, { height, item: rows[idx], state: rowState(idx) })
         }
       })
       nextLast = candidate

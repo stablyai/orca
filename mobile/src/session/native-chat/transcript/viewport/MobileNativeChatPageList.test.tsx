@@ -404,7 +404,7 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   const rows = Array.from({ length: 100 }, (_, i) => message(`m${i}`))
   const keys = rows.map((r) => r.id)
   const indexOf = new Map(keys.map((k, i) => [k, i]))
-  const heights = new Map<string, { height: number; item: NativeChatMessage }>()
+  const heights = new Map<string, { height: number; item: NativeChatMessage; state: number }>()
   // Opening a full tail does not eagerly fetch older history; a short tail still does.
   const fullTail = createFakeScroller(keys.slice(76), Array(24).fill(100))
   expect(
@@ -451,14 +451,14 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   )
   expect(trimmed.nextLast).toBeLessThan(20)
   expect(trimmed.shouldFetchOlder).toBe(true)
-  expect(sumBottomSpacerHeight(keys, trimmed.nextLast, heights)).toBeGreaterThan(5000)
+  expect(sumBottomSpacerHeight(keys, rows, trimmed.nextLast, heights)).toBeGreaterThan(5000)
 
   // Mutated/unmeasured rows defer mid-scroll on WebKit (!canCorrectMidScroll), mount within 1 screen on Chromium, and land 700-row spacer jumps in one step.
   const subHeights = new Map([
-    ['m0', { height: 120, item: rows[0]! }],
-    ['m24', { height: 120, item: message('m24-old') }]
+    ['m0', { height: 120, item: rows[0]!, state: 0 }],
+    ['m24', { height: 120, item: message('m24-old'), state: 0 }]
   ])
-  expect(sumBottomSpacerHeight(keys, 24, subHeights)).toBe(76 * 120)
+  expect(sumBottomSpacerHeight(keys, rows, 24, subHeights)).toBe(76 * 120)
   const nearSpacer = createFakeScroller(keys.slice(0, 24), Array(24).fill(100))
   nearSpacer.scrollTop = -(VIEW * 0.25)
   const subCur = { first: 0, last: 24, opening: 76, rows, keys, indexOf, heights: subHeights }
@@ -471,6 +471,45 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', true, false).nextLast).toBe(
     36
   )
+
+  // Fold transitions in both directions invalidate cached heights for spacer calculation and mid-scroll trust.
+  const foldHeights = new Map([
+    ['m0', { height: 120, item: rows[0]!, state: 0 }],
+    ['m24', { height: 0, item: rows[24]!, state: 1 }],
+    ['m25', { height: 240, item: rows[25]!, state: 0 }]
+  ])
+  // m24 expanded (was folded 0px -> fallback avg(120, 240)=180px) and m25 collapsed (was expanded 240px -> 0px).
+  const resolveRow = (index: number) => ({
+    foldedAway: index === 25,
+    joinsWorkRun: false,
+    turnStatus: null,
+    reasoningExpanded: false,
+    userMessageOpen: false
+  })
+  expect(
+    sumBottomSpacerHeight(keys.slice(0, 26), rows.slice(0, 26), 24, foldHeights, resolveRow)
+  ).toBe(180)
+  expect(
+    stepMobileNativeChatWindow(
+      nearSpacer,
+      { ...subCur, heights: foldHeights, resolveRow },
+      false,
+      'down',
+      false,
+      false
+    ).nextLast
+  ).toBe(24)
+  // Reverse: m25 collapsed right at `end` (measured expanded at 240px) is also untrusted mid-scroll.
+  expect(
+    stepMobileNativeChatWindow(
+      nearSpacer,
+      { ...subCur, last: 25, heights: foldHeights, resolveRow },
+      false,
+      'down',
+      false,
+      false
+    ).nextLast
+  ).toBe(25)
   const hugeRows = Array.from({ length: 724 }, (_, i) => message(`h${i}`))
   const hugeKeys = hugeRows.map((r) => r.id)
   const hugeIndex = new Map(hugeKeys.map((k, i) => [k, i]))
