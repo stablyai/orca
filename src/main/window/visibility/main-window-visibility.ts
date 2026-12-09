@@ -37,7 +37,23 @@ export function notifyMainWindowBecameVisible(): void {
   mainWindowShown = true
   becameVisible.notify()
 }
-/** Whether a main window was ever actually shown (a 'show' or 'restore' event), not only created. */
+/**
+ * Shown before these listeners attach (a slow startup's fallback reveal) or focused: shown too.
+ * Call once per main window, alongside the 'show' and 'restore' notifications.
+ */
+export function trackMainWindowShown(window: {
+  isDestroyed: () => boolean
+  isVisible: () => boolean
+  on: (event: 'focus', listener: () => void) => unknown
+}): void {
+  if (!window.isDestroyed() && window.isVisible()) {
+    mainWindowShown = true
+  }
+  window.on('focus', () => {
+    mainWindowShown = true
+  })
+}
+/** Whether a main window was ever actually shown (shown, restored or focused), not only created. */
 export function hasMainWindowBeenShown(): boolean {
   return mainWindowShown
 }

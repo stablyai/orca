@@ -5,6 +5,10 @@ const windows = vi.hoisted((): { visible: boolean; shown: boolean } => ({
   visible: true,
   shown: true
 }))
+const helpers = vi.hoisted((): { visibleOnlyHelper: boolean } => ({ visibleOnlyHelper: false }))
+vi.mock('../../browser/hidden-helper-window', () => ({
+  isHiddenHelperContents: () => helpers.visibleOnlyHelper
+}))
 vi.mock('../../window/visibility/main-window-visibility', () => ({
   hasMainWindowBeenShown: () => windows.shown
 }))
@@ -55,8 +59,11 @@ const { WslDistroStoppedError } = await import('../../wsl/filesystem/wsl-unc-acc
 const { readConfirmedRunningWslDistros } =
   await import('../../wsl/discovery/wsl-background-distro-gate')
 const { awaitsWslDistroStart } = await import('../../wsl/host-lifecycle/wsl-stopped-distro-recheck')
-const { disposeWslDeferredRunningRecheck, WSL_DEFERRED_RECHECK_FIRST_MS } =
-  await import('../../wsl/discovery/wsl-deferred-running-recheck')
+const {
+  disposeWslDeferredRunningRecheck,
+  WSL_DEFERRED_RECHECK_FIRST_MS,
+  WSL_DEFERRED_RECHECK_MAX_MS
+} = await import('../../wsl/discovery/wsl-deferred-running-recheck')
 
 beforeEach(() => {
   // Timers and Date only: a faked performance.now() would leave the shared running-list cache dated ahead.
@@ -68,6 +75,7 @@ beforeEach(() => {
   registry.reads = 0
   windows.visible = true
   windows.shown = true
+  helpers.visibleOnlyHelper = false
 })
 
 afterEach(() => {
@@ -204,4 +212,26 @@ it('never polls for a launch whose window was never shown, though Windows calls 
   // A background launch: created, never shown; Electron can still report it visible.
   windows.shown = false
   expect((await refuseEveryMinuteFor12Minutes()).pollLists).toBe(0)
+})
+
+it('never polls when the only visible window is a hidden helper (a page Orca loads for itself)', async () => {
+  helpers.visibleOnlyHelper = true
+  expect((await refuseEveryMinuteFor12Minutes()).pollLists).toBe(0)
+})
+
+it('checks a distro promptly when it stops again after its wait drained', async () => {
+  await refuse('orca-qa-f12')
+  // Another distro keeps the poll running, backed off to its cap.
+  await refuse('orca-qa-f13')
+  await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS * 7)
+  // f12 starts; the next list drains its wait.
+  running.distros = ['orca-qa-f12']
+  await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_MAX_MS)
+  expect(sent).toEqual([[PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, 'orca-qa-f12']])
+  // It stops and is refused again: its first recheck is the first interval away, not the cap.
+  running.distros = []
+  await refuse('orca-qa-f12')
+  const before = running.probes
+  await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
+  expect(running.probes).toBe(before + 1)
 })

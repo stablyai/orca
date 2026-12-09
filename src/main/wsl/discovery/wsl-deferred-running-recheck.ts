@@ -47,8 +47,10 @@ async function tick(deps: RecheckDeps): Promise<void> {
     ticking = false
     restartAfterTick = false
   }
-  // A newer arm may have scheduled already; it owns the cadence then.
-  if (timer === null && deps.hasDeferredWork()) {
+  if (!deps.hasDeferredWork()) {
+    // This tick's list drained the last of it: a distro refused later starts a fresh run.
+    endRun()
+  } else if (timer === null) {
     schedule(deps)
   }
 }
@@ -76,10 +78,8 @@ function schedule(deps: RecheckDeps): void {
  */
 export function armWslDeferredRunningRecheck(deps: RecheckDeps, distro: string): void {
   const key = distro.trim().toLowerCase()
+  // Watched means a timer or tick is live: a run that runs out of work forgets its distros.
   if (watched.has(key)) {
-    if (timer === null && !ticking) {
-      schedule(deps)
-    }
     return
   }
   watched.add(key)
@@ -96,6 +96,11 @@ export function armWslDeferredRunningRecheck(deps: RecheckDeps, distro: string):
     clearTimeout(timer)
   }
   schedule(deps)
+}
+
+/** `distro` ran and its waiting work drained: if it stops and is refused again, check it promptly. */
+export function forgetWslDeferredRecheckDistro(distro: string): void {
+  watched.delete(distro.trim().toLowerCase())
 }
 
 /** Stops the recheck; for shutdown and tests. */

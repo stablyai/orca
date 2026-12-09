@@ -18,7 +18,8 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
-  notifyMainWindowHidden
+  notifyMainWindowHidden,
+  trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
@@ -252,6 +253,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('restore', resumeSyntheticTitleSpinnerTimer)
   window.on('hide', stopSyntheticTitleSpinnerTimer)
   window.on('minimize', stopSyntheticTitleSpinnerTimer)
+  trackMainWindowShown(window)
   window.on('show', notifyMainWindowBecameVisible)
   window.on('restore', notifyMainWindowBecameVisible)
   window.on('focus', notifyMainWindowFocused)

@@ -119,4 +119,23 @@ describe('the running recheck while refused work waits', () => {
     expect(recheck.probe).toHaveBeenCalledTimes(1)
     expect(recheck.prune).toHaveBeenCalledTimes(1)
   })
+
+  it('checks a distro refused again after its work drained during a list', async () => {
+    const state = { waiting: true }
+    const recheck = deps(state)
+    // The first list sees the distro running: its waiting work drains mid-tick.
+    recheck.probe.mockImplementationOnce(() => {
+      state.waiting = false
+      return Promise.resolve([])
+    })
+    armWslDeferredRunningRecheck(recheck, 'orca-qa-a')
+    await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
+    expect(recheck.probe).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+    // It stops and is refused again: a fresh run, first recheck at the first interval.
+    state.waiting = true
+    armWslDeferredRunningRecheck(recheck, 'orca-qa-a')
+    await vi.advanceTimersByTimeAsync(WSL_DEFERRED_RECHECK_FIRST_MS)
+    expect(recheck.probe).toHaveBeenCalledTimes(2)
+  })
 })

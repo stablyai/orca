@@ -5,7 +5,10 @@ import {
   deferUntilWslDistroRunning,
   readConfirmedRunningWslDistros
 } from '../../wsl/discovery/wsl-background-distro-gate'
-import { armWslDeferredRunningRecheck } from '../../wsl/discovery/wsl-deferred-running-recheck'
+import {
+  armWslDeferredRunningRecheck,
+  forgetWslDeferredRecheckDistro
+} from '../../wsl/discovery/wsl-deferred-running-recheck'
 import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-registration-check'
 
 export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
@@ -119,6 +122,7 @@ export function broadcastWhenWslDistroRunning(
   }
   const cancel = deferUntilWslDistroRunning(distro, deferralKey, () => {
     reasks.delete(id)
+    forgetWslDeferredRecheckDistro(distro)
     broadcastWslDistroRunning(distro)
   })
   reasks.set(id, { distro, registeredAt: Date.now(), cancel, stillWanted: options.stillWanted })
