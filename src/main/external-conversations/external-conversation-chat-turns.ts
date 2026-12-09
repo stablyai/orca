@@ -5,7 +5,7 @@ import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
-import { resolveOriginTurnEnd } from './external-conversation-turn-opener'
+import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
@@ -296,11 +296,10 @@ export class ChatTurns {
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const originEnd = resolveOriginTurnEnd(turn, linked.link, origin, paneKey, ended, news.at)
+      const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended })
       const { reported } = originEnd
       const fill = this.deps.replyFill?.()
-      const liveLink = () => this.deps.linkedFor(paneKey)?.link
-      const reportLink = reported ? liveLink : undefined
+      const reportLink = reported ? () => this.deps.linkedFor(paneKey)?.link : undefined
       const replied = await endRepliedTurn(end, turn, linked.link, links, fill, reportLink)
       if (replied === 'told') {
         return
@@ -316,12 +315,13 @@ export class ChatTurns {
       }
       const [workLinks] = await Promise.all([links(), this.workers.check(paneKey, 'turn-ended')])
       // Check both captured destination and live link synchronously right before emitting.
-      if (!live() || !originEnd.matches(liveLink())) {
+      if (!live() || !originEnd.matches(this.deps.linkedFor(paneKey) ?? undefined)) {
         return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.
       ;(mirrored ? mirrored.release : this.deps.emit)({
         ...ended,
+        turnId: originEnd.turnId,
         ...end.turnFor(turn),
         origin: reported ? 'delivery' : origin,
         ...(words ? { lastAssistantMessage: words } : {}),

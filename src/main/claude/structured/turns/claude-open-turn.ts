@@ -118,9 +118,6 @@ export class ClaudeOpenTurn {
     return this.current?.userItemId ?? null
   }
 
-  noteTaskNotificationOrigin = (originTurnItemId: string | undefined): void =>
-    this.opener.noteOrigin(originTurnItemId)
-
   get isOpen(): boolean {
     return this.current !== null
   }
@@ -225,8 +222,10 @@ export class ClaudeOpenTurn {
   ensureOpen(
     frame: Record<string, unknown>,
     source: ClaudeTurnSource | null,
-    observedAt: number
+    observedAt: number,
+    origin?: string
   ): void {
+    this.opener.noteOrigin(origin)
     this.opener.ensureOpen(frame, source, observedAt)
   }
 

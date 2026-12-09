@@ -5,8 +5,13 @@ import {
   indexClaudeBackgroundTask,
   type ClaudeBackgroundTaskIndex
 } from '../../claude/background-tasks/claude-background-task-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isOrcaWorkerStartTool } from '../../claude/background-tasks/claude-background-task-row-writer'
+import { claudeToolIdentity } from '../../claude/structured/journal/claude-structured-item-translation'
 
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
 export function readJournalDomainClaudeIdentities(
@@ -43,7 +48,7 @@ export function readJournalDomainClaudeIdentities(
     .all(...prefix)
     .map((row) => String(row.subagent_id))
   // Only items that already name a subagent, each payload read once, so this never walks the journal.
-  const backgroundSubagents: string[] = []
+  const backgroundSubagents = new Set<string>()
   const launchTurnByKey = new Map<string, string>()
   const noteLaunch = (turnItemId: unknown, ...keys: (string | undefined)[]) => {
     for (const key of turnItemId != null ? keys : []) {
@@ -67,8 +72,8 @@ export function readJournalDomainClaudeIdentities(
           AND name.item_id=item.item_id AND name.subagent_id=json_extract(block.value,'$.id'))`)
     .all(...prefix, ...prefix)) {
     const subagentId = String(row.subagent_id)
-    if (Number(row.background) === 1 && !backgroundSubagents.includes(subagentId)) {
-      backgroundSubagents.push(subagentId)
+    if (Number(row.background) === 1) {
+      backgroundSubagents.add(subagentId)
     }
     const runId = row.run_id === null ? undefined : String(row.run_id)
     noteLaunch(row.turn_item_id, subagentId, runId !== subagentId ? runId : undefined)
@@ -88,6 +93,28 @@ export function readJournalDomainClaudeIdentities(
     runs.delete(linkage.providerParentRef)
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
+  }
+  const readTool = db.prepare(
+    `SELECT json_extract(payload_json,'$.body.name') AS name, json_extract(payload_json,'$.body.input') AS input
+     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+  )
+  const isWorkerStart = (turnItemId: unknown, toolUseId?: string): boolean => {
+    const parsed =
+      turnItemId != null && toolUseId ? parseAgentJournalItemKey(String(turnItemId)) : null
+    const row =
+      parsed?.provider === 'legacy' && parsed.agent === 'claude'
+        ? readTool.get(
+            ...prefix,
+            agentJournalItemKey(claudeToolIdentity(parsed.sessionId, toolUseId!))
+          )
+        : undefined
+    try {
+      return (
+        typeof row?.input === 'string' && isOrcaWorkerStartTool(row.name, JSON.parse(row.input))
+      )
+    } catch {
+      return false
+    }
   }
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
@@ -116,7 +143,9 @@ export function readJournalDomainClaudeIdentities(
       JSON.parse(String(row.placement_json))
     )
     backgrounds.set(taskId, index)
-    noteLaunch(row.turn_item_id, taskId, toolUseId)
+    if (!isWorkerStart(row.turn_item_id, toolUseId)) {
+      noteLaunch(row.turn_item_id, taskId, toolUseId)
+    }
   }
   const readOrigin = launchTurnByKey.size
     ? db.prepare(
@@ -137,7 +166,7 @@ export function readJournalDomainClaudeIdentities(
     canonicalByToolUse,
     attemptByAgent,
     subagents,
-    backgroundSubagents,
+    backgroundSubagents: [...backgroundSubagents],
     launchOriginByKey,
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [

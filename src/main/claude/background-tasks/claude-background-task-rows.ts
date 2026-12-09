@@ -46,9 +46,8 @@ export type ClaudeBackgroundTaskRowsDeps = {
   taskInvocations?: ClaudeTaskInvocations
   rosteredByEarlierRun?: (taskId: string) => boolean
   /** Reopen provider-resumed turns before journaling output so the session reports working. */
-  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number) => void
+  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number, origin?: string) => void
   resolveTaskNotificationOrigin?: (taskId: string, toolUseId?: string) => string | undefined
-  onTaskNotificationOrigin?: (originTurnItemId: string) => void
   /** The turn a row written now belongs to: the open one, else the conversation. */
   turnScope: () => AgentJournalTurnScope
   onPersistenceFailure?: (error: Error) => void
@@ -99,16 +98,15 @@ export class ClaudeBackgroundTaskRows {
     this.taskInvocations.observe(message)
     this.journaling = { frame: message, observedAt }
     // Claude wakes the lead for any task the lead launched, rowless subagents included; open that turn at the notification, once per frame.
-    wakeClaudeTaskNotification(
+    wakeClaudeTaskNotification({
       message,
-      this.ids,
-      this.taskInvocations,
-      this.wakeFrames,
-      this.deps.isForwardedParentTool,
-      (id) => this.openTurn(this.journaling, true, id)(),
-      this.deps.resolveTaskNotificationOrigin,
-      this.deps.onTaskNotificationOrigin
-    )
+      ids: this.ids,
+      invocations: this.taskInvocations,
+      wakeFrames: this.wakeFrames,
+      isForwardedParentTool: this.deps.isForwardedParentTool,
+      open: (id, origin) => this.openTurn(this.journaling, true, id, undefined, origin)(),
+      resolveOrigin: this.deps.resolveTaskNotificationOrigin
+    })
     try {
       return this.observeFrame(message)
     } finally {

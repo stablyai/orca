@@ -55,13 +55,17 @@ export function createClaudeJournalTranslator(
     producerOf: (prompt) => childQueries.promptProducer(prompt)
   })
   const streamedBlocks = createClaudeStreamedBlockRegistry()
-  const toolOrigins = new ClaudeToolOriginRegistry()
+  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
+  const toolOrigins = new ClaudeToolOriginRegistry(journaled.launchOrigin)
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
-    onOpen: (opened) => (context.markActivity(), toolOrigins.rememberTurn(opened)),
+    onOpen: (opened) => {
+      context.markActivity()
+      toolOrigins.rememberTurn(opened)
+    },
     takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
     onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
@@ -70,7 +74,6 @@ export function createClaudeJournalTranslator(
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
-  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -92,10 +95,8 @@ export function createClaudeJournalTranslator(
     rosteredByEarlierRun: journaled.isSubagent,
     taskInvocations,
     // Task output must open a resumed turn so the session does not appear idle while producing rows.
-    openOutputTurn: (f, at) => turn.ensureOpen(f, claudeStreamTurnSource(f), at),
-    resolveTaskNotificationOrigin: (id, tool) =>
-      toolOrigins.resolveOrigin(id, tool, journaled.launchOrigin),
-    onTaskNotificationOrigin: turn.noteTaskNotificationOrigin,
+    openOutputTurn: (f, at, origin) => turn.ensureOpen(f, claudeStreamTurnSource(f), at, origin),
+    resolveTaskNotificationOrigin: toolOrigins.resolveOrigin,
     turnScope,
     onPersistenceFailure: deps.onBackgroundTaskJournalFailure,
     handedOff: deps.handedOff
@@ -286,8 +287,7 @@ export function createClaudeJournalTranslator(
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
       promptCache.replayingKeptAgent()
-      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents)
-      toolOrigins.rememberTurn(kept.turn)
+      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },
     dispose: () => {
       delivery.dispose()

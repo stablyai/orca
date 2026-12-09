@@ -182,23 +182,11 @@ function outboxTurn(
   }
 }
 
-type OpenerJournal = {
-  journalReads(
-    sessionId: string
-  ): Promise<
-    Pick<
-      Awaited<ReturnType<ConversationChat['journalReads']>>,
-      'canonicalItemIds' | 'operationWindow'
-    >
-  >
-}
-
-/** The message that opened a turn (or its background origin turn), read from its own rows; undefined when unreadable. */
+/** The message that opened a turn, read from its own rows; undefined when they can't be read. */
 export async function turnOpenerOf(
-  chat: OpenerJournal,
+  chat: Pick<ConversationChat, 'journalReads'>,
   sessionId: string,
-  turnId: string,
-  followOrigin = true
+  turnId: string
 ): Promise<AgentJournalRenderItem | null | undefined> {
   const reads = await chat.journalReads(sessionId).catch(() => null)
   const window = await reads
@@ -209,20 +197,7 @@ export async function turnOpenerOf(
       withoutToolOutput: true
     })
     .catch(() => null)
-  if (!reads || !window) {
-    return undefined
-  }
-  const opener = await readEndedChatTurnOpener(async () => reads, window.snapshot.items, turnId)
-  const originId =
-    followOrigin && opener?.body.kind !== 'message'
-      ? readAgentJournalTurn(endedChatTurnRow(window.snapshot.items, turnId)?.body)
-          ?.originTurnItemId
-      : undefined
-  if (!originId || originId === turnId) {
-    return opener
-  }
-  return (
-    (await readEndedChatTurnOpener(async () => reads, window.snapshot.items, originId)) ??
-    turnOpenerOf(chat, sessionId, originId, false)
-  )
+  return reads && window
+    ? readEndedChatTurnOpener(async () => reads, window.snapshot.items, turnId)
+    : undefined
 }

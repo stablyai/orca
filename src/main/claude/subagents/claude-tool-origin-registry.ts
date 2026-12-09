@@ -14,6 +14,10 @@ export class ClaudeToolOriginRegistry {
   private readonly childOwnerRefs = new Map<string, string>()
   private readonly turnOrigins = new Map<string, string>()
 
+  constructor(
+    private readonly savedOrigin?: (taskId: string, toolUseId?: string) => string | undefined
+  ) {}
+
   recordTopLevel(toolUseId: string, turnItemId?: string): void {
     if (toolUseId.length === 0) {
       return
@@ -60,13 +64,11 @@ export class ClaudeToolOriginRegistry {
     }
   }
 
-  resolveOrigin(
-    taskId: string,
-    toolUseId: string | undefined,
-    savedOrigin: (taskId: string, toolUseId?: string) => string | undefined
-  ): string | undefined {
+  resolveOrigin = (taskId: string, toolUseId?: string): string | undefined => {
     const launch =
-      (toolUseId ? this.topLevel.get(toolUseId) : undefined) ?? savedOrigin(taskId, toolUseId)
+      toolUseId !== undefined && this.topLevel.has(toolUseId)
+        ? this.topLevel.get(toolUseId)
+        : this.savedOrigin?.(taskId, toolUseId)
     return launch ? (this.turnOrigins.get(launch) ?? launch) : undefined
   }
 

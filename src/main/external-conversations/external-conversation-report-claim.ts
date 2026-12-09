@@ -7,14 +7,11 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { turnOpenerOf } from './external-conversation-ended-turn'
 import {
   claimsConversationReport,
   endedChatTurnOpener,
   endedChatTurnRow,
-  isConversationReport,
-  opensConversationOrigin
+  isConversationReport
 } from './external-conversation-turn-opener'
 
 /** The chat's current non-home connector thread link, for continuing a cut report turn. */
@@ -63,21 +60,12 @@ export async function claimReportCut(
     return undefined
   }
   const turnRow = endedChatTurnRow(window.snapshot.items, cut.turnId)
-  if (turnRow && filledTurnIds.has(turnRow.itemId)) {
-    return undefined
-  }
   const opener =
     endedChatTurnOpener(openerRows, cut.turnId) ?? endedChatTurnOpener(openerRows, submissionItemId)
-  const originTurnId = readAgentJournalTurn(turnRow?.body)?.originTurnItemId
-  const originOpener = originTurnId
-    ? (endedChatTurnOpener(openerRows, originTurnId) ??
-      (await turnOpenerOf(chat, sessionId, originTurnId)))
-    : null
   if (
-    (!opener ||
-      (!isConversationReport(opener.body) &&
-        !claimsConversationReport(opener.body, conversation))) &&
-    !opensConversationOrigin(originOpener?.body, conversation)
+    !opener ||
+    (turnRow && filledTurnIds.has(turnRow.itemId)) ||
+    (!isConversationReport(opener.body) && !claimsConversationReport(opener.body, conversation))
   ) {
     return undefined
   }

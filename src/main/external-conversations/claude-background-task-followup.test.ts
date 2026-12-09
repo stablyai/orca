@@ -19,6 +19,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
+import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import type { ClaudeJournalSnapshot } from '../claude/subagents/claude-subagent-journaled-identities'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
@@ -26,10 +27,10 @@ import { applyJournalDomainSubmission } from '../native-chat/agent-session-journ
 import { runJournalSqlCommand } from '../native-chat/agent-session-journal/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import type { JournalObserverResult } from '../native-chat/agent-session-journal/journal-observer-read'
 import type { JournalItemAppendOptions } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import Database from '../sqlite/sync-database'
+import { formatWorkerStartWakeNote } from '../../cli/orchestration/workers/worker-start-wake-note'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -46,6 +47,10 @@ const CLAUDE_SESSION = 'claude-session-example-1'
 const THREAD = {
   source: 'slack' as const,
   externalId: 'T0EXAMPLE:C0EXAMPLE:1700000100.000100:U0EXAMPLE'
+}
+const OTHER_THREAD = {
+  source: 'slack' as const,
+  externalId: 'T0EXAMPLE:C0EXAMPLE:1700000100.000999:U0EXAMPLE'
 }
 const NOW = 1_700_000_200_000
 const flushMicrotasks = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -88,13 +93,18 @@ const taskStartedFrame = (taskId: string, toolUseId: string) => ({
   description: 'Background command',
   uuid: `started-${taskId}`
 })
-const taskNotificationFrame = (uuid: string, taskId: string, toolUseId?: string) => ({
+const taskNotificationFrame = (
+  uuid: string,
+  taskId: string,
+  toolUseId?: string,
+  summary = 'Task done'
+) => ({
   type: 'system',
   subtype: 'task_notification',
   task_id: taskId,
   ...(toolUseId ? { tool_use_id: toolUseId } : {}),
   status: 'completed',
-  summary: 'Task done',
+  summary,
   uuid
 })
 const resultFrame = (uuid: string, result: string) => ({
@@ -111,7 +121,7 @@ afterEach(() => {
   }
 })
 
-let nextSessionCounter = 100
+let nextSessionCounter = 200
 
 async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   nextSessionCounter += 1
@@ -136,6 +146,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   ).run(WORKTREE_ID, sessionId, epoch)
 
   const reads = journalSqlReads({ point: async (req) => readJournalSqlPoint(db, req) }, sessionId)
+  let closed = false
   let pendingWrites: Promise<unknown> = Promise.resolve()
 
   const runTx = <T>(fn: () => T): T => {
@@ -158,6 +169,9 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   ) => {
     const at = typeof writeOptions?.observedAt === 'number' ? writeOptions.observedAt : NOW
     pendingWrites = pendingWrites.then(async () => {
+      if (closed) {
+        return
+      }
       await runTx(() =>
         runJournalSqlCommand(
           db,
@@ -184,42 +198,17 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   }
 
   let currentRow: AgentStatusIpcPayload | null = null
-  let latestWork: JournalObserverResult['work'] | undefined
-  let latestContextCursor = { epoch: `${epoch}:0`, sequence: 0 }
+  let nextWorkersReadHook: (() => void) | null = null
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const completionListeners = new Set<TurnCompletionEmit>()
-
-  const refreshWork = async () => {
-    const result = readJournalSqlPoint(db, {
-      sessionId,
-      operation: {
-        kind: 'work',
-        input: {
-          operation: { kind: 'state' },
-          authority: {
-            handle: 'test-handle',
-            record: {
-              currentFence: 1,
-              ownerObservation: { claimStatus: 'live', handoffStage: null, unreconciled: false }
-            },
-            child: { fence: 1 },
-            handingOver: [],
-            continuingUnadmitted: [],
-            finalizing: [],
-            openedThrough: { epoch, sequence: 0 },
-            operationalRevision: 1
-          }
-        }
-      }
-    })
-    if (result.kind === 'work' && result.answer.result.kind === 'state') {
-      latestWork = result.answer.result.state
-      latestContextCursor = result.answer.cursor
-    }
-    return latestWork
+  const currentContextCursor = () => {
+    const head = db
+      .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+      .get(sessionId, epoch)
+    return { epoch, sequence: Number(head?.last_sequence ?? 0) }
   }
 
-  const link: ExternalConversationLink = {
+  let link: ExternalConversationLink = {
     ...THREAD,
     sessionId,
     agent: 'claude',
@@ -248,7 +237,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat host exposes only the methods ExternalConversationSeam reads.
   const chat = {
-    publishedWork: (id: string) => (id === sessionId ? latestWork : undefined),
+    publishedWork: () => undefined,
     subscribeTurnCompletions: (sub: { emit: TurnCompletionEmit }) => {
       completionListeners.add(sub.emit)
       return () => completionListeners.delete(sub.emit)
@@ -264,7 +253,14 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
       open: async () => ({ worktreeId: WORKTREE_ID, sessionId, agent: 'claude' }),
       workLinks: async () => []
     },
-    workers: { read: async () => new Map() }
+    workers: {
+      read: async () => {
+        const hook = nextWorkersReadHook
+        nextWorkersReadHook = null
+        hook?.()
+        return new Map()
+      }
+    }
   }
 
   let translator: ReturnType<typeof createClaudeJournalTranslator>
@@ -308,6 +304,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
 
   await bootTranslatorAndSeam()
   cleanups.push(() => {
+    closed = true
     translator?.dispose()
     release()
     seam?.dispose('connectors_disabled')
@@ -316,7 +313,12 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  function admitUserMessage(clientMessageId: string, body: AgentJournalMessageItem, at: number) {
+  function admitUserMessage(
+    clientMessageId: string,
+    body: AgentJournalMessageItem,
+    at: number,
+    turnScope?: { kind: 'turn'; turnItemId: string }
+  ) {
     runTx(() =>
       applyJournalDomainSubmission(
         db,
@@ -331,7 +333,8 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
             fence: 1,
             handoverRecorded: true,
             origin: 'client',
-            source: { kind: 'user' }
+            source: { kind: 'user' },
+            ...(turnScope ? { turnScope } : {})
           }
         },
         { identity },
@@ -341,7 +344,12 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     return agentJournalSubmissionKey(clientMessageId)
   }
 
-  async function acceptUserDispatch(clientMessageId: string, uuid: string, at: number) {
+  async function acceptUserDispatch(
+    clientMessageId: string,
+    uuid: string,
+    at: number,
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'start' | 'steer' }
+  ) {
     await pendingWrites
     await runTx(() =>
       runJournalSqlCommand(
@@ -356,7 +364,8 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
               clientMessageId,
               state: 'accepted',
               providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid },
-              fence: 1
+              fence: 1,
+              ...(answeredInTurn ? { answeredInTurn } : {})
             }
           }
         },
@@ -399,14 +408,13 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
 
   async function notifyWorking(at: number) {
     await pendingWrites
-    await refreshWork()
     pushStatus('working', at)
   }
 
   async function finishTurn(turnId: string, at: number) {
     await pendingWrites
-    await refreshWork()
     pushStatus('done', at)
+    const journalCursor = currentContextCursor()
     completionListeners.forEach((emit) =>
       emit({
         type: 'completion',
@@ -421,7 +429,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
           turnId,
           outcome: 'success',
           completedAt: at,
-          journalCursor: { ...latestContextCursor }
+          journalCursor
         }
       })
     )
@@ -430,38 +438,40 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     }
   }
 
-  async function startBackgroundTaskTurn(input: {
-    clientMessageId: string
-    body: AgentJournalMessageItem
-    userUuid: string
-    toolUseId: string
-    taskId: string
-    replyText: string
-    at: number
-  }) {
-    admitUserMessage(input.clientMessageId, input.body, input.at)
-    await acceptUserDispatch(input.clientMessageId, input.userUuid, input.at + 5)
-    frame(input.at, { type: 'system', subtype: 'init', uuid: `init-${input.userUuid}` })
+  async function startBg(
+    tag: string,
+    opts?: {
+      body?: AgentJournalMessageItem
+      tasks?: readonly { toolUseId: string; taskId: string; command?: string }[]
+    }
+  ) {
+    const clientMessageId = `msg-${tag}`
+    const userUuid = `u-${tag}`
+    const body = opts?.body ?? slackOpenerBody(`del-${tag}`, `Run ${tag}`)
+    const tasks = opts?.tasks ?? [{ toolUseId: `toolu_${tag}`, taskId: `bg_${tag}` }]
+    admitUserMessage(clientMessageId, body, NOW)
+    await acceptUserDispatch(clientMessageId, userUuid, NOW + 5)
+    frame(NOW, { type: 'system', subtype: 'init', uuid: `init-${userUuid}` })
     frame(
-      input.at + 10,
+      NOW + 10,
       {
         type: 'user',
-        uuid: input.userUuid,
-        message: { role: 'user', content: [{ type: 'text', text: 'start background work' }] }
+        uuid: userUuid,
+        message: { role: 'user', content: [{ type: 'text', text: 'start' }] }
       },
-      {
-        startsTurn: true,
-        clientMessageId: input.clientMessageId,
-        startedSend: { clientMessageId: input.clientMessageId, requestedAt: input.at }
-      }
+      { startsTurn: true, clientMessageId, startedSend: { clientMessageId, requestedAt: NOW } }
     )
-    await notifyWorking(input.at + 10)
-    frame(input.at + 20, bgBashFrame(`a-${input.userUuid}`, input.toolUseId))
-    frame(input.at + 30, taskStartedFrame(input.taskId, input.toolUseId))
-    frame(input.at + 40, assistantTextFrame(`a-${input.userUuid}-reply`, input.replyText))
-    frame(input.at + 50, resultFrame(`r-${input.userUuid}`, input.replyText))
-    await finishTurn(input.userUuid, input.at + 50)
-    return (await readTurnRow(input.userUuid))!.itemId
+    await notifyWorking(NOW + 10)
+    tasks.forEach((task, idx) => {
+      frame(NOW + 20 + idx * 5, bgBashFrame(`a-${userUuid}-${idx}`, task.toolUseId, task.command))
+      frame(NOW + 22 + idx * 5, taskStartedFrame(task.taskId, task.toolUseId))
+    })
+    frame(NOW + 40, assistantTextFrame(`a-${userUuid}-reply`, 'Running in background.'))
+    frame(NOW + 50, resultFrame(`r-${userUuid}`, 'Running in background.'))
+    await finishTurn(userUuid, NOW + 50)
+    const turnItemId = (await readTurnRow(userUuid))!.itemId
+    events = []
+    return turnItemId
   }
 
   async function readTurnRow(turnId: string): Promise<AgentJournalRenderItem | undefined> {
@@ -475,21 +485,54 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
     return window.snapshot.items.find((item) => readAgentJournalTurn(item.body)?.turnId === turnId)
   }
 
+  async function runFollowupTurn(input: {
+    wakeUuid: string
+    taskId: string
+    toolUseId?: string
+    summary?: string
+    text?: string
+    at: number
+    beforeFinish?: () => void
+  }) {
+    frame(
+      input.at,
+      taskNotificationFrame(input.wakeUuid, input.taskId, input.toolUseId, input.summary)
+    )
+    await notifyWorking(input.at)
+    if (input.text !== undefined) {
+      frame(input.at + 100, assistantTextFrame(`a-${input.wakeUuid}`, input.text))
+    }
+    frame(input.at + 200, resultFrame(`r-${input.wakeUuid}`, input.text ?? ''))
+    input.beforeFinish?.()
+    await finishTurn(input.wakeUuid, input.at + 200)
+  }
+
   return {
     paneKey,
+    translator: () => translator,
+    setLink: (patch: Partial<ExternalConversationLink>) => {
+      link = { ...link, ...patch }
+      folderRecord = { ...folderRecord, externalConversations: [link] }
+    },
+    onNextWorkersRead: (hook: () => void) => {
+      nextWorkersReadHook = hook
+    },
     frame,
     admitUserMessage,
     acceptUserDispatch,
     notifyWorking,
     finishTurn,
-    startBackgroundTaskTurn,
+    runFollowupTurn,
+    startBg,
     readTurnRow,
-    refreshWork,
+    turnOrigin: async (turnId: string) =>
+      readAgentJournalTurn((await readTurnRow(turnId))?.body)?.originTurnItemId,
     bootTranslatorAndSeam,
-    events: () => [...events],
     clearEvents: () => {
       events = []
     },
+    deliveryEndCount: () =>
+      events.filter((event) => event.kind === 'turn-ended' && event.origin === 'delivery').length,
     postedReplies: () =>
       events
         .filter(
@@ -505,90 +548,59 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
 }
 
 describe('Claude background task follow-up routing (PR 1: shared provenance + Slack)', () => {
-  it('1. idle follow-up posts to the same Slack thread and exposes activeTurnOriginOpener', async () => {
+  it('1. idle follow-up posts to the same Slack thread', async () => {
     const h = await createRealHarness()
-    const turn1ItemId = await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-1',
-      body: slackOpenerBody('del-1', 'Run the test suite'),
-      userUuid: 'u-turn-1',
-      toolUseId: 'toolu_bg_1',
-      taskId: 'bg_task_1',
-      replyText: 'Started tests in background, still running.',
-      at: NOW
+    const turn1ItemId = await h.startBg('idle')
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-turn-2',
+      taskId: 'bg_idle',
+      toolUseId: 'toolu_idle',
+      text: 'All 42 tests passed.',
+      at: NOW + 5_000
     })
-    h.clearEvents()
 
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-turn-2', 'bg_task_1', 'toolu_bg_1'))
-    await h.notifyWorking(NOW + 5_000)
-    expect((await h.refreshWork())?.activeTurnOriginOpener?.itemId).toBe(
-      agentJournalSubmissionKey('msg-slack-1')
-    )
-    h.frame(NOW + 5_100, assistantTextFrame('a-turn-2', 'All 42 tests passed.'))
-    h.frame(NOW + 5_200, resultFrame('r-turn-2', 'All 42 tests passed.'))
-    await h.finishTurn('wake-turn-2', NOW + 5_200)
-
-    expect(readAgentJournalTurn((await h.readTurnRow('wake-turn-2'))?.body)?.originTurnItemId).toBe(
-      turn1ItemId
-    )
+    expect(await h.turnOrigin('wake-turn-2')).toBe(turn1ItemId)
     expect(h.postedReplies()).toEqual([
       { origin: 'delivery', externalId: THREAD.externalId, message: 'All 42 tests passed.' }
     ])
   })
 
-  it('2. busy fold-in while another turn is running stays untagged and does not post to Slack', async () => {
+  it('2. busy fold-in while another turn is open never tags the busy turn or latches pendingOrigin onto a later turn', async () => {
     const h = await createRealHarness()
-    await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-busy',
-      body: slackOpenerBody('del-busy', 'Kick off background job'),
-      userUuid: 'u-busy-1',
-      toolUseId: 'toolu_busy_1',
-      taskId: 'bg_busy_1',
-      replyText: 'Running in background.',
-      at: NOW
-    })
-    h.clearEvents()
+    await h.startBg('busy')
 
-    h.admitUserMessage('msg-local-busy', localOpenerBody('Private Orca question'), NOW + 2_000)
-    await h.acceptUserDispatch('msg-local-busy', 'u-local-busy', NOW + 2_005)
-    h.frame(
-      NOW + 2_010,
-      {
-        type: 'user',
-        uuid: 'u-local-busy',
-        message: { role: 'user', content: [{ type: 'text', text: 'Private Orca question' }] }
-      },
-      {
-        startsTurn: true,
-        clientMessageId: 'msg-local-busy',
-        startedSend: { clientMessageId: 'msg-local-busy', requestedAt: NOW + 2_000 }
+    // Notification while a command turn is open must NOT latch pendingOrigin onto a later autonomous turn.
+    h.translator().beginCommand({
+      providerSessionId: CLAUDE_SESSION,
+      clientMessageId: 'cmd-msg-1',
+      sentUuid: 'cmd-sent-1',
+      turnId: 'cmd-busy-1',
+      identity: { provider: 'orca', clientMessageId: 'cmd-row-1' },
+      resultIdentity: { provider: 'orca', clientMessageId: 'cmd-res-1' },
+      running: {
+        kind: 'turn',
+        turnId: 'cmd-busy-1',
+        state: 'running',
+        startedAt: NOW + 2_000,
+        userItemId: 'orca:cmd-user-1'
       }
-    )
-    await h.notifyWorking(NOW + 2_010)
-    h.frame(NOW + 2_100, taskNotificationFrame('wake-busy-ignored', 'bg_busy_1', 'toolu_busy_1'))
-    h.frame(NOW + 2_200, assistantTextFrame('a-local-busy', 'Local answer plus folded task.'))
-    h.frame(NOW + 2_300, resultFrame('r-local-busy', 'Local answer plus folded task.'))
-    await h.finishTurn('u-local-busy', NOW + 2_300)
+    })
+    h.frame(NOW + 2_100, taskNotificationFrame('wake-busy-ignored', 'bg_busy', 'toolu_busy'))
+    h.translator().forgetCommand('cmd-busy-1')
 
-    expect(
-      readAgentJournalTurn((await h.readTurnRow('u-local-busy'))?.body)?.originTurnItemId
-    ).toBeUndefined()
+    h.frame(NOW + 2_200, assistantTextFrame('a-unrelated-2', 'Unrelated local note.'))
+    h.frame(NOW + 2_300, resultFrame('r-unrelated-2', 'Unrelated local note.'))
+    await h.finishTurn('a-unrelated-2', NOW + 2_300)
+
+    expect(await h.turnOrigin('a-unrelated-2')).toBeUndefined()
     expect(h.postedReplies()).toEqual([])
   })
 
   it('3. chained background tasks follow back to the first request and post to its Slack thread', async () => {
     const h = await createRealHarness()
-    const turn1ItemId = await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-chain',
-      body: slackOpenerBody('del-chain', 'Run stage 1 then stage 2'),
-      userUuid: 'u-chain-1',
-      toolUseId: 'toolu_chain_1',
-      taskId: 'bg_chain_1',
-      replyText: 'Stage 1 started.',
-      at: NOW
-    })
-    h.clearEvents()
+    const turn1ItemId = await h.startBg('chain')
 
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-chain-2', 'bg_chain_1', 'toolu_chain_1'))
+    h.frame(NOW + 5_000, taskNotificationFrame('wake-chain-2', 'bg_chain', 'toolu_chain'))
     await h.notifyWorking(NOW + 5_000)
     h.frame(NOW + 5_100, bgBashFrame('a-chain-2-tool', 'toolu_chain_2', 'pnpm verify'))
     h.frame(NOW + 5_150, taskStartedFrame('bg_chain_2', 'toolu_chain_2'))
@@ -597,15 +609,15 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     await h.finishTurn('wake-chain-2', NOW + 5_300)
     h.clearEvents()
 
-    h.frame(NOW + 10_000, taskNotificationFrame('wake-chain-3', 'bg_chain_2', 'toolu_chain_2'))
-    await h.notifyWorking(NOW + 10_000)
-    h.frame(NOW + 10_100, assistantTextFrame('a-chain-3', 'Stage 2 verified: ready to ship.'))
-    h.frame(NOW + 10_200, resultFrame('r-chain-3', 'Stage 2 verified: ready to ship.'))
-    await h.finishTurn('wake-chain-3', NOW + 10_200)
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-chain-3',
+      taskId: 'bg_chain_2',
+      toolUseId: 'toolu_chain_2',
+      text: 'Stage 2 verified: ready to ship.',
+      at: NOW + 10_000
+    })
 
-    expect(
-      readAgentJournalTurn((await h.readTurnRow('wake-chain-3'))?.body)?.originTurnItemId
-    ).toBe(turn1ItemId)
+    expect(await h.turnOrigin('wake-chain-3')).toBe(turn1ItemId)
     expect(h.postedReplies()).toEqual([
       {
         origin: 'delivery',
@@ -617,79 +629,46 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
 
   it('4. empty follow-up turn never re-posts Turn 1 earlier prose', async () => {
     const h = await createRealHarness()
-    await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-empty',
-      body: slackOpenerBody('del-empty', 'Start background check'),
-      userUuid: 'u-empty-1',
-      toolUseId: 'toolu_empty_1',
-      taskId: 'bg_empty_1',
-      replyText: 'Still running in background.',
-      at: NOW
+    await h.startBg('empty')
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-empty-2',
+      taskId: 'bg_empty',
+      toolUseId: 'toolu_empty',
+      at: NOW + 5_000
     })
-    h.clearEvents()
-
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-empty-2', 'bg_empty_1', 'toolu_empty_1'))
-    await h.notifyWorking(NOW + 5_000)
-    h.frame(NOW + 5_100, resultFrame('r-empty-2', ''))
-    await h.finishTurn('wake-empty-2', NOW + 5_100)
 
     expect(h.postedReplies()).toEqual([])
-    expect(
-      h.events().filter((event) => event.kind === 'turn-ended' && event.origin === 'delivery')
-    ).toHaveLength(1)
+    expect(h.deliveryEndCount()).toBe(1)
   })
 
   it('5. bot reply during the follow-up turn suppresses trailing prose (no double post)', async () => {
     const h = await createRealHarness()
-    await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-dedup',
-      body: slackOpenerBody('del-dedup', 'Check deploy status'),
-      userUuid: 'u-dedup-1',
-      toolUseId: 'toolu_dedup_1',
-      taskId: 'bg_dedup_1',
-      replyText: 'Checking deploy in background.',
-      at: NOW
-    })
-    h.clearEvents()
+    await h.startBg('dedup')
 
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-dedup-2', 'bg_dedup_1', 'toolu_dedup_1'))
+    h.frame(NOW + 5_000, taskNotificationFrame('wake-dedup-2', 'bg_dedup', 'toolu_dedup'))
     await h.notifyWorking(NOW + 5_000)
     connectorPostAttempts.attempted(h.paneKey, 'reply-attempt-1', THREAD.externalId)
     h.frame(NOW + 5_100, assistantTextFrame('a-dedup-2', 'I already posted the deploy update.'))
     h.frame(NOW + 5_200, resultFrame('r-dedup-2', 'I already posted the deploy update.'))
-    await h.finishTurn('wake-dedup-2', Date.now() + 1_000)
+    // connectorPostAttempts captures Date.now at module load; use a fixed future bound so the real singleton matches.
+    await h.finishTurn('wake-dedup-2', 4_000_000_000_000)
 
     expect(h.postedReplies()).toEqual([])
-    expect(
-      h.events().filter((event) => event.kind === 'turn-ended' && event.origin === 'delivery')
-    ).toHaveLength(1)
+    expect(h.deliveryEndCount()).toBe(1)
   })
 
   it('6. restart keeps the link from SQLite durable rows and untagged turns stay local', async () => {
     const h = await createRealHarness()
-    const turn1ItemId = await h.startBackgroundTaskTurn({
-      clientMessageId: 'msg-slack-restart',
-      body: slackOpenerBody('del-restart', 'Run long build'),
-      userUuid: 'u-restart-1',
-      toolUseId: 'toolu_restart_1',
-      taskId: 'bg_restart_1',
-      replyText: 'Build started in background.',
-      at: NOW
-    })
+    const turn1ItemId = await h.startBg('restart')
     await h.bootTranslatorAndSeam()
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-restart-2',
+      taskId: 'bg_restart',
+      text: 'Build finished cleanly after restart.',
+      at: NOW + 10_000
+    })
 
-    h.frame(NOW + 10_000, taskNotificationFrame('wake-restart-2', 'bg_restart_1'))
-    await h.notifyWorking(NOW + 10_000)
-    h.frame(
-      NOW + 10_100,
-      assistantTextFrame('a-restart-2', 'Build finished cleanly after restart.')
-    )
-    h.frame(NOW + 10_200, resultFrame('r-restart-2', 'Build finished cleanly after restart.'))
-    await h.finishTurn('wake-restart-2', NOW + 10_200)
-
-    expect(
-      readAgentJournalTurn((await h.readTurnRow('wake-restart-2'))?.body)?.originTurnItemId
-    ).toBe(turn1ItemId)
+    expect(await h.turnOrigin('wake-restart-2')).toBe(turn1ItemId)
     expect(h.postedReplies()).toEqual([
       {
         origin: 'delivery',
@@ -705,41 +684,135 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(h.postedReplies()).toEqual([])
   })
 
-  it('7. Home (bot-chat) and Orca-started turns in a Slack chat stay unchanged', async () => {
+  it('7. Home (bot-chat) even with persistedAdopted and Orca-started turns in a Slack chat never post', async () => {
+    // 7a: persistedAdopted bypasses ChatTurns' shared fast-exit so resolveOriginTurnEnd's bot-chat guard is exercised.
     const home = await createRealHarness({ botKind: 'bot-chat' })
-    await home.startBackgroundTaskTurn({
-      clientMessageId: 'msg-home-1',
-      body: slackOpenerBody('del-home', 'Home background check'),
-      userUuid: 'u-home-1',
-      toolUseId: 'toolu_home_1',
-      taskId: 'bg_home_1',
-      replyText: 'Running in Home chat.',
-      at: NOW
+    await home.startBg('home')
+    home.setLink({ adoptedTurn: { itemId: 'other-prompt-turn', at: NOW + 1_000 } })
+    await home.runFollowupTurn({
+      wakeUuid: 'wake-home-2',
+      taskId: 'bg_home',
+      toolUseId: 'toolu_home',
+      text: 'Home background result.',
+      at: NOW + 5_000
     })
-    home.clearEvents()
-    home.frame(NOW + 5_000, taskNotificationFrame('wake-home-2', 'bg_home_1', 'toolu_home_1'))
-    await home.notifyWorking(NOW + 5_000)
-    home.frame(NOW + 5_100, assistantTextFrame('a-home-2', 'Home background result.'))
-    home.frame(NOW + 5_200, resultFrame('r-home-2', 'Home background result.'))
-    await home.finishTurn('wake-home-2', NOW + 5_200)
     expect(home.postedReplies()).toEqual([])
 
+    // 7b: Orca-started local turn in a Slack-linked chat stays in Orca.
     const slack = await createRealHarness({ botKind: 'bot' })
-    await slack.startBackgroundTaskTurn({
-      clientMessageId: 'msg-local-only',
-      body: localOpenerBody('Local Orca background task'),
-      userUuid: 'u-local-1',
-      toolUseId: 'toolu_local_1',
-      taskId: 'bg_local_1',
-      replyText: 'Started local task.',
-      at: NOW
+    await slack.startBg('local', { body: localOpenerBody('Local Orca background task') })
+    await slack.runFollowupTurn({
+      wakeUuid: 'wake-local-2',
+      taskId: 'bg_local',
+      toolUseId: 'toolu_local',
+      text: 'Private local result.',
+      at: NOW + 5_000
     })
-    slack.clearEvents()
-    slack.frame(NOW + 5_000, taskNotificationFrame('wake-local-2', 'bg_local_1', 'toolu_local_1'))
-    await slack.notifyWorking(NOW + 5_000)
-    slack.frame(NOW + 5_100, assistantTextFrame('a-local-2', 'Private local result.'))
-    slack.frame(NOW + 5_200, resultFrame('r-local-2', 'Private local result.'))
-    await slack.finishTurn('wake-local-2', NOW + 5_200)
     expect(slack.postedReplies()).toEqual([])
+  })
+
+  it('8. local Orca steer into a follow-up turn suppresses posting to Slack (E5)', async () => {
+    const h = await createRealHarness()
+    await h.startBg('steer')
+
+    h.frame(NOW + 5_000, taskNotificationFrame('wake-steer-2', 'bg_steer', 'toolu_steer'))
+    await h.notifyWorking(NOW + 5_000)
+    const turn2ItemId = (await h.readTurnRow('wake-steer-2'))!.itemId
+    h.admitUserMessage(
+      'msg-local-steer',
+      localOpenerBody('Keep this private in Orca'),
+      NOW + 5_050,
+      {
+        kind: 'turn',
+        turnItemId: turn2ItemId
+      }
+    )
+    await h.acceptUserDispatch('msg-local-steer', 'u-local-steer', NOW + 5_060, {
+      turn: claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'wake-steer-2'),
+      via: 'steer'
+    })
+    h.frame(NOW + 5_100, assistantTextFrame('a-steer-2', 'Private answer to local steer.'))
+    h.frame(NOW + 5_200, resultFrame('r-steer-2', 'Private answer to local steer.'))
+    await h.finishTurn('wake-steer-2', NOW + 5_200)
+
+    expect(h.postedReplies()).toEqual([])
+  })
+
+  it('9. re-linking the chat mid-follow-up stops the reply via live-link re-check (E10)', async () => {
+    const h = await createRealHarness()
+    await h.startBg('relink')
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-relink-2',
+      taskId: 'bg_relink',
+      toolUseId: 'toolu_relink',
+      text: 'Build done for thread A.',
+      at: NOW + 5_000,
+      beforeFinish: () =>
+        h.onNextWorkersRead(() => h.setLink({ externalId: OTHER_THREAD.externalId }))
+    })
+    expect(h.postedReplies()).toEqual([])
+  })
+
+  it('10. backgrounded orca orchestration worker-start stays in Orca (live, restart, and wake note) while normal background tasks post (B2)', async () => {
+    const h = await createRealHarness()
+    const turn1ItemId = await h.startBg('ws', {
+      tasks: [
+        {
+          toolUseId: 'toolu_ws_live',
+          taskId: 'bg_ws_live',
+          command:
+            "cd /repo && orca orchestration worker-start --worktree new-child --spec 'fix it'"
+        },
+        {
+          toolUseId: 'toolu_ws_restart',
+          taskId: 'bg_ws_restart',
+          command: "orca-dev orchestration worker-start --item 9 --spec 'review'"
+        },
+        { toolUseId: 'toolu_normal', taskId: 'bg_normal', command: 'pnpm test' }
+      ]
+    })
+
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-ws-live',
+      taskId: 'bg_ws_live',
+      toolUseId: 'toolu_ws_live',
+      text: 'Worker launched.',
+      at: NOW + 5_000
+    })
+    expect(await h.turnOrigin('wake-ws-live')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-normal',
+      taskId: 'bg_normal',
+      toolUseId: 'toolu_normal',
+      text: 'All checks green.',
+      at: NOW + 6_000
+    })
+    expect(await h.turnOrigin('wake-normal')).toBe(turn1ItemId)
+    expect(h.postedReplies()).toEqual([
+      { origin: 'delivery', externalId: THREAD.externalId, message: 'All checks green.' }
+    ])
+
+    await h.bootTranslatorAndSeam()
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-ws-restart',
+      taskId: 'bg_ws_restart',
+      text: 'Worker started after restart.',
+      at: NOW + 10_000
+    })
+    expect(await h.turnOrigin('wake-ws-restart')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    await h.runFollowupTurn({
+      wakeUuid: 'wake-ws-marker',
+      taskId: 'bg_normal',
+      toolUseId: 'toolu_normal',
+      summary: formatWorkerStartWakeNote('#example-channel', 'orca'),
+      text: 'Wake note turn.',
+      at: NOW + 11_000
+    })
+    expect(await h.turnOrigin('wake-ws-marker')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
   })
 })

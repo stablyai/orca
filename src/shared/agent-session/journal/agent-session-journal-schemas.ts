@@ -159,20 +159,17 @@ const MessageBody = z.object({
 })
 const MessageMetadata = MessageBody.omit({ blocks: true })
 
-const OptionalNonEmptyString = z.string().min(1).optional()
-
 /** A turn's lifecycle, as the turn item and the legacy status row both carry it. */
 const TurnLifecycleFields = {
   turnId: z.string(),
   state: z.string().min(1),
   // Keep newer verdicts readable; readAgentJournalTurnOutcome maps unplaceable ones to unknown.
   outcome: z.string().min(1).optional(),
-  userItemId: OptionalNonEmptyString,
+  userItemId: z.string().min(1).optional(),
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional(),
-  originTurnItemId: OptionalNonEmptyString
+  durationMs: z.number().finite().nonnegative().optional()
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [
@@ -265,7 +262,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
-    providerTurnId: z.string().min(1).optional()
+    providerTurnId: z.string().min(1).optional(),
+    originTurnItemId: z.string().min(1).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES
 ])
