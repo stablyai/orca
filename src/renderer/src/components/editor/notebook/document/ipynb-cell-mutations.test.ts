@@ -148,6 +148,22 @@ describe('ipynb cell mutations keep the number text the user did not edit', () =
     expect(cellIds(saved).map((id, i) => (ids[i] === '*' ? '*' : id))).toEqual(ids)
   })
 
+  it.each([
+    { minor: '6.0', written: '"nbformat_minor": 6.0' },
+    { minor: '1e1', written: '"nbformat_minor": 1e1' },
+    { minor: '5.0', written: '"nbformat_minor": 5.0' },
+    { minor: '4.0', written: '"nbformat_minor": 5' },
+    { minor: '4', written: '"nbformat_minor": 5' }
+  ])(
+    'when adding cell ids, an nbformat_minor of $minor ends up as $written',
+    ({ minor, written }) => {
+      const input = pythonWritten
+        .replaceAll(/ *"id": "c\d",\n/g, '')
+        .replace('"nbformat_minor": 5', `"nbformat_minor": ${minor}`)
+      expect(withIpynbCellIds(input)).toContain(`${written}\n`)
+    }
+  )
+
   it('still writes the edited source and leaves ordinary numbers as numbers', () => {
     const saved: { cells: { source: string[]; execution_count: number }[] } = JSON.parse(
       updateIpynbCellSource(pythonWritten, 0, 'x = 10\ny = 2')
