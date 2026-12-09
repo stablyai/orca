@@ -95,7 +95,7 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
           managedConfigDirById: { 'acct-a': '/tmp/a', 'acct-b': '/tmp/b' }
         })
       },
-      store: () => ({ getSettings: () => ({ activeClaudeAccountId: 'acct-b' }) }),
+      store: () => ({ getSettings: () => ({ activeClaudeManagedAccountId: 'acct-b' }) }),
       isReattachedPty: () => false,
       getPtyRecordForPaneKey: (key) => panesByKey.get(key)?.pty,
       paneOfPty: (pty) => {

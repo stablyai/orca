@@ -209,6 +209,13 @@ export function createAntigravityAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
 ): AutomaticSwitchTerminalAdapter {
   const explicitlyNotedPtyIds = new Set<string>()
+  const toAgyPane = (terminal: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
+    agent: 'antigravity',
+    pty: terminal.pty,
+    paneKey,
+    session: terminal.session,
+    ...(!terminal.session ? { cannotFollow: true } : {})
+  })
   return {
     agents: ['antigravity'],
     resumes: true,
@@ -221,15 +228,7 @@ export function createAntigravityAutomaticTerminalAdapter(
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
-      return terminal
-        ? {
-            agent: 'antigravity',
-            pty: terminal.pty,
-            paneKey,
-            session: terminal.session,
-            ...(!terminal.session && { cannotFollow: true })
-          }
-        : null
+      return terminal ? toAgyPane(terminal, paneKey) : null
     },
     ...liveSnapshotGuards(rt, 'antigravity'),
     panes: async () => {
@@ -256,13 +255,7 @@ export function createAntigravityAutomaticTerminalAdapter(
           continue
         }
         // Require a resumable session so automatic switches never launch fresh or break worker Dispatch.
-        panes.push({
-          agent: 'antigravity',
-          pty: terminal.pty,
-          paneKey,
-          session: terminal.session,
-          ...(!terminal.session ? { cannotFollow: true } : {})
-        })
+        panes.push(toAgyPane(terminal, paneKey))
       }
       return panes
     },
