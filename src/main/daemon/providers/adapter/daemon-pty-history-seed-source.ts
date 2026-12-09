@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
@@ -53,7 +53,8 @@ export async function adoptSeededSourceHistory(
   historyPath: string | undefined,
   historyManager: HistoryManager,
   sourceSessionId: string,
-  targetSessionId: string
+  targetSessionId: string,
+  renameDir: (src: string, dest: string) => Promise<unknown> = renameFileWithWindowsRetryAsync
 ): Promise<boolean> {
   if (!historyPath || sourceSessionId === targetSessionId) {
     return false
@@ -69,12 +70,21 @@ export async function adoptSeededSourceHistory(
     return false
   }
   try {
-    await renameFileWithWindowsRetryAsync(sourceDir, targetDir)
-    historyManager.reopenSession(targetSessionId)
-    return true
+    await renameDir(sourceDir, targetDir)
   } catch {
-    return false
+    try {
+      await fsPromises.cp(sourceDir, targetDir, {
+        recursive: true,
+        force: false,
+        errorOnExist: true
+      })
+    } catch {
+      await fsPromises.rm(targetDir, { recursive: true, force: true }).catch(() => {})
+      return false
+    }
   }
+  historyManager.reopenSession(targetSessionId)
+  return true
 }
 
 export async function openOrAdoptNewSessionHistory(params: {

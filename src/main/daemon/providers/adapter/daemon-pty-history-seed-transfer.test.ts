@@ -7,6 +7,8 @@ import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { HistoryReader } from '../../history/restoration/history-reader'
+import { HistoryManager } from '../../history/storage/history-manager'
+import { adoptSeededSourceHistory } from './daemon-pty-history-seed-source'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
 
@@ -130,5 +132,23 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     await expect(
       adapter.spawn({ sessionId: 'abandoned-pty', cols: 80, rows: 24, attachOnly: true })
     ).rejects.toBeInstanceOf(TerminalKilledError)
+
+    // Rename failure falls back to copying the durable history tree into the target session.
+    const mgr = new HistoryManager(historyPath)
+    const copied = await adoptSeededSourceHistory(
+      historyPath,
+      mgr,
+      'new-pty',
+      'copied-pty',
+      async () => {
+        throw new Error('EPERM')
+      }
+    )
+    expect(copied).toBe(true)
+    const copiedDurable = await reader.detectColdRestore('copied-pty', { ignoreCleanEnd: true })
+    expect(`${copiedDurable?.scrollbackAnsi ?? ''}${copiedDurable?.snapshotAnsi ?? ''}`).toContain(
+      'wave1-line-1'
+    )
+    await mgr.dispose()
   })
 })
