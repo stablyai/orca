@@ -46,7 +46,7 @@ export type CodexRpcRateLimitChild = {
   off(event: 'close', listener: CodexRpcCloseListener): unknown
 }
 
-type CodexAppServerBaseOptions = {
+export type CodexAppServerBaseOptions = {
   child: CodexRpcRateLimitChild
   codexCommand: string
   initTimeoutMs: number

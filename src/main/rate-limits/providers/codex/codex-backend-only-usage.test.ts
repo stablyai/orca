@@ -41,19 +41,20 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   spawn.mockImplementation(() => {
-    throw new Error('must not start codex app-server when refresh is due')
+    throw new Error('must not start codex app-server for an unselected account')
   })
   httpFetch.mockReset()
 })
 
-describe('System default Codex usage fallback when refresh is due (#48856)', () => {
+describe('Unselected System default Codex usage', () => {
   it.each([
+    ['the token is fresh', chatgptAuth(NOW_SECONDS + 3600)],
     ['inside Codex proactive refresh window', chatgptAuth(NOW_SECONDS + 4 * 60)],
     [
       'past Codex 8-day scheduled refresh interval',
       chatgptAuth(NOW_SECONDS + 3600, new Date(NOW_MS - 8 * 24 * 3600 * 1000).toISOString())
     ]
-  ])('falls back to honest-client HTTP without starting app-server when %s', async (_, auth) => {
+  ])('reads usage over HTTP without starting app-server when %s', async (_, auth) => {
     httpFetch.mockResolvedValue(
       new Response(
         JSON.stringify({

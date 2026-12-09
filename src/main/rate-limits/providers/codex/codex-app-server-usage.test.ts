@@ -1,20 +1,38 @@
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
+const { httpFetch, spawn, wslHome } = vi.hoisted(() => ({
+  httpFetch: vi.fn(),
+  spawn: vi.fn(),
+  wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    access: (path: string) => (path.startsWith(wslHome) ? Promise.resolve() : fs.access(path)),
+    readFile: (path: string, encoding: BufferEncoding) =>
+      path.startsWith(wslHome)
+        ? Promise.resolve('{"tokens":{"access_token":"qa-token","account_id":"acct"}}')
+        : fs.readFile(path, encoding)
+  }
+})
 vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
 vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () => ({
   spawnProcessOnWorkerThread: spawn
 }))
+vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readCodexStateDbBackfillPendingStateOffMain: async () => 'not-pending'
+}))
+vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  blockedWslDistroForPath: async () => null
+}))
 
-import {
-  resolveCodexHomeProcessLockKey,
-  withCodexHomeProcessLock
-} from '../../../codex-cli/codex-home-process-lock'
-import * as codexBackendAuth from './codex-backend-auth'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 
@@ -28,10 +46,9 @@ function homeWithAuth(contents: string): string {
   return home
 }
 
-function chatgptAuth(expSeconds: number, lastRefresh?: string): string {
+function chatgptAuth(expSeconds: number): string {
   const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64url')
   return JSON.stringify({
-    ...(lastRefresh ? { last_refresh: lastRefresh } : {}),
     tokens: { access_token: `e30.${payload}.sig`, account_id: 'acct' }
   })
 }
@@ -75,6 +92,7 @@ function createFakeAppServerChild(handler: FakeHandler) {
       return true
     },
     stdin: Object.assign(new EventEmitter(), {
+      end: () => queueMicrotask(() => emitClose(0, null)),
       write: (data: string) => {
         for (const line of data.split('\n')) {
           if (!line.trim()) {
@@ -96,9 +114,11 @@ function createFakeAppServerChild(handler: FakeHandler) {
 
 const NOW_SECONDS = 1_800_000_000
 const NOW_MS = NOW_SECONDS * 1000
+const realPlatform = process.platform
 
 afterEach(() => {
   vi.useRealTimers()
+  Object.defineProperty(process, 'platform', { value: realPlatform })
 })
 
 beforeEach(() => {
@@ -108,112 +128,67 @@ beforeEach(() => {
   httpFetch.mockReset()
 })
 
-describe('Codex app-server-first usage with honest HTTP fallback', () => {
-  it('reads System default usage and reset credits via app-server first when token is fresh', async () => {
-    spawn.mockImplementation(() =>
-      createFakeAppServerChild((req, emitStdout) => {
-        if (req.method === 'initialize') {
-          emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: {} }))
-        } else if (req.method === 'account/rateLimits/read') {
-          emitStdout(
-            JSON.stringify({
-              jsonrpc: '2.0',
-              id: req.id,
-              result: {
-                rateLimits: {
-                  planType: 'plus',
-                  primary: { usedPercent: 37, windowDurationMins: 300 }
-                },
-                rateLimitResetCredits: {
-                  availableCount: 2,
-                  nextExpiresAt: NOW_SECONDS + 86_400
-                }
-              }
-            })
-          )
-        }
-      })
-    )
-    const home = homeWithAuth(
-      chatgptAuth(NOW_SECONDS + 3600, new Date(NOW_MS - 3_600_000).toISOString())
-    )
-    const result = await fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
-    expect(result.status).toBe('ok')
-    expect(result.session?.usedPercent).toBe(37)
-    expect(result.rateLimitResetCredits?.availableCount).toBe(2)
-    expect(spawn).toHaveBeenCalledTimes(1)
-    expect(httpFetch).not.toHaveBeenCalled()
-  })
+describe('WSL Codex usage routing', () => {
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }))
 
-  it('re-checks System default freshness inside the home lock so a slow lock wait never spawns app-server', async () => {
-    httpFetch.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          plan_type: 'plus',
-          rate_limit: { primary_window: { used_percent: 42, limit_window_seconds: 18_000 } },
-          rate_limit_reset_credits: { available_count: 0 }
-        })
-      )
-    )
-    // Token expires in 7 minutes: fresh before lock wait, inside Codex's 5m window after 121s wait.
-    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 7 * 60))
-    const releaseLock = Promise.withResolvers<void>()
-    const lockEntered = Promise.withResolvers<void>()
-    const holder = withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(home), async () => {
-      lockEntered.resolve()
-      await releaseLock.promise
+  it('returns usage before the 30-second owner deadline even if app-server initialize would hang', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const controller = new AbortController()
+    const start = Date.now()
+    setTimeout(() => controller.abort(), 30_000)
+    spawn.mockImplementation(() => createFakeAppServerChild(() => {}))
+    httpFetch.mockImplementation(async (url: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 9_000))
+      const payload = url.endsWith('/usage')
+        ? {
+            plan_type: 'plus',
+            rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } }
+          }
+        : { available_count: 0 }
+      return Response.json(payload)
     })
-    await lockEntered.promise
-    const preLockCheckDone = Promise.withResolvers<void>()
-    const origFresh = codexBackendAuth.isCodexAuthFreshForAppServer
-    const freshSpy = vi
-      .spyOn(codexBackendAuth, 'isCodexAuthFreshForAppServer')
-      .mockImplementation(async (...args) => {
-        const result = await origFresh(...args)
-        preLockCheckDone.resolve()
-        return result
-      })
-    try {
-      const pending = fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
-      await preLockCheckDone.promise
-      vi.setSystemTime(NOW_MS + 121_000)
-      releaseLock.resolve()
-      await holder
-      const result = await pending
-      expect(result.status).toBe('ok')
-      expect(result.session?.usedPercent).toBe(42)
-      expect(spawn).not.toHaveBeenCalled()
-      expect(httpFetch).toHaveBeenCalledTimes(1)
-    } finally {
-      freshSpy.mockRestore()
+
+    const poll = fetchCodexRateLimits({ codexHomePath: wslHome, signal: controller.signal }).then(
+      (result) => ({ result, elapsedMs: Date.now() - start })
+    )
+    await vi.advanceTimersByTimeAsync(36_000)
+    const { result, elapsedMs } = await poll
+    expect(spawn).not.toHaveBeenCalled()
+    expect(result.session?.usedPercent).toBe(37)
+    expect(result.rateLimitResetCredits?.availableCount).toBe(0)
+    expect(elapsedMs).toBe(18_000)
+    expect(httpFetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      '/backend-api/wham/usage',
+      '/backend-api/wham/rate-limit-reset-credits'
+    ])
+    for (const [, request] of httpFetch.mock.calls) {
+      const headers = new Headers(request.headers)
+      expect(headers.get('user-agent')).toBe('Orca')
+      expect(headers.get('originator')).toBe('orca')
     }
   })
 
-  it('falls back to honest-client HTTP for System default when Codex CLI is missing (ENOENT)', async () => {
-    spawn.mockImplementation(() => {
-      const child = createFakeAppServerChild(() => {})
-      queueMicrotask(() => {
-        const err = Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' })
-        child.emit('error', err)
+  it('uses one WSL app-server fallback and keeps the first HTTP error if initialize fails', async () => {
+    httpFetch.mockImplementation(async () => new Response('', { status: 429 }))
+    spawn.mockImplementation(() =>
+      createFakeAppServerChild((request, _emitStdout, emitClose) => {
+        if (request.method === 'initialize') {
+          emitClose(1, null)
+        }
       })
-      return child
-    })
-    httpFetch.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          plan_type: 'plus',
-          rate_limit: { primary_window: { used_percent: 15, limit_window_seconds: 18_000 } },
-          rate_limit_reset_credits: { available_count: 0 }
-        })
-      )
     )
-    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
-    const result = await fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
-    expect(result.status).toBe('ok')
-    expect(result.session?.usedPercent).toBe(15)
-    expect(httpFetch).toHaveBeenCalledTimes(1)
-  })
 
+    const result = await fetchCodexRateLimits({ codexHomePath: wslHome })
+
+    expect(result.usageMetadata?.failureKind).toBe('rate-limited')
+    expect(spawn).toHaveBeenCalledTimes(1)
+    expect(spawn.mock.calls[0][0].program.toLowerCase()).toMatch(/wsl\.exe$/)
+    expect(httpFetch).toHaveBeenCalledTimes(1)
+    expect(httpFetch.mock.invocationCallOrder[0]).toBeLessThan(spawn.mock.invocationCallOrder[0])
+  })
+})
+
+describe('Codex app-server usage cancellation', () => {
   it('terminates child cleanly without TDZ error when signal is already aborted on RPC entry', async () => {
     const controller = new AbortController()
     controller.abort()

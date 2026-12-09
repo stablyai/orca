@@ -40,15 +40,14 @@ import {
   CodexRpcMethodUnsupportedError,
   consumeCodexResetCreditViaRpc,
   readCodexRateLimitsViaRpc,
-  type CodexRpcRateLimitChild
+  type CodexAppServerBaseOptions
 } from './codex-rpc-rate-limit-probe'
 import {
   buildWslCodexCommand,
   fetchBackendUsage,
   processEnvWithoutCodexHome,
   requestCodexBackend,
-  supplementBackendMetadata,
-  tryReadSystemDefaultCodexViaRpc
+  supplementBackendMetadata
 } from './codex-app-server-spawn'
 import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
 
@@ -66,14 +65,7 @@ async function runCodexAppServerProbe<T>(
     signal?: AbortSignal
     rpcTimeoutMs: number
   },
-  run: (ctx: {
-    child: CodexRpcRateLimitChild
-    codexCommand: string
-    initTimeoutMs: number
-    rpcTimeoutMs: number
-    onSpawnError: (error: Error) => void
-    terminate: () => Promise<void>
-  }) => Promise<T>
+  run: (ctx: CodexAppServerBaseOptions) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
   // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
@@ -226,26 +218,28 @@ async function readCodexRateLimits(
   }
 
   if (options?.backendUsageOnly) {
-    const rpcResult = await tryReadSystemDefaultCodexViaRpc(
-      options,
-      fetchViaRpc,
-      supplementBackendMetadata
-    )
     return (
-      rpcResult ??
       (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
       codexUnavailable('Codex usage is unavailable', 'error')
     )
   }
 
   const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
+  const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  if (wslBackendResult?.status === 'ok') {
+    return wslBackendResult
+  }
+
   const homeRefusal =
     isWslHome && options?.codexHomePath ? await stoppedWslHomeRefusal(options.codexHomePath) : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
   if (homeRefusal) {
-    return homeRefusal
+    return wslBackendResult ?? homeRefusal
   }
 
   // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.
@@ -257,7 +251,7 @@ async function readCodexRateLimits(
   if (home && backfillPending === 'pending') {
     void startCodexStateDbBackfillRecoveryInBackground(home)
     // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
-    const backendResult = await fetchBackendUsage(options)
+    const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
@@ -281,14 +275,20 @@ async function readCodexRateLimits(
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    if (rpcResult.status === 'ok' || (rpcResult.status === 'unavailable' && !isWslHome)) {
-      const supplemented = await supplementBackendMetadata(rpcResult, options)
+    if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
+      if (rpcResult.status === 'unavailable' && wslBackendResult) {
+        return wslBackendResult
+      }
+      const supplemented = await supplementBackendMetadata(rpcResult, options, !isWslHome)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }
     if (isCodexAuthError(rpcResult.error)) {
       const rejection = await classifyCodexApiKeyUsageRejection(rpcResult, options)
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
+      }
+      if (isWslHome && rejection.usageMetadata?.failureKind !== 'usage-unavailable') {
+        return wslBackendResult ?? rejection
       }
       return await resolveManagedCodexAuthFallback(
         rejection,
@@ -310,7 +310,7 @@ async function readCodexRateLimits(
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).
-  const backendResult = await fetchBackendUsage(options)
+  const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }

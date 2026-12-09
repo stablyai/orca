@@ -6,15 +6,8 @@ import {
   buildWslLoginShellCommand
 } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import {
-  resolveCodexHomeProcessLockKey,
-  withCodexHomeProcessLock
-} from '../../../codex-cli/codex-home-process-lock'
-import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
-import { startCodexStateDbBackfillRecoveryInBackground } from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { getHiddenProbeWslCwdSetupCommands } from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
-import { isCodexAuthFreshForAppServer } from './codex-backend-auth'
 import {
   fetchCodexRateLimitsViaBackend,
   supplementCodexUsageWindows
@@ -30,9 +23,12 @@ export function requestCodexBackend(url: string, init: RequestInit): Promise<Res
 
 export async function supplementBackendMetadata(
   limits: ProviderRateLimits,
-  options?: CodexRateLimitFetchOptions
+  options: CodexRateLimitFetchOptions | undefined,
+  readUsageWindows: boolean
 ): Promise<ProviderRateLimits> {
-  const withWindows = await supplementCodexUsageWindows(limits, requestCodexBackend, options)
+  const withWindows = readUsageWindows
+    ? await supplementCodexUsageWindows(limits, requestCodexBackend, options)
+    : limits
   return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
 }
 
@@ -86,60 +82,4 @@ export function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   delete env.CODEX_HOME
   return env
-}
-
-/**
- * Unselected System default: use app-server first when no refresh or backfill is due;
- * return null to fall back to HTTP so an unselected login is never rotated (#48856, #15741).
- */
-export async function tryReadSystemDefaultCodexViaRpc(
-  options: CodexRateLimitFetchOptions,
-  fetchViaRpc: (opts: CodexRateLimitFetchOptions) => Promise<ProviderRateLimits>,
-  supplement: (
-    limits: ProviderRateLimits,
-    opts: CodexRateLimitFetchOptions
-  ) => Promise<ProviderRateLimits>
-): Promise<ProviderRateLimits | null> {
-  const home = options.codexHomePath
-  const backfillPending = home && (await readCodexStateDbBackfillPendingStateOffMain(home))
-  if (options.signal?.aborted) {
-    return abortedCodexRateLimitResult()
-  }
-  if (home && backfillPending === 'pending') {
-    void startCodexStateDbBackfillRecoveryInBackground(home)
-    return null
-  }
-  if (!(await isCodexAuthFreshForAppServer(options, options.signal))) {
-    return options.signal?.aborted ? abortedCodexRateLimitResult() : null
-  }
-  if (options.signal?.aborted) {
-    return abortedCodexRateLimitResult()
-  }
-  try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(home),
-      async () => {
-        if (options.signal?.aborted) {
-          return abortedCodexRateLimitResult()
-        }
-        // Re-check after lock wait so a token that entered Codex's refresh window never spawns app-server.
-        if (!(await isCodexAuthFreshForAppServer(options, options.signal))) {
-          return null
-        }
-        return fetchViaRpc(options)
-      }
-    )
-    if (options.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-    if (rpcResult?.status === 'ok') {
-      const supplemented = await supplement(rpcResult, options)
-      return options.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
-    }
-  } catch {
-    if (options.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-  }
-  return null
 }
