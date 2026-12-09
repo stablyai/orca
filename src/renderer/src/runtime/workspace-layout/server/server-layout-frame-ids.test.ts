@@ -195,4 +195,36 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.isUntitled).toBeUndefined()
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.deleteUntouchedOnClose).toBeUndefined()
   })
+
+  it('expires an unbound dead-PTY server pane to startable after SERVER_HANDLE_WAIT_MS on an old desktop', () => {
+    let clock = 1_000
+    const translator = createServerLayoutFrameTranslator(
+      ENV,
+      () => () => null,
+      () => clock
+    )
+    const rebootLayout = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-ghost')])
+    const snap = translator.translate({
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: rebootLayout }],
+      seq: 1,
+      epoch: 'epoch-reboot'
+    })
+    expect(snap.type).toBe('snapshot')
+    if (snap.type === 'snapshot') {
+      expect(desktopPanes(snap.workspaces[0]?.layout)).toEqual([
+        { leafId: LEAF_ID, status: 'starting' }
+      ])
+    }
+
+    clock += SERVER_HANDLE_WAIT_MS
+    const expired = translator.rebind(WT)
+    expect(expired?.workspaces).toEqual([
+      {
+        key: WT,
+        change: 'records',
+        bindings: { removed: [LEAF_ID] }
+      }
+    ])
+  })
 })

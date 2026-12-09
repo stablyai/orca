@@ -313,8 +313,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (listener) =>
-    this.getOwnershipLayoutStream().subscribe(listener)
+  subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (...args) =>
+    this.getOwnershipLayoutStream().subscribe(...args)
 
   /** Per-window filtered layout subscription with its own gapless sequence (D7). */
   subscribeWorkspaceLayoutsForWindow(

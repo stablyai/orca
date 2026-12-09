@@ -280,7 +280,8 @@ export class WindowLayoutSubscriptionPool {
   publishOwnerChange(
     workspaces: readonly WorkspaceIdentity[],
     allListeners: ReadonlySet<LayoutListener>,
-    nextGlobalSeq: () => number
+    nextGlobalSeq: () => number,
+    extraListeners?: ReadonlySet<LayoutListener>
   ): void {
     const entries = resolveOwnerChangeEntries(workspaces, this.deps)
     if (entries.length === 0) {
@@ -294,11 +295,9 @@ export class WindowLayoutSubscriptionPool {
       }
     }
     // Non-window subscribers (paired desktops) receive an empty frame so their global sequence stays gapless.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      this.deps.epoch &&
-      allListeners.size > this.subscriptions.size
-    ) {
+    const hasNonWindowListeners =
+      allListeners.size > this.subscriptions.size || (extraListeners?.size ?? 0) > 0
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.epoch && hasNonWindowListeners) {
       const emptyFrame: WorkspaceLayoutStreamEvent = {
         type: 'records',
         epoch: this.deps.epoch,
@@ -312,6 +311,13 @@ export class WindowLayoutSubscriptionPool {
           } catch (error) {
             this.deps.logFailure('listener', error)
           }
+        }
+      }
+      for (const listener of extraListeners ?? []) {
+        try {
+          listener(emptyFrame)
+        } catch (error) {
+          this.deps.logFailure('remote listener', error)
         }
       }
     }

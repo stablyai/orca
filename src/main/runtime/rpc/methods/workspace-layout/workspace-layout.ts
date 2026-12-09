@@ -68,8 +68,9 @@ export const WORKSPACE_LAYOUT_METHODS = [
         const subscribed =
           windowKey !== undefined
             ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
-            : runtime.subscribeWorkspaceLayouts((event) =>
-                teammate ? teammate.event(event, forward) : forward(event)
+            : runtime.subscribeWorkspaceLayouts(
+                (event) => (teammate ? teammate.event(event, forward) : forward(event)),
+                connectionId !== undefined ? { remote: true } : undefined
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
@@ -202,7 +203,10 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
         connectionId,
         params.activeGroupByWorkspace,
         params.viewByWorkspace,
-        params.refresh === true
+        params.refresh === true,
+        params.viewId,
+        params.closed === true,
+        params.liveViewIds
       )
       return { ok: true }
     }

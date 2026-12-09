@@ -164,3 +164,58 @@ export function watchWorkspaceLayoutStore(
       : null
   return { stop, hasStateWatcher: stopState !== undefined }
 }
+
+export function notifyStreamListeners<T>(
+  listeners: Iterable<(event: T) => void>,
+  event: T,
+  what: string,
+  logFailure: (what: string, error: unknown) => void
+): void {
+  for (const listener of listeners) {
+    try {
+      listener(event)
+    } catch (error) {
+      logFailure(what, error)
+    }
+  }
+}
+
+export function createStreamFailureLogger(): (what: string, error: unknown) => void {
+  let logged = false
+  return (what, error) => {
+    if (!logged) {
+      logged = true
+      console.warn(`[workspace-layout] layout stream ${what} failed:`, error)
+    }
+  }
+}
+
+export class LayoutStoreWatcher {
+  private stopWatching: (() => void) | null = null
+  hasStateWatcher = false
+
+  get active(): boolean {
+    return this.stopWatching !== null
+  }
+
+  sync(
+    wanted: boolean,
+    store: () => Pick<
+      RuntimeStore,
+      'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
+    > | null,
+    callbacks: Parameters<typeof watchWorkspaceLayoutStore>[1],
+    onStopped: () => void
+  ): void {
+    if (wanted && !this.stopWatching) {
+      const watched = watchWorkspaceLayoutStore(store(), callbacks)
+      this.stopWatching = watched.stop
+      this.hasStateWatcher = watched.hasStateWatcher
+    } else if (!wanted && this.stopWatching) {
+      this.stopWatching()
+      this.stopWatching = null
+      this.hasStateWatcher = false
+      onStopped()
+    }
+  }
+}

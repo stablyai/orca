@@ -60,7 +60,13 @@ export const LayoutReportViewParams = lazyZodSchema(() =>
     /** Each named workspace's whole view; older servers strip it and keep the group only. */
     viewByWorkspace: z.record(z.string().min(1), reportedWorkspaceView()).optional(),
     /** A re-send after a reconnect, not a change the user made: it never outranks a live report. */
-    refresh: z.literal(true).optional()
+    refresh: z.literal(true).optional(),
+    /** Window identity within a shared control connection; omitted by older callers. */
+    viewId: z.string().min(1).optional(),
+    /** Explicit cleanup when a paired desktop window closes while its control connection stays open. */
+    closed: z.literal(true).optional(),
+    /** Full set of currently live window viewIds on this connection; prunes crashed windows without closing the socket. */
+    liveViewIds: z.array(z.string().min(1)).optional()
   })
 )
 

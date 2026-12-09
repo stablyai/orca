@@ -26,7 +26,7 @@ export class TerminalIdentitySource {
     } else {
       this.leafIdentity.dirtySleptPty(id)
     }
-    this.changed()
+    this.changed(true, id)
   })
   readonly paneCandidates = new TerminalPaneCandidates()
   private readonly syntheticHandles = new Set<string>()
@@ -88,9 +88,10 @@ export class TerminalIdentitySource {
     return this._graphStructureVersion
   }
 
-  private changed(binding = true): void {
+  private changed(binding = true, touchedPtyId?: string | null): void {
     this._revision += 1
     this.bindingRevision += binding ? 1 : 0
+    this.handleTouches.touchPty(touchedPtyId)
     try {
       this.retire()
     } catch {
@@ -104,7 +105,7 @@ export class TerminalIdentitySource {
     this.ptyRecords.set(record.ptyId, record)
     this.paneCandidates.setPty(record)
     this.leafIdentity.dirtySleptPty(record.ptyId)
-    this.changed()
+    this.changed(true, record.ptyId)
     return record
   }
 
@@ -147,7 +148,7 @@ export class TerminalIdentitySource {
   setPtyConnectionId = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
     this.setPtyField(record, 'connectionId', value)
   setPtyConnected(record: RuntimePtyWorktreeRecord, value: boolean): void {
-    this.setPtyField(record, 'connected', value)
+    this.setPtyField(record, 'connected', value, record.ptyId)
     this.handleTouches.touch(this.ptyBindings.get(record.ptyId))
   }
   setPtyTabId = (record: RuntimePtyWorktreeRecord, value: string | null | undefined): void =>
@@ -194,7 +195,7 @@ export class TerminalIdentitySource {
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)
     this.leafIdentity.onPtyRemoved(id)
-    return this.remove(this.ptyRecords, id)
+    return this.remove(this.ptyRecords, id, id)
   }
 
   replaceLeaves = this.leafIdentity.replaceLeaves
@@ -225,17 +226,18 @@ export class TerminalIdentitySource {
     if (!previous || !sameTerminalHandleRecord(previous, owned)) {
       this.changed()
       this.handleTouches.touch(key)
+      this.handleTouches.touchHandlePtys(previous?.ptyId, owned.ptyId)
     }
   }
   removeHandle(key: string): boolean {
     this.handleTouches.touch(key)
     this.leafIdentity.onHandlePtyChanged(key, null)
     this.leafIdentity.dirtySleptPtysForHandle(key)
-    return this.remove(this.handleRecords, key)
+    return this.remove(this.handleRecords, key, this.handleRecords.get(key)?.ptyId)
   }
   clearHandles(): void {
     this.leafIdentity.clearSleptPtys()
-    this.clear(this.handleRecords)
+    this.clear(this.handleRecords, null)
   }
 
   bindPty(id: string, handle: string): void {
@@ -243,19 +245,19 @@ export class TerminalIdentitySource {
     if (this.ptyBindings.get(id) !== handle) {
       this.leafIdentity.dirtySleptPty(id)
     }
-    this.bind(this.ptyBindings, id, handle)
+    this.bind(this.ptyBindings, id, handle, id)
   }
   firstReversePtyId = (handle: string): string | undefined => this.reverseCandidates.first(handle)
   clearPtyBindings(): void {
     this.reverseCandidates.clear()
     this.leafIdentity.dirtyAllSleptPtys()
-    this.clear(this.ptyBindings)
+    this.clear(this.ptyBindings, null)
   }
   unbindPty(id: string): boolean {
     this.handleTouches.touch(this.ptyBindings.get(id))
     this.reverseCandidates.delete(id)
     this.leafIdentity.dirtySleptPty(id)
-    return this.remove(this.ptyBindings, id)
+    return this.remove(this.ptyBindings, id, id)
   }
   setIncarnation = this.incarnationSource.setIncarnation.bind(this.incarnationSource)
   setIncarnationLeaf = this.incarnationSource.setIncarnationLeaf.bind(this.incarnationSource)
@@ -283,41 +285,42 @@ export class TerminalIdentitySource {
   }
   advanceRendererEpoch(): void {
     this.epoch += 1
-    this.changed()
+    this.changed(true, null)
   }
 
   private setPtyField<K extends keyof RuntimePtyWorktreeRecord>(
     record: RuntimePtyWorktreeRecord,
     key: K,
-    value: RuntimePtyWorktreeRecord[K]
+    value: RuntimePtyWorktreeRecord[K],
+    touchedPtyId?: string | null
   ): void {
     const owned = this.ownedPtys.get(record)
     if (owned && owned[key] !== value) {
       owned[key] = value
-      this.changed()
+      this.changed(true, touchedPtyId)
     }
   }
 
-  private bind(map: Map<string, string>, key: string, value: string): void {
+  private bind(map: Map<string, string>, key: string, value: string, ptyId?: string | null): void {
     const previous = map.get(key)
     if (previous !== value) {
       map.set(key, value)
-      this.changed()
+      this.changed(true, ptyId)
       this.handleTouches.touch(previous)
       this.handleTouches.touch(value)
     }
   }
-  private remove<T>(map: Map<string, T>, key: string): boolean {
+  private remove<T>(map: Map<string, T>, key: string, ptyId?: string | null): boolean {
     const removed = map.delete(key)
     if (removed) {
-      this.changed()
+      this.changed(true, ptyId)
     }
     return removed
   }
-  private clear<T>(map: Map<string, T>): void {
+  private clear<T>(map: Map<string, T>, ptyId?: string | null): void {
     if (map.size > 0) {
       map.clear()
-      this.changed()
+      this.changed(true, ptyId)
       this.handleTouches.touch(null)
     }
   }

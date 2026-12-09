@@ -127,6 +127,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       verdict,
       observedAt: this.ptyLivenessObservationSequence
     })
+    this.terminalIdentity.handleTouches.touchPty(ptyId)
     while (this.ptyLivenessVerdictByPtyId.size > MAX_TRACKED_PTY_LIVENESS_VERDICTS) {
       let oldestOrphaned: string | null = null
       for (const candidate of this.ptyLivenessVerdictByPtyId.keys()) {
