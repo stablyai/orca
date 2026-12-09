@@ -125,6 +125,22 @@ export type EdgeControlFlags = {
   // defer the host's move forever. The move zeroes them and leaves the old cell's reservation
   // counter alone.
   moveOwnControl?: EdgeMoveOwnControl
+  // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT (EdgeCohortJudgement 'general'): the operator's map of
+  // an ask's country (ISO 3166 alpha-2, from the director's IP lookup) to the region a regionless
+  // ask of a host with no row, or with no recorded preference on a general cell, is judged by. A
+  // country it does not list (or an unknown country) is never judged: the host is placed as before.
+  // Absent: nobody is judged 'general' (with or without a recorded preference), so the env flag is
+  // a no-op until it is written. At most 250 entries; codes are upper-cased first.
+  // regionlessGeneralPermille (0-1000): only a host whose cohort bucket (edgeCohortBucketPermille)
+  // is under it is judged 'general'. Absent: 0, nobody; lowering it is the rollback (hosts already
+  // moved stay on the edge under their record).
+  // Each is its own key, so a bad value drops only that key (reported in ignoredKeys) and keeps the
+  // last applied one. A director without this code (b17a494a / #61700 and earlier) drops both as
+  // unknown keys (ignoredKeys) and applies the rest of the object, judging regionless asks exactly
+  // as before; write them only once every serving director carries this code, so that what a host
+  // is answered does not depend on which director it reaches.
+  regionlessGeneralCountryRegions?: Readonly<Record<string, RelayRegion>>
+  regionlessGeneralPermille?: number
 }
 
 export type EdgeMoveOwnControl = 'off' | 'drain' | 'drain-stale'
@@ -159,12 +175,29 @@ const EdgeControlFlagsSchema = z.object({
   alternates: z.unknown().optional(),
   frontDoorAuth: z.unknown().optional(),
   frontDoorCountryRolloutPermille: z.unknown().optional(),
-  moveOwnControl: z.unknown().optional()
+  moveOwnControl: z.unknown().optional(),
+  regionlessGeneralCountryRegions: z.unknown().optional(),
+  regionlessGeneralPermille: z.unknown().optional()
 })
 const EdgeCohortRegionSchema = z.enum(['ask', 'host'])
 const EdgeAlternatesSchema = z.enum(['off', 'listed', 'country'])
 const EdgeFrontDoorAuthSchema = z.enum(['off', 'on'])
 const EdgeMoveOwnControlSchema = z.enum(['off', 'drain', 'drain-stale'])
+const countryCode = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)
+// Codes are upper-cased first (a lower-case code is not a typo); a code listed twice is a bad value.
+function parseCountryRegions(value: unknown): Record<string, RelayRegion> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) { return null }
+  const entries = Object.entries(value)
+  if (entries.length > 250) { return null }
+  const map: Record<string, RelayRegion> = {}
+  for (const [rawCode, rawRegion] of entries) {
+    const code = countryCode.safeParse(rawCode)
+    const region = regionKey.safeParse(rawRegion)
+    if (!code.success || !region.success || Object.hasOwn(map, code.data)) { return null }
+    map[code.data] = region.data
+  }
+  return map
+}
 const EdgeFrontDoorSchema = z
     .object({
       // A bare https origin; that it is an allowed front door is checked against the boot list.
@@ -227,7 +260,9 @@ export function parseEdgeControlOver(
     alternates: rawAlternates,
     frontDoorAuth: rawFrontDoorAuth,
     frontDoorCountryRolloutPermille: rawCountryRollout,
-    moveOwnControl: rawMoveOwnControl
+    moveOwnControl: rawMoveOwnControl,
+    regionlessGeneralCountryRegions: rawCountryRegions,
+    regionlessGeneralPermille: rawGeneralPermille
   } = parsed.data.flags
   const frontDoor = rawFrontDoor === undefined ? undefined : parseFrontDoor(rawFrontDoor)
   if (frontDoor === null) { ignoredKeys.push('frontDoor') }
@@ -254,6 +289,17 @@ export function parseEdgeControlOver(
   if (moveOwnControl?.success === false) { ignoredKeys.push('moveOwnControl') }
   const keptMoveOwnControl =
     moveOwnControl === undefined ? undefined : moveOwnControl.success ? moveOwnControl.data : previous?.moveOwnControl
+  const countryRegions = rawCountryRegions === undefined ? undefined : parseCountryRegions(rawCountryRegions)
+  if (countryRegions === null) { ignoredKeys.push('regionlessGeneralCountryRegions') }
+  const keptCountryRegions = countryRegions === null ? previous?.regionlessGeneralCountryRegions : countryRegions
+  const generalPermille = rawGeneralPermille === undefined ? undefined : permille.safeParse(rawGeneralPermille)
+  if (generalPermille?.success === false) { ignoredKeys.push('regionlessGeneralPermille') }
+  const keptGeneralPermille =
+    generalPermille === undefined
+      ? undefined
+      : generalPermille.success
+        ? generalPermille.data
+        : previous?.regionlessGeneralPermille
   ignoredKeys.sort()
   return {
     flags: {
@@ -268,7 +314,9 @@ export function parseEdgeControlOver(
       ...(keptAlternates === undefined ? {} : { alternates: keptAlternates }),
       ...(keptFrontDoorAuth === undefined ? {} : { frontDoorAuth: keptFrontDoorAuth }),
       ...(keptCountryRollout === undefined ? {} : { frontDoorCountryRolloutPermille: keptCountryRollout }),
-      ...(keptMoveOwnControl === undefined ? {} : { moveOwnControl: keptMoveOwnControl })
+      ...(keptMoveOwnControl === undefined ? {} : { moveOwnControl: keptMoveOwnControl }),
+      ...(keptCountryRegions === undefined ? {} : { regionlessGeneralCountryRegions: keptCountryRegions }),
+      ...(keptGeneralPermille === undefined ? {} : { regionlessGeneralPermille: keptGeneralPermille })
     },
     ignoredKeys
   }

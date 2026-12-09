@@ -27,6 +27,29 @@ export const REGIONLESS_DRAIN_COHORT_OUTCOMES = [
 ] as const
 export type RegionlessDrainCohortOutcome = (typeof REGIONLESS_DRAIN_COHORT_OUTCOMES)[number]
 
+// Regionless asks of hosts with no assignment row, or whose row is on a general GCE cell, judged by
+// a region (ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT): judged (judged_no_row: of those, with no
+// row), then one of moved (onto the edge), not_in_cohort (answered as before), deferred_* (the
+// move did not happen on this ask, by EdgeMoveDeferredError reason: edge_busy is this director's
+// locked push cap; the host is answered by today's GCE path) or busy (another director holds the
+// row, or a transient database error: 503, retried). unknown_country / unmapped_country: a host
+// with no recorded preference whose ask's country is unknown, or not in
+// regionlessGeneralCountryRegions: not judged, placed as before.
+export const REGIONLESS_GENERAL_COHORT_OUTCOMES = [
+  'judged',
+  'judged_no_row',
+  'unknown_country',
+  'unmapped_country',
+  'moved',
+  'not_in_cohort',
+  'deferred_units_held',
+  'deferred_push_failed',
+  'deferred_edge_busy',
+  'deferred_not_general',
+  'busy'
+] as const
+export type RegionlessGeneralCohortOutcome = (typeof REGIONLESS_GENERAL_COHORT_OUTCOMES)[number]
+
 export const STICKY_VERIFY_LOG_INTERVAL_MS = 60_000
 
 // One aggregate line per minute per director (`event` with a count per outcome), written at the
@@ -94,5 +117,11 @@ export class StickyVerifyCounters extends MinuteOutcomeCounters<StickyVerifyOutc
 export class RegionlessDrainCohortCounters extends MinuteOutcomeCounters<RegionlessDrainCohortOutcome> {
   constructor(now: () => number, log: (line: string) => void = (line) => console.warn(line)) {
     super('orca_relay_edge_regionless_drain_cohort', REGIONLESS_DRAIN_COHORT_OUTCOMES, now, log)
+  }
+}
+
+export class RegionlessGeneralCohortCounters extends MinuteOutcomeCounters<RegionlessGeneralCohortOutcome> {
+  constructor(now: () => number, log: (line: string) => void = (line) => console.warn(line)) {
+    super('orca_relay_edge_regionless_general_cohort', REGIONLESS_GENERAL_COHORT_OUTCOMES, now, log)
   }
 }

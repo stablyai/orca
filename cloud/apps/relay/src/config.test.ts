@@ -466,6 +466,26 @@ describe('relay edge configuration', () => {
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: 'yes' })).toThrow()
   })
 
+  it('judges regionless asks of hosts with no row or on general cells by region only for ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT=1 (default off)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('regionlessGeneralCohort')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: '0' }).edge).not.toHaveProperty(
+      'regionlessGeneralCohort'
+    )
+    expect(
+      loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: '1' }).edge?.regionlessGeneralCohort
+    ).toBe(true)
+    // Independent of the drain flag.
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: '1' }).edge).not.toHaveProperty(
+      'regionlessDrainCohort'
+    )
+    expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: 'yes' })).toThrow()
+  })
+
   it('skips a load balancer hop before the ask country only for ORCA_RELAY_IP_COUNTRY_TRUSTED_PROXY_ADDRESSES (default none)', () => {
     const env = {
       ...directorEnvironment(),

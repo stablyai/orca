@@ -218,6 +218,10 @@ export function createRelayServer(
   if (edgeConfig?.regionlessDrainCohort === true) {
     edgeAssignments?.drainCohortCounters.start()
   }
+  // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT: likewise.
+  if (edgeConfig?.regionlessGeneralCohort === true) {
+    edgeAssignments?.generalCohortCounters.start()
+  }
   // A rollback (mode off/down, a smaller share) starts draining within seconds.
   options.edgeControl?.onChange(() => edgeEvacuation?.controlChanged())
   if (edgeAssignments) {
@@ -956,6 +960,7 @@ export function createRelayServer(
     edgeEvacuation?.stop()
     edgeAssignments?.regionCountries.stop()
     edgeAssignments?.drainCohortCounters.stop()
+    edgeAssignments?.generalCohortCounters.stop()
   })
   const resumeAuditDropped = (): number => {
     const drops = store.resumeAudit.drops()

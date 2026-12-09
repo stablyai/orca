@@ -6216,18 +6216,27 @@ export class RelayAssignmentStore {
   // (mayLeaveDrainingCell's rule). migration-only without a current stamp (evacuation, Asia
   // rollback, failed wave, a new cell) and existing-only cells keep their hosts pinned, so they are
   // not draining here. The region is a dormant edge move's (dormantRegionOf).
+  // ORCA_RELAY_EDGE_REGIONLESS_GENERAL_COHORT (EdgeCohortJudgement 'general') uses the same rule: a
+  // cell is general when its admission state is 'general', it admits through the database, and it
+  // is not draining by the rule above (a cell with no admission row, or any other state, is not).
   edgeDrainCellRule(): EdgeDrainCellRule {
+    const draining: EdgeDrainCellRule['draining'] = ({ cellId, admissionState, rollIsolatedAt }) => {
+      const now = this.now()
+      if (
+        isCellAdmissionState(admissionState) &&
+        rollIsolationIsCurrent({ state: admissionState, rollIsolatedAt }, now)
+      ) {
+        return true
+      }
+      return this.cellDraining?.(cellId, now) === true
+    }
     return {
-      draining: ({ cellId, admissionState, rollIsolatedAt }) => {
-        const now = this.now()
-        if (
-          isCellAdmissionState(admissionState) &&
-          rollIsolationIsCurrent({ state: admissionState, rollIsolatedAt }, now)
-        ) {
-          return true
-        }
-        return this.cellDraining?.(cellId, now) === true
-      },
+      draining,
+      // Database admit mode only (no relay_cell_admit_modes row, or 'db'): a reserve-mode cell
+      // admits controls from memory with no lease or counter, so a connected host there would look
+      // unheld and move on its hourly regionless refresh.
+      general: (cell) =>
+        cell.admissionState === 'general' && (cell.admitMode === null || cell.admitMode === 'db') && !draining(cell),
       region: dormantRegionOf
     }
   }
