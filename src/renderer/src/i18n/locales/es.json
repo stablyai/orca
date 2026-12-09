@@ -22874,6 +22874,10 @@
           "copy": "Copiar ID de pestaña"
         },
         "bulkClose": {
+          "more": "Más opciones de cierre",
+          "toRight": "Cerrar las pestañas a la derecha",
+          "allBrowsers": "Cerrar todas las pestañas del navegador",
+          "browsers": "¿Cerrar todas las pestañas del navegador en este espacio de trabajo?",
           "others": "¿Cerrar las otras pestañas?",
           "right": "¿Cerrar las pestañas de la derecha?",
           "left": "¿Cerrar las pestañas de la izquierda?",

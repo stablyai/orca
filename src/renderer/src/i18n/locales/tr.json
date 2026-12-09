@@ -23406,6 +23406,10 @@
           "copy": "Sekme kimliğini kopyala"
         },
         "bulkClose": {
+          "more": "Diğer kapatma seçenekleri",
+          "toRight": "Sağdaki sekmeleri kapat",
+          "allBrowsers": "Tüm tarayıcı sekmelerini kapat",
+          "browsers": "Bu çalışma alanındaki tüm tarayıcı sekmeleri kapatılsın mı?",
           "others": "Diğer sekmeler kapatılsın mı?",
           "right": "Sağdaki sekmeler kapatılsın mı?",
           "left": "Soldaki sekmeler kapatılsın mı?",

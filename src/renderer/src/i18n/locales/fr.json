@@ -23281,6 +23281,10 @@
           "copy": "Copier l'ID de l'onglet"
         },
         "bulkClose": {
+          "more": "Autres options de fermeture",
+          "toRight": "Fermer les onglets à droite",
+          "allBrowsers": "Fermer tous les onglets du navigateur",
+          "browsers": "Fermer tous les onglets du navigateur dans cet espace de travail ?",
           "others": "Fermer les autres onglets ?",
           "right": "Fermer les onglets à droite ?",
           "left": "Fermer les onglets à gauche ?",

@@ -1,4 +1,5 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
@@ -11,32 +12,34 @@ function makeMenuFixture(color: string | null) {
     render: () => (
       <div className="relative h-[380px] overflow-hidden bg-background">
         <FixtureCodeBackdrop />
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <button type="button" data-menu-trigger="">
-              Tab
-            </button>
-          </ContextMenuTrigger>
-          <SortableTabContextMenu
-            open
-            tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
-            unifiedTabId="tab-1"
-            groupId="group-1"
-            isActive
-            tabCount={3}
-            hasTabsToRight
-            hasTabsToLeft={false}
-            isPinned={false}
-            onActivate={noop}
-            onClose={noop}
-            onCloseOthers={noop}
-            onCloseToRight={noop}
-            onCloseToLeft={noop}
-            onRenameOpen={noop}
-            onSetTabColor={noop}
-            onTogglePin={noop}
-          />
-        </ContextMenu>
+        <ConfirmationDialogProvider>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <button type="button" data-menu-trigger="">
+                Tab
+              </button>
+            </ContextMenuTrigger>
+            <SortableTabContextMenu
+              open
+              tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
+              unifiedTabId="tab-1"
+              groupId="group-1"
+              isActive
+              tabCount={3}
+              hasTabsToRight
+              hasTabsToLeft={false}
+              isPinned={false}
+              onActivate={noop}
+              onClose={noop}
+              onCloseOthers={noop}
+              onCloseToRight={noop}
+              onCloseToLeft={noop}
+              onRenameOpen={noop}
+              onSetTabColor={noop}
+              onTogglePin={noop}
+            />
+          </ContextMenu>
+        </ConfirmationDialogProvider>
       </div>
     ),
     interact: async (frame) => {

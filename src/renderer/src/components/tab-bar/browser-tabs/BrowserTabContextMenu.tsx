@@ -12,6 +12,7 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+import { MoreTabCloseMenu } from '../pane-actions/MoreTabCloseMenu'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
 export function BrowserTabContextMenu({
@@ -28,6 +29,8 @@ export function BrowserTabContextMenu({
   onTogglePin,
   onClose,
   onCloseOthers,
+  hasTabsToRight,
+  onCloseToRight,
   onCloseSplitPane,
   onOpenExternally
 }: {
@@ -44,6 +47,8 @@ export function BrowserTabContextMenu({
   onTogglePin: () => void
   onClose: () => void
   onCloseOthers: () => void
+  hasTabsToRight: boolean
+  onCloseToRight: () => void
   onCloseSplitPane?: () => void
   onOpenExternally: (url: string) => void
 }): React.JSX.Element {
@@ -102,6 +107,11 @@ export function BrowserTabContextMenu({
         <CopyX className="size-3.5" />
         {t('components.tab.bar.BrowserTab.closeOthers', 'Close Others')}
       </ContextMenuItem>
+      <MoreTabCloseMenu
+        worktreeId={tab.worktreeId}
+        hasTabsToRight={hasTabsToRight}
+        onCloseToRight={onCloseToRight}
+      />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <BrowserTabOpenExternallyItem tab={tab} onOpen={onOpenExternally} />
     </ContextMenuContent>
