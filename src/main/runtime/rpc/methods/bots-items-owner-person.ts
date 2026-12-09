@@ -75,10 +75,10 @@ export function assertItemsOfBot(
   }
 }
 
-/** The caller's own seen mark on the bot: the owner's, or the teammate's. */
+/** The caller's own seen mark on the bot: the owner's, or the teammate / paired account's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const share = actingTeammateOf(context)
-  return (share ? bot?.itemsSeenBy?.[share.accountId] : bot?.itemsSeen) ?? 0
+  const viewer = itemsViewerOf(context)
+  return (viewer !== BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeenBy?.[viewer] : bot?.itemsSeen) ?? 0
 }
 
 /** Moves the caller's own seen mark up to `latest`; the mark as saved. */
@@ -95,14 +95,14 @@ export async function markItemsSeen(
   if (latest <= saved) {
     return botItemEventId(saved)
   }
-  const share = actingTeammateOf(context)
+  const viewer = itemsViewerOf(context)
   // One cursor per person in the bot's settings, so their desktop and paired phone agree.
   const updated = await bots.update(botId, (bot) =>
-    share
+    viewer !== BOT_ITEM_OWNER_VIEWER
       ? {
           itemsSeenBy: {
             ...bot.itemsSeenBy,
-            [share.accountId]: Math.max(bot.itemsSeenBy?.[share.accountId] ?? 0, latest)
+            [viewer]: Math.max(bot.itemsSeenBy?.[viewer] ?? 0, latest)
           }
         }
       : { itemsSeen: Math.max(bot.itemsSeen ?? 0, latest) }

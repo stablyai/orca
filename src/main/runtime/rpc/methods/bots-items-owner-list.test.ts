@@ -10,7 +10,7 @@ import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-acces
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import type { RpcContext } from '../core'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
-import { itemsViewerOf, ownerActor } from './bots-items-owner-person'
+import { itemsSeenOf, itemsViewerOf, markItemsSeen, ownerActor } from './bots-items-owner-person'
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const share = (accountId: string, name: string, email: string) =>
@@ -359,4 +359,67 @@ it('excludes paired-computer own comments from unread while keeping them unread 
   expect(
     store.viewRows([soloItem.uid], false, itemsViewerOf(soloSignedOutCtx)).othersLast[soloItem.uid]
   ).toBe(soloItem.eventId)
+})
+
+it('keeps the host owner unread intact when a paired teammate opens Items', async () => {
+  let savedBot: Bot = { ...BOT, itemsSeen: 1 }
+  const claims = new Map<string, { id: string; name?: string }>([
+    ['dev-dana', { id: 'acct-dana', name: 'Dana Park' }],
+    ['dev-sam', { id: 'acct-sam', name: 'Sam Rivera' }]
+  ])
+  const botsPort = {
+    assertEnabled: () => {},
+    list: () => [savedBot],
+    update: async (_id: string, patch: (bot: Bot) => Partial<Bot>) => {
+      savedBot = { ...savedBot, ...patch(savedBot) }
+      return savedBot
+    }
+  }
+  const pairedCtx = (deviceId: string): RpcContext =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor/itemsSeenOf/markItemsSeen read only caller, pairedDeviceId, and these runtime hooks
+    ({
+      caller: { kind: 'paired-device', deviceId },
+      pairedDeviceId: deviceId,
+      runtime: {
+        bots: botsPort,
+        pairedDeviceAccount: (id: string) => claims.get(id) ?? null,
+        getConnectorCloud: () => ({ signedInAccount: () => 'acct-sam' })
+      }
+    }) as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: itemsSeenOf/markItemsSeen read only caller/callerScope and runtime.bots
+  const hostOwnerCtx = {
+    caller: { kind: 'desktop' },
+    runtime: { bots: botsPort }
+  } as unknown as RpcContext
+
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const created = store.add(
+    {
+      ownerBotId: 'bot-1',
+      chatId: 'chat-1',
+      source: { kind: 'home', title: null },
+      title: 'Release checklist',
+      status: 'working',
+      links: []
+    },
+    AGENT
+  )
+  const danaCtx = pairedCtx('dev-dana')
+  const samPairedCtx = pairedCtx('dev-sam')
+  const comment = store.ownerComment(created.uid, 'Hold deploy.', ownerActor(danaCtx))
+
+  // Paired teammate Dana opens Items: writes her own cursor without advancing host owner Sam's cursor.
+  await markItemsSeen(danaCtx, BOT.id, comment.eventId!)
+  expect(itemsSeenOf(danaCtx, savedBot)).toBe(comment.eventId)
+  expect(itemsSeenOf(hostOwnerCtx, savedBot)).toBe(1)
+  expect(itemsSeenOf(samPairedCtx, savedBot)).toBe(1)
+  expect(
+    store.viewRows([created.uid], false, itemsViewerOf(hostOwnerCtx)).othersLast[created.uid]
+  ).toBeGreaterThan(itemsSeenOf(hostOwnerCtx, savedBot))
+
+  // Owner's own paired computer opening Items advances the owner's cursor without changing Dana's.
+  await markItemsSeen(samPairedCtx, BOT.id, comment.eventId!)
+  expect(itemsSeenOf(hostOwnerCtx, savedBot)).toBe(comment.eventId)
+  expect(savedBot.itemsSeenBy?.['acct-dana']).toBe(comment.eventId)
 })
