@@ -172,6 +172,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       start: () => Promise.resolve({ outcome: 'refused', code: 'wsl_move_unavailable' }),
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
+      distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>
         Promise.resolve({ outcome: 'failed', detail: 'unavailable' }),

@@ -1,50 +1,30 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
-import { chatTurnRunning, type ChatStateReader } from './chat-turn-running'
+import { chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionTurnCompletion,
-  AgentSessionTurnCompletionEvent
-} from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import type {
-  AgentSessionAttentionEdge,
-  StructuredAttentionState
-} from '../../../../shared/agent-session/view/agent-session-attention'
+import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
-import { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
+import {
+  TurnCompletionSubscriberRegistry,
+  type StructuredAgentSessionTurnCompletionSubscriber
+} from './structured-agent-session-turn-completion-subscribers'
+export type { StructuredAgentSessionTurnCompletionSubscriber }
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
 import {
   onlyQuestions,
   PromptHoldGate,
   type SessionPromptHolds
 } from './structured-agent-session-prompt-hold'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
   StructuredAgentSessionStatusState,
   StructuredAgentSessionJournalProjection
 } from './structured-agent-session-status-journal-projection'
-
-export type StructuredAgentSessionTurnCompletionSubscriber = {
-  id: string
-  /** When set, only this session's completions, prompts and callbacks reach this subscriber. */
-  sessionId?: string
-  emit: (event: AgentSessionTurnCompletionEvent) => void
-  /** Older clients misread prompt arms, so delivery requires opt-in. */
-  includePrompts?: boolean
-  /** Also hears an end live work holds, when it ends, and not again when it is announced. */
-  includeHeld?: boolean
-  /** In-process reconciliation on restore and prompt removal. */
-  onState?: (state: StructuredAttentionState) => void
-  /** The session closed; a turn it was running ends with no completion. */
-  onClosed?: (sessionId: string) => void
-  /** Every status observation, before any filtering: whether its lead turn runs now. */
-  onObserved?: (sessionId: string, running: boolean) => void
-  /** Given a reader of a chat's status as its journal stands now (null when not loaded here). */
-  readsState?: (read: ChatStateReader) => void
-}
 
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
@@ -64,6 +44,11 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
+  /** True while an automatic account switch may take over this usage-limit cut. */
+  switchHoldsEnd?: (
+    sessionId: string,
+    cut: HostUsageLimitCut | null | undefined
+  ) => boolean | 'pending' | 'moved'
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
@@ -147,14 +132,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
   /** SQL status and completion share the validated observer answer, without a second read. */
   observeProjection(
     sessionId: string,
-    projection: Pick<StructuredAgentSessionJournalProjection, 'epoch' | 'sequence' | 'state'>,
+    projection: Pick<StructuredAgentSessionJournalProjection, 'epoch' | 'sequence' | 'state'> & {
+      usageLimitCut?: HostUsageLimitCut | null
+    },
     options?: { historical?: boolean }
   ): void {
     const session = this.deps.sessions.get(sessionId)
-    if (session) {
-      const { epoch, sequence } = projection
-      this.observeState(sessionId, session, { epoch, sequence }, projection.state, options)
+    if (!session) {
+      return
     }
+    const { epoch, sequence, state, usageLimitCut = null } = projection
+    this.observeState(sessionId, session, { epoch, sequence }, state, options, usageLimitCut)
   }
 
   private observeState(
@@ -162,7 +150,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     session: CompletionFeedSession,
     cursor: CompletionFeedCursor,
     state: StructuredAgentSessionStatusState,
-    options?: { historical?: boolean }
+    options?: { historical?: boolean },
+    usageLimitCut: HostUsageLimitCut | null = null
   ): void {
     if (this.subscribers.hasObserved()) {
       this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
@@ -221,7 +210,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     baseline.prompts = prompts
     baseline.asksOnlyQuestions = asksOnlyQuestions
     baseline.latestState = state
-    const settled = this.settledCompletion(sessionId, session, state, baseline)
+    const settled = this.settledCompletion(sessionId, session, state, baseline, usageLimitCut)
     if (settled) {
       const { completion, held, heard } = settled
       completion.journalCursor = cursor
@@ -261,7 +250,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     sessionId: string,
     session: CompletionFeedSession,
     state: StructuredAgentSessionStatusState,
-    baseline: SessionBaseline
+    baseline: SessionBaseline,
+    usageLimitCut: HostUsageLimitCut | null
   ): {
     completion: AgentSessionTurnCompletion
     held?: Set<string>
@@ -291,10 +281,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
       state,
       request,
       () => this.deps.readChildWork(sessionId),
-      () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
+      () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId),
+      () => usageLimitCut !== null && Boolean(this.deps.switchHoldsEnd?.(sessionId, usageLimitCut))
     )
     if (hold) {
-      if (hold === 'goal' || sameMark(baseline.held, request)) {
+      if (hold === 'goal' || hold === 'switch' || sameMark(baseline.held, request)) {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }

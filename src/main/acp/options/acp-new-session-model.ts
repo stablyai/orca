@@ -23,6 +23,20 @@ type AcpNewSessionModelInput = {
   signal: AbortSignal
 }
 
+function isHandshakePassthroughError(
+  error: unknown,
+  connection: Pick<AcpStructuredConnection, 'exited' | 'closed'>,
+  signal: AbortSignal
+): boolean {
+  return (
+    signal.aborted ||
+    connection.exited ||
+    connection.closed ||
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error)
+  )
+}
+
 export async function restoreReplacementModel(
   { launch, connection, options, signal }: AcpNewSessionModelInput,
   backend: AcpConversationBackend,
@@ -62,17 +76,11 @@ export async function restoreReplacementModel(
   ) {
     throw unavailable()
   }
-  const passthrough = (error: unknown) =>
-    signal.aborted ||
-    connection.exited ||
-    connection.closed ||
-    error instanceof AcpAuthRequiredError ||
-    isAcpAuthenticateFailure(error)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
     } catch (error) {
-      throw passthrough(error) ? error : unavailable(error)
+      throw isHandshakePassthroughError(error, connection, signal) ? error : unavailable(error)
     }
     if (options.read().current[key] !== value) {
       throw unavailable()
@@ -124,7 +132,13 @@ export async function applyAcpConfiguredModel(
   bound: AcpOptionWriteBound
 ): Promise<string | undefined> {
   const { spec, intendedOptions } = launch
-  if (!spec.configuredModel || intendedOptions?.model || options.picked.has('model')) {
+  if (
+    !spec.configuredModel ||
+    launch.allowUserOverrides === false ||
+    launch.toolFree ||
+    intendedOptions?.model ||
+    options.picked.has('model')
+  ) {
     return undefined
   }
   const configured = await spec.configuredModel(launch.env)
@@ -158,7 +172,7 @@ export async function applyAcpConfiguredModel(
       await write('effort', target.effort)
     }
   } catch (error) {
-    if (signal.aborted || connection.exited || connection.closed) {
+    if (isHandshakePassthroughError(error, connection, signal)) {
       throw error
     }
     deps.logger?.warn('ACP configured model was not applied', {
