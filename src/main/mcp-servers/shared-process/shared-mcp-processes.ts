@@ -16,7 +16,12 @@ import { overlayEnvironmentVariables } from '../../../shared/shell/launch/enviro
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'
-import { answerNoSession, answerParseError, answerSessionGone } from './shared-mcp-http-answers'
+import {
+  answerNoSession,
+  answerParseError,
+  answerSessionGone,
+  cut as isCut
+} from './shared-mcp-http-answers'
 import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
 
@@ -180,6 +185,10 @@ export class SharedMcpProcesses {
       const failed = this.failed.get(key)
       if (failed?.fingerprint === fingerprint) {
         answerUnavailable(req, res, body)
+        return true
+      }
+      // Hung up, revoked, or cut by the relay closing while this waited: nobody waits on a child.
+      if (isCut(res)) {
         return true
       }
       process = this.start(key, server, fingerprint, SharedMcpProcess)

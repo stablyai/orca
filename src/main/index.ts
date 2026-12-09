@@ -18,7 +18,10 @@ import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
-import { runMainCompileCacheGenerationPreflight } from './startup/main-compile-cache'
+import {
+  runMainCompileCacheGenerationPreflight,
+  scheduleMacMainCompileCachePrune
+} from './startup/main-compile-cache'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -172,6 +175,7 @@ const preflightReady =
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
   enableLinearRegexpFallback()
+  scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())

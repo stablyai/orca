@@ -224,6 +224,7 @@ function Toolbar({
             siteDisplay={null}
             onZoomPage={noop}
             onSetSiteColorScheme={noop}
+            onSetSiteFitWidth={noop}
             overflow={overflow}
           />
         )}

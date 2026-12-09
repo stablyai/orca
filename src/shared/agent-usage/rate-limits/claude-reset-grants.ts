@@ -68,9 +68,9 @@ const MATCHING_KIND: Partial<Record<ClaudeResetLimitType, ClaudeResetGrantKind>>
 export const isRetryableClaudeResetOutcome = (o: ClaudeRateLimitResetOutcome): boolean =>
   o === 'failed' || o === 'unconfirmed' || o === 'rateLimited'
 export const hasExhaustedClaudeWindow = (u: ClaudeUsageWindowsLike): boolean =>
-  (u.session?.usedPercent ?? 0) >= 100 ||
-  (u.weekly?.usedPercent ?? 0) >= 100 ||
-  (u.fableWeekly?.usedPercent ?? 0) >= 100
+  Math.round(u.session?.usedPercent ?? 0) >= 100 ||
+  Math.round(u.weekly?.usedPercent ?? 0) >= 100 ||
+  Math.round(u.fableWeekly?.usedPercent ?? 0) >= 100
 
 export function summarizeClaudeResetCredits(
   state: ClaudeResetGrantsState
@@ -95,7 +95,9 @@ export const grantRefillsClaudeLimit = (
 ): boolean => grant.clears.includes(limit) || (limit === 'seven_day' && grant.kind === 'fable')
 
 const isExhaustedLiveWindow = (win: ClaudeUsageWindowLike | null | undefined, now: number) =>
-  win != null && win.usedPercent >= 100 && (typeof win.resetsAt !== 'number' || win.resetsAt > now)
+  win != null &&
+  Math.round(win.usedPercent) >= 100 &&
+  (typeof win.resetsAt !== 'number' || win.resetsAt > now)
 
 const isResetLiveWindow = (win: ClaudeUsageWindowLike | null | undefined, now: number) =>
   win != null && (win.usedPercent <= 0 || (typeof win.resetsAt === 'number' && win.resetsAt <= now))

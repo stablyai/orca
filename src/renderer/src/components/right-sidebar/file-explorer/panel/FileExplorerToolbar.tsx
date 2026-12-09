@@ -81,7 +81,11 @@ export function FileExplorerToolbar({
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
-  const searchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
+  const panelSearchShortcut = useOptionalShortcutLabel('page.search')
+  const globalSearchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
+  const searchShortcuts = [panelSearchShortcut, globalSearchShortcut].filter(
+    (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
+  )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
@@ -112,7 +116,9 @@ export function FileExplorerToolbar({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
-          {searchShortcut ? `${searchLabel} (${searchShortcut})` : searchLabel}
+          {searchShortcuts.length > 0
+            ? `${searchLabel} (${searchShortcuts.join(' / ')})`
+            : searchLabel}
         </TooltipContent>
       </Tooltip>
       <Tooltip>

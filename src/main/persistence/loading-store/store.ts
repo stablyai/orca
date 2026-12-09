@@ -5,7 +5,6 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
 import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
-import { migrateGroupByHostFromHostFilterAtLoad } from './profile-loading/normalize-loaded-ui-state'
 import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
 import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
@@ -30,12 +29,10 @@ import {
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
-  enqueueProfileStateExport,
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
   type ProfileStateMaintenanceOptions
@@ -130,13 +127,13 @@ export class Store {
       }
     )
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-    const migratedUi = migrateGroupByHostFromHostFilterAtLoad(movedReadMarks)
-    this.state = migratedUi
+    let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      this.state = createInitialHomeWorkspaceState(this.state)
+      initialState = createInitialHomeWorkspaceState(initialState)
       this.runtime.loadNeedsSave = true
     }
+    this.state = initialState
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
@@ -172,7 +169,7 @@ export class Store {
         sweptRepoIds.length > 0
       if (needsFullSave) {
         scheduleFullProfileSave(this.domains.scheduling)
-      } else if (migratedUi !== normalized.state) {
+      } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
       initializeLoadedDurableSessionDomains(
@@ -212,49 +209,11 @@ export class Store {
     }
   }
 
-  writeProfileStateJsonExport(targetPath: string): number {
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (authority?.writeJsonExport) {
-      return authority.writeJsonExport(targetPath)
-    }
-
-    throw new Error('Profile state exports require a SQLite profile-state authority')
-  }
-
   peekWorktreeMetaForHost(
     worktreeId: string,
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
     return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
-  }
-
-  writeLatestProfileStateJsonExport(): number | undefined {
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (!authority?.writeJsonExport) {
-      return undefined
-    }
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-
-    const writeExport = authority.writeJsonExport.bind(authority)
-    return writeVersionedProfileStateExport(this.runtime.dataFile, writeExport)
-  }
-
-  writeLatestProfileStateJsonExportAsync(): Promise<number | undefined> {
-    if (!this.runtime.profileStateAuthority?.asynchronous) {
-      return Promise.resolve(this.writeLatestProfileStateJsonExport())
-    }
-    return enqueueProfileStateExport(this.runtime, this.domains, (authority) =>
-      authority.writeLatestJsonExport(this.runtime.dataFile)
-    )
   }
 
   quarantineProfileStateDatabase(
@@ -270,6 +229,10 @@ export class Store {
       throw new Error('SQLite profile-state quarantine is unavailable')
     }
     return authority.quarantineDatabase(quarantineRoot, reason)
+  }
+
+  isAutomationStorageUnverified(): boolean {
+    return this.runtime.automationRunsChanges.isLoadUnverified()
   }
 
   freezeWrites(): void {

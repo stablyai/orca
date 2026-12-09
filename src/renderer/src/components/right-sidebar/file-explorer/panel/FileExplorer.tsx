@@ -35,6 +35,7 @@ import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
@@ -149,9 +150,9 @@ function FileExplorerFiles(): React.JSX.Element {
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const openSearch = useCallback(
-    (seed?: string) => {
+    (options?: OpenExplorerSearchOptions) => {
       setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
-      searchControlRef.current?.open(seed)
+      searchControlRef.current?.open(options)
     },
     [activeWorktreeId]
   )
