@@ -14,7 +14,12 @@ import {
   makeTerminalTab,
   paneKeyForTab
 } from '../threads/activity-thread-projection.test-fixture'
-import { clearActivityThread, isClearableActivityThread } from './activity-clear-completed'
+import { hasActivityInboxAgentAttention } from '../inbox/activity-inbox'
+import {
+  clearActivityThread,
+  isClearableActivityThread,
+  planClearCompletedActivity
+} from './activity-clear-completed'
 
 const initialAppState = useAppStore.getState()
 
@@ -88,5 +93,46 @@ describe('clearing a chat whose workspace no longer exists', () => {
     const [thread] = readThreads()
     expect(thread.currentAgentState).toBe('blocked')
     expect(isClearableActivityThread(thread)).toBe(false)
+  })
+
+  it('stops lighting the Activity rail indicator once the only waiting orphan is cleared', () => {
+    seedBlockedAgent('repo-gone::/wt/deleted')
+    const now = () => Date.now()
+    expect(hasActivityInboxAgentAttention(useAppStore.getState(), now())).toBe(true)
+
+    clearActivityThread(readThreads()[0])
+    vi.setSystemTime(BASE_NOW + 1_000)
+
+    expect(hasActivityInboxAgentAttention(useAppStore.getState(), now())).toBe(false)
+  })
+
+  it('stamps a cutoff past history dated ahead of the renderer clock', () => {
+    const paneKey = seedBlockedAgent('repo-gone::/wt/deleted')
+    const aheadOfRenderer = BASE_NOW + 20_000
+    useAppStore.setState({
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          paneKey,
+          makeStatusEntry(paneKey, {
+            tabId: 'tab-orphan',
+            worktreeId: 'repo-gone::/wt/deleted',
+            state: 'blocked',
+            stateStartedAt: BASE_NOW - 1_000,
+            stateObservedAt: BASE_NOW - 1_000,
+            stateHistory: [
+              {
+                state: 'done',
+                prompt: 'earlier turn',
+                startedAt: aheadOfRenderer,
+                observedAt: aheadOfRenderer
+              }
+            ]
+          })
+        ]
+      ])
+    })
+    const [thread] = readThreads()
+    const plan = planClearCompletedActivity([thread], useAppStore.getState(), BASE_NOW)
+    expect(plan.cutoffPatch[paneKey]).toBeGreaterThanOrEqual(aheadOfRenderer)
   })
 })
