@@ -167,7 +167,7 @@ export async function archiveCompactTemporaryCheckout(
   const index = await open(join(archive.directory, 'INDEX.jsonl'), 'a', 0o600)
   try {
     await index.writeFile(
-      `${JSON.stringify({ at: new Date(record.createdAt).toISOString(), originalPath: path, record: relative(archive.directory, recordPath), checkpoint: record.checkpoint, restoreArguments: ['--restore-record', recordPath, '--destination', '<new empty recovery directory>'] })}\n`
+      `${JSON.stringify({ at: new Date(record.createdAt).toISOString(), originalPath: metadata.originalPath, record: relative(archive.directory, recordPath), checkpoint: record.checkpoint, restoreArguments: ['--restore-record', recordPath, '--destination', '<new empty recovery directory>'] })}\n`
     )
     await index.sync()
   } finally {

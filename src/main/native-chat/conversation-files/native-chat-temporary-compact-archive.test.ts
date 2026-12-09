@@ -3,7 +3,7 @@ import { temporaryGitDependents } from './native-chat-temporary-dependency-graph
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { prepareChatTemporaryFolder } from './native-chat-temporary-folder'
@@ -217,6 +217,14 @@ it('finishes a verified archive migration after its selection budget ends', asyn
     )
     expect(selectionEnded).toBe(true)
     expect(result.migrated).toBe(1)
+    const archiveRoot = resolve(replacement, '..', '..', '..')
+    const index = (await readFile(join(archiveRoot, 'INDEX.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(index.find((row) => resolve(archiveRoot, row.record) === replacement)).toMatchObject({
+      originalPath: working
+    })
     await expect(stat(record)).rejects.toMatchObject({ code: 'ENOENT' })
     const restored = join(folder, 'restored')
     await restoreTemporaryCheckoutArchive(replacement, restored, runTemporaryStorageGit, false, 0)
