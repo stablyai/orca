@@ -895,7 +895,6 @@
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
-1 src/main/persistence/loading-store/store.ts
 1 src/main/persistence/loading-store/user-data-path.ts
 2 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts

@@ -1037,6 +1037,11 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.rich-markdown-code-block-wrapper .code-block-copy-label {
+  font-size: 11px;
+  margin-left: 3px;
+  font-family: var(--font-sans, sans-serif);
+}
 
 .mermaid-preview,
 .carousel-preview {
@@ -1537,67 +1542,4 @@
 .rich-markdown-editor .rich-markdown-doc-link-preview.rich-markdown-doc-link-preview--missing {
   color: var(--muted-foreground);
   text-decoration-style: dashed;
-}
-
-.rich-markdown-link-bubble {
-  position: fixed;
-  z-index: 60;
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(16px);
-}
-
-.rich-markdown-link-url {
-  padding: 2px 6px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, monospace);
-  cursor: text;
-  user-select: text;
-  outline: none;
-}
-
-.rich-markdown-link-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.rich-markdown-link-button:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.rich-markdown-link-input {
-  font-size: 13px;
-  width: 280px;
-  padding: 4px 8px;
-  border: none;
-  background: transparent;
-  color: var(--foreground);
-  outline: none;
-  font-family: var(--font-mono, monospace);
-}
-
-.rich-markdown-link-input::placeholder {
-  color: var(--muted-foreground);
 }

@@ -29,7 +29,9 @@ export type EligibleHostPRBackfillTarget = {
   linkedPRUrl?: string
 }
 
-function cachedGitHubPRUrl(pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>): string | undefined {
+export function cachedGitHubPRUrl(
+  pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>
+): string | undefined {
   if (!Number.isSafeInteger(pr.number) || pr.number <= 0) {
     return undefined
   }
@@ -38,11 +40,17 @@ function cachedGitHubPRUrl(pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>): strin
   return repoUrl ? `${repoUrl}/pull/${pr.number}` : undefined
 }
 
+export type HostPRBackfillTargetOptions = {
+  /** Also refresh unlinked cached closed PRs with a pinned repository URL (cleanup closed-PR TTL verification). */
+  includeClosedUnlinked?: boolean
+}
+
 export function eligibleHostPRBackfillTarget(
   worktree: HostPRBackfillWorktree,
   repo: Repo | undefined,
   worktreeIds: ReadonlySet<string> | null,
-  prCache?: PRCacheView<PRInfo>
+  prCache?: PRCacheView<PRInfo>,
+  options?: HostPRBackfillTargetOptions
 ): EligibleHostPRBackfillTarget | null {
   if (
     repo === undefined ||
@@ -59,9 +67,14 @@ export function eligibleHostPRBackfillTarget(
     const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
     return linkedPRUrl ? { linkedPR, linkedPRUrl } : { linkedPR }
   }
-  // Unlinked cached open/draft PRs must pin their saved repository URL so forks never match an unrelated PR number.
+  // Unlinked cached PRs must pin their saved repository URL so forks never match an unrelated PR number.
   const cached = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
-  if (cached && (cached.state === 'open' || cached.state === 'draft')) {
+  const refreshable =
+    cached !== null &&
+    (cached.state === 'open' ||
+      cached.state === 'draft' ||
+      (options?.includeClosedUnlinked === true && cached.state === 'closed'))
+  if (refreshable) {
     const linkedPRUrl = cachedGitHubPRUrl(cached)
     if (linkedPRUrl) {
       return { linkedPR: cached.number, linkedPRUrl }
@@ -70,10 +83,11 @@ export function eligibleHostPRBackfillTarget(
   return null
 }
 
-/** Local repos with at least one cached open/draft PR so targeted backfill resolves unlinked branches without extra Git spawns elsewhere. */
+/** Local repos with at least one cached refreshable PR so targeted backfill resolves unlinked branches without extra Git spawns elsewhere. */
 export function repoIdsWithCachedOpenPR(
   repos: readonly Repo[],
-  prCache: PRCacheView<PRInfo>
+  prCache: PRCacheView<PRInfo>,
+  options?: { includeClosed?: boolean }
 ): ReadonlySet<string> {
   const ownerToRepoIds = new Map<string, string[]>()
   for (const repo of repos) {
@@ -95,7 +109,13 @@ export function repoIdsWithCachedOpenPR(
   }
   for (const [key, entry] of Object.entries(prCache)) {
     const pr = entry?.data
-    if (!pr || (pr.state !== 'open' && pr.state !== 'draft') || !cachedGitHubPRUrl(pr)) {
+    const refreshable =
+      pr !== null &&
+      pr !== undefined &&
+      (pr.state === 'open' ||
+        pr.state === 'draft' ||
+        (options?.includeClosed === true && pr.state === 'closed'))
+    if (!refreshable || !cachedGitHubPRUrl(pr)) {
       continue
     }
     const sep = key.indexOf('::')
@@ -145,7 +165,10 @@ export function waitBoundedBackfill(
 
 /** The hosted PR read a backfill target goes through; it answers with the served outcome. */
 export type HostPRBackfillRuntime = {
-  listHostPRCacheWorktrees(worktreeIds?: readonly string[]): Promise<{
+  listHostPRCacheWorktrees(
+    worktreeIds?: readonly string[],
+    options?: HostPRBackfillTargetOptions
+  ): Promise<{
     worktrees: readonly HostPRBackfillWorktree[]
     repos: readonly Repo[]
   }>

@@ -10864,7 +10864,7 @@
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
           "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins.",
-          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on {{host}}.",
+          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers {{host}} starts.",
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
@@ -18966,13 +18966,11 @@
           "b2735221f5": "Loading...",
           "8608ce4cb1": "Markdown preview is unavailable for binary files.",
           "37a0e81fa6": "Loading preview...",
-          "8b1a605bae": "This file is in a conflict state, but no working-tree file is available to edit.",
           "2a512bb46a": "Retry",
           "39f018b052": "Unable to load file",
           "8a0898ae4c": "Text diff is unavailable for this file.",
           "3c6e71df22": "Text diff is unavailable for this file in branch compare.",
-          "6c4f1a8d2e": "Check details are unavailable.",
-          "resolveConflictGuidance": "Resolve the conflict in Git or restore one side before reopening it."
+          "6c4f1a8d2e": "Check details are unavailable."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Open Markdown Preview",
@@ -22744,6 +22742,7 @@
         "codeLanguagePick": "Code block language",
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
+        "uploadStalled": "Upload stalled — check your connection and retry",
         "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
@@ -27839,6 +27838,7 @@
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
+      "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Orca and run the current CLI’s “{{command}}” for each profile before installing it manually.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
@@ -28260,7 +28260,22 @@
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
       "choiceFailed": "Couldn't save your choice. Try again.",
-      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment.",
+      "moveFailed": "Couldn't set up the {{distro}} host."
+    },
+    "removalNotice": {
+      "label": "WSL projects opened from Windows in {{distro}}",
+      "titleOne": "1 project in {{distro}} is opened from Windows",
+      "titleMany": "{{n}} projects in {{distro}} are opened from Windows",
+      "why": "A future update stops opening WSL projects from Windows. Your files stay where they are.",
+      "switchOff": "Turn on WSL hosts, then move them to the {{distro}} host.",
+      "declined": "Move them to the {{distro}} host to keep using them in Orca.",
+      "copyCommand": "Copy command",
+      "copied": "Command copied",
+      "turnOn": "Turn on WSL hosts",
+      "dismiss": "Dismiss",
+      "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move the projects to its host, or remove them from Orca.",
+      "checkAgain": "Check again"
     }
   },
   "onboarding": {
@@ -29663,10 +29678,9 @@
       "takesOver": "Takes over",
       "agentsKeepRunning": "Their agents keep running.",
       "fromTemplate": "Template",
-      "uploadOrPaste": "<upload>Upload</upload> or paste",
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
-      "uploadPasteOrDrop": "or upload, paste or drop your own",
+      "upload": "Upload",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
       "validation": {
@@ -30104,7 +30118,7 @@
         "drop": "Drop to use"
       },
       "generate": {
-        "placeholder": "Describe your bot's look…",
+        "placeholder": "Describe a look…",
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",
@@ -30112,7 +30126,6 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
-        "edit": "Edit description",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",
@@ -30123,7 +30136,8 @@
         "unavailable": "No installed agent can make images.",
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
-        "agent": "Generate with {{agent}}"
+        "agent": "Generate with {{agent}}",
+        "needsAgent": "Needs Codex or Grok signed in."
       }
     },
     "linear": {
@@ -32797,7 +32811,7 @@
       "toolClaudePrepareFailed": "Couldn't prepare {{name}} in Claude Code. Check its tool configuration.",
       "toolNameTaken": "This bot already has a tool named {{name}}.",
       "toolNameTakenByAgent": "Your {{agent}} already has a tool named {{name}}, which this bot gets too. Pick another name with --name.",
-      "toolNameTakenByCodexStdio": "Your Codex already has a local tool named {{name}}, so this bot's {{name}} can't run. Rename this bot's tool.",
+      "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNotUpdated": "The tool was not updated.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
       "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",

@@ -90,7 +90,7 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'workspace-space-scan-worker-entry': 256 * 1024,
+  'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'warp-theme-parser-worker': 256 * 1024
@@ -109,9 +109,14 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'orchestration-reader-entry': 1024 * 1024,
   'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
-  'profile-state-writer-worker-entry': 1024 * 1024,
+  // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
+  // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1040 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
+  'codex-rollout-history-references-worker-entry': 1024 * 1024,
+  'computer-sidecar': 1024 * 1024,
+  'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024

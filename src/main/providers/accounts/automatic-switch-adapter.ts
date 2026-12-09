@@ -9,9 +9,19 @@ import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
+export type AutomaticAccountSwitchTerminalSubject = {
+  kind: 'terminal'
+  paneKey: string
+  ptyId: string
+  transcriptPath?: string
+  model?: string
+  resumes: boolean
+}
+
 export type AutomaticAccountSwitchCut = {
   id: string
-  record: AgentSessionRecord
+  record?: AgentSessionRecord
+  subject?: AutomaticAccountSwitchTerminalSubject
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
@@ -62,9 +72,15 @@ export type AutomaticSwitchTerminalLimit = {
 export type AutomaticSwitchTerminalAdapter = {
   agents: readonly TuiAgent[]
   panes(): Promise<readonly AutomaticSwitchTerminalPane[]>
+  paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  isAccountSpent?(
+    accountId: string | null,
+    cooldowns: Readonly<Record<string, number>> | undefined,
+    now: number
+  ): boolean
   resumes: boolean
   paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
   noteRestarted?(

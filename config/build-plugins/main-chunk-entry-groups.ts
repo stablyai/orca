@@ -63,6 +63,9 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
   'codex-history-disk-usage-worker-entry',
+  'codex-rollout-history-references-worker-entry',
+  'computer-sidecar',
+  'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
   'stt-worker'
