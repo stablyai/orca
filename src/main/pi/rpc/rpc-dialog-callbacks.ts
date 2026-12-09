@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -17,7 +18,6 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
-  'notify',
   'setStatus',
   'setWidget',
   'setTitle',
@@ -81,6 +81,10 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
+    if (frame.method === 'notify') {
+      this.showNotice(frame)
+      return
+    }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
@@ -126,6 +130,22 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+  }
+
+  /** Slash commands such as `/mcp` report only through notify in RPC mode; Pi expects no reply. */
+  private showNotice(frame: JsonlRpcRecord): void {
+    const text = typeof frame.message === 'string' ? frame.message.trim() : ''
+    if (!text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
+      return
+    }
+    const type = frame.notifyType
+    const tone = type === 'warning' || type === 'error' ? type : 'notice'
+    // Pi mints a unique id per notify, so a reattached session cannot reuse an earlier row.
+    const key =
+      typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : randomUUID()
+    this.lane.apply([
+      { type: 'item.close', item: `pi-notify:${key}`, body: { kind: 'status', tone, text } }
+    ])
   }
 
   private refuseDialog(id: string | number): void {

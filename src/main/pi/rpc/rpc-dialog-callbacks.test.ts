@@ -43,6 +43,44 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
   return { transitions, sent, dialogs }
 }
 
+describe('PiRpcDialogCallbacks notify', () => {
+  const notify = (id: string, message: string, notifyType?: string): JsonlRpcRecord => ({
+    type: 'extension_ui_request',
+    id,
+    method: 'notify',
+    message,
+    ...(notifyType ? { notifyType } : {})
+  })
+  type Step = { resolution: { identity: { recordId: string }; body: unknown } }
+  const statusRows = (transitions: unknown[]): { recordId: string; body: unknown }[] =>
+    JSON.parse(JSON.stringify(transitions)).flatMap((transition: { steps: Step[] }) =>
+      transition.steps.map(({ resolution }) => ({
+        recordId: resolution.identity.recordId,
+        body: resolution.body
+      }))
+    )
+
+  it('shows slash-command feedback as toned status rows keyed by the frame id', () => {
+    const first = harness()
+    first.dialogs.receive(notify('n-1', 'MCP server "docs" reconnected.'))
+    first.dialogs.receive(notify('n-2', 'No MCP server named "x".', 'error'))
+    first.dialogs.receive(notify('n-3', '   '))
+    first.dialogs.receive(notify('n-1', 'MCP server "docs" reconnected.'))
+    // A reattached session gets a fresh callback object on the same chat.
+    const second = harness()
+    second.dialogs.receive(notify('n-4', 'Sign-in cancelled.', 'warning'))
+
+    expect([...first.sent, ...second.sent]).toEqual([])
+    const rows = [...statusRows(first.transitions), ...statusRows(second.transitions)]
+    expect(rows.map((row) => row.body)).toEqual([
+      { kind: 'status', tone: 'notice', text: 'MCP server "docs" reconnected.' },
+      { kind: 'status', tone: 'error', text: 'No MCP server named "x".' },
+      { kind: 'status', tone: 'warning', text: 'Sign-in cancelled.' }
+    ])
+    expect(new Set(rows.map((row) => row.recordId)).size).toBe(3)
+  })
+})
+
 describe('PiRpcDialogCallbacks size and count budget', () => {
   it('cancels dialogs over 512 KiB (body or extra fields) live and on replay without opening them', () => {
     const oversizedBody: JsonlRpcRecord = {
