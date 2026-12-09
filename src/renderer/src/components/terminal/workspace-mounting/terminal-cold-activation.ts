@@ -30,6 +30,7 @@ import {
   reconcileMountedWorktreeLruEviction,
   touchMountedWorktreeRecency
 } from './mounted-worktree-lru-eviction'
+import { admitShownCellTerminals } from './shown-cell-terminal-admission'
 
 /** Terminal tabs that must mount immediately on workspace activation (visible terminal tabs, portals, or pending startups). */
 export function collectImmediateActivationTerminalTabIds(args: {
@@ -97,6 +98,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
     tabsByWorktree,
@@ -220,6 +222,29 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
+    // Grid cells beside the active workspace mount with it, each admitting its visible tabs now and
+    // deferring hidden ones by the same rules, so a restored grid does not mount every tab at once.
+    for (const id of shownWorktreeIds) {
+      if (id !== renderedActiveWorktreeId && workspaceSurfaceIdSet.has(id)) {
+        admitShownCellTerminals({
+          worktreeId: id,
+          storeState,
+          terminalTabsOf: tabsByWorktree,
+          splitGroupsOf: groupsByWorktree,
+          rememberedTabOf: activeTabIdByWorktree,
+          activityTerminalPortals,
+          pendingStartupByTabId,
+          pairedRuntimeParkingEnvironmentIds,
+          parkingEnabled: coldActivationDeferralEnabled,
+          mountedWorktreeIds: mountedWorktreeIdsRef.current,
+          restrictions: backgroundMountTabIdsByWorktreeRef.current,
+          deferredMountTabIdsByWorktree: activationDeferredMountTabIdsByWorktreeRef.current
+        })
+        if (mountedWorktreeIdsRef.current.has(id)) {
+          touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, id)
+        }
+      }
+    }
     touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
     lastActivationWorktreeIdRef.current = null

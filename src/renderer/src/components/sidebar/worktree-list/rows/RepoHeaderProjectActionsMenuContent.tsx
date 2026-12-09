@@ -40,6 +40,7 @@ import {
   RepoHeaderWindowMenuItems,
   type ResolvedProjectWindowEntry
 } from './RepoHeaderWindowMenuItems'
+import { RepoAddToGridViewMenuItem } from './RepoAddToGridViewMenuItem'
 
 function getWorktreeVisibilityMenuLabel(
   repo: Repo,
@@ -95,6 +96,7 @@ export function RepoHeaderProjectActionsMenuContent({
       onClick={stopRepoHeaderMenuEvent}
       onKeyDown={stopRepoHeaderMenuEvent}
     >
+      <RepoAddToGridViewMenuItem repoId={repo.id} />
       <DropdownMenuItem onSelect={() => actions.onOpenRepoSettings(repo.id)}>
         <SlidersHorizontal className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}

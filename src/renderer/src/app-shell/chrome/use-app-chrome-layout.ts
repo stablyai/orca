@@ -20,6 +20,7 @@ import {
   selectRailPageHidesWorkspaceList,
   showsWorkspaceSidebarForView
 } from '../../components/app-rail/app-rail-layout'
+import { useIsGridViewShown } from '@/lib/workspace/grid-view/grid-view-store'
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
   subscribeBackgroundTerminalWorktreeMountRequests
@@ -38,6 +39,7 @@ export function useAppChromeLayout() {
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const gridViewShown = useIsGridViewShown()
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStoreKey('isFullScreen')
@@ -133,7 +135,7 @@ export function useAppChromeLayout() {
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
+  }, [sidebarOpen, rightSidebarOpen, appRailWidth, gridViewShown])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -165,7 +167,8 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  const showRightSidebarControls = canShowRightSidebarForView(activeView)
+  // The right sidebar belongs to one workspace; the grid shows several (focus mode brings it back).
+  const showRightSidebarControls = canShowRightSidebarForView(activeView) && !gridViewShown
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && !workspaceWindowMode
 

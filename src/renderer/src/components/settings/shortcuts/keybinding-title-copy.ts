@@ -38,6 +38,22 @@ const STATIC_TITLE_COPY = {
   'view.tasks': () => translate('keybindings.title.81bcb6ec24', 'Open tasks'),
   'view.plugins': () => translate('keybindings.title.5c1a9f83e0', 'Open plugins'),
   'sidebar.left.toggle': () => translate('keybindings.title.196b416429', 'Toggle sidebar'),
+  'gridView.focusCellByIndex': () =>
+    translate('keybindings.title.gridViewActivateCell', 'Make grid cell 1–9 active'),
+  'gridView.toggleFocus': () =>
+    translate(
+      'keybindings.title.gridViewToggleFocus',
+      'Show active grid cell alone / back to view'
+    ),
+  'gridView.activateLeft': () =>
+    translate('keybindings.title.gridViewActivateLeft', 'Make the grid cell to the left active'),
+  'gridView.activateRight': () =>
+    translate('keybindings.title.gridViewActivateRight', 'Make the grid cell to the right active'),
+  'gridView.activateUp': () =>
+    translate('keybindings.title.gridViewActivateUp', 'Make the grid cell above active'),
+  'gridView.activateDown': () =>
+    translate('keybindings.title.gridViewActivateDown', 'Make the grid cell below active'),
+  'gridView.close': () => translate('keybindings.title.gridViewClose', 'Close grid view'),
   'sidebar.projects.toggleCollapse': () =>
     translate('keybindings.title.5468defe61', 'Collapse / expand all projects'),
   'sidebar.right.toggle': () => translate('keybindings.title.e0d7e6b665', 'Toggle right sidebar'),

@@ -4,6 +4,7 @@ import { armFloatingPanelReclaimIntent } from '@/components/floating-terminal/fo
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { selectFloatingVisibleTabCount } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
+import { activateNeighbourOfEmptiedCell } from '@/lib/workspace/grid-view/grid-view-activation'
 
 /** Capture panel ownership before prompts/removal blur it; run the captured reaction only after the close lands. */
 export function captureWorkspaceEmptiedReaction(worktreeId: string): () => void {
@@ -30,6 +31,9 @@ function leaveWorktreeIfEmpty(worktreeId: string): void {
     state.reconcileWorktreeTabModel(worktreeId).renderableTabCount === 0 &&
     !hasSplitLandingGroup(state, worktreeId)
   ) {
-    state.setActiveWorktree(null)
+    // A grid cell stays on screen, empty, with its neighbour active, instead of the whole grid going away.
+    if (!activateNeighbourOfEmptiedCell(worktreeId)) {
+      state.setActiveWorktree(null)
+    }
   }
 }

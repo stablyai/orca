@@ -15,6 +15,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalActivityCenter: true,
   experimentalEphemeralVms: false,
   experimentalBunAotRuntime: false,
+  experimentalGridView: false,
   experimentalWslHosts: true,
   // Fresh profiles start past both one-shot WSL rollouts, so nothing in them reads as pre-rollout.
   experimentalWslHostsDefaultedOn: true,

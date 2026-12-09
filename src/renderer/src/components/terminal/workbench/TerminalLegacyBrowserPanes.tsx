@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { TerminalController } from './use-terminal-controller'
 
@@ -10,17 +11,15 @@ export function TerminalLegacyBrowserPanes({
 }: {
   controller: TerminalController
 }): React.JSX.Element {
-  const {
-    activeBrowserTabId,
-    activeTabType,
-    activeView,
-    renderedActiveWorktreeId,
-    workspaceSurfaces
-  } = controller
-  const activeWorktreeBrowserTabs = useAppStoreKey(
-    'browserTabsByWorktree',
-    (browserTabsByWorktree) =>
-      renderedActiveWorktreeId ? browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+  const { activeBrowserTabId, activeTabType, activeView, shownWorktreeIds, workspaceSurfaces } =
+    controller
+  const shownBrowserTabs = useAppStoreFields(
+    ['browserTabsByWorktree'],
+    useShallow((state) =>
+      Object.fromEntries(
+        Array.from(shownWorktreeIds, (id) => [id, state.browserTabsByWorktree[id]] as const)
+      )
+    )
   )
   return (
     <div
@@ -29,9 +28,8 @@ export function TerminalLegacyBrowserPanes({
       }`}
     >
       {workspaceSurfaces.map((workspace) => {
-        const isVisibleWorktree =
-          activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
-        const browserTabs = isVisibleWorktree ? (activeWorktreeBrowserTabs ?? []) : []
+        const isVisibleWorktree = activeView === 'terminal' && shownWorktreeIds.has(workspace.id)
+        const browserTabs = isVisibleWorktree ? (shownBrowserTabs[workspace.id] ?? []) : []
         if (browserTabs.length === 0) {
           return null
         }

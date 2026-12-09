@@ -1,0 +1,189 @@
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { createStore } from 'zustand/vanilla'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { resumeEphemeralVmWorkspace } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import {
+  addToGridView,
+  insertIntoGridView,
+  type GridViewColumns,
+  type GridViewDropSide
+} from './grid-view-layout'
+import { flushGridViewSave, setGridViewColumns } from './grid-view-store'
+import { gridCellHost, gridViewStore, setGridCellHost } from './grid-view-core-store'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { useAppStore } from '@/store'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+
+// Bridge from the sidebar's pointer drag (not HTML5 drag) to the grid's drop layer.
+type SidebarDragPointer = { x: number; y: number } | null
+
+export type GridViewDropTarget = {
+  /** The layout the drop applies to: the shown grid, or the active workspace alone. */
+  columns: GridViewColumns
+  anchorId: string
+  side: GridViewDropSide
+}
+
+/** Null when the point is outside the grid; a null target means over the grid but not droppable there. */
+type DropResolver = (x: number, y: number) => { target: GridViewDropTarget | null } | null
+
+// sourceId: the grid cell being moved by its header; null for a drag from the sidebar.
+const sidebarDragStore = createStore<{ pointer: SidebarDragPointer; sourceId: string | null }>(
+  () => ({ pointer: null, sourceId: null })
+)
+let resolveDrop: DropResolver | null = null
+
+export function subscribeGridViewSidebarDrag(
+  listener: (pointer: SidebarDragPointer) => void
+): () => void {
+  return sidebarDragStore.subscribe((state) => listener(state.pointer))
+}
+
+export function registerGridViewDropResolver(resolver: DropResolver): () => void {
+  resolveDrop = resolver
+  return () => {
+    if (resolveDrop === resolver) {
+      resolveDrop = null
+    }
+  }
+}
+
+/** A lone workspace has nothing to reorder in the sidebar, but can still be dragged into the grid. */
+export function hasGridViewDropTarget(): boolean {
+  return resolveDrop !== null
+}
+
+export function trackGridViewSidebarDrag(
+  x: number,
+  y: number,
+  sourceId: string | null = null
+): void {
+  sidebarDragStore.setState({ pointer: { x, y }, sourceId })
+}
+
+export function getGridViewDragSource(): string | null {
+  return sidebarDragStore.getState().sourceId
+}
+
+export function endGridViewSidebarDrag(): void {
+  sidebarDragStore.setState({ pointer: null, sourceId: null })
+}
+
+/**
+ * Beside the anchor cell; an anchor outside the view (focus mode elsewhere) just adds to the view. Built
+ * from the saved columns, not the drawn ones, so cells not drawn just now (a host offline) are kept;
+ * with no view yet, from the active workspace the drop landed on.
+ */
+function insertBesideOrAdd(
+  target: GridViewDropTarget,
+  workspaceId: string
+): GridViewColumns | null {
+  const saved = gridViewStore.getState().columns
+  const base = saved.length > 0 ? saved : target.columns
+  const anchorInView = base.some((column) => column.includes(target.anchorId))
+  return anchorInView
+    ? insertIntoGridView(base, workspaceId, target.anchorId, target.side)
+    : addToGridView(base, workspaceId)
+}
+
+/** True when the release landed on the grid, which then owns the drop (even a refused one). */
+export function commitGridViewSidebarDrop(
+  x: number,
+  y: number,
+  workspaceIds: readonly string[],
+  /** The dragged row's own host, when its card names one. */
+  rowExecutionHostId?: ExecutionHostId
+): boolean {
+  const hit = resolveDrop?.(x, y) ?? null
+  endGridViewSidebarDrag()
+  if (!hit) {
+    return false
+  }
+  const [workspaceId] = workspaceIds
+  const next = hit.target && workspaceId ? insertBesideOrAdd(hit.target, workspaceId) : null
+  if (next && workspaceId) {
+    // A cell already in the view keeps the host it was added from; a new one takes its row's.
+    const executionHostId =
+      gridCellHost(workspaceId) ?? rowExecutionHostId ?? workspaceRowHost(workspaceId)
+    const before = gridViewStore.getState()
+    setGridViewColumns(next)
+    if (before.columns.length === 0 && hit.target) {
+      // A new view starts with the active workspace, on the host it is open on (as Add to View does).
+      setGridCellHost(
+        hit.target.anchorId,
+        useAppStore.getState().activeWorkspaceExecutionHostId ?? undefined
+      )
+    }
+    setGridCellHost(workspaceId, executionHostId)
+    // A refused open (blocked path, missing workspace) leaves the grid as it was.
+    if (
+      !activateAndRevealWorkspace(workspaceId, executionHostId ? { executionHostId } : undefined)
+    ) {
+      gridViewStore.setState(before, true)
+      return true
+    }
+    flushGridViewSave()
+    void resumeEphemeralVmWorkspace(workspaceId)
+  }
+  return true
+}
+
+/** The host of a workspace's row, as Add to View uses it: the row's own, else its repo's. */
+function workspaceRowHost(workspaceId: string): ExecutionHostId | undefined {
+  const state = useAppStore.getState()
+  const workspace = state.getKnownWorktreeById(workspaceId)
+  if (!workspace) {
+    return undefined
+  }
+  if (workspace.hostId) {
+    return workspace.hostId
+  }
+  const repo = state.repos.find((candidate) => candidate.id === workspace.repoId)
+  return repo ? getRepoExecutionHostId(repo) : undefined
+}
+
+/** A dragged project header adds its workspace when it has exactly one; true when released over the grid. */
+export function dropProjectIntoGridView(repoId: string, x: number, y: number): boolean {
+  const worktrees = selectWorktreesByRepo(useAppStore.getState())[repoId] ?? []
+  return commitGridViewSidebarDrop(x, y, worktrees.length === 1 ? [worktrees[0]!.id] : [])
+}
+
+/** A folder project's only workspace, or null when it has none or several. */
+export function onlyFolderWorkspaceKeyOfProjectGroup(
+  state: {
+    folderWorkspaces?: readonly { id: string; projectGroupId: string; isArchived: boolean }[]
+  },
+  projectGroupId: string
+): string | null {
+  const members = (selectFolderWorkspaces(state) ?? []).filter(
+    (workspace) => workspace.projectGroupId === projectGroupId && !workspace.isArchived
+  )
+  return members.length === 1 ? folderWorkspaceKey(members[0]!.id) : null
+}
+
+/** A dragged folder project header adds its workspace when it has exactly one; true when released over the grid. */
+export function dropProjectGroupIntoGridView(
+  projectGroupId: string,
+  x: number,
+  y: number
+): boolean {
+  const workspaceKey = onlyFolderWorkspaceKeyOfProjectGroup(useAppStore.getState(), projectGroupId)
+  return commitGridViewSidebarDrop(x, y, workspaceKey ? [workspaceKey] : [])
+}
+
+/** The folder project header drag's grid hooks: follow the pointer, and drop when released over the grid. */
+export const gridViewProjectGroupDrag = {
+  track: (event: { clientX: number; clientY: number }): void =>
+    trackGridViewSidebarDrag(event.clientX, event.clientY),
+  drop: (
+    session: { promoted: boolean; groupId: string },
+    event: { clientX: number; clientY: number }
+  ): boolean =>
+    session.promoted && dropProjectGroupIntoGridView(session.groupId, event.clientX, event.clientY)
+}

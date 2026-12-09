@@ -19,6 +19,7 @@ import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
+import { useOwnsInputInCell } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
 import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
 import { appStoreActions } from '@/store/actions'
@@ -86,6 +87,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     })
   )
   const focusGroup = appStoreActions.focusGroup
+  // Grid cells all show, but only the active workspace's cell owns input: others never take focus on reveal or wake.
+  const ownsInput = useOwnsInputInCell(worktreeId)
   const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
@@ -218,7 +221,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             </RetainedPaneHost>
           ) : null
         }
-        const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
+        const isActive = Boolean(isVisible && ownsInput && assignment?.groupId === activeGroupId)
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
           worktreeId,
           tabId: terminalTab.id

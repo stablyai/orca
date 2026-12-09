@@ -13,6 +13,7 @@ import {
   selectFloatingWorkspacePanelVisible,
   type FloatingWorkspacePanelVisibilityState
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import { onScreenWorkspaceIds as onScreenGridWorkspaceIds } from '@/lib/workspace/grid-view/grid-view-core-store'
 
 export type AutoAckTabTarget = {
   tabId: string
@@ -76,24 +77,29 @@ export function resolveAutoAckTabTargets(state: AutoAckTargetState): AutoAckTabT
   const targets = selectFloatingWorkspacePanelVisible(state)
     ? resolveWorkspaceAutoAckTargets(state, FLOATING_TERMINAL_WORKTREE_ID)
     : []
-  if (state.activeView !== 'terminal' || !state.activeWorktreeId) {
-    return targets
-  }
-  for (const target of resolveWorkspaceAutoAckTargets(state, state.activeWorktreeId)) {
-    if (!targets.some((existing) => existing.tabId === target.tabId)) {
-      targets.push(target)
+  for (const workspaceId of shownTerminalWorkspaceIds(state)) {
+    for (const target of resolveWorkspaceAutoAckTargets(state, workspaceId)) {
+      if (!targets.some((existing) => existing.tabId === target.tabId)) {
+        targets.push(target)
+      }
     }
   }
   return targets
+}
+
+/** The workbench's workspaces on screen: the active one, or every cell of the grid view showing it. */
+function shownTerminalWorkspaceIds(state: AutoAckTargetState): readonly string[] {
+  if (state.activeView !== 'terminal' || !state.activeWorktreeId) {
+    return []
+  }
+  return onScreenGridWorkspaceIds(state.activeWorktreeId)
 }
 
 export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
   const workspaceIds = selectFloatingWorkspacePanelVisible(state)
     ? [FLOATING_TERMINAL_WORKTREE_ID]
     : []
-  if (state.activeView === 'terminal' && state.activeWorktreeId) {
-    workspaceIds.push(state.activeWorktreeId)
-  }
+  workspaceIds.push(...shownTerminalWorkspaceIds(state))
   return workspaceIds
 }
 

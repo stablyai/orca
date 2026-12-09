@@ -22,7 +22,7 @@ export function TerminalLegacyTerminalPanes({
     handlePtyExit,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
-    renderedActiveWorktreeId,
+    shownWorktreeIds,
     tabsByWorktree,
     worktreeBrowserTabs,
     worktreeFiles,
@@ -41,7 +41,7 @@ export function TerminalLegacyTerminalPanes({
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const isVisible = activeView === 'terminal' && shownWorktreeIds.has(workspace.id)
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =

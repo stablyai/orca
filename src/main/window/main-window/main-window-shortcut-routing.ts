@@ -22,6 +22,8 @@ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from '../editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from '../editing/app-menu-paste-request'
+import { matchGridViewShortcut } from '../../../shared/keybindings/grid-view-shortcuts'
+import { getGridViewScreen } from '../../ipc/grid-view-state'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
@@ -145,6 +147,29 @@ export function installMainWindowShortcutRouting(args: {
         }),
         Date.now()
       )
+      if (
+        detected &&
+        matchGridViewShortcut(
+          getGridViewScreen(mainWindow.webContents),
+          { doubleTapModifier: detected.modifier },
+          process.platform,
+          keybindings,
+          appShortcutContext
+        )
+      ) {
+        // A grid chord remapped to a double tap: replay it into the renderer's key owners, as from a page.
+        event.preventDefault()
+        mainWindow.webContents.send('ui:browserPageTabShortcut', {
+          key: input.key,
+          code: input.code,
+          alt: false,
+          meta: false,
+          control: false,
+          shift: false,
+          doubleTapModifier: detected.modifier
+        })
+        return
+      }
       if (detected) {
         const doubleTapAction = resolveWindowShortcutAction(
           { type: 'keyDown', doubleTapModifier: detected.modifier },
@@ -185,6 +210,19 @@ export function installMainWindowShortcutRouting(args: {
       !input.shift &&
       (process.platform === 'darwin' ? !input.control : !input.meta) &&
       (input.code === 'KeyB' || keyTokenFromInput(input, process.platform) === 'K')
+    ) {
+      return
+    }
+
+    // The grid's chords reach its renderer handler, ahead of worktree history while the grid shows.
+    if (
+      matchGridViewShortcut(
+        getGridViewScreen(mainWindow.webContents),
+        input,
+        process.platform,
+        keybindings,
+        terminalShortcutContext
+      )
     ) {
       return
     }
