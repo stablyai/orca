@@ -60,9 +60,11 @@ export type EdgeControlFlags = {
   // on the edge is answered, at its next real reconnect (the sticky, paced switch above): never a
   // leave or an export. Absent: every country match is mapped, as before. A host in `hosts`, and a
   // host the country ramp (frontDoorCountryRolloutPermille) admits despite an exclusion, ignore it.
-  // Inside frontDoor, which is strict, so an older director drops the whole frontDoor value (keeps
-  // its last applied one, none after a restart; ignoredKeys) instead of mapping every country
-  // host: set it only once every serving director carries it. A bad value is a bad frontDoor.
+  // Inside frontDoor, which is strict, so an older director drops the whole frontDoor value
+  // (ignoredKeys) and keeps its last applied one, which has no stage and so maps every country
+  // host; after a restart it has none. Set it only once every serving director carries it, and
+  // remove it before rolling back to an older image. A bad value is a bad frontDoor. Re-adding an
+  // exclusion bypasses the stage for that region (the country ramp then decides).
   frontDoor?: EdgeFrontDoorFlag
   // Ramps a country the region excludes onto the front door: a host whose ask comes from one of
   // frontDoor.countries, in a region that excludes that country, joins the cohort and is answered
