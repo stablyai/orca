@@ -177,3 +177,78 @@ async function fileVersion(filePath: string): Promise<string | null> {
     () => null
   )
 }
+
+/** Idle, unmodified since `removedAt`, and last cwd accepted by `matchesCwd` (with version guard). */
+export async function checkStillIdleInFolder(
+  filePath: string,
+  matchesCwd: (cwd: string) => Promise<boolean>,
+  now: number,
+  removedAt: number,
+  readCwd: (path: string) => Promise<string | null> = readLastRecordedCwd
+): Promise<IdleInGoneFolderVerdict> {
+  const before = await fileVersion(filePath)
+  const stats = before ? await stat(filePath).catch(() => null) : null
+  if (!before || !stats) {
+    return 'unreadable'
+  }
+  if (now - stats.mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS || stats.mtimeMs > removedAt) {
+    return 'idleGrace'
+  }
+  const cwd = await readCwd(filePath).catch(() => null)
+  if (cwd === null) {
+    return 'unreadable'
+  }
+  if (!(await matchesCwd(cwd))) {
+    return 'resumedElsewhere'
+  }
+  return (await fileVersion(filePath)) === before ? 'eligible' : 'idleGrace'
+}
+
+/** Claude chat + all subagent companion files: all idle, <= `removedAt`, in folder, unchanged. */
+export async function checkChatStillIdleInFolder(
+  filePath: string,
+  matchesCwd: (cwd: string) => Promise<boolean>,
+  now: number,
+  removedAt: number
+): Promise<IdleInGoneFolderVerdict> {
+  const before = await fileVersion(filePath)
+  const parentVerdict = await checkStillIdleInFolder(filePath, matchesCwd, now, removedAt)
+  if (!before || parentVerdict !== 'eligible') {
+    return parentVerdict
+  }
+  const companions = await companionFiles(filePath)
+  if (companions === null) {
+    return 'unreadable'
+  }
+  const versions = new Map<string, string | null>()
+  for (const companion of companions) {
+    versions.set(companion, await fileVersion(companion))
+    if (companion.endsWith('.jsonl')) {
+      const verdict = await checkStillIdleInFolder(companion, matchesCwd, now, removedAt)
+      if (verdict !== 'eligible') {
+        return verdict
+      }
+    } else {
+      const stats = await stat(companion).catch(() => null)
+      if (!stats) {
+        return 'unreadable'
+      }
+      if (now - stats.mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS || stats.mtimeMs > removedAt) {
+        return 'idleGrace'
+      }
+    }
+  }
+  if ((await fileVersion(filePath)) !== before) {
+    return 'idleGrace'
+  }
+  const after = await companionFiles(filePath)
+  if (after === null || after.length !== companions.length) {
+    return 'idleGrace'
+  }
+  for (const companion of after) {
+    if (!versions.has(companion) || (await fileVersion(companion)) !== versions.get(companion)) {
+      return 'idleGrace'
+    }
+  }
+  return 'eligible'
+}

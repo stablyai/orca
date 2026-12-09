@@ -206,7 +206,7 @@ export async function deleteFolderWorkspaceRow(
           ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
           ...(capturedSessions ? { capturedSessions } : {})
         })
-        await store.flushPendingOrThrowAsync?.().catch(() => {})
+        await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }).catch(() => {})
       }
     }
     await cleanupState

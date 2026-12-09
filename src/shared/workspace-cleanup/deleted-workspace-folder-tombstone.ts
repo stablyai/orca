@@ -1,6 +1,7 @@
 export const MAX_DELETED_WORKSPACE_FOLDER_TOMBSTONES = 500
 export const MAX_DELETED_WORKSPACE_PRIOR_PATHS = 32
 export const MAX_DELETED_WORKSPACE_CAPTURED_SESSIONS = 200
+const MAX_CAPTURED_FIELD_LENGTH = 256
 export const DELETED_WORKSPACE_FOLDER_TOMBSTONE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000
 
 export type CapturedDeletedWorkspaceSession = {
@@ -58,7 +59,12 @@ export function normalizeCapturedDeletedWorkspaceSessions(
     const agent = typeof candidate.agent === 'string' ? candidate.agent.trim() : ''
     const providerSessionId =
       typeof candidate.providerSessionId === 'string' ? candidate.providerSessionId.trim() : ''
-    if (!agent || !providerSessionId) {
+    if (
+      !agent ||
+      !providerSessionId ||
+      agent.length > MAX_CAPTURED_FIELD_LENGTH ||
+      providerSessionId.length > MAX_CAPTURED_FIELD_LENGTH
+    ) {
       continue
     }
     const key = `${agent}\0${providerSessionId}`

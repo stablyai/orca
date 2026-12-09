@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -127,6 +135,24 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     const afterRemoved = new Date(REMOVED_AT + 60_000)
     const fAfterRemovedPi = makeFixture(home, 'pi', sharedFolder, '306', afterRemoved)
     const fLiveClaimedPi = makeFixture(home, 'pi', sharedFolder, '307')
+    const fLiveClaimedCodex = makeFixture(home, 'codex', sharedFolder, '308')
+    const fClaudeRecentSub = makeFixture(home, 'claude', sharedFolder, '309')
+    // Companion subagent transcript written after removedAt protects the parent Claude session.
+    writeOld(
+      join(
+        dirname(fClaudeRecentSub.filePath),
+        fClaudeRecentSub.sessionId,
+        'subagents',
+        'agent-sub.jsonl'
+      ),
+      `{"type":"user","cwd":${JSON.stringify(sharedFolder)},"timestamp":"${afterRemoved.toISOString()}"}\n`,
+      afterRemoved
+    )
+    const traversalCwd = join(sharedFolder, '..', 'outside-folder')
+    const fTraversalPi = makeFixture(home, 'pi', traversalCwd, '310')
+    const outwardLink = join(sharedFolder, 'outward-link')
+    symlinkSync(outsideDir, outwardLink)
+    const fOutwardLinkPi = makeFixture(home, 'pi', outwardLink, '311')
 
     let tombstones: DeletedWorkspaceFolderTombstone[] = []
     const store = partialRuntimeStore({
@@ -146,6 +172,16 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
                   worktreeId: liveFolderKey,
                   agent: 'pi',
                   providerSession: { key: 'session_id', id: fLiveClaimedPi.sessionId },
+                  prompt: '',
+                  state: 'waiting',
+                  capturedAt: OLD_MS,
+                  updatedAt: OLD_MS
+                },
+                liveCodexPane: {
+                  paneKey: 'liveCodexPane',
+                  worktreeId: liveFolderKey,
+                  agent: 'codex',
+                  providerSession: { key: 'thread_id', id: fLiveClaimedCodex.sessionId },
                   prompt: '',
                   state: 'waiting',
                   capturedAt: OLD_MS,
@@ -181,7 +217,11 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
           { agent: 'pi', providerSessionId: fCapPi.sessionId },
           { agent: 'pi', providerSessionId: fOutsidePi.sessionId },
           { agent: 'pi', providerSessionId: fAfterRemovedPi.sessionId },
-          { agent: 'pi', providerSessionId: fLiveClaimedPi.sessionId }
+          { agent: 'pi', providerSessionId: fLiveClaimedPi.sessionId },
+          { agent: 'codex', providerSessionId: fLiveClaimedCodex.sessionId },
+          { agent: 'claude', providerSessionId: fClaudeRecentSub.sessionId },
+          { agent: 'pi', providerSessionId: fTraversalPi.sessionId },
+          { agent: 'pi', providerSessionId: fOutwardLinkPi.sessionId }
         ]
       },
       REMOVED_AT
@@ -206,12 +246,17 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
         })),
       listSessions: async () => [
         toRow(fCapClaude),
-        toRow(fCapCodex),
+        // Archived-only Codex row has no sessionId; matched via codexRolloutThreadId(filePath).
+        { ...toRow(fCapCodex), sessionId: undefined },
         toRow(fCapPi),
         toRow(fSiblingPi),
         toRow(fOutsidePi),
         toRow(fAfterRemovedPi, afterRemoved),
-        toRow(fLiveClaimedPi)
+        toRow(fLiveClaimedPi),
+        toRow(fLiveClaimedCodex),
+        toRow(fClaudeRecentSub),
+        toRow(fTraversalPi),
+        toRow(fOutwardLinkPi)
       ],
       deleteSessions: async (targets, shouldDelete, stillGone) => {
         const claude = targets.filter((t: ChatHistoryTarget) => t.agent !== 'codex')
@@ -250,6 +295,10 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     expect(existsSync(fOutsidePi.filePath)).toBe(true)
     expect(existsSync(fAfterRemovedPi.filePath)).toBe(true)
     expect(existsSync(fLiveClaimedPi.filePath)).toBe(true)
+    expect(existsSync(fLiveClaimedCodex.filePath)).toBe(true)
+    expect(existsSync(fClaudeRecentSub.filePath)).toBe(true)
+    expect(existsSync(fTraversalPi.filePath)).toBe(true)
+    expect(existsSync(fOutwardLinkPi.filePath)).toBe(true)
     expect(parts.transcripts.deleted).toBe(3)
     expect(parts.transcripts.failed).toBe(0)
 
