@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from '../automations/automation-service'
 import { createBotAutomationDispatcher } from '../automations/bot-automation-launch'
+import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../shared/automations/history/automation-run'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
@@ -729,6 +730,24 @@ describe('a linked automation ending', () => {
       expect(store.listAutomations()).toEqual([])
       expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
       expect(lines()).toEqual(['set wait on PR #48061'])
+
+      // A cancelled run must ignore late retryableStartFailure flags so it never re-schedules.
+      const cancelledWait = watch(Date.now() + 2 * HOUR)
+      const cancelledRun = store.createAutomationRun(cancelledWait, Date.now(), 'scheduled')
+      store.updateAutomationRun({
+        runId: cancelledRun.id,
+        status: 'dispatch_failed',
+        error: AUTOMATION_RUN_CANCELLED_ERROR
+      })
+      const afterLate = store.updateAutomationRun({
+        runId: cancelledRun.id,
+        status: 'dispatch_failed',
+        notStarted: true,
+        retryableStartFailure: true,
+        error: "Orca can't reach this chat's agent"
+      })
+      expect(afterLate.retryableStartFailure).toBeUndefined()
+      expect(afterLate.notStarted).toBeUndefined()
     } finally {
       service.stop()
     }

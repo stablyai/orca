@@ -223,14 +223,17 @@ export type AutomationDispatchResult = Pick<
   setupSkippedContent?: SetupTrustMismatch
 }
 
-/** Merge durable pre-start failure flags onto a run update without dropping prior flags. */
+/** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */
 export function runStartFailureFlags(
   result: Pick<AutomationDispatchResult, 'notStarted' | 'retryableStartFailure'>,
-  current: Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'>
+  current: Pick<AutomationRun, 'error' | 'notStarted' | 'retryableStartFailure'>
 ): Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'> {
+  const cancelled = current.error === AUTOMATION_RUN_CANCELLED_ERROR
   return {
-    ...(result.notStarted || current.notStarted ? { notStarted: true as const } : {}),
-    ...(result.retryableStartFailure || current.retryableStartFailure
+    ...((!cancelled && result.notStarted) || current.notStarted
+      ? { notStarted: true as const }
+      : {}),
+    ...((!cancelled && result.retryableStartFailure) || current.retryableStartFailure
       ? { retryableStartFailure: true as const }
       : {})
   }
