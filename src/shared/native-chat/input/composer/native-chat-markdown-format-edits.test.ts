@@ -66,6 +66,7 @@ describe('composer Markdown format edits', () => {
     expect(format('x\n«let a»\ny', 'codeBlock')).toBe('x\n```\n«let a»\n```\ny')
     expect(format('x\n```\n«let a»\n```\ny', 'codeBlock')).toBe('x\n«let a»\ny')
     expect(format('|', 'codeBlock')).toBe('```\n|\n```')
+    expect(format('x|', 'codeBlock')).toBe('```\nx|\n```')
     expect(format('«a\n```\nb»', 'codeBlock')).toBe('````\n«a\n```\nb»\n````')
     expect(format('```\na\n```\n«b»\n```\nc\n```', 'codeBlock')).toBe(
       '```\na\n```\n```\n«b»\n```\n```\nc\n```'
@@ -81,6 +82,8 @@ describe('composer Markdown format edits', () => {
       expect(format(format('«one\ntwo»', kind), kind)).toBe('«one\ntwo»')
     }
     expect(format(format('«a`b»', 'code'), 'code')).toBe('«a`b»')
+    expect(format(format('«one\ntwo»', 'code'), 'code')).toBe('«one\ntwo»')
+    expect(format(format('«`a`\nb»', 'code'), 'code')).toBe('«`a`\nb»')
     expect(format(format('«x»', 'codeBlock'), 'codeBlock')).toBe('«x»')
     for (const kind of ['heading', 'quote', 'bulletList', 'orderedList'] as const) {
       expect(format(format('«one\ntwo»', kind), kind)).toBe('«one\ntwo»')
