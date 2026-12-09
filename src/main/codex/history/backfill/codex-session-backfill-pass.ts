@@ -102,7 +102,8 @@ export async function runCodexSessionBackfillAndHealPass(
     ...options.healOptions,
     now: () => now,
     shouldStop: options.shouldStop,
-    loadedState: loadedHealState
+    loadedState: loadedHealState,
+    hasMoreRecoveryChunks: progress.truncated
   })
   Object.assign(summary, {
     healOutcome: heal.outcome,

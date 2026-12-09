@@ -70,24 +70,23 @@ export type CodexSessionIndexHealOptions = FilterPendingCodexHealOptions & {
   interBatchDelayMs?: number
   now?: () => number
   loadedState?: LoadedCodexSessionIndexHealState
+  /** When true, more bounded recovery chunks remain so overflow backoff is not renewed yet. */
+  hasMoreRecoveryChunks?: boolean
   /** Runs after each batch with the reads it settled; a failure is logged, not fatal. */
   afterBatch?: (settled: readonly CodexSettledThreadRead[]) => Promise<void>
 }
 
 export type CodexSettledThreadRead = { threadId: string; outcome: HealLedgerOutcome }
-
 export type CodexThreadReadOutcome = HealLedgerOutcome
-
 export type CodexThreadReadPassOutcome = 'completed' | 'stopped' | 'unsupported' | 'aborted'
 
 export function resolveCodexSessionIndexHealPaths(
   systemCodexHomePathOverride?: string
 ): CodexSessionIndexHealPaths {
   const { systemSessionsRoot } = resolveCodexSessionBackfillPaths(systemCodexHomePathOverride)
-  const stateDir = getCodexSessionBackfillStateDirPath()
   return {
     systemSessionsRoot,
-    healStatePath: join(stateDir, 'index-heal-state.json')
+    healStatePath: join(getCodexSessionBackfillStateDirPath(), 'index-heal-state.json')
   }
 }
 
@@ -161,7 +160,6 @@ export async function runCodexSessionIndexHeal(
     delete nextFailed[skipped.threadId]
   }
   summary.pendingThreads = filtered.toHeal.length
-
   let outcome: CodexThreadReadPassOutcome = 'completed'
   if (filtered.toHeal.length > 0) {
     outcome = await readCodexThreadsForIndexHeal(
@@ -178,11 +176,12 @@ export async function runCodexSessionIndexHeal(
       { ...options, shouldStop }
     )
   }
-
   const overflowed = Object.keys(nextFailed).length > HEAL_FAILED_STATE_MAX_ENTRIES
   const nextOverflowRetryAt = overflowed
-    ? now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
-    : outcome === 'completed'
+    ? options.hasMoreRecoveryChunks
+      ? now
+      : now + HEAL_FAILED_THREAD_RETRY_INTERVAL_MS
+    : outcome === 'completed' && !options.hasMoreRecoveryChunks
       ? undefined
       : state.overflowRetryAt
   const nextUnsupportedAt =
@@ -198,14 +197,11 @@ export async function runCodexSessionIndexHeal(
     hasCodexSessionIndexHealStateChanged(loaded, nextState) &&
     !writeCodexSessionIndexHealState(paths, nextState)
   ) {
-    // Certifying without persisting failure backoff would retry broken rollouts on every launch.
     return { ...summary, outcome: 'aborted' }
   }
-
-  if (outcome !== 'completed' || shouldStop()) {
-    return { ...summary, outcome: outcome === 'completed' ? 'stopped' : outcome }
-  }
-  return summary
+  return outcome !== 'completed' || shouldStop()
+    ? { ...summary, outcome: outcome === 'completed' ? 'stopped' : outcome }
+    : summary
 }
 
 /** Transport failures and SQLite contention leave affected reads unreported for retry. */

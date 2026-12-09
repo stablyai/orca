@@ -495,19 +495,51 @@ describe('Codex session index heal filtering and batching', () => {
       (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { unsupportedAt?: number }).unsupportedAt
     ).toBeUndefined()
 
-    // Cap drops oldest entries above 2,000.
+    // Cap drops oldest entries above 2,000, and bounded overflow chunks do not renew backoff early.
     const overCap = Object.fromEntries(
       Array.from({ length: HEAL_FAILED_STATE_MAX_ENTRIES + 5 }, (_, i) => [
         makeThreadId(i),
-        1_000 + i
+        now + 1_000 + i
       ])
     )
     const capped = capFailedHealEntries(overCap)
     expect(Object.keys(capped)).toHaveLength(HEAL_FAILED_STATE_MAX_ENTRIES)
     expect(capped[makeThreadId(0)]).toBeUndefined()
     expect(capped[makeThreadId(HEAL_FAILED_STATE_MAX_ENTRIES + 4)]).toBe(
-      1_000 + HEAL_FAILED_STATE_MAX_ENTRIES + 4
+      now + 1_000 + HEAL_FAILED_STATE_MAX_ENTRIES + 4
     )
+    writeFileSync(
+      healStatePath,
+      JSON.stringify({ v: 1, systemSessionsRoot: sessionsRoot, failed: capped })
+    )
+    const overflowChunk = await runCodexSessionIndexHeal(
+      { systemSessionsRoot: sessionsRoot, healStatePath },
+      [{ threadId: makeThreadId(9999), rolloutStamp: '2026-01-01T00-00-00' }],
+      {
+        now: () => now,
+        hasMoreRecoveryChunks: true,
+        readIndexedThreads: async () => ({ kind: 'missing' }),
+        isInternalSourceRollout: async () => false,
+        buildInvocation: (_h, timeoutMs) => ({
+          command: 'codex',
+          args: [],
+          cliPath: null,
+          timeoutMs
+        }),
+        runSession: async (_inv, body) =>
+          body({
+            request: async () => {
+              throw new Error('codex app-server thread/read failed: malformed')
+            },
+            notify: () => undefined
+          })
+      }
+    )
+    expect(overflowChunk.failedThreads).toBe(1)
+    expect(
+      (JSON.parse(readFileSync(healStatePath, 'utf-8')) as { overflowRetryAt?: number })
+        .overflowRetryAt
+    ).toBe(now)
   })
 
   it('caps 250-read batch session timeout at 115s and bounds individual thread/read calls', async () => {

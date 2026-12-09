@@ -58,27 +58,27 @@ export function capFailedHealEntries(
 export async function readCodexSessionIndexHealState(
   paths: CodexSessionIndexHealPaths
 ): Promise<LoadedCodexSessionIndexHealState> {
+  const emptyLoaded = (
+    existedOnDisk: boolean,
+    normalized: boolean,
+    corrupt: boolean,
+    readError: boolean
+  ): LoadedCodexSessionIndexHealState => ({
+    state: emptyState(paths.systemSessionsRoot),
+    existedOnDisk,
+    normalized,
+    corrupt,
+    readError
+  })
   let raw: string
   try {
     raw = await readFile(paths.healStatePath, 'utf-8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
-      return {
-        state: emptyState(paths.systemSessionsRoot),
-        existedOnDisk: false,
-        normalized: false,
-        corrupt: false,
-        readError: false
-      }
+      return emptyLoaded(false, false, false, false)
     }
     console.warn('[codex-session-index-heal] Failed to read heal state:', error)
-    return {
-      state: emptyState(paths.systemSessionsRoot),
-      existedOnDisk: true,
-      normalized: false,
-      corrupt: false,
-      readError: true
-    }
+    return emptyLoaded(true, false, false, true)
   }
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown> | null
@@ -91,13 +91,7 @@ export async function readCodexSessionIndexHealState(
       normalizeRuntimePathForComparison(parsed.systemSessionsRoot) !==
         normalizeRuntimePathForComparison(paths.systemSessionsRoot)
     ) {
-      return {
-        state: emptyState(paths.systemSessionsRoot),
-        existedOnDisk: true,
-        normalized: true,
-        corrupt: true,
-        readError: false
-      }
+      return emptyLoaded(true, true, true, false)
     }
     const unsupportedAt = positiveFinite(parsed.unsupportedAt)
     const overflowRetryAt = positiveFinite(parsed.overflowRetryAt)
@@ -133,13 +127,7 @@ export async function readCodexSessionIndexHealState(
       readError: false
     }
   } catch {
-    return {
-      state: emptyState(paths.systemSessionsRoot),
-      existedOnDisk: true,
-      normalized: true,
-      corrupt: true,
-      readError: false
-    }
+    return emptyLoaded(true, true, true, false)
   }
 }
 
@@ -230,15 +218,28 @@ export async function prepareDueHealCandidates(
     }
   }
   const due = [...dueById.values()]
-  if (due.length > HEAL_PREP_YIELD_CHUNK) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    if (shouldStop()) {
+  let unsorted = false
+  for (let i = 1; i < due.length; i += 1) {
+    if (i % HEAL_PREP_YIELD_CHUNK === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (shouldStop()) {
+        return null
+      }
+    }
+    if (due[i - 1].rolloutStamp < due[i].rolloutStamp) {
+      unsorted = true
+      break
+    }
+  }
+  if (unsorted) {
+    if (due.length <= HEAL_PREP_YIELD_CHUNK) {
+      due.sort((a, b) =>
+        a.rolloutStamp < b.rolloutStamp ? 1 : a.rolloutStamp > b.rolloutStamp ? -1 : 0
+      )
+    } else if (!(await mergeSortDescendingByStamp(due, shouldStop))) {
       return null
     }
   }
-  due.sort((a, b) =>
-    a.rolloutStamp < b.rolloutStamp ? 1 : a.rolloutStamp > b.rolloutStamp ? -1 : 0
-  )
   const out: (PendingHealThread & { rolloutPaths?: readonly string[] })[] = []
   for (let i = 0; i < due.length; i += 1) {
     if (i > 0 && i % HEAL_PREP_YIELD_CHUNK === 0) {
@@ -251,6 +252,47 @@ export async function prepareDueHealCandidates(
     out.push(t.rolloutPath ? { ...t, rolloutPaths: [t.rolloutPath] } : t)
   }
   return out
+}
+
+async function mergeSortDescendingByStamp(
+  items: PendingHealThread[],
+  shouldStop: () => boolean
+): Promise<boolean> {
+  const n = items.length
+  let src = items
+  let dst: PendingHealThread[] = Array.from({ length: n })
+  for (let width = 1; width < n; width *= 2) {
+    let ops = 0
+    for (let left = 0; left < n; left += width * 2) {
+      const mid = Math.min(left + width, n)
+      const right = Math.min(left + width * 2, n)
+      let i = left
+      let j = mid
+      let k = left
+      while (i < mid && j < right) {
+        dst[k++] = src[i].rolloutStamp >= src[j].rolloutStamp ? src[i++] : src[j++]
+      }
+      while (i < mid) {
+        dst[k++] = src[i++]
+      }
+      while (j < right) {
+        dst[k++] = src[j++]
+      }
+      ops += right - left
+      if (ops >= HEAL_PREP_YIELD_CHUNK) {
+        ops = 0
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        if (shouldStop()) {
+          return false
+        }
+      }
+    }
+    ;[src, dst] = [dst, src]
+  }
+  if (src !== items) {
+    items.splice(0, n, ...src)
+  }
+  return true
 }
 
 export async function readCodexThreadForIndexHeal(
