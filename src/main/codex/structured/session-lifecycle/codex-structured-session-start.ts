@@ -24,6 +24,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -105,7 +106,8 @@ export async function openCodexStructuredSession(
   )
   current()
   const threadLaunch = await waitForPromiseWithSignal(
-    codexBotTools.withCodexBotToolsAndSkills(connection, opening, log),
+    // No config/read for MCP clashes here: the open below retries without a server Codex refuses.
+    withCodexSkillRootsThreadConfig(connection, opening, log),
     openInput.signal
   )
   current()

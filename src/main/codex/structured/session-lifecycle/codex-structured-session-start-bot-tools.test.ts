@@ -118,7 +118,7 @@ const openedWith = (calls: Call[]) =>
   calls.filter((call) => call.method === 'thread/start' || call.method === 'thread/resume')
 
 describe('a native chat Codex start with a bot’s tools', () => {
-  it('fits MCP conflicts while skill setup is pending, preserving both budgets and config', async () => {
+  it('reads config only for skill roots before it opens, keeping both budgets and config', async () => {
     const roots = Promise.withResolvers<void>()
     const server = codexAppServer({}, false, async (method) => {
       if (method === 'skills/extraRoots/set') {
@@ -126,12 +126,7 @@ describe('a native chat Codex start with a bot’s tools', () => {
         return {}
       }
       if (method === 'config/read') {
-        return {
-          config: {
-            mcp_servers: { notion: { command: 'owner-server' } },
-            sandbox_workspace_write: { writable_roots: ['/owner'] }
-          }
-        }
+        return { config: { sandbox_workspace_write: { writable_roots: ['/owner'] } } }
       }
       return undefined
     })
@@ -139,10 +134,7 @@ describe('a native chat Codex start with a bot’s tools', () => {
     const opening = openCodexStructuredSession(start, openInput)
     try {
       await vi.waitFor(() => {
-        const reads = server.calls.filter(({ method }) => method === 'config/read')
-        expect(
-          reads.map(({ options }) => options?.timeoutMs).sort((a, b) => (a ?? 0) - (b ?? 0))
-        ).toEqual([2000, 10000])
+        expect(server.calls.map(({ method }) => method)).toContain('skills/extraRoots/set')
       })
       expect(openedWith(server.calls)).toEqual([])
       expect(
@@ -152,8 +144,16 @@ describe('a native chat Codex start with a bot’s tools', () => {
       roots.resolve()
       await opening
     }
+    const beforeOpen = server.calls.slice(
+      0,
+      server.calls.findIndex(({ method }) => method === 'thread/start')
+    )
+    expect(
+      beforeOpen.filter(({ method }) => method === 'config/read').map(({ options }) => options)
+    ).toEqual([{ timeoutMs: 2000 }])
     expect(openedWith(server.calls).map(({ params }) => params?.config)).toEqual([
       {
+        [NOTION_URL]: 'https://mcp.notion.com/mcp',
         web_search: 'live',
         'sandbox_workspace_write.writable_roots': ['/owner', '/scratch'],
         'shell_environment_policy.set.ORCA_CHAT_SCRATCH_DIR': '/scratch'
@@ -161,15 +161,33 @@ describe('a native chat Codex start with a bot’s tools', () => {
     ])
   })
 
-  it('leaves out a conflicting URL before opening the thread', async () => {
+  it('opens a chat with bot tools and no skill roots without reading config first', async () => {
+    const server = codexAppServer({ notion: { url: 'https://owner/mcp' } })
+    const { start, openInput, warn } = context(server.connection, null, { visuals: null })
+    await openCodexStructuredSession(start, openInput)
+    expect(server.calls[0]?.method).toBe('initialize')
+    const opens = openedWith(server.calls)
+    expect(opens).toHaveLength(1)
+    expect(
+      server.calls.slice(0, server.calls.indexOf(opens[0])).map(({ method }) => method)
+    ).toEqual(['initialize'])
+    expect(opens[0].params?.config).toHaveProperty([NOTION_URL])
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ scope: 'botTools.codex' })
+    )
+  })
+
+  it('leaves out a conflicting URL Codex refuses at open and opens again', async () => {
     const server = codexAppServer({ notion: { command: 'npx', args: ['-y', 'mcp-remote'] } }, true)
     const { start, openInput, warn } = context(server.connection, null)
     await openCodexStructuredSession(start, openInput)
     const opens = openedWith(server.calls)
-    expect(opens).toHaveLength(1)
-    const [opened] = opens
-    expect(opened.params?.config).not.toHaveProperty([NOTION_URL])
-    expect(opened.params?.config).toMatchObject({ web_search: 'live' })
+    expect(opens).toHaveLength(2)
+    expect(opens[0].params?.config).toHaveProperty([NOTION_URL])
+    expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
+    expect(opens[1].params?.config).toMatchObject({ web_search: 'live' })
+    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new')
     expect(warn).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ names: ['notion'] })
