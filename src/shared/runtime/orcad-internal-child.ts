@@ -8,6 +8,7 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'daemon-relay-entry',
   'session-scanner-service-entry',
   'computer-sidecar',
+  'backend-entry',
   'stdio-bridge',
   'read-readiness-pid',
   'owner-admission'

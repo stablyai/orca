@@ -20,6 +20,9 @@ export async function dispatchOrcadInternalMainChild(
     case 'computer-sidecar':
       await import('../computer/computer-sidecar')
       break
+    case 'backend-entry':
+      await import('../backend/backend-entry')
+      break
     case 'stdio-bridge': {
       const { runOrcadInternalStdioBridge } = await import('./orcad-internal-remote-helpers')
       runOrcadInternalStdioBridge(remainingArgs[0])

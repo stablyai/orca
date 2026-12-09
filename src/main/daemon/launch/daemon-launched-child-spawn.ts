@@ -16,7 +16,9 @@ import {
   buildOrcaInternalChildArgs,
   resolveOrcaInternalChildName
 } from '../../../shared/runtime/orcad-internal-child'
+import { existsSync } from 'node:fs'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
+import { rustPtyHostCandidates } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
   appImageDaemonIdentityPath,
@@ -129,6 +131,12 @@ export function spawnDaemonChildProcess(
     ORCA_USER_DATA_PATH: userDataPath
   }
   deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
+  if (desktopAotRuntime !== null && !daemonEnv.ORCA_TERMINAL_HOST_BIN) {
+    const rustPtyBin = rustPtyHostCandidates().find((candidate) => existsSync(candidate))
+    if (rustPtyBin) {
+      daemonEnv.ORCA_TERMINAL_HOST_BIN = rustPtyBin
+    }
+  }
   if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   }

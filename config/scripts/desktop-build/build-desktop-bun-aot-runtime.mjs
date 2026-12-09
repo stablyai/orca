@@ -4,7 +4,7 @@
 // - `daemon-entry` & `daemon-relay-entry`
 // - `session-scanner-service-entry`
 // - `computer-sidecar`
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
@@ -139,8 +139,87 @@ if (shouldSmoke) {
       ['--orca-internal-child', 'daemon-relay-entry'],
       { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
     )
+    const backendStart = performance.now()
+    const backendUserData = join(isolatedCwd, 'backend-user-data')
+    mkdirSync(backendUserData, { recursive: true })
+    await new Promise((resolveBackend, rejectBackend) => {
+      const child = spawn(runtimeBinPath, ['--orca-internal-child', 'backend-entry'], {
+        cwd: isolatedCwd,
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+      })
+      let stderr = ''
+      let settled = false
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true
+          child.kill('SIGKILL')
+          rejectBackend(new Error(`backend-entry IPC smoke timed out. stderr=${stderr}`))
+        }
+      }, 15_000)
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString('utf8')
+      })
+      child.on('message', (raw) => {
+        if (settled || !raw || typeof raw !== 'object') {
+          return
+        }
+        // Answer minimal usage control RPCs so usage-role bootstrap completes cleanly.
+        if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'request') {
+          const req = raw.data
+          const result =
+            req.method === 'usage.catalog'
+              ? { repos: [], worktrees: [] }
+              : req.method === 'usage.telemetry.enabled'
+                ? false
+                : []
+          child.send({
+            __orcaBackendIpc: 'port-msg',
+            portId: raw.portId,
+            data: { type: 'response', id: req.id, result }
+          })
+          return
+        }
+        if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGTERM')
+          child.once('exit', () => resolveBackend())
+        } else if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'failed') {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGKILL')
+          rejectBackend(new Error(`backend-entry reported failed startup. stderr=${stderr}`))
+        }
+      })
+      child.once('exit', (code) => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          rejectBackend(new Error(`backend-entry exited early (code=${code}). stderr=${stderr}`))
+        }
+      })
+      child.send({
+        __orcaBackendIpc: 'parent',
+        portIds: [1],
+        data: {
+          type: 'bootstrap',
+          config: {
+            protocol: 1,
+            requiredCapabilities: ['usage'],
+            services: ['usage'],
+            build: cliVersion,
+            paths: {
+              userData: backendUserData
+            },
+            appPath: isolatedCwd,
+            isPackaged: false
+          }
+        }
+      })
+    })
+    const backendMs = (performance.now() - backendStart).toFixed(1)
     console.log(
-      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms`
+      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms`
     )
   } finally {
     rmSync(isolatedCwd, { recursive: true, force: true })
