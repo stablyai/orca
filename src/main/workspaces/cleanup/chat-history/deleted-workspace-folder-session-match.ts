@@ -85,13 +85,18 @@ export type MatchedFolderSessions = {
     { entry: DeletedFolderCapturedSessionsEntry; targets: OtherAgentTarget[] }
   >
   realFolders: Map<string, string | null>
+  /** Set when the 64-path per-pass cap deferred remaining folder tombstones to the next sweep. */
+  resumeAfter?: string
 }
+
+const FOLDER_CURSOR_PREFIX = '\uffff:folder:'
 
 export async function collectMatchedFolderSessions(input: {
   activeEntries: readonly DeletedFolderCapturedSessionsEntry[]
   listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<SweptSession[]>
   now: number
   signal?: AbortSignal
+  resumeAfter?: string
   budgetExpired: () => boolean
 }): Promise<MatchedFolderSessions> {
   const matchedByEntry = new Map<
@@ -99,11 +104,18 @@ export async function collectMatchedFolderSessions(input: {
     { entry: DeletedFolderCapturedSessionsEntry; targets: OtherAgentTarget[] }
   >()
   const realFolders = new Map<string, string | null>()
-  // Cap folder scope paths to one inventory batch (64) per sweep pass so captures never amplify scans.
   const wslMappedDrives = wslMappedDriveAnswers()
+  const cursorId = input.resumeAfter?.startsWith(FOLDER_CURSOR_PREFIX)
+    ? input.resumeAfter.slice(FOLDER_CURSOR_PREFIX.length)
+    : undefined
+  const ordered = [...input.activeEntries]
+    .sort((a, b) => (a.workspaceId < b.workspaceId ? -1 : a.workspaceId > b.workspaceId ? 1 : 0))
+    .filter((entry) => cursorId === undefined || entry.workspaceId > cursorId)
+  // Cap folder scope paths to one inventory batch (64) per sweep pass; resume later entries via cursor.
   const scopeSet = new Set<string>()
   const scopedEntries: DeletedFolderCapturedSessionsEntry[] = []
-  for (const entry of input.activeEntries) {
+  let resumeAfter: string | undefined
+  for (const entry of ordered) {
     if (input.signal?.aborted || input.budgetExpired()) {
       return { matchedByEntry, realFolders }
     }
@@ -116,7 +128,8 @@ export async function collectMatchedFolderSessions(input: {
     }
     const needReal = Boolean(real && real !== entry.folderPath && !scopeSet.has(real))
     const needed = (needPrimary ? 1 : 0) + (needReal ? 1 : 0)
-    if (scopeSet.size + needed > AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
+    if (scopeSet.size + needed > AI_VAULT_SCOPE_PATHS_MAX_COUNT && scopedEntries.length > 0) {
+      resumeAfter = `${FOLDER_CURSOR_PREFIX}${scopedEntries.at(-1)!.workspaceId}`
       break
     }
     if (needPrimary) {
@@ -127,12 +140,12 @@ export async function collectMatchedFolderSessions(input: {
     }
     scopedEntries.push(entry)
   }
-  if (scopeSet.size === 0 || input.signal?.aborted) {
-    return { matchedByEntry, realFolders }
+  if (scopeSet.size === 0 || input.signal?.aborted || input.budgetExpired()) {
+    return { matchedByEntry, realFolders, ...(resumeAfter ? { resumeAfter } : {}) }
   }
   const sessions = await listSessionsInScope(input.listSessions, [...scopeSet], input.signal)
   if (sessions.length === 0 || input.signal?.aborted) {
-    return { matchedByEntry, realFolders }
+    return { matchedByEntry, realFolders, ...(resumeAfter ? { resumeAfter } : {}) }
   }
   const capturedMap = new Map<string, DeletedFolderCapturedSessionsEntry[]>()
   for (const entry of scopedEntries) {
@@ -195,5 +208,5 @@ export async function collectMatchedFolderSessions(input: {
       break
     }
   }
-  return { matchedByEntry, realFolders }
+  return { matchedByEntry, realFolders, ...(resumeAfter ? { resumeAfter } : {}) }
 }

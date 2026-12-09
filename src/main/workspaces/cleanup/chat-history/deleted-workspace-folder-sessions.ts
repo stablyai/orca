@@ -69,14 +69,18 @@ export async function sweepDeletedFolderWorkspaceSessions(
   if (activeEntries.length === 0) {
     return
   }
-  const { matchedByEntry, realFolders } = await collectMatchedFolderSessions({
+  const { matchedByEntry, realFolders, resumeAfter } = await collectMatchedFolderSessions({
     activeEntries,
     listSessions: deps.listSessions,
     now: deps.now,
     signal: deps.signal,
+    resumeAfter: deps.resumeAfter,
     budgetExpired
   })
-  if (matchedByEntry.size === 0 || deps.signal?.aborted) {
+  if (resumeAfter && !transcripts.resumeAfter) {
+    transcripts.resumeAfter = resumeAfter
+  }
+  if (matchedByEntry.size === 0 || deps.signal?.aborted || budgetExpired()) {
     return
   }
   if (deps.prepareTargets) {
@@ -91,7 +95,7 @@ export async function sweepDeletedFolderWorkspaceSessions(
     const matchesCwd = (cwd: string): Promise<boolean> =>
       isCwdInsideExistingFolder(cwd, entry.folderPath, realFolder)
     const stillAllowed = async (): Promise<boolean> =>
-      !deps.signal?.aborted && deps.isEnabled() && !isListed(entry.workspaceId)
+      !deps.signal?.aborted && !budgetExpired() && deps.isEnabled() && !isListed(entry.workspaceId)
     const legacy = targets.filter((t) => t.agent === 'claude' || t.agent === 'codex')
     const others = targets.filter((t) => isOtherDeletableAgent(t.agent))
     if (legacy.length > 0) {
@@ -135,7 +139,11 @@ export async function sweepDeletedFolderWorkspaceSessions(
               kept.resumedElsewhere += 1
               return false
             }
-            return stillAllowed()
+            if (!(await stillAllowed())) {
+              scope.kept.stillAllowedFalse += 1
+              return false
+            }
+            return true
           },
           stillAllowed
         )

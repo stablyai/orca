@@ -212,8 +212,11 @@ export async function checkChatStillIdleInFolder(
   removedAt: number
 ): Promise<IdleInGoneFolderVerdict> {
   const before = await fileVersion(filePath)
+  if (!before) {
+    return 'unreadable'
+  }
   const parentVerdict = await checkStillIdleInFolder(filePath, matchesCwd, now, removedAt)
-  if (!before || parentVerdict !== 'eligible') {
+  if (parentVerdict !== 'eligible') {
     return parentVerdict
   }
   const companions = await companionFiles(filePath)

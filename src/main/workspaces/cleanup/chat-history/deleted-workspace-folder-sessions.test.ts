@@ -35,7 +35,10 @@ import {
   sweepDeletedWorkspaceChatHistory,
   type ChatHistoryTarget
 } from './deleted-workspace-chat-history'
-import { recordDeletedWorkspaceTombstoneFromLifecycle } from './deleted-workspace-tombstones'
+import {
+  isCwdInsideExistingFolder,
+  recordDeletedWorkspaceTombstoneFromLifecycle
+} from './deleted-workspace-tombstones'
 
 const tempDirs: string[] = []
 const NOW = Date.parse('2026-02-01T12:00:00.000Z')
@@ -309,5 +312,64 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
       }))
     )
     expect(capped).toHaveLength(MAX_DELETED_WORKSPACE_CAPTURED_SESSIONS)
+
+    // Dangling outward symlink and `..` before symlink are rejected by isCwdInsideExistingFolder.
+    const danglingLink = join(sharedFolder, 'dangling-outside')
+    symlinkSync(join(outsideDir, 'missing-target'), danglingLink)
+    expect(await isCwdInsideExistingFolder(danglingLink, sharedFolder)).toBe(false)
+    expect(await isCwdInsideExistingFolder(`${outwardLink}/../shared-folder`, sharedFolder)).toBe(
+      false
+    )
+
+    // 65 distinct folder tombstones resume past the 64-path cap on the next sweep via resumeAfter.
+    const manyFolders = Array.from({ length: 65 }, (_, i) => {
+      const dir = join(home, `many-${String(i).padStart(2, '0')}`)
+      mkdirSync(dir, { recursive: true })
+      return {
+        path: dir,
+        worktreeId: folderWorkspaceKey(`many-${String(i).padStart(2, '0')}`),
+        removedAt: REMOVED_AT,
+        capturedSessions: [{ agent: 'pi', providerSessionId: `s-${i}` }]
+      }
+    })
+    const manyStore = partialRuntimeStore({
+      getRepos: () => [],
+      getDeletedWorkspaceFolders: () => manyFolders,
+      getSettings: () => ({
+        workspaceDir: join(home, 'workspaces'),
+        nestWorkspaces: false,
+        deleteOrcaChatsWithWorkspace: false,
+        deleteAgentTranscriptsWithWorkspace: true
+      })
+    })
+    const seenPass1: string[] = []
+    const pass1 = await sweepDeletedWorkspaceChatHistory({
+      store: manyStore,
+      now: NOW,
+      listSessions: async (scopePaths) => {
+        seenPass1.push(...scopePaths)
+        return []
+      },
+      deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+      isEnabled: () => true,
+      onSummary: () => {}
+    })
+    expect(seenPass1).toHaveLength(64)
+    expect(pass1.resumeAfter).toBeDefined()
+    const seenPass2: string[] = []
+    const pass2 = await sweepDeletedWorkspaceChatHistory({
+      store: manyStore,
+      now: NOW,
+      resumeAfter: pass1.resumeAfter,
+      listSessions: async (scopePaths) => {
+        seenPass2.push(...scopePaths)
+        return []
+      },
+      deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+      isEnabled: () => true,
+      onSummary: () => {}
+    })
+    expect(seenPass2).toEqual([manyFolders[64]!.path])
+    expect(pass2.resumeAfter).toBeUndefined()
   })
 })
