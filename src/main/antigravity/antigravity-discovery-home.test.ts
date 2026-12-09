@@ -324,8 +324,11 @@ it('shares only the skill directories and keeps agy config migrations in each pr
       writeFileSync(join(config, name), 'original')
     }
     mkdirSync(join(config, 'projects'))
+    mkdirSync(join(source, appData), { recursive: true })
+    writeFileSync(join(source, appData, 'installation_id'), 'one-machine-id')
     const folder = mkdtempSync(join(host.root, 'probe-'))
     const [, home] = await agyDiscoveryHomeArgs(folder, source)
+    expect(readFileSync(join(home!, appData, 'installation_id'), 'utf8')).toBe('one-machine-id')
     for (const skills of ['skills', join('config', 'skills'), join(appData, 'skills')]) {
       expect(realpathSync(join(home!, skills))).toBe(realpathSync(join(source, skills)))
     }

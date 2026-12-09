@@ -120,6 +120,10 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
+    // agy mints a new installation_id per app-data dir; probes must keep the account's one.
+    await copyFile(join(from, 'installation_id'), join(target, 'installation_id')).catch(
+      ignoreMissing
+    )
     const tokenSource = join(from, 'antigravity-oauth-token')
     await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
       if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {

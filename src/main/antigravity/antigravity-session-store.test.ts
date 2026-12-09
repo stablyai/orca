@@ -124,6 +124,27 @@ describe('antigravity per-chat session store', () => {
     expect(await readFile(join(canonical, 'plugin_data', 'state.json'), 'utf8')).toBe('{"ok":true}')
   })
 
+  it('gives every slot the canonical installation_id agy would otherwise mint per directory', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-id-')
+    await mkdir(canonical, { recursive: true })
+    await writeFile(join(canonical, 'installation_id'), 'one-machine-id')
+    const base = {
+      dataDirectory: dataDir,
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    }
+
+    const first = await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-a' })
+    const second = await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-b' })
+
+    expect(await readFile(join(first.slotDir, 'installation_id'), 'utf8')).toBe('one-machine-id')
+    expect(await readFile(join(second.slotDir, 'installation_id'), 'utf8')).toBe('one-machine-id')
+  })
+
   it('re-stages uncommitted migration on retry, copies swarm/subagent brains, guards concurrent DB/brain writes, and respects cancel', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mig-')
     const convId = 'f4a656b3-6007-4ca0-8b42-e3223c31ac7b'

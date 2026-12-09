@@ -82,6 +82,20 @@ async function linkMcpTokens(
     .catch(fb(() => fs.symlink(src, dst, 'file').catch(fb(() => fs.copyFile(src, dst)))))
 }
 
+async function linkInstallationId(
+  canon: string,
+  slotDir: string,
+  plat: NodeJS.Platform
+): Promise<void> {
+  const src = join(canon, 'installation_id')
+  // agy mints a fresh UUID per app-data dir, so every slot must share the canonical one.
+  await fs.mkdir(canon, { recursive: true, mode: 0o700 })
+  await fs
+    .writeFile(src, randomUUID(), { flag: 'wx', mode: 0o600 })
+    .catch(ignore('EEXIST', 'ENOTDIR', 'EISDIR'))
+  await linkMcpTokens(src, join(slotDir, 'installation_id'), plat, false, true)
+}
+
 async function syncCopy(
   src: string,
   dst: string,
@@ -209,6 +223,7 @@ export function prepareAntigravitySessionStore(input: {
       canonExists
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
+    await linkInstallationId(canon, slotDir, plat).catch(() => undefined)
     const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
