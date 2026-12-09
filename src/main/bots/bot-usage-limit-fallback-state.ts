@@ -36,11 +36,20 @@ export function formatAllFallbacksExhaustedNotice(
   return `All fallback agents (${names}) have hit usage limits.`
 }
 
+function exhaustedNotificationKey(
+  turnItemId: string,
+  exhaustedAgents: readonly string[],
+  earliestResetsAt?: number
+): string {
+  return JSON.stringify([turnItemId, earliestResetsAt ?? null, [...exhaustedAgents].sort()])
+}
+
 /** Tracks exhausted fallback candidates per chat and chooses the next usable agent or earliest reset. */
 export class BotUsageLimitFallbackCoordinator {
   private readonly exhaustedByChat = new Map<string, Map<string, ExhaustedEntry>>()
   private readonly switchedByCut = new Map<string, string>()
   private readonly notifiedKeyByChat = new Map<string, string>()
+  private readonly pendingContinuations = new Map<string, { turnItemId: string; agent: string }>()
 
   pruneExpired(sessionId: string, now: number): void {
     const map = this.exhaustedByChat.get(sessionId)
@@ -65,6 +74,7 @@ export class BotUsageLimitFallbackCoordinator {
     this.exhaustedByChat.delete(sessionId)
     this.switchedByCut.delete(sessionId)
     this.notifiedKeyByChat.delete(sessionId)
+    this.pendingContinuations.delete(sessionId)
   }
 
   retain(openSessionIds: ReadonlySet<string>): void {
@@ -81,6 +91,11 @@ export class BotUsageLimitFallbackCoordinator {
     for (const id of this.notifiedKeyByChat.keys()) {
       if (!openSessionIds.has(id)) {
         this.notifiedKeyByChat.delete(id)
+      }
+    }
+    for (const id of this.pendingContinuations.keys()) {
+      if (!openSessionIds.has(id)) {
+        this.pendingContinuations.delete(id)
       }
     }
   }
@@ -116,6 +131,23 @@ export class BotUsageLimitFallbackCoordinator {
     this.notifiedKeyByChat.delete(sessionId)
   }
 
+  /** The switch committed but its continue is not accepted yet; later passes retry it. */
+  markContinuationPending(sessionId: string, turnItemId: string, agent: string): void {
+    this.pendingContinuations.set(sessionId, { turnItemId, agent })
+  }
+
+  pendingContinuation(
+    sessionId: string,
+    turnItemId: string
+  ): { turnItemId: string; agent: string } | undefined {
+    const pending = this.pendingContinuations.get(sessionId)
+    return pending?.turnItemId === turnItemId ? pending : undefined
+  }
+
+  clearContinuationPending(sessionId: string): void {
+    this.pendingContinuations.delete(sessionId)
+  }
+
   pickNextFallback(input: {
     sessionId: string
     currentAgent: string
@@ -123,6 +155,8 @@ export class BotUsageLimitFallbackCoordinator {
       | readonly (string | { agent: string; model?: string; effort?: string })[]
       | undefined
     blockedProviders: ReadonlySet<string>
+    /** Reset times other chats reported for the providers in `blockedProviders`. */
+    blockedResets?: ReadonlyMap<string, number>
     supportsAgent: (agent: BotAgent) => boolean
     now: number
   }): FallbackPick {
@@ -162,19 +196,17 @@ export class BotUsageLimitFallbackCoordinator {
         exhaustedAgents.push(candidate.agent)
       }
     }
+    // Only the current agent and the configured fallbacks count: a removed agent's reset is not one
+    // this chat can switch to.
+    const known: (number | undefined)[] = []
+    for (const agent of exhaustedAgents) {
+      known.push(exhausted?.get(agent)?.resetsAt, input.blockedResets?.get(agent))
+    }
     let earliestResetsAt: number | undefined
-    if (exhausted) {
-      for (const entry of exhausted.values()) {
-        if (
-          entry.resetsAt !== undefined &&
-          Number.isFinite(entry.resetsAt) &&
-          entry.resetsAt > input.now
-        ) {
-          earliestResetsAt =
-            earliestResetsAt === undefined
-              ? entry.resetsAt
-              : Math.min(earliestResetsAt, entry.resetsAt)
-        }
+    for (const resetsAt of known) {
+      if (resetsAt !== undefined && Number.isFinite(resetsAt) && resetsAt > input.now) {
+        earliestResetsAt =
+          earliestResetsAt === undefined ? resetsAt : Math.min(earliestResetsAt, resetsAt)
       }
     }
     return {
@@ -191,11 +223,24 @@ export class BotUsageLimitFallbackCoordinator {
     exhaustedAgents: readonly string[],
     earliestResetsAt?: number
   ): string | null {
-    const key = JSON.stringify([turnItemId, earliestResetsAt ?? null, [...exhaustedAgents].sort()])
+    const key = exhaustedNotificationKey(turnItemId, exhaustedAgents, earliestResetsAt)
     if (this.notifiedKeyByChat.get(sessionId) === key) {
       return null
     }
     this.notifiedKeyByChat.set(sessionId, key)
     return formatAllFallbacksExhaustedNotice(exhaustedAgents, earliestResetsAt)
+  }
+
+  /** Lets a later pass send the notice again after its journal write failed. */
+  releaseExhaustedNotification(
+    sessionId: string,
+    turnItemId: string,
+    exhaustedAgents: readonly string[],
+    earliestResetsAt?: number
+  ): void {
+    const key = exhaustedNotificationKey(turnItemId, exhaustedAgents, earliestResetsAt)
+    if (this.notifiedKeyByChat.get(sessionId) === key) {
+      this.notifiedKeyByChat.delete(sessionId)
+    }
   }
 }

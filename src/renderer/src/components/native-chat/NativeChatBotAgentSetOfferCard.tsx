@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -10,29 +11,39 @@ import {
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
+import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
+import { botErrorMessage } from '../bots/bot-presentation'
+import { BOT_OFFER_ALREADY_ANSWERED } from '../../../../shared/bots/bot-offer-answers'
 
+/** Saves the new default and the card's answer in one `bots.update`, so the card never reads as
+ *  applied while the agent is unchanged, and a second press loses the claim without saving. */
 async function applyBotAgentOffer(
   ref: Parameters<typeof updateBot>[0],
-  offer: Pick<BotAgentSetOfferRecord, 'agent' | 'model' | 'effort'>,
-  setBusy: (busy: boolean) => void
-): Promise<boolean> {
-  setBusy(true)
-  try {
-    const launch =
-      offer.model || offer.effort
-        ? {
-            ...(offer.model ? { model: offer.model } : {}),
-            ...(offer.effort ? { options: { effort: offer.effort } } : {})
-          }
-        : null
-    await updateBot(ref, {
-      agent: offer.agent,
-      launch
-    })
-    return true
-  } finally {
-    setBusy(false)
-  }
+  cardId: string,
+  offer: Pick<BotAgentSetOfferRecord, 'agent' | 'model' | 'effort'>
+): Promise<void> {
+  const launch =
+    offer.model || offer.effort
+      ? {
+          ...(offer.model ? { model: offer.model } : {}),
+          ...(offer.effort ? { options: { effort: offer.effort } } : {})
+        }
+      : null
+  await updateBot(ref, {
+    agent: offer.agent,
+    launch,
+    offerAnswer: {
+      cardId,
+      claim: true,
+      sent: {
+        chosen: [
+          offer.agent,
+          ...(offer.model ? [offer.model] : []),
+          ...(offer.effort ? [`effort:${offer.effort}`] : [])
+        ]
+      }
+    }
+  })
 }
 
 export function NativeChatBotAgentSetOfferCard({
@@ -46,7 +57,10 @@ export function NativeChatBotAgentSetOfferCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const { bot, ref } = useCardBot(offer.botId)
-  const cardOffer = useNativeChatOffer(offer.botId, messageId)
+  // The card can sit in another bot's chat (`bot agent set --bot B` from A's chat): the setting
+  // goes to B, while Not now goes to the bot that owns this chat.
+  const hostBotId = useContext(NativeChatBotKickoffContext)?.bot?.id ?? offer.botId
+  const cardOffer = useNativeChatOffer(offer.botId, messageId, hostBotId)
   const [busy, setBusy] = useState(false)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
@@ -59,14 +73,15 @@ export function NativeChatBotAgentSetOfferCard({
   const nextLabel = getAgentLabel(offer.agent)
   const prevLabel = getAgentLabel(offer.previousAgent)
   const handleApply = () => {
-    cardOffer.answer(
-      () => applyBotAgentOffer(ref, offer, setBusy),
-      [
-        offer.agent,
-        ...(offer.model ? [offer.model] : []),
-        ...(offer.effort ? [`effort:${offer.effort}`] : [])
-      ]
-    )
+    setBusy(true)
+    applyBotAgentOffer(ref, messageId, offer)
+      .catch((error: unknown) => {
+        // A claim lost to another window or device: that one applied it, and the card follows.
+        if (!(error instanceof Error && error.message === BOT_OFFER_ALREADY_ANSWERED)) {
+          toast.error(botErrorMessage(error))
+        }
+      })
+      .finally(() => setBusy(false))
   }
   const status = applied ? (
     <NativeChatCardStatus tone="success">

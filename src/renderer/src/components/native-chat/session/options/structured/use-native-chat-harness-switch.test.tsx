@@ -215,7 +215,7 @@ it('keeps switching unavailable when the gate is off', async () => {
   expect(hook.result.current?.targetSelection).toBeUndefined()
 })
 
-it('drops a pick saved with switching on once it is off, so a cleared draft is deleted as before', async () => {
+it('keeps a saved pick in storage when the gate is off, while an ordinary chat ignores it', async () => {
   ;(await pickCodex()).unmount()
   updateNativeChatComposerDraft(scope, { text: 'Hello' }, 'immediate')
   await nativeChatComposerDraftWritesSettled()
@@ -233,11 +233,7 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const store = await import('../../../drafts/native-chat-composer-draft-store')
   const draft = store.readNativeChatComposerDraft(scope)
   expect(draft).toMatchObject({ text: 'Hello' })
-  expect(draft.targetSelection).toBeUndefined()
-  expect(store.clearNativeChatComposerDraftIfUnchanged(scope, draft)).toBe(true)
-  const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
-  await persistence.nativeChatComposerDraftWritesSettled()
-  expect(restarted.drafts.has(scope)).toBe(false)
+  expect(draft.targetSelection).toMatchObject({ agent: 'codex' })
 })
 
 const remoteArgs = {

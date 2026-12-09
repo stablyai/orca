@@ -10,6 +10,9 @@ import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import type { UsageLimitContinueAttempt } from './structured-agent-session-usage-limit-disposition'
 
+/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
+export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
   turnEndedAt: number

@@ -4,7 +4,7 @@ import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import type { RpcContext } from '../core'
+import { InvalidArgumentError, type RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
@@ -29,6 +29,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectSecretGrants !== undefined
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (
+    (u.agent !== undefined || u.launch !== undefined) &&
+    context.callerScope?.kind === 'bot-share'
+  ) {
+    // A teammate reaches a shared bot through its share; the default agent is the owner's to change.
+    throw new InvalidArgumentError('Only the owner can change the default agent or model.')
   }
   let projectChanged = false
   const bot = await context.runtime.bots.update(params.botId, (current) => {
