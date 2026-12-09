@@ -8,57 +8,17 @@ import {
   sanitizeOpenInAppIconDataUrl
 } from '../../../shared/editor/launch/open-in-applications'
 import {
+  OPEN_IN_APP_ICON_FILE_EXTENSIONS,
+  normalizeOpenInAppIconExtension,
   openInAppIconPickFailure,
+  validateOpenInAppIconHeader,
   type OpenInAppIconPickResult
 } from '../../../shared/editor/launch/open-in-app-icon-pick'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
-import { isRasterImagePreviewDimensions } from '../../../shared/file-preview/raster-image-preview-limits'
 import { encodeRepoIconPng } from '../../host/electron-repo-icon-png'
 import { translateMain } from '../../i18n/main-i18n'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 
-export const OPEN_IN_APP_ICON_FILE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'ico'] as const
-
-function hasBytesAt(bytes: Uint8Array, offset: number, expected: readonly number[]): boolean {
-  if (offset < 0 || offset + expected.length > bytes.byteLength) {
-    return false
-  }
-  return expected.every((byte, index) => bytes[offset + index] === byte)
-}
-
-function hasAsciiAt(bytes: Uint8Array, offset: number, expected: string): boolean {
-  if (offset < 0 || offset + expected.length > bytes.byteLength) {
-    return false
-  }
-  for (let index = 0; index < expected.length; index += 1) {
-    if (bytes[offset + index] !== expected.charCodeAt(index)) {
-      return false
-    }
-  }
-  return true
-}
-
-const isPngBytes = (bytes: Uint8Array): boolean =>
-  hasBytesAt(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-
-const isJpegBytes = (bytes: Uint8Array): boolean => hasBytesAt(bytes, 0, [0xff, 0xd8])
-
-const isWebpBytes = (bytes: Uint8Array): boolean =>
-  hasAsciiAt(bytes, 0, 'RIFF') && hasAsciiAt(bytes, 8, 'WEBP')
-
-const isIcoBytes = (bytes: Uint8Array): boolean => hasBytesAt(bytes, 0, [0x00, 0x00, 0x01, 0x00])
-
-const MAGIC_BYTE_VALIDATORS: Record<string, (bytes: Uint8Array) => boolean> = {
-  png: isPngBytes,
-  jpg: isJpegBytes,
-  jpeg: isJpegBytes,
-  webp: isWebpBytes,
-  ico: isIcoBytes
-}
-
-function normalizeExtension(extension: string): string {
-  return extension.trim().replace(/^\./, '').toLowerCase()
-}
+export { OPEN_IN_APP_ICON_FILE_EXTENSIONS }
 
 export function encodeOpenInAppIconBytes(
   bytes: Uint8Array,
@@ -66,24 +26,12 @@ export function encodeOpenInAppIconBytes(
   fileName: string,
   encodePng: (bytes: Uint8Array, maxEdge: number) => Uint8Array | null = encodeRepoIconPng
 ): OpenInAppIconPickResult {
-  if (bytes.byteLength > OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES) {
-    return openInAppIconPickFailure('tooLarge')
+  const headerFailure = validateOpenInAppIconHeader(bytes, extension)
+  if (headerFailure) {
+    return headerFailure
   }
 
-  const normalizedExtension = normalizeExtension(extension)
-  const validateMagicBytes = Object.hasOwn(MAGIC_BYTE_VALIDATORS, normalizedExtension)
-    ? MAGIC_BYTE_VALIDATORS[normalizedExtension]
-    : undefined
-  if (!validateMagicBytes?.(bytes)) {
-    return openInAppIconPickFailure('unsupportedFormat')
-  }
-
-  // Validate header dimensions before native decoding to reject malformed or bomb payloads.
-  const dimensions = readRasterImageDimensions(bytes)
-  if (!dimensions || !isRasterImagePreviewDimensions(dimensions)) {
-    return openInAppIconPickFailure('undecodable')
-  }
-
+  const normalizedExtension = normalizeOpenInAppIconExtension(extension)
   const png = encodePng(bytes, OPEN_IN_APP_ICON_MAX_EDGE_PX)
   if (!png) {
     // Electron nativeImage lacks WebP decoding; validated WebP bytes are rasterized in the renderer canvas.
@@ -123,8 +71,8 @@ export async function pickOpenInAppIconImage(
     return null
   }
 
-  const extension = normalizeExtension(extname(filePath))
-  if (!Object.hasOwn(MAGIC_BYTE_VALIDATORS, extension)) {
+  const extension = normalizeOpenInAppIconExtension(extname(filePath))
+  if (!extension) {
     return openInAppIconPickFailure('unsupportedFormat')
   }
 

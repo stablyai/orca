@@ -1,14 +1,15 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { encodeBrowserImageBlobToOpenInIconPng } from '@/lib/files/os-open/open-in-app-icon-encode'
+import { encodeBrowserImageBytesToOpenInIconPng } from '@/lib/files/os-open/open-in-app-icon-encode'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES } from '../../../../../shared/editor/launch/open-in-applications'
 import {
+  OPEN_IN_APP_ICON_MIME_BY_EXTENSION,
+  normalizeOpenInAppIconExtension,
   openInAppIconPickFailure,
+  validateOpenInAppIconHeader,
   type OpenInAppIconPickResult
 } from '../../../../../shared/editor/launch/open-in-app-icon-pick'
 import { resolveRuntimeFilePath } from '../workspaces/web-runtime-worktree-catalog'
-
-const BROWSER_APP_ICON_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'ico'])
 
 async function pathExistsOnRuntime(path: string): Promise<boolean> {
   try {
@@ -42,15 +43,33 @@ async function pickBrowserOpenInAppIcon(): Promise<OpenInAppIconPickResult> {
   if (!file) {
     return null
   }
-  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
-  if (!BROWSER_APP_ICON_EXTENSIONS.has(extension)) {
+  const dotIndex = file.name.lastIndexOf('.')
+  const extension =
+    dotIndex > 0 ? normalizeOpenInAppIconExtension(file.name.slice(dotIndex + 1)) : null
+  if (!extension) {
     return openInAppIconPickFailure('unsupportedFormat')
   }
   if (file.size > OPEN_IN_APP_ICON_MAX_UPLOAD_BYTES) {
     return openInAppIconPickFailure('tooLarge')
   }
 
-  const dataUrl = await encodeBrowserImageBlobToOpenInIconPng(file)
+  const bytes = await file
+    .arrayBuffer()
+    .then((buffer) => new Uint8Array(buffer))
+    .catch(() => null)
+  if (!bytes) {
+    return openInAppIconPickFailure('undecodable')
+  }
+
+  const headerFailure = validateOpenInAppIconHeader(bytes, extension)
+  if (headerFailure) {
+    return headerFailure
+  }
+
+  const dataUrl = await encodeBrowserImageBytesToOpenInIconPng(
+    bytes,
+    OPEN_IN_APP_ICON_MIME_BY_EXTENSION[extension]
+  )
   return dataUrl ? { dataUrl, fileName: file.name } : openInAppIconPickFailure('undecodable')
 }
 

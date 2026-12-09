@@ -2,6 +2,7 @@ import {
   OPEN_IN_APP_ICON_MAX_EDGE_PX,
   sanitizeOpenInAppIconDataUrl
 } from '../../../../../shared/editor/launch/open-in-applications'
+import { hasValidOpenInAppIconHeaderForMime } from '../../../../../shared/editor/launch/open-in-app-icon-pick'
 import { isRasterImagePreviewDimensions } from '../../../../../shared/file-preview/raster-image-preview-limits'
 
 function copyBytesToBlob(bytes: Uint8Array, mimeType: string): Blob {
@@ -10,8 +11,16 @@ function copyBytesToBlob(bytes: Uint8Array, mimeType: string): Blob {
   return new Blob([copy], { type: mimeType })
 }
 
-export async function encodeBrowserImageBlobToOpenInIconPng(blob: Blob): Promise<string | null> {
-  const objectUrl = URL.createObjectURL(blob)
+export async function encodeBrowserImageBytesToOpenInIconPng(
+  bytes: Uint8Array,
+  mimeType: string
+): Promise<string | null> {
+  // Validate format signature and header dimensions before browser image decoding runs.
+  if (!hasValidOpenInAppIconHeaderForMime(bytes, mimeType)) {
+    return null
+  }
+
+  const objectUrl = URL.createObjectURL(copyBytesToBlob(bytes, mimeType))
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image()
@@ -48,11 +57,4 @@ export async function encodeBrowserImageBlobToOpenInIconPng(blob: Blob): Promise
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
-}
-
-export async function encodeBrowserImageBytesToOpenInIconPng(
-  bytes: Uint8Array,
-  mimeType: string
-): Promise<string | null> {
-  return encodeBrowserImageBlobToOpenInIconPng(copyBytesToBlob(bytes, mimeType))
 }
