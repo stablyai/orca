@@ -104,8 +104,9 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     })
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
-  // Rotate starting offset per strip entry so a persistent failing prefix never starves later records.
+  // Rotate starting offset per strip entry and starting stripper across sweeps for fairness.
   const stripCursors = new Map<string, number>()
+  let stripperOffset = 0
 
   const isAtRest = (
     record: ChatFileCleanupRecord | null | undefined
@@ -247,7 +248,10 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     if (!records || records.length === 0) {
       return result
     }
-    for (const entry of strippers) {
+    const startStripper = stripperOffset % strippers.length
+    stripperOffset = (startStripper + 1) % strippers.length
+    for (let s = 0; s < strippers.length; s += 1) {
+      const entry = strippers[(startStripper + s) % strippers.length]
       let entryFailures = 0
       const startAt = (stripCursors.get(entry.name) ?? 0) % records.length
       for (let i = 0; i < records.length; i += 1) {
