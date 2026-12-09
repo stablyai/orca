@@ -15,6 +15,12 @@ export type AcceptedRendererMobileSnapshot = {
   rendererTabCount: number
   rendererTabIdentityKeys: ReadonlySet<string>
   titlePublisher?: SessionTitlePublisher
+  hostSelection?: {
+    windowId: number
+    rendererGeneration: string
+    tabId: string
+    chatSessionId: string | null
+  }
 } & Pick<RuntimeMobileSessionTabsSnapshot, 'worktreeInstanceId' | 'browserPageInventory'>
 
 export type RemovedMobileSessionWorktree = {

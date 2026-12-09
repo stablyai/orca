@@ -27,6 +27,33 @@ export abstract class RuntimeSessionTabsInventoryPublication extends OrcaRuntime
     )
   }
 
+  /** undefined: no known host selection; null: the selected tab is not a chat. */
+  hostSelectedChatSessionId(worktreeId: string): string | null | undefined {
+    if (!this.hasHostWindow() || this.getAuthoritativeSessionTabsInventoryEpoch() === null) {
+      return undefined
+    }
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (!snapshot?.activeTabId) {
+      return undefined
+    }
+    const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
+    const selection = accepted?.hostSelection
+    if (
+      this.mainWritesSessionRows(worktreeId) ||
+      !selection ||
+      selection.windowId !== this.authoritativeWindowId ||
+      selection.rendererGeneration !== this.rendererGeneration ||
+      snapshot.publicationEpoch !== accepted?.publicationEpoch ||
+      snapshot.activeTabId !== selection.tabId
+    ) {
+      return undefined
+    }
+    const active = snapshot.tabs.find((tab) => tab.id === selection.tabId)
+    const selectedChat =
+      active?.type === 'agent-session' ? active.sessionId : active ? null : undefined
+    return selectedChat === selection.chatSessionId ? selectedChat : undefined
+  }
+
   protected waitForSessionTabsInventoryPublication(signal?: AbortSignal): Promise<void> {
     if (this.getAuthoritativeSessionTabsInventoryEpoch() !== null) {
       return Promise.resolve()
