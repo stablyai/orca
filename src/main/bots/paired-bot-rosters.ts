@@ -19,8 +19,8 @@ const PairedRosterEntry = lazyZodSchema(() =>
     paused: z.boolean(),
     specialty: z.string().nullable(),
     linked: z.array(z.string()),
-    // Reporting lines on that server; an older server sends neither, and a malformed one reads as unsent.
-    reportsTo: PairedRosterRef.nullable().optional().catch(undefined),
+    // Reporting lines on that server, sent only where one exists; a malformed one reads as unsent.
+    reportsTo: PairedRosterRef.optional().catch(undefined),
     reports: z.array(PairedRosterRef).optional().catch(undefined)
   })
 )

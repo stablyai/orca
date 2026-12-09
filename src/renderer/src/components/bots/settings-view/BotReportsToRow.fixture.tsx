@@ -23,7 +23,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
 
 export const reportsToBot = defineFixture({ width: 520, render: () => <Row bot={reviewer} /> })
 
-// Chief has reports, so the row says they follow it.
+// Chief has reports, so the row names them: they follow it.
 export const reportsToOwner = defineFixture({ width: 520, render: () => <Row bot={chief} /> })
 
 // Release manager can pick You or Chief: PR review lead and Reviewer report to Chief already.

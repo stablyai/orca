@@ -1988,6 +1988,8 @@
     "settingsView": {
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
+      "reportsToBringsReports_one": "{{names}} reports to it and follows it to the bot you pick.",
+      "reportsToBringsReports_other": "{{names}} report to it and follow it to the bot you pick.",
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others"
     },

@@ -32483,8 +32483,9 @@
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
       "reportsTo": "Reports to",
-      "reportsToMovesReports": "Bots that report to it follow it to the bot you pick.",
-      "reportsToOwner": "You"
+      "reportsToOwner": "You",
+      "reportsToBringsReports_one": "{{names}} reports to it and follows it to the bot you pick.",
+      "reportsToBringsReports_other": "{{names}} report to it and follow it to the bot you pick."
     },
     "items": {
       "activity": {

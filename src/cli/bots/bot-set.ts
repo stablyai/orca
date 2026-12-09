@@ -80,7 +80,16 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         }
         throw error
       })
-    printResult(result, json, (value) => {
+    // The reports that follow it there; --json names them too.
+    const moved = (plan.ok ? plan.moved : []).flatMap((change) => {
+      const report = bots.find((entry) => entry.id === change.id)
+      return report ? [{ id: report.id, name: report.name }] : []
+    })
+    const shown = {
+      ...result,
+      result: { ...result.result, ...(moved.length > 0 ? { moved } : {}) }
+    }
+    printResult(shown, json, (value) => {
       const name = JSON.stringify(bot.name)
       const top = bots.find((entry) => entry.id === value.bot.reportsTo)
       if (!top) {
@@ -90,12 +99,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         manager && manager.id !== top.id
           ? ` ${JSON.stringify(manager.name)} reports to ${JSON.stringify(top.name)}, so ${name} is filed there too.`
           : ''
-      const moved = (plan.ok ? plan.moved : []).flatMap(
-        (change) => bots.find((entry) => entry.id === change.id)?.name ?? []
-      )
       const followed =
         moved.length > 0
-          ? ` Its own reports moved with it: ${moved.map((entry) => JSON.stringify(entry)).join(', ')}.`
+          ? ` Its own reports moved with it: ${moved.map((entry) => JSON.stringify(entry.name)).join(', ')}.`
           : ''
       return `${name} now reports to ${JSON.stringify(top.name)}.${filed}${followed}`
     })

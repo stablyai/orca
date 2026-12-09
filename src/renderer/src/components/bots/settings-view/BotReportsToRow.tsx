@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -32,23 +32,31 @@ export function BotReportsToSelect({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const managers = botManagers(bots)
   const manager = managers.get(bot.id)
   const choices = bots.filter((other) => {
     const plan = planBotReportsTo(bots, bot.id, other.id)
     return other.id === manager?.id || (plan.ok && plan.reportsTo === other.id)
   })
-  const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
+  const reports = bots.filter((other) => managers.get(other.id)?.id === bot.id)
   const title = t('bots.settingsView.reportsTo', 'Reports to')
   return (
     <SettingsInsetRow
       icon={<Network />}
       title={title}
       detail={
-        hasReports
+        reports.length > 0
           ? t(
-              'bots.settingsView.reportsToMovesReports',
-              'Bots that report to it follow it to the bot you pick.'
+              'bots.settingsView.reportsToBringsReports',
+              '{{names}} report to it and follow it to the bot you pick.',
+              {
+                count: reports.length,
+                names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+                  reports.map((report) => report.name)
+                ),
+                defaultValue_one: '{{names}} reports to it and follows it to the bot you pick.'
+              }
             )
           : undefined
       }

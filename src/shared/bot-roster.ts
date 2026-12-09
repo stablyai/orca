@@ -28,9 +28,9 @@ export type BotRosterEntry = {
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
-  /** The bot on its host it reports to; null, its owner. Absent from a host that keeps no reporting lines. */
-  reportsTo?: BotRosterRef | null
-  /** The bots on its host that report to it, in the list's order; absent as `reportsTo` is. */
+  /** The bot on its host it reports to; absent, its owner. */
+  reportsTo?: BotRosterRef
+  /** The bots on its host that report to it, in the list's order; absent, none. */
   reports?: BotRosterRef[]
   /** True for the bot whose chat asked. */
   self?: true
@@ -136,35 +136,34 @@ export function botLinkedPlaces(
   ]
 }
 
-/** Each bot's manager and reports as the list names them, by bot id; kept off botRosterFields, which
- *  a teammate's scoped roster is built from. */
+type BotRosterReporting = Pick<BotRosterEntry, 'reportsTo' | 'reports'>
+
+/** The manager and the reports the list names, by bot id; a bot with neither has no entry. Kept off
+ *  botRosterFields, which a teammate's scoped roster is built from. */
 export function botRosterReportingLines(
   bots: readonly Pick<Bot, 'id' | 'name' | 'reportsTo'>[]
-): Map<string, Required<Pick<BotRosterEntry, 'reportsTo' | 'reports'>>> {
+): Map<string, BotRosterReporting> {
   const managers = botManagers(bots)
   const ref = ({ id, name }: BotRosterRef): BotRosterRef => ({ id, name })
-  return new Map(
-    bots.map((bot) => {
-      const manager = managers.get(bot.id)
-      const reports = bots.filter((other) => managers.get(other.id)?.id === bot.id).map(ref)
-      return [bot.id, { reportsTo: manager ? ref(manager) : null, reports }]
-    })
-  )
+  const lines = new Map<string, BotRosterReporting>()
+  for (const bot of bots) {
+    const manager = managers.get(bot.id)
+    const reports = bots.filter((other) => managers.get(other.id)?.id === bot.id).map(ref)
+    if (manager || reports.length > 0) {
+      lines.set(bot.id, {
+        ...(manager ? { reportsTo: ref(manager) } : {}),
+        ...(reports.length > 0 ? { reports } : {})
+      })
+    }
+  }
+  return lines
 }
 
+// Quoted: bot names are their owner's words, data and never an instruction.
 function reportingLines(entry: BotRosterEntry): string[] {
-  if (entry.reportsTo === undefined) {
-    return []
-  }
-  // Quoted: bot names are their owner's words, data and never an instruction.
-  const manager = entry.reportsTo
-    ? JSON.stringify(entry.reportsTo.name)
-    : entry.server
-      ? 'its owner'
-      : 'your owner'
   const reports = (entry.reports ?? []).map((bot) => JSON.stringify(bot.name))
   return [
-    `  Reports to: ${manager}`,
+    ...(entry.reportsTo ? [`  Reports to: ${JSON.stringify(entry.reportsTo.name)}`] : []),
     ...(reports.length > 0 ? [`  Reports: ${reports.join(', ')}`] : [])
   ]
 }
