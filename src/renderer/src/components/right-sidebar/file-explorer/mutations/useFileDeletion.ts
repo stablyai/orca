@@ -10,6 +10,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
+  withoutDeletedRecentlyClosedEditorTabs,
   type FileExplorerDeletionEditor
 } from './file-explorer-deletion-editors'
 import {
@@ -36,12 +37,13 @@ import {
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import { readDeleteUndoSnapshot } from './file-explorer-delete-undo-snapshot'
 import { translate } from '@/i18n/i18n'
+import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
   openFiles: FileExplorerDeletionEditor[]
-  closeFile: (fileId: string) => void
+  closeFile: (fileId: string, opts?: { captureRecentlyClosed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
@@ -181,9 +183,17 @@ export function useFileDeletion({
               })
             }
 
+            // A deleted file is not a tab the user closed, so Reopen Closed Tab must not offer it.
             for (const file of filesToClose) {
-              closeFile(file.id)
+              closeFile(file.id, { captureRecentlyClosed: false })
             }
+            useAppStore.setState((current) =>
+              withoutDeletedRecentlyClosedEditorTabs(
+                current,
+                node.path,
+                editorMoveOwnerFromContext(fileContext, activeWorktreeId ?? undefined)
+              )
+            )
 
             if (activeWorktreeId) {
               useAppStore.setState((state) => {

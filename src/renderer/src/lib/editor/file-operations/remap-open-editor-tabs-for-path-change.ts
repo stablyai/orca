@@ -91,7 +91,7 @@ function splitAbsolutePath(path: string): { prefix: string; segments: string[] }
 }
 
 // Reconstruct the original-case relative suffix: equivalent UNC aliases/duplicate separators have different raw lengths, so slicing fromPath.length fabricates paths. Preserve POSIX backslashes and emit destination flavor.
-function computeMovedPath(fromPath: string, toPath: string, filePath: string): string {
+export function computeMovedPath(fromPath: string, toPath: string, filePath: string): string {
   const suffix = relativePathInsideRoot(fromPath, filePath)
   if (suffix === null) {
     // Selection already matched, so this is unreachable; degrade to the raw splice.
@@ -142,7 +142,7 @@ function getRelativePathFromRoot(rootPath: string, candidatePath: string): strin
   ].join('/')
 }
 
-function getUpdatedRelativePath({
+export function getUpdatedRelativePath({
   filePath,
   relativePath,
   worktreeId,
