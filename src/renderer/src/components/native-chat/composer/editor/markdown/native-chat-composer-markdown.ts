@@ -52,6 +52,10 @@ export function configureComposerMarkdown(
   }
 }
 
+export function composerMarkdownEnabled(editor: Editor): boolean {
+  return settingsByEditor.get(editor)?.enabled === true
+}
+
 /** Rewrites a code block's language, as typing it after the fence would. The block is found
  *  again by its fence line, so edits made while the picker was open are respected. */
 export function setComposerCodeLanguage(
