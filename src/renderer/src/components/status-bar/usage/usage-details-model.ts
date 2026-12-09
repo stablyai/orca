@@ -1,5 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { extractUsageReadingWindows } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -22,6 +25,18 @@ import { validResetAt } from './usage-reset-caption'
 
 const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000
 
+// Readings are immutable snapshots, so clock ticks and re-renders reuse one extraction per reading.
+const readingKeysByLimits = new WeakMap<ProviderRateLimits, Map<RateLimitWindow, string>>()
+
+function readingWindowKeys(limits: ProviderRateLimits): Map<RateLimitWindow, string> {
+  let keys = readingKeysByLimits.get(limits)
+  if (!keys) {
+    keys = new Map(extractUsageReadingWindows(limits).map((e) => [e.window, e.windowKey]))
+    readingKeysByLimits.set(limits, keys)
+  }
+  return keys
+}
+
 export type UsageDetailsAccountWindow = {
   key: string
   readingWindowKey: string
@@ -33,6 +48,7 @@ export type UsageDetailsAccountWindow = {
 
 export type UsageDetailsAccountRow = {
   id: string
+  readingsAccountId?: string
   label: string
   sub: string | null
   active: boolean
@@ -79,19 +95,14 @@ export function buildAccountRowFromLimits(options: {
 }): UsageDetailsAccountRow {
   const { id, label, sub, active, limits, isFetching, now, t } = options
   const sections = limits ? usedSections(limits, t) : []
-  const readingKeys = new Map(
-    (limits ? extractUsageReadingWindows(limits) : []).map((entry) => [
-      entry.window,
-      entry.windowKey
-    ])
-  )
+  const readingKeys = limits ? readingWindowKeys(limits) : null
   const seenLabels = new Map<string, number>()
   const windows: UsageDetailsAccountWindow[] = sections.map((section) => {
     const occurrence = seenLabels.get(section.label) ?? 0
     seenLabels.set(section.label, occurrence + 1)
     return {
       key: occurrence === 0 ? section.label : `${section.label}#${occurrence}`,
-      readingWindowKey: readingKeys.get(section.window) ?? section.label,
+      readingWindowKey: readingKeys?.get(section.window) ?? section.label,
       label: section.label,
       usedPercent: section.window.usedPercent,
       windowMinutes: section.window.windowMinutes,
