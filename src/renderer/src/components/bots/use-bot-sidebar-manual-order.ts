@@ -1,5 +1,11 @@
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { useMemo } from 'react'
-import { botSidebarManualSlots } from '../../../../shared/bots/bot-sidebar-manual-slots'
+import {
+  botSidebarDropWrites,
+  botSidebarManualSlots
+} from '../../../../shared/bots/bot-sidebar-manual-slots'
 import { botSidebarPinKey } from '../../../../shared/bots/bot-sidebar-view'
 import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 
@@ -26,6 +32,24 @@ export function useBotSidebarManualOrder(
     () => manual.ids.flatMap((id) => savedEntries.find((entry) => entry.id === id) ?? []),
     [manual, savedEntries]
   )
-  const manualSlots = manual.slots
-  return { dragEntries, manualSlots }
+  const t = useTranslate()
+  const commitDrop = (
+    updates: readonly { groupId: string; tabOrder: number }[],
+    commitOrder: (id: string, rank: number) => void
+  ): void => {
+    const writes = botSidebarDropWrites(manual, updates)
+    if (
+      writes.some(({ id }) => {
+        const entry = savedEntries.find((row) => row.id === id)!
+        return readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
+      })
+    ) {
+      toast.error(t('bots.row.disconnected', 'Disconnected'))
+      return
+    }
+    for (const write of writes) {
+      commitOrder(write.id, write.sidebarOrder)
+    }
+  }
+  return { dragEntries, manual, commitDrop }
 }

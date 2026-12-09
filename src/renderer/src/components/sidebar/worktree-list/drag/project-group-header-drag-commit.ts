@@ -7,10 +7,16 @@ import type { RootProjectHeaderDrag } from './root-project-header-drop'
 
 export function commitProjectGroupHeaderDragDrop(
   args: RootProjectHeaderDrag & {
-    session: ProjectGroupHeaderDragSession
+    session: Pick<
+      ProjectGroupHeaderDragSession,
+      'rootProjectHeaderKeys' | 'groupId' | 'sidebarProjectGroupHeaderIds'
+    >
     sidebarDropIndex: number
     projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
     onCommitProjectGroupTabOrder: (groupId: string, tabOrder: number) => void
+    onCommitProjectGroupTabOrders?: (
+      updates: readonly { groupId: string; tabOrder: number }[]
+    ) => void
   }
 ): void {
   if (args.session.rootProjectHeaderKeys) {
@@ -27,6 +33,10 @@ export function commitProjectGroupHeaderDragDrop(
     sidebarDropIndex: args.sidebarDropIndex,
     projectGroupById: args.projectGroupById
   })
+  if (args.onCommitProjectGroupTabOrders) {
+    args.onCommitProjectGroupTabOrders(updates)
+    return
+  }
   for (const update of updates) {
     args.onCommitProjectGroupTabOrder(update.groupId, update.tabOrder)
   }

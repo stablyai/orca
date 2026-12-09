@@ -31,6 +31,7 @@ export function useProjectGroupHeaderDrag({
   sidebarProjectGroupHeaderIdsByBucket,
   projectGroupById,
   onCommitProjectGroupTabOrder,
+  onCommitProjectGroupTabOrders,
   rootProjectHeaderKeys,
   onCommitRootProjectOrder,
   getScrollContainer,
@@ -46,6 +47,8 @@ export function useProjectGroupHeaderDrag({
   projectGroupByIdRef.current = projectGroupById
   const onCommitProjectGroupTabOrderRef = useRef(onCommitProjectGroupTabOrder)
   onCommitProjectGroupTabOrderRef.current = onCommitProjectGroupTabOrder
+  const onCommitOrdersRef = useRef(onCommitProjectGroupTabOrders)
+  onCommitOrdersRef.current = onCommitProjectGroupTabOrders
   const rootDragRef = useRef({ rootProjectHeaderKeys, onCommitRootProjectOrder })
   useLayoutEffect(() => {
     rootDragRef.current = { rootProjectHeaderKeys, onCommitRootProjectOrder }
@@ -157,7 +160,8 @@ export function useProjectGroupHeaderDrag({
         sidebarDropIndex,
         onCommitRootProjectOrder: rootDragRef.current.onCommitRootProjectOrder,
         projectGroupById: projectGroupByIdRef.current,
-        onCommitProjectGroupTabOrder: onCommitProjectGroupTabOrderRef.current
+        onCommitProjectGroupTabOrder: onCommitProjectGroupTabOrderRef.current,
+        onCommitProjectGroupTabOrders: onCommitOrdersRef.current
       })
     },
     [cancelAutoscroll]

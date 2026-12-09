@@ -169,7 +169,11 @@ export function SidebarBotsSection({
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const pinnedBotIds = useAppStore((s) => s.botSidebarView.pinnedBotIds)
-  const { dragEntries, manualSlots } = useBotSidebarManualOrder(savedEntries, entries, pinnedBotIds)
+  const { dragEntries, manual, commitDrop } = useBotSidebarManualOrder(
+    savedEntries,
+    entries,
+    pinnedBotIds
+  )
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragEntries.map(({ id }) => id)]]),
     [dragEntries]
@@ -182,17 +186,15 @@ export function SidebarBotsSection({
           entry.id,
           {
             parentGroupId: null,
-            tabOrder: pinnedBotIds?.length
-              ? index
-              : ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
+            tabOrder: manual.tabOrders[index]!
           }
         ])
       ),
-    [dragEntries, pinnedBotIds]
+    [dragEntries, manual]
   )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
-      const entry = dragEntries.find((candidate) => candidate.id === id)
+      const entry = savedEntries.find((candidate) => candidate.id === id)
       // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
         !entry ||
@@ -204,17 +206,18 @@ export function SidebarBotsSection({
         entry.kind === 'group'
           ? callBotRpc(entry.group, 'bots.groups.reorder', {
               groupId: entry.group.id,
-              sidebarOrder: manualSlots[sidebarOrder]!
+              sidebarOrder: sidebarOrder
             })
-          : updateBot(entry.bot, { sidebarOrder: manualSlots[sidebarOrder]! })
+          : updateBot(entry.bot, { sidebarOrder: sidebarOrder })
       saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
     },
-    [dragEntries, manualSlots]
+    [savedEntries]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: commitOrder,
+    onCommitProjectGroupTabOrders: (updates) => commitDrop(updates, commitOrder),
     getScrollContainer: () => listRef.current
   })
   const listShown = !collapsed && entries.length > 0
