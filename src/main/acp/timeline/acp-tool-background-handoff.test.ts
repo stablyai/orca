@@ -77,6 +77,16 @@ it('bounds unverifiable idle holds while still allowing late completion to revis
   expect(handoff.hasUnverified(5_000 + holdMs - 1)).toBe(true)
   expect(handoff.hasUnverified(5_000 + holdMs)).toBe(false)
 
+  // Fresh progress after expiry renews the bounded hold.
+  handoff.update(
+    { toolCallId: 'sched-err', status: 'in_progress' },
+    GENERIC_ACP_DIALECT,
+    5_000 + holdMs + 100,
+    () => undefined
+  )
+  expect(handoff.hasUnverified(5_000 + holdMs + 100 + holdMs - 1)).toBe(true)
+  expect(handoff.hasUnverified(5_000 + holdMs + 100 + holdMs)).toBe(false)
+
   // After expiry demotes the entry to bounded settled history, a late terminal update still revises it.
   expect(
     handoff.update(
@@ -100,4 +110,14 @@ it('bounds unverifiable idle holds while still allowing late completion to revis
       () => 'LATE_OK'
     )
   ).toMatchObject({ taskId: 'sched-reconcile', state: 'done', summary: 'LATE_OK' })
+
+  // Expired unverifiable holds are pruned during writes/demoteInTurn even when hasUnverified() is
+  // never called, so long-lived sessions cannot accumulate them unboundedly.
+  const pruned = new AcpToolBackgroundHandoff()
+  for (let i = 0; i < 200; i += 1) {
+    pruned.handoff(`fail-${i}`, body, {}, {}, { unverifiable: true, at: i * (holdMs + 1) })
+  }
+  pruned.demoteInTurn('t', 200 * (holdMs + 1))
+  expect(pruned.has('fail-0')).toBe(false)
+  expect(pruned.has('fail-199')).toBe(true)
 })

@@ -10,18 +10,17 @@ import type {
   ProviderTimelineTextItem
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { z } from 'zod'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AcpChildSessionReport,
   AcpDialect,
   AcpDialectNotification
 } from '../acp-dialects/acp-dialect'
-import type { SessionNotification, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import { AcpChildActiveCalls } from './acp-child-active-calls'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import { acpNamedTextKey } from './acp-turn-messages'
@@ -39,15 +38,16 @@ export class AcpChildSessions {
   private readonly running = new Set<string>()
   /** Live children whose execution has started, so closing their session interrupts it. */
   private readonly executing = new Set<string>()
-  /** Backgroundable running calls attributed to each child (bounded to protect against orphans). */
-  private readonly activeCalls = new BoundedMap<string, Set<string>>({ maxEntries: 128 })
+  private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
     private readonly rootSessionId: string,
     private readonly dialect: AcpDialect,
     private readonly subagents: AcpSubagents,
     private readonly tools: AcpToolTimeline
-  ) {}
+  ) {
+    this.activeCalls = new AcpChildActiveCalls(dialect, subagents, tools)
+  }
 
   live(): readonly string[] {
     return [...this.running]
@@ -67,23 +67,12 @@ export class AcpChildSessions {
     }
   }
 
-  hasActiveCalls(): boolean {
-    for (const [agentId, calls] of this.activeCalls.entries()) {
-      if (calls.size === 0 || this.subagents.isEnded(agentId)) {
-        this.activeCalls.delete(agentId)
-        continue
-      }
-      if (this.subagents.has(agentId)) {
-        return true
-      }
-    }
-    return false
-  }
+  hasActiveCalls = (): boolean => this.activeCalls.hasActive()
 
   reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
     const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
     if (this.subagents.isEnded(id)) {
-      this.activeCalls.delete(id)
+      this.activeCalls.clearChild(id)
     }
     return events
   }
@@ -116,7 +105,7 @@ export class AcpChildSessions {
       }
       const state = this.dialect.subagentSessionEnd?.(method, params)
       if (state) {
-        this.activeCalls.delete(id)
+        this.activeCalls.clearChild(id)
       }
       return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
     }
@@ -178,6 +167,7 @@ export class AcpChildSessions {
       return events
     }
     if (child.state === undefined || acpSubagentOutcome(child.state) === undefined) {
+      this.activeCalls.promote(child.agentId)
       if (child.state !== undefined || !known) {
         this.running.add(child.agentId)
       }
@@ -189,7 +179,7 @@ export class AcpChildSessions {
       this.running.delete(child.agentId)
       this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
-      this.activeCalls.delete(child.agentId)
+      this.activeCalls.clearChild(child.agentId)
       events.push(
         ...this.closeText(`${child.agentId}:assistant`),
         ...this.closeText(`${child.agentId}:reasoning`)
@@ -250,7 +240,7 @@ export class AcpChildSessions {
         first.body.kind === 'tool-call'
           ? first.body
           : undefined
-      this.trackChildCall(producer.agentId, update, toolBody)
+      this.activeCalls.observe(producer.agentId, update, toolBody)
     } else {
       return []
     }
@@ -274,51 +264,6 @@ export class AcpChildSessions {
       text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
       final: true
     })
-  }
-
-  private trackChildCall(
-    agentId: string,
-    update: ToolCallUpdate,
-    toolBody: AgentJournalToolCallItem | undefined
-  ): void {
-    const terminal =
-      update.status === 'completed' ||
-      update.status === 'failed' ||
-      toolBody?.state === 'completed' ||
-      toolBody?.state === 'failed'
-    if (terminal) {
-      const calls = this.activeCalls.get(agentId)
-      if (calls) {
-        calls.delete(update.toolCallId)
-        if (calls.size === 0) {
-          this.activeCalls.delete(agentId)
-        }
-      }
-      return
-    }
-    const state = this.tools.callState(update.toolCallId)
-    if (
-      !this.dialect.reactiveWakeups ||
-      update.status === 'pending' ||
-      state?.pending === true ||
-      this.subagents.isEnded(agentId)
-    ) {
-      return
-    }
-    const name = toolBody?.name ?? update.name ?? ''
-    if (
-      update.kind !== 'execute' &&
-      state?.execute !== true &&
-      !this.dialect.canOutliveFailedTurn?.({ name })
-    ) {
-      return
-    }
-    let calls = this.activeCalls.get(agentId)
-    if (!calls) {
-      calls = new Set()
-      this.activeCalls.set(agentId, calls)
-    }
-    calls.add(update.toolCallId)
   }
 
   private closeText(slot: string): ProviderTimelineEvent[] {

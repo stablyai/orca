@@ -76,6 +76,8 @@ export class AcpToolBackgroundHandoff {
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
     }
     if (options?.unverifiable === true) {
+      const now = options.at ?? Date.now()
+      this.pruneExpiredUnverified(now)
       const task: AcpBackgroundTaskUpdate = {
         ...baseTask,
         state: 'unverifiable',
@@ -87,7 +89,7 @@ export class AcpToolBackgroundHandoff {
         state: 'unverifiable',
         update: task,
         liveInTurn: false,
-        holdUntil: (options.at ?? Date.now()) + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+        holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
       return {
         event: {
@@ -137,6 +139,10 @@ export class AcpToolBackgroundHandoff {
 
   /** Calls left unverifiable by a non-cancel turn failure hold idle eviction for a bounded window. */
   hasUnverified(now = Date.now()): boolean {
+    return this.pruneExpiredUnverified(now)
+  }
+
+  private pruneExpiredUnverified(now: number): boolean {
     let found = false
     for (const [taskId, entry] of this.active) {
       if (entry.state !== 'unverifiable') {
@@ -199,6 +205,15 @@ export class AcpToolBackgroundHandoff {
         return held.update
       }
       if (latched) {
+        // Fresh progress proves a demoted unverifiable task is still alive: renew its bounded hold.
+        this.settled.delete(normalized.toolCallId)
+        this.pruneExpiredUnverified(at)
+        this.active.set(normalized.toolCallId, {
+          state: 'unverifiable',
+          update: latched.update,
+          liveInTurn: latched.liveInTurn,
+          holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+        })
         return latched.update
       }
       return { taskId: normalized.toolCallId, state: 'working' }
@@ -225,6 +240,9 @@ export class AcpToolBackgroundHandoff {
     state: 'idle' | 'unverifiable',
     at: number
   ): AcpBackgroundTaskUpdate[] {
+    if (state === 'unverifiable') {
+      this.pruneExpiredUnverified(at)
+    }
     const updates: AcpBackgroundTaskUpdate[] = []
     for (const [taskId, entry] of this.active) {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
@@ -264,7 +282,8 @@ export class AcpToolBackgroundHandoff {
   }
 
   /** Drop live-dock visibility when a normal turn ends with an in-turn task still running (e.g. daemon). */
-  demoteInTurn(turn: string): string[] {
+  demoteInTurn(turn: string, at = Date.now()): string[] {
+    this.pruneExpiredUnverified(at)
     const demoted: string[] = []
     for (const [taskId, entry] of this.active) {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {

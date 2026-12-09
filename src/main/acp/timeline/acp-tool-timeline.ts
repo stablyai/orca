@@ -130,20 +130,6 @@ export class AcpToolTimeline {
   hidesBackgroundTaskFromChildWork = (taskId: string): boolean =>
     this.backgrounded.hidesFromChildWork(taskId)
 
-  /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
-  settleInTurnBackgrounded = (
-    turn: string,
-    state: 'idle' | 'unverifiable',
-    at: number
-  ): AcpBackgroundTaskUpdate[] => this.backgrounded.settleInTurn(turn, state, at)
-
-  /** Keep live-dock ownership for in-turn tasks when a turn yields directly to a concurrent steer. */
-  transferInTurnBackgrounded = (fromTurn: string, toTurn: string): void =>
-    this.backgrounded.transferInTurn(fromTurn, toTurn)
-
-  /** Remove live-dock visibility for in-turn tasks still running when a normal turn ends. */
-  demoteInTurnBackgrounded = (turn: string): string[] => this.backgrounded.demoteInTurn(turn)
-
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {
     return (
@@ -314,8 +300,14 @@ export class AcpToolTimeline {
   callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>
     this.tools.get(toolCallId)
 
-  running = (turn: string): boolean =>
-    Array.from(this.tools.values()).some((snapshot) => snapshot.turn === turn)
+  running(turn: string): boolean {
+    for (const snapshot of this.tools.values()) {
+      if (snapshot.turn === turn) {
+        return true
+      }
+    }
+    return false
+  }
 
   runningIds(turn: string): string[] {
     return [...this.tools].filter(([, snapshot]) => snapshot.turn === turn).map(([id]) => id)

@@ -69,13 +69,13 @@ export class AcpAgentTurns {
     const join = { thread, turn }
     if (ending.cancel !== undefined || ending.stopReason === 'cancelled') {
       return this.backgroundTasks.translate(
-        this.tools.settleInTurnBackgrounded(turn, 'idle', ending.at),
+        this.tools.backgrounded.settleInTurn(turn, 'idle', ending.at),
         join
       )
     }
     if (ending.stopReason !== 'end_turn') {
       const settled = this.backgroundTasks.translate(
-        this.tools.settleInTurnBackgrounded(turn, 'unverifiable', ending.at),
+        this.tools.backgrounded.settleInTurn(turn, 'unverifiable', ending.at),
         join
       )
       const filter = this.dialect.canOutliveFailedTurn
@@ -91,7 +91,7 @@ export class AcpAgentTurns {
     }
     const { nextTurn } = ending
     if (nextTurn !== undefined) {
-      this.tools.transferInTurnBackgrounded(turn, nextTurn)
+      this.tools.backgrounded.transferInTurn(turn, nextTurn)
     } else {
       this.demote(turn, ending.at)
     }
@@ -117,6 +117,6 @@ export class AcpAgentTurns {
 
   /** Remove live-dock visibility for in-turn tasks still running when their turn closes. */
   demote(turn: string, at: number): void {
-    this.backgroundTasks.removeLive(this.tools.demoteInTurnBackgrounded(turn), at)
+    this.backgroundTasks.removeLive(this.tools.backgrounded.demoteInTurn(turn, at), at)
   }
 }

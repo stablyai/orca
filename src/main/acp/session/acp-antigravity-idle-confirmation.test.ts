@@ -371,6 +371,21 @@ describe('Antigravity ACP idle confirmation', () => {
       expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
     )
 
+    // Heavy churn from distinct unregistered child IDs must never evict a registered child's call.
+    for (let i = 0; i < 130; i += 1) {
+      const orphanId = `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
+      chat.notify({
+        sessionUpdate: 'tool_call',
+        toolCallId: `${orphanId}:sched`,
+        name: 'schedule',
+        title: 'Run schedule',
+        kind: 'other',
+        status: 'in_progress'
+      })
+    }
+    await chat.waitForToolCall('00000000-0000-0000-0000-000000000129:sched')
+    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+
     // Cancelling an unrelated root prompt (e.g. permission-card Cancel) must not drop protection
     // for a still-live child.
     const rootSend = chat.rig.send('Check something else.')
