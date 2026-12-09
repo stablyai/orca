@@ -89,7 +89,7 @@ export class MobileDesktopRelay {
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
     if (refusal) {
-      return phone.reply(refusal)
+      return phone.reply(refusal, request.method)
     }
     let link: RelayLink
     try {
@@ -99,13 +99,14 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message))
+      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
       return
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
     link.replies.noteForwarded(request.id, {
+      method: request.method,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
@@ -118,7 +119,7 @@ export class MobileDesktopRelay {
       request,
       frame,
       isCurrent: () => this.isCurrent(link),
-      replyPhone: (reply) => phone.reply(reply)
+      replyPhone: (reply, method) => phone.reply(reply, method)
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
@@ -224,11 +225,7 @@ export class MobileDesktopRelay {
     method: string
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
-    for (;;) {
-      const existing = this.links.get(key)
-      if (!existing) {
-        break
-      }
+    for (let existing = this.links.get(key); existing; existing = this.links.get(key)) {
       let endedHere = false
       const carries = await existing.carries(method, this.options.hosts, (refusal) => {
         if (this.links.get(key) === existing) {
@@ -247,6 +244,10 @@ export class MobileDesktopRelay {
         return existing
       }
       break
+    }
+    // Closed mid-routing: closePhoneConnection already ran, so nothing would end a new link.
+    if (phone.connected?.() === false) {
+      throw unavailable('The relayed request was cancelled.')
     }
     const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
       this.open(opening, method)

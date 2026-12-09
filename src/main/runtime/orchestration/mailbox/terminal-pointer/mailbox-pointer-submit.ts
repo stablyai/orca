@@ -112,7 +112,9 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      // A deferred resume verifies the composer itself, so only a first Enter checks the clock.
       const typedSincePointer =
+        !(input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) &&
         input.flight.pointerWriteStartedAt !== undefined &&
         (deps.readLastDrivingInputAt?.(input.ptyId) ?? -Infinity) >=
           input.flight.pointerWriteStartedAt

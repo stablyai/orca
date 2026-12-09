@@ -11,6 +11,7 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
@@ -32,6 +33,7 @@ import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-hand
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -97,7 +99,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw error
+        throw await explainRefusedReadDir(error, args, store)
       }
     }
   )
@@ -198,7 +200,7 @@ export function registerFilesystemReadHandlers(
         access?: LocalFileAccess
         wakeWslDistro?: boolean
       }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<PathStat> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -207,7 +209,12 @@ export function registerFilesystemReadHandlers(
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+          return {
+            size: stats.size,
+            isDirectory: stats.isDirectory(),
+            mtime: stats.mtimeMs,
+            mode: stats.mode & 0o777
+          }
         },
         { wake: args.wakeWslDistro === true }
       )

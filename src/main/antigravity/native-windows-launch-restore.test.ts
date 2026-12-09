@@ -189,16 +189,51 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
   disposeOld()
   await vi.waitFor(() => expect(readNative()).toBe(bTyped))
 
-  // An unsaved external sign-in is refused on Google-account launch, but gcloud (AGY_ADC_AUTH=1) is not blocked.
+  // An identified unsaved external sign-in is auto-saved and launched without overwriting native,
+  // while an unidentified external sign-in is still refused (and gcloud AGY_ADC_AUTH=1 is never blocked).
   const unsaved = credential('c', 6)
   writeNative(unsaved)
+  const c = await prepareAntigravityAccountForLaunch({ command: 'agy.EXE' })
+  expect(c).toBeTruthy()
+  expect(c).not.toBe(b)
+  expect(readNative()).toBe(unsaved)
+  expect(await service.listAccounts()).toMatchObject({
+    activeAccountId: c,
+    selectedAccountId: c,
+    accounts: [
+      { id: a, subject: 'a' },
+      { id: b, subject: 'b' },
+      { id: c, subject: 'c' }
+    ]
+  })
+  // Chat launch also auto-saves an identified unsaved login and updates AGY_HOST_SELECTION.
+  const unsavedD = credential('d', 7)
+  writeNative(unsavedD)
+  const chatLogin = await restoreSelectedAntigravityAccount({})
+  expect('foreign' in chatLogin).toBe(false)
+  if (!('foreign' in chatLogin)) {
+    expect(chatLogin.failure).toBeUndefined()
+    expect(chatLogin.key).toBe(chatLogin.target)
+    expect(chatLogin.key).not.toBe(c)
+    expect(AGY_HOST_SELECTION.current()).toBe(chatLogin.key)
+  }
+  expect(readNative()).toBe(unsavedD)
+  const unidentified = JSON.stringify({
+    auth_method: 'consumer',
+    token: {
+      access_token: 'synthetic-7',
+      refresh_token: 'refresh-unknown',
+      expiry: '2020-01-01T00:00:00Z'
+    }
+  })
+  writeNative(unidentified)
   await expect(prepareAntigravityAccountForLaunch({ command: 'agy.EXE' })).rejects.toThrow(
     'native Antigravity account changed'
   )
   expect(
     await prepareAntigravityAccountForLaunch({ command: 'agy.EXE', env: { AGY_ADC_AUTH: '1' } })
   ).toBeUndefined()
-  expect(readNative()).toBe(unsaved)
+  expect(readNative()).toBe(unidentified)
 })
 
 it('preserves a concurrent standalone Windows sign-in across direct writes and automatic restores', async () => {

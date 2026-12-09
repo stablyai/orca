@@ -22,10 +22,9 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
-import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -75,6 +74,7 @@ export async function openCodexStructuredSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { input, deps, launch, sessions, acquisitions, attempt, connection, translator } = start
   const sessionId = input.identity.sessionId
+  const log = { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
   const generation = attempt.acquisitionGeneration
   if (
     generation === undefined ||
@@ -99,19 +99,13 @@ export async function openCodexStructuredSession(
   )
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : null
+  const opening = await waitForPromiseWithSignal(
+    withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs),
+    openInput.signal
+  )
   current()
   const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
-    ),
+    codexBotTools.withCodexBotToolsAndSkills(connection, opening, log),
     openInput.signal
   )
   current()
@@ -120,12 +114,11 @@ export async function openCodexStructuredSession(
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
   const opened = await waitForPromiseWithSignal(
-    openCodexThread(
+    codexBotTools.openCodexThreadFitted(
       connection,
       { ...threadLaunch, commandEnv },
-      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
-      deps.requestTimeoutMs ?? null,
-      openInput.signal
+      { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
+      log
     ),
     openInput.signal
   )

@@ -18,6 +18,7 @@ import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
+import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
   stampQuestionTakes,
@@ -72,6 +73,12 @@ export function botAnswerOf(
       'already_answered',
       "You already answered that request, so send new mail if there's more to say."
     )
+  }
+  // Settle any open same-agent pass-on mail so the other chat's turn end never sends a false fallback.
+  if (record.purpose === 'question') {
+    for (const passedId of passedOnRequestIds(db, original.id)) {
+      db.recordBotAnswer(passedId)
+    }
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
@@ -166,6 +173,16 @@ export async function settleBotRequestFailure(
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
+    return
+  }
+  if (
+    failure.kind === 'turn' &&
+    error?.kind === 'usageLimitReached' &&
+    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
+      failure.sessionId,
+      failure.id
+    )) === 'moved'
+  ) {
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
