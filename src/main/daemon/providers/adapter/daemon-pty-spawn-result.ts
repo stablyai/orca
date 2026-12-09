@@ -7,6 +7,7 @@ import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { openOrAdoptNewSessionHistory } from './daemon-pty-history-seed-source'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -229,25 +230,24 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     if (this.historyManager && !historyRecovery.identityChanged && result.isNew) {
-      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      await this.historyManager.openSession(sessionId, {
+      await openOrAdoptNewSessionHistory({
+        historyPath: this.historyPath,
+        historyManager: this.historyManager,
+        sessionId,
+        sourceSessionId: opts.historySeedFromSessionId,
+        historySeeded: result.historySeeded,
+        hasSeedSegments: Boolean(context.historySeedSegments?.length),
         cwd: effectiveCwd ?? '',
         cols: effectiveCols,
         rows: effectiveRows,
-        ...(recoveryFreeze ? { recoveryFreeze } : {}),
-        ...(historyRecovery.unreadableSessionId === sessionId
-          ? { quarantineUnreadableRecovery: true }
-          : {})
+        recoveryFreeze: takeHistoryRecoveryFreeze(historyRecovery, sessionId),
+        quarantineUnreadableRecovery: historyRecovery.unreadableSessionId === sessionId,
+        markNeedsFullCheckpoint: () => {
+          this.sessionsNeedingFullCheckpoint.add(sessionId)
+          this.lastFullCheckpointAt.delete(sessionId)
+          this.markSessionDirty(sessionId)
+        }
       })
-      if (
-        context.historySeedSegments &&
-        context.historySeedSegments.length > 0 &&
-        result.historySeeded === true
-      ) {
-        // Persist the seeded scrollback on the first checkpoint instead of only post-spawn output.
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        this.markSessionDirty(sessionId)
-      }
     } else if (
       this.historyManager &&
       !historyRecovery.identityChanged &&

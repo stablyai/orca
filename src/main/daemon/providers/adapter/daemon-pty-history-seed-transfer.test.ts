@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import { HistoryReader } from '../../history/restoration/history-reader'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
 
@@ -53,7 +54,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     }
   })
 
-  it('seeds a new session from a stopped session history and discards the source', async () => {
+  it('seeds a new session, adopts durable history beyond 1,000 rows, and discards the source', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-24948-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')
@@ -73,7 +74,16 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
 
     await adapter.spawn({ sessionId: 'old-pty', isNewSession: true, cols: 80, rows: 24 })
-    spawned[0].emit('line-001\r\nline-002\r\nmarker-before-restart\r\n')
+    // Write 1,200 lines in two waves with a checkpoint so durable history exceeds the 1,000-row live window.
+    const firstWave = Array.from({ length: 700 }, (_, i) => `wave1-line-${i + 1}`).join('\r\n')
+    spawned[0].emit(`${firstWave}\r\n`)
+    await expect
+      .poll(async () => (await adapter!.getBufferSnapshot('old-pty'))?.data ?? '')
+      .toContain('wave1-line-700')
+    await adapter.shutdown('old-pty', { keepHistory: true })
+    await adapter.spawn({ sessionId: 'old-pty', cols: 80, rows: 24 })
+    const secondWave = Array.from({ length: 600 }, (_, i) => `wave2-line-${i + 1}`).join('\r\n')
+    spawned[1].emit(`${secondWave}\r\nmarker-before-restart\r\n`)
     await expect
       .poll(async () => (await adapter!.getBufferSnapshot('old-pty'))?.data ?? '')
       .toContain('marker-before-restart')
@@ -92,12 +102,33 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     expect(replacement.id).toBe('new-pty')
     expect(replacement.coldRestore).toBeUndefined()
     const snapshot = await adapter.getBufferSnapshot('new-pty')
-    expect(snapshot?.data).toContain('line-001')
     expect(snapshot?.data).toContain('marker-before-restart')
+
+    // Durable history adopted under new-pty retains rows beyond the 1,000-row live daemon window.
+    const reader = new HistoryReader(historyPath)
+    const durable = await reader.detectColdRestore('new-pty', { ignoreCleanEnd: true })
+    const durableText = `${durable?.scrollbackAnsi ?? ''}${durable?.snapshotAnsi ?? ''}`
+    expect(durableText).toContain('wave1-line-1')
+    expect(durableText).toContain('marker-before-restart')
 
     expect(adapter.hasRestorableHistory('old-pty')).toBe(false)
     await expect(
       adapter.spawn({ sessionId: 'old-pty', cols: 80, rows: 24, attachOnly: true })
+    ).rejects.toBeInstanceOf(TerminalKilledError)
+
+    // Pre-dispatch failure cleanup removes kept history and tombstones the stopped session.
+    await adapter.spawn({ sessionId: 'abandoned-pty', isNewSession: true, cols: 80, rows: 24 })
+    spawned[3].emit('abandoned-marker\r\n')
+    await expect
+      .poll(async () => (await adapter!.getBufferSnapshot('abandoned-pty'))?.data ?? '')
+      .toContain('abandoned-marker')
+    await adapter.shutdown('abandoned-pty', { keepHistory: true })
+    expect(adapter.hasRestorableHistory('abandoned-pty')).toBe(true)
+
+    await adapter.discardKeptHistory('abandoned-pty')
+    expect(adapter.hasRestorableHistory('abandoned-pty')).toBe(false)
+    await expect(
+      adapter.spawn({ sessionId: 'abandoned-pty', cols: 80, rows: 24, attachOnly: true })
     ).rejects.toBeInstanceOf(TerminalKilledError)
   })
 })

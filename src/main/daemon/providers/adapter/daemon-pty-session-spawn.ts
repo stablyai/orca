@@ -211,13 +211,19 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
+    const cachedSourcePayload =
+      opts.historySeedFromSessionId &&
+      this.sleepRestoreSessionIds.has(opts.historySeedFromSessionId)
+        ? this.coldRestoreCache.get(opts.historySeedFromSessionId)
+        : undefined
     const historySeedSegments = restoreInfo
       ? getRecoveredHistorySeedSegments(restoreInfo)
       : await readHistorySeedSegmentsFromSource(
           this.historyReader,
           opts.historySeedFromSessionId,
           wslDistro,
-          effectiveRows
+          effectiveRows,
+          cachedSourcePayload
         )
 
     const effectiveShellPath =

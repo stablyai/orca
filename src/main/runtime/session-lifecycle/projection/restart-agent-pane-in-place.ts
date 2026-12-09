@@ -159,6 +159,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return refuse('busy')
       }
       let stopped = false
+      let historyKept = false
       const paneTarget = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
@@ -186,7 +187,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           resumed ? 'replaced-resume' : 'replaced',
           pty.incarnationId ?? null
         )
-        let historyKept = false
         try {
           historyKept = await this.ptyController
             .stopAndWait(ptyId, { keepHistory: true })
@@ -261,6 +261,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
+        if (historyKept && !dispatched) {
+          await this.ptyController.discardKeptHistory?.(ptyId).catch(() => {})
+        }
         releasePaneCreate?.()
       }
     } catch (error) {

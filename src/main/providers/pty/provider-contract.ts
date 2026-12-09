@@ -195,6 +195,8 @@ export type IPtyProvider = {
       expectedOwnerClientInstanceId?: string
     }
   ): Promise<void>
+  /** Discard history kept by a keepHistory stop when its replacement never dispatched. */
+  discardKeptHistory?: (id: string) => Promise<void>
   sendSignal(id: string, signal: string): Promise<void>
   getCwd(id: string): Promise<string>
   getInitialCwd(id: string): Promise<string>
