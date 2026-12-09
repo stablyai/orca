@@ -7,6 +7,7 @@ import type { StructuredAgentSessionAttachContext } from '../acquisition/structu
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import { startStructuredAgentSessionAgentForOperation } from './structured-agent-session-agent-start'
 import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
 /** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all. */
 export type KeptAgentRebind = 'attached' | 'unresolved' | 'gone'
@@ -39,18 +40,26 @@ async function rebind(
   if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }
+  const record = context.deps.store.getRecord(sessionId)
   if (!outcome.ok) {
+    const placement = record ? agentSessionRunPlacement(record) : null
     context.deps.logger.warn('reattaching a kept chat agent failed', {
       scope: 'relay-rebind',
       sessionId,
       code: outcome.refusal.code,
       message: outcome.refusal.message,
-      ...(outcome.refusal.details ? { details: outcome.refusal.details } : {})
+      ...(outcome.refusal.details ? { details: outcome.refusal.details } : {}),
+      ...(placement?.kind === 'relayed'
+        ? {
+            relayId: placement.relayId,
+            daemonInstance: placement.daemon.instance,
+            daemonPid: placement.daemon.pid
+          }
+        : {})
     })
   }
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
-  const record = context.deps.store.getRecord(sessionId)
   if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
     return 'unresolved'
   }
