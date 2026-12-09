@@ -65,6 +65,10 @@ export function ownProfileIndexInThisProcess(userDataPath: string): void {
   }
 }
 
+export function releaseProfileIndexInThisProcess(): void {
+  owned = null
+}
+
 function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
   return owned !== null && owned.indexPath === indexPath ? owned : null
 }

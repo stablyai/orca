@@ -308,6 +308,39 @@ describe('profile index store', () => {
     ).toContain('From orcad')
   })
 
+  it('reads external profile writes from disk after the desktop lock is taken over', async () => {
+    const desktopStore = await loadProfileIndexStore()
+    const { acquireDesktopProfileInstanceLock } =
+      await import('../startup/profile-startup/desktop-profile-instance-lock')
+    const { acquireOrcadInstanceLock } = await import('../orcad/instance-lock/orcad-instance-lock')
+    const { ORCAD_LOCK_HEARTBEAT_MS } =
+      await import('../orcad/instance-lock/orcad-lock-clone-machine')
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+
+    const admission = acquireDesktopProfileInstanceLock(testState.dir)
+    if (admission.state !== 'acquired') {
+      throw new Error('Could not acquire the desktop profile lock')
+    }
+    onTestFinished(() => admission.lock.release())
+    expect(desktopStore.getOrcaProfileListState(testState.dir).profiles).toHaveLength(1)
+
+    unlinkSync(admission.lock.path)
+    const writerLock = acquireOrcadInstanceLock(testState.dir, { enforcePrivateDataRoot: false })
+    onTestFinished(() => writerLock.release())
+    const writerStore = await loadProfileIndexStore()
+    writerStore.createLocalOrcaProfile({ name: 'From the new owner' }, testState.dir)
+
+    vi.advanceTimersByTime(ORCAD_LOCK_HEARTBEAT_MS)
+    await vi.waitFor(() =>
+      expect(
+        desktopStore.getOrcaProfileListState(testState.dir).profiles.map(({ name }) => name)
+      ).toContain('From the new owner')
+    )
+  })
+
   it('preserves backup when an owned process recovers from .bak after a corrupt primary', async () => {
     const store = await loadProfileIndexStore()
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
