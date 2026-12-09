@@ -7,6 +7,7 @@ import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
+import { resolveDiffRepoScope } from './diff-repo-scope'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -39,13 +40,18 @@ export async function getDiff(
   compareAgainstHead = false,
   options: FileDiffOptions = {}
 ): Promise<GitDiffResult> {
+  const scope = await resolveDiffRepoScope(worktreePath, filePath, options.oldPath, options)
+  const scopedOptions = {
+    ...options,
+    ...(scope.oldPath === undefined ? {} : { oldPath: scope.oldPath })
+  }
   const readKey = stableInFlightKey([
     'diff',
-    worktreePath,
-    filePath,
+    scope.worktreePath,
+    scope.filePath,
     staged,
     compareAgainstHead,
-    staged ? (options.oldPath ?? null) : null,
+    staged ? (scopedOptions.oldPath ?? null) : null,
     gitDiffEncodingKey(options),
     ...gitRuntimeOptionsKey(options)
   ])
@@ -53,11 +59,11 @@ export async function getDiff(
   return gitDiffReadDedupe.run(readKey, () =>
     loadDiffThroughSettledCache(
       readKey,
-      worktreePath,
-      filePath,
+      scope.worktreePath,
+      scope.filePath,
       staged,
       compareAgainstHead,
-      options
+      scopedOptions
     )
   )
 }

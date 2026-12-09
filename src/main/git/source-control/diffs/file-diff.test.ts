@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -38,5 +38,61 @@ it('shows a file untracked by git rm --cached as added in the unstaged diff', as
     kind: 'text',
     originalContent: '',
     modifiedContent: 'line one\n'
+  })
+})
+
+it('reads a folder workspace file from the nested repo that holds it', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'orca-git-nested-diff-'))
+  repo = folder
+  const member = join(folder, 'member')
+  await mkdir(member)
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: member })
+  await git(['init', '-q'])
+  await writeFile(join(member, 'a.txt'), 'one\n')
+  await git(['add', '--', 'a.txt'])
+  await git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'base'
+  ])
+  await writeFile(join(member, 'a.txt'), 'one\ntwo\n')
+
+  expect(await getDiff(folder, 'member/a.txt', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'one\n',
+    modifiedContent: 'one\ntwo\n'
+  })
+  await git(['add', '--', 'a.txt'])
+  expect(await getDiff(folder, 'member/a.txt', true)).toMatchObject({
+    kind: 'text',
+    originalContent: 'one\n',
+    modifiedContent: 'one\ntwo\n'
+  })
+  await git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'edit'
+  ])
+  await git(['mv', 'a.txt', 'b.txt'])
+  await writeFile(join(member, 'b.txt'), 'one\nthree\n')
+  await git(['add', '-A'])
+  expect(
+    await getDiff(folder, 'member/b.txt', true, false, { oldPath: 'member/a.txt' })
+  ).toMatchObject({
+    kind: 'text',
+    originalContent: 'one\ntwo\n',
+    modifiedContent: 'one\nthree\n'
   })
 })
