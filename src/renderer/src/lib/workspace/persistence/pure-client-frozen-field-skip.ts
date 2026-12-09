@@ -18,19 +18,19 @@ import {
   isPureClientPartitionFrozenHost
 } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { SessionRelevantField } from './workspace-session'
+import {
+  DEFAULT_TABS_APPLIED_KEYED_FIELD,
+  LAST_VISITED_KEYED_FIELD
+} from './workspace-session-keyed-scopes'
+import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 
-const WORKTREE_KEYED_FIELDS: ReadonlySet<SessionRelevantField> = new Set([
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'groupsByWorktree',
-  'layoutByWorktree',
-  'activeTabIdByWorktree',
-  'activeGroupIdByWorktree',
-  'activeTabTypeByWorktree',
-  'activeFileIdByWorktree',
-  'activeBrowserTabIdByWorktree',
-  'lastVisitedAtByWorktreeId'
-])
+function isWorktreeKeyedField(field: SessionRelevantField): boolean {
+  return (
+    field.endsWith('ByWorktree') ||
+    field === LAST_VISITED_KEYED_FIELD ||
+    field === DEFAULT_TABS_APPLIED_KEYED_FIELD
+  )
+}
 
 const repoHostCache = new WeakMap<AppState['repos'], ReadonlyMap<string, ExecutionHostId>>()
 
@@ -56,7 +56,7 @@ function isFrozenPureClientKey(
   state: AppState,
   runtimeRepos: ReadonlyMap<string, ExecutionHostId>
 ): boolean {
-  if (field === 'lastVisitedAtByWorktreeId' && isWorktreeHostIdentity(key)) {
+  if (field === LAST_VISITED_KEYED_FIELD && isWorktreeHostIdentity(key)) {
     const hostId = parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id
     return hostId !== undefined && isPureClientPartitionFrozenHost(hostId)
   }
@@ -117,6 +117,7 @@ function collectChangedKeys(
 function tabIdBelongsToFrozenPureClient(
   tabId: string,
   state: AppState,
+  currentTabs: Record<string, unknown> | null,
   prevTabs: Record<string, unknown> | null,
   runtimeRepos: ReadonlyMap<string, ExecutionHostId>
 ): boolean {
@@ -129,12 +130,12 @@ function tabIdBelongsToFrozenPureClient(
         continue
       }
       if (tabs.some((tab) => isRecord(tab) && tab.id === tabId)) {
-        return isFrozenPureClientKey('tabsByWorktree', worktreeId, state, runtimeRepos)
+        return isFrozenPureClientKey(TERMINAL_TITLE_SCOPE, worktreeId, state, runtimeRepos)
       }
     }
     return null
   }
-  return checkBuckets(state.tabsByWorktree) ?? checkBuckets(prevTabs) ?? false
+  return checkBuckets(currentTabs) ?? checkBuckets(prevTabs) ?? false
 }
 
 /** True when every changed entry in `field` belongs to a frozen pure-client runtime:* host. */
@@ -152,7 +153,8 @@ export function isFrozenPureClientOnlyFieldChange(args: {
     return false
   }
   const { field, prevFields, nextFields, state } = args
-  if (!WORKTREE_KEYED_FIELDS.has(field) && field !== 'terminalLayoutsByTabId') {
+  const isTabKeyed = field.endsWith('ByTabId')
+  if (!isWorktreeKeyedField(field) && !isTabKeyed) {
     return false
   }
   const prevVal = prevFields[field]
@@ -161,15 +163,15 @@ export function isFrozenPureClientOnlyFieldChange(args: {
     return false
   }
   const prevSource =
-    field === 'tabsByWorktree'
+    field === TERMINAL_TITLE_SCOPE
       ? args.prevTabsSource
-      : field === 'unifiedTabsByWorktree'
+      : field === UNIFIED_TITLE_SCOPE
         ? args.prevUnifiedTabsSource
         : null
   const nextSource =
-    field === 'tabsByWorktree'
+    field === TERMINAL_TITLE_SCOPE
       ? args.tabsSource
-      : field === 'unifiedTabsByWorktree'
+      : field === UNIFIED_TITLE_SCOPE
         ? args.unifiedTabsSource
         : null
   const changedKeys = collectChangedKeys(prevVal, nextVal, prevSource, nextSource)
@@ -178,11 +180,13 @@ export function isFrozenPureClientOnlyFieldChange(args: {
   }
   const runtimeRepos = runtimeHostByRepoId(state.repos)
   let sawAny = false
-  if (field === 'terminalLayoutsByTabId') {
-    const prevTabs = isRecord(prevFields.tabsByWorktree) ? prevFields.tabsByWorktree : null
+  if (isTabKeyed) {
+    const currentTabs = isRecord(args.tabsSource) ? args.tabsSource : null
+    const rawPrevTabs = prevFields[TERMINAL_TITLE_SCOPE]
+    const prevTabs = isRecord(rawPrevTabs) ? rawPrevTabs : null
     for (const tabId of changedKeys) {
       sawAny = true
-      if (!tabIdBelongsToFrozenPureClient(tabId, state, prevTabs, runtimeRepos)) {
+      if (!tabIdBelongsToFrozenPureClient(tabId, state, currentTabs, prevTabs, runtimeRepos)) {
         return false
       }
     }

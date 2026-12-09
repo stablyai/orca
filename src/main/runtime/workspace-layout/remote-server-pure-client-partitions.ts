@@ -28,7 +28,17 @@ export class RemoteServerPureClientPartitions {
   private readonly exclusionListeners = new Set<(hostId: ExecutionHostId) => void>()
 
   initialize(profileDirectory: string): void {
-    this.lastSeen.initialize(profileDirectory)
+    this.lastSeen.initialize(profileDirectory, (loadedEnvIds) => {
+      for (const envId of loadedEnvIds) {
+        if (!this.verifiedNonPureEnvs.has(envId)) {
+          this.notifyExclusion(envId)
+        }
+      }
+    })
+  }
+
+  ready(): Promise<void> {
+    return this.lastSeen.ready()
   }
 
   onExclusionChanged(listener: (hostId: ExecutionHostId) => void): () => void {

@@ -2,7 +2,7 @@
 // Persisted debounced and at quit outside profile-state.db; never indexed by TerminalSurfaceIndex or
 // WorkspaceLayoutProjection, never written back to the server, and replaced on live reconnect.
 
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
@@ -65,23 +65,63 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
 export class RemoteServerLastSeenStore {
   private readonly entries = new Map<string, PersistedLastSeenEntry>()
   private readonly fingerprintByEnv = new Map<string, string>()
+  private readonly mutatedEnvs = new Set<string>()
   private writer: AtomicSnapshotWriter | null = null
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  private loadPromise: Promise<void> = Promise.resolve()
+  private loadGeneration = 0
   private dirty = false
 
   constructor(private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS) {}
 
-  initialize(profileDirectory: string): void {
+  initialize(
+    profileDirectory: string,
+    onLoaded?: (environmentIds: readonly string[]) => void
+  ): void {
     const filePath = join(profileDirectory, REMOTE_SERVER_LAST_SEEN_FILE_NAME)
     this.writer = new AtomicSnapshotWriter(() => filePath, { skipUnchanged: true })
+    this.loadGeneration += 1
+    const generation = this.loadGeneration
     this.entries.clear()
     this.fingerprintByEnv.clear()
+    this.mutatedEnvs.clear()
+    this.dirty = false
+    this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded)
+  }
+
+  ready(): Promise<void> {
+    return this.loadPromise
+  }
+
+  private async loadFromDisk(
+    filePath: string,
+    generation: number,
+    onLoaded?: (environmentIds: readonly string[]) => void
+  ): Promise<void> {
     try {
-      const raw = readFileSync(filePath, 'utf8')
+      const raw = await readFile(filePath, 'utf8')
+      if (generation !== this.loadGeneration) {
+        return
+      }
       const parsed = parsePersistedFile(JSON.parse(raw))
+      const loadedEnvIds: string[] = []
+      let removedBeforeLoad = false
       for (const [envId, entry] of parsed) {
+        if (this.mutatedEnvs.has(envId)) {
+          if (!this.entries.has(envId)) {
+            removedBeforeLoad = true
+          }
+          continue
+        }
         this.entries.set(envId, entry)
         this.fingerprintByEnv.set(envId, JSON.stringify(entry.workspaces))
+        loadedEnvIds.push(envId)
+      }
+      if (removedBeforeLoad) {
+        this.scheduleSave()
+      }
+      if (loadedEnvIds.length > 0) {
+        onLoaded?.(loadedEnvIds)
       }
     } catch {
       // Missing or unreadable last-seen file starts empty; next live snapshot repopulates it.
@@ -104,6 +144,7 @@ export class RemoteServerLastSeenStore {
     environmentId: string,
     workspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
   ): void {
+    this.mutatedEnvs.add(environmentId)
     const fingerprint = JSON.stringify(workspaces)
     if (this.fingerprintByEnv.get(environmentId) === fingerprint) {
       return
@@ -114,6 +155,7 @@ export class RemoteServerLastSeenStore {
   }
 
   remove(environmentId: string): void {
+    this.mutatedEnvs.add(environmentId)
     this.fingerprintByEnv.delete(environmentId)
     if (this.entries.delete(environmentId)) {
       this.scheduleSave()
@@ -133,6 +175,7 @@ export class RemoteServerLastSeenStore {
   }
 
   dispose(): void {
+    this.loadGeneration += 1
     this.flushSync()
   }
 

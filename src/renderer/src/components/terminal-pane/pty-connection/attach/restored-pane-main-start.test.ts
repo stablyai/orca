@@ -61,10 +61,20 @@ const mocks = vi.hoisted(() => {
     reconcileWorktreeTabModel: () => ({ renderableTabCount: 0 })
   }
   const storeSubscribers = new Set<(state: typeof storeState) => void>()
-  const routing = {
+  const routing: {
+    routedOrigin: boolean
+    deferApply: boolean
+    pendingApply: (() => void) | null
+    flushPendingApply: () => void
+  } = {
     routedOrigin: false,
     deferApply: false,
-    pendingApply: null as (() => void) | null
+    pendingApply: null,
+    flushPendingApply() {
+      const fn = this.pendingApply
+      this.pendingApply = null
+      fn?.()
+    }
   }
   return {
     layoutApplyCalls,
@@ -741,7 +751,7 @@ describe('restored panes and initial activation tabs start in main, never throug
       expect(lateSession.transport.connect).not.toHaveBeenCalled()
 
       // Late reply arrives with a bound handle -> must still attach!
-      ;(mocks.routing as { pendingApply: (() => void) | null }).pendingApply?.()
+      mocks.routing.flushPendingApply()
       mocks.storeState.terminalPaneStartsByPaneKey = {}
       mocks.storeState.terminalLayoutsByTabId = {
         [TAB_ID]: {

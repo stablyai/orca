@@ -149,6 +149,9 @@ export function registerSessionReadAndFlushHandlers(
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', async (event, hostId?: string | null) => {
     await runtime.windowOwnership?.ready
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      await runtime.remoteServerLayouts?.partitions.ready()
+    }
     if (refusesWindowWrites(hostId)) {
       return getDefaultWorkspaceSession()
     }
@@ -174,7 +177,10 @@ export function registerSessionReadAndFlushHandlers(
   })
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
-  ipcMain.handle('session:list-host-ids', () => {
+  ipcMain.handle('session:list-host-ids', async () => {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      await runtime.remoteServerLayouts?.partitions.ready()
+    }
     const hostIds = store.getWorkspaceSessionHostIds()
     const lastSeenHostIds = ORCA_LAYOUT_OWNER_IS_MAIN
       ? (runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? [])
@@ -191,11 +197,13 @@ export function registerSessionReadAndFlushHandlers(
       }
     }
   )
-  ipcMain.handle('session:list-pure-client-frozen', () =>
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? [])
-      : []
-  )
+  ipcMain.handle('session:list-pure-client-frozen', async () => {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
+    await runtime.remoteServerLayouts?.partitions.ready()
+    return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
+  })
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
   ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {

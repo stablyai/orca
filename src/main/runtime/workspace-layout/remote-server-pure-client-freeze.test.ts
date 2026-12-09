@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -18,6 +19,7 @@ import {
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { MainSurfacePublisher } from '../terminal/surface/main-terminal-surface-publisher'
 import {
@@ -221,11 +223,12 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     }
   })
 
-  it('persists last-seen debounced on structural changes only, flushes sync at quit, and marks projected entries read-only', () => {
+  it('persists last-seen debounced on structural changes only, flushes sync at quit, and marks projected entries read-only', async () => {
     vi.useFakeTimers()
     const dir = makeTempDir()
     const store = new RemoteServerLastSeenStore(200)
     store.initialize(dir)
+    await store.ready()
 
     const ws1 = makePublishedWorkspace(WS_REMOTE, 'First Title')
     store.update(ENV_ID, { [WS_REMOTE]: ws1 })
@@ -240,6 +243,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     // Reloading into a fresh store recovers the last-seen layouts and skips identical updates.
     const reloaded = new RemoteServerLastSeenStore(200)
     reloaded.initialize(dir)
+    await reloaded.ready()
     expect(reloaded.has(ENV_ID)).toBe(true)
     const beforeSavedAt = persisted.servers[ENV_ID].savedAt
     vi.advanceTimersByTime(5_000)
@@ -271,10 +275,11 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     expect(afterRemove.servers[ENV_ID]).toBeUndefined()
   })
 
-  it('handles old server -> upgraded pure-client handover -> freeze -> offline relaunch -> downgrade keeping every tab', () => {
+  it('handles old server -> upgraded pure-client handover -> freeze -> offline relaunch -> downgrade keeping every tab', async () => {
     const dir = makeTempDir()
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     manager.partitions.initialize(dir)
+    await manager.partitions.ready()
     const emitter: { send: ((frame: unknown) => void) | null } = { send: null }
     const detach = manager.attachTransport({
       onStatusChanged: () => () => {},
@@ -337,6 +342,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     // 4. Offline relaunch: fresh manager loads last-seen before any server connects.
     const offline = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     offline.partitions.initialize(dir)
+    await offline.partitions.ready()
     expect(offline.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
     expect(offline.isPartitionExcludedFromLocalCaches(HOST_ID)).toBe(true)
     expect(offline.isPureClientOrFrozen(ENV_ID)).toBe(true)
@@ -371,7 +377,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     const readHosts: string[] = []
     const store = {
       getWorkspaceSession: (hostId?: string | null) => {
-        const resolved = (hostId as ExecutionHostId) ?? LOCAL_EXECUTION_HOST_ID
+        const resolved = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
         readHosts.push(resolved)
         return sessions.get(resolved) ?? getDefaultWorkspaceSession()
       },
@@ -401,7 +407,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     })
     manager.partitions.onExclusionChanged((hostId) => stream.invalidatePartitionExclusion(hostId))
 
-    const heldRows = new Map<string, never>()
+    const heldRows = new Map<string, RuntimeMobileSessionTabsSnapshot>()
     const publisher = new MainSurfacePublisher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store stub for MainSurfacePublisher.
       store: () => store as never,
@@ -415,7 +421,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
       publish: () => {},
       heldRows: () => heldRows,
       replaceHeldRows: (worktreeId, next) => {
-        heldRows.set(worktreeId, next as never)
+        heldRows.set(worktreeId, next)
         return true
       },
       fenceRows: (rows) => rows,
