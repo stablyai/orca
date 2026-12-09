@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,6 +50,7 @@ const NO_TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2103')
 const testChatId = (n: number) =>
   testOrcaSessionId(`9a1c4c55-1f7e-4c55-9d43-1b1a8c3c21${String(n).padStart(2, '0')}`)
 const HOME_FOLDER_ID = 'fw-bot-2100'
+const MAIL = { kind: 'agent' as const, senders: [], orchestration: null }
 const BOT_ACTOR = { kind: 'bot' as const, botId: 'bot-2100', chatId: TASK_CHAT }
 
 const makeBot = (chatSessionId: string = HOME): Bot => ({
@@ -128,7 +129,14 @@ const makeAuto = (id: string, botId: string, sessionId: string, enabled: boolean
     bot: { botId, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId } }
   })
 
-const addDoneItem = (store: BotItemsStore, botId: string, chatId: string, title = 'Ship PR') => {
+// Closes on the rig host's default clock, which also stamps tab reopens.
+const addDoneItem = (
+  store: BotItemsStore,
+  botId: string,
+  chatId: string,
+  title = 'Ship PR',
+  closedAt = HOST_TEST_NOW
+) => {
   const actor = { kind: 'bot' as const, botId, chatId }
   const added = store.add(
     {
@@ -141,7 +149,7 @@ const addDoneItem = (store: BotItemsStore, botId: string, chatId: string, title 
     },
     actor
   )
-  store.close(added.uid, 'done', 'Shipped', actor, undefined)
+  store.close(added.uid, 'done', 'Shipped', actor, undefined, closedAt)
   return added.uid
 }
 
@@ -265,9 +273,12 @@ describe('closeFinishedBotChat', () => {
   }
 
   it('closes a finished idle off-screen task chat and lets bots.chats.open reopen it', async () => {
-    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
     await r.store.setUserConversationName(TASK_CHAT, 'Fix tab cleanup', 'rename')
-    addDoneItem(store, bot.id, TASK_CHAT)
+    // Two minutes on, the bot finishes its item and its turn ends.
+    clock += 120_000
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', clock)
 
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
 
@@ -278,6 +289,7 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
     // bots.chats.open reopens the closed chat with its history and title intact.
+    clock += 5_000
     const openMethod = BOT_CHATS_METHODS.find((m) => m.name === 'bots.chats.open')!
     const reopened = await openMethod.handler(
       { bot: bot.name, chatId: TASK_CHAT, focus: false },
@@ -290,6 +302,66 @@ describe('closeFinishedBotChat', () => {
       title: 'Fix tab cleanup'
     })
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
+    // Reopened after its task finished: the person is using it again.
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+  })
+
+  it('keeps a task chat reopened seconds after its previous reopen', async () => {
+    let clock = HOST_TEST_NOW
+    const { store, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
+    const openMethod = BOT_CHATS_METHODS.find((m) => m.name === 'bots.chats.open')!
+    const reopen = () =>
+      openMethod.handler(
+        { bot: bot.name, chatId: TASK_CHAT, focus: false },
+        asStub<RpcContext>({ runtime, callerScope: { kind: 'host' } })
+      )
+    clock += 120_000
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', clock)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+    clock += 5_000
+    await reopen()
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+
+    // A second task in it finishes a second later, and it closes again.
+    clock += 1_000
+    addDoneItem(store, bot.id, TASK_CHAT, 'Second', clock)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+    expect(place()).toBe('closed')
+
+    // Reopened again 5 s later, well within a minute of the first reopen: it stays open.
+    clock += 5_000
+    await reopen()
+    expect(place()).toBe('tab')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(place()).toBe('tab')
+  })
+
+  it('keeps a finished task chat reopened while its close reads the journal', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
+    await r.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+    clock += 120_000
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', clock)
+
+    // The person reopens the chat after the close's reopen check, while its send read is in flight.
+    const readers = r.host.deps.journalDatabase.readers
+    const point = readers.point.bind(readers)
+    const reads = vi.spyOn(readers, 'point').mockImplementation(async (request, options) => {
+      if (request.operation.kind === 'latest-person-accepted-at') {
+        clock += 1_000
+        await r.host.setSessionTabVisibility(TASK_CHAT, true)
+      }
+      return point(request, options)
+    })
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(reads).toHaveBeenCalled()
+    reads.mockRestore()
+    expect(place()).toBe('tab')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
   })
 
   it('commits retirement cleanly for a tabless background task chat', async () => {
@@ -422,12 +494,68 @@ describe('closeFinishedBotChat', () => {
     })
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
-    // Once the handed-off follow-up settles too, the chat is idle and closes cleanly.
+    // The follow-up's turn finishes another item; once it settles the chat is idle and closes cleanly.
+    addDoneItem(store, bot.id, TASK_CHAT, 'Follow-up')
     await r.settleAccepted(handedId, 'two')
     await eventually(async () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('closed')
+  })
+
+  it('keeps a finished task chat open once a person follows up, until a later turn finishes an item', async () => {
+    // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
+    const realNow = Date.now
+    const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
+    const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
+    onTestFinished(() => later.mockRestore())
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
+    const settle = async (id: string, itemId: string) => {
+      await r.settleAccepted(id, itemId)
+      await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    }
+    // The chat's task finished a minute after it opened, while it was on screen.
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', HOST_TEST_NOW + 60_000)
+
+    // The person asks a follow-up and looks away; its turn ends with the reply unread.
+    await settle(await r.workingSend(), 'follow-up')
+    // Reads the saved journal without opening the conversation (the start pass sees unloaded chats).
+    const opens = vi.spyOn(r.host, 'journalReads')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(opens).not.toHaveBeenCalled()
+    opens.mockRestore()
+    expect(place()).toBe('tab')
+
+    // Mail since then is no person's, but the follow-up before it still counts.
+    const mail = r.send('worker report', undefined, { internal: true, from: MAIL })
+    await mail.result
+    await settle(mail.id, 'mail')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+
+    // A later turn that finishes another item closes the chat once it ends.
+    const next = await r.workingSend()
+    addDoneItem(store, bot.id, TASK_CHAT, 'Second', Date.now())
+    await r.settleAccepted(next, 'next')
+    await eventually(async () => {
+      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+    })
+    expect(place()).toBe('closed')
+  })
+
+  it('closes a finished task chat after the mail turn its owner close starts', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    await r.settleAccepted(await r.workingSend(), 'asked')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+
+    addDoneItem(store, bot.id, TASK_CHAT)
+    const mail = r.send('owner marked it done', undefined, { internal: true, from: MAIL })
+    await mail.result
+    await r.settleAccepted(mail.id, 'mail')
+    await eventually(async () => {
+      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+    })
   })
 
   it('closes finished tabbed and background chats in the bounded host-start pass', async () => {
@@ -678,12 +806,13 @@ describe('closeFinishedBotChat', () => {
     r: QueuedMessageTestRig,
     store: BotItemsStore,
     botId: string,
-    chats: readonly OrcaSessionId[]
+    chats: readonly OrcaSessionId[],
+    closedAt?: number
   ) => {
     for (const chat of chats) {
       expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
       await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
-      addDoneItem(store, botId, chat)
+      addDoneItem(store, botId, chat, 'Ship PR', closedAt)
     }
   }
 
@@ -696,6 +825,23 @@ describe('closeFinishedBotChat', () => {
 
     expect(await closeFinishedBotChatsOnStart(runtime)).toBe(200)
     expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('does not spend the host-start bound on finished chats a person reopened', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', clock)
+    clock += 60_000
+    const reopened = newerChats(200)
+    await attachFinishedBackgroundChats(r, store, bot.id, reopened, clock)
+    clock += 60_000
+    for (const chat of reopened) {
+      await r.host.setSessionTabVisibility(chat, true)
+    }
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
+    const place = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
+    expect([place(TASK_CHAT), place(reopened[0])]).toEqual(['closed', 'tab'])
   })
 
   it('does not spend the host-start bound on thread-linked chats', async () => {
