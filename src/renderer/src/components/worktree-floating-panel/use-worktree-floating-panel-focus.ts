@@ -18,8 +18,24 @@ function activeFloatingTab(worktreeId: string): Tab | null {
   )
 }
 
-function focusActiveTab(panel: HTMLElement, worktreeId: string, framesLeft: number): number {
+/** True while nothing outside the panel claimed focus after it opened from `opener`. */
+function focusStillPanels(panel: HTMLElement, opener: Element | null): boolean {
+  const active = document.activeElement
+  return !active || active === document.body || active === opener || panel.contains(active)
+}
+
+function focusActiveTab(
+  panel: HTMLElement,
+  worktreeId: string,
+  framesLeft: number,
+  opener: Element | null
+): number {
   return requestAnimationFrame(() => {
+    // A click elsewhere while the terminal mounts wins over the deferred panel focus.
+    const shouldFocus = (): boolean => focusStillPanels(panel, opener)
+    if (!shouldFocus()) {
+      return
+    }
     const activeTab = activeFloatingTab(worktreeId)
     if (activeTab?.contentType !== 'terminal') {
       panel.focus({ preventScroll: true })
@@ -30,11 +46,11 @@ function focusActiveTab(panel: HTMLElement, worktreeId: string, framesLeft: numb
     )
     if (helper) {
       // Mounted: the shared helper handles split leaves and a chat composer over the terminal.
-      focusTerminalTabSurface(activeTab.entityId)
+      focusTerminalTabSurface(activeTab.entityId, null, { shouldFocus })
       return
     }
     if (framesLeft > 0) {
-      focusFrameIds.set(panel, focusActiveTab(panel, worktreeId, framesLeft - 1))
+      focusFrameIds.set(panel, focusActiveTab(panel, worktreeId, framesLeft - 1, opener))
       return
     }
     panel.focus({ preventScroll: true })
@@ -78,7 +94,7 @@ export function useWorktreeFloatingPanelFocus({
       returnFocusRef.current =
         active instanceof HTMLElement && !panel.contains(active) ? active : null
       cancelFocusFrame(panel)
-      focusFrameIds.set(panel, focusActiveTab(panel, worktreeId, MAX_FOCUS_WAIT_FRAMES))
+      focusFrameIds.set(panel, focusActiveTab(panel, worktreeId, MAX_FOCUS_WAIT_FRAMES, active))
       return
     }
     if (closed) {
