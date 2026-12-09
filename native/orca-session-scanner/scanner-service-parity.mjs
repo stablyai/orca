@@ -26,6 +26,10 @@ const indexed = process.env.ORCA_SCANNER_INDEXED_FIXTURE === '1'
 const bulk = process.env.ORCA_SCANNER_BULK_FIXTURE === '1'
 const providers = process.env.ORCA_SCANNER_PROVIDER_FIXTURE === '1'
 assert.ok(!(indexed && controlOnly), 'Run the indexed fixture with the full request workload')
+assert.ok(
+  !(bulk && (controlOnly || (indexed && providers))),
+  'Bulk fixture needs the scan workload; drop --control-only or the indexed provider fixture'
+)
 if (!electronArg) {
   throw new Error(
     'Usage: node scanner-service-parity.mjs ELECTRON_BINARY [RUST_SCANNER_BINARY [--control-only]]'
