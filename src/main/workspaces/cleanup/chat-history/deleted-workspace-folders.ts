@@ -72,7 +72,7 @@ export function goneFolderKey(folder: GoneFolder): string {
 }
 
 /** What Orca still lists: checkouts, folder projects, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore): string[] {
+export function listedWorkspacePaths(store: RuntimeStore): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
   for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
     paths.push(folderWorkspace.folderPath)
@@ -98,7 +98,7 @@ function listedPaths(store: RuntimeStore): string[] {
 export function listedCatalogFingerprint(store: RuntimeStore): string {
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
-    listedPaths(store),
+    listedWorkspacePaths(store),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
@@ -202,7 +202,7 @@ export async function readListedFolders(
     }
     return proven
   }
-  for (const listedPath of new Set(listedPaths(store))) {
+  for (const listedPath of new Set(listedWorkspacePaths(store))) {
     signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete

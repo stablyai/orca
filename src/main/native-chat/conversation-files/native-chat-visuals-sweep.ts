@@ -1,16 +1,21 @@
 // Keep scratch folders for every retained chat, regardless of age; remove only folders without records.
 // Restore legacy .expired folders still belonging to chats; cleanup failures never block startup.
 
+import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import type { Dirent } from 'node:fs'
 import type { ChatTemporaryGitExpiry } from './native-chat-temporary-expiry'
+
 import { sweepChatTemporaryStorage } from './native-chat-temporary-storage'
-import { proveTemporaryGeneratedOutput } from './native-chat-temporary-git-output-proof'
+import {
+  runTemporaryStorageGit,
+  proveTemporaryGeneratedOutput
+} from './native-chat-temporary-git-output-proof'
 import {
   reclaimChatTemporaryBudget,
   type ChatTemporaryBudgetCursor
 } from './native-chat-temporary-budget'
 import { createTemporaryGeneratedOutputGate } from './native-chat-temporary-process-paths'
-import { lstat, readdir, rm } from 'node:fs/promises'
+import { lstat, readdir, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
@@ -22,6 +27,8 @@ import {
 } from './native-chat-scratch-folder'
 
 export type NativeChatVisualsSweepDeps = {
+  temporaryDependencyRoots?: () => readonly string[]
+  protectedTemporaryPaths?: () => readonly string[]
   stateDirectory: string
   /** Include unreadable chats; null means the roster cannot be trusted. */
   listHeldSessionIds: () => readonly string[] | null
@@ -118,24 +125,10 @@ export async function sweepNativeChatTemporaryFolders(
       },
       recentUntil,
       ...expiry,
+      expireGitSandboxes: false,
       isGeneratedOutput: proveTemporaryGeneratedOutput,
-      canRemoveSession: async (key, currentPath) => {
-        const currentPermission = (): boolean => {
-          if (!expiry.expireGitSandboxes) {
-            return true
-          }
-          const current = deps.temporaryGitExpiry?.()
-          return (
-            current?.expireGitSandboxes === true &&
-            (current.retentionMs ?? 0) <= (expiry.retentionMs ?? 0)
-          )
-        }
-        if (!currentPermission()) {
-          return false
-        }
-        const allowed = await deps.canRemoveSession?.(key, currentPath)
-        return currentPermission() ? (allowed ?? null) : false
-      }
+      canRemoveSession: async (key, currentPath) =>
+        (await deps.canRemoveSession?.(key, currentPath)) ?? null
     },
     isStopped
   )
@@ -143,8 +136,36 @@ export async function sweepNativeChatTemporaryFolders(
     return aged
   }
   const generatedGate = createTemporaryGeneratedOutputGate()
+  const checkoutGate = createTemporaryGeneratedOutputGate({ cacheMs: 0 })
   const reclaimed = await reclaimChatTemporaryBudget(deps.stateDirectory, {
     apply: true,
+    reclaimCheckouts: true,
+    runGit: runTemporaryStorageGit,
+    dependencyRoots: deps.temporaryDependencyRoots
+      ? [
+          join(deps.stateDirectory, 'chat-temporary'),
+          join(deps.stateDirectory, 'chat-scratch'),
+          ...deps.temporaryDependencyRoots()
+        ]
+      : undefined,
+    canRemoveCheckout: async (key, original, current) => {
+      if (isStopped() || !deps.protectedTemporaryPaths) {
+        return false
+      }
+      if (
+        (
+          await Promise.all(
+            deps.protectedTemporaryPaths().map((path) => realpath(path).catch(() => path))
+          )
+        ).some((path) => isPathInsideOrEqual(original, path) || isPathInsideOrEqual(current, path))
+      ) {
+        return false
+      }
+      const allowed = await checkoutGate(key, original, current)
+      return allowed === null && process.platform === 'win32'
+        ? ((await deps.canRemoveSession?.(key, current)) ?? null)
+        : allowed
+    },
     isStopped,
     cursor: budgetCursor,
     onFailure: (_path, error) =>
@@ -163,7 +184,10 @@ export async function sweepNativeChatTemporaryFolders(
     },
     isGeneratedOutput: proveTemporaryGeneratedOutput
   })
-  return { removed: aged.removed + reclaimed.removed, failed: aged.failed + reclaimed.failed }
+  return {
+    removed: aged.removed + reclaimed.removed + reclaimed.checkoutsRemoved,
+    failed: aged.failed + reclaimed.failed
+  }
 }
 
 // Delay the first sweep to avoid competing with session restore.
@@ -176,6 +200,7 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
   const recentUntil = new Map<string, number>()
   const budgetCursor: ChatTemporaryBudgetCursor = { checkouts: new Map() }
   const run = async (): Promise<void> => {
+    let delay = SWEEP_INTERVAL_MS
     try {
       await sweepNativeChatVisualsFolders(deps, () => stopped)
       if (!stopped) {
@@ -185,6 +210,9 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
           () => stopped,
           budgetCursor
         )
+        if (temporary.removed > 0) {
+          delay = 60_000
+        }
         if (temporary.failed) {
           deps.logger.warn('native-chat temporary cleanup was incomplete', {
             scope: 'nativeChatVisuals.temporarySweep',
@@ -198,7 +226,7 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
         error
       })
     }
-    arm(SWEEP_INTERVAL_MS)
+    arm(delay)
   }
   const arm = (delayMs: number): void => {
     if (stopped) {

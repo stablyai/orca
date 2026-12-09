@@ -35,6 +35,7 @@ export function WorkspaceCleanupStorageReclaimDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   const parks = preview.retainedParks ?? []
+  const checkouts = preview.retainedCheckouts ?? []
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -53,7 +54,7 @@ export function WorkspaceCleanupStorageReclaimDetails({
           )}
         </p>
       ) : null}
-      {preview.candidates.length || parks.length ? (
+      {preview.candidates.length || parks.length || checkouts.length ? (
         <div
           role="list"
           className="max-h-64 overflow-y-auto rounded-md border border-border px-3 scrollbar-sleek"
@@ -81,6 +82,24 @@ export function WorkspaceCleanupStorageReclaimDetails({
                         'Expired temporary data'
                       )}
               </p>
+            </div>
+          ))}
+          {checkouts.length ? (
+            <h4 className="pt-3 text-sm font-medium">
+              {t(
+                'components.settings.workspaceCleanup.storage.reclaim.checkoutsKept',
+                'Temporary checkouts kept'
+              )}
+            </h4>
+          ) : null}
+          {checkouts.map((checkout) => (
+            <div
+              role="listitem"
+              key={checkout.path}
+              className="space-y-1 border-b border-border py-2 last:border-b-0"
+            >
+              <p className="break-all font-mono text-xs">{checkout.path}</p>
+              <p className="text-xs text-muted-foreground">{checkout.reason}</p>
             </div>
           ))}
           {parks.length ? (

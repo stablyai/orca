@@ -57,6 +57,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
     temporaryGitExpiry?: () => ChatTemporaryGitExpiry
+    temporaryDependencyRoots?: () => readonly string[]
+    protectedTemporaryPaths?: () => readonly string[]
     canRemoveTemporarySession?: (
       sessionKey: string,
       currentPath?: string

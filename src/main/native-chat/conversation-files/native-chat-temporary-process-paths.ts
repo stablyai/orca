@@ -1,5 +1,5 @@
 import { readdir, readlink, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, relative, sep } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 
 type TemporaryProcessReferences = { directories: string[]; commands: string[] }
@@ -66,21 +66,19 @@ function contains(root: string, path: string): boolean {
 }
 
 /** Command arguments can contain secrets: this snapshot is never logged or persisted. */
-export function createTemporaryGeneratedOutputGate(): (
-  sessionKey: string,
-  checkoutPath: string,
-  outputPath: string
-) => Promise<boolean | null> {
+export function createTemporaryGeneratedOutputGate(
+  options: { cacheMs?: number } = {}
+): (sessionKey: string, checkoutPath: string, outputPath: string) => Promise<boolean | null> {
   let snapshot: { at: number; read: Promise<TemporaryProcessReferences | null> } | undefined
-  return async (_sessionKey, checkoutPath) => {
+  return async (_sessionKey, checkoutPath, currentPath) => {
     if (process.platform !== 'darwin' && process.platform !== 'linux') {
       return null
     }
-    const root = await realpath(checkoutPath).catch(() => null)
+    const root = await realpath(checkoutPath).catch(() => realpath(currentPath).catch(() => null))
     if (!root) {
       return null
     }
-    if (!snapshot || Date.now() - snapshot.at >= 1_000) {
+    if (!snapshot || Date.now() - snapshot.at >= (options.cacheMs ?? 1_000)) {
       snapshot = { at: Date.now(), read: processReferences().catch(() => null) }
     }
     const references = await snapshot.read
@@ -88,8 +86,12 @@ export function createTemporaryGeneratedOutputGate(): (
       return null
     }
     return (
-      !references.directories.some((path) => contains(root, path)) &&
-      !references.commands.some((command) => command.includes(root))
+      !references.directories.some(
+        (path) => contains(root, path) || contains(resolve(checkoutPath), path)
+      ) &&
+      !references.commands.some(
+        (command) => command.includes(root) || command.includes(resolve(checkoutPath))
+      )
     )
   }
 }

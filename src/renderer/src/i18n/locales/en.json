@@ -25376,6 +25376,7 @@
             "refreshSizes": "Cleanup finished after these sizes were measured. Refresh sizes to update the totals.",
             "blocked": "Sessions kept: {{active}} active, {{unverified}} unverified. Recovery directories kept: {{parks}}.",
             "retainedTitle": "Recovery directories kept",
+            "checkoutsKept": "Temporary checkouts kept",
             "retainedOriginal": "Original location: {{path}}",
             "legacyScratchOptIn": "Also clean verified build caches in old chat-scratch copies. Keep reports, source files and Git history.",
             "expireGitOptIn": "Include disposable Git copies idle for seven days, permanently deleting their source files and Git history."

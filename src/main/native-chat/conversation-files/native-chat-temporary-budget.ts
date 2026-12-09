@@ -1,3 +1,8 @@
+import {
+  reclaimTemporaryCheckouts,
+  type TemporaryCheckoutHold
+} from './native-chat-temporary-checkout-budget'
+import type { TemporaryStorageGit } from './native-chat-temporary-archive-git'
 import { lstat, readdir, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inspectAgentStorage } from './agent-storage-overview'
@@ -21,14 +26,27 @@ type TemporaryBudgetChat = {
   pressure: boolean
   candidates: number
   paths: string[]
+  checkoutPaths: string[]
+  archiveRecords: string[]
+  heldCheckouts: TemporaryCheckoutHold[]
 }
 
 export type ChatTemporaryBudgetCursor = {
   after?: string
   checkouts: Map<string, TemporaryCheckoutCursor>
+  clones?: Map<string, TemporaryCheckoutCursor>
+  archiveObjects?: Set<string>
 }
 
 export type ChatTemporaryBudgetOptions = ChatTemporaryOptions & {
+  skipGeneratedReclaim?: boolean
+  reclaimCheckouts?: boolean
+  runGit?: TemporaryStorageGit
+  dependencyRoots?: readonly string[]
+  canRemoveCheckout?: (key: string, original: string, current: string) => Promise<boolean | null>
+  onCheckoutArchiveStarted?: (path: string) => void
+  onCheckoutReclaimed?: (path: string, record: string) => void
+  onCheckoutHeld?: (path: string, error: unknown) => void
   maxChatBytes?: number
   minimumFreeBytes?: number
   generatedIdleMs?: number
@@ -43,6 +61,7 @@ export async function reclaimChatTemporaryBudget(
   options: ChatTemporaryBudgetOptions = {}
 ): Promise<{
   removed: number
+  checkoutsRemoved: number
   failed: number
   chats: TemporaryBudgetChat[]
   freeBytesBefore: number
@@ -51,12 +70,15 @@ export async function reclaimChatTemporaryBudget(
   const maxBytes = options.maxChatBytes ?? CHAT_TEMPORARY_BUDGET_BYTES
   const reserve = options.minimumFreeBytes ?? CHAT_TEMPORARY_FREE_RESERVE_BYTES
   const idleMs = options.generatedIdleMs ?? GENERATED_IDLE_MS
+  const maxRunMs = options.maxRunMs ?? 60_000
   const started = performance.now()
   const externallyStopped = (): boolean =>
     options.signal?.aborted === true || options.isStopped?.() === true
-  const isStopped = (): boolean =>
-    externallyStopped() || performance.now() - started >= (options.maxRunMs ?? 60_000)
+  const isStopped = (): boolean => externallyStopped() || performance.now() - started >= maxRunMs
   if (
+    !Number.isFinite(maxRunMs) ||
+    maxRunMs < 0 ||
+    maxRunMs > 600_000 ||
     !Number.isFinite(maxBytes) ||
     maxBytes <= 0 ||
     !Number.isFinite(reserve) ||
@@ -74,6 +96,7 @@ export async function reclaimChatTemporaryBudget(
   const chats: TemporaryBudgetChat[] = []
   const result = {
     removed: 0,
+    checkoutsRemoved: 0,
     failed: 0,
     chats,
     freeBytesBefore: before,
@@ -129,7 +152,10 @@ export async function reclaimChatTemporaryBudget(
       partial: usage.partial,
       pressure,
       candidates: 0,
-      paths: []
+      paths: [],
+      checkoutPaths: [],
+      archiveRecords: [],
+      heldCheckouts: []
     }
     result.chats.push(chat)
     if (!pressure) {
@@ -140,7 +166,8 @@ export async function reclaimChatTemporaryBudget(
       scope: 'temporary',
       sessionKeys: new Set([entry.name]),
       generatedOnly: true,
-      stopSelecting: isStopped,
+      stopSelecting: () =>
+        isStopped() || (options.reclaimCheckouts === true && performance.now() - started >= 20_000),
       checkoutCursor: options.cursor?.checkouts,
       discardGeneratedOutputs: true,
       expireGitSandboxes: false,
@@ -150,16 +177,30 @@ export async function reclaimChatTemporaryBudget(
         options.onReclaimed?.(path)
       }
     }
-    if (options.apply) {
+    if (!options.skipGeneratedReclaim && options.apply) {
       const swept = await sweepChatTemporaryStorage(stateDirectory, scoped, externallyStopped)
       result.removed += swept.removed
       result.failed += swept.failed
       chat.candidates = swept.removed
-    } else {
+    } else if (!options.skipGeneratedReclaim) {
       chat.paths = (await inspectChatTemporaryStorage(stateDirectory, scoped, externallyStopped))
         .filter((row) => row.reason === 'generated-output')
         .map((row) => row.path)
       chat.candidates = chat.paths.length
+    }
+    if (options.reclaimCheckouts && !isStopped()) {
+      if (options.cursor && !options.cursor.clones) {
+        options.cursor.clones = new Map()
+      }
+      const checkouts = await reclaimTemporaryCheckouts(stateDirectory, entry.name, {
+        ...options,
+        stopSelecting: isStopped
+      })
+      chat.checkoutPaths = checkouts.paths
+      chat.archiveRecords = checkouts.records
+      chat.heldCheckouts = checkouts.held
+      result.checkoutsRemoved += options.apply ? checkouts.paths.length : 0
+      result.failed += checkouts.failed
     }
   }
   result.freeBytesAfter = await freeBytes()

@@ -1,3 +1,5 @@
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { listedWorkspacePaths } from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
 import { nativeChatTemporaryGitExpiry } from '../../../native-chat/conversation-files/native-chat-temporary-expiry'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
@@ -176,6 +178,16 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
       nativeChatVisuals: {
+        protectedTemporaryPaths: () => listedWorkspacePaths(context.requireStore()),
+        temporaryDependencyRoots: () =>
+          context
+            .requireStore()
+            .getRepos()
+            .flatMap((repo) => [
+              repo.path,
+              ...(repo.worktreeBasePath ? [repo.worktreeBasePath] : [])
+            ])
+            .filter((path) => !parseWslUncPath(path)),
         temporaryGitExpiry: () =>
           nativeChatTemporaryGitExpiry(context.requireStore().getSettings()),
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false,

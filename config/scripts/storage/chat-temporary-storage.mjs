@@ -3,7 +3,19 @@ import { resolve } from 'node:path'
 import { inspectChatTemporaryStorage } from '../../../src/main/native-chat/conversation-files/native-chat-temporary-storage.ts'
 
 export async function runChatTemporaryStorage(args, output = console.log) {
-  if (args.includes('--generated-only')) {
+  if (args.includes('--restore-record')) {
+    const record = args[args.indexOf('--restore-record') + 1]
+    const destination = args[args.indexOf('--destination') + 1]
+    if (!record || !args.includes('--destination') || !destination || args.length !== 4) {
+      throw new Error('Supply --restore-record RECORD --destination NEW_DIRECTORY')
+    }
+    const { restoreTemporaryCheckoutArchive } =
+      await import('../../../src/main/native-chat/conversation-files/native-chat-temporary-checkout-restore.ts')
+    await restoreTemporaryCheckoutArchive(resolve(record), resolve(destination))
+    output(`Restored temporary checkout to ${resolve(destination)}`)
+    return
+  }
+  if (args.includes('--generated-only') || args.includes('--reclaim-checkouts')) {
     const { runChatTemporaryBudgetMode } = await import('./chat-temporary-budget.mjs')
     return runChatTemporaryBudgetMode(args, output)
   }

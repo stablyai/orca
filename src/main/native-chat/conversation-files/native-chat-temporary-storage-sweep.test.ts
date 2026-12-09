@@ -61,7 +61,7 @@ it("removes an unreferenced chat's temporary data and keeps fresh retained data 
   }
 })
 
-it('keeps Git copies until current host consent and its configured age permit removal', async () => {
+it('never permanently expires unarchived source through the automatic aged sweep', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2100-01-01T00:00:00Z'))
   const state = mkdtempSync(join(tmpdir(), 'orca-temporary-git-expiry-'))
@@ -93,8 +93,8 @@ it('keeps Git copies until current host consent and its configured age permit re
     expect(readFileSync(join(folder, 'source.txt'), 'utf8')).toBe('uncommitted source')
     inactive.discardLocalChanges = true
     host.canRemoveSession = () => true
-    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 1, failed: 0 })
-    expect(existsSync(folder)).toBe(false)
+    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
+    expect(readFileSync(join(folder, 'source.txt'), 'utf8')).toBe('uncommitted source')
   } finally {
     rmSync(state, { recursive: true, force: true })
     vi.useRealTimers()

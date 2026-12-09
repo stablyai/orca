@@ -30,7 +30,7 @@ const initialStatus: WorkspaceCleanupProfileStorageStatus = {
 
 const blocked = { activeSessions: 1, unverifiedSessions: 1, retainedParks: 1 }
 
-function setup(completed = false): void {
+function setup(completed = false, retained = false): void {
   let status: WorkspaceCleanupProfileStorageStatus = completed
     ? {
         ...initialStatus,
@@ -73,6 +73,20 @@ function setup(completed = false): void {
           kept: 7,
           incomplete: false,
           blocked,
+          ...(retained
+            ? {
+                retainedCheckouts: [
+                  {
+                    path: '/sample/orca-profile/chat-temporary/old-copy/source',
+                    reason: 'Checkout is active or its activity cannot be verified'
+                  },
+                  {
+                    path: '/sample/orca-profile/chat-temporary/earlier-copy/source',
+                    reason: 'Retained checkout depends on these Git objects'
+                  }
+                ]
+              }
+            : {}),
           retainedParks: [
             {
               path: '/sample/orca-profile/chat-temporary/recovery/.orca-removing-example',
@@ -216,4 +230,12 @@ export const reviewExpiredGitCopies = defineFixture({
     frame.ownerDocument.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')[1]?.click()
     await settle()
   }
+})
+
+export const retainedCheckouts = defineFixture({
+  width: 980,
+  store: { settings: { ...getDefaultSettings('/sample'), uiLanguage: 'en' } },
+  setup: () => setup(false, true),
+  render: () => <WorkspaceCleanupStorageSection owner={{ kind: 'local' }} />,
+  interact: (frame) => openReview(frame, false)
 })

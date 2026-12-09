@@ -13,6 +13,7 @@ export type WorkspaceCleanupTemporaryPreview = {
   kept: number
   incomplete: boolean
   blocked?: { activeSessions: number; unverifiedSessions: number; retainedParks: number }
+  retainedCheckouts?: { path: string; reason: string }[]
   retainedParks?: { path: string; originalPath: string; reason: string }[]
 }
 
@@ -26,6 +27,7 @@ export type WorkspaceCleanupTemporaryJob = {
     failed: number
     incomplete?: boolean
     blocked?: { activeSessions: number; unverifiedSessions: number; retainedParks: number }
+    retainedCheckouts?: { path: string; reason: string }[]
     retainedParks?: { path: string; originalPath: string; reason: string }[]
   } | null
   error: string | null

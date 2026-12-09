@@ -12,44 +12,57 @@ replying. When visuals are unavailable Orca strips both inherited paths, prevent
 writes. This works on the execution host, including remote hosts, without client filesystem
 access. Older hosts continue to provide only the scratch path.
 
-Cleanup runs with the existing chat-storage sweep (after two minutes, then every 30 minutes).
-It first verifies the executing host's retained chat roster and live agent and terminal activity.
-Active chats and unknown activity keep their temporary data. Inside an idle chat, entries that
-have not changed for seven days can be removed. Git copies remain protected unless the host
-has an enabled inactive/delete rule explicitly allowing discarded local changes. That opt-in
-also expires idle temporary Git copies after the rule's age (at least seven days). Disabling
-or tightening the rule during a sweep stops its opted-in removals. A removed chat's temporary
-data can also be removed; Git copies still require that opt-in. A checkout at the chat root
-is removed as a whole. Ownership markers are required;
-symlinks are never followed.
-Unreadable data and scans exceeding their metadata budget are kept and reported incomplete.
+Cleanup uses the existing serialized chat-storage sweep: after two minutes, then every
+30 minutes, with a one-minute follow-up while it is reclaiming pressure. The ordinary aged
+pass still checks the retained-chat roster and live activity before removing old non-Git
+entries. Automatic Git removal always goes through recovery archival, including when a
+workspace inactivity rule allows discarded local changes.
 
-In Settings → Workspace cleanup → Profile storage, an explicit preview and confirmation can
-also include ignored dependency, build and cache directories at recognized package roots in
-old temporary Git copies. This option starts off. New hosts also offer an explicit option to
-expire whole temporary Git copies after seven days. Both that flag and legacy scratch cleanup
-require the v2 reclaim capability; old clients retain Git copies. A separate opt-in applies the same
-generated-output checks to legacy scratch copies. Git-tracked files, nested repositories,
-source trees, scratch reports and credentials are not selected. The host checks Git and live
-activity again before removal. Generated directories use their own age and a directory-marker
-scan, rather than reading metadata for every cached file. Proven generated payload does not
-renew a temporary copy's source lifetime; recent source and Git metadata still do. An active chat still protects its source copies. In addition, the periodic sweep applies a soft
-20 GiB budget to each owned temporary namespace and keeps a 40 GiB free-space reserve on the
-profile volume. When a namespace exceeds its budget, cannot be fully measured within the scan
-limit, or the volume is below the reserve, it selects Git-proven ignored and untracked generated
-directories idle for at least one hour. A running chat does not hold every inactive old checkout:
-the generated-only pass checks live process working directories and command references for each
-checkout, then rechecks before deletion. Unknown activity retains the data. macOS and Linux use
-local process evidence; Windows requires the executing host's existing session-activity authority.
-The standalone generated-only command does not delete on unsupported or unreadable process census.
+Each owned temporary namespace has a soft 20 GiB budget and the profile volume has a
+40 GiB free-space reserve. An incomplete size measurement is explicit and can trigger a
+conservative cleanup pass. Per-copy source/Git modification and change times determine its
+one-hour inactivity threshold; an active long-lived chat does not protect every old copy.
+Active process working directories and command references, registered workspaces, locked
+worktrees, unreadable process evidence and incomplete Git dependency scans retain the data.
+No agent-count limit is imposed. macOS/Linux use local process evidence; Windows uses the
+executing host's existing activity authority when local evidence is unavailable. Unknown
+activity in the standalone command prevents deletion.
 
-The automatic pass has a one-minute work budget, bounded metadata scans and a cursor carried
-between runs so large earlier namespaces cannot hide later ones. It uses the existing serialized
-sweep, does not launch another timer or read cached file contents, and stops selecting entries on
-shutdown. Removal of an already verified parked directory can finish after the selection budget.
-Sources, dirty files, unpublished commits, Git object stores and alternates suppliers remain
-outside this generated-only policy. Protected source can leave a namespace over its soft budget;
-this is not a hard quota or a promise to reclaim every directory.
+The pressure pass first removes only Git-proven ignored and untracked generated directories
+at recognized package roots. It then archives eligible whole clones or linked worktrees,
+including dirty and unpublished work, before removing them. Source files (including ignored,
+untracked and binary files), symlinks, modes, the original index, refs and native Git objects
+are preserved in private profile state, outside agent-writable scratch/temporary directories:
+`state/temporary-checkout-archives/CHAT_KEY/temporary-checkout-archive`.
+
+Each recovery record has staged/unstaged binary patches, a verified Git bundle/checkpoint,
+a content-addressed file manifest and an entry in `INDEX.jsonl`. A separate self-contained
+verification repository checks every bundle before source deletion. Incremental bundles use
+previous checkpoints; **keep the entire archive**, including `files`, `store.git`, bundles
+and records. Individual bundles do not include untracked files or all dangling native objects.
+Deleting a chat does not delete this profile recovery archive. Restore is explicit and refuses
+an occupied destination; a linked worktree is restored as a standalone copy. Git configuration
+is rebound to that new path. Sources with unsupported Git layouts, filters, locks or failed
+preservation are kept with a reason in Settings → Workspace cleanup → Profile storage.
+
+A complete reverse-dependency census protects alternates suppliers and live or locked Git
+worktree registrations. Dependents are reclaimed first. The same census runs again after
+parking, together with repeated process and exact file-identity checks. New dependencies or
+late edits restore the parked source. Private linked-worktree registration is disposed only
+after its source has a verified recovery record; other worktrees and common objects survive.
+A failed registration disposal is retained and reported separately.
+
+Discovery is bounded and carries a cursor between serialized passes. Selection normally has
+a one-minute budget; a started preservation operation can finish beyond that budget, with
+bounded Git subprocesses, one packing thread, limited pack memory and a disk-reserve monitor.
+No work runs on typing/rendering paths. Ownership markers and plain-directory checks are
+required; nested repositories, special files and unsupported names remain protected. A soft
+budget can remain exceeded when activity, dependencies or verification prevent removal.
+
+Settings retains its explicit v2 preview/confirmation for old generated caches, optional
+whole-copy expiry and legacy scratch build caches. Old clients keep their previous request
+shape and cannot supply cleanup paths or callbacks. Scratch reports, managed provider homes,
+credentials and session databases remain outside the automatic temporary-copy policy.
 
 New native agent environments receive `ORCA_CHAT_PNPM_STORE_DIR` and default `pnpm_config_store_dir` and legacy
 `npm_config_store_dir` values pointing to one profile-wide pnpm store. Explicit user store settings win.
@@ -71,20 +84,22 @@ pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile"
 pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --json
 ```
 
-The profile path is explicit. The standalone command cannot prove live host activity and does
-not delete data: `--apply` refuses with a link to the host-owned cleanup flow in Settings.
-Use the profile overview below for sizes. An explicit generated-only mode uses the same budget
-and checked deletion mechanism as the periodic sweep, with local process evidence:
+The profile path is explicit. Ordinary `--apply` refuses because the standalone inventory
+cannot prove live host activity. Explicit bounded modes use the same process checks and
+checked deletion machinery as the automatic sweep:
 
 ```sh
 pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --generated-only --chat-key CHAT_KEY --json
-pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --generated-only --chat-key CHAT_KEY --apply --json
+pnpm reclaim-chat-temp --state-directory "/path/to/Orca/profile" --reclaim-checkouts --chat-key CHAT_KEY --apply --json
+pnpm reclaim-chat-temp --restore-record "/path/to/archive/records/ID/record.json" --destination "/new/recovery/path"
 ```
 
-Omit `--chat-key` to consider all owned namespaces. Optional `--budget-gib`, `--minimum-free-gib`
-and `--min-age-hours` override that invocation's defaults. `--passes` runs up to 32 bounded passes with one shared queue. Each pass is bounded; an incomplete
-result is a lower-bound measurement and can be resumed. This mode never expires a whole Git
-copy or removes scratch. The ordinary `--apply` refusal still applies without `--generated-only`.
+Without `--apply` these modes preview eligibility. Omit `--chat-key` to consider all owned
+namespaces. `--budget-gib`, `--minimum-free-gib` and `--min-age-hours` override only that
+invocation; `--passes` runs up to 32 bounded passes with one queue. `--max-run-seconds`
+changes the selection budget (at most 600 seconds). `--checkouts-only` skips generated-output
+selection when it was already performed. JSON measurements marked partial are lower bounds.
+Progress is emitted as structured archive/kept/removed events; shutdown restores parked work.
 
 Legacy `chat-scratch` contents are never silently migrated or deleted. They may contain user
 reports and unmerged work mixed with old build caches. The explicit generated-output preview

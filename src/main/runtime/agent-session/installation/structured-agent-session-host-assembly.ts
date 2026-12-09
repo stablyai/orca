@@ -233,6 +233,8 @@ export async function installOnJournal(
           stateDirectory: deps.stateDirectory,
           listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
           canRemoveSession: deps.nativeChatVisuals?.canRemoveTemporarySession,
+          temporaryDependencyRoots: deps.nativeChatVisuals?.temporaryDependencyRoots,
+          protectedTemporaryPaths: deps.nativeChatVisuals?.protectedTemporaryPaths,
           temporaryGitExpiry: deps.nativeChatVisuals?.temporaryGitExpiry,
           logger: deps.logger
         })

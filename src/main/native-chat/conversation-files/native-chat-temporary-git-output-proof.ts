@@ -2,6 +2,26 @@ import { isAbsolute, relative, sep } from 'node:path'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../git/command-runner/git-environment/git-process-env'
 
+export async function runTemporaryStorageGit(
+  cwd: string,
+  args: readonly string[],
+  input?: string,
+  signal?: AbortSignal
+): Promise<string> {
+  return (
+    await gitExecFileAsync([...args], {
+      cwd,
+      stdin: input,
+      signal,
+      timeout: args.some((arg) => ['fetch', 'fsck', 'bundle'].includes(arg)) ? 300_000 : 30_000,
+      maxBuffer: 8 * 1024 * 1024,
+      terminationBarrier: true,
+      env: { ...gitOptionalLocksDisabledEnv(), GIT_NO_LAZY_FETCH: '1' },
+      admissionTier: 'background'
+    })
+  ).stdout
+}
+
 /** Same ignored-and-untracked proof as reclaim-worktree-generated-files; no network or Git writes. */
 export async function proveTemporaryGeneratedOutput(
   checkoutPath: string,
