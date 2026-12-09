@@ -54,6 +54,17 @@ describe('botItemWaitingCard', () => {
     })
   })
 
+  it('shows the next future wake when an overdue link is still active', () => {
+    const item = waitingItem([
+      { ...eventLink, wakesAt: now - 1 },
+      { ...link, ref: 'reminder', wakesAt: wakeAt }
+    ])
+    expect(botItemWaitingCard(item, now, t, formatTime)).toEqual({
+      heading: 'Waiting on reminder · 04:24',
+      note: null
+    })
+  })
+
   it('uses the automation name from an older host and skips an unlinked row', () => {
     expect(botItemWaitingCard(waitingItem([link]), now, t, formatTime)).toEqual({
       heading: 'Waiting on Usage check',

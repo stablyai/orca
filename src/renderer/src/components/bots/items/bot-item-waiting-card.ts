@@ -10,26 +10,25 @@ export type BotItemWaitingCard = {
   note: string | null
 }
 
-/** The active linked automation driving a Waiting row's hover card: soonest wake time first. */
+/** The active linked automation driving a Waiting row's hover card: soonest future wake first. */
 export function botItemWaitingAutomation(
-  item: Pick<BotItem, 'status' | 'links'>
+  item: Pick<BotItem, 'status' | 'links'>,
+  now: number
 ): BotItemAutomationLink | null {
   if (item.status !== 'waiting') {
     return null
   }
   let best: BotItemAutomationLink | null = null
+  let bestAt = Number.POSITIVE_INFINITY
   for (const link of item.links) {
     if (link.kind !== 'automation' || !link.active) {
       continue
     }
-    if (!best) {
+    const wakesAt = link.wakesAt
+    const linkAt = wakesAt !== undefined && wakesAt > now ? wakesAt : Number.POSITIVE_INFINITY
+    if (!best || linkAt < bestAt) {
       best = link
-      continue
-    }
-    const bestAt = best.wakesAt ?? Number.MAX_SAFE_INTEGER
-    const linkAt = link.wakesAt ?? Number.MAX_SAFE_INTEGER
-    if (linkAt < bestAt) {
-      best = link
+      bestAt = linkAt
     }
   }
   return best
@@ -105,7 +104,7 @@ export function botItemWaitingCard(
   t: Translate,
   formatTime: (at: number, now: number) => string
 ): BotItemWaitingCard | null {
-  const link = botItemWaitingAutomation(item)
+  const link = botItemWaitingAutomation(item, now)
   if (!link) {
     return null
   }
