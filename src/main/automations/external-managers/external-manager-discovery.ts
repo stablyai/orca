@@ -6,6 +6,7 @@ import type {
   ExternalAutomationManager,
   ExternalAutomationProvider
 } from '../../../shared/automations/external/external-automation'
+import { OPENCLAW_AUTOMATION_FAILURE_COPY } from '../../../shared/automations/external/external-automation-failure-copy'
 import { mapOpenClawJobs } from './openclaw-job-records'
 import {
   isExternalAutomationCommandOnPath,
@@ -30,12 +31,10 @@ async function readLocalOpenClawJobs(available: boolean): Promise<unknown[]> {
     : await readFile(OPENCLAW_JOBS_FILE, 'utf-8')
   const parsed = JSON.parse(content) as unknown
   if (!isRecord(parsed) || !Array.isArray(parsed.jobs)) {
-    throw new Error('OpenClaw returned an invalid automation job list.')
+    throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.invalidInventory)
   }
   if (parsed.hasMore === true) {
-    throw new Error(
-      'OpenClaw returned an incomplete automation job list. Manage these jobs in OpenClaw.'
-    )
+    throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.incompleteInventory)
   }
   return parsed.jobs
 }

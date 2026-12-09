@@ -24,6 +24,7 @@ import {
   getExternalTargetKindLabel
 } from './external-automation-display'
 import { getExternalAutomationScheduleDisplay } from './external-automation-schedule-display'
+import { getExternalAutomationErrorMessage } from './external-automation-error-copy'
 import { getExternalAutomationActionDisabledMessage } from './external-automation-source-availability'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
@@ -125,7 +126,9 @@ export function ExternalAutomationManagers({
                         'auto.components.automations.ExternalAutomationManagers.92405f1431',
                         'Unavailable'
                       )}
-                  {manager.error ? ` - ${manager.error}` : null}
+                  {manager.error
+                    ? ` - ${getExternalAutomationErrorMessage(manager.error, t)}`
+                    : null}
                 </div>
               </div>
               <Badge variant={manager.status === 'available' ? 'secondary' : 'outline'}>

@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { OPENCLAW_AUTOMATION_FAILURE_COPY } from '../../../shared/automations/external/external-automation-failure-copy'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
 
@@ -28,9 +29,7 @@ function assertLocalOpenClawGateway(content: string): void {
     // An unknown status format cannot establish ownership of the Gateway's jobs.
   }
   if (!local) {
-    throw new Error(
-      'OpenClaw must resolve to a local loopback Gateway to manage automations on this computer.'
-    )
+    throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.localGatewayRequired)
   }
 }
 
