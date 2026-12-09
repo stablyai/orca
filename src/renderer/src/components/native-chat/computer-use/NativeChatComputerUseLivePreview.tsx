@@ -7,6 +7,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-visibility'
 import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-aware-delay'
 import type {
+  ComputerLivePreviewScope,
   ComputerLivePreviewState,
   ComputerLivePreviewTarget
 } from '../../../../../shared/computer/computer-use-runtime-types'
@@ -14,7 +15,7 @@ import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import {
   clampComputerUsePreviewPosition,
-  COMPUTER_USE_PREVIEW_WIDTH,
+  computerUsePreviewWidth,
   NativeChatComputerUsePreview,
   type ComputerUsePreviewPosition
 } from './NativeChatComputerUsePreview'
@@ -54,18 +55,19 @@ function nextPollMs(answer: ComputerLivePreviewState | null, frames: boolean): n
 function useComputerUseLivePreview(
   sessionId: string,
   polling: boolean,
-  wantFrames: boolean,
+  wantFrames: ComputerLivePreviewScope | null,
   workingStartedAt: number | null | undefined
 ): Poll | null {
   const key = `${sessionId}\0${workingStartedAt ?? ''}`
   const [stored, setPoll] = useState<Poll | null>(null)
   // After the turn the chat's last answer stays, so its open preview can show the final frame retired.
   const poll = stored?.key === key || (!polling && stored?.sessionId === sessionId) ? stored : null
-  const frames = polling && wantFrames && Boolean(poll?.target)
-  // Each run of frames starts empty, so a frame from before a pause never shows as live.
-  const [framesWere, setFramesWere] = useState(frames)
-  if (framesWere !== frames) {
-    setFramesWere(frames)
+  const scope = polling && poll?.target ? wantFrames : null
+  const frames = scope !== null
+  // Each run of frames starts empty, so a frame from before a pause or of the other scope never shows as live.
+  const [scopeWas, setScopeWas] = useState(scope)
+  if (scopeWas !== scope) {
+    setScopeWas(scope)
     if (frames) {
       setPoll((current) => current && { ...current, answer: null, late: false })
     }
@@ -82,7 +84,7 @@ function useComputerUseLivePreview(
         const request = callRuntimeRpc<ComputerLivePreviewState>(
           { kind: 'local' },
           'computer.livePreview',
-          frames ? { sessionId, frame: true } : { sessionId },
+          frames ? { sessionId, frame: true, scope } : { sessionId },
           { background: true, timeoutMs: 15_000 }
         ).catch(() => null)
         const late = await Promise.race([
@@ -123,9 +125,12 @@ function useComputerUseLivePreview(
       }
     })()
     return () => stop.abort()
-  }, [frames, key, polling, sessionId, workingStartedAt])
+  }, [frames, key, polling, scope, sessionId, workingStartedAt])
   return poll
 }
+
+// The person's last choice, so the next preview opens the same way; window-only until they pick the screen.
+let lastScope: ComputerLivePreviewScope = 'window'
 
 function openComputerUseSettings(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
@@ -148,6 +153,7 @@ export function NativeChatComputerUseLivePreview(props: {
     sessionId: string
     position: ComputerUsePreviewPosition
     target: ComputerLivePreviewTarget
+    scope: ComputerLivePreviewScope
     shown: boolean
   } | null>(null)
   const placed = opened?.sessionId === sessionId ? opened : null
@@ -155,7 +161,7 @@ export function NativeChatComputerUseLivePreview(props: {
   const poll = useComputerUseLivePreview(
     sessionId,
     local && props.chat.isWorking && isVisible,
-    open !== null && windowVisible,
+    open && windowVisible ? open.scope : null,
     props.chat.workingStartedAt
   )
   if (!local) {
@@ -189,15 +195,17 @@ export function NativeChatComputerUseLivePreview(props: {
               const bounds = event.currentTarget
                 .closest('[data-native-chat-root]')
                 ?.getBoundingClientRect()
+              const scope = placed?.scope ?? lastScope
               // Reopening returns the panel to where the person last left it.
               const position = placed?.position ?? {
-                x: (bounds?.right ?? window.innerWidth) - COMPUTER_USE_PREVIEW_WIDTH - 16,
+                x: (bounds?.right ?? window.innerWidth) - computerUsePreviewWidth(scope) - 16,
                 y: (bounds?.top ?? 0) + 56
               }
               setOpened({
                 sessionId,
                 target,
-                position: clampComputerUsePreviewPosition(position),
+                scope,
+                position: clampComputerUsePreviewPosition(position, scope),
                 shown: !open
               })
             }}
@@ -214,6 +222,15 @@ export function NativeChatComputerUseLivePreview(props: {
           target={answerTarget ?? open.target}
           ended={!props.chat.isWorking || poll?.target === null}
           late={poll?.late === true}
+          scope={open.scope}
+          onScopeChange={(scope) => {
+            lastScope = scope
+            setOpened({
+              ...open,
+              scope,
+              position: clampComputerUsePreviewPosition(open.position, scope)
+            })
+          }}
           position={open.position}
           onMove={(position) => setOpened({ ...open, position })}
           onClose={() => setOpened({ ...open, shown: false })}

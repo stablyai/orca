@@ -35,8 +35,8 @@ function display(pid: number, windowId: number): ComputerWindowCapture {
 describe('ComputerLivePreview', () => {
   it('lets only this host’s CLI name a chat, and shows each chat only its own window', async () => {
     const asked: string[] = []
-    const preview = new ComputerLivePreview(async ({ pid, windowId }) => {
-      asked.push(`${pid}-${windowId}`)
+    const preview = new ComputerLivePreview(async ({ pid, windowId, scope }) => {
+      asked.push(`${pid}-${windowId}-${scope}`)
       return display(pid, windowId)
     })
     preview.note('chat-a', CLI, observed(11, 101))
@@ -52,12 +52,12 @@ describe('ComputerLivePreview', () => {
       state: 'live',
       frame: { src: 'data:image/jpeg;base64,11-101' }
     })
-    expect(await preview.read('chat-b', true)).toMatchObject({
+    expect(await preview.read('chat-b', true, 'display')).toMatchObject({
       frame: { src: 'data:image/jpeg;base64,22-202' }
     })
     expect(await preview.read('chat-c', true)).toEqual({ state: 'idle' })
     expect(await preview.read('chat-d', true)).toEqual({ state: 'idle' })
-    expect(asked).toEqual(['11-101', '22-202'])
+    expect(asked).toEqual(['11-101-window', '22-202-display'])
   })
 
   it('never returns the old window’s pixels or failure once the chat moved on', async () => {

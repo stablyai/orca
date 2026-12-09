@@ -97,7 +97,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     params: ComputerLivePreviewParams,
     handler: async (params) => {
-      return await livePreview.read(params.sessionId, params.frame === true)
+      return await livePreview.read(params.sessionId, params.frame === true, params.scope)
     }
   }),
   defineMethod({

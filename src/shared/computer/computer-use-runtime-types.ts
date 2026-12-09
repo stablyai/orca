@@ -243,11 +243,19 @@ export type ComputerListAppsResult = {
   })[]
 }
 
-/** The macOS helper's capture of one window for a live preview, its native title bar left out; none when it is off screen. */
+/** What a live preview shows: the target window alone, or the whole display showing it. */
+export type ComputerLivePreviewScope = 'window' | 'display'
+
+/** A fraction of a frame, 0 to 1 on each axis. */
+export type ComputerFrameRect = { x: number; y: number; width: number; height: number }
+
+/** The macOS helper's live-preview capture: the window without its native title bar, or its whole display; none when it is off screen. */
 export type ComputerWindowCapture = {
   title: string
   isOffscreen: boolean
   screenshot?: Pick<ComputerScreenshotData, 'format' | 'width' | 'height'> & { data: string }
+  /** Display captures only: where the window sits in the frame. */
+  windowFrame?: ComputerFrameRect
 }
 
 /** The window a chat's agent last used through `orca computer`, as its host saw it. */
@@ -267,7 +275,7 @@ export type ComputerLivePreviewState =
   | {
       state: 'live'
       target: ComputerLivePreviewTarget
-      frame?: { src: string; width: number; height: number }
+      frame?: { src: string; width: number; height: number; windowFrame?: ComputerFrameRect }
     }
   | {
       state: 'unavailable'

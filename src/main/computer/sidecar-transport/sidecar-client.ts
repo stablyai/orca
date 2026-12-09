@@ -6,6 +6,7 @@ import type {
   ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
+  ComputerLivePreviewScope,
   ComputerWindowCapture,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
@@ -79,6 +80,7 @@ export async function callComputerSidecarCaptureWindow(params: {
   pid: number
   windowId: number
   maxEdge: number
+  scope: ComputerLivePreviewScope
 }): Promise<ComputerWindowCapture> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sidecar returns the helper's captureWindow result unchanged, like its sibling calls.
   return (await getComputerSidecar().call('captureWindow', params)) as ComputerWindowCapture

@@ -24458,7 +24458,9 @@
         "region": "Live preview of {{app}}",
         "badge-live": "Live",
         "badge-ended": "Ended",
-        "open-settings": "Open Computer Use settings"
+        "open-settings": "Open Computer Use settings",
+        "show-window": "Show only the app window",
+        "show-screen": "Show the whole screen"
       }
     },
     "tab": {

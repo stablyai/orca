@@ -1,6 +1,7 @@
 import type {
   ComputerAppInfo,
   ComputerWindowCapture,
+  ComputerLivePreviewScope,
   ComputerLivePreviewState,
   ComputerLivePreviewTarget,
   ComputerSnapshotResult
@@ -10,6 +11,7 @@ type CaptureWindow = (params: {
   pid: number
   windowId: number
   maxEdge: number
+  scope: ComputerLivePreviewScope
 }) => Promise<ComputerWindowCapture>
 
 type TrackedTarget = {
@@ -32,7 +34,7 @@ const UNAVAILABLE_BY_CODE: Readonly<Record<string, Unavailable>> = {
   unsupported_capability: 'unsupported'
 }
 
-/** Each chat's latest computer-use window on this host, in memory only, and fresh frames of exactly that window. */
+/** Each chat's latest computer-use window on this host, in memory only, and fresh frames of that window or its display. */
 export class ComputerLivePreview {
   private readonly targets = new Map<string, TrackedTarget>()
   private lastRevision = 0
@@ -77,7 +79,11 @@ export class ComputerLivePreview {
     }
   }
 
-  async read(sessionId: string, frame: boolean): Promise<ComputerLivePreviewState> {
+  async read(
+    sessionId: string,
+    frame: boolean,
+    scope: ComputerLivePreviewScope = 'window'
+  ): Promise<ComputerLivePreviewState> {
     const target = this.targets.get(sessionId)
     if (!target) {
       return { state: 'idle' }
@@ -91,7 +97,8 @@ export class ComputerLivePreview {
       capture = await this.captureWindow({
         pid: target.app.pid,
         windowId: target.windowId,
-        maxEdge: FRAME_MAX_EDGE
+        maxEdge: FRAME_MAX_EDGE,
+        scope
       })
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? String(error.code) : ''
@@ -117,7 +124,12 @@ export class ComputerLivePreview {
     return {
       state: 'live',
       target: view,
-      frame: { src: `data:image/${format};base64,${data}`, width, height }
+      frame: {
+        src: `data:image/${format};base64,${data}`,
+        width,
+        height,
+        windowFrame: capture.windowFrame
+      }
     }
   }
 

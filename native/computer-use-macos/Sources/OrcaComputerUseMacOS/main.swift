@@ -987,7 +987,8 @@ final class Provider {
         ]
     }
 
-    /// One window's pixels for a live preview, without its native title bar: no tree walk or snapshot cache, and nothing is raised.
+    /// A live preview frame: the window without its native title bar, or with `scope: display` everything on the display
+    /// showing it and where the window sits there. No tree walk or snapshot cache, and nothing is raised.
     private func captureWindow(params: [String: JSONValue]) throws -> [String: Any] {
         let rawPid = try requiredInteger(params, "pid")
         guard let windowId = try requestedWindowId(params) else {
@@ -1008,21 +1009,56 @@ final class Provider {
             throw ProviderError.coded("permission_denied", "Screen Recording permission is required for Orca Computer Use to show this window.")
         }
         let maxEdge = min(max(try optionalInteger(params, "maxEdge") ?? 960, 160), 1600)
-        let result: [String: Any] = ["title": candidate.title ?? "", "isOffscreen": !candidate.isOnScreen]
+        let options = ScreenshotOptions(format: .jpeg, maxEdge: maxEdge)
+        var result: [String: Any] = ["title": candidate.title ?? "", "isOffscreen": !candidate.isOnScreen]
+        let screenshot = { (encoded: EncodedScreenshot) -> [String: Any] in
+            ["data": encoded.data.base64EncodedString(), "format": encoded.format.rawValue, "width": encoded.width, "height": encoded.height]
+        }
+        guard candidate.isOnScreen else {
+            return result
+        }
+        if params["scope"]?.string == "display" {
+            guard let display = Self.displayBounds(showing: candidate.bounds),
+                  // Nominal resolution: a preview is far smaller than the display, and Retina pixels cost twice the capture.
+                  let image = CGWindowListCreateImage(display, .optionOnScreenOnly, kCGNullWindowID, .nominalResolution),
+                  let encoded = ScreenshotEncoding.encode(image, windowWidth: display.width, options: options)
+            else {
+                return result
+            }
+            let window = candidate.bounds.intersection(display)
+            result["screenshot"] = screenshot(encoded)
+            result["windowFrame"] = [
+                "x": (window.minX - display.minX) / display.width,
+                "y": (window.minY - display.minY) / display.height,
+                "width": window.width / display.width,
+                "height": window.height / display.height,
+            ]
+            return result
+        }
         let nominal = max(candidate.bounds.width, candidate.bounds.height) >= CGFloat(maxEdge)
-        guard candidate.isOnScreen,
-              let image = CGWindowListCreateImage(.null, .optionIncludingWindow, windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution])
-        else {
+        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution]) else {
             return result
         }
         // The image spans the window's bounds exactly, so the trim scales from points to its pixels.
         let trim = Int((previewTitleBarHeight(app, candidate) * CGFloat(image.height) / max(candidate.bounds.height, 1)).rounded())
         guard let content = trim > 0 ? image.cropping(to: CGRect(x: 0, y: trim, width: image.width, height: image.height - trim)) : image,
-              let encoded = ScreenshotEncoding.encode(content, windowWidth: candidate.bounds.width, options: ScreenshotOptions(format: .jpeg, maxEdge: maxEdge))
+              let encoded = ScreenshotEncoding.encode(content, windowWidth: candidate.bounds.width, options: options)
         else {
             return result
         }
-        return result.merging(["screenshot": ["data": encoded.data.base64EncodedString(), "format": encoded.format.rawValue, "width": encoded.width, "height": encoded.height]]) { $1 }
+        result["screenshot"] = screenshot(encoded)
+        return result
+    }
+
+    /// The display holding most of a window, in the global coordinates window bounds use.
+    private static func displayBounds(showing window: CGRect) -> CGRect? {
+        var displays = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetDisplaysWithRect(window, UInt32(displays.count), &displays, &count) == .success else { return nil }
+        return displays.prefix(Int(count)).map(CGDisplayBounds).max { lhs, rhs in
+            let left = lhs.intersection(window), right = rhs.intersection(window)
+            return left.width * left.height < right.width * right.height
+        }
     }
 
     /// The native title bar height of a window, read once per window size from its buttons and content frames.
