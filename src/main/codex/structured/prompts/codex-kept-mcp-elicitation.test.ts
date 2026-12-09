@@ -619,7 +619,10 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     const afterSecond = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterSecond.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
-    const read = await rig.host.reads.agentReadPage(sessionId, 30)
+    const read = await rig.host.reads.agentReadPage(sessionId, {
+      orcaSessionId: sessionId,
+      limit: 30
+    })
     expect(read.entries.filter((entry) => entry.kind === 'approval')).toHaveLength(1)
 
     const answered = await rig.answerApproval(
@@ -849,7 +852,10 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     const live = approvals.find((item) => item.itemId.includes('relay%3Ar-codex-old-data%3A101'))
     expect(live?.body.kind === 'approval' ? live.body.resolution.state : null).toBe('pending')
 
-    const read = await rig.host.reads.agentReadPage(sessionId, 30)
+    const read = await rig.host.reads.agentReadPage(sessionId, {
+      orcaSessionId: sessionId,
+      limit: 30
+    })
     const pendingEntries = read.entries.filter(
       (entry) => entry.kind === 'approval' && entry.pending
     )

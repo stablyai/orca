@@ -40,6 +40,15 @@ export function localWorkerTranscriptSourceIdentity(
   )
 }
 
+/** Device, inode, size and nanosecond mtime and ctime: a rewrite restoring size and mtime
+ *  still moves ctime. Null when the file system gives no stable identity to stamp. */
+export function transcriptVersionStamp(stats: BigIntStats): string | null {
+  if (!stats.isFile() || (stats.dev === 0n && stats.ino === 0n)) {
+    return null
+  }
+  return [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(':')
+}
+
 export function workerTranscriptSourceChanged(
   before: WorkerTranscriptSourceIdentity,
   after: WorkerTranscriptSourceIdentity | null,

@@ -15,7 +15,7 @@ import {
   type WorkerTranscriptSnapshotArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { readReleasedWorkerOriginal } from './worker-original-read'
-import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-page'
 import {
   createWorkerOutputSourceIdentity,
   decodeWorkerOutputCursor,

@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import type {
   NativeChatBlock,
-  NativeChatMessage
+  NativeChatMessage,
+  NativeChatTextBlock,
+  NativeChatToolCallBlock
 } from '../../../../../shared/native-chat/native-chat-types'
 import { boundSubagentEntryId } from '../../../../native-chat/subagent-entry-id-bounds'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -16,20 +18,41 @@ const MAX_WORKER_TRANSCRIPT_INPUT_ITEMS = 20
 const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 // Bound all metadata independently of roster limits so roster tuning cannot silently widen other fields.
 const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
-const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
-const TRUNCATION_MARKER = '\n… (truncated)'
-const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
+export const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
+export const TRUNCATION_MARKER = '\n… (truncated)'
+export const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
 
-type TranscriptBoundState = {
-  warnings: Set<string>
-  clipped: boolean
+/** `whole`: only what a message's `agent read` entry shows, like a chat's entries: its text,
+ *  whole, and its tool calls' names and states; `clipped`: the compact form worker reads keep. */
+export type TranscriptTextForm = 'clipped' | 'whole'
+
+/** The blocks a transcript message's `agent read` entry reads. */
+export function transcriptEntryBlocks(
+  message: NativeChatMessage
+): (NativeChatTextBlock | NativeChatToolCallBlock)[] {
+  return message.role === 'reasoning' || message.role === 'tool'
+    ? []
+    : message.blocks.filter(
+        (block): block is NativeChatTextBlock | NativeChatToolCallBlock =>
+          block.type === 'text' || block.type === 'tool-call'
+      )
 }
 
-export function clampWorkerTranscriptLimit(limit: number | undefined): number {
+export type TranscriptBoundState = {
+  warnings: Set<string>
+  clipped: boolean
+  /** The message being bounded lost a block or text a reader would show. */
+  shownContentCut?: boolean
+}
+
+export function clampWorkerTranscriptLimit(
+  limit: number | undefined,
+  max = MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT
+): number {
   if (!Number.isFinite(limit) || (limit ?? 0) <= 0) {
     return DEFAULT_WORKER_TRANSCRIPT_MESSAGE_LIMIT
   }
-  return Math.min(Math.floor(limit!), MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT)
+  return Math.min(Math.floor(limit!), max)
 }
 
 export function boundWorkerTranscriptMessages(
@@ -56,96 +79,21 @@ export function boundWorkerTranscriptMessages(
   return { messages: bounded, limited: state.clipped, warnings: [...state.warnings] }
 }
 
-/** Select the page, then bound it, so the byte budget trims only this page; resume at `end`.
- *  Omit `start` for an initial tail read: return the newest messages bounded newest-first, with `end` at EOF. */
-export function pageWorkerTranscriptMessages(args: {
-  messages: readonly NativeChatMessage[]
-  start: number | undefined
-  limit: number | undefined
-  /** Archives were bounded when saved; bounding again would re-clip their markers. */
-  alreadyBounded?: boolean
-}): { messages: NativeChatMessage[]; end: number; limited: boolean; warnings: string[] } {
-  const limit = clampWorkerTranscriptLimit(args.limit)
-  if (args.start === undefined) {
-    const sliceStart = Math.max(0, args.messages.length - limit)
-    const selected = args.messages.slice(sliceStart)
-    const page = args.alreadyBounded
-      ? { messages: selected, limited: false, warnings: [] }
-      : boundWorkerTranscriptNewest(selected)
-    return {
-      messages: page.messages,
-      end: args.messages.length,
-      limited: page.limited || sliceStart > 0,
-      warnings: page.warnings
-    }
-  }
-  const start = Math.min(args.start, args.messages.length)
-  const selected = args.messages.slice(start, start + limit)
-  const page = args.alreadyBounded
-    ? { messages: selected, limited: false, warnings: [] }
-    : boundWorkerTranscriptMessages(selected)
-  const end = start + page.messages.length
-  return {
-    messages: page.messages,
-    end,
-    limited: page.limited || end < args.messages.length,
-    warnings: page.warnings
-  }
-}
-
-/** Apply message bounds newest-first for archives; forward-page head bounds would lose the worker's final answer. */
-export function boundWorkerTranscriptTail(
-  messages: readonly NativeChatMessage[],
-  maxBytes: number
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
-  const tail = boundNewestFirst(messages, maxBytes, undefined)
-  return { messages: tail.messages, limited: tail.cut, warnings: tail.warnings }
-}
-
-/** A first page is the transcript's newest messages, so the byte budget drops its oldest, never the latest work. */
-export function boundWorkerTranscriptNewest(
-  messages: readonly NativeChatMessage[],
-  transcriptPath?: string
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
-  const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
-  return {
-    messages: tail.messages,
-    limited: tail.cut || tail.clipped,
-    warnings: tail.cut ? [...new Set([...tail.warnings, WIRE_SIZE_CLIPPED_WARNING])] : tail.warnings
-  }
-}
-
-function boundNewestFirst(
-  messages: readonly NativeChatMessage[],
-  maxBytes: number,
-  transcriptPath: string | undefined
-): { messages: NativeChatMessage[]; cut: boolean; clipped: boolean; warnings: string[] } {
-  const state: TranscriptBoundState = { warnings: new Set<string>(), clipped: false }
-  const keptReversed: NativeChatMessage[] = []
-  let bytes = 2
-  let cut = false
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const next = boundMessage(messages[index]!, transcriptPath, state)
-    const serializedBytes = Buffer.byteLength(JSON.stringify(next), 'utf8') + 1
-    if (keptReversed.length > 0 && bytes + serializedBytes > maxBytes) {
-      cut = true
-      break
-    }
-    keptReversed.push(next)
-    bytes += serializedBytes
-  }
-  keptReversed.reverse()
-  return { messages: keptReversed, cut, clipped: state.clipped, warnings: [...state.warnings] }
-}
-
-function boundMessage(
+export function boundMessage(
   message: NativeChatMessage,
   transcriptPath: string | undefined,
-  state: TranscriptBoundState
+  state: TranscriptBoundState,
+  textForm: TranscriptTextForm = 'clipped'
 ): NativeChatMessage {
+  // `whole` keeps only what an entry reads, so the page budget measures what the reader gets.
+  const entryBlocks =
+    textForm === 'whole'
+      ? transcriptEntryBlocks(message).map((block) => entryBlock(block, state.warnings))
+      : null
   const blocks = message.blocks.slice(0, MAX_WORKER_TRANSCRIPT_BLOCKS)
-  if (blocks.length < message.blocks.length) {
+  if (!entryBlocks && blocks.length < message.blocks.length) {
     markClipped(state, 'Some transcript blocks were omitted from oversized messages.')
+    state.shownContentCut = true
   }
   // The journal position only orders a live list; a worker read is already in order.
   const { journalPosition: _journalPosition, ...served } = message
@@ -156,13 +104,31 @@ function boundMessage(
     ...(message.parentId
       ? { parentId: boundIdentifier(message.parentId, transcriptPath, state) }
       : {}),
-    blocks: blocks.map((block) => boundBlock(block, state))
+    blocks: entryBlocks ?? blocks.map((block) => boundBlock(block, state))
+  }
+}
+
+/** A block as its entry reads it: text whole, a tool call as its name and state. */
+function entryBlock(
+  block: NativeChatTextBlock | NativeChatToolCallBlock,
+  warnings: Set<string>
+): NativeChatBlock {
+  if (block.type === 'text') {
+    return { ...block, text: redactSensitiveText(block.text, warnings) }
+  }
+  return {
+    type: 'tool-call',
+    name: redactSensitiveText(block.name, warnings),
+    input: null,
+    ...(block.state ? { state: block.state } : {})
   }
 }
 
 function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): NativeChatBlock {
   if (block.type === 'text') {
-    return { ...block, text: clipText(block.text, state) }
+    const text = clipText(block.text, state)
+    state.shownContentCut ||= text.length > MAX_WORKER_TRANSCRIPT_BLOCK_CHARS
+    return { ...block, text }
   }
   if (block.type === 'tool-result') {
     return { ...block, output: clipText(block.output, state) }
@@ -309,6 +275,12 @@ function boundToolInput(
     count++
   }
   return result
+}
+
+/** The message being bounded lost text a reader would show. */
+export function markShownTextCut(state: TranscriptBoundState): void {
+  markClipped(state, 'Oversized transcript text was clipped.')
+  state.shownContentCut = true
 }
 
 function markClipped(state: TranscriptBoundState, warning: string): void {
