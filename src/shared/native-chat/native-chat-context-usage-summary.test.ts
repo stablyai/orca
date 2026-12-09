@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   contextUsageRingReadout,
+  contextUsageWarningPercentage,
   formatContextTokenCount,
   summarizeContextUsage
 } from './native-chat-context-usage-summary'
@@ -46,5 +47,27 @@ describe('contextUsageRingReadout', () => {
       tokens: { used: '460k', window: '1M' },
       autoCompact: { tokens: '500k', percentage: 48 }
     })
+    expect(contextUsageWarningPercentage(nearCompact)).toBe(92)
+
+    const amberCompact = summarizeContextUsage({
+      usedTokens: 410_000,
+      windowTokens: 1_048_576,
+      percentage: 39,
+      autoCompactAtTokens: 500_000,
+      estimated: true,
+      categories: []
+    })
+    expect(contextUsageWarningPercentage(amberCompact)).toBe(82)
+    expect(contextUsageRingReadout(amberCompact).critical).toBe(false)
+
+    const withoutThreshold = summarizeContextUsage({
+      usedTokens: 460_000,
+      windowTokens: 1_048_576,
+      percentage: 44,
+      estimated: true,
+      categories: []
+    })
+    expect(contextUsageWarningPercentage(withoutThreshold)).toBe(44)
+    expect(contextUsageRingReadout(withoutThreshold).critical).toBe(false)
   })
 })

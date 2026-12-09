@@ -17,6 +17,22 @@ export type NativeChatContextUsageSummary = {
 /** Past this the window is nearly spent, so the ring turns red to say so. */
 const CRITICAL_PERCENTAGE = 90
 
+/** Effective warning share: the larger of full-window share and auto-compact threshold share. */
+export function contextUsageWarningPercentage(usage: NativeChatContextUsageSummary): number {
+  const threshold = usage.autoCompactAtTokens
+  if (
+    usage.usedTokens !== null &&
+    usage.windowTokens !== null &&
+    usage.windowTokens > 0 &&
+    threshold !== undefined &&
+    threshold > 0 &&
+    threshold < usage.windowTokens
+  ) {
+    return Math.max(usage.percentage, (usage.usedTokens / threshold) * 100)
+  }
+  return usage.percentage
+}
+
 /** What a ring draws: its fill clamped to 0-100, the red state, token counts, and any compaction threshold. */
 export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   filled: number
@@ -34,13 +50,9 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
     usage.autoCompactAtTokens < usage.windowTokens
       ? usage.autoCompactAtTokens
       : null
-  const nearAutoCompact =
-    autoCompactAtTokens !== null &&
-    usage.usedTokens !== null &&
-    (usage.usedTokens / autoCompactAtTokens) * 100 >= CRITICAL_PERCENTAGE
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
-    critical: usage.percentage >= CRITICAL_PERCENTAGE || nearAutoCompact,
+    critical: contextUsageWarningPercentage(usage) >= CRITICAL_PERCENTAGE,
     tokens:
       usage.usedTokens === null || usage.windowTokens === null
         ? null
