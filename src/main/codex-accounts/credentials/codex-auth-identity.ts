@@ -256,7 +256,7 @@ function readRecordClaim(
 
 function readStringClaim(value: Record<string, unknown> | null, key: string): string | null {
   const claim = value?.[key]
-  return typeof claim === 'string' ? claim : null
+  return typeof claim === 'string' ? normalizeField(claim) : null
 }
 
 function readNumberClaim(value: Record<string, unknown> | null, key: string): number | null {
@@ -265,7 +265,11 @@ function readNumberClaim(value: Record<string, unknown> | null, key: string): nu
     return claim
   }
   if (typeof claim === 'string') {
-    const parsed = Number(claim)
+    const trimmed = claim.trim()
+    if (!trimmed) {
+      return null
+    }
+    const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? parsed : null
   }
   return null
