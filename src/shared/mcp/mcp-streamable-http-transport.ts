@@ -1,4 +1,3 @@
-const CANONICAL_STREAMABLE_HTTP_TYPES = new Set(['http', 'streamable-http'])
 const ALIAS_STREAMABLE_HTTP_TYPES = new Set([
   'http',
   'streamable-http',
@@ -14,8 +13,8 @@ export function isStreamableHttpTransport(
   if (typeof type !== 'string') {
     return false
   }
-  const normalized = type.trim().toLowerCase()
-  return (options?.allowAliases ? ALIAS_STREAMABLE_HTTP_TYPES : CANONICAL_STREAMABLE_HTTP_TYPES).has(
-    normalized
-  )
+  if (!options?.allowAliases) {
+    return type === 'http' || type === 'streamable-http'
+  }
+  return ALIAS_STREAMABLE_HTTP_TYPES.has(type.trim().toLowerCase())
 }

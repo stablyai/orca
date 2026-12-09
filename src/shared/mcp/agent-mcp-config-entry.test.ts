@@ -65,6 +65,9 @@ describe('agentMcpConfigEntry', () => {
       expect(agentMcpConfigEntry('docs', { type: badType, url }, 'pasted-json')).toBeNull()
       expect(agentMcpConfigEntry('docs', { transport: badType, url }, 'pasted-json')).toBeNull()
     }
+    for (const nonCanonical of [' HTTP ', 'Streamable-HTTP']) {
+      expect(agentMcpConfigEntry('docs', { type: nonCanonical, url }, 'mcp-json')).toBeNull()
+    }
   })
 
   it('reads gemini httpUrl ahead of url, as Gemini does', () => {
