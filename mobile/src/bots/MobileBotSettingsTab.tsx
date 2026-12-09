@@ -42,6 +42,7 @@ import { botSaveErrorMessage } from './mobile-bot-sheet-copy'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
+import { MobileBotBudgetPage } from './MobileBotBudgetPage'
 
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
@@ -291,6 +292,19 @@ export function MobileBotSettingsTab(props: {
           folderPath={props.home.folderPath}
           banner={offlineBanner}
           showToast={props.showToast}
+          onBack={backToSettings}
+        />
+      )
+    }
+    if (page === 'budget') {
+      return (
+        <MobileBotBudgetPage
+          key={bot.id}
+          botId={bot.id}
+          client={props.client}
+          online={props.online}
+          routeReads={props.routeBot.reads}
+          banner={offlineBanner}
           onBack={backToSettings}
         />
       )

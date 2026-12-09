@@ -41,6 +41,7 @@ export type SettingsRootPage =
   | 'tools'
   | 'skills'
   | 'original'
+  | 'budget'
 
 /** A row a feature adds to the list: the group it sits in, in the desktop's order within it. */
 export type SettingsSlotRow = {
@@ -205,6 +206,14 @@ export function MobileBotSettingsRoot(props: {
             value={!bot.paused}
             disabled={props.locked}
             onChange={props.setActive}
+          />
+        </Section>
+        <Section>
+          <DrillRow
+            label={t('bots.budget.title', 'Daily budget')}
+            value={t('bots.budget.open', 'View usage and set a daily limit.')}
+            detail
+            onPress={() => props.open('budget')}
           />
         </Section>
         {schedule.length > 0 ? (

@@ -1,4 +1,5 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { BOT_BUDGET_METHODS } from './bots-budget'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -65,6 +66,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  ...BOT_BUDGET_METHODS,
   defineMethod({
     name: 'bots.list',
     permission: 'workspace',

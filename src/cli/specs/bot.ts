@@ -11,6 +11,17 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'budget'],
+    summary: 'Read a bot’s daily estimated-cost budget, coverage and next reset',
+    usage: 'orca bot budget --bot <name> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      'Read-only. Only the owner can change the budget in Orca settings.',
+      'The basis is estimated API-equivalent USD cost. Already admitted work may exceed the threshold.',
+      'Missing or unpriced usage blocks new protected work instead of being counted as zero.'
+    ]
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
