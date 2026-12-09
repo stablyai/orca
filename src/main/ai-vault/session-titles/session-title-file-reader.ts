@@ -14,11 +14,18 @@ import {
   readCodexSessionIndexTitles,
   withCodexSessionIndexTitles
 } from '../scanners/codex/session-scanner-codex-title-index'
-import { antigravityMetadataCachePathFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  antigravityMetadataCachePathFromTranscriptPath,
+  antigravitySummariesDbPathFromTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   readAntigravityMetadataTitles,
   withAntigravityMetadataTitles
 } from '../scanners/antigravity/session-scanner-antigravity-title-index'
+import {
+  createAntigravitySummaryTitleLookup,
+  type AntigravitySummaryTitleLookup
+} from './session-title-antigravity-summary-titles'
 
 const TITLE_PARSE_CONCURRENCY = 4
 
@@ -33,7 +40,8 @@ export type AiVaultSessionTitleCache = {
 async function readOneTitle(
   request: AiVaultSessionTitleRequest,
   signal: AbortSignal | undefined,
-  cache?: AiVaultSessionTitleCache
+  cache?: AiVaultSessionTitleCache,
+  summaryTitles?: AntigravitySummaryTitleLookup
 ): Promise<AiVaultSessionTitle | null> {
   if (signal?.aborted) {
     return null
@@ -49,7 +57,12 @@ async function readOneTitle(
     // transcript here classifies it once (the result replaces the cached entry, so this cannot repeat).
     // A failed reread (a stalled WSL distro) still returns the cached title, unclassified.
     return !title.kind && cachedPath
-      ? ((await readOneTitle({ ...request, transcriptPath: cachedPath }, signal, cache)) ?? title)
+      ? ((await readOneTitle(
+          { ...request, transcriptPath: cachedPath },
+          signal,
+          cache,
+          summaryTitles
+        )) ?? title)
       : title
   }
   try {
@@ -78,6 +91,27 @@ async function readOneTitle(
       const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
         request.sessionId
       )
+      if (signal?.aborted) {
+        return null
+      }
+      if (title) {
+        const resolved: AiVaultSessionTitle = {
+          agent: request.agent,
+          sessionId: request.sessionId,
+          title,
+          kind: 'named'
+        }
+        cache?.set(resolved)
+        return resolved
+      }
+    }
+    const antigravitySummariesDbPath =
+      request.agent === 'antigravity' && summaryTitles
+        ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
+        : null
+    if (antigravitySummariesDbPath && summaryTitles) {
+      // The /resume picker name outranks the opening-prompt fallback the transcript would give.
+      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
       if (signal?.aborted) {
         return null
       }
@@ -170,6 +204,7 @@ async function readSessionTitles(
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
 ): Promise<AiVaultSessionTitlesResult> {
   const bounded = requests.slice(0, AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT)
+  const summaryTitles = createAntigravitySummaryTitleLookup(bounded, options.signal)
   const resolved: (AiVaultSessionTitle | null)[] = Array.from(
     { length: bounded.length },
     () => null
@@ -178,7 +213,12 @@ async function readSessionTitles(
   const parseNext = async (): Promise<void> => {
     while (nextIndex < bounded.length && !options.signal?.aborted) {
       const index = nextIndex++
-      resolved[index] = await readOneTitle(bounded[index]!, options.signal, options.cache)
+      resolved[index] = await readOneTitle(
+        bounded[index]!,
+        options.signal,
+        options.cache,
+        summaryTitles
+      )
     }
   }
   await Promise.all(

@@ -39,6 +39,8 @@ function isMissingFileError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+export type AntigravitySummaryColumn = 'workspaces' | 'titles'
+
 /**
  * Scan-scoped reader that routes both local and WSL conversation_summaries.db queries off the
  * scanner service event loop (native worker thread / WSL guest reader) and closes cached handles on dispose.
@@ -48,6 +50,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   onIssue?: (issue: AiVaultScanIssue) => void
 }): {
   readWorkspaces: AntigravitySummaryBatchReader
+  readTitles: AntigravitySummaryBatchReader
   sawPreparingReader: () => boolean
   sawTransientFailure: (dbPath: string) => boolean
   dispose: () => void
@@ -87,7 +90,11 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     return pending
   }
 
-  const readWorkspaces: AntigravitySummaryBatchReader = async (dbPath, conversationIds) => {
+  const readRows = async (
+    which: AntigravitySummaryColumn,
+    dbPath: string,
+    conversationIds: readonly string[]
+  ): Promise<Map<string, string> | null> => {
     throwIfAiVaultScanCancelled(signal)
     if (disposed || conversationIds.length === 0) {
       return new Map()
@@ -109,7 +116,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         onTransientFailure: () => {
           transientFailureDbs.add(dbPath)
         },
-        getClient: (requestSignal) => openCodeWslClient(wsl.distro, dbPath, requestSignal)
+        getClient: (requestSignal) => openCodeWslClient(wsl.distro, dbPath, requestSignal),
+        read: (client, readerDbPath, ids, requestSignal) =>
+          readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
       })
       if (result !== null) {
         touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
@@ -132,7 +141,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
         return client
-      }
+      },
+      read: (client, readerDbPath, ids, requestSignal) =>
+        readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
     })
     if (result !== null) {
       touchedNativeDbs.add(dbPath)
@@ -141,7 +152,8 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   }
 
   return {
-    readWorkspaces,
+    readWorkspaces: (dbPath, conversationIds) => readRows('workspaces', dbPath, conversationIds),
+    readTitles: (dbPath, conversationIds) => readRows('titles', dbPath, conversationIds),
     sawPreparingReader: () => preparingReader,
     sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
     dispose() {
@@ -177,6 +189,12 @@ async function readChunkedViaWorker(args: {
   getClient: (
     requestSignal?: AbortSignal
   ) => Promise<Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>>
+  read: (
+    client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+    readerDbPath: string,
+    conversationIds: readonly string[],
+    signal?: AbortSignal
+  ) => Promise<[string, string][] | null>
 }): Promise<Map<string, string> | null> {
   try {
     const resolved = new Map<string, string>()
@@ -187,10 +205,7 @@ async function readChunkedViaWorker(args: {
         args.signal,
         async (requestSignal) => {
           const client = await args.getClient(requestSignal)
-          return client.readAntigravitySummaryWorkspaces(
-            { dbPath: args.readerDbPath, conversationIds: chunk },
-            requestSignal
-          )
+          return args.read(client, args.readerDbPath, chunk, requestSignal)
         },
         'antigravity'
       )
@@ -238,4 +253,30 @@ export async function readLocalAntigravitySummaryWorkspaces(
   } finally {
     session.dispose()
   }
+}
+
+/** One-shot title lookup for the `/resume` picker names `agy` keeps only in conversation_summaries.db. */
+export async function readLocalAntigravitySummaryTitles(
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<Map<string, string> | null> {
+  const session = createAntigravitySummaryWorkspaceSession({ signal })
+  try {
+    return await session.readTitles(dbPath, conversationIds)
+  } finally {
+    session.dispose()
+  }
+}
+
+function readAntigravitySummaryColumn(
+  client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+  which: AntigravitySummaryColumn,
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<[string, string][] | null> {
+  return which === 'titles'
+    ? client.readAntigravitySummaryTitles({ dbPath, conversationIds }, signal)
+    : client.readAntigravitySummaryWorkspaces({ dbPath, conversationIds }, signal)
 }

@@ -1,11 +1,30 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extractAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { terminalTabSchema } from '../../../shared/workspace-session/workspace-session-tab-schemas'
-import { antigravityMetadataCachePathFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import Database from '../../sqlite/sync-database'
+import {
+  antigravityMetadataCachePathFromTranscriptPath,
+  antigravitySummariesDbPathFromTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { readAiVaultSessionTitlesFromFiles } from './session-title-file-reader'
+
+vi.mock(
+  '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-shared-client',
+  async () => {
+    const { OpenCodeSqliteWorkerClient } =
+      await import('../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-client')
+    const { handleOpenCodeSqliteRequest } =
+      await import('../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch')
+    const { inProcessWorker } = await import('../../worker-threads/in-process-worker.test-fixture')
+    const client = new OpenCodeSqliteWorkerClient({
+      workerFactory: inProcessWorker(handleOpenCodeSqliteRequest).factory
+    })
+    return { getNativeOpenCodeSqliteClient: async () => client }
+  }
+)
 
 const SESSION_ID = '9a4f8b21-3c6d-4e7a-8b10-1f2e3d4c5b6a'
 let root: string | undefined
@@ -72,6 +91,46 @@ describe('Antigravity session title resolution and persistence', () => {
     ])
   })
 
+  it('takes the /resume picker name from conversation_summaries.db when the cache has no title', async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-agy-rename-'))
+    const agyHome = join(root, '.gemini', 'antigravity-cli')
+    const logsDir = join(agyHome, 'brain', SESSION_ID, '.system_generated', 'logs')
+    await mkdir(logsDir, { recursive: true })
+    const transcriptPath = join(logsDir, 'transcript_full.jsonl')
+    await writeFile(
+      transcriptPath,
+      `${JSON.stringify({
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>Investigate login timeout on remote hosts</USER_REQUEST>',
+        created_at: '2026-12-01T10:00:00.000Z'
+      })}\n`
+    )
+    const db = new Database(join(agyHome, 'conversation_summaries.db'))
+    try {
+      db.exec(
+        'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_uris TEXT NOT NULL)'
+      )
+      db.prepare(
+        'INSERT INTO conversation_summaries (conversation_id, title, workspace_uris) VALUES (?, ?, ?)'
+      ).run(SESSION_ID, 'Remote Login Timeout Fix', '[]')
+    } finally {
+      db.close()
+    }
+
+    const renamed = await readAiVaultSessionTitlesFromFiles([
+      { agent: 'antigravity', sessionId: SESSION_ID, transcriptPath }
+    ])
+    expect(renamed.titles).toEqual([
+      {
+        agent: 'antigravity',
+        sessionId: SESSION_ID,
+        title: 'Remote Login Timeout Fix',
+        kind: 'named'
+      }
+    ])
+  })
+
   it('derives conversation_metadata.json across POSIX, Windows, and WSL paths', () => {
     expect(
       antigravityMetadataCachePathFromTranscriptPath(
@@ -98,6 +157,12 @@ describe('Antigravity session title resolution and persistence', () => {
     ).toBe(
       '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity-cli\\cache\\conversation_metadata.json'
     )
+
+    expect(
+      antigravitySummariesDbPathFromTranscriptPath(
+        `/Users/dev/.gemini/antigravity-cli/brain/${SESSION_ID}/.system_generated/logs/transcript.jsonl`
+      )
+    ).toBe('/Users/dev/.gemini/antigravity-cli/conversation_summaries.db')
   })
 
   it('captures transcriptPath from Antigravity hooks and round-trips aiVaultTitle through persistence schema', () => {

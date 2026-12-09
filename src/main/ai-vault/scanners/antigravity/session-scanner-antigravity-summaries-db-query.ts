@@ -23,6 +23,8 @@ const MAX_CACHED_ANCESTORS = 4_096
 export type OpenedAntigravitySummaryDb = {
   db: SyncDatabase
   hasParent: boolean
+  hasWorkspaceUris: boolean
+  hasTitle: boolean
   ancestorCache: Map<string, string | null>
   /** Pre-normalized selector for this install's home/temp roots. */
   selectWorkspace: AntigravityWorkspaceSelector
@@ -30,11 +32,7 @@ export type OpenedAntigravitySummaryDb = {
 }
 
 function hasSummarySchema(db: SyncDatabase): boolean {
-  return (
-    tableExists(db, SUMMARY_TABLE) &&
-    columnExists(db, SUMMARY_TABLE, 'conversation_id') &&
-    columnExists(db, SUMMARY_TABLE, 'workspace_uris')
-  )
+  return tableExists(db, SUMMARY_TABLE) && columnExists(db, SUMMARY_TABLE, 'conversation_id')
 }
 
 /** Open a scan-scoped read-only handle once per database; returns `null` when the schema is absent. */
@@ -49,6 +47,8 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
     return {
       db,
       hasParent,
+      hasWorkspaceUris: columnExists(db, SUMMARY_TABLE, 'workspace_uris'),
+      hasTitle: columnExists(db, SUMMARY_TABLE, 'title'),
       ancestorCache: new Map(),
       selectWorkspace: createAntigravityWorkspaceSelector(antigravityHomePathsForScanRoot(dbPath)),
       close: () => {
@@ -69,6 +69,17 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
   }
 }
 
+function boundedConversationIds(conversationIds: readonly string[]): string[] {
+  const requested = new Set<string>()
+  for (const rawId of conversationIds) {
+    const id = extractString(rawId)
+    if (id && id.length <= MAX_ID_LENGTH) {
+      requested.add(id)
+    }
+  }
+  return [...requested]
+}
+
 /**
  * Look up workspaces by primary key (plus bounded ancestor hops) against an open read-only DB.
  * Uses `octet_length` in SQL so embedded NUL bytes cannot bypass field size bounds, and caches
@@ -77,18 +88,12 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
 export function queryAntigravitySummaryWorkspaces(
   opened: Pick<
     OpenedAntigravitySummaryDb,
-    'db' | 'hasParent' | 'ancestorCache' | 'selectWorkspace'
+    'db' | 'hasParent' | 'hasWorkspaceUris' | 'ancestorCache' | 'selectWorkspace'
   >,
   conversationIds: readonly string[]
 ): [string, string][] {
-  const requested = new Set<string>()
-  for (const rawId of conversationIds) {
-    const id = extractString(rawId)
-    if (id && id.length <= MAX_ID_LENGTH) {
-      requested.add(id)
-    }
-  }
-  if (requested.size === 0) {
+  const requested = new Set(boundedConversationIds(conversationIds))
+  if (!opened.hasWorkspaceUris || requested.size === 0) {
     return []
   }
   const { db, hasParent, ancestorCache } = opened
@@ -215,6 +220,7 @@ export function readAntigravitySummaryWorkspacesByIds(
         {
           db,
           hasParent,
+          hasWorkspaceUris: columnExists(db, SUMMARY_TABLE, 'workspace_uris'),
           ancestorCache: new Map(),
           selectWorkspace: createAntigravityWorkspaceSelector(
             antigravityHomePathsForScanRoot(dbPath)
