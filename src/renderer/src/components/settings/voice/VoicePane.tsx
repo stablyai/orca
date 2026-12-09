@@ -148,6 +148,14 @@ export function VoicePane({
     refreshModelStates
   })
 
+  // Every user model choice supersedes a Gemini selection still waiting on its key save.
+  const selectVoiceSettings = (updates: Partial<VoiceSettings>): void => {
+    if ('sttModel' in updates) {
+      gemini.cancelSelection()
+    }
+    updateVoiceSettings(updates)
+  }
+
   const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
     compatibleModel !== undefined &&
@@ -166,6 +174,9 @@ export function VoicePane({
 
   const openCloudSetup = (modelId: string): void => {
     const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider !== 'gemini') {
+      gemini.cancelSelection()
+    }
     if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
     } else if (provider === 'gemini') {
@@ -271,7 +282,7 @@ export function VoicePane({
     }
     // Select and download first, so the download runs while the OS asks for the microphone.
     const selection = { sttModel: suggestedModel.id }
-    updateVoiceSettings(selection)
+    selectVoiceSettings(selection)
     startSpeechModelDownload(suggestedModel.id, refreshModelStates)
     if (!voiceSettings.enabled) {
       // The enable write repeats the selection: it can land before the first write's reply refreshes the ref.
@@ -296,7 +307,7 @@ export function VoicePane({
         selectedState={selectedState}
         permissionPending={permissionPending}
         onToggleVoiceDictation={() => void toggleVoiceDictation()}
-        onUpdateVoiceSettings={updateVoiceSettings}
+        onUpdateVoiceSettings={selectVoiceSettings}
       />
 
       {loadedCatalog ? (
@@ -308,7 +319,7 @@ export function VoicePane({
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
           onSetUp={setUpDictation}
-          onUpdateVoiceSettings={updateVoiceSettings}
+          onUpdateVoiceSettings={selectVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
           onRefreshModelStates={refreshModelStates}
           cloudSettings={
