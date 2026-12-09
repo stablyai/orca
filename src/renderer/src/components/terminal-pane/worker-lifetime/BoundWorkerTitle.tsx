@@ -45,40 +45,40 @@ export function BoundWorkerTitle({
   const icon = link.tab ? (
     <TabAgentIcon tab={link.tab} />
   ) : boundTo.agent && isTuiAgent(boundTo.agent) ? (
-    <AgentIcon agent={boundTo.agent} size={12} />
+    <AgentIcon agent={boundTo.agent} size={12} className="shrink-0" />
   ) : null
   const name = (
-    <span className="max-w-64 truncate" title={link.name}>
+    <span className="min-w-0 truncate" title={link.name}>
       {link.name}
     </span>
   )
   const reveal = link.reveal
   return (
-    <>
-      {before}
+    <span className="flex min-w-0 items-center">
+      {before ? <span className="shrink-0 whitespace-pre">{before}</span> : null}
       {reveal ? (
         <Button
           type="button"
           variant="link"
           size="inlineInherit"
-          className="max-w-full align-bottom"
+          className="min-w-0 max-w-64 shrink overflow-hidden align-bottom"
           onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
         >
           {icon}
           {name}
         </Button>
       ) : (
-        <span className="inline-flex max-w-full items-center gap-1 align-bottom">
+        <span className="inline-flex min-w-0 max-w-64 shrink items-center gap-1 overflow-hidden align-bottom">
           {icon}
           {name}
         </span>
       )}
-      {after}
-    </>
+      {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
+    </span>
   )
 }
 
 function TabAgentIcon({ tab }: { tab: TerminalTab }): React.JSX.Element | null {
   const agent = useTabAgent(tab)
-  return agent ? <AgentIcon agent={agent} size={12} /> : null
+  return agent ? <AgentIcon agent={agent} size={12} className="shrink-0" /> : null
 }

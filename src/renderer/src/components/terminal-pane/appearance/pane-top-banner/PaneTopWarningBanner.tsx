@@ -3,6 +3,7 @@ import { TriangleAlert, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Stacks the pane's banners top to bottom and reserves their total height for the terminal. */
@@ -137,6 +138,8 @@ export type PaneTopBannerProps = {
   icon?: LucideIcon
   /** A short label set before the title, e.g. what kind of pane this is. */
   badge?: string
+  /** Optional tooltip shown on hover/focus of the badge. */
+  badgeTooltip?: string
   primaryAction: React.ReactNode
   /** Quiet tone only: `start` sets the action right after the title, clear of controls over the pane's top-right corner. */
   actionPlacement?: 'start' | 'end'
@@ -183,6 +186,7 @@ export function PaneTopBanner({
   tone = 'warning',
   icon,
   badge,
+  badgeTooltip,
   primaryAction,
   actionPlacement = 'end',
   progress,
@@ -200,6 +204,11 @@ export function PaneTopBanner({
     onShown?.()
   }, [onShown])
   if (tone === 'quiet') {
+    const quietBadge = badge ? (
+      <Badge variant="paneQuietLabel" className="mr-1" tabIndex={badgeTooltip ? 0 : undefined}>
+        {badge}
+      </Badge>
+    ) : null
     return (
       <div
         ref={ref}
@@ -208,12 +217,24 @@ export function PaneTopBanner({
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
           // column does or, under floating pane controls, a gap before them.
-          'relative flex h-8 items-center border-b border-border pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,4px) text-xs',
+          'relative flex h-8 items-center bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,4px) text-xs',
           actionPlacement === 'start' ? 'gap-1' : 'gap-2',
           className
         )}
       >
         {announcement === undefined ? null : <BannerLiveRegion announcement={announcement} />}
+        {quietBadge ? (
+          badgeTooltip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>{quietBadge}</TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                {badgeTooltip}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            quietBadge
+          )
+        ) : null}
         <p
           className={cn(
             'min-w-0 truncate text-muted-foreground',

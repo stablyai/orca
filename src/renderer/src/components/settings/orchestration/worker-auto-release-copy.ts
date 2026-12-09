@@ -12,7 +12,7 @@ export function getWorkerAutoReleaseTitle(t: Translate = translate): string {
 export function getWorkerAutoReleaseDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.OrchestrationPane.workerAutoReleaseDescription',
-    "Closes a worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes."
+    "Orca closes an orchestration worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes."
   )
 }
 

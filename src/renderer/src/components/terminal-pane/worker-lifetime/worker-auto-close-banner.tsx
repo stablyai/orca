@@ -20,6 +20,7 @@ export function workerAutoCloseBannerProps(
   if (!state || state.kept) {
     return null
   }
+  const minutes = Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000)
   const countdown =
     state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
   const title = state.boundTo ? (
@@ -28,7 +29,7 @@ export function workerAutoCloseBannerProps(
     t(
       'components.orchestration.workerAutoClose.bannerRunning',
       'Closes {{minutes}} min after finishing',
-      { minutes: Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000) }
+      { minutes }
     )
   ) : (
     t(
@@ -48,11 +49,13 @@ export function workerAutoCloseBannerProps(
             'Worker finished · closes soon'
           ),
     tone: 'quiet',
+    badge: t('components.orchestration.workerAutoClose.badge', 'Worker'),
+    badgeTooltip: t(
+      'components.orchestration.workerAutoClose.badgeTooltip',
+      'Orchestration worker · Orca closes it {{minutes}} min after it finishes',
+      { minutes }
+    ),
     title,
-    progress:
-      state.closesAt === null
-        ? undefined
-        : (Date.parse(state.closesAt) - nowMs) / WORKER_AUTO_CLOSE_GRACE_MS,
     actionPlacement: 'start',
     primaryAction: (
       // Why ghost, not ghost-muted: beside the muted title it must read as the action; a terminal pane recolours it to its surface.

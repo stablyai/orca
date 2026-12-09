@@ -89,11 +89,25 @@ export const workerFinished = defineFixture({
   render: () => <WorkerPane state={FINISHED} />
 })
 export const workerNarrow = defineFixture({
-  width: 320,
+  // 320px pane inside the fixture frame's p-4 (32px horizontal) padding.
+  width: 352,
   render: () => (
     <>
       <WorkerPane state={RUNNING} />
       <WorkerPane state={FINISHED} />
+      <WorkerPane state={BOUND_FINISHED} />
+    </>
+  )
+})
+
+export const workerMedium = defineFixture({
+  // 480px pane inside the fixture frame's p-4 (32px horizontal) padding.
+  width: 512,
+  render: () => (
+    <>
+      <WorkerPane state={RUNNING} />
+      <WorkerPane state={FINISHED} />
+      <WorkerPane state={BOUND_FINISHED} />
     </>
   )
 })
@@ -125,15 +139,31 @@ function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX
   ) : null
 }
 
-export const chatWorker = defineFixture({
-  width: 360,
-  render: () => (
+function ChatWorkerStates(): React.JSX.Element {
+  return (
     <div className="flex flex-col bg-background">
       <ChatWorkerBanner state={RUNNING} />
       <ChatWorkerBanner state={FINISHED} />
       <ChatWorkerBanner state={BOUND_FINISHED} />
     </div>
   )
+}
+
+export const chatWorker = defineFixture({
+  width: 360,
+  render: () => <ChatWorkerStates />
+})
+
+export const chatWorkerNarrow = defineFixture({
+  // 320px chat pane inside the fixture frame's p-4 (32px horizontal) padding.
+  width: 352,
+  render: () => <ChatWorkerStates />
+})
+
+export const chatWorkerMedium = defineFixture({
+  // 480px chat pane inside the fixture frame's p-4 (32px horizontal) padding.
+  width: 512,
+  render: () => <ChatWorkerStates />
 })
 
 export const workerLightTerminal = defineFixture({
