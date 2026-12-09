@@ -30,10 +30,7 @@ export function WslMoveHostRowOffer({ distro }: { distro: string }): React.JSX.E
         variant="outline"
         onClick={() => openWslMoveDialogFor(distro)}
       >
-        {t('wslMove.entry.hostRowOfferButton', 'Move {{count}} projects…', {
-          count,
-          defaultValue_one: 'Move {{count}} project…'
-        })}
+        {t('wslMove.entry.hostRowOfferMove', 'Move projects…')}
       </Button>
     </div>
   )

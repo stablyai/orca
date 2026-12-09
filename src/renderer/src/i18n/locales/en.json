@@ -28061,8 +28061,7 @@
       "projectMenu": "Move to {{distro}} host…",
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
-      "hostRowOfferButton_one": "Move {{count}} project…",
-      "hostRowOfferButton_other": "Move {{count}} projects…"
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",

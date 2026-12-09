@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { TooltipProvider } from '../../../ui/tooltip'
 import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
@@ -116,7 +117,8 @@ describe('a WSL host row with projects still opened from Windows', () => {
       ]
     })
     renderRow(null)
-    fireEvent.click(screen.getByRole('button', { name: 'Move 2 projects…' }))
+    expect(screen.getByText("2 projects open this distro's files from Windows.")).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Move projects…' }))
     expect(openWslMoveDialog).toHaveBeenCalledWith(
       expect.objectContaining({ distro: 'Ubuntu', only: undefined })
     )
@@ -125,6 +127,24 @@ describe('a WSL host row with projects still opened from Windows', () => {
   it.each<[string, Partial<WslHostRowProps>, string]>([
     ['no project opens the distro from Windows', {}, '\\\\wsl.localhost\\Debian\\home\\me\\a'],
     ['new work is paused', { acceptsNewWork: false }, '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'],
+    [
+      'an SSH host started its server',
+      {
+        status: {
+          environmentId: 'wsl:ubuntu',
+          distro: 'Ubuntu',
+          state: 'ready',
+          detail: null,
+          deferredUpdate: {
+            candidateVersion: '2.0.0',
+            code: ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+            reason: 'not a WSL host',
+            forceable: false
+          }
+        }
+      },
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'
+    ],
     [
       'the host is unavailable',
       { unavailableLabel: 'Unavailable' },
@@ -148,7 +168,9 @@ describe('a WSL host row with projects still opened from Windows', () => {
       repos: [repo('mapped', 'W:\\api'), repo('unmapped', 'V:\\web')]
     })
     renderRow(null)
-    expect(await screen.findByRole('button', { name: 'Move 1 project…' })).toBeTruthy()
+    expect(
+      await screen.findByText("1 project opens this distro's files from Windows.")
+    ).toBeTruthy()
     // One ask per letter, from the store's own refresh; a re-render asks nothing more.
     expect(mappedDrives.mock.calls.flat(2).sort()).toEqual(['V', 'W'])
   })
