@@ -7,7 +7,6 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { COMPOSIO_HEADER_SOURCE } from '../../../shared/composio/composio-apps'
 import { readComposioKey } from '../../composio/composio-key-store'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
-import { getMainHttpClient } from '../../network/http-client'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
@@ -177,6 +176,11 @@ export class BotToolRelay {
         throw new RelayRefusal(405, 'Method not allowed.')
       }
       const grant = await this.kept.bearer(req)
+      // The agent may hang up while a front is served; its close already fired, so a call admitted
+      // now would hold its front slot forever and still run.
+      if (res.closed) {
+        return
+      }
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }
@@ -330,9 +334,9 @@ export class BotToolRelay {
   }
 }
 
-/** The relay for this process; upstream calls follow Orca's proxy settings. */
+/** The relay for this process. */
 export const botToolRelay = new BotToolRelay(
-  (url, init) => getMainHttpClient().fetch(url, init),
+  upstreamClient.fetchRelayUpstream,
   credentials.botToolCredentialSource({
     [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey)
   }),

@@ -21,6 +21,25 @@ export type InactiveCodexAccountInfo = {
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
 
+export type SwitchAccountCheckResult =
+  | { kind: 'ok'; reading: ProviderRateLimits }
+  | { kind: 'rejected'; signedOutAt: number }
+  | { kind: 'unchecked' }
+  | { kind: 'skipped' }
+
+export type SwitchAccountCheckEntry =
+  | {
+      status: 'in-flight'
+      lastAuthenticatedAt: number
+      promise: Promise<SwitchAccountCheckResult>
+    }
+  | {
+      status: 'settled'
+      lastAuthenticatedAt: number
+      result: SwitchAccountCheckResult
+      settledAt: number
+    }
+
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
 ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
@@ -76,6 +95,7 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = ProviderRateLimits['provider']
@@ -129,6 +149,7 @@ export const DEFERRED_STARTUP_ACTIVE_REFRESH_MS = 1000
 export type InternalRateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
@@ -176,6 +197,7 @@ export function activeProviderEntries(
   const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
     claude: state.claude,
     codex: state.codex,
+    gemini: state.gemini,
     'opencode-go': state.opencodeGo,
     kimi: state.kimi,
     minimax: state.minimax,
@@ -190,6 +212,7 @@ export function activeProviderEntries(
   return [
     ['claude', byProvider.claude],
     ['codex', byProvider.codex],
+    ['gemini', byProvider.gemini],
     ['opencode-go', byProvider['opencode-go']],
     ['kimi', byProvider.kimi],
     ['minimax', byProvider.minimax],

@@ -1,25 +1,27 @@
-/** Collect synchronous admission output; later real transitions publish immediately. */
+import type { ClientPageList } from './runtime-browser-client-page'
+
+/** Collect synchronous admission output, once per list; later real transitions publish immediately. */
 export function batchBrowserPageInitializationNotifications<T>(
-  notify: (workspaceId: string) => void,
-  admit: (notify: (workspaceId: string) => void) => T
+  notify: (page: ClientPageList) => void,
+  admit: (notify: (page: ClientPageList) => void) => T
 ): T {
   let collecting = true
-  const workspaces = new Set<string>()
-  const changed = (workspace: string): void => {
+  const lists = new Map<string, ClientPageList>()
+  const changed = (page: ClientPageList): void => {
     if (collecting) {
-      workspaces.add(workspace)
+      lists.set(page.workspaceId, page)
     } else {
-      notify(workspace)
+      notify(page)
     }
   }
   try {
     return admit(changed)
   } finally {
     collecting = false
-    const pending = [...workspaces]
-    workspaces.clear()
-    for (const workspace of pending) {
-      notify(workspace)
+    const pending = [...lists.values()]
+    lists.clear()
+    for (const page of pending) {
+      notify(page)
     }
   }
 }

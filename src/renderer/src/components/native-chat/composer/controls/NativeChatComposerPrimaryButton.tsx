@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 
 /** The composer's round primary action (Send, Stop, Steer). `compact` fits a one-line box, beside its + button. */
 export function NativeChatComposerPrimaryButton({
-  variant = 'default',
+  variant = 'composer-primary',
   size = 'default',
   focusComposer,
   ...props

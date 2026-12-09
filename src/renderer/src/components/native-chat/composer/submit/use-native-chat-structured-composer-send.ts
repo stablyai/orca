@@ -9,6 +9,7 @@ import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import {
   hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
   captureNativeChatStagedInput
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -112,6 +113,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.sendBlockedReason !== undefined &&
         (!hostCommand || structuredAgentSessionCommandChangesConversation(text, agent))
       ) {
+        structuredTransport.onError(structuredTransport.sendBlockedReason)
         return false
       }
       // A command picked while images await re-attaching would send them without a file.
@@ -173,7 +175,9 @@ export function useNativeChatStructuredComposerSend({
       const stagedInput =
         !hostCommand &&
         !structuredTransport.attachmentStagingScope &&
-        hasNativeChatStagedFiles(draftScopeKey)
+        (hasNativeChatStagedFiles(draftScopeKey) ||
+          (structuredTransport.runtimeEnvironmentId !== null &&
+            hasRestoredNativeChatDraftPaths(draftScopeKey)))
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false
@@ -234,6 +238,7 @@ export function useNativeChatStructuredComposerSend({
           restoreNativeChatReplyTarget(draftScopeKey, reply, replyTakenAt)
         }
       }
+      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
         stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
       return dispatchNativeChatStructuredComposerText(
@@ -243,6 +248,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(targetSelection ? { targetSelection } : {}),
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {}),

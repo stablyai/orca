@@ -2,10 +2,14 @@ import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { shutdownSharedRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
+import {
+  configureDetachedRustPtyHost,
+  shutdownSharedRustPtyHostClient
+} from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -19,7 +23,10 @@ import {
 } from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
-import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
+import {
+  readCurrentDaemonReadyIdentity,
+  reportDaemonReady
+} from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
@@ -50,6 +57,8 @@ async function main(): Promise<void> {
     logFilePath
   } = parseArgs(process.argv.slice(2))
   const startedAtMs = Date.now() - process.uptime() * 1000
+  // Detached orca-terminal-host lives alongside daemon endpoints so PTYs survive JS daemon upgrades.
+  configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
   const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
@@ -189,10 +198,14 @@ async function main(): Promise<void> {
     ...(entryPath ? { entryPath } : {}),
     ...(appVersion ? { appVersion } : {}),
     ...(spawnerExecPath ? { spawnerExecPath } : {}),
-    ...(pidPath && launchNonce
+    ...(launchNonce
       ? {
-          publishEndpointOwnership: () =>
-            publishDaemonPidFile(pidPath, {
+          publishEndpointOwnership: (targetPidPath?: string) => {
+            const effectivePidPath = targetPidPath || pidPath
+            if (!effectivePidPath) {
+              return
+            }
+            publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
@@ -202,6 +215,7 @@ async function main(): Promise<void> {
               processCeiling,
               launchNonce
             })
+          }
         }
       : {}),
     log: daemonLog,
@@ -237,10 +251,7 @@ async function main(): Promise<void> {
   })
   deathWatch?.start()
 
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
-  daemonLog.log('ready')
+  reportDaemonReady(readyIdentity, daemonLog)
 
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

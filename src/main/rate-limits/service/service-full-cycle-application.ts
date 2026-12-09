@@ -81,6 +81,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxGeneration,
       miniMaxDisabled,
       grokDisabled,
+      geminiDisabled,
       cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
@@ -89,6 +90,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     } = prepared
@@ -151,6 +153,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyMiniMax =
       !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
 
+    const trackIf = (
+      apply: boolean,
+      provider: GatedUsageProvider,
+      reading: ProviderRateLimits
+    ): void => {
+      if (apply) {
+        this.trackActiveFailureStreak(provider, reading)
+      }
+    }
     if (shouldApplyClaude) {
       this.trackActiveFailureStreak('claude', claude)
       const home = prepared.claudeAuthPreparation?.configDir
@@ -161,15 +172,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       const home = prepared.codexHomePath
       this.rememberUsageReadingAccount('codex', codexTarget, home, codexProvenance)
     }
-    if (shouldApplyOpencode) {
-      this.trackActiveFailureStreak('opencode-go', opencodeGo)
-    }
-    if (shouldApplyKimi) {
-      this.trackActiveFailureStreak('kimi', kimi)
-    }
-    if (shouldApplyMiniMax) {
-      this.trackActiveFailureStreak('minimax', miniMax)
-    }
+    trackIf(shouldApplyOpencode, 'opencode-go', opencodeGo)
+    trackIf(shouldApplyKimi, 'kimi', kimi)
+    trackIf(shouldApplyMiniMax, 'minimax', miniMax)
 
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
@@ -204,8 +209,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     ])
@@ -214,10 +220,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
+    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
+    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
@@ -239,18 +247,16 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       previousZcodeAccount !== undefined &&
       zcodeAccount !== undefined &&
       previousZcodeAccount === zcodeAccount
-    if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
-    }
-    if (shouldApplyCursor) {
-      this.trackActiveFailureStreak('cursor', cursor)
-    }
-    if (shouldApplyZcode) {
-      this.trackActiveFailureStreak('zcode', zcode)
-    }
+    trackIf(shouldApplyGrok, 'grok', grok)
+    trackIf(shouldApplyGemini, 'gemini', gemini)
+    trackIf(shouldApplyCursor, 'cursor', cursor)
+    trackIf(shouldApplyZcode, 'zcode', zcode)
     this.updateState({
       ...this.state,
       grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
+      gemini: shouldApplyGemini
+        ? this.applyStalePolicy(gemini, previousState.gemini)
+        : this.state.gemini,
       cursor: shouldApplyCursor
         ? cursorAccountChanged
           ? cursor

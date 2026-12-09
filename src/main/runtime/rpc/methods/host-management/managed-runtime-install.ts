@@ -160,8 +160,7 @@ function acpInstallation(
   // New chats start on a ready host program instead, so it needs no install.
   const findExternal = async (): Promise<boolean> =>
     (await findExternalCommand()) || (await structuredAgentHostAlternativeReady(agent, runtime))
-  const { launchGate } = spec
-  const managedRuntime = spec.managedRuntime
+  const { launchGate, managedRuntime } = spec
   // Chats, starts, copies, sign-ins and children not proven gone all hold the gate's fence.
   const fence = (work: () => Promise<void>): Promise<void> =>
     launchGate
@@ -285,6 +284,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
     permission: 'workspace',
+    share: 'not-shared',
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent }, ctx, emit) =>
       streamManagedRuntimeInstall(agent, ctx, emit, {
@@ -298,6 +298,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.install',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent, program }, { runtime }) => {
       const installation = selectedInstallation(agent, runtime, program)
@@ -308,6 +309,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.cancel',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedRuntimeCancelParams,
     handler: async ({ agent, operationId }, { runtime }) => {
       // The outcome once the run has unwound: `cancelled`, or `succeeded` if it had committed.
@@ -320,6 +322,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.remove',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent, program }, { runtime }) => {
       // An older client names a program this host no longer has; removing another would surprise.

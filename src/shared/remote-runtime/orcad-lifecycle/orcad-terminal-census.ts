@@ -31,6 +31,8 @@ export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   answered?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
+  /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
+  incumbentStopped?: true
 }
 
 export function countOrcadTerminals(census: OrcadTerminalCensus): number | null {

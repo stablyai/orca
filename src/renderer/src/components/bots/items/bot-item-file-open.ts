@@ -3,6 +3,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
@@ -90,6 +91,9 @@ export async function openBotItemFile(path: string, context: BotItemFileContext)
     // The chat opener's own check: a symlink in the folder that resolves out of it escapes.
     stat = await statUserOpenedPath(runtimeContext, filePath)
   } catch (error) {
+    if (isUncHostAccessCancelledError(error)) {
+      return
+    }
     if (isCurrent()) {
       if (isMissingRuntimePathError(error)) {
         showFileLinkNotFoundToast(path)

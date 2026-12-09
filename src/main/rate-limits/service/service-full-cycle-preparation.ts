@@ -129,6 +129,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxDisabled = isBlocked('minimax')
     const grokDisabled = isBlocked('grok')
     const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
+    const geminiDisabled = isBlocked('gemini')
     const cursorDisabled = isBlocked('cursor')
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
     const codexFetchGated = codexDisabled || codexHome.skip
@@ -186,6 +187,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         miniMaxDisabled,
         miniMaxConfigChanged,
         grokDisabled,
+        geminiDisabled,
         cursorDisabled,
         zcodeSkipped,
         zcodeMissingCredential,
@@ -209,60 +211,61 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     ) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
     }
-    const { resultsPromise, grokResultPromise, cursorResultPromise, zcodeResultPromise } =
-      startFullCycleProviderFetches({
-        force,
-        previousState,
-        cycleSignal: signal,
-        providerSignals,
-        claudeFetchSignal: AbortSignal.any([
-          signal,
-          this.claudeUsageAbortController.signal,
-          providerSignals.claude
-        ]),
-        networkProxySettings: this.networkProxySettingsResolver?.(),
-        claudeDisabled,
-        claudeFetchGated,
-        claudeAuthPreparation,
-        allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
-        allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-        codexDisabled,
-        codexFetchGated,
-        codexHomePath,
-        codexReadingAccount: codexHome.readingAccount,
-        missingWslCodexHome,
-        opencodeSkipped,
-        openCodeGoApiKey: openCodeGoConfig.apiKey,
-        openCodeGoCookie: openCodeGoConfig.sessionCookie,
-        openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
-        onOpenCodeGoApiKeyResolved: (resolution) => {
-          // A credential change invalidates stale in-flight presence results.
-          if (
-            opencodeGeneration !== this.opencodeFetchGeneration ||
-            providerSignals['opencode-go'].aborted
-          ) {
-            return
-          }
-          // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
-          this.openCodeGoApiKeyConfigured =
-            resolution.status === 'found' ||
-            openCodeGoConfig.apiKeyError !== null ||
-            openCodeGoConfig.apiKeyReadSkipped
-        },
-        kimiDisabled,
-        fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
-        miniMaxDisabled,
-        miniMaxConfigResult,
-        grokDisabled,
-        grokAuthReadResult,
-        cursorDisabled,
-        onCursorAuthConfigured: (configured) => {
-          this.cursorAuthConfigured = configured
-        },
-        zcodeSkipped,
-        zcodePlanConfigResult,
-        zcodePlanCredential
-      })
+    const { resultsPromise, ...siblingResultPromises } = startFullCycleProviderFetches({
+      force,
+      previousState,
+      cycleSignal: signal,
+      providerSignals,
+      claudeFetchSignal: AbortSignal.any([
+        signal,
+        this.claudeUsageAbortController.signal,
+        providerSignals.claude
+      ]),
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      claudeDisabled,
+      claudeFetchGated,
+      claudeAuthPreparation,
+      allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
+      allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      codexDisabled,
+      codexFetchGated,
+      codexHomePath,
+      codexReadingAccount: codexHome.readingAccount,
+      missingWslCodexHome,
+      opencodeSkipped,
+      openCodeGoApiKey: openCodeGoConfig.apiKey,
+      openCodeGoCookie: openCodeGoConfig.sessionCookie,
+      openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
+      onOpenCodeGoApiKeyResolved: (resolution) => {
+        // A credential change invalidates stale in-flight presence results.
+        if (
+          opencodeGeneration !== this.opencodeFetchGeneration ||
+          providerSignals['opencode-go'].aborted
+        ) {
+          return
+        }
+        // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
+        this.openCodeGoApiKeyConfigured =
+          resolution.status === 'found' ||
+          openCodeGoConfig.apiKeyError !== null ||
+          openCodeGoConfig.apiKeyReadSkipped
+      },
+      kimiDisabled,
+      fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
+      miniMaxDisabled,
+      miniMaxConfigResult,
+      grokDisabled,
+      grokAuthReadResult,
+      geminiDisabled,
+      geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
+      cursorDisabled,
+      onCursorAuthConfigured: (configured) => {
+        this.cursorAuthConfigured = configured
+      },
+      zcodeSkipped,
+      zcodePlanConfigResult,
+      zcodePlanCredential
+    })
     const [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult] =
       await resultsPromise
     if (signal.aborted) {
@@ -294,6 +297,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGeneration,
       miniMaxDisabled,
       grokDisabled,
+      geminiDisabled,
       cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
@@ -301,9 +305,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
-      grokResultPromise,
-      cursorResultPromise,
-      zcodeResultPromise
+      ...siblingResultPromises
     }
   }
 }

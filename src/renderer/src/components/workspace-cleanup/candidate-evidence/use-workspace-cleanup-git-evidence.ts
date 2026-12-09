@@ -2,7 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useMountedRef } from '@/hooks/useMountedRef'
 
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { selectWorkspaceCleanupGitEvidenceTargets } from './workspace-cleanup-git-evidence'
+import {
+  buildQueuedWorkspaceCleanupGitEvidenceTargets,
+  hasWorkspaceCleanupGitEvidence,
+  type QueuedWorkspaceCleanupGitEvidenceTarget
+} from './workspace-cleanup-git-evidence'
 import {
   type WorkspaceCleanupCandidate,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT as WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS
@@ -20,38 +24,72 @@ export type WorkspaceCleanupGitEvidenceState = {
   pendingWorktreeIds: ReadonlySet<string>
   checkedCount: number
   totalCount: number
+  /** True once the layout pass has evaluated the current snapshot (even if zero targets needed checking). */
+  checksSettled: boolean
 }
 
 const EMPTY_EVIDENCE: WorkspaceCleanupGitEvidenceState = {
   evidenceByIdentity: new Map(),
   pendingWorktreeIds: new Set(),
   checkedCount: 0,
-  totalCount: 0
+  totalCount: 0,
+  checksSettled: false
+}
+
+function getSnapshotKey(scanRevision: number, scannedAt: number | null): string | null {
+  return scannedAt === null ? null : `${scanRevision}:${scannedAt}`
+}
+
+function readPersistedAttemptedIdentities(
+  scanRevision: number,
+  scannedAt: number | null
+): Set<string> {
+  if (scannedAt === null) {
+    return new Set()
+  }
+  const attempted = useAppStore.getState().workspaceCleanupGitAttempted
+  if (attempted?.revision === scanRevision && attempted.scannedAt === scannedAt) {
+    return new Set(attempted.identities)
+  }
+  return new Set()
 }
 
 /** Fill deferred Git evidence in targeted batches without blocking initial browse rendering. */
 export function useWorkspaceCleanupGitEvidence({
   enabled,
   candidates,
-  scannedAt
+  scannedAt,
+  scanRevision = 0
 }: {
   enabled: boolean
   candidates: readonly WorkspaceCleanupCandidate[]
   scannedAt: number | null
+  scanRevision?: number
 }): WorkspaceCleanupGitEvidenceState {
   const mountedRef = useMountedRef()
+  const mergeGitEvidence = useAppStore((s) => s.mergeWorkspaceCleanupGitEvidence)
+  const snapshotKey = getSnapshotKey(scanRevision, scannedAt)
   const [state, setState] = useState<WorkspaceCleanupGitEvidenceState>(EMPTY_EVIDENCE)
   const evidenceRef = useRef(new Map<string, WorkspaceCleanupCandidate>())
-  const attemptedRef = useRef(new Set<string>())
-  const queueRef = useRef<string[]>([])
-  const queuedRef = useRef(new Set<string>())
-  const inFlightRef = useRef(new Set<string>())
+  const attemptedIdentitiesRef = useRef<Set<string>>(
+    readPersistedAttemptedIdentities(scanRevision, scannedAt)
+  )
+  const queueRef = useRef<QueuedWorkspaceCleanupGitEvidenceTarget[]>([])
+  const queuedWorktreeIdsRef = useRef(new Set<string>())
+  const queuedIdentitiesRef = useRef(new Set<string>())
+  const inFlightWorktreeIdsRef = useRef(new Set<string>())
+  const inFlightIdentitiesRef = useRef(new Set<string>())
+  // Track remaining host-qualified identities per worktreeId so multi-host twins settle only after all hosts answer.
+  const inFlightIdentitiesByWorktreeIdRef = useRef(new Map<string, Set<string>>())
   // Why: restarted filters must share one physical RPC/subprocess cap.
   const activeRequestWorktreeIdsRef = useRef(new Set<string>())
   const activeScanIdRef = useRef<string | null>(null)
   const totalRef = useRef(0)
   const enabledRef = useRef(enabled)
-  const scannedAtRef = useRef(scannedAt)
+  const snapshotKeyRef = useRef<string | null>(snapshotKey)
+  const snapshotMetaRef = useRef({ scanRevision, scannedAt })
+  const evaluatedSnapshotKeyRef = useRef<string | null>(null)
+  const publishedSettledRef = useRef(false)
   // Late results from a cleared Git filter must not resurrect its pending banner.
   const generationRef = useRef(0)
 
@@ -62,11 +100,23 @@ export function useWorkspaceCleanupGitEvidence({
       return
     }
     publishDirtyRef.current = false
+    const pendingWorktreeIds = new Set([
+      ...queuedWorktreeIdsRef.current,
+      ...inFlightWorktreeIdsRef.current
+    ])
+    const checksSettled =
+      enabledRef.current &&
+      evaluatedSnapshotKeyRef.current !== null &&
+      evaluatedSnapshotKeyRef.current === snapshotKeyRef.current &&
+      pendingWorktreeIds.size === 0
+    publishedSettledRef.current = checksSettled
     setState({
       evidenceByIdentity: new Map(evidenceRef.current),
-      pendingWorktreeIds: new Set([...queuedRef.current, ...inFlightRef.current]),
-      checkedCount: totalRef.current - queuedRef.current.size - inFlightRef.current.size,
-      totalCount: totalRef.current
+      pendingWorktreeIds,
+      checkedCount:
+        totalRef.current - queuedWorktreeIdsRef.current.size - inFlightWorktreeIdsRef.current.size,
+      totalCount: totalRef.current,
+      checksSettled
     })
   }, [mountedRef])
 
@@ -76,16 +126,24 @@ export function useWorkspaceCleanupGitEvidence({
       return
     }
     const generation = generationRef.current
-    // Honor main’s targeted-scan limit or overflow IDs are silently dropped but marked attempted.
-    const worktreeIds = queueRef.current.slice(0, WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS)
-    queueRef.current = queueRef.current.slice(worktreeIds.length)
+    const { scanRevision: batchRevision, scannedAt: batchScannedAt } = snapshotMetaRef.current
+    // Honor main's targeted-scan limit or overflow IDs are silently dropped but marked attempted.
+    const batch = queueRef.current.slice(0, WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS)
+    queueRef.current = queueRef.current.slice(batch.length)
+    const worktreeIds = batch.map((entry) => entry.worktreeId)
+    const batchIdentities = batch.flatMap((entry) => entry.identities)
+    const batchAcceptedByIdentity = new Map<string, WorkspaceCleanupCandidate>()
     const scanId = createBrowserUuid()
     activeScanIdRef.current = scanId
-    for (const worktreeId of worktreeIds) {
-      queuedRef.current.delete(worktreeId)
-      inFlightRef.current.add(worktreeId)
-      activeRequestWorktreeIdsRef.current.add(worktreeId)
-      attemptedRef.current.add(worktreeId)
+    for (const entry of batch) {
+      queuedWorktreeIdsRef.current.delete(entry.worktreeId)
+      inFlightWorktreeIdsRef.current.add(entry.worktreeId)
+      activeRequestWorktreeIdsRef.current.add(entry.worktreeId)
+      inFlightIdentitiesByWorktreeIdRef.current.set(entry.worktreeId, new Set(entry.identities))
+      for (const identity of entry.identities) {
+        queuedIdentitiesRef.current.delete(identity)
+        inFlightIdentitiesRef.current.add(identity)
+      }
     }
     publishDirtyRef.current = true
     const acceptCandidates = (nextCandidates: readonly WorkspaceCleanupCandidate[]): void => {
@@ -96,8 +154,21 @@ export function useWorkspaceCleanupGitEvidence({
         if (!activeRequestWorktreeIdsRef.current.has(candidate.worktreeId)) {
           continue
         }
-        evidenceRef.current.set(getWorkspaceCleanupCandidateIdentity(candidate), candidate)
-        inFlightRef.current.delete(candidate.worktreeId)
+        const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+        evidenceRef.current.set(identity, candidate)
+        batchAcceptedByIdentity.set(identity, candidate)
+        attemptedIdentitiesRef.current.add(identity)
+        inFlightIdentitiesRef.current.delete(identity)
+        const pendingForWorktree = inFlightIdentitiesByWorktreeIdRef.current.get(
+          candidate.worktreeId
+        )
+        if (pendingForWorktree) {
+          pendingForWorktree.delete(identity)
+          if (pendingForWorktree.size === 0) {
+            inFlightIdentitiesByWorktreeIdRef.current.delete(candidate.worktreeId)
+            inFlightWorktreeIdsRef.current.delete(candidate.worktreeId)
+          }
+        }
         publishDirtyRef.current = true
       }
       publish()
@@ -107,7 +178,7 @@ export function useWorkspaceCleanupGitEvidence({
     )
       .then((result) => acceptCandidates(result.candidates))
       .catch(() => {
-        // Failures remain Not checked; remember attempts to prevent retry loops.
+        // Failures remain Not checked; keep in-memory attempts to prevent retry loops while open.
       })
       .finally(() => {
         if (activeScanIdRef.current === scanId) {
@@ -115,64 +186,118 @@ export function useWorkspaceCleanupGitEvidence({
         }
         for (const worktreeId of worktreeIds) {
           activeRequestWorktreeIdsRef.current.delete(worktreeId)
-          if (generation === generationRef.current && inFlightRef.current.delete(worktreeId)) {
-            publishDirtyRef.current = true
+          if (generation === generationRef.current) {
+            inFlightIdentitiesByWorktreeIdRef.current.delete(worktreeId)
+            if (inFlightWorktreeIdsRef.current.delete(worktreeId)) {
+              publishDirtyRef.current = true
+            }
+          }
+        }
+        if (generation === generationRef.current) {
+          for (const identity of batchIdentities) {
+            inFlightIdentitiesRef.current.delete(identity)
+            attemptedIdentitiesRef.current.add(identity)
+          }
+          // Flush merged Git evidence once per batch; persist only completed Git checks so failed reads retry on reopen.
+          if (batchScannedAt !== null && batchAcceptedByIdentity.size > 0) {
+            const completedIdentities = [...batchAcceptedByIdentity]
+              .filter(([, candidate]) => hasWorkspaceCleanupGitEvidence(candidate))
+              .map(([identity]) => identity)
+            mergeGitEvidence({
+              revision: batchRevision,
+              scannedAt: batchScannedAt,
+              candidates: [...batchAcceptedByIdentity.values()],
+              attemptedIdentities: completedIdentities
+            })
           }
         }
         pump()
       })
     publish()
-  }, [publish])
+  }, [mergeGitEvidence, publish])
 
   // Layout effect: queue targets before first paint so unchecked rows open as "Checking", not "unknown".
   useLayoutEffect(() => {
     const wasEnabled = enabledRef.current
-    const snapshotChanged = scannedAtRef.current !== scannedAt
+    const snapshotChanged = snapshotKeyRef.current !== snapshotKey
     enabledRef.current = enabled
-    scannedAtRef.current = scannedAt
+    snapshotKeyRef.current = snapshotKey
+    snapshotMetaRef.current = { scanRevision, scannedAt }
 
     const closing = wasEnabled && !enabled
-    if (closing || (enabled && (!wasEnabled || snapshotChanged))) {
+    if (closing || snapshotChanged) {
       generationRef.current += 1
       const activeScanId = activeScanIdRef.current
       if (activeScanId) {
         void cancelWorkspaceCleanupHostScan(activeScanId)
       }
       queueRef.current = []
-      queuedRef.current.clear()
-      inFlightRef.current.clear()
-      // Closing keeps evidence so the exit animation does not flash "Git status unknown"; reopening resets it.
-      if (!closing) {
-        attemptedRef.current.clear()
-        evidenceRef.current.clear()
-      }
+      queuedWorktreeIdsRef.current.clear()
+      queuedIdentitiesRef.current.clear()
+      inFlightWorktreeIdsRef.current.clear()
+      inFlightIdentitiesRef.current.clear()
+      inFlightIdentitiesByWorktreeIdRef.current.clear()
       totalRef.current = 0
+      if (closing) {
+        evaluatedSnapshotKeyRef.current = null
+      }
+      // Closing keeps evidence for the exit animation; any snapshot change (even while closed) clears it.
+      if (snapshotChanged) {
+        evidenceRef.current.clear()
+        attemptedIdentitiesRef.current = readPersistedAttemptedIdentities(scanRevision, scannedAt)
+      }
       publishDirtyRef.current = true
       publish()
+    } else if (enabled && !wasEnabled) {
+      // Reopening replaces in-memory attempts with persisted completed ones so failed reads retry.
+      attemptedIdentitiesRef.current = readPersistedAttemptedIdentities(scanRevision, scannedAt)
     }
     if (!enabled) {
       return
     }
+    evaluatedSnapshotKeyRef.current = snapshotKey
+    const resolvedIdentities = new Set([
+      ...attemptedIdentitiesRef.current,
+      ...queuedIdentitiesRef.current,
+      ...inFlightIdentitiesRef.current
+    ])
+    for (const [identity, evidence] of evidenceRef.current) {
+      if (hasWorkspaceCleanupGitEvidence(evidence)) {
+        resolvedIdentities.add(identity)
+      }
+    }
     // Exclude queued/in-flight IDs before applying the cap or later IDs remain permanently skipped.
-    const targets = selectWorkspaceCleanupGitEvidenceTargets(candidates, {
+    const targets = buildQueuedWorkspaceCleanupGitEvidenceTargets(candidates, {
       resolvedWorktreeIds: new Set([
-        ...attemptedRef.current,
-        ...queuedRef.current,
-        ...inFlightRef.current
+        ...queuedWorktreeIdsRef.current,
+        ...inFlightWorktreeIdsRef.current
       ]),
+      resolvedIdentities,
       maxTargets: Number.POSITIVE_INFINITY
     })
     if (targets.length === 0) {
+      const needsSettlementPublish =
+        !publishedSettledRef.current &&
+        evaluatedSnapshotKeyRef.current !== null &&
+        queuedWorktreeIdsRef.current.size === 0 &&
+        inFlightWorktreeIdsRef.current.size === 0
+      if (needsSettlementPublish) {
+        publishDirtyRef.current = true
+        publish()
+      }
       return
     }
-    queueRef.current.push(...targets)
-    for (const target of targets) {
-      queuedRef.current.add(target)
+    for (const entry of targets) {
+      queueRef.current.push(entry)
+      queuedWorktreeIdsRef.current.add(entry.worktreeId)
+      for (const identity of entry.identities) {
+        queuedIdentitiesRef.current.add(identity)
+      }
     }
     totalRef.current += targets.length
     publishDirtyRef.current = true
     pump()
-  }, [candidates, enabled, pump, publish, scannedAt])
+  }, [candidates, enabled, pump, publish, scanRevision, scannedAt, snapshotKey])
 
   useEffect(
     () => () => {

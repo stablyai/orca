@@ -19,11 +19,7 @@ import type { ExternalConversationSeam } from '../../external-conversations/exte
 import { installExternalConversations } from '../../external-conversations/external-conversations-install'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   OrcaRuntimeWithTerminalWorkerRestartResume,
   unrefTimer
@@ -42,6 +38,8 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
+import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
+import { isOwnerFiled } from '../terminal/records/pty-audience'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
@@ -85,7 +83,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
-    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.readCurrentTrustedScreen(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
     sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
@@ -110,6 +108,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     ? null
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
+  protected override hasOpenApproval(paneKey?: string): boolean {
+    return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
+  }
+
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
   }
@@ -120,9 +122,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
 
   /** A bot thread in this chat is no longer new: the owner opened the chat, or a run owns it. */
-  markBotThreadSeen(sessionId: string): void {
-    this.externalConversations.threadSeen(sessionId)
-  }
+  readonly markBotThreadSeen = this.externalConversations.threadSeen
 
   /** The bot whose home a worktree is, or whose home it sits under (its agents work for that bot). */
   private botOfWorkspace(worktreeId: string): string | null {
@@ -195,7 +195,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
-    this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
+    this.agentTransitions.subscribeHostLists((change) =>
+      this.terminalAgentPhonePush.observe(change)
+    )
     followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
@@ -276,10 +278,17 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
+    // Before any row is read: each is filed under its terminal's workspace as it arrives.
+    store.setHookRowWorkspace?.((row) => this.hookRowWorkspace(row))
     const detachTransitions = this.agentTransitions.attach(store)
     const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
     this.crewChanges.notify(new Set(['status', 'names']))
-    const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
+    // The owner's paired devices hear of the owner's rows alone.
+    const detachRows = store.subscribeStatusRowMutations(({ before, after }) => {
+      if ([before, after].some((row) => row && isOwnerFiled(row.worktreeId))) {
+        this.worktreeRowsChanges?.changed()
+      }
+    })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
@@ -290,6 +299,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this.crewChanges.notify(new Set(['status', 'names']))
       detachTitles()
       detachTransitions()
+      store.setHookRowWorkspace?.(null)
     }
   }
 
@@ -297,29 +307,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     worktreeId: string,
     paneKey: string
   ): TerminalAgentWorkspaceLabels {
-    const store = this.store
     const tabId = parsePaneKey(paneKey)?.tabId
     const fallback =
       (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) ||
       this.agentTransitions.latestRow(paneKey)?.agentType ||
       'workspace'
-    const scope = parseWorkspaceKey(worktreeId)
-    if (scope?.type === 'folder') {
-      const folder = store?.getFolderWorkspaces?.().find((f) => f.id === scope.folderWorkspaceId)
-      const group = folder
-        ? store?.getProjectGroups?.().find((item) => item.id === folder.projectGroupId)
-        : undefined
-      return { repoLabel: group?.name, worktreeLabel: folder?.name || fallback }
-    }
-    const id = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
-    // Catalog changes empty the listing cache; persisted metadata remains available.
-    const listed = this.resolvedWorktrees.peek()?.worktrees.find((item) => item.id === id)
-    const meta = listed ? undefined : store?.getWorktreeMeta(id)
-    const repoId = listed?.repoId ?? (meta ? getRepoIdFromWorktreeId(id) : undefined)
-    const repo = repoId ? store?.getRepo(repoId) : undefined
-    return {
-      repoLabel: repo?.displayName,
-      worktreeLabel: listed?.displayName || listed?.branch || meta?.displayName || fallback
-    }
+    const listed = this.resolvedWorktrees.peek()?.worktrees
+    return readTerminalAgentWorkspaceLabels(this.store, listed, worktreeId, fallback)
   }
 }

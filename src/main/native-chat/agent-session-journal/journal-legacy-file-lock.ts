@@ -1,12 +1,15 @@
 import { signalProcessTree } from '@orca/process-host/process-tree-termination'
 import {
   JournalLegacyRetentionError,
-  JournalLegacyIneligibleError
+  JournalLegacyIneligibleError,
+  JournalLegacyFileLockError
 } from './journal-legacy-retention-error'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { spawnProcess } from '@orca/process-host'
 import { access, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { z } from 'zod'
+import { legacyJournalDeleteFailureSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import {
   installSiblingDir,
@@ -52,6 +55,19 @@ export async function journalLegacyFileLockPath(): Promise<string> {
 
 const RETIRE_GRACE_MS = 60_000
 
+type DeleteFailure = z.infer<typeof legacyJournalDeleteFailureSchema>
+
+function helperFailure(output: string): DeleteFailure | undefined {
+  const match = /^(?:locked\n(?:retired\n)?)?failed ([a-z]+) ([A-Za-z]+)\n$/.exec(
+    output.replace(/\r\n/g, '\n')
+  )
+  const parsed = legacyJournalDeleteFailureSchema.safeParse({
+    delete_step: match?.[1],
+    delete_errno: match?.[2]
+  })
+  return parsed.success ? parsed.data : undefined
+}
+
 /** Lock mode waits for exit before source access; metadata failures can settle immediately. */
 async function startLegacyHelper(
   filename: string,
@@ -82,6 +98,7 @@ async function startLegacyHelper(
   child.stderr.on('error', () => {})
   child.stderr.resume()
   let exited = false
+  let output = ''
   let closing: Promise<void> | undefined
   let forceTimer: ReturnType<typeof setTimeout> | undefined
   const ready = Promise.withResolvers<void>()
@@ -107,7 +124,7 @@ async function startLegacyHelper(
             ? new JournalLegacyIneligibleError('legacy storage or file identity is unsupported')
             : code === 7
               ? new JournalLegacyRetentionError('legacy companions still hold data')
-              : new Error('legacy journal lock is unavailable')
+              : new JournalLegacyFileLockError(helperFailure(output))
         ready.reject(error)
         reject(error)
       }
@@ -152,10 +169,10 @@ async function startLegacyHelper(
   if (signal.aborted) {
     abort()
   }
-  let output = ''
   let retired = false
   child.stdout.on('data', (chunk: Buffer) => {
-    output += chunk.toString()
+    // Keep one extra byte to distinguish an oversized reply from a complete one.
+    output = (output + chunk.subarray(0, 65 - output.length).toString()).slice(0, 65)
     const lines = output.replace(/\r\n/g, '\n')
     if (lines === (check ? 'eligible\n' : 'locked\n')) {
       ready.resolve()

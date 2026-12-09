@@ -1,7 +1,7 @@
 // Anchored side popover for answering a bot's item directly from the Activity inbox without switching
 // workspaces. Reuses BotItemView so quick replies, multi-step asks, comments, attachments, status and
 // snooze behave identically to the bot's Home panel.
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -16,8 +16,13 @@ import {
   typeIntoBotItemComment
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
+import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  activityPopoverCollisionPadding,
+  readAppHeaderHeight
+} from './activity-inbox-popover-bounds'
 
 // Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
@@ -95,6 +100,18 @@ export function ActivityInboxBotItemPopoverFrame({
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
   const dismissedFromInsideRef = useRef(false)
+  const [headerHeight, setHeaderHeight] = useState(0)
+
+  // Measured on open, before paint, so the popover never lands over the title bar.
+  useLayoutEffect(() => {
+    if (open) {
+      setHeaderHeight(readAppHeaderHeight(anchorRef.current))
+    }
+  }, [open])
+  const collisionPadding = useMemo(
+    () => activityPopoverCollisionPadding(headerHeight),
+    [headerHeight]
+  )
 
   const closeFromInside = (): void => {
     dismissedFromInsideRef.current = true
@@ -116,7 +133,7 @@ export function ActivityInboxBotItemPopoverFrame({
         side="right"
         align="center"
         sideOffset={8}
-        collisionPadding={12}
+        collisionPadding={collisionPadding}
         sticky="always"
         wheelScroll
         onOpenAutoFocus={(event) => {
@@ -128,6 +145,10 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
+            // Focus moved on (say to another row) before this deferred callback ran: leave it there.
+            if (document.activeElement && document.activeElement !== document.body) {
+              return
+            }
             anchorRef.current
               ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
               ?.focus({
@@ -157,7 +178,7 @@ export function ActivityInboxBotItemPopoverFrame({
             event.preventDefault()
           }
         }}
-        className="flex h-[min(860px,calc(100vh-24px),var(--radix-popover-content-available-height,860px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:#ffffff] dark:[--bot-item-surface:rgb(31,31,35)]"
+        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:#ffffff] dark:[--bot-item-surface:rgb(31,31,35)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}
@@ -243,7 +264,8 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children(commentRef)}
+        {/* An answer sent closes the popover and hands focus back to its row, as the X does. */}
+        <BotItemAnswerSentContext value={onClose}>{children(commentRef)}</BotItemAnswerSentContext>
       </fieldset>
     </div>
   )
