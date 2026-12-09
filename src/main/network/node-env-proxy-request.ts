@@ -197,7 +197,6 @@ export function sendProxiedHttpRequest(
     const send = (mayResend: boolean): void => {
       let attemptAnswered = false
       let attemptInformed = false
-      let attemptFlushed = false
       let attemptTimedOut = false
       const connectAbort = new AbortController()
       let req: ClientRequest
@@ -215,9 +214,6 @@ export function sendProxiedHttpRequest(
       req.on('information', () => {
         attemptInformed = true
       })
-      req.once('finish', () => {
-        attemptFlushed = true
-      })
       // Matches undici's default headers/body idle timeout so callers without a signal cannot hang forever.
       req.setTimeout(DEFAULT_IDLE_TIMEOUT_MS, () => {
         if (cleaned || req !== activeReq) {
@@ -232,7 +228,7 @@ export function sendProxiedHttpRequest(
         if (req !== activeReq) {
           return
         }
-        // Retry once on a fresh socket when an idle keep-alive socket drops; never replay flushed non-idempotent requests.
+        // Retry idempotent methods once on a fresh socket when an idle keep-alive socket drops before headers.
         if (
           mayResend &&
           !settled &&
@@ -241,7 +237,7 @@ export function sendProxiedHttpRequest(
           !attemptTimedOut &&
           !signal?.aborted &&
           req.reusedSocket &&
-          (IDEMPOTENT_METHODS.has(method) || !attemptFlushed) &&
+          IDEMPOTENT_METHODS.has(method) &&
           isStaleSocketError(error)
         ) {
           dropIdleProxySockets(proxyUrl, targetUrl)
