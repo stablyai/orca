@@ -1,3 +1,4 @@
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 type UserActScope = { distros: ReadonlySet<string>; active: boolean }
@@ -35,6 +36,8 @@ export async function runAsWslUserAct<T>(
       } finally {
         for (const settled of distros) {
           options.onSettled?.(settled)
+          // A user act may have started the distro (9P or wsl.exe): background holds must end.
+          signalWslDistroLaunched(settled)
         }
       }
     })

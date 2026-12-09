@@ -2,6 +2,7 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import {
   readWslDistroRunningState,
+  wasWslDistroWokenSince,
   type WslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
@@ -26,11 +27,15 @@ async function blockedDistro(
   if (!fresh && isWslDistroStoppedHeld(distro)) {
     return { distro, state: 'stopped' }
   }
+  const readStartedAt = performance.now()
   const state = await readWslDistroRunningState(distro, {
     startedAfter: performance.now() - leaseMs,
     retryUnverifiable: true
   })
-  if (state === 'stopped') {
+  // A distro woken during the read, or within a lease of it, may still be booting: a "stopped"
+  // probe that beat the boot keeps the 15 s lease instead of sticking for the hold.
+  const wokenSince = Math.min(readStartedAt, performance.now() - leaseMs)
+  if (state === 'stopped' && !wasWslDistroWokenSince(distro, wokenSince)) {
     holdWslDistroStopped(distro)
   }
   return state === 'running' ? null : { distro, state }

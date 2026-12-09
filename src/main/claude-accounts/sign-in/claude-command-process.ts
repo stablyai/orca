@@ -24,7 +24,6 @@ import {
   type NetworkProxySettings
 } from '../../../shared/network/network-proxy'
 import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
@@ -96,9 +95,6 @@ export function runClaudeCommandProcess(
       detached: process.platform !== 'win32',
       windowsVerbatimArguments: spawnConfig.windowsVerbatimArguments
     })
-    if (!interactiveLogin && configDir.linuxPath) {
-      signalWslDistroLaunched(configDir.wslDistro)
-    }
     const stdout = child.stdout
     const stderr = child.stderr
     if (!interactiveLogin && (!stdout || !stderr)) {

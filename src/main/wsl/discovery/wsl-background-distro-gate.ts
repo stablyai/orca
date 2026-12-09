@@ -99,12 +99,9 @@ export function noteWslDistroLaunched(distro: string): void {
 }
 onWslDistroLaunchSignal(noteWslDistroLaunched)
 
-/** A run in the unnamed default distro started it: note it woken once Orca can name it. */
-export async function noteWslDefaultDistroWoken(): Promise<void> {
-  const target = await resolveWslDefaultDistro()
-  if (typeof target === 'string' && target) {
-    noteWslDistroWoken(target)
-  }
+/** Whether a user act or Orca launch woke `distro` at or after `since` (performance.now()). */
+export function wasWslDistroWokenSince(distro: string, since: number): boolean {
+  return (wokenAt.get(distroKey(distro)) ?? -Infinity) >= since
 }
 
 // The earliest start a read may have to count as running: after any stop's settle, or a wake.

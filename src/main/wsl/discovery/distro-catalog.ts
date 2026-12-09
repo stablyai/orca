@@ -34,7 +34,6 @@ import {
   peekWslInstallationAndRefreshIfDue,
   readWslInstallation
 } from './wsl-installation'
-import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 
 let wslDistroCache: string[] | null = null
 
@@ -298,7 +297,6 @@ export function getWslHome(distro: string): string | null {
     }
 
     const uncPath = toWindowsWslPath(home, distro)
-    signalWslDistroLaunched(distro)
     return rememberWslHome(distro, uncPath)
   } catch {
     return null

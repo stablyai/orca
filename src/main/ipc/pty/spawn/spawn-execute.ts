@@ -3,10 +3,10 @@ import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-ru
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
-  noteWslDefaultDistroWoken,
   noteWslDistroWoken,
   noteWslDistrosRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { noteWslDefaultDistroWoken } from '../../../wsl/discovery/wsl-default-distro-woken'
 import {
   agentSessionOwners,
   assertSpawnReplyWasLive,

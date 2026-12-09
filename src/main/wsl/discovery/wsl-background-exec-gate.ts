@@ -12,7 +12,7 @@ import {
   UNRESOLVED_WSL_DEFAULT,
   type WslDefaultDistro
 } from './wsl-default-distro'
-import { noteWslDefaultDistroWoken } from './wsl-background-distro-gate'
+import { noteWslDefaultDistroWoken } from './wsl-default-distro-woken'
 
 // A user act for a default distro Orca couldn't name; its gated runs pass, nothing else's do.
 const UNRESOLVED_DEFAULT_DISTRO = '\u0000unresolved-default'

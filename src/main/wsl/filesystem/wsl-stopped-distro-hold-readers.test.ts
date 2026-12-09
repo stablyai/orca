@@ -15,6 +15,7 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
 import { resetWslStoppedDistroHoldsForTests } from './wsl-stopped-distro-hold'
 import { splitStoppedWslDistroRoots } from '../../skills/discovery/skill-discovery-stopped-wsl-roots'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
+import { resolveWorkspacePortProbesWithRealpath } from '../../ports/workspace-port-probe-realpath'
 
 const platform = process.platform
 // Module-wide gate state outlives a test's fake clock: each test asks about its own distro.
@@ -56,6 +57,21 @@ describe('passive readers of a stopped bridge project, refocused every 3 s for a
     for (let i = 0; i < 20; i += 1) {
       const result = await inspectWorkspaceHooks({ path: repoPath, kind: 'git' }, true)
       expect(result).toMatchObject({ status: 'error', unavailable: 'wsl-distro-stopped' })
+      vi.advanceTimersByTime(3_000)
+    }
+    expect(reads.count).toBe(1)
+  })
+
+  it("the port scan's worktree realpath lists running distros once", async () => {
+    const worktree = { id: 'wt', repoId: 'repo', displayName: 'repo', path: repoPath }
+    for (let i = 0; i < 20; i += 1) {
+      const scan = resolveWorkspacePortProbesWithRealpath(
+        [worktree],
+        () => [],
+        (path) => path
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      await scan
       vi.advanceTimersByTime(3_000)
     }
     expect(reads.count).toBe(1)

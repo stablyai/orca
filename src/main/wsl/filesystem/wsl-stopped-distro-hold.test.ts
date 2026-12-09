@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GateModule from '../discovery/wsl-background-distro-gate'
 
-const reads = vi.hoisted((): { count: number; state: 'running' | 'stopped' | 'unverifiable' } => ({
+type State = 'running' | 'stopped' | 'unverifiable'
+const reads = vi.hoisted((): { count: number; state: State; pending: Promise<State> | null } => ({
   count: 0,
-  state: 'stopped'
+  state: 'stopped',
+  pending: null
 }))
 
 // Only the running read is faked: notes, the confirmed-list cache and its listeners are real.
@@ -11,7 +13,7 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof GateModule>()),
   readWslDistroRunningState: async () => {
     reads.count += 1
-    return reads.state
+    return reads.pending ?? reads.state
   }
 }))
 
@@ -22,6 +24,7 @@ import {
   WSL_STOPPED_DISTRO_HOLD_MS
 } from './wsl-stopped-distro-hold'
 import {
+  deferUntilWslDistroRunning,
   noteWslDistroMayHaveStopped,
   noteWslDistroWoken
 } from '../discovery/wsl-background-distro-gate'
@@ -42,6 +45,7 @@ beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   reads.count = 0
   reads.state = 'stopped'
+  reads.pending = null
   resetWslStoppedDistroHoldsForTests()
   distro = `Distro${++distroId}`
 })
@@ -114,5 +118,63 @@ describe('the held "stopped" answer for background WSL readers', () => {
     expect(reads.count).toBe(2)
     expect(await runAsWslUserAct(distro, () => ask())).toBeNull()
     expect(reads.count).toBe(2)
+  })
+
+  it('does not hold a stopped answer from a read the user overtook with a wake', async () => {
+    let answer: (state: State) => void = () => {}
+    reads.pending = new Promise<State>((resolve) => {
+      answer = resolve
+    })
+    const inFlight = ask()
+    // A terminal opens while the focus reader's list is still running.
+    noteWslDistroWoken(distro)
+    answer('stopped')
+    expect(await inFlight).toEqual({ distro, state: 'stopped' })
+
+    reads.pending = null
+    reads.state = 'running'
+    expect(await ask()).toBeNull()
+    expect(reads.count).toBe(2)
+  })
+
+  it('ends when a user act on the distro settles, e.g. a 9P touch that booted it', async () => {
+    await resolveRunningWslDistros(async () => [])
+    await ask()
+    await runAsWslUserAct(distro, async () => {})
+    await ask()
+    expect(reads.count).toBe(2)
+  })
+
+  it('keeps the 15 s lease for a probe that beat a boot Orca just started', async () => {
+    // A spawn signalled the launch; the next probe runs before the distro finished booting.
+    noteWslDistroWoken(distro)
+    vi.advanceTimersByTime(1_000)
+    await ask()
+    await ask()
+    expect(reads.count).toBe(2)
+
+    vi.advanceTimersByTime(15_000)
+    await ask()
+    await ask()
+    expect(reads.count).toBe(3)
+  })
+
+  it('lets work drained by a running list see the distro running, on every stop/start cycle', async () => {
+    const seen: Awaited<ReturnType<typeof ask>>[] = []
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      reads.state = 'stopped'
+      await resolveRunningWslDistros(async () => [])
+      vi.advanceTimersByTime(1_000)
+      await ask()
+      // A UNC touch reaches the hold synchronously, as the file-watcher retry does.
+      deferUntilWslDistroRunning(distro, `cycle-${cycle}`, async () => {
+        seen.push(await blockedWslDistroForPath(`\\\\wsl.localhost\\${distro}\\repo`))
+      })
+      reads.state = 'running'
+      vi.advanceTimersByTime(1_000)
+      await resolveRunningWslDistros(async () => [distro])
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    expect(seen).toEqual([null, null])
   })
 })

@@ -26,7 +26,9 @@ export function isWslDistroStoppedHeld(distro: string): boolean {
   if (until === undefined) {
     return false
   }
-  if (until > Date.now()) {
+  // The cache is written before any list listener runs: work a list drains (the gate's deferral
+  // listener may run before this module's) must see the distro running, not the hold.
+  if (until > Date.now() && !wasWslDistroLastSeenRunningSettled(distro)) {
     return true
   }
   release([distro])
