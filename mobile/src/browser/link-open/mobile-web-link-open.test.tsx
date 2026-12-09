@@ -17,7 +17,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
 vi.mock('../../platform/external-links/external-link', () => ({
-  canOpenExternalLink: (url: string) => /^https?:\/\//i.test(url),
+  canOpenExternalLink: (url: string) => /^https?:\/\//i.test(url) && url.length <= 2048,
   openExternalLink: openExternalLinkMock
 }))
 vi.mock('../screencast/use-browser-binary-screencast-grant', () => ({
@@ -68,8 +68,11 @@ describe('loopback URL guard & dual host+bridge screencast capability gate', () 
   it('classifies loopback and wildcard host URLs as non-phone-openable while keeping public URLs openable', () => {
     for (const localUrl of [
       'http://localhost:3000/dashboard',
+      'http://localhost.:3000/dashboard',
       'https://app.localhost:5173',
+      'https://app.localhost.:5173',
       'http://127.0.0.1:8080/api',
+      'http://127.0.0.1.:8080/api',
       'http://127.0.0.2:9000',
       'http://[::1]:3000/',
       'http://[::ffff:127.0.0.1]:4000/',
@@ -82,6 +85,8 @@ describe('loopback URL guard & dual host+bridge screencast capability gate', () 
 
     expect(isHostLocalBrowserUrl('https://example.com/docs')).toBe(false)
     expect(phoneOpenableBrowserUrl('https://example.com/docs')).toBe('https://example.com/docs')
+    expect(isHostLocalBrowserUrl('https://example.com./docs')).toBe(false)
+    expect(phoneOpenableBrowserUrl('https://example.com./docs')).toBe('https://example.com./docs')
   })
 
   it('requires BOTH host browserScreencastSupported and native screencastBinary grant in useOpenUrlInOrca', () => {
@@ -224,6 +229,45 @@ describe('loopback URL guard & dual host+bridge screencast capability gate', () 
       renderer = create(
         createElement(MobileLinkActionSheet, {
           url: 'http://localhost:3000',
+          openInOrca,
+          onClose: () => {}
+        })
+      )
+    })
+    const sheet = capturedActionSheets.at(-1)
+    expect(sheet?.actions?.map((a) => a.id)).toEqual(['openInOrca', 'copyLink'])
+    expect(sheet?.message).toBeUndefined()
+  })
+
+  it('preserves ask and openInOrca choices for long public HTTPS links above the external-link length cap', () => {
+    const longPublicUrl = `https://example.com/oauth?state=${'a'.repeat(2100)}`
+    expect(isHostLocalBrowserUrl(longPublicUrl)).toBe(false)
+    expect(phoneOpenableBrowserUrl(longPublicUrl)).toBeNull()
+
+    const openedInOrca: string[] = []
+    const askedUrls: string[] = []
+    const openInOrca = (u: string) => openedInOrca.push(u)
+
+    openMobileWebLink(longPublicUrl, 'orca-browser', openInOrca, (u) => askedUrls.push(u))
+    expect(openedInOrca).toEqual([longPublicUrl])
+    expect(askedUrls).toEqual([])
+    expect(openExternalLinkMock).not.toHaveBeenCalled()
+
+    openedInOrca.length = 0
+    openMobileWebLink(longPublicUrl, 'ask', openInOrca, (u) => askedUrls.push(u))
+    expect(askedUrls).toEqual([longPublicUrl])
+    expect(openExternalLinkMock).not.toHaveBeenCalled()
+
+    askedUrls.length = 0
+    openMobileWebLink(longPublicUrl, 'phone-browser', openInOrca, (u) => askedUrls.push(u))
+    expect(askedUrls).toEqual([longPublicUrl])
+    expect(openExternalLinkMock).not.toHaveBeenCalled()
+
+    capturedActionSheets.length = 0
+    act(() => {
+      renderer = create(
+        createElement(MobileLinkActionSheet, {
+          url: longPublicUrl,
           openInOrca,
           onClose: () => {}
         })

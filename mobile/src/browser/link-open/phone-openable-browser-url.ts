@@ -1,5 +1,5 @@
 import { resolveRemoteFailureExternalUrl } from '../../../../src/shared/browser/navigation/browser-url'
-import { isLoopbackEndpoint } from '../../../../src/shared/network/loopback-address'
+import { isLoopbackAddress } from '../../../../src/shared/network/loopback-address'
 import { isLoopbackHttpUrl } from '../../../../src/shared/workspace/ports/localhost-worktree-labels'
 import { isBlankBrowserUrl } from '../pane-view/browser-url'
 import { canOpenExternalLink } from '../../platform/external-links/external-link'
@@ -14,11 +14,15 @@ export function isHostLocalBrowserUrl(url: string): boolean {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return false
     }
-    if (isLoopbackEndpoint(url)) {
-      return true
+    const unbracketed = parsed.hostname
+      .trim()
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+    const bare = unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
+    if (!bare) {
+      return false
     }
-    const bare = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-    return bare === '0.0.0.0' || bare === '::'
+    return isLoopbackAddress(bare) || bare === '0.0.0.0' || bare === '::'
   } catch {
     return false
   }

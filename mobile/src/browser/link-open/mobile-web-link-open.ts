@@ -1,5 +1,6 @@
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
+import { isBlankBrowserUrl } from '../pane-view/browser-url'
 import { isHostLocalBrowserUrl, phoneOpenableBrowserUrl } from './phone-openable-browser-url'
 
 /**
@@ -24,15 +25,19 @@ export function openMobileWebLink(
     }
     return
   }
-  const externalUrl = phoneOpenableBrowserUrl(url)
-  if (!externalUrl) {
-    return
-  }
   if (mode === 'ask') {
     ask(url)
-  } else if (mode === 'orca-browser' && openInOrca) {
+    return
+  }
+  if (mode === 'orca-browser' && openInOrca) {
     openInOrca(url)
-  } else {
+    return
+  }
+  const externalUrl = phoneOpenableBrowserUrl(url)
+  if (externalUrl) {
     void openExternalLink(externalUrl)
+  } else if (!isBlankBrowserUrl(url) && /^https?:\/\//i.test(url.trim())) {
+    // Public HTTP(S) link exceeds the shell's external-link length cap: still offer Orca browser / Copy link.
+    ask(url)
   }
 }
