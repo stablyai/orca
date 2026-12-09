@@ -76,4 +76,29 @@ describe('modelPickerSections', () => {
     )
     expect(preclassified.legacy).toBeNull()
   })
+
+  it('counts collapsed legacy rows without cloning them', () => {
+    let labelReads = 0
+    const collapsedLegacy = {
+      id: 'gpt-6-sol',
+      isLegacy: true as const,
+      get label() {
+        labelReads += 1
+        return 'GPT 6 Sol'
+      }
+    }
+    const collapsed = modelPickerSections({
+      models: [{ id: 'gpt-6.2-sol', label: 'GPT 6.2 Sol' }, collapsedLegacy],
+      expanded: false
+    })
+    expect(collapsed.legacy).toEqual({ rows: [], count: 1 })
+    expect(labelReads).toBe(0)
+
+    const expanded = modelPickerSections({
+      models: [{ id: 'gpt-6.2-sol', label: 'GPT 6.2 Sol' }, collapsedLegacy],
+      expanded: true
+    })
+    expect(expanded.legacy?.rows).toHaveLength(1)
+    expect(labelReads).toBe(1)
+  })
 })

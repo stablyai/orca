@@ -236,6 +236,11 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "group": ["electron", "electron/*"],
                 "message": "Backend services use the typed desktop capability bridge; only the shell imports Electron."
               }
@@ -273,6 +278,11 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "regex": "(?:^|[/\\\\])persistence[/\\\\]loading-store[/\\\\]store(?:\\.ts)?$",
                 "message": "Native code reads settings through NativeSettingsProjection (src/main/core-desktop/native-settings-projection.ts) and asks the core for writes; the profile Store belongs to the core."
               }
@@ -308,6 +318,11 @@
               {
                 "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              },
+              {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
               },
               {
                 "group": ["electron", "electron/*"],
@@ -409,6 +424,11 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "group": ["electron", "electron/*"],
                 "message": "The runtime reaches windows, renderers and dialogs through RuntimeDesktopSurface; only the desktop shell imports Electron."
               },
@@ -451,6 +471,11 @@
               {
                 "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              },
+              {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
               },
               {
                 "group": ["**/rpc-method-registry"],

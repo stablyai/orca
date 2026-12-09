@@ -109,7 +109,7 @@ export function MobileNativeChatModelSearchList({
       ) : (
         <FlatList
           data={items}
-          extraData={colorScheme}
+          extraData={`${colorScheme}:${Boolean(matches)}`}
           keyExtractor={selectListItemKey}
           // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
           renderItem={({ item }) =>

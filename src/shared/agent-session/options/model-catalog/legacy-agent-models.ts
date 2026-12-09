@@ -177,8 +177,10 @@ export function modelPickerSections<T extends PickerModelInput>({
   const isCurrent = (id: string): boolean =>
     Array.isArray(current) ? current.includes(id) : current !== undefined && id === current
   const searching = Boolean(query?.trim())
+  const keepLegacyRows = searching || expanded
   const currentRows: ModelPickerRow<T>[] = []
   const legacyRows: ModelPickerRow<T>[] = []
+  let legacyCount = 0
   for (const model of models) {
     const id = pickerModelId(model)
     const isHidden = classes ? classes.hidden.has(id) : Boolean(model.hidden)
@@ -187,9 +189,12 @@ export function modelPickerSections<T extends PickerModelInput>({
     }
     const isLegacy = classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy)
     if (isLegacy) {
-      legacyRows.push(
-        model.legacy === true ? (model as ModelPickerRow<T>) : { ...model, legacy: true }
-      )
+      legacyCount += 1
+      if (keepLegacyRows) {
+        legacyRows.push(
+          model.legacy === true ? (model as ModelPickerRow<T>) : { ...model, legacy: true }
+        )
+      }
     } else {
       currentRows.push(model as ModelPickerRow<T>)
     }
@@ -199,7 +204,6 @@ export function modelPickerSections<T extends PickerModelInput>({
   }
   return {
     rows: currentRows,
-    legacy:
-      legacyRows.length > 0 ? { rows: expanded ? legacyRows : [], count: legacyRows.length } : null
+    legacy: legacyCount > 0 ? { rows: legacyRows, count: legacyCount } : null
   }
 }
