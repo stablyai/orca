@@ -19,11 +19,11 @@ import {
   writeAcpInstructionsFile,
   writeAcpInstructionsFolder
 } from '../../acp/launch/acp-instructions'
+import { antigravitySessionSlotDir } from '../../antigravity/antigravity-session-store'
 import {
-  antigravitySessionSlotDir,
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlotDir
-} from '../../antigravity/antigravity-session-store'
+} from '../../antigravity/antigravity-session-slot-cleanup'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { sweepDeletedWorkspaceChatHistory } from '../../workspaces/cleanup/chat-history/deleted-workspace-chat-history'
 import {
@@ -590,17 +590,21 @@ describe('chat-file-cleanup', () => {
     const stateDir = makeTempDir('orca-cleanup-handoff-race-')
     tempRoots.push(agentSessionContextSnapshotRoot(stateDir))
     let releaseStream!: () => void
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
     const gate = new Promise<void>((resolve) => {
       releaseStream = resolve
     })
     async function* slowText(): AsyncIterable<string> {
       yield 'part-1'
+      markStarted()
       await gate
       yield 'part-2'
     }
     const writePromise = writeAgentSessionContextSnapshot(stateDir, 'race-chat', slowText())
-    // Let the writer register its claim and start staging.
-    await new Promise((r) => setTimeout(r, 20))
+    await started
     await removeAgentSessionContextSnapshot(stateDir, 'race-chat')
     releaseStream()
     await expect(writePromise).rejects.toThrow('Chat context snapshot publication was replaced')

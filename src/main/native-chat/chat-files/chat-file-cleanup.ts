@@ -52,22 +52,22 @@ export type ChatFileCleanup = {
   start: () => () => void
 }
 
-const hostCleanups = new WeakMap<object, ChatFileCleanup>()
+export type ChatFileCleanupHost = { deleteSessionCheckpoints?: (id: string) => Promise<unknown> }
 
-export function bindHostChatFileCleanup(host: object, cleanup: ChatFileCleanup): void {
+const hostCleanups = new WeakMap<ChatFileCleanupHost, ChatFileCleanup>()
+
+export function bindHostChatFileCleanup(host: ChatFileCleanupHost, cleanup: ChatFileCleanup): void {
   hostCleanups.set(host, cleanup)
 }
 
 export async function forgetHostChatFiles(
-  host: { deleteSessionCheckpoints?: (sessionId: string) => Promise<unknown> },
+  host: ChatFileCleanupHost,
   record: ChatFileCleanupRecord
 ): Promise<void> {
   const cleanup = hostCleanups.get(host)
-  if (cleanup) {
-    await cleanup.chatForgotten(record)
-    return
-  }
-  await host.deleteSessionCheckpoints?.(record.sessionId)
+  await (cleanup
+    ? cleanup.chatForgotten(record)
+    : host.deleteSessionCheckpoints?.(record.sessionId))
 }
 
 const MAX_OPERATIONS_PER_RUN = 200

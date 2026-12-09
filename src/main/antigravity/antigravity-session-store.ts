@@ -257,10 +257,3 @@ export function prepareAntigravitySessionStore(input: {
   }
   return withAntigravitySlotTurn(slotDir, run)
 }
-
-export {
-  deleteAntigravitySessionSlot,
-  deleteAntigravitySessionSlotDir,
-  stripAntigravitySessionSlot,
-  stripAntigravitySessionSlotDir
-} from './antigravity-session-slot-cleanup'

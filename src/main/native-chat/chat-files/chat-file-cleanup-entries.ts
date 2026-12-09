@@ -6,12 +6,12 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
 import {
-  antigravitySessionSlotsRoot,
   deleteAntigravitySessionSlot,
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlot
-} from '../../antigravity/antigravity-session-store'
+} from '../../antigravity/antigravity-session-slot-cleanup'
 import { removeAgentSessionContextSnapshot } from '../conversation-context/agent-session-context-snapshots'
 import {
   isNativeChatScratchFolderName,
