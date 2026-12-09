@@ -20,5 +20,20 @@ export async function dispatchOrcadInternalMainChild(
     case 'computer-sidecar':
       await import('../computer/computer-sidecar')
       break
+    case 'stdio-bridge': {
+      const { runOrcadInternalStdioBridge } = await import('./orcad-internal-remote-helpers')
+      runOrcadInternalStdioBridge(remainingArgs[0])
+      break
+    }
+    case 'read-readiness-pid': {
+      const { runOrcadInternalReadReadinessPid } = await import('./orcad-internal-remote-helpers')
+      runOrcadInternalReadReadinessPid(remainingArgs[0])
+      break
+    }
+    case 'owner-admission': {
+      const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-helpers')
+      runOrcadInternalOwnerAdmission(remainingArgs[0])
+      break
+    }
   }
 }

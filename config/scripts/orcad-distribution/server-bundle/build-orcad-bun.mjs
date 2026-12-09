@@ -237,6 +237,9 @@ if (!isWindowsTarget) {
 verifyNativeBinaryFormat(orcadBinPath, targetPlatform, targetArch, formatOptions)
 const buildHash = createHash('sha256').update(readFileSync(orcadBinPath)).digest('hex').slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
+if (enableAot) {
+  writeFileSync(join(outDir, '.aot'), '1\n')
+}
 
 // 2. Stage sibling Rust & native helper binaries into `bin/`.
 for (const [crateName, binName, required] of [

@@ -1,0 +1,184 @@
+import { constants, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
+import { createConnection } from 'node:net'
+import process from 'node:process'
+import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+
+const OWNER_RECORD_MAX_BYTES = 64 * 1024
+const LINUX_MACHINE_ID_PATH = '/etc/machine-id'
+const LINUX_BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id'
+
+/** Mirrors `orcadStdioBridge(port, 'raw')` for AOT `orcad` binaries without `BUN_BE_BUN=1`. */
+export function runOrcadInternalStdioBridge(portArg: string | undefined): void {
+  const port = Number(portArg)
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    process.stderr.write(`Invalid stdio-bridge port: ${String(portArg)}\n`)
+    process.exit(1)
+  }
+  const out = process.stdout
+  const socket = createConnection({ host: '127.0.0.1', port })
+  const close = () => {
+    socket.destroy()
+    process.exit(0)
+  }
+  socket.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ECONNREFUSED') {
+      out.write('ORCA_STDIO_BRIDGE_REFUSED\n', () => process.exit(1))
+    } else {
+      process.stderr.write(`${error.message}\n`)
+      process.exit(1)
+    }
+  })
+  socket.on('connect', () => {
+    out.write('ORCA_STDIO_BRIDGE_READY\n')
+    process.stdin.pipe(socket)
+    socket.pipe(out)
+    socket.on('close', close)
+    process.stdin.on('end', () => socket.end())
+    out.on('error', close)
+  })
+}
+
+/** Mirrors `readRuntimePid` in `orcad-remote-process-control.ts` without `BUN_BE_BUN=1`. */
+export function runOrcadInternalReadReadinessPid(readinessPath: string | undefined): void {
+  if (!readinessPath) {
+    process.exit(1)
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(readinessPath, 'utf8')) as {
+      type?: unknown
+      health?: { pid?: unknown; stopRequests?: unknown }
+    }
+    const pid = parsed?.type === 'orca_server_ready' ? parsed.health?.pid : null
+    if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 1) {
+      process.exit(1)
+    }
+    const mode =
+      parsed.health?.stopRequests === ORCAD_STOP_REQUESTS_CAPABILITY ? 'request' : 'signal'
+    process.stdout.write(`${String(pid)}:${mode}`)
+  } catch {
+    process.exit(1)
+  }
+}
+
+/** Mirrors `buildPosixOwnerAdmissionProbeScript` without `BUN_BE_BUN=1`. */
+export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): void {
+  const owners = JSON.parse(ownersJson ?? '[]') as { name: string; path: string }[]
+  const invalid = (owner: { name: string }) => `UNVERIFIABLE ${owner.name}`
+  const readHostMachineId = (): string | null => {
+    try {
+      const value = readFileSync(LINUX_MACHINE_ID_PATH, 'utf8').trim()
+      return /^[a-f0-9]{32}$/.test(value) && !/^0+$/.test(value) ? value : null
+    } catch {
+      return null
+    }
+  }
+  const readHostBootId = (): string | null => {
+    try {
+      return readFileSync(LINUX_BOOT_ID_PATH, 'utf8').trim() || null
+    } catch {
+      return null
+    }
+  }
+  const hostMachineId = readHostMachineId()
+  const hostBootId = readHostBootId()
+
+  const probe = (owner: { name: string; path: string }): string | null => {
+    let fd: number | undefined
+    try {
+      const noFollow = constants.O_NOFOLLOW
+      if (typeof noFollow !== 'number') {
+        return invalid(owner)
+      }
+      fd = openSync(owner.path, constants.O_RDONLY | noFollow)
+      const before = fstatSync(fd)
+      if (!before.isFile() || before.size > OWNER_RECORD_MAX_BYTES) {
+        return invalid(owner)
+      }
+      const buffer = Buffer.alloc(OWNER_RECORD_MAX_BYTES + 1)
+      let bytes = 0
+      while (bytes < buffer.length) {
+        const count = readSync(fd, buffer, bytes, buffer.length - bytes, bytes)
+        if (count === 0) {
+          break
+        }
+        bytes += count
+      }
+      const after = fstatSync(fd)
+      if (
+        bytes > OWNER_RECORD_MAX_BYTES ||
+        bytes !== after.size ||
+        before.size !== after.size ||
+        before.mtimeMs !== after.mtimeMs
+      ) {
+        return invalid(owner)
+      }
+      const record = JSON.parse(buffer.subarray(0, bytes).toString('utf8')) as {
+        pid?: unknown
+        machineIdentity?: unknown
+        bootId?: unknown
+        acquiredAt?: unknown
+        startedAt?: unknown
+      }
+      const pid = record?.pid
+      if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) {
+        return invalid(owner)
+      }
+      const recMachine =
+        typeof record?.machineIdentity === 'string' && record.machineIdentity
+          ? record.machineIdentity
+          : null
+      if (recMachine && hostMachineId) {
+        if (recMachine !== hostMachineId) {
+          return invalid(owner)
+        }
+        if (
+          typeof record?.bootId === 'string' &&
+          record.bootId &&
+          hostBootId &&
+          hostBootId !== record.bootId
+        ) {
+          return null
+        }
+      }
+      const rawStart =
+        typeof record?.acquiredAt === 'string' && record.acquiredAt
+          ? record.acquiredAt
+          : typeof record?.startedAt === 'string'
+            ? record.startedAt
+            : ''
+      const startToken = rawStart && !/\s/.test(rawStart) ? ` ${rawStart}` : ''
+      try {
+        process.kill(pid, 0)
+        return `LIVE ${owner.name} ${String(pid)}${startToken}`
+      } catch (error: unknown) {
+        const code = (error as NodeJS.ErrnoException | null)?.code
+        if (code === 'ESRCH') {
+          return null
+        }
+        if (code === 'EPERM') {
+          return `LIVE ${owner.name} ${String(pid)}${startToken}`
+        }
+        return invalid(owner)
+      }
+    } catch (error: unknown) {
+      return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? null : invalid(owner)
+    } finally {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd)
+        } catch {
+          // Best-effort descriptor cleanup.
+        }
+      }
+    }
+  }
+
+  for (const owner of owners) {
+    const result = probe(owner)
+    if (result) {
+      process.stdout.write(`${result}\n`)
+      process.exit(0)
+    }
+  }
+  process.stdout.write('CLEAR\n')
+}

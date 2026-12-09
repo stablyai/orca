@@ -7,7 +7,10 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'daemon-entry',
   'daemon-relay-entry',
   'session-scanner-service-entry',
-  'computer-sidecar'
+  'computer-sidecar',
+  'stdio-bridge',
+  'read-readiness-pid',
+  'owner-admission'
 ] as const
 
 export type OrcaInternalChildName = (typeof ORCA_INTERNAL_CHILD_NAMES)[number]
