@@ -869,7 +869,6 @@
     "connector.slackMirror.set",
     "connector.slackMirror.status",
     "connector.wakeReplyPlace",
-    "desktop.openMobilePairing",
     "desktop.openWindowInBackground",
     "desktopBrowserBridge.attach",
     "desktopBrowserBridge.downloadAbort",
