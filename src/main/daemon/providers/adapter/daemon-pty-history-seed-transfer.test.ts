@@ -166,7 +166,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
     const unblockSave = Promise.withResolvers<void>()
     const retryProbed = Promise.withResolvers<void>()
     const checkpoint = HistoryManager.prototype.checkpoint
-    const savedCwds: (string | undefined)[] = []
+    const savedCwds: (string | null)[] = []
     let cwd = '/first'
     vi.spyOn(cwdProbe, 'readDaemonLiveSleepCwd').mockImplementation(
       async (_client, _id, deadline) => {
