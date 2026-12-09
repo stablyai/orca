@@ -71,27 +71,6 @@ export function applyRestoreReserveToState(
   }
 }
 
-/** Recompute restored project/bot membership ownership once initial worktree rows arrive (F2/N2). */
-export function refreshRestoreMembershipToState(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts
-): void {
-  const windowClaims = state.currentWindowClaims()
-  if (windowClaims.length === 0) {
-    return
-  }
-  const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const roots = hasMembershipClaim(windowClaims)
-    ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  state.syncParentWindowKeys(roots)
-  state.applied = desiredOwners(windowClaims, rows, roots)
-  state.syncHasClaims()
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    ports.windows.broadcastChanged(state.claimsSnapshot())
-  }
-}
-
 function commitImmediateNewProjectWorkspaces(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,

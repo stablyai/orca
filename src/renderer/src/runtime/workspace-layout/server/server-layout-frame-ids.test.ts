@@ -195,7 +195,6 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.isUntitled).toBeUndefined()
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.deleteUntouchedOnClose).toBeUndefined()
   })
-
   it('expires an unbound dead-PTY server pane to startable after SERVER_HANDLE_WAIT_MS on an old desktop', () => {
     let clock = 1_000
     const translator = createServerLayoutFrameTranslator(

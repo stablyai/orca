@@ -144,6 +144,17 @@ describe('workspace view report precedence', () => {
     reports.reportFromClient('conn-1', { wsB: 'g-reopened' }, undefined, true, 'win-2')
     expect(reports.viewOf('wsB', false)?.view.activeGroupId).toBe('g-reopened')
 
+    // Closing a singleton key like 'main' and reopening it clears the tombstone when liveViewIds names it,
+    // even on a non-refresh report, so reopened windows reusing 'main' are not blocked.
+    reports.dropClientView('conn-1', 'main')
+    reports.reportFromClient('conn-1', { wsA: 'g-main-late' }, undefined, false, 'main')
+    expect(reports.viewOf('wsA', false)).toBeNull()
+    reports.reportFromClient('conn-1', { wsA: 'g-main-reopened' }, undefined, false, 'main', [
+      'main',
+      'win-2'
+    ])
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-main-reopened')
+
     // Per-connection view cap evicts oldest views under churn.
     for (let i = 0; i < 80; i += 1) {
       reports.reportFromClient('conn-churn', { wsA: `g-${i}` }, undefined, false, `win-${i}`)

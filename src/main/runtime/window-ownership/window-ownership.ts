@@ -212,7 +212,13 @@ export class WindowOwnershipService {
     this.claimsReadyPromise = new Promise<void>((resolve) => {
       resolveClaimsReady = resolve
     })
-    const run = runBeginRestore(this.state, this.ports, loadRecordsPromise, resolveClaimsReady)
+    const run = runBeginRestore(
+      this.state,
+      this.ports,
+      loadRecordsPromise,
+      resolveClaimsReady,
+      (task) => this.enqueueMutation(task)
+    )
     this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run
   }
