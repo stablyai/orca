@@ -50,6 +50,16 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'set'],
+    summary: 'Set the model or reasoning effort an existing bot uses',
+    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    notes: [
+      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Chats that use the bot’s defaults pick up the change on their next turn.'
+    ]
+  },
+  {
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",
