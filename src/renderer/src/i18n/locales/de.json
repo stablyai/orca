@@ -14219,7 +14219,14 @@
           "usageLabel": "Nutzung",
           "usageTitle": "KI-Guthaben",
           "ghMismatch": "GitHub CLI ist als @{{ghLogin}} angemeldet. Verwendet wird der Copilot-CLI-Cache für @{{copilotLogin}}.",
-          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})"
+          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})",
+          "signedIn": "Angemeldet",
+          "signedInFrom": "Angemeldet. Orca liest das KI-Guthaben aus der Quelle „{{source}}“.",
+          "signedInGeneric": "Auf diesem Computer über Copilot CLI angemeldet.",
+          "signedOut": "Auf diesem Computer wurde keine Anmeldung bei GitHub Copilot CLI gefunden",
+          "source": {
+            "cliCache": "Copilot-CLI-Cache"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -25734,6 +25741,7 @@
       "full": "Repository-Stammverzeichnis",
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
+      "startingDistro": "{{distro}} wird gestartet…",
       "sparseStatus": "Partieller Checkout",
       "scopeDetails": "Zum Umfang des partiellen Checkouts",
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -71,25 +71,45 @@ export function usePendingNativeChatOptions(
       AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
     ) === 'supported'
   const selectedModel = canDiscoverEfforts ? (picks?.model ?? launchSeed?.model) : undefined
+  const selectedModelRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    selectedModelRef.current = selectedModel
+  }, [selectedModel])
+  const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
+    loading: false,
+    attempted: new Set()
+  })
   useEffect(() => {
     if (!agent || !target || !seed) {
       return
     }
+    const baseState = { loading: true, attempted: new Set<string>() }
+    baseStateRef.current = baseState
+    const initialModel = selectedModelRef.current
+    let sentInitialModel = false
     // Re-reads while the host's listing runs; a failed read falls back to the built-in list instead of a dead pill.
     return joinHostModelListingWait(
-      `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}\u0000${selectedModel ?? ''}`,
-      () =>
-        callStructuredAgentSession<AgentSessionModelCatalogResult>(
+      `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}`,
+      () => {
+        sentInitialModel = true
+        return callStructuredAgentSession<AgentSessionModelCatalogResult>(
           target,
           'agentSession.modelCatalog',
           {
             agent,
-            ...(selectedModel ? { selectedModel } : {}),
+            ...(initialModel ? { selectedModel: initialModel } : {}),
             ...(worktreeId ? { worktree: worktreeId } : {}),
             waitForListing: true
           }
-        ),
+        )
+      },
       (answer) => {
+        if (!answer || !answer.listingInProgress) {
+          baseState.loading = false
+          if (sentInitialModel && initialModel && answer && !answer.listingInProgress) {
+            baseState.attempted.add(initialModel)
+          }
+        }
         if (answer && worktreeId) {
           // The worktree's chat opens from this answer instead of waiting for its own read.
           recordHostModelCatalogSnapshot(
@@ -116,8 +136,73 @@ export function usePendingNativeChatOptions(
         }))
       }
     )
-  }, [agent, demand, key, seed, selectedModel, target, worktreeId])
-  const state = catalog?.key === key ? catalog.state : seed
+  }, [agent, demand, key, seed, target, worktreeId])
+  const currentCatalog = catalog?.key === key ? catalog.state : null
+  const demandedModel =
+    canDiscoverEfforts &&
+    selectedModel &&
+    currentCatalog &&
+    currentCatalog.catalogSource === 'host' &&
+    !currentCatalog.listingInProgress &&
+    currentCatalog.catalog?.models.some(
+      (row) => row.id === selectedModel && row.effortsKnown === false
+    )
+      ? selectedModel
+      : undefined
+  useEffect(() => {
+    if (!agent || !target || !seed || !demandedModel || !currentCatalog) {
+      return
+    }
+    const baseState = baseStateRef.current
+    if (baseState.loading || baseState.attempted.has(demandedModel)) {
+      return
+    }
+    return joinHostModelListingWait(
+      `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}\u0000${demandedModel}`,
+      () =>
+        callStructuredAgentSession<AgentSessionModelCatalogResult>(
+          target,
+          'agentSession.modelCatalog',
+          {
+            agent,
+            selectedModel: demandedModel,
+            ...(worktreeId ? { worktree: worktreeId } : {}),
+            waitForListing: true
+          }
+        ),
+      (answer) => {
+        if (!answer) {
+          baseState.attempted.add(demandedModel)
+          return
+        }
+        if (answer.listingInProgress) {
+          return
+        }
+        baseState.attempted.add(demandedModel)
+        if (answer.origin === 'unknown') {
+          return
+        }
+        if (worktreeId) {
+          recordHostModelCatalogSnapshot(
+            target,
+            agent,
+            toRuntimeWorktreeSelector(worktreeId),
+            answer
+          )
+        }
+        setCatalog({
+          key,
+          state: applyStructuredAgentSessionModelCatalog(
+            seed,
+            structuredAgentSessionSeedCatalog(agent),
+            answer,
+            { newLaunch: true }
+          )
+        })
+      }
+    )
+  }, [agent, currentCatalog, demand, demandedModel, key, seed, target, worktreeId])
+  const state = currentCatalog ?? seed
   const snapshot = useMemo(
     () =>
       state

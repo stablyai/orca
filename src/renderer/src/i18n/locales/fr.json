@@ -14095,7 +14095,14 @@
           "usageLabel": "Utilisation",
           "usageTitle": "Crédits IA",
           "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
-          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})",
+          "signedIn": "Connecté",
+          "signedInFrom": "Connecté. Orca lit les crédits IA depuis la source « {{source}} ».",
+          "signedInGeneric": "Connecté via Copilot CLI sur cet ordinateur.",
+          "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
+          "source": {
+            "cliCache": "Cache de Copilot CLI"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -25962,6 +25969,7 @@
       "full": "Racine du dépôt",
       "back": "Revenir à {{path}}",
       "retry": "Réessayer",
+      "startingDistro": "Démarrage de {{distro}}…",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",

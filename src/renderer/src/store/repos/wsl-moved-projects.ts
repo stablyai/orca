@@ -14,10 +14,6 @@ import {
   wslMovedProjectKey,
   type WslMovedProject
 } from '../../../../shared/wsl-move/wsl-moved-project'
-import {
-  isWslHostRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 import {
   type ExecutionHostId,
@@ -39,6 +35,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { wslMovedProjectMatchesHostRow } from './wsl-moved-project-host-row'
+
+export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
@@ -191,14 +191,28 @@ export function wslMovedProjectHasHostRow(
   catalog: HostRowCatalog,
   project: WslMovedProject
 ): boolean {
-  const hostIds =
+  const rows =
     project.kind === 'repo'
-      ? catalog.repos.filter((row) => row.id === project.id).map(getRepoExecutionHostId)
-      : selectFolderWorkspaces(catalog)
-          .filter((row) => row.id === project.id)
-          .map((row) => getFolderWorkspaceHostId(row, catalog.projectGroups))
-  return hostIds.some(
-    (hostId) => wslMovedProjectOnHost(project, catalog.runtimeEnvironments, hostId) !== null
+      ? catalog.repos.map((row) => ({
+          id: row.id,
+          hostId: getRepoExecutionHostId(row),
+          path: row.path
+        }))
+      : [
+          ...selectFolderWorkspaces(catalog).map((row) => ({
+            id: row.id,
+            hostId: getFolderWorkspaceHostId(row, catalog.projectGroups),
+            path: row.folderPath
+          })),
+          // Add on host registers a folder as a folder-kind repo, not a folder workspace.
+          ...catalog.repos.filter(isFolderRepo).map((row) => ({
+            id: row.id,
+            hostId: getRepoExecutionHostId(row),
+            path: row.path
+          }))
+        ]
+  return rows.some((row) =>
+    wslMovedProjectMatchesHostRow(project, catalog.runtimeEnvironments, row)
   )
 }
 
@@ -243,24 +257,6 @@ export function selectListedWslMovedChatWorkspaces(
     (entry) =>
       !hidden.has(wslMovedProjectKey(entry.project)) || !canHideWslMovedEntry(catalog, entry)
   )
-}
-
-/** The moved project a row on a WSL host stands for: its id, on the host of the distro it moved to. */
-export function wslMovedProjectOnHost(
-  project: WslMovedProject | null,
-  environments: readonly PublicKnownRuntimeEnvironment[],
-  hostId: string | null | undefined
-): WslMovedProject | null {
-  const host = project ? parseExecutionHostId(hostId) : null
-  if (!project || host?.kind !== 'runtime') {
-    return null
-  }
-  const environment = environments.find((candidate) => candidate.id === host.environmentId)
-  return environment &&
-    isWslHostRuntimeEnvironment(environment) &&
-    environment.orcadDeployment.distro.toLowerCase() === project.distro.toLowerCase()
-    ? project
-    : null
 }
 
 export type WslMovedWorkspaceSurface = { id: string; path: string }

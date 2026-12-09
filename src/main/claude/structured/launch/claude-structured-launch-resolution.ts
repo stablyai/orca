@@ -252,7 +252,7 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    await forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,

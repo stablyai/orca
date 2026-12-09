@@ -4,6 +4,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import type { BranchCompareLike, CommitCompareLike, OpenFile } from '../types/open-file'
 import type {
   BranchCompareSnapshot,
@@ -163,7 +164,7 @@ export function reconcileOpenFilesForStatus(
       }
       const entry = stagedEntriesByPath.get(file.relativePath)
       if (entry) {
-        const oldPath = entry.status === 'renamed' ? entry.oldPath : undefined
+        const oldPath = stagedRenameSource(entry)
         if (file.branchOldPath !== oldPath) {
           changed = true
           file = { ...file, branchOldPath: oldPath }
