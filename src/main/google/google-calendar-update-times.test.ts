@@ -3,14 +3,14 @@ import { CalendarUpdateParams } from '../../shared/rpc-contract/google-write-par
 import type { GoogleApi, GoogleWrite } from './google-api-client'
 import { updateCalendarEvent } from './google-calendar-write'
 
-// A stored event that starts at 10:00 and ends at `end`, and the writes an update sends for it.
-function storedEvent(end = '2026-12-04T11:00:00Z') {
-  const original = {
-    id: 'meeting',
-    summary: 'Planning',
-    start: { dateTime: '2026-12-04T10:00:00Z' },
-    end: { dateTime: end }
-  }
+type Time = { date?: string; dateTime?: string; timeZone?: string }
+
+// A stored event (10:00 to 11:00 unless given), and the writes an update sends for it.
+function storedEvent({
+  start = { dateTime: '2026-12-04T10:00:00Z' },
+  end = { dateTime: '2026-12-04T11:00:00Z' }
+}: { start?: Time; end?: Time } = {}) {
+  const original = { id: 'meeting', summary: 'Planning', start, end }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
@@ -33,7 +33,7 @@ function storedEvent(end = '2026-12-04T11:00:00Z') {
       return answer
     }
   }
-  const update = (fields: Record<string, string>) =>
+  const update = (fields: Record<string, string | boolean>) =>
     updateCalendarEvent(api, {
       ...CalendarUpdateParams.parse({ ref: 'meeting', ...fields }),
       now: Date.parse('2026-12-03T12:00:00Z')
@@ -75,7 +75,7 @@ it.each([
   ['2026-12-04T10:00:20Z', '2026-12-04T12:00:20.000Z'],
   ['2026-12-04T10:01:30Z', '2026-12-04T12:01:30.000Z']
 ])('a moved event ending %s keeps its exact length', async (end, movedEnd) => {
-  const { writes, update } = storedEvent(end)
+  const { writes, update } = storedEvent({ end: { dateTime: end } })
 
   await update({ start: '2026-12-04T12:00:00Z' })
 
@@ -84,4 +84,53 @@ it.each([
     start: { dateTime: '2026-12-04T12:00:00.000Z' },
     end: { dateTime: movedEnd }
   })
+})
+
+it('makes a timed event all-day only with --all-day, and clears its time', async () => {
+  const { writes, update } = storedEvent()
+
+  await expect(update({ start: '2026-12-05' })).rejects.toMatchObject({
+    name: 'GoogleToolError',
+    message: '--start is a day: add --all-day, or give a time (2026-11-05T10:00).'
+  })
+  await expect(update({ allDay: true, title: 'Offsite' })).rejects.toMatchObject({
+    message: '--all-day takes days: --start 2026-11-05 [--end 2026-11-06].'
+  })
+  await expect(update({ start: '2026-12-05T10:00:00Z', allDay: true })).rejects.toMatchObject({
+    message: '--all-day takes days: --start 2026-11-05 [--end 2026-11-06].'
+  })
+  await expect(update({ start: '2026-12-05', allDay: true, duration: '2h' })).rejects.toMatchObject(
+    { message: 'An all-day event takes --end <day>, not --duration.' }
+  )
+  expect(writes).toEqual([])
+
+  await update({ start: '2026-12-05', allDay: true })
+  await update({ start: '2026-12-05', end: '2026-12-07', allDay: true })
+  expect(writes.map((write) => write.json)).toEqual(
+    [
+      ['2026-12-05', '2026-12-06'],
+      ['2026-12-05', '2026-12-08']
+    ].map(([first, after]) => ({
+      start: { date: first, dateTime: null, timeZone: null },
+      end: { date: after, dateTime: null, timeZone: null }
+    }))
+  )
+})
+
+it('makes an all-day event timed from a time --start, and clears its day', async () => {
+  const { writes, update } = storedEvent({
+    start: { date: '2026-12-05' },
+    end: { date: '2026-12-08' }
+  })
+
+  await update({ start: '2026-12-05T10:00:00Z' })
+  await update({ start: '2026-12-10' })
+
+  expect(writes.map((write) => write.json)).toEqual([
+    {
+      start: { dateTime: '2026-12-05T10:00:00.000Z', timeZone: 'UTC', date: null },
+      end: { dateTime: '2026-12-05T10:30:00.000Z', timeZone: 'UTC', date: null }
+    },
+    { start: { date: '2026-12-10' }, end: { date: '2026-12-13' } }
+  ])
 })
