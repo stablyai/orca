@@ -1,0 +1,48 @@
+// Reporting lines as the bot store keeps them. Each call runs inside the controller's queue, beside the
+// write that caused it, so a check and its save see the same bots.
+import {
+  type BotReportsToChange,
+  planBotReportsAfterDelete,
+  planBotReportsTo
+} from '../../shared/bots/bot-reporting-line'
+import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import type { BotStore } from './bot-controller-store'
+
+type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
+
+/** `updates` with its manager resolved against the saved bots, and the bot's own reports that follow
+ *  it there. Throws bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
+export function resolveBotReportsTo(
+  store: ReportsToStore,
+  botId: string,
+  updates: BotHostUpdates
+): { updates: BotHostUpdates; moved: BotReportsToChange[] } {
+  if (updates.reportsTo === undefined) {
+    return { updates, moved: [] }
+  }
+  const plan = planBotReportsTo(store.getBots(), botId, updates.reportsTo)
+  if (!plan.ok) {
+    throw new Error(plan.code)
+  }
+  return { updates: { ...updates, reportsTo: plan.reportsTo ?? null }, moved: plan.moved }
+}
+
+export function saveBotReportsTo(
+  store: ReportsToStore,
+  changes: readonly BotReportsToChange[]
+): void {
+  const bots = store.getBots()
+  for (const change of changes) {
+    const bot = bots.find((entry) => entry.id === change.id)
+    if (bot) {
+      const { reportsTo: _previous, ...rest } = bot
+      const reportsTo = change.reportsTo ? { reportsTo: change.reportsTo } : {}
+      store.saveBot({ ...rest, ...reportsTo, updatedAt: Date.now() })
+    }
+  }
+}
+
+/** A bot about to be deleted hands its reports to its own manager, so none is left pointing at it. */
+export function moveBotReportsUp(store: ReportsToStore, deletedBotId: string): void {
+  saveBotReportsTo(store, planBotReportsAfterDelete(store.getBots(), deletedBotId))
+}

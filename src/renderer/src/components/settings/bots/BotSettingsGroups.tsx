@@ -50,7 +50,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 
 /** One group: an icon, its name, then what it is or why it is closed; open unless it has no body. */
-function SettingsGroup({
+export function SettingsGroup({
   icon: Icon,
   title,
   detail,

@@ -46,7 +46,25 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
+      '"Reports to" names the bot it reports to on its computer, or its owner; "Reports" names the bots that report to it. Change it with `orca bot set`.',
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
+    ]
+  },
+  {
+    path: ['bot', 'set'],
+    summary: 'Set who a bot reports to: another bot on its computer, or its owner',
+    usage: 'orca bot set <bot> --reports-to <bot|owner> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'reports-to'],
+    positionalArgs: ['bot'],
+    notes: [
+      ...BOT_NOTES,
+      'Both take a name or an id. `owner` clears it; reach a bot named owner by its id. `orca bot list` shows the result as "Reports to" and "Reports".',
+      'Lines stay one level deep: a bot set to report to one that itself reports to another is filed under the top of that line, and its own reports move there with it.',
+      'Refused when it would make a loop, such as a bot reporting to one of its own reports.'
+    ],
+    examples: [
+      'orca bot set reviewer --reports-to "pr lead"',
+      'orca bot set reviewer --reports-to owner'
     ]
   },
   {

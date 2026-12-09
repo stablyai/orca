@@ -3859,6 +3859,10 @@
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
         "undo": "Undo"
       },
+      "orgChart": {
+        "reports_one": "{{count}} report",
+        "reports_other": "{{count}} reports"
+      },
       "skills": {
         "count_one": "{{count}} skill",
         "count_other": "{{count}} skills"

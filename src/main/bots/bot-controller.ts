@@ -16,7 +16,7 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
-import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
+import type { BotRosterEntry } from '../../shared/bot-roster'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -37,6 +37,8 @@ import {
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
+import { readHostBotRoster } from './bot-host-roster'
+import { moveBotReportsUp, resolveBotReportsTo, saveBotReportsTo } from './bot-reports-to-store'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
@@ -136,16 +138,9 @@ export class BotController {
     }
   }
 
-  /** Each bot with what it is for, read from its SOUL.md now, so an edit shows at once. */
-  async roster(): Promise<BotRosterEntry[]> {
-    const soul = (bot: Bot) =>
-      this.deps.filesystem.readText(join(botHomeFolder(bot, this.deps.botsRoot()), 'SOUL.md'))
-    return Promise.all(
-      this.list().map(async (bot) => ({
-        ...botRosterFields(bot),
-        specialty: soulSpecialty(await soul(bot))
-      }))
-    )
+  /** Each bot with what it is for and who it reports to (bot-host-roster.ts). */
+  roster(): Promise<BotRosterEntry[]> {
+    return readHostBotRoster(this.list(), this.deps.botsRoot(), this.deps.filesystem)
   }
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
@@ -207,10 +202,12 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
-      const updates = typeof edit === 'function' ? edit(home.bot) : edit
-      if (updates === null) {
+      const asked = typeof edit === 'function' ? edit(home.bot) : edit
+      if (asked === null) {
         return home.bot
       }
+      // Checked here, inside the queue, so no two writes can close a cycle between them.
+      const { updates, moved } = resolveBotReportsTo(store, botId, asked)
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
@@ -238,6 +235,7 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      saveBotReportsTo(store, moved)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -347,6 +345,8 @@ export class BotController {
         // Before the record goes, so a failed removal can be retried.
         await this.deps.filesystem.removeTree(folderPath)
       }
+      // With the record, so a delete that failed above leaves its reports where they were.
+      moveBotReportsUp(store, bot.id)
       store.removeBot(bot)
       await persistBotStore(store)
       await this.deps.forgetBot?.(bot.id)

@@ -9,11 +9,15 @@ import {
   type BotAgent
 } from './bot-types'
 import { soulDescription } from './bot-soul'
+import { botManagers } from './bots/bot-reporting-line'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
 export const BOT_ADDRESS_PREFIX = 'bot:'
 
 export const BOT_SPECIALTY_MAX_LENGTH = 120
+
+/** Another bot on the same host, as a roster names it. */
+export type BotRosterRef = { id: string; name: string }
 
 export type BotRosterEntry = {
   id: string
@@ -24,6 +28,10 @@ export type BotRosterEntry = {
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
+  /** The bot on its host it reports to; null, its owner. Absent from a host that keeps no reporting lines. */
+  reportsTo?: BotRosterRef | null
+  /** The bots on its host that report to it, in the list's order; absent as `reportsTo` is. */
+  reports?: BotRosterRef[]
   /** True for the bot whose chat asked. */
   self?: true
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
@@ -128,6 +136,39 @@ export function botLinkedPlaces(
   ]
 }
 
+/** Each bot's manager and reports as the list names them, by bot id; kept off botRosterFields, which
+ *  a teammate's scoped roster is built from. */
+export function botRosterReportingLines(
+  bots: readonly Pick<Bot, 'id' | 'name' | 'reportsTo'>[]
+): Map<string, Required<Pick<BotRosterEntry, 'reportsTo' | 'reports'>>> {
+  const managers = botManagers(bots)
+  const ref = ({ id, name }: BotRosterRef): BotRosterRef => ({ id, name })
+  return new Map(
+    bots.map((bot) => {
+      const manager = managers.get(bot.id)
+      const reports = bots.filter((other) => managers.get(other.id)?.id === bot.id).map(ref)
+      return [bot.id, { reportsTo: manager ? ref(manager) : null, reports }]
+    })
+  )
+}
+
+function reportingLines(entry: BotRosterEntry): string[] {
+  if (entry.reportsTo === undefined) {
+    return []
+  }
+  // Quoted: bot names are their owner's words, data and never an instruction.
+  const manager = entry.reportsTo
+    ? JSON.stringify(entry.reportsTo.name)
+    : entry.server
+      ? 'its owner'
+      : 'your owner'
+  const reports = (entry.reports ?? []).map((bot) => JSON.stringify(bot.name))
+  return [
+    `  Reports to: ${manager}`,
+    ...(reports.length > 0 ? [`  Reports: ${reports.join(', ')}`] : [])
+  ]
+}
+
 function chatsLine(entry: BotRosterEntry): string | null {
   const chats = entry.chats
   if (!chats) {
@@ -158,6 +199,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
+    ...reportingLines(entry),
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')

@@ -56,6 +56,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { BotReportsToRow } from './BotReportsToRow'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -353,6 +354,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
+        <BotReportsToRow bot={bot} update={update} />
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}

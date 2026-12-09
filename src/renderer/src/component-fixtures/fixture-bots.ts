@@ -1,6 +1,35 @@
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { mascotAvatar, type BotMascotId } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+
+/** A listed bot with a mascot, for fixtures that only draw bots. */
+export function fixtureBot(
+  id: string,
+  name: string,
+  mascot: BotMascotId,
+  fields: Partial<Bot> = {}
+): Bot {
+  return {
+    id,
+    name,
+    hostId: 'local',
+    folder: id,
+    folderWorkspaceId: `fw-${id}`,
+    agent: 'claude',
+    avatar: mascotAvatar(mascot),
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...fields
+  }
+}
 
 /** `bots.roster`'s answer when a fixture gives purposes (by bot id); absent, it stays unanswered. */
 function rosterResult(bots: Bot[], purposes?: Record<string, string>): Record<string, unknown> {
