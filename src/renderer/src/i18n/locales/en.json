@@ -1755,7 +1755,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {

@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  canonicalExecutionHostId,
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '../../../../../src/shared/execution-host/default-worktree-host'
+import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { cachedHostRepos } from '../../../host-screen/catalog/host-list-queries'
 import { listHostRepos } from '../../../worktree/repositories/server-repos'
-import { useServerRepos } from '../../../worktree/repositories/use-server-repos'
+import { useServerReposWithSettled } from '../../../worktree/repositories/use-server-repos'
 import { useLastVisitedWorktreeRepoId } from '../../../worktree/navigation/use-last-visited-worktree-repo'
 import {
   isSameMobileWorkspaceRepo,
@@ -22,6 +25,7 @@ import { pickerRepos } from '../../../../../src/shared/project/catalog/hidden-pr
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const DEFAULT_HOST_WAIT_MS = 1200
 
 // List desktop repos immediately; add each reachable server’s repos as it responds.
 export function useNewWorkspaceRepositories(args: {
@@ -31,6 +35,10 @@ export function useNewWorkspaceRepositories(args: {
   visible: boolean
   /** Picked once it is listed, in place of the last visited repo. */
   initialRepo?: { id: string; executionHostId: ExecutionHostId }
+  /** Desktop's configured default host for new worktrees; null/undefined keeps Automatic behavior. */
+  defaultWorktreeHostId?: ExecutionHostId | null
+  /** False while waiting for desktop settings so the single initial pick uses the saved default. */
+  defaultWorktreeHostReady?: boolean
 }): {
   repos: MobileWorkspaceRepo[]
   allRepos: MobileWorkspaceRepo[]
@@ -45,13 +53,30 @@ export function useNewWorkspaceRepositories(args: {
   /** Reads a host's list again, for a project added there that isn't to be picked. */
   relist: (executionHost?: ExecutionHostId) => void
 } {
-  const { client, serverClients = NO_SERVER_CLIENTS, hostId, visible, initialRepo } = args
+  const {
+    client,
+    serverClients = NO_SERVER_CLIENTS,
+    hostId,
+    visible,
+    initialRepo,
+    defaultWorktreeHostId,
+    defaultWorktreeHostReady = true
+  } = args
+  const normalizedDefaultHostId = normalizeDefaultWorktreeHostId(defaultWorktreeHostId)
   const queryClient = useQueryClient()
   // The host list's repos, so the form opens with them while repo.list answers.
   const [initialRepos] = useState(() => cachedHostRepos<MobileWorkspaceRepo>(queryClient, hostId))
   const [desktopRepos, setDesktopRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
   const [serverGeneration, setServerGeneration] = useState(0)
-  const serverRepos = useServerRepos<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
+  const { reposByHost: serverRepos, settledHosts: settledServerHosts } =
+    useServerReposWithSettled<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
+  const defaultServerKey = normalizedDefaultHostId
+    ? ([...serverClients.keys()].find(
+        (id) => canonicalExecutionHostId(id) === normalizedDefaultHostId
+      ) ?? null)
+    : null
+  const defaultServerReady = !defaultServerKey || settledServerHosts.has(defaultServerKey)
+  const [defaultHostWaitTimedOut, setDefaultHostWaitTimedOut] = useState(false)
   // Added from this form; shown until its host's list has it, so the pick doesn't wait on the reread.
   const [admitted, setAdmitted] = useState<MobileWorkspaceRepo | null>(null)
   // Outlives `admitted`: a project the host already had hidden stays pickable once its row lists.
@@ -119,11 +144,28 @@ export function useNewWorkspaceRepositories(args: {
     }
   }, [initialRepoHost, initialRepoId, repos, selectedRepo, visible])
 
+  const waitingForDefaultHost =
+    visible &&
+    !initialRepoId &&
+    lastVisitedRepo.loaded &&
+    !selectedRepo &&
+    repos.length > 0 &&
+    (!defaultWorktreeHostReady || !defaultServerReady)
+
+  useEffect(() => {
+    if (!waitingForDefaultHost || defaultHostWaitTimedOut) {
+      return
+    }
+    const timer = setTimeout(() => setDefaultHostWaitTimedOut(true), DEFAULT_HOST_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [defaultHostWaitTimedOut, waitingForDefaultHost])
+
   useEffect(() => {
     if (
       !visible ||
       initialRepoId ||
       !lastVisitedRepo.loaded ||
+      ((!defaultWorktreeHostReady || !defaultServerReady) && !defaultHostWaitTimedOut) ||
       selectedRepo ||
       repos.length === 0
     ) {
@@ -131,13 +173,48 @@ export function useNewWorkspaceRepositories(args: {
     }
     const preferredRepoId = resolveNewWorkspaceDialogRepoId({
       eligibleRepos: repos,
-      activeRepoId: lastVisitedRepo.repoId
+      activeRepoId: lastVisitedRepo.repoId,
+      focusedHostScope: normalizedDefaultHostId
     })
-    const preferredRepo = repos.find((repo) => repo.id === preferredRepoId) ?? null
+    const seedCandidates = preferredRepoId
+      ? repos.filter((repo) => repo.id === preferredRepoId)
+      : []
+    const seedRepo =
+      (normalizedDefaultHostId
+        ? seedCandidates.find(
+            (repo) =>
+              canonicalExecutionHostId(getRepoExecutionHostId(repo)) === normalizedDefaultHostId
+          )
+        : undefined) ??
+      seedCandidates[0] ??
+      null
+    let preferredRepo = seedRepo
+    if (normalizedDefaultHostId && seedRepo) {
+      const seedProjectKey = getProjectIdentityKey(seedRepo)
+      const matchingOnDefault = repos.find(
+        (repo) =>
+          canonicalExecutionHostId(getRepoExecutionHostId(repo)) === normalizedDefaultHostId &&
+          getProjectIdentityKey(repo) === seedProjectKey
+      )
+      if (matchingOnDefault) {
+        preferredRepo = matchingOnDefault
+      }
+    }
     if (preferredRepo) {
       setSelectedRepo(preferredRepo)
     }
-  }, [initialRepoId, lastVisitedRepo.loaded, lastVisitedRepo.repoId, repos, selectedRepo, visible])
+  }, [
+    defaultHostWaitTimedOut,
+    defaultServerReady,
+    defaultWorktreeHostReady,
+    initialRepoId,
+    lastVisitedRepo.loaded,
+    lastVisitedRepo.repoId,
+    normalizedDefaultHostId,
+    repos,
+    selectedRepo,
+    visible
+  ])
 
   useEffect(() => {
     if (!visible || !client) {
