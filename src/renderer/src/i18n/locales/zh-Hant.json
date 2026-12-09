@@ -2361,6 +2361,36 @@
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
       }
+    },
+    "project": {
+      "hub": {
+        "general": "一般",
+        "members": "存放庫與資料夾",
+        "secrets": "機密與環境",
+        "hooks": "鉤子與清理",
+        "worktrees": "工作樹與檔案",
+        "hosts": "主機與執行環境",
+        "agents": "代理信任與瀏覽器",
+        "mcp": "MCP 伺服器",
+        "sourceControl": "原始碼控制與 GitHub",
+        "memberCount_other": "{{count}} 個成員",
+        "envCount": "{{count}} 個環境變數",
+        "secretCount_other": "{{count}} 個機密",
+        "none": "無",
+        "generalDesc": "顯示名稱、圖示、Jira 專案與側邊欄可見性",
+        "contextGroup": "專案內容",
+        "contextGroupDesc": "提供給工作區、機器人與沙箱的程式碼、機密、MCP 伺服器與安裝鉤子。",
+        "membersDesc": "此專案包含的 Git 存放庫與非 Git 資料夾",
+        "secretsDesc": "宣告的機密名稱與本機憑證庫綁定",
+        "mcpDesc": "繼承全域 MCP 伺服器；可為此專案個別開關",
+        "hooksDesc": "安裝與封存腳本、orca.yaml 以及工作區清理",
+        "workspaceHostsGroup": "工作區與主機",
+        "workspaceHostsGroupDesc": "各主機的檢出位置、工作樹預設值與本機偏好。",
+        "worktreesDesc": "共用路徑、稀疏檢出預設集與格式化工具",
+        "hostsDesc": "各主機的環境準備與本機執行環境偏好",
+        "agentsDesc": "資料夾信任策略與共用瀏覽器設定",
+        "sourceControlDesc": "Fork 同步、GitHub 帳號與 AI 提交設定"
+      }
     }
   },
   "menu": {
@@ -23817,7 +23847,9 @@
           "inactiveDescription_other": "{{count}} 天沒有活動。",
           "matchesCount_other": "目前有 {{count}} 個工作區符合",
           "checking": "正在確認哪些工作區符合…",
-          "checkFailed": "無法確認哪些工作區符合。"
+          "checkFailed": "無法確認哪些工作區符合。",
+          "botWorkspaces": "刪除已完成的機器人工作區",
+          "botWorkspacesDescription": "當機器人完成且工作已落地，或在閒置 7 天後移除。有未提交變更時會保留工作區，未合併的分支也會保留。"
         },
         "protection": {
           "title": "保護",
@@ -23863,7 +23895,8 @@
           "inactive": "閒置",
           "automationRun": "自動化執行",
           "orchestrationWorker": "編排工作者",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "機器人工作區"
         },
         "keep": {
           "pinned": "已固定",
@@ -23886,7 +23919,11 @@
           "notRemovable": "主工作區或資料夾專案",
           "projectOff": "此專案已關閉清理",
           "rulesOff": "未開啟任何規則",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "機器人的工作仍在進行",
+          "botWorkspaceShared": "仍被某個機器人使用",
+          "botStorageUnverified": "無法確認機器人狀態",
+          "openPr": "拉取請求仍未關閉"
         },
         "trigger": {
           "startup": "啟動時",
@@ -23915,7 +23952,8 @@
           "automaticDescription": "自動清理是否開啟、下次執行時間，以及立即執行規則。",
           "runRulesNow": "立即執行規則",
           "cleanUpNow": "立即清理",
-          "schedule": "排程"
+          "schedule": "排程",
+          "bots": "機器人"
         },
         "status": {
           "lastRunFailed": "上次執行（{{when}}）未能完成：{{error}}",
@@ -23942,7 +23980,8 @@
           "inactive": "刪除閒置",
           "automationRuns": "自動化工作區",
           "orchestrationWorkers": "編排工作者",
-          "off": "關閉"
+          "off": "關閉",
+          "botWorkspaces": "已完成的機器人工作區"
         },
         "disableIgnoredFiles": {
           "title": "不再保護 Git 忽略的檔案？",
@@ -30181,7 +30220,12 @@
       "computer": "電腦",
       "deleteBot": "刪除機器人…",
       "openAsFile": "以檔案開啟",
-      "backToSettings": "返回設定"
+      "backToSettings": "返回設定",
+      "project": "專案",
+      "boundProject": "綁定專案",
+      "boundProjectDetail": "選填。留空則此機器人維持為獨立的資料夾機器人。",
+      "standaloneBot": "無（獨立）",
+      "secretGrantDetail": "允許此機器人在所有者批准的執行中使用此專案機密。"
     },
     "failures": {
       "lookUnfinished": "上次四處檢視沒有完成。",

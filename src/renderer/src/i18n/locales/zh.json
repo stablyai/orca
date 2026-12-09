@@ -1638,6 +1638,36 @@
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
       }
+    },
+    "project": {
+      "hub": {
+        "general": "通用",
+        "members": "仓库与文件夹",
+        "secrets": "密钥与环境",
+        "hooks": "钩子与清理",
+        "worktrees": "工作树与文件",
+        "hosts": "主机与运行时",
+        "agents": "智能体信任与浏览器",
+        "mcp": "MCP 服务器",
+        "sourceControl": "源代码管理与 GitHub",
+        "memberCount_other": "{{count}} 个成员",
+        "envCount": "{{count}} 个环境变量",
+        "secretCount_other": "{{count}} 个密钥",
+        "none": "无",
+        "generalDesc": "显示名称、图标、Jira 项目与侧边栏可见性",
+        "contextGroup": "项目上下文",
+        "contextGroupDesc": "提供给工作区、bot 与沙箱的代码、密钥、MCP 服务器与安装钩子。",
+        "membersDesc": "本项目包含的 Git 仓库与非 Git 文件夹",
+        "secretsDesc": "声明的密钥名称与本机凭据库绑定",
+        "mcpDesc": "继承全局 MCP 服务器；可为该项目单独开关",
+        "hooksDesc": "安装与归档脚本、orca.yaml 以及工作区清理",
+        "workspaceHostsGroup": "工作区与主机",
+        "workspaceHostsGroupDesc": "各主机的检出位置、工作树默认值与本地偏好。",
+        "worktreesDesc": "共享路径、稀疏检出预设与格式化工具",
+        "hostsDesc": "各主机的环境准备与本地运行时偏好",
+        "agentsDesc": "文件夹信任策略与共享浏览器配置",
+        "sourceControlDesc": "Fork 同步、GitHub 账号与 AI 提交设置"
+      }
     }
   },
   "menu": {
@@ -23159,7 +23189,9 @@
           "inactiveDescription_other": "{{count}} 天没有活动",
           "matchesCount_other": "当前匹配 {{count}} 个工作区",
           "checking": "正在检查匹配的工作区…",
-          "checkFailed": "无法检查匹配的工作区"
+          "checkFailed": "无法检查匹配的工作区",
+          "botWorkspaces": "删除已完成的 bot 工作区",
+          "botWorkspacesDescription": "当 bot 完成且工作已落地，或在闲置 7 天后移除。有未提交改动时会保留工作区，未合并的分支也会保留。"
         },
         "protection": {
           "title": "保护",
@@ -23205,7 +23237,8 @@
           "inactive": "不活跃",
           "automationRun": "自动化运行",
           "orchestrationWorker": "编排工作者",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "Bot 工作区"
         },
         "keep": {
           "pinned": "已固定",
@@ -23228,7 +23261,11 @@
           "projectOff": "此项目已关闭清理",
           "rulesOff": "未开启任何规则",
           "withDetail": "{{cause}} · {{detail}}",
-          "folderWorkspaceSibling": "此工作区中的另一个仓库仍在使用中"
+          "folderWorkspaceSibling": "此工作区中的另一个仓库仍在使用中",
+          "botWorkActive": "Bot 的工作仍在进行",
+          "botWorkspaceShared": "仍被某个 bot 使用",
+          "botStorageUnverified": "无法确认 bot 状态",
+          "openPr": "拉取请求仍未关闭"
         },
         "trigger": {
           "startup": "启动时",
@@ -23257,7 +23294,8 @@
           "automaticDescription": "自动清理是否已开启、下次运行时间，以及立即运行规则",
           "runRulesNow": "立即运行规则",
           "cleanUpNow": "立即清理",
-          "schedule": "计划"
+          "schedule": "计划",
+          "bots": "bot"
         },
         "status": {
           "lastRunFailed": "上次运行（{{when}}）未能完成：{{error}}",
@@ -23284,7 +23322,8 @@
           "inactive": "删除不活跃",
           "automationRuns": "自动化工作区",
           "orchestrationWorkers": "编排工作者",
-          "off": "关闭"
+          "off": "关闭",
+          "botWorkspaces": "已完成的 bot 工作区"
         },
         "disableIgnoredFiles": {
           "title": "关闭被忽略文件保护？",
@@ -30003,7 +30042,12 @@
       },
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "project": "项目",
+      "boundProject": "绑定项目",
+      "boundProjectDetail": "可选。留空则此 bot 保持为独立的文件夹 bot。",
+      "standaloneBot": "无（独立）",
+      "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用该项目密钥。"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "仅按计划运行：未登录 Orca 期间，事件触发已暂停",
