@@ -34,6 +34,9 @@ describe('claudeLoginRenewalDue', () => {
     expect(
       await due({ refreshToken: 'r', expiresAt: NOW - MINUTE, refreshTokenExpiresAt: NOW - 1 })
     ).toBe(false)
+    expect(
+      await claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_USE_BEDROCK: '1' }, NOW)
+    ).toBe(false)
     await rm(path.join(dir, '.credentials.json'))
     expect(await due(null)).toBe(false)
   })

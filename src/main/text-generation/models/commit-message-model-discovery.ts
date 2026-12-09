@@ -95,13 +95,13 @@ export async function discoverModelsLocal(
     planned.plan.env,
     input.options.wslDistro ? 'linux' : process.platform
   )
-  // A listing that renews the login can exit before saving it; offer the fallback list instead.
+  // A listing that renews the login can exit before saving it; pickers keep their saved list.
   if (
     input.agentId === 'claude' &&
     !input.options.wslDistro &&
     (await claudeLoginRenewalDue(env ?? process.env))
   ) {
-    return staticModelDiscoveryResult(spec)
+    return { success: false, error: 'Claude models are listed again after its sign-in renews.' }
   }
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
