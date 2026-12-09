@@ -140,20 +140,17 @@ async function applySingleLaunchOptions(
       const session = context.sessions.get(sessionId)
       const preClearIds =
         session && clearedKeys.length > 0 ? await readPreClearMessageIds(session) : null
-      // Mark live child before awaits so delayed options-reported cannot re-seed cleared keys.
+      // Mark live child before store write so delayed options-reported cannot re-seed cleared keys.
       const rollbackChild = beginChildResetUpdate(
         session?.child,
         nextOptions,
         clearedKeys,
         fastHandledInPlace
       )
+      const persist = (options: Record<string, string>) =>
+        store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
       try {
-        await store.replaceSessionOptions({
-          sessionId,
-          fence,
-          options: nextOptions,
-          now: context.now()
-        })
+        await persist(nextOptions)
       } catch (error) {
         rollbackChild?.()
         throw error
@@ -181,24 +178,21 @@ async function applySingleLaunchOptions(
           adapter.canSetOptionWhileIdle?.({ sessionId, fence, key: 'model', value: nextModel }) ===
             true
         ) {
-          const workHost = { store, sessions: context.sessions }
+          const wh = { store, sessions: context.sessions }
           const confirming = confirmIdleStructuredAgentSessionOption(
             context,
             {
               sessionId,
               journal: session.journal,
               fence,
-              currentWork: () => hostStructuredAgentSessionCurrentWork(workHost, sessionId),
-              readWork: (op) => readHostStructuredAgentSessionWork(workHost, sessionId, op),
+              currentWork: () => hostStructuredAgentSessionCurrentWork(wh, sessionId),
+              readWork: (op) => readHostStructuredAgentSessionWork(wh, sessionId, op),
               adapter,
               agents,
               agent: record.provider,
               logger,
               persistedOptions: nextOptions,
-              persistOptions: (options) =>
-                store
-                  .replaceSessionOptions({ sessionId, fence, options, now: context.now() })
-                  .then(() => undefined),
+              persistOptions: (options) => persist(options).then(() => undefined),
               resolvedBy: 'bot-launch-sync',
               publish: () => context.publish(sessionId, session.journal),
               now: context.now
@@ -271,22 +265,26 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
     }
   }
   if (atRestBatch.length > 0) {
-    const updated = new Set(await store.replaceAtRestOptions(atRestBatch))
-    for (const id of updated) {
-      const cleared = atRestCleared.get(id)
-      if (cleared && context.sessions.has(id)) {
-        await context
-          .serialize(id, async () => {
-            const cur = context.sessions.get(id)
-            if (cur) {
-              recordPreClearMessageIds(cur, cleared, await readPreClearMessageIds(cur))
-            }
-          })
-          .catch((e: unknown) => warnSync(context, 'recording pre-clear messages failed', id, e))
+    try {
+      const updated = new Set(await store.replaceAtRestOptions(atRestBatch))
+      for (const id of updated) {
+        const cleared = atRestCleared.get(id)
+        if (cleared && context.sessions.has(id)) {
+          await context
+            .serialize(id, async () => {
+              const cur = context.sessions.get(id)
+              if (cur) {
+                recordPreClearMessageIds(cur, cleared, await readPreClearMessageIds(cur))
+              }
+            })
+            .catch((e: unknown) => warnSync(context, 'recording pre-clear messages failed', id, e))
+        }
+        context.publishRecordNotes(id)
       }
-      context.publishRecordNotes(id)
+      liveIds.push(...atRestBatch.filter((e) => !updated.has(e.sessionId)).map((e) => e.sessionId))
+    } catch (e: unknown) {
+      warnSync(context, 'at-rest launch batch failed', atRestBatch[0]!.sessionId, e)
     }
-    liveIds.push(...atRestBatch.filter((e) => !updated.has(e.sessionId)).map((e) => e.sessionId))
   }
   for (let i = 0; i < liveIds.length; i += 8) {
     await Promise.all(
