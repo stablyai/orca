@@ -1,5 +1,15 @@
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginPanelCaller } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginTerminalStreamMessage } from '../../../../shared/plugins/workers/plugin-host-api-terminal-stream'
+
+/** One worker's end of its `terminal.subscribe` streams (plugin-terminal-streams.ts). */
+export type PluginTerminalStreamChannel = {
+  /** Sends one message; `onTaken` runs once the worker's listeners took it. */
+  send(message: PluginTerminalStreamMessage, onTaken: () => void): void
+  /** Keeps the worker running while a stream is open; `onClose` runs if the worker goes first.
+   *  Null once the worker is gone. */
+  open(onClose: () => void): { close(): void } | null
+}
 
 /**
  * What one admitted call carries to its side effect. `assertActive` throws once the plugin was
@@ -18,6 +28,8 @@ export type PluginHostCallScope = {
   log?: (line: string) => void
   /** Aborts when the worker that made the call cancels it or exits. */
   signal?: AbortSignal
+  /** The calling worker's terminal streams; absent for panels. */
+  terminalStreams?: PluginTerminalStreamChannel
 }
 
 export const UNSCOPED_PLUGIN_HOST_CALL: PluginHostCallScope = { assertActive: () => {} }

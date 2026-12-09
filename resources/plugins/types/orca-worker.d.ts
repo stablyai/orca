@@ -19,6 +19,7 @@ declare module 'orca/worker' {
     SecretsApi,
     SettingsApi,
     StorageApi,
+    TerminalStreamMessage,
     Undeclared
   } from 'orca/host'
 
@@ -30,7 +31,8 @@ declare module 'orca/worker' {
     PluginEventName,
     PluginEvents,
     PluginHookName,
-    PluginHooks
+    PluginHooks,
+    TerminalStreamMessage
   } from 'orca/host'
 
   /** `signal` aborts when Orca stops waiting for the command. */
@@ -102,6 +104,11 @@ declare module 'orca/worker' {
       on<H extends PluginHookName>(hook: H, handler: HookHandler<H>): Disposable
     }
     readonly host: HostApi<'worker'>
+    readonly terminals: {
+      /** Hears this worker's `terminal.subscribe` streams, each message tagged with its
+       *  `terminalId`; register before subscribing. A stream waits for an async listener. */
+      onStream(listener: (message: TerminalStreamMessage) => void | Promise<void>): Disposable
+    }
     /** This plugin's panels and custom editors. */
     readonly panels: PanelsApi
     /** Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too. */

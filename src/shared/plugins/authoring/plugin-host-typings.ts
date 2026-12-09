@@ -11,6 +11,7 @@ import {
   pluginHostMethodsFor
 } from '../workers/plugin-host-api'
 import { zodTypeText, type SchemaTypeTextOptions } from '../workers/plugin-schema-type-text'
+import { pluginTerminalStreamMessageSchema } from '../workers/plugin-host-api-terminal-stream'
 
 /** Checked-in output of `pnpm generate:plugin-author-typings`; `orca plugin types` copies it. */
 export const PLUGIN_HOST_TYPINGS_FILE = 'resources/plugins/types/orca-host.d.ts'
@@ -164,6 +165,9 @@ ${renderPluginEventPayloadMembers('    ')}  }
   export type PluginHooks = {
 ${renderPluginHookMembers('    ')}  }
   export type PluginHookName = keyof PluginHooks
+
+  /** Worker \`orca.terminals.onStream\` messages, from \`terminal.subscribe\` streams. */
+  export type TerminalStreamMessage = ${zodTypeText(pluginTerminalStreamMessageSchema, 'output', HOST_TYPE_TEXT)}
 }
 `
 }

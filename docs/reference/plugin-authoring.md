@@ -175,6 +175,8 @@ Workers get the same calls on the `orca` object passed to `activate(orca)`:
 `orca.commands.register(id, (args, { signal }) => …)` and `orca.events.on(event, handler)`, which
 both return `{ dispose() }`, and the panel and data APIs in
 [Panels, workers and data](#panels-workers-and-data). A command's `signal` aborts when Orca stops waiting for it.
+`orca.terminals.onStream(message => …)` hears the terminals the worker streams with
+`terminal.subscribe` (host API 1.11): a `snapshot` first, then `data`, `resize` and `exit`.
 `orca.log(message)` writes to `orca plugin logs`. `orca.grantedCapabilities` is the frozen list of
 capability kinds the user approved (such as `['storage:own']`), fixed when the worker starts; the
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`

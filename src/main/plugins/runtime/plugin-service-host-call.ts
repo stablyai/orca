@@ -12,7 +12,8 @@ import type {
 import type { PluginDesktopFrameServices } from '../workers/host-api/plugin-host-method-bindings'
 import {
   pluginHostCallRevoked,
-  type PluginHostCallScope
+  type PluginHostCallScope,
+  type PluginTerminalStreamChannel
 } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { PluginPanelBridgeServices } from '../workers/host-api/plugin-host-panel-method-bindings'
@@ -66,6 +67,8 @@ export type PluginHostCaller = {
   panel?: PluginPanelCaller
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
+  /** The calling worker's terminal streams. */
+  terminalStreams?: PluginTerminalStreamChannel
 }
 
 type FindApprovedPlugin = (
@@ -84,6 +87,7 @@ export function createPluginHostCallScope(
   return {
     callerWebContentsId: caller?.webContentsId,
     signal: caller?.signal,
+    terminalStreams: caller?.terminalStreams,
     log,
     panel: caller?.panel,
     pluginName: admitted.manifest.name,

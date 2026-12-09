@@ -12,7 +12,10 @@ import {
   buildPluginWorkerSpawnSpec,
   pluginWorkerSpawnSpecsEqual
 } from './worker-admission/plugin-worker-spawn-spec'
-import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
+import type {
+  PluginWorkerHandle,
+  PluginWorkerHostCaller
+} from './parent-process/plugin-host-process-types'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 
@@ -30,7 +33,7 @@ export type PluginWorkerControllerOptions = {
     pluginKey: string,
     method: string,
     params: unknown,
-    signal?: AbortSignal
+    caller?: PluginWorkerHostCaller
   ) => Promise<PluginHostCallOutcome>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
