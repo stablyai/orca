@@ -96,3 +96,66 @@ it('reads a folder workspace file from the nested repo that holds it', async () 
     modifiedContent: 'one\nthree\n'
   })
 })
+
+it('reads a nested repo file under a directory whose name starts with two dots', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'orca-git-nested-diff-'))
+  repo = folder
+  const member = join(folder, 'member')
+  const dotted = join(member, '..hidden')
+  await mkdir(dotted, { recursive: true })
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: member })
+  await git(['init', '-q'])
+  await writeFile(join(dotted, 'a.txt'), 'one\n')
+  await git(['add', '--', '..hidden/a.txt'])
+  await git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'base'
+  ])
+  await writeFile(join(dotted, 'a.txt'), 'one\ntwo\n')
+
+  expect(await getDiff(folder, 'member/..hidden/a.txt', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'one\n',
+    modifiedContent: 'one\ntwo\n'
+  })
+})
+
+it('reads the old side of a staged rename after its old directory is gone', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'orca-git-nested-diff-'))
+  repo = folder
+  const member = join(folder, 'member')
+  await mkdir(join(member, 'src'), { recursive: true })
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: member })
+  await git(['init', '-q'])
+  await writeFile(join(member, 'src', 'a.txt'), 'one\n')
+  await git(['add', '--', 'src/a.txt'])
+  await git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'base'
+  ])
+  await git(['mv', 'src', 'lib'])
+  await writeFile(join(member, 'lib', 'a.txt'), 'one\ntwo\n')
+  await git(['add', '-A'])
+
+  expect(
+    await getDiff(folder, 'member/lib/a.txt', true, false, { oldPath: 'member/src/a.txt' })
+  ).toMatchObject({
+    kind: 'text',
+    originalContent: 'one\n',
+    modifiedContent: 'one\ntwo\n'
+  })
+})

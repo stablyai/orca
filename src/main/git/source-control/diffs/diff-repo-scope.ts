@@ -45,18 +45,38 @@ async function repoPathFor(
   options: GitRuntimeOptions
 ): Promise<{ root: string; relativePath: string } | null> {
   const absolute = path.resolve(worktreePath, relativePath)
-  const dir = await realpath(path.dirname(absolute)).catch(() => null)
-  const probe = dir ? await containingRepo(dir, worktreePath, options) : null
-  if (!dir || !probe) {
+  const nearest = await nearestExistingDir(path.dirname(absolute))
+  const probe = nearest ? await containingRepo(nearest.dir, worktreePath, options) : null
+  if (!nearest || !probe) {
     return null
   }
   // Both sides are real paths, so no path spelling has to match.
-  const descent = path.relative(probe.root, dir)
-  if (descent.startsWith('..') || path.isAbsolute(descent)) {
+  const descent = path.relative(probe.root, nearest.dir)
+  if (descent === '..' || descent.startsWith(`..${path.sep}`) || path.isAbsolute(descent)) {
     return null
   }
-  const relativeToRepo = path.posix.join(descent.split(path.sep).join('/'), path.basename(absolute))
+  const relativeToRepo = path.posix.join(
+    descent.split(path.sep).join('/'),
+    ...nearest.missing,
+    path.basename(absolute)
+  )
   return { root: probe.root, relativePath: relativeToRepo }
+}
+
+/** The closest directory that exists, and the names between it and `dir` (a staged rename removes them). */
+async function nearestExistingDir(dir: string): Promise<{ dir: string; missing: string[] } | null> {
+  const missing: string[] = []
+  for (let current = dir; ; current = path.dirname(current)) {
+    const real = await realpath(current).catch(() => null)
+    if (real) {
+      return { dir: real, missing }
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      return null
+    }
+    missing.unshift(path.basename(current))
+  }
 }
 
 /** The work tree holding `dir`, only when it sits inside the workspace: an ancestor repo is not its scope. */
