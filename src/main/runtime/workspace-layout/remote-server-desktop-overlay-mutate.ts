@@ -96,10 +96,6 @@ export function applyOverlayPatchToEntry(
   isWindowLive?: (key: string) => boolean
 ): boolean {
   let changed = false
-  if (patch.draftsInitialized && !entry.draftsInitialized) {
-    entry.draftsInitialized = true
-    changed = true
-  }
   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
   const clearStale = (kind: keyof WindowOverlayBucket, key: string): void => {
     for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
@@ -168,6 +164,37 @@ export function applyOverlayPatchToEntry(
     delete entry.byWindow[windowKey]
   } else {
     entry.byWindow[windowKey] = bucket
+  }
+  return changed
+}
+
+export function removeWorkspacesFromOverlayEntry(
+  entry: PersistedServerOverlay,
+  removedWorktreeIds: readonly string[]
+): boolean {
+  if (removedWorktreeIds.length === 0) {
+    return false
+  }
+  const removed = new Set(removedWorktreeIds)
+  let changed = false
+  for (const [winKey, bucket] of Object.entries(entry.byWindow)) {
+    for (const [tabKey, file] of Object.entries(bucket.drafts)) {
+      if (removed.has(file.worktreeId)) {
+        delete bucket.drafts[tabKey]
+        changed = true
+      }
+    }
+    for (const [wsId, pages] of Object.entries(bucket.browserPages)) {
+      const worktreeId = pages[0]?.worktreeId
+      if (worktreeId && removed.has(worktreeId)) {
+        delete bucket.browserPages[wsId]
+        delete bucket.browserTabMeta[wsId]
+        changed = true
+      }
+    }
+    if (isOverlayBucketEmpty(bucket)) {
+      delete entry.byWindow[winKey]
+    }
   }
   return changed
 }

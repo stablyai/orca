@@ -16,7 +16,6 @@ export type PureClientDesktopOverlay = {
 
 /** Incremental per-window delta sent from a renderer to main's desktop overlay store. */
 export type PureClientDesktopOverlayPatch = {
-  readonly draftsInitialized?: boolean
   readonly browserPagesSet?: Readonly<Record<string, readonly BrowserPage[]>>
   readonly browserPagesRemove?: readonly string[]
   readonly browserTabMetaSet?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>

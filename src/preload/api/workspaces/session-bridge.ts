@@ -16,6 +16,18 @@ export const sessionApi = {
     ipcRenderer.invoke('session:release-rehydration-barrier', hostId),
   setPureClientFrozen: (environmentId, frozen) =>
     ipcRenderer.invoke('session:set-pure-client-frozen', environmentId, frozen),
+  onPureClientFrozenChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { environmentId: string; frozen: boolean }
+    ) => {
+      callback(payload)
+    }
+    ipcRenderer.on('session:pure-client-frozen-changed', listener)
+    return () => {
+      ipcRenderer.removeListener('session:pure-client-frozen-changed', listener)
+    }
+  },
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
   savePureClientDesktopOverlay: (environmentId, overlay) =>
     ipcRenderer.invoke('session:save-pure-client-desktop-overlay', environmentId, overlay),
