@@ -2,7 +2,7 @@ import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { clipboardEventImageYieldsToText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { clipboardEventHasRealText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { captureGitHubImageUpload, type GitHubImageUploadAddress } from './github-image-upload'
 
 export type GitHubImageIntake = {
@@ -121,9 +121,7 @@ export function useGitHubImageEvents<Destination>(
     attachDrop,
     paste: (event: ClipboardEvent | React.ClipboardEvent<HTMLTextAreaElement>) => {
       const files = Array.from(event.clipboardData?.files ?? [])
-      return (
-        files.length > 0 && !clipboardEventImageYieldsToText(event, true) && latest.current(files)
-      )
+      return files.length > 0 && !clipboardEventHasRealText(event) && latest.current(files)
     }
   }
 }

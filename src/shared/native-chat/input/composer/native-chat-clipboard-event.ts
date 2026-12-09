@@ -65,10 +65,9 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
 }
 
-/** In a text field, real text beats pasted images: Office copies carry a picture of their text, Finder copies only name files. */
-export function clipboardEventImageYieldsToText<F extends ClipboardFileLike>(
-  event: ClipboardEventDataLike<F>,
-  intoTextField: boolean
+/** Real text, not just copied-file labels: Office copies carry a picture of their text, Finder copies only name files. */
+export function clipboardEventHasRealText<F extends ClipboardFileLike>(
+  event: ClipboardEventDataLike<F>
 ): boolean {
-  return intoTextField && clipboardEventPromptText(event, true) !== ''
+  return clipboardEventPromptText(event, true) !== ''
 }
