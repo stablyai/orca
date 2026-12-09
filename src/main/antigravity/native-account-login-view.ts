@@ -4,7 +4,11 @@ import { takeOverReplacedSelection } from './native-account-rewritten-login'
 import {
   AntigravityLaunchRestoreError,
   antigravityLoginView,
-  resolveCachedLoginAccount
+  backfillVerifiedCreatedAt,
+  refreshedInPlaceLogin,
+  resolveCachedLoginAccount,
+  sameVerifiedLogin,
+  verifiedAntigravityLogin
 } from './native-account-state'
 import type {
   AntigravityAccountStore,
@@ -21,7 +25,7 @@ export type AntigravityQuietRead =
   | AntigravityKeychainRevision
   | { credential: AntigravityNativeCredential | null }
 
-export type AntigravityLoginView = Omit<VerifiedAntigravityLogin, 'fingerprint'>
+export type AntigravityLoginView = Omit<VerifiedAntigravityLogin, 'fingerprint' | 'createdAt'>
 
 /** What one restore read of agy's login itself, until it wrote one. */
 export type AntigravityLoginEvidence = { login?: AntigravityNativeCredential | null }
@@ -36,11 +40,17 @@ type LoginBackend = {
 export class AntigravityLoginReader {
   // The latest login read under a fingerprint that held still across the read, until a listing
   // keeps it in the vault.
-  private lastRead: { fingerprint: string; current: AntigravityNativeCredential } | null = null
+  private lastRead: {
+    fingerprint: string
+    createdAt?: string
+    current: AntigravityNativeCredential
+  } | null = null
   // Why the latest read under a fingerprint failed, so launches don't raise the dialog again.
   private refused: { fingerprint: string; error: unknown } | null = null
   /** A brief access (a chat start's) failed; a read that may wait on the dialog clears it. */
   briefAccessFailed = false
+  /** How many times agy's login was `forget`-ed for an in-place rewrite. */
+  rewrites = 0
 
   constructor(
     private readonly backend: LoginBackend,
@@ -49,7 +59,10 @@ export class AntigravityLoginReader {
       account: StoredAntigravityAccount,
       current: AntigravityNativeCredential
     ) => boolean,
-    private readonly accountSwitchingEnabled = () => false
+    private readonly accountSwitchingEnabled = () => false,
+    private readonly withVaultWrite = <T>(operation: () => Promise<T>) => operation(),
+    // While Orca's sign-in runs, agy may rewrite its login in place under the same `cdat`.
+    private readonly signInHoldsLogin = () => false
   ) {}
 
   /** `quiet`: what the caller already read without a prompt. `fingerprint`: the keychain item's,
@@ -57,6 +70,7 @@ export class AntigravityLoginReader {
   async read(quiet?: AntigravityQuietRead): Promise<{
     current: AntigravityNativeCredential | null
     fingerprint: string | null
+    createdAt?: string
   }> {
     // A failed quiet read leaves the read itself to answer, as before quiet reads existed.
     const quietRead = () => this.backend.readWithoutPrompt?.().catch(() => undefined)
@@ -76,6 +90,7 @@ export class AntigravityLoginReader {
       }
     }
     let current: AntigravityNativeCredential | null
+    const rewritesBefore = this.rewrites
     try {
       current = await this.backend.read()
     } catch (error) {
@@ -88,16 +103,13 @@ export class AntigravityLoginReader {
     this.refused = null
     this.briefAccessFailed &&= brief
     const after = before ? await quietRead() : undefined
-    return {
-      current,
-      fingerprint:
-        before?.settled &&
-        after &&
-        'fingerprint' in after &&
-        after.fingerprint === before.fingerprint
-          ? before.fingerprint
-          : null
-    }
+    return this.rewrites === rewritesBefore &&
+      before?.settled &&
+      after &&
+      'fingerprint' in after &&
+      after.fingerprint === before.fingerprint
+      ? { current, fingerprint: before.fingerprint, createdAt: before.createdAt }
+      : { current, fingerprint: null }
   }
 
   /** agy's login was saved as `accountId`: the selection it signed in over follows it, and, as a
@@ -106,25 +118,149 @@ export class AntigravityLoginReader {
   async savedAs(
     vault: AntigravityAccountVault,
     accountId: string | undefined,
-    replacing: string | undefined
+    replacing: string | undefined,
+    identified?: AntigravityNativeCredential
   ): Promise<boolean> {
     const took = takeOverReplacedSelection(vault, accountId, replacing)
     const cached = vault.verifiedLogin
-    if (!accountId || !cached || cached.subject !== null || cached.accountId) {
+    if (!accountId || !cached || (cached.accountId === accountId && cached.subject !== null)) {
       return took
     }
     const quiet = await this.backend.readWithoutPrompt?.().catch(() => undefined)
     if (!quiet || !('fingerprint' in quiet) || quiet.fingerprint !== cached.fingerprint) {
       return took
     }
-    vault.verifiedLogin = { ...cached, accountId }
+    vault.verifiedLogin = identified
+      ? {
+          fingerprint: cached.fingerprint,
+          ...(cached.createdAt ? { createdAt: cached.createdAt } : {}),
+          ...this.view(vault, identified)
+        }
+      : { ...cached, accountId }
     return true
   }
 
-  note(fingerprint: string | null, current: AntigravityNativeCredential | null): void {
-    if (fingerprint && current) {
-      this.lastRead = { fingerprint, current }
+  note(
+    fingerprint: string | null,
+    current: AntigravityNativeCredential | null,
+    createdAt?: string
+  ): void {
+    this.lastRead = fingerprint && current ? { fingerprint, createdAt, current } : null
+  }
+
+  /** Attaches the last verified read to `vault` without discarding it until the caller's write succeeds. */
+  applyVerified(
+    vault: AntigravityAccountVault,
+    current?: AntigravityNativeCredential
+  ): { matched: boolean; changed: boolean; finish: () => void } {
+    const read = this.lastRead
+    if (!read || (current && current.contents !== read.current.contents)) {
+      return { matched: false, changed: false, finish: () => {} }
     }
+    const login = current ?? read.current
+    const entry = verifiedAntigravityLogin(
+      read.fingerprint,
+      read.createdAt,
+      this.view(vault, login)
+    )
+    const changed = !sameVerifiedLogin(vault.verifiedLogin, entry)
+    if (changed) {
+      vault.verifiedLogin = entry
+    }
+    return {
+      matched: true,
+      changed,
+      finish: () => {
+        if (this.lastRead === read) {
+          this.lastRead = null
+        }
+      }
+    }
+  }
+
+  /** Persists reconciled vault changes and syncs or clears `verifiedLogin` on disk. */
+  async syncReconciled(
+    vault: AntigravityAccountVault,
+    snapshotChanged: boolean,
+    hasVerified: boolean,
+    syncCache: boolean,
+    rewritesBefore: number
+  ): Promise<void> {
+    if (!syncCache || (!vault.accounts.length && !vault.verifiedLogin)) {
+      if (snapshotChanged) {
+        await this.store.write(vault)
+      }
+      return
+    }
+    const write = this.withVaultWrite(async () => {
+      if (!snapshotChanged && this.rewrites !== rewritesBefore) {
+        return
+      }
+      const target = snapshotChanged ? vault : await this.store.read()
+      const applied =
+        hasVerified && this.rewrites === rewritesBefore ? this.applyVerified(target) : null
+      let changed = applied?.changed ?? false
+      if (!applied?.matched && target.verifiedLogin) {
+        delete target.verifiedLogin
+        changed = true
+      }
+      if (snapshotChanged || changed) {
+        await this.store.write(target)
+      }
+      if (target !== vault) {
+        if (target.verifiedLogin) {
+          vault.verifiedLogin = target.verifiedLogin
+        } else {
+          delete vault.verifiedLogin
+        }
+      }
+      applied?.finish()
+    })
+    await (snapshotChanged ? write : write.catch(() => undefined))
+  }
+
+  /** Persists the last verified read into the vault so refreshes and restarts can attribute it. */
+  async persistLastRead(): Promise<void> {
+    if (this.lastRead) {
+      await this.flushLastRead(this.lastRead, this.rewrites)
+    }
+  }
+
+  private async flushLastRead(
+    read: NonNullable<AntigravityLoginReader['lastRead']>,
+    rewritesBefore: number,
+    vault?: AntigravityAccountVault
+  ): Promise<void> {
+    await this.withVaultWrite(async () => {
+      if (this.rewrites !== rewritesBefore || this.lastRead !== read) {
+        return
+      }
+      const latest = await this.store.read()
+      const applied = this.applyVerified(latest)
+      if (applied.changed) {
+        await this.store.write(latest)
+      }
+      if (vault && latest.verifiedLogin) {
+        vault.verifiedLogin = latest.verifiedLogin
+      }
+      applied.finish()
+    }).catch(() => undefined)
+  }
+
+  /** agy's login is about to be rewritten in place, which keeps its keychain item's `cdat`, so no
+   *  earlier read may name the login that follows. */
+  async forget(): Promise<void> {
+    this.lastRead = null
+    this.rewrites += 1
+    await this.withVaultWrite(async () => {
+      const vault = await this.store.read()
+      if (vault.verifiedLogin) {
+        delete vault.verifiedLogin
+        await this.store.write(vault)
+      }
+    })
+    // Bump again after disk deletion so a concurrent snapshot that read the pre-delete vault fails its check.
+    this.rewrites += 1
   }
 
   /** For a launch, where reading agy's login may raise a keychain dialog: the selected account
@@ -150,38 +286,42 @@ export class AntigravityLoginReader {
 
   /** The login last read while agy's keychain item still has `fingerprint`, kept in the vault so it
    *  outlives a restart; null when agy rewrote its login since. `persist: false` writes nothing, for
-   *  callers outside the account queue whose vault write could undo a queued one. */
+   *  callers outside the account queue whose vault write could undo a queued one. `createdAt`: the
+   *  item's `cdat`, given only where a login agy refreshed in place may still be named. */
   async known(
     vault: AntigravityAccountVault,
     fingerprint: string,
-    persist = true
+    persist = true,
+    createdAt?: string
   ): Promise<AntigravityLoginView | null> {
-    if (this.lastRead?.fingerprint !== fingerprint) {
-      const cached = vault.verifiedLogin?.fingerprint === fingerprint ? vault.verifiedLogin : null
-      return resolveCachedLoginAccount(vault, cached)
+    const read = this.lastRead
+    if (read) {
+      const rewritesBefore = this.rewrites
+      const next = this.view(vault, read.current)
+      const exact = read.fingerprint === fingerprint
+      const entry = verifiedAntigravityLogin(read.fingerprint, read.createdAt, next)
+      const view = exact ? next : refreshedInPlaceLogin(entry, createdAt, this.signInHoldsLogin())
+      if (persist && (exact || view)) {
+        await this.flushLastRead(read, rewritesBefore, vault)
+      }
+      return view
     }
-    const next = this.view(vault, this.lastRead.current)
-    if (!persist) {
-      return next
+    const exactCached =
+      vault.verifiedLogin?.fingerprint === fingerprint ? vault.verifiedLogin : null
+    if (persist && exactCached && !exactCached.createdAt && createdAt) {
+      const rewritesBefore = this.rewrites
+      await backfillVerifiedCreatedAt(
+        this.store,
+        this.withVaultWrite,
+        exactCached,
+        fingerprint,
+        createdAt,
+        () => this.rewrites === rewritesBefore
+      )
     }
-    this.lastRead = null
-    const cached = vault.verifiedLogin
-    if (
-      cached?.fingerprint !== fingerprint ||
-      cached.email !== next.email ||
-      cached.subject !== next.subject ||
-      cached.authMethod !== next.authMethod ||
-      cached.accountId !== next.accountId ||
-      cached.oauthGrant !== next.oauthGrant ||
-      cached.expiresAt !== next.expiresAt ||
-      cached.cannotRefresh !== next.cannotRefresh ||
-      cached.expiryRead !== next.expiryRead
-    ) {
-      vault.verifiedLogin = { fingerprint, ...next }
-      // Only a cache: losing it costs one read on request.
-      await this.store.write(vault).catch(() => undefined)
-    }
-    return next
+    const cached =
+      exactCached ?? refreshedInPlaceLogin(vault.verifiedLogin, createdAt, this.signInHoldsLogin())
+    return resolveCachedLoginAccount(vault, cached)
   }
 
   /** What a listing shows for agy's login: `known`'s, or unread when nothing is known, or when an
@@ -189,9 +329,10 @@ export class AntigravityLoginReader {
   async listed(
     vault: AntigravityAccountVault,
     fingerprint: string,
-    persist: boolean
+    persist: boolean,
+    createdAt?: string
   ): Promise<AntigravityLoginView | 'unread'> {
-    const login = await this.known(vault, fingerprint, persist)
+    const login = await this.known(vault, fingerprint, persist, createdAt)
     return login?.expiryRead ? login : 'unread'
   }
 
