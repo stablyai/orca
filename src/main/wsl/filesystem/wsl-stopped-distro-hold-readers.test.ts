@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('passive readers of a stopped bridge project, refocused every 3 s for a minute', () => {
-  it('skill discovery with repo roots lists running distros once', async () => {
+  it('skill discovery with repo roots makes one gate read', async () => {
     const root = {
       id: 'repo-skills',
       label: 'Repo repo',
@@ -53,7 +53,7 @@ describe('passive readers of a stopped bridge project, refocused every 3 s for a
     expect(reads.count).toBe(1)
   })
 
-  it("the setup-script prompt's background hooks check lists running distros once", async () => {
+  it("the setup-script prompt's background hooks check makes one gate read", async () => {
     for (let i = 0; i < 20; i += 1) {
       const result = await inspectWorkspaceHooks({ path: repoPath, kind: 'git' }, true)
       expect(result).toMatchObject({ status: 'error', unavailable: 'wsl-distro-stopped' })
@@ -62,7 +62,7 @@ describe('passive readers of a stopped bridge project, refocused every 3 s for a
     expect(reads.count).toBe(1)
   })
 
-  it("the port scan's worktree realpath lists running distros once", async () => {
+  it("the port scan's worktree realpath makes one gate read", async () => {
     const worktree = { id: 'wt', repoId: 'repo', displayName: 'repo', path: repoPath }
     for (let i = 0; i < 20; i += 1) {
       const scan = resolveWorkspacePortProbesWithRealpath(

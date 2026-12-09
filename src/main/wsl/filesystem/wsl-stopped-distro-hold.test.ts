@@ -39,6 +39,8 @@ let distroId = 0
 let distro = ''
 const ask = (name = distro, options: { fresh?: boolean } = {}) =>
   blockedWslDistroForPath('', name, options)
+// A UNC touch reaches the hold synchronously; `''` would reach it a microtask later.
+const touch = () => blockedWslDistroForPath(`\\\\wsl.localhost\\${distro}\\repo`)
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -125,7 +127,7 @@ describe('the held "stopped" answer for background WSL readers', () => {
     reads.pending = new Promise<State>((resolve) => {
       answer = resolve
     })
-    const inFlight = ask()
+    const inFlight = touch()
     // A terminal opens while the focus reader's list is still running.
     noteWslDistroWoken(distro)
     answer('stopped')
@@ -133,7 +135,7 @@ describe('the held "stopped" answer for background WSL readers', () => {
 
     reads.pending = null
     reads.state = 'running'
-    expect(await ask()).toBeNull()
+    expect(await touch()).toBeNull()
     expect(reads.count).toBe(2)
   })
 
@@ -149,13 +151,13 @@ describe('the held "stopped" answer for background WSL readers', () => {
     // A spawn signalled the launch; the next probe runs before the distro finished booting.
     noteWslDistroWoken(distro)
     vi.advanceTimersByTime(1_000)
-    await ask()
-    await ask()
+    await touch()
+    await touch()
     expect(reads.count).toBe(2)
 
     vi.advanceTimersByTime(15_000)
-    await ask()
-    await ask()
+    await touch()
+    await touch()
     expect(reads.count).toBe(3)
   })
 
@@ -166,9 +168,9 @@ describe('the held "stopped" answer for background WSL readers', () => {
       await resolveRunningWslDistros(async () => [])
       vi.advanceTimersByTime(1_000)
       await ask()
-      // A UNC touch reaches the hold synchronously, as the file-watcher retry does.
+      // As the file-watcher retry does: a UNC touch from the drained task.
       deferUntilWslDistroRunning(distro, `cycle-${cycle}`, async () => {
-        seen.push(await blockedWslDistroForPath(`\\\\wsl.localhost\\${distro}\\repo`))
+        seen.push(await touch())
       })
       reads.state = 'running'
       vi.advanceTimersByTime(1_000)
