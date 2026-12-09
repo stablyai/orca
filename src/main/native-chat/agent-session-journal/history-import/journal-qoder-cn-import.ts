@@ -1,3 +1,5 @@
+import { extractString } from '../../../../shared/text/trimmed-string'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-claude'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
@@ -34,6 +36,10 @@ export async function prepareQoderCnImport(
     sessionId,
     filePath: options.filePath,
     decode: (line, fallbackId) => {
+      const recordedSessionId = extractString(parseJsonObject(line)?.sessionId)
+      if (recordedSessionId && recordedSessionId !== sessionId) {
+        throw new Error('The saved conversation does not match the requested provider identity.')
+      }
       const message = decodeClaudeTranscriptLine(line, fallbackId)
       return message ? { recordId: message.id, message } : null
     },

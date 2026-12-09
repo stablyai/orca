@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -99,7 +99,10 @@ it('imports only the selected CN store and validates the provider identity and w
   const home = join(root, 'qoder-cn-account')
   const store = join(home, 'projects')
   const file = join(store, 'workspace', 'cn-session.jsonl')
-  await writeJsonlFile(file, conversation('cn-session', cwd))
+  await writeJsonlFile(file, [
+    ...conversation('cn-session', cwd),
+    { type: 'workspace-directories', directories: [join(root, 'other-workspace')] }
+  ])
   expect(
     await QODER_CN_TRANSCRIPT_IMPORT.findTranscript({
       providerSessionId: 'cn-session',
@@ -111,7 +114,7 @@ it('imports only the selected CN store and validates the provider identity and w
   ).toBe(file)
   expect(
     await QODER_CN_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath: file })
-  ).toBe(file)
+  ).toBe(await realpath(file))
 
   const source = { providerSessionId: 'cn-session', workspaceCwd: cwd, conversationStore: store }
   const imported = await prepareLegacyTranscriptImport({
@@ -145,4 +148,89 @@ it('imports only the selected CN store and validates the provider identity and w
   expect(
     await QODER_CN_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath: outside })
   ).toBeNull()
+})
+
+it('imports CN conversations whose cwd is recorded only in workspace-directories', async () => {
+  const root = await fixtureRoot()
+  const cwd = join(root, 'workspace')
+  await mkdir(cwd)
+  const store = join(root, 'account', 'projects')
+  const file = join(store, 'workspace', 'metadata-session.jsonl')
+  await writeJsonlFile(file, [
+    { type: 'workspace-directories', directories: [cwd, join(root, 'other-workspace')] },
+    ...conversation('metadata-session', cwd).map((record) => ({ ...record, cwd: undefined }))
+  ])
+
+  const imported = await prepareLegacyTranscriptImport({
+    agent: 'qoder-cn',
+    sessionId: 'metadata-session',
+    options: {
+      filePath: file,
+      source: { providerSessionId: 'metadata-session', workspaceCwd: cwd, conversationStore: store }
+    }
+  })
+  expect(imported.ok).toBe(true)
+  if (!imported.ok) {
+    throw new Error(imported.error)
+  }
+  expect(imported.items.map((item) => item.identity)).toEqual([
+    { provider: 'legacy', agent: 'qoder-cn', sessionId: 'metadata-session', recordId: 'prompt-id' },
+    { provider: 'legacy', agent: 'qoder-cn', sessionId: 'metadata-session', recordId: 'reply-id' }
+  ])
+})
+
+it('rejects CN records with a different identity after a cwd-only opening record', async () => {
+  const root = await fixtureRoot()
+  const cwd = join(root, 'workspace')
+  await mkdir(cwd)
+  const store = join(root, 'account', 'projects')
+  const file = join(store, 'workspace', 'cn-session.jsonl')
+  await writeJsonlFile(file, [{ type: 'system', cwd }, ...conversation('another-session', cwd)])
+
+  const imported = await prepareLegacyTranscriptImport({
+    agent: 'qoder-cn',
+    sessionId: 'cn-session',
+    options: {
+      filePath: file,
+      source: { providerSessionId: 'cn-session', workspaceCwd: cwd, conversationStore: store }
+    }
+  })
+  expect(imported).toMatchObject({
+    ok: false,
+    error: 'The saved conversation does not match the requested provider identity.'
+  })
+})
+
+it('separates shared-root Qoder and CN cache identities across scans and appends', async () => {
+  const root = await fixtureRoot()
+  const cwd = join(root, 'workspace')
+  const options = { ...isolatedScanRoots(root), wslHomeDirs: [] }
+  options.qoderCnProjectsDir = options.qoderProjectsDir
+  const file = join(options.qoderProjectsDir, 'workspace', 'shared-session.jsonl')
+  await writeJsonlFile(file, conversation('shared-session', cwd))
+
+  for (let scan = 0; scan < 2; scan++) {
+    const result = await scanAiVaultSessions(options)
+    expect(result.issues).toEqual([])
+    expect(result.sessions.map(({ agent, messageCount }) => [agent, messageCount]).sort()).toEqual([
+      ['qoder', 2],
+      ['qoder-cn', 2]
+    ])
+    const international = result.sessions.find((session) => session.agent === 'qoder')!
+    const cn = result.sessions.find((session) => session.agent === 'qoder-cn')!
+    expect(international.sessionId).toBe('shared-session')
+    expect(cn.sessionId).toBe('shared-session')
+    expect(international.resumeCommand).toContain('qodercli --resume')
+    expect(cn.resumeCommand).toContain('qoderclicn --resume')
+  }
+
+  await appendFile(
+    file,
+    `${JSON.stringify({ ...conversation('shared-session', cwd)[0], uuid: 'followup' })}\n`
+  )
+  const appended = await scanAiVaultSessions({ ...options, scopeOnly: true, scopePaths: [cwd] })
+  expect(appended.sessions.map(({ agent, messageCount }) => [agent, messageCount]).sort()).toEqual([
+    ['qoder', 3],
+    ['qoder-cn', 3]
+  ])
 })

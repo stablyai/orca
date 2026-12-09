@@ -119,6 +119,13 @@ export function adoptedTranscriptSourceObserver(input: {
     if (input.agent === 'claude' || input.agent === 'qoder-cn') {
       sessionId = extractString(record.sessionId) ?? sessionId
       cwd ??= extractString(record.cwd)
+      if (
+        input.agent === 'qoder-cn' &&
+        record.type === 'workspace-directories' &&
+        Array.isArray(record.directories)
+      ) {
+        cwd ??= extractString(record.directories[0])
+      }
     } else if (input.agent === 'codex' && record.type === 'session_meta' && !sawCodexMetadata) {
       sawCodexMetadata = true
       const payload = asRecord(record.payload)
