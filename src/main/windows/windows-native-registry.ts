@@ -1,4 +1,9 @@
-import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import { join } from 'node:path'
+import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  installSiblingDir,
+  installSiblingRequire
+} from '../../shared/runtime/install-sibling-require'
 
 export type WindowsNativeRegistryValue = {
   name?: unknown
@@ -21,7 +26,67 @@ export const WINDOWS_REG_MULTI_SZ = 7
 
 const requireFromMain = installSiblingRequire(__filename)
 
+/** Must match native/windows-registry/index.js, which the raw staged binding has no copy of. */
+export const WINDOWS_REGISTRY_CONTRACT_VERSION = 2
+const HK = { CU: 0x80000001, LM: 0x80000002 }
+
+type RawWindowsRegistryBinding = {
+  contractVersion?: unknown
+  getKey?: (root: number, path: string) => (WindowsNativeRegistryValue & { name: string })[] | null
+}
+
+/** The package's own wrapper, for the raw binding an orcad slot stages beside its entry. */
+export function wrapStagedWindowsRegistry(
+  raw: RawWindowsRegistryBinding
+): WindowsNativeRegistryModule {
+  const getKey = raw.getKey
+  if (typeof getKey !== 'function' || raw.contractVersion !== WINDOWS_REGISTRY_CONTRACT_VERSION) {
+    // A stale binding returns null for unreadable keys, which readers would take as absent.
+    throw new Error(`Stale staged ${ORCAD_WINDOWS_REGISTRY_FILENAME}: rebuild it`)
+  }
+  return {
+    HK,
+    getRegistryKey: (root, path) => {
+      const values = getKey(root, path)
+      if (!values) {
+        return null
+      }
+      const byName: Record<string, WindowsNativeRegistryValue | undefined> = Object.create(null)
+      for (const value of values) {
+        byName[value.name] = value
+      }
+      return byName
+    }
+  }
+}
+
+let staged: { registry: WindowsNativeRegistryModule | null } | { error: unknown } | undefined
+
+function isModuleNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'MODULE_NOT_FOUND'
+}
+
+/** Null when nothing is staged (the desktop app); throws, every call, for a staged binding that won't load. */
+function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
+  if (staged === undefined) {
+    try {
+      // An orcad slot ships the binding beside its entry, and no node_modules/@orca package.
+      const path = join(installSiblingDir(__dirname), ORCAD_WINDOWS_REGISTRY_FILENAME)
+      staged = { registry: wrapStagedWindowsRegistry(requireFromMain(path)) }
+    } catch (error) {
+      staged = isModuleNotFound(error) ? { registry: null } : { error }
+    }
+  }
+  if ('error' in staged) {
+    throw staged.error
+  }
+  return staged.registry
+}
+
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   // Non-Windows installs omit this optional dependency; resolve it only when called.
-  return requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule
+  return (
+    loadStagedWindowsRegistry() ??
+    (requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule)
+  )
 }
