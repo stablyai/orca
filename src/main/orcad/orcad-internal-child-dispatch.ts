@@ -1,4 +1,6 @@
+import { resolve } from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 import type { OrcaInternalChildName } from '../../shared/runtime/orcad-internal-child'
 
 export async function dispatchOrcadInternalMainChild(
@@ -23,6 +25,17 @@ export async function dispatchOrcadInternalMainChild(
     case 'backend-entry':
       await import('../backend/backend-entry')
       break
+    case 'run-script': {
+      const scriptPath = remainingArgs[0]
+      if (!scriptPath) {
+        process.stderr.write('Missing script path for --orca-internal-child run-script\n')
+        process.exit(1)
+      }
+      const resolvedPath = resolve(scriptPath)
+      process.argv = [process.argv[0] ?? process.execPath, resolvedPath, ...remainingArgs.slice(1)]
+      await import(pathToFileURL(resolvedPath).href)
+      break
+    }
     case 'stdio-bridge': {
       const { runOrcadInternalStdioBridge } = await import('./orcad-internal-remote-helpers')
       runOrcadInternalStdioBridge(remainingArgs[0])

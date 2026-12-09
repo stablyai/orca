@@ -9,6 +9,7 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'session-scanner-service-entry',
   'computer-sidecar',
   'backend-entry',
+  'run-script',
   'stdio-bridge',
   'read-readiness-pid',
   'owner-admission'
