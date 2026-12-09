@@ -1,3 +1,4 @@
+import type { VibeForkMapping } from '../../mistral-vibe/vibe-fork-mapping'
 import { JournalForkCapture } from './journal-fork-capture'
 import {
   createJournalForkWorkspace,
@@ -17,6 +18,7 @@ export type JournalForkPreparationInput = {
   source: JournalForkSourceProof
   sourceThreadId?: string
   childThreadId?: string
+  vibeMapping?: VibeForkMapping
 }
 export type JournalForkPreparationResult =
   | { kind: 'progress'; sourceReleased: boolean }

@@ -17,6 +17,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { acpNativeFollowupItems } from './acp-history-native-followups'
 import {
   acpHistoryTurns,
+  isMarkedAcpReplayFrame,
   type AcpIdentifiedHistoryTurn,
   type AcpLoadHistoryFrame
 } from './acp-history-replay'
@@ -53,7 +54,9 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
     readView: (history) => readAcpHistoryJournal(input, history, candidates),
     prepare: async ({ view, history, check, yieldTurn }) => {
       // Derive source keys once without saved facts, then capture before any saved read or yield.
-      candidates = acpHistoryTurns(input.frames, input.identity, check)
+      const frames =
+        input.agent === 'mistral-vibe' ? input.frames.filter(isMarkedAcpReplayFrame) : input.frames
+      candidates = acpHistoryTurns(frames, input.identity, check)
         .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
         .map((source) => ({
           source,

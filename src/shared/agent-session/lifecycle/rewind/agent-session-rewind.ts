@@ -86,7 +86,9 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
       .object({
         threadId: Key,
         beforeTurnId: Key,
-        keptTurnId: Key.nullable()
+        keptTurnId: Key.nullable(),
+        historyDigest: z.string().length(64).optional(),
+        keptHistoryDigest: z.string().length(64).optional()
       })
       .optional(),
     reason: z.string().min(1).max(512).optional(),

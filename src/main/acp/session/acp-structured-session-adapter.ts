@@ -64,7 +64,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.textTasks.generate(input)
 
   copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
-    this.copies.copy(input)
+    this.copies.copy(input, this.children.sessions.get(input.identity.sessionId))
 
   supportsLocation = (location: AgentSessionExecutionLocation): boolean => {
     const { spec, isWindowsProcessStartTimeAvailable } = this.deps

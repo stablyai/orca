@@ -136,13 +136,21 @@ export async function prepareOpenCodeModelStartupInputs(
   }
 }
 
+async function prepareExecutionHostStartupInputs(options: StartupScope) {
+  if (options.inputs.agent === 'mistral-vibe' && options.inputs.sessionOptions?.model) {
+    const { checkVibeTerminalModel } = await import('../../mistral-vibe/vibe-terminal-model')
+    await checkVibeTerminalModel(options)
+  }
+  return prepareOpenCodeModelStartupInputs(options)
+}
+
 export async function buildExecutionHostAgentStartupPlan(
   options: StartupScope & {
     prompt: string
     promptDelivery?: 'auto-submit' | 'draft'
   }
 ) {
-  const prepared = await prepareOpenCodeModelStartupInputs(options)
+  const prepared = await prepareExecutionHostStartupInputs(options)
   if (prepared.launchConfig && options.promptDelivery === 'draft') {
     refuseModel()
   }
@@ -167,7 +175,7 @@ export async function planExecutionHostStartupWithPromptCandidate(
     host: { shellName?: string; provesAgentInFront: boolean }
   }
 ): Promise<{ plan: AgentStartupPlan | null; promptCarried: boolean }> {
-  const prepared = await prepareOpenCodeModelStartupInputs(options)
+  const prepared = await prepareExecutionHostStartupInputs(options)
   const offered = planStartupWithPromptCandidate(prepared.inputs, options.prompt, options.host)
   if (offered.plan && prepared.launchConfig) {
     offered.plan.launchConfig = prepared.launchConfig

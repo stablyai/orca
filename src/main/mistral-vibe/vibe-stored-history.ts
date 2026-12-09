@@ -1,7 +1,8 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
-import { dirname, join, delimiter } from 'node:path'
+import { join, delimiter } from 'node:path'
 import { stringify } from 'smol-toml'
+import { copyVibeHistoryStore } from './vibe-history-snapshot'
 import type { VibeObject } from './vibe-wire-values'
 import { readVibeHistoryProcess, VibeHistoryExitUnprovenError } from './vibe-history-process'
 import { resolveExecutableCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -14,7 +15,8 @@ import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge
 export async function readVibeStoredHistory(
   directory: string,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  readSession = false
 ): Promise<VibeObject[]> {
   signal = AbortSignal.any([AbortSignal.timeout(90_000), ...(signal ? [signal] : [])])
   signal.throwIfAborted()
@@ -33,20 +35,33 @@ export async function readVibeStoredHistory(
   const home = await mkdtemp(join(tmpdir(), 'orca-vibe-history-'))
   let remove = true
   try {
-    // A passive reader gets only the store path; it cannot use the account's credentials.
+    const save = await copyVibeHistoryStore(directory, home, sessionId, signal)
     await writeFile(
       join(home, 'config.toml'),
       stringify({
-        session_logging: { save_dir: dirname(dirname(directory)), generate_titles: false }
+        session_logging: { save_dir: save, generate_titles: false }
       }),
       { mode: 0o600 }
     )
     return await readVibeHistoryProcess(
       command,
       home,
-      { ...env, VIBE_HOME: home },
+      {
+        ...env,
+        HOME: home,
+        USERPROFILE: home,
+        APPDATA: home,
+        LOCALAPPDATA: home,
+        XDG_CONFIG_HOME: home,
+        XDG_DATA_HOME: home,
+        XDG_CACHE_HOME: home,
+        VIBE_HOME: home,
+        VIBE_TOKEN_STORE: 'file',
+        VIBE_TEST_DISABLE_KEYRING: '1'
+      },
       sessionId,
-      signal
+      signal,
+      readSession
     )
   } catch (error) {
     remove = !(error instanceof VibeHistoryExitUnprovenError)

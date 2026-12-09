@@ -419,7 +419,7 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-group-toggle.ts
-4 src/renderer/src/components/sidebar/worktree-list/viewport/use-row-measurement.ts
+3 src/renderer/src/components/sidebar/worktree-list/viewport/use-row-measurement.ts
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-scroll-to-top.ts
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-virtualizer.ts
 1 src/renderer/src/components/skills/SkillsPage.tsx

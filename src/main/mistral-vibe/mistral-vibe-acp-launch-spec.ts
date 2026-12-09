@@ -4,6 +4,8 @@ import { mistralVibeAccountBinding } from './mistral-vibe-account-binding'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { connectVibeAppServer } from './vibe-app-server-connection'
 import { VIBE_DIALECT } from './vibe-dialect'
+import { vibeListedModels } from './vibe-session-options'
+import { vibeObject } from './vibe-wire-values'
 import { VibeStructuredSessionAdapter } from './vibe-structured-session-adapter'
 import { VIBE_TRANSCRIPT_IMPORT } from './vibe-transcript'
 import { resumeInvocationFromOptions } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -33,7 +35,17 @@ export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'ask', 'accept-edits': 'accept-edits', 'full-access': 'auto-approve' }
   },
-  modelDiscovery: { kind: 'session', listingNamesConfiguredModel: true, inPrivateFolder: true },
+  modelDiscovery: {
+    kind: 'initialize',
+    listsInChatFolder: true,
+    listingNamesConfiguredModel: true,
+    read: async (_initialized, connection, cwd) => {
+      const response = vibeObject(
+        await connection.requestSessionFreeExtension('config/read', { cwd })
+      )
+      return vibeListedModels(vibeObject(response.config))
+    }
+  },
   modelConfigFiles: ({ env, homePath }) => {
     const home = env.VIBE_HOME || join(homePath, '.vibe')
     return ['config.toml', '.env', 'oidc_tokens.json', 'model_catalog_cache.json'].map((name) =>
@@ -50,6 +62,7 @@ export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
   compaction: true,
   compactionInstructions: true,
   transcriptImport: VIBE_TRANSCRIPT_IMPORT,
+  historyCatchUp: 'prompt-id',
   sessionHistory: {
     rowAgents: ['mistral-vibe'],
     resumeAgents: ['mistral-vibe'],

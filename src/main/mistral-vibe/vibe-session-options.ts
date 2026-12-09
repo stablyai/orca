@@ -5,17 +5,31 @@ import {
 } from '../acp/generated/acp-protocol.generated'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 const promptSchema = lazyZodSchema(() => ContentBlockSchema.array())
 export const vibePromptBlocks = (value: unknown): ContentBlock[] => promptSchema.parse(value)
+
+function vibeThinkingLevels(model: VibeObject): string[] {
+  return Array.isArray(model.thinkingLevels) ? model.thinkingLevels.map(vibeString) : []
+}
+
+export function vibeListedModels(config: VibeObject): AgentSessionModelOption[] {
+  const active = vibeObject(config.activeModel)
+  return vibeObjects(config.models).map((model) => ({
+    id: vibeString(model.alias),
+    label: vibeString(model.displayName ?? model.name),
+    isDefault: model.alias === active.alias,
+    efforts: vibeThinkingLevels(model).map((value) => ({ value, label: value }))
+  }))
+}
 
 export function vibeConfigOptions(config: VibeObject, session: VibeObject): SessionConfigOption[] {
   const active = vibeObject(config.activeModel)
   const model = String(session.model ?? active.alias)
   const selected = vibeObjects(config.models).find((row) => row.alias === model) ?? active
-  const levels = Array.isArray(selected.thinkingLevels)
-    ? selected.thinkingLevels.map(vibeString)
-    : ['off', 'low', 'medium', 'high']
+  const levels = vibeThinkingLevels(selected)
+  const thinking = session.reasoningEffort ?? selected.thinking ?? active.thinking
   return [
     {
       type: 'select',
@@ -28,14 +42,18 @@ export function vibeConfigOptions(config: VibeObject, session: VibeObject): Sess
         name: String(row.displayName ?? row.name)
       }))
     },
-    {
-      type: 'select',
-      id: 'thinking',
-      name: 'Thinking',
-      category: 'thought_level',
-      currentValue: String(session.reasoningEffort ?? selected.thinking),
-      options: levels.map((value) => ({ value, name: value }))
-    },
+    ...(levels.length
+      ? [
+          {
+            type: 'select' as const,
+            id: 'thinking',
+            name: 'Thinking',
+            category: 'thought_level' as const,
+            currentValue: typeof thinking === 'string' ? thinking : '',
+            options: levels.map((value) => ({ value, name: value }))
+          }
+        ]
+      : []),
     {
       type: 'select',
       id: 'mode',

@@ -9,9 +9,14 @@ export function runStructuredProviderRewind(
   context: StructuredAgentSessionMutationContext,
   adapter: StructuredAgentSessionAdapter,
   input: { sessionId: string; fence: number; beforeTurnId: string },
-  nativeFiles: boolean
+  { nativeFiles, historyDigest }: { nativeFiles: boolean; historyDigest?: string }
 ) {
-  const run = () => adapter.rewind!({ ...input, ...(nativeFiles ? { restoreFiles: true } : {}) })
+  const run = () =>
+    adapter.rewind!({
+      ...input,
+      ...(historyDigest ? { historyDigest } : {}),
+      ...(nativeFiles ? { restoreFiles: true } : {})
+    })
   return nativeFiles ? context.rewindCheckpoints!.runNativeRestore!(input.sessionId, run) : run()
 }
 

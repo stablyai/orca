@@ -263,7 +263,7 @@ export function createAcpModelCatalogProbe(
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
                 gate.sessionStarted()
-                return listing.read(initialized, connection)
+                return listing.read(initialized, connection, workspace || undefined)
               },
               run
             )

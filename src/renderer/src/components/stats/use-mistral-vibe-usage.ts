@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ProviderRateLimits,
   RateLimitState
@@ -16,6 +17,36 @@ export type MistralVibeUsage = {
   error: string | null
   refresh: () => Promise<void>
   openAccounts: () => void
+}
+
+async function refreshMistralVibeUsage(
+  host: RuntimeClientTarget,
+  handlers: {
+    isCurrent: () => boolean
+    onReading: (limits: RateLimitState | null) => void
+    onError: () => void
+    onSettled: () => void
+  }
+): Promise<void> {
+  try {
+    const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+      host,
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'mistral-vibe' },
+      { timeoutMs: 35_000 }
+    )
+    if (handlers.isCurrent()) {
+      handlers.onReading(snapshot.rateLimits)
+    }
+  } catch {
+    if (handlers.isCurrent()) {
+      handlers.onError()
+    }
+  } finally {
+    if (handlers.isCurrent()) {
+      handlers.onSettled()
+    }
+  }
 }
 
 export function useMistralVibeUsage(): MistralVibeUsage {
@@ -32,42 +63,28 @@ export function useMistralVibeUsage(): MistralVibeUsage {
     const request = ++generation.current
     setPending(true)
     setError(null)
-    try {
-      const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
-        host,
-        'accounts.list',
-        {
-          refreshUsage: true,
-          refreshProvider: 'mistral-vibe'
-        },
-        { timeoutMs: 35_000 }
-      )
-      if (request !== generation.current) {
-        return
-      }
-      setKnown(snapshot.rateLimits?.mistralVibeAuthConfigured !== undefined)
-      if (host.kind === 'local' && snapshot.rateLimits) {
-        useAppStore.setState({ rateLimits: snapshot.rateLimits })
-      } else {
-        setRemote(snapshot.rateLimits)
-      }
-    } catch {
-      if (request !== generation.current) {
-        return
-      }
-      setRemote(null)
-      setKnown(false)
-      setError(
-        t(
-          'auto.components.stats.MistralVibeUsagePane.error',
-          'Could not read Mistral Vibe usage from this host. Check the connection and host version, then retry.'
+    return refreshMistralVibeUsage(host, {
+      isCurrent: () => request === generation.current,
+      onReading: (rateLimits) => {
+        setKnown(rateLimits?.mistralVibeAuthConfigured !== undefined)
+        if (host.kind === 'local' && rateLimits) {
+          useAppStore.setState({ rateLimits })
+        } else {
+          setRemote(rateLimits)
+        }
+      },
+      onError: () => {
+        setRemote(null)
+        setKnown(false)
+        setError(
+          t(
+            'auto.components.stats.MistralVibeUsagePane.error',
+            'Could not read Mistral Vibe usage from this host. Check the connection and host version, then retry.'
+          )
         )
-      )
-    } finally {
-      if (request === generation.current) {
-        setPending(false)
-      }
-    }
+      },
+      onSettled: () => setPending(false)
+    })
   }, [host, t])
   useEffect(() => {
     setKnown(false)

@@ -81,7 +81,7 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
-  if (args.effort) {
+  if (args.effort && !catalog.validatesWorkerEffortFromListing) {
     const model = findCatalogModel(catalog, args.model)
     const option =
       findCatalogOption(model, 'effort') ??

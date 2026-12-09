@@ -22,7 +22,13 @@ export async function scanVibeHistory(
   const { projection, sessionId } = await readVibeProjection(dirname(file.path), signal)
   const value = vibeObject(projection)
   const session = vibeObject(vibeObject(value.snapshot).session)
-  if (session.id !== sessionId || session.startedBySessionId || session.spawnedBySessionId) {
+  if (
+    session.id !== sessionId ||
+    session.parentSessionId ||
+    (session.rootSessionId && session.rootSessionId !== sessionId) ||
+    session.startedBySessionId ||
+    session.spawnedBySessionId
+  ) {
     return null
   }
   const api = vibeObject(value.session_api)

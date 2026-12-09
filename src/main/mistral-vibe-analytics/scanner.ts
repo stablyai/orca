@@ -15,7 +15,6 @@ import { readVibeSession, type VibeSessionReading } from './session-reader'
 import { readVibeLiveUsage } from './live-usage'
 import { vibeSessionRoot } from '../mistral-vibe/vibe-session-paths'
 import { z } from 'zod'
-import { getLocalUsageDay } from '../usage/reporting/range-query/usage-calendar-range'
 
 const aggregation = createUsageEventAggregation<
   MistralVibeUsageAttributedEvent,
@@ -127,37 +126,19 @@ export async function scanMistralVibeUsage(
       dailyAggregates.push(daily)
     }
   }
-  const turns = new Map<string, MistralVibeUsageParsedEvent>()
-  for (const event of live.values()) {
-    const key = JSON.stringify([
-      event.sessionId,
-      event.turnId,
-      getLocalUsageDay(event.timestamp),
-      event.model
-    ])
-    const previous = turns.get(key)
-    if (previous) {
-      for (const count of [
-        'inputTokens',
-        'outputTokens',
-        'cachedInputTokens',
-        'totalTokens'
-      ] as const) {
-        previous[count] += event[count]
-      }
-      previous.timestamp =
-        previous.timestamp > event.timestamp ? previous.timestamp : event.timestamp
-    } else {
-      turns.set(key, { ...event, eventKey: key })
+  const counts = new Set<string>()
+  const liveUsage = aggregation.createAccumulator()
+  for (const event of [...live.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+    const attributed = attributeUsageEvent(event, resolve)
+    if (attributed) {
+      const turn = JSON.stringify([event.sessionId, event.turnId])
+      liveUsage.add(attributed, counts.has(turn) ? 0 : 1)
+      counts.add(turn)
     }
   }
-  const attributed = [...turns.values()].flatMap((event) => {
-    const attributed = attributeUsageEvent(event, resolve)
-    return attributed ? [attributed] : []
-  })
-  const tracked = aggregation.aggregate(attributed)
-  sessions.push(...tracked.sessions)
-  dailyAggregates.push(...tracked.dailyAggregates)
+  const recorded = liveUsage.finalize()
+  sessions.push(...recorded.sessions)
+  dailyAggregates.push(...recorded.dailyAggregates)
   const mergedSessions = new Map<string, MistralVibeUsageSession>()
   const mergedDaily = new Map<string, MistralVibeUsageDailyAggregate>()
   aggregation.mergeSessions(mergedSessions, sessions)

@@ -192,7 +192,10 @@ export function matchAcpHistoryTurns(
       if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
         continue
       }
-      const text = candidate.source.textOnly ? acpPromptDigest(candidate.source.user.blocks) : null
+      const text =
+        candidate.source.textOnly && candidate.source.user
+          ? acpPromptDigest(candidate.source.user.blocks)
+          : null
       if (text === null) {
         continue
       }

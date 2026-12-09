@@ -5,12 +5,13 @@ import type {
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
-import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
+import type {
+  StructuredAgentSessionConversationCopyInput,
+  StructuredConversationCopyResult
+} from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
-import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
@@ -229,12 +230,15 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     signal?: AbortSignal
     beforeTurnId: string
     keptTurnId: string | null
+    historyDigest?: string
+    keptHistoryDigest?: string
     threadId?: string
   }): Promise<{ ok: true } | { ok: false; reason: AgentSessionRewindReason }>
   rewind?(input: {
     sessionId: string
     fence: number
     beforeTurnId: string
+    historyDigest?: string
     restoreFiles?: boolean
   }): Promise<
     | { ok: true; filesRestored?: boolean; filesRollbackIncomplete?: boolean }
@@ -344,7 +348,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */
   copyConversation?(
     input: StructuredAgentSessionConversationCopyInput
-  ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  ): Promise<StructuredConversationCopyResult>
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:

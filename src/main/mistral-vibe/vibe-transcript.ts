@@ -1,7 +1,6 @@
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
-import { readFile } from 'node:fs/promises'
-import { vibeObject } from './vibe-wire-values'
+import { readVibePointer } from './vibe-stored-projection'
 import { vibeSessionRoot } from './vibe-session-paths'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -29,7 +28,7 @@ export async function findVibeTranscript(
   }
   const path = join(await vibeSessionRoot(home, cwd), sessionId, 'CURRENT')
   try {
-    const pointer = vibeObject(JSON.parse(await readFile(path, 'utf8')))
+    const pointer = await readVibePointer(dirname(path))
     return pointer.session_id === sessionId ? path : null
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {

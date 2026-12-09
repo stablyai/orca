@@ -1,7 +1,8 @@
+import { vibeHistoryPages } from './vibe-history-pages'
 import { spawnProcess } from '@orca/process-host'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createIncrementalNdjsonFramer } from '../../shared/json-stream/main-process-ndjson-framer'
-import { vibeObject, vibeObjects, type VibeObject } from './vibe-wire-values'
+import { vibeObject, type VibeObject } from './vibe-wire-values'
 
 /** Passive history reads never attach a session or authorize agent callbacks. */
 export async function readVibeHistoryProcess(
@@ -9,7 +10,8 @@ export async function readVibeHistoryProcess(
   home: string,
   env: NodeJS.ProcessEnv,
   sessionId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  readSession = false
 ): Promise<VibeObject[]> {
   signal.throwIfAborted()
   const child = spawnProcess({ program: command, args: [], cwd: home, env })
@@ -90,32 +92,31 @@ export async function readVibeHistoryProcess(
       capabilities: {}
     })
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`)
+    const session = readSession
+      ? vibeObject(
+          vibeObject(
+            vibeObject(await request('session/read', { sessionId, history: null, turns: null }))
+              .state
+          ).session
+        )
+      : undefined
+    if (session && session.id !== sessionId) {
+      throw new Error('Vibe returned another session')
+    }
+    const turns = new Set<string>()
     const entries: VibeObject[] = []
-    const cursors = new Set<string>()
-    let bytes = 0
-    let cursor: string | undefined
-    do {
-      const page = vibeObject(
-        await request('session/history/list', {
-          sessionId,
-          page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
-        })
-      )
-      const items = vibeObjects(page.items)
-      bytes += Buffer.byteLength(JSON.stringify(items))
-      if (bytes > 64 * 1024 * 1024) {
-        throw new Error('Vibe conversation exceeds the history import limit')
+    for await (const items of vibeHistoryPages(request, sessionId)) {
+      if (session) {
+        for (const entry of items) {
+          if (typeof entry.turnId === 'string') {
+            turns.add(entry.turnId)
+          }
+        }
+      } else {
+        entries.push(...items)
       }
-      entries.push(...items)
-      cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
-      if (cursor && cursors.has(cursor)) {
-        throw new Error('Vibe repeated a history cursor')
-      }
-      if (cursor) {
-        cursors.add(cursor)
-      }
-    } while (cursor)
-    return entries
+    }
+    return session ? [{ session, turns: [...turns] }] : entries
   } finally {
     signal.removeEventListener('abort', abort)
     await stop()

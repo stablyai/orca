@@ -64,7 +64,9 @@ export async function fetchMistralVibeUsage(signal: AbortSignal): Promise<Provid
       abort()
     }
     try {
-      await peer.request('initialize', { clientInfo: { name: 'orca-usage', version: '1.0.0' } })
+      await peer.request('initialize', {
+        clientInfo: { name: 'orca-usage', version: '1.0.0', entrypoint: 'programmatic' }
+      })
       await peer.notify('initialized', {})
       // An ephemeral session supplies account context without a model turn or saved conversation.
       const started = z

@@ -79,11 +79,12 @@ export function createUsageEventAggregation<
     target: UsageLocationBreakdown<TMetric>[],
     event: TEvent,
     eventMetric: TMetric,
-    index: UsageSessionBreakdownIndex<TMetric>['locations']
+    index: UsageSessionBreakdownIndex<TMetric>['locations'],
+    eventCount: number
   ): void {
     const existing = index.get(event.projectKey)
     if (existing) {
-      existing.eventCount++
+      existing.eventCount += eventCount
       existing.inputTokens += event.inputTokens
       existing.cachedInputTokens += event.cachedInputTokens
       existing.outputTokens += event.outputTokens
@@ -98,7 +99,7 @@ export function createUsageEventAggregation<
       projectLabel: event.projectLabel,
       repoId: event.repoId,
       worktreeId: event.worktreeId,
-      eventCount: 1,
+      eventCount,
       inputTokens: event.inputTokens,
       cachedInputTokens: event.cachedInputTokens,
       outputTokens: event.outputTokens,
@@ -114,12 +115,13 @@ export function createUsageEventAggregation<
     target: UsageModelBreakdown<TMetric>[],
     event: TEvent,
     eventMetric: TMetric,
-    index: UsageSessionBreakdownIndex<TMetric>['models']
+    index: UsageSessionBreakdownIndex<TMetric>['models'],
+    eventCount: number
   ): void {
     const key = event.model ?? 'unknown'
     const existing = index.get(key)
     if (existing) {
-      existing.eventCount++
+      existing.eventCount += eventCount
       existing.inputTokens += event.inputTokens
       existing.cachedInputTokens += event.cachedInputTokens
       existing.outputTokens += event.outputTokens
@@ -132,7 +134,7 @@ export function createUsageEventAggregation<
     const entry: UsageModelBreakdown<TMetric> = {
       modelKey: key,
       modelLabel: event.model ?? 'Unknown model',
-      eventCount: 1,
+      eventCount,
       inputTokens: event.inputTokens,
       cachedInputTokens: event.cachedInputTokens,
       outputTokens: event.outputTokens,
@@ -148,12 +150,13 @@ export function createUsageEventAggregation<
     target: UsageLocationModelBreakdown<TMetric>[],
     event: TEvent,
     eventMetric: TMetric,
-    index: UsageSessionBreakdownIndex<TMetric>['locationModels']
+    index: UsageSessionBreakdownIndex<TMetric>['locationModels'],
+    eventCount: number
   ): void {
     const modelKey = event.model ?? 'unknown'
     const existing = index.get(usageLocationModelKey(event.projectKey, modelKey))
     if (existing) {
-      existing.eventCount++
+      existing.eventCount += eventCount
       existing.inputTokens += event.inputTokens
       existing.cachedInputTokens += event.cachedInputTokens
       existing.outputTokens += event.outputTokens
@@ -169,7 +172,7 @@ export function createUsageEventAggregation<
       modelLabel: event.model ?? 'Unknown model',
       repoId: event.repoId,
       worktreeId: event.worktreeId,
-      eventCount: 1,
+      eventCount,
       inputTokens: event.inputTokens,
       cachedInputTokens: event.cachedInputTokens,
       outputTokens: event.outputTokens,
@@ -223,7 +226,7 @@ export function createUsageEventAggregation<
     const breakdownsBySession = new Map<string, UsageSessionBreakdownIndex<TMetric>>()
     let result: UsageEventAggregationResult<TMetric> | null = null
 
-    function add(event: TEvent): void {
+    function add(event: TEvent, eventCount = 1): void {
       if (result) {
         throw new Error('Cannot add usage events after finalization')
       }
@@ -238,7 +241,7 @@ export function createUsageEventAggregation<
       if (event.timestamp >= session.lastTimestamp) {
         session.lastTimestamp = event.timestamp
       }
-      session.eventCount++
+      session.eventCount += eventCount
       session.totalInputTokens += event.inputTokens
       session.totalCachedInputTokens += event.cachedInputTokens
       session.totalOutputTokens += event.outputTokens
@@ -250,13 +253,14 @@ export function createUsageEventAggregation<
         breakdowns = indexUsageSessionBreakdowns(session)
         breakdownsBySession.set(event.sessionId, breakdowns)
       }
-      foldLocation(session.locationBreakdown, event, eventMetric, breakdowns.locations)
-      foldModel(session.modelBreakdown, event, eventMetric, breakdowns.models)
+      foldLocation(session.locationBreakdown, event, eventMetric, breakdowns.locations, eventCount)
+      foldModel(session.modelBreakdown, event, eventMetric, breakdowns.models, eventCount)
       foldLocationModel(
         session.locationModelBreakdown,
         event,
         eventMetric,
-        breakdowns.locationModels
+        breakdowns.locationModels,
+        eventCount
       )
 
       const dailyKey = usageDailyAggregateKey(event)
@@ -264,7 +268,7 @@ export function createUsageEventAggregation<
       if (!dailyByKey.has(dailyKey)) {
         dailyByKey.set(dailyKey, daily)
       }
-      daily.eventCount++
+      daily.eventCount += eventCount
       daily.inputTokens += event.inputTokens
       daily.cachedInputTokens += event.cachedInputTokens
       daily.outputTokens += event.outputTokens

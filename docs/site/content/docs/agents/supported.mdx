@@ -95,14 +95,14 @@ Stats & usage and the status bar show the selected Mistral Vibe account’s mont
 
 Enable Mistral Vibe usage analytics in Stats & usage to scan the host’s Vibe home and Orca-managed accounts. New native chats persist input, output and cache-read counts per turn with timestamps and model names. Daily usage, model/project breakdowns and recent sessions combine these records with older saved session totals without double counting. Older totals use their last activity date and latest model/project; exact historical daily distribution, cache-write counts and costs are unavailable.
 
-Messages sent while Vibe is working steer its active turn. Native branching copies Vibe’s session through the selected turn; rewind removes the selected turn and later history, with optional Vibe file restoration under Orca’s workspace exclusion. File restoration is available when every affected path is inside the chat’s workspace. Child-agent activity and individual interruption use the native session events. Goals persist in Vibe and connect to Orca’s goal controls. History discovers Vibe’s unified conversation stores, including absolute `session_logging.save_dir` settings, and imports messages through Vibe’s read-only history API.
+Messages sent while Vibe is working steer its active turn. Native branching verifies the copied transcript through the selected turn. Vibe 3.2.1 can rewrite hidden inputs from subagents or goals when forking. Orca refuses a copy if it cannot verify that boundary. Rewind removes the selected turn and later history, without asking Vibe to modify workspace files. Child-agent activity and individual interruption use the native session events. Goals persist in Vibe and connect to Orca’s goal controls. History discovers Vibe’s unified conversation stores, including absolute `session_logging.save_dir` settings, and imports messages through Vibe’s read-only history API.
 
-Vibe’s native app-server process currently closes with Orca; saved chats and goals resume when reopened. File checkpoint availability requires the chat’s Vibe connection to be open. The native conversation integration runs on the owning host, so remote hosts need Vibe installed there too.
+Vibe’s native app-server process currently closes with Orca; saved chats and goals resume when reopened. The native conversation integration runs on the owning host, so remote hosts need Vibe installed there too.
 
 Install Vibe on the host where the chat runs, then sign in with `vibe-acp --setup`.
-Orca uses `vibe-acp` for native chats and `vibe` for terminal sessions. Native chat requires
+Orca uses `vibe-app-server` for native chats and `vibe` for terminal sessions. Native chat requires
 version 3.2.1 or later. The terminal Command and Arguments settings apply to terminal sessions;
-native chat resolves `vibe-acp` from the host's PATH or the default uv tool directory.
+native chat resolves `vibe-app-server` from the host's PATH or the default uv tool directory.
 
 On macOS and Linux, use the [official installer](https://docs.mistral.ai/vibe/code/cli/).
 On Windows, install uv first, then run `uv tool install --python 3.14 mistral-vibe`.

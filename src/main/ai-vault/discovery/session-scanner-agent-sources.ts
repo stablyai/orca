@@ -88,8 +88,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       ]),
       ...wslHomes.map((home) => join(home, '.vibe', 'logs', 'session', 'unified'))
     ],
-    extensions: ['.json'],
-    filePredicate: (path) => basename(path) === 'listing-summary.json',
+    extensions: [''],
+    filePredicate: (path) => basename(path) === 'CURRENT',
     directoryPredicate: (_name, depth) => depth === 0,
     dedupeRealRootDirs: true
   },

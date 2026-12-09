@@ -1,7 +1,25 @@
-import { vibeObject, vibeObjects, vibeString, vibeNumber, applyVibePatch } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeString,
+  vibeNumber,
+  applyVibePatch,
+  type VibeObject
+} from './vibe-wire-values'
 import { vibeEntryUpdates } from './vibe-history-updates'
 import { AcpAgentError } from '../acp/transport/acp-errors'
 import type { VibeAppServerState } from './vibe-app-server-state'
+function vibeStopReason(turn: VibeObject) {
+  if (turn.stopReason === 'length' || turn.budgetStopReason === 'token_limit') {
+    return 'max_tokens'
+  }
+  if (turn.budgetStopReason === 'price_limit') {
+    return 'refusal'
+  }
+  if (turn.stopReason === 'limit') {
+    return 'max_turn_requests'
+  }
+  return turn.status === 'interrupted' ? 'cancelled' : 'end_turn'
+}
 export function handleVibeNotification(
   owner: VibeAppServerState,
   method: string,
@@ -35,17 +53,15 @@ export function handleVibeNotification(
       } else {
         const child = vibeObject(snapshot.session)
         owner.childSessions.set(sessionId, child)
-        owner.seedUsage(child)
-        for (const entry of vibeObjects(snapshot.history)) {
-          owner.entries.set(vibeString(entry.id), entry)
-        }
+        owner.seedSnapshot(snapshot, child)
+        owner.child(child)
       }
       return
     }
     if (method === 'history/entryAdded' || method === 'history/entryUpdated') {
       const previous =
         method === 'history/entryUpdated'
-          ? owner.entries.get(vibeString(params.entryId))
+          ? owner.sessionEntries(sessionId).get(vibeString(params.entryId))
           : undefined
       const entry =
         method === 'history/entryAdded'
@@ -56,7 +72,7 @@ export function handleVibeNotification(
       if (!entry) {
         throw new Error('Vibe updated an unknown history entry')
       }
-      owner.entries.set(vibeString(entry.id), entry)
+      owner.sessionEntries(sessionId).set(vibeString(entry.id), entry)
       for (const update of vibeEntryUpdates(entry, previous)) {
         owner.update(update, sessionId)
       }
@@ -64,12 +80,19 @@ export function handleVibeNotification(
       const turn = vibeObject(params.turn)
       owner.activeTurns.set(sessionId, vibeString(turn.id))
       owner.lastTurns.set(sessionId, vibeString(turn.id))
+      if (
+        sessionId === owner.session.id &&
+        owner.pendingTurn &&
+        turn.inputEntryId === owner.pendingPromptId
+      ) {
+        owner.pendingTurn.turnId = vibeString(turn.id)
+      }
       if (!owner.turnIdentities.has(vibeString(turn.id))) {
         owner.turnIdentities.set(
           vibeString(turn.id),
           sessionId === owner.session.id && owner.pendingPromptId
             ? owner.pendingPromptId
-            : String(turn.inputEntryId ?? turn.id)
+            : vibeString(turn.id)
         )
       }
       if (sessionId === owner.session.id) {
@@ -89,11 +112,22 @@ export function handleVibeNotification(
       }
     } else if (method === 'turn/completed') {
       const turn = vibeObject(params.turn)
+      const turnId = vibeString(turn.id)
+      const active = owner.activeTurns.get(sessionId)
+      if (active && active !== turnId) {
+        return
+      }
       owner.activeTurns.delete(sessionId)
       if (sessionId === owner.session.id) {
-        const pending = owner.pendingTurn
-        owner.pendingTurn = undefined
-        owner.pendingPromptId = undefined
+        const current = owner.pendingTurn
+        const pending =
+          current && (current.turnId === turnId || turn.inputEntryId === owner.pendingPromptId)
+            ? current
+            : undefined
+        if (pending) {
+          owner.pendingTurn = undefined
+          owner.pendingPromptId = undefined
+        }
         if (turn.status === 'failed') {
           pending?.reject(
             new AcpAgentError(
@@ -103,7 +137,7 @@ export function handleVibeNotification(
           )
         } else {
           pending?.resolve({
-            stopReason: turn.status === 'interrupted' ? 'cancelled' : 'end_turn'
+            stopReason: vibeStopReason(turn)
           })
         }
         if (!pending) {
@@ -111,12 +145,7 @@ export function handleVibeNotification(
             sessionId,
             turn: owner.turnIdentities.get(vibeString(turn.id)) ?? turn.id,
             end: true,
-            stopReason:
-              turn.status === 'interrupted'
-                ? 'cancelled'
-                : turn.status === 'failed'
-                  ? 'error'
-                  : 'end_turn',
+            stopReason: turn.status === 'failed' ? 'error' : vibeStopReason(turn),
             ...(turn.error ? { failureDetail: vibeObject(turn.error).message } : {})
           })
         }
@@ -178,7 +207,7 @@ export function handleVibeNotification(
       owner.child(vibeObject(params.childSession))
     }
   } catch (error) {
-    owner.pendingTurn?.reject(error)
+    owner.endPending(error)
     owner.failed(error instanceof Error ? error : new Error(String(error)))
   }
 }

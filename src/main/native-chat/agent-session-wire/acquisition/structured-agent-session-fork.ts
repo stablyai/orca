@@ -127,6 +127,7 @@ export async function prepareStructuredAgentSessionFork(
   }
   const prepared = await host.deps.journalDatabase.prepareForkCopy({
     source: proof,
+    ...(copy.vibeMapping ? { vibeMapping: copy.vibeMapping } : {}),
     ...(input.agent === 'codex'
       ? { sourceThreadId: providerSessionId, childThreadId: copy.sessionId }
       : {})

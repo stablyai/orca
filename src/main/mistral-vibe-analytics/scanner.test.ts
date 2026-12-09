@@ -131,3 +131,46 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   await save(home, 'one', 100, 20, 60, 1796990400000)
   expect((await scanMistralVibeUsage([], [home])).sessions[0].totalTokens).toBe(160)
 })
+
+it('counts one turn across model switches and midnight while keeping each token delta in its bucket', async () => {
+  const home = await root()
+  const usage = new VibeLiveUsage(home, (error) => {
+    throw error
+  })
+  const at = new Date(2026, 11, 8, 23, 58).getTime()
+  usage.seed('example', { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
+  for (const [minutes, model] of [
+    [0, 'first'],
+    [1, 'second'],
+    [3, 'first']
+  ] as const) {
+    usage.record({
+      sessionId: 'example',
+      turnId: 'one-turn',
+      cwd: home,
+      model,
+      at: at + minutes * 60_000,
+      counts: {
+        inputTokens: 10 * (minutes + 1),
+        outputTokens: minutes + 1,
+        cachedInputTokens: minutes + 1
+      }
+    })
+  }
+  await usage.drain()
+  const result = await scanMistralVibeUsage([], [home])
+  expect(result.sessions[0]).toMatchObject({
+    eventCount: 1,
+    totalTokens: 44,
+    totalCachedInputTokens: 4
+  })
+  expect(
+    result.dailyAggregates
+      .map((row) => [row.day, row.model, row.totalTokens, row.eventCount])
+      .sort()
+  ).toEqual([
+    ['2026-12-08', 'first', 11, 1],
+    ['2026-12-08', 'second', 11, 0],
+    ['2026-12-09', 'first', 22, 0]
+  ])
+})

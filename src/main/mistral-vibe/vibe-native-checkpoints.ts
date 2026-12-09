@@ -1,4 +1,7 @@
-import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import { createHash } from 'node:crypto'
+import { vibeUserBounds } from './vibe-fork-mapping'
+import { vibeHistoryPages, vibeSessionHistory } from './vibe-history-pages'
+import { vibeString, type VibeObject } from './vibe-wire-values'
 import {
   isProviderTimelineTurnInNamespace,
   providerTimelineTurnKeyPart
@@ -8,24 +11,9 @@ type Request = (method: string, params: unknown) => Promise<unknown>
 
 export async function vibeSessionTurns(request: Request, sessionId: string): Promise<VibeObject[]> {
   const turns: VibeObject[] = []
-  const cursors = new Set<string>()
-  let cursor: string | undefined
-  do {
-    const page = vibeObject(
-      await request('session/turns/list', {
-        sessionId,
-        page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
-      })
-    )
-    turns.push(...vibeObjects(page.items))
-    cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
-    if (cursor && cursors.has(cursor)) {
-      throw new Error('Vibe repeated a history cursor')
-    }
-    if (cursor) {
-      cursors.add(cursor)
-    }
-  } while (cursor)
+  for await (const page of vibeHistoryPages(request, sessionId, 'session/turns/list')) {
+    turns.push(...page)
+  }
   return turns
 }
 
@@ -50,74 +38,57 @@ export async function resolveVibeTurnIndex(
   if (index >= 0) {
     return index
   }
-  const cursors = new Set<string>()
-  let cursor: string | undefined
-  do {
-    const page = vibeObject(
-      await request('session/history/list', {
-        sessionId,
-        page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
-      })
-    )
-    const entry = vibeObjects(page.items).find((entry) => entry.id === identity)
+  for await (const page of vibeHistoryPages(request, sessionId)) {
+    const entry = page.find((entry) => entry.id === identity)
     if (entry) {
       return turns.findIndex((turn) => turn.id === entry.turnId)
     }
-    cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
-    if (cursor && cursors.has(cursor)) {
-      throw new Error('Vibe repeated a history cursor')
-    }
-    if (cursor) {
-      cursors.add(cursor)
-    }
-  } while (cursor)
+  }
   return -1
 }
 
-export async function prepareVibeRewind(
-  request: Request,
-  sessionId: string,
-  beforeTurnId: string
-): Promise<VibeObject> {
+export function vibeHistoryDigest(history: VibeObject[]): string {
+  const hash = createHash('sha256')
+  for (const entry of history) {
+    if (entry.type === 'message' || entry.type === 'reasoning' || entry.type === 'effect') {
+      hash
+        .update(
+          JSON.stringify([
+            entry.id,
+            entry.type,
+            entry.role,
+            entry.content,
+            entry.text,
+            entry.detail,
+            entry.state
+          ])
+        )
+        .update('\n')
+    }
+  }
+  return hash.digest('hex')
+}
+
+export async function prepareVibeRewind(request: Request, sessionId: string, beforeTurnId: string) {
   const turns = await vibeSessionTurns(request, sessionId)
   if (turns.some((turn) => turn.status === 'in_progress')) {
-    return { ok: false, reason: 'busy' }
+    return { ok: false as const, reason: 'busy' }
   }
-  const index = await resolveVibeTurnIndex(request, sessionId, turns, beforeTurnId)
-  if (index < 0 || !turns[index].inputEntryId) {
-    return { ok: false, reason: 'invalid-target' }
+  const history = await vibeSessionHistory(request, sessionId)
+  const bounds = vibeUserBounds(history, sessionId, beforeTurnId)
+  if (!bounds) {
+    return { ok: false as const, reason: 'invalid-target' }
   }
-  const cursors = new Set<string>()
-  let cursor: string | undefined
-  do {
-    const page = vibeObject(
-      await request('session/history/list', {
-        sessionId,
-        page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
-      })
-    )
-    const opener = vibeObjects(page.items).find(
-      (entry) =>
-        entry.turnId === turns[index].id && entry.type === 'message' && entry.role === 'user'
-    )
-    if (opener) {
-      return {
-        ok: true,
-        entryId: opener.id,
-        revert: {
-          threadId: sessionId,
-          beforeTurnId,
-          keptTurnId: index ? vibeString(turns[index - 1].id) : null
-        }
-      }
+  const index = turns.findIndex((turn) => turn.id === bounds.first.turnId)
+  return {
+    ok: true as const,
+    entryId: vibeString(bounds.first.id),
+    revert: {
+      threadId: sessionId,
+      beforeTurnId,
+      keptTurnId: index > 0 ? vibeString(turns[index - 1]!.id) : null,
+      historyDigest: vibeHistoryDigest(history),
+      keptHistoryDigest: vibeHistoryDigest(history.slice(0, history.indexOf(bounds.first)))
     }
-    cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
-    if (cursor && cursors.has(cursor)) {
-      throw new Error('Vibe repeated a history cursor')
-    }
-    if (cursor) {
-      cursors.add(cursor)
-    }
-  } while (cursor)
-  return { ok: false, reason: 'invalid-target' }
+  }
 }

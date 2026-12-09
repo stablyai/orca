@@ -1,15 +1,11 @@
-import {
-  vibeObject,
-  vibeObjects,
-  vibeString,
-  type VibeRequest,
-  type VibeObject
-} from './vibe-wire-values'
-import { AcpAgentError } from '../acp/transport/acp-errors'
+import { vibeSessionHistory } from './vibe-history-pages'
+import { forkVibeConversation } from './vibe-fork-boundary'
+import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
 import { randomUUID } from 'node:crypto'
 import { vibePromptBlocks, vibePromptContent } from './vibe-session-options'
 import {
   prepareVibeRewind,
+  vibeHistoryDigest,
   resolveVibeTurnIndex,
   vibeSessionTurns
 } from './vibe-native-checkpoints'
@@ -23,6 +19,9 @@ export class VibeAppServerControls {
   async requestExtension(method: string, value: unknown, timeoutMs = 30_000): Promise<unknown> {
     const params = vibeObject(value)
     const request = (method: string, params: unknown) => this.request(method, params, { timeoutMs })
+    if (method === 'session/rewind' || method === '_session/rewind') {
+      throw new Error('Vibe rewind requires a prepared Orca checkpoint')
+    }
     if (method === '_orca/rewind/prepare') {
       return prepareVibeRewind(
         request,
@@ -30,20 +29,10 @@ export class VibeAppServerControls {
         vibeString(params.beforeTurnId)
       )
     }
-    if (method === '_orca/rewind/files') {
-      const prepared = await prepareVibeRewind(
-        request,
-        vibeString(this.state.session.id),
-        vibeString(params.beforeTurnId)
-      )
-      return prepared.ok
-        ? request('session/rewind/read', {
-            sessionId: this.state.session.id,
-            entryId: prepared.entryId
-          })
-        : { hasFileChanges: false }
-    }
     if (method === '_orca/rewind') {
+      if (params.restoreFiles === true) {
+        return { ok: false, reason: 'checkpoint-unavailable' }
+      }
       const prepared = await prepareVibeRewind(
         request,
         vibeString(this.state.session.id),
@@ -52,19 +41,40 @@ export class VibeAppServerControls {
       if (!prepared.ok) {
         return prepared
       }
+      if (params.historyDigest && params.historyDigest !== prepared.revert.historyDigest) {
+        return { ok: false }
+      }
       const reply = vibeObject(
         await request('session/rewind', {
           sessionId: this.state.session.id,
           entryId: prepared.entryId,
           inplace: true,
-          restoreFiles: params.restoreFiles === true
+          restoreFiles: false
         })
       )
+      const history = await vibeSessionHistory(request, prepared.revert.threadId)
+      if (vibeHistoryDigest(history) !== prepared.revert.keptHistoryDigest) {
+        throw new Error('Vibe did not confirm the requested rewind boundary')
+      }
       this.state.adopt(vibeObject(reply.state))
       return { ok: true, restoreErrors: reply.restoreErrors, restoredPaths: reply.restoredPaths }
     }
     if (method === '_orca/rewind/recover') {
-      const turns = await vibeSessionTurns(request, vibeString(this.state.session.id))
+      const sessionId = vibeString(this.state.session.id)
+      if (params.threadId && params.threadId !== sessionId) {
+        return { ok: false }
+      }
+      if (
+        typeof params.historyDigest === 'string' &&
+        typeof params.keptHistoryDigest === 'string'
+      ) {
+        const digest = vibeHistoryDigest(await vibeSessionHistory(request, sessionId))
+        return {
+          ok: digest === params.keptHistoryDigest,
+          unchanged: digest === params.historyDigest
+        }
+      }
+      const turns = await vibeSessionTurns(request, sessionId)
       return {
         ok:
           (await resolveVibeTurnIndex(
@@ -86,6 +96,7 @@ export class VibeAppServerControls {
           sessionId: this.state.session.id,
           expectedTurnId,
           message: vibePromptContent(vibePromptBlocks(params.prompt)),
+          clientUserMessageId: randomUUID(),
           idempotencyKey: randomUUID()
         },
         { timeoutMs }
@@ -103,33 +114,24 @@ export class VibeAppServerControls {
   }
 
   async forkSession(sessionId: string, cwd: string, throughTurnId?: string): Promise<string> {
+    return (await this.forkWithMapping(sessionId, cwd, throughTurnId)).sessionId
+  }
+
+  async forkWithMapping(
+    sessionId: string,
+    cwd: string,
+    throughTurnId?: string,
+    signal?: AbortSignal
+  ) {
+    signal?.throwIfAborted()
     await this.initialize()
-    let afterTurnId: string | undefined
-    if (throughTurnId) {
-      const turns = await vibeSessionTurns(
-        (method, params) => this.request(method, params),
-        sessionId
-      )
-      const index = await resolveVibeTurnIndex(
-        (method, params) => this.request(method, params),
-        sessionId,
-        turns,
-        throughTurnId
-      )
-      if (index < 0 || turns[index].status === 'in_progress') {
-        throw new AcpAgentError(-32602, 'The Vibe fork checkpoint is unavailable')
+    const request: VibeRequest = (method, params) => {
+      if (method !== 'session/delete') {
+        signal?.throwIfAborted()
       }
-      afterTurnId = vibeString(turns[index].id)
+      return this.request(method, params, { timeoutMs: 30_000 })
     }
-    const reply = vibeObject(
-      await this.request('session/fork', {
-        sourceSessionId: sessionId,
-        attach: false,
-        ...(afterTurnId ? { afterTurnId } : {}),
-        agentConfig: { cwd }
-      })
-    )
-    return vibeString(vibeObject(vibeObject(reply.state).session).id)
+    return forkVibeConversation(request, sessionId, cwd, throughTurnId, signal)
   }
 
   async requestSessionFreeExtension(
@@ -138,33 +140,16 @@ export class VibeAppServerControls {
     timeoutMs: number | null = 30_000
   ): Promise<unknown> {
     await this.initialize()
+    if (method === 'session/rewind' || method === '_session/rewind') {
+      throw new Error('Vibe rewind requires a prepared Orca checkpoint')
+    }
     if (method !== 'orca/history') {
       return this.request(method, value, { timeoutMs })
     }
     const params = vibeObject(value)
-    const entries: VibeObject[] = []
-    const cursors = new Set<string>()
-    let cursor: string | undefined
-    do {
-      const page = vibeObject(
-        await this.request(
-          'session/history/list',
-          {
-            sessionId: params.sessionId,
-            page: { direction: 'forward', limit: 500, ...(cursor ? { cursor } : {}) }
-          },
-          { timeoutMs }
-        )
-      )
-      entries.push(...vibeObjects(page.items))
-      cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
-      if (cursor && cursors.has(cursor)) {
-        throw new Error('Vibe repeated a history cursor')
-      }
-      if (cursor) {
-        cursors.add(cursor)
-      }
-    } while (cursor)
-    return entries
+    return vibeSessionHistory(
+      (method, params) => this.request(method, params, { timeoutMs }),
+      vibeString(params.sessionId)
+    )
   }
 }

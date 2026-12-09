@@ -1,3 +1,4 @@
+import { replayVibeHistory } from './vibe-replay-history'
 import {
   vibeObject,
   vibeObjects,
@@ -29,7 +30,10 @@ export class VibeAppServerCalls {
     if (method === 'initialize') {
       const initialized = vibeObject(
         await this.request('initialize', {
-          clientInfo: this.options.clientInfo ?? { name: 'orca', version: '1' },
+          clientInfo: {
+            ...(this.options.clientInfo ?? { name: 'orca', version: '1' }),
+            entrypoint: 'programmatic'
+          },
           capabilities: { childSessionEvents: true, callbackKinds: ['approval', 'user_input'] }
         })
       )
@@ -61,6 +65,9 @@ export class VibeAppServerCalls {
           })
         )
         this.state.adopt(vibeObject(reply.state))
+        if (method !== 'session/new') {
+          await replayVibeHistory(this.state, this.request, vibeString(this.state.session.id))
+        }
         this.state.config = vibeObject(
           vibeObject(await this.request('config/read', { sessionId: this.state.session.id })).config
         )
@@ -115,20 +122,35 @@ export class VibeAppServerCalls {
         )
         this.state.session.approvalPolicy = { name: value }
       } else {
-        await this.request(
-          'config/model/write',
-          {
-            sessionId,
-            sessionOnly: true,
-            ...(key === 'model' ? { modelAlias: value } : { reasoningEffort: value })
-          },
-          { timeoutMs }
+        const written = vibeObject(
+          await this.request(
+            'config/model/write',
+            {
+              sessionId,
+              sessionOnly: true,
+              ...(key === 'model' ? { modelAlias: value } : { reasoningEffort: value })
+            },
+            { timeoutMs }
+          )
         )
-        this.state.session[key === 'model' ? 'model' : 'reasoningEffort'] = value
+        if (written.rejected || (Array.isArray(written.failures) && written.failures.length)) {
+          throw new AcpAgentError(
+            -32602,
+            String(written.reason ?? 'Vibe refused this model configuration')
+          )
+        }
       }
       this.state.config = vibeObject(
         vibeObject(await this.request('config/read', { sessionId })).config
       )
+      if (key !== 'mode') {
+        const active = vibeObject(this.state.config.activeModel)
+        this.state.session.model = active.alias
+        this.state.session.reasoningEffort = active.thinking
+        if ((key === 'model' ? active.alias : active.thinking) !== value) {
+          throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
+        }
+      }
       return { configOptions: vibeConfigOptions(this.state.config, this.state.session) }
     }
     if (method === 'session/fork') {
@@ -161,6 +183,16 @@ export class VibeAppServerCalls {
     return this.request(method, params, { timeoutMs })
   }
 
+  async cancel(): Promise<void> {
+    const sessionId = vibeString(this.state.session.id)
+    const turn = this.state.activeTurns.get(sessionId)
+    if (turn) {
+      await this.request('turn/interrupt', { sessionId, expectedTurnId: turn })
+    } else if (this.state.pendingTurn) {
+      this.state.pendingTurn.cancelRequested = true
+    }
+  }
+
   private async runPrompt(params: VibeObject): Promise<PromptResponse> {
     if (this.state.pendingTurn) {
       throw new AcpAgentError(-32002, 'A Vibe turn is already running')
@@ -184,16 +216,15 @@ export class VibeAppServerCalls {
       })
       return { stopReason: 'end_turn' }
     }
-    let rejectTurn: (error: unknown) => void = () => {}
-    const completion = new Promise<PromptResponse>((resolve, reject) => {
-      this.state.pendingTurn = { resolve, reject }
-      rejectTurn = reject
-    })
-    void completion.catch(() => {})
+    const completion = Promise.withResolvers<PromptResponse>()
+    const pending: NonNullable<VibeAppServerState['pendingTurn']> = completion
+    this.state.pendingTurn = pending
+    void completion.promise.catch(() => {})
     try {
       const promptId = vibeString(vibeObject(params._meta ?? {}).promptId ?? randomUUID())
       this.state.pendingPromptId = promptId
       const active = this.state.activeTurns.get(vibeString(this.state.session.id))
+      pending.turnId = active
       const reply = vibeObject(
         await this.request(active ? 'turn/steer' : 'turn/start', {
           sessionId: this.state.session.id,
@@ -203,20 +234,32 @@ export class VibeAppServerCalls {
           ...(active ? { expectedTurnId: active } : {})
         })
       )
+      if (this.state.pendingTurn !== pending) {
+        return await completion.promise
+      }
       if (active) {
         this.state.turnIdentities.set(active, promptId)
       } else {
         const turn = vibeObject(reply.turn)
+        pending.turnId = vibeString(turn.id)
         this.state.turnIdentities.set(vibeString(turn.id), promptId)
         if (turn.status === 'in_progress') {
           this.state.activeTurns.set(vibeString(this.state.session.id), vibeString(turn.id))
+          if (pending.cancelRequested) {
+            await this.request('turn/interrupt', {
+              sessionId: this.state.session.id,
+              expectedTurnId: turn.id
+            })
+          }
         }
       }
     } catch (error) {
-      rejectTurn(error)
-      this.state.pendingTurn = undefined
-      this.state.pendingPromptId = undefined
+      completion.reject(error)
+      if (this.state.pendingTurn === pending) {
+        this.state.pendingTurn = undefined
+        this.state.pendingPromptId = undefined
+      }
     }
-    return completion
+    return completion.promise
   }
 }

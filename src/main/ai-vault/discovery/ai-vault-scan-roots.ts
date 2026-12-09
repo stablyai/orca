@@ -94,9 +94,9 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
-      mistralVibeSessionDirs: await Promise.all(
-        vibeHistoryHomes().map((home) => vibeSessionRoot(home))
-      ),
+      mistralVibeSessionDirs: (
+        await Promise.allSettled(vibeHistoryHomes().map((home) => vibeSessionRoot(home)))
+      ).flatMap((root) => (root.status === 'fulfilled' ? [root.value] : [])),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),

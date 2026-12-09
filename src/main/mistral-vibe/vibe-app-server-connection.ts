@@ -38,7 +38,9 @@ export class VibeAppServerConnection extends AcpAgentConnection {
         ...options,
         onRequest: (method, params, context) => this.callback(method, params, context, options),
         onClose: (error) => {
-          this.state?.pendingTurn?.reject(error)
+          if (this.state) {
+            this.state.endPending(error)
+          }
           options.onClose?.(error)
         }
       },
@@ -87,11 +89,7 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     return settle({ value: response })
   }
   override async cancel(): Promise<void> {
-    const sessionId = vibeString(this.state.session.id)
-    const turn = this.state.activeTurns.get(sessionId)
-    if (turn) {
-      await this.requestVibe('turn/interrupt', { sessionId, expectedTurnId: turn })
-    }
+    await this.calls.cancel()
   }
 
   override closeSession = async (sessionId: string): Promise<unknown> => {
@@ -110,6 +108,13 @@ export class VibeAppServerConnection extends AcpAgentConnection {
   override requestExtension(method: string, value: unknown, timeoutMs?: number): Promise<unknown> {
     return this.controls.requestExtension(method, value, timeoutMs)
   }
+  forkWithMapping = (
+    sessionId: string,
+    cwd: string,
+    throughTurnId?: string,
+    signal?: AbortSignal
+  ) => this.controls.forkWithMapping(sessionId, cwd, throughTurnId, signal)
+
   override forkSession(sessionId: string, cwd: string, throughTurnId?: string): Promise<string> {
     return this.controls.forkSession(sessionId, cwd, throughTurnId)
   }
@@ -164,8 +169,7 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     )
   }
   override async close(error?: Error): Promise<boolean> {
-    this.state.pendingTurn?.reject(error ?? new AcpConnectionClosedError())
-    this.state.pendingTurn = undefined
+    this.state.endPending(error ?? new AcpConnectionClosedError())
     try {
       return await super.close(error)
     } finally {

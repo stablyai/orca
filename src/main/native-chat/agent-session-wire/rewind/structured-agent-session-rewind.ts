@@ -232,7 +232,7 @@ export async function rewindStructuredAgentSession(
                   context,
                   ctx.adapter,
                   { sessionId, fence: ctx.fence, beforeTurnId: cut.beforeTurnId },
-                  nativeFiles
+                  { nativeFiles, historyDigest: prepared.providerRevert?.historyDigest }
                 )
               : await stopForFork(context, sessionId)
           const fence = store.requireWritableRecord(sessionId).lease.runtimeFence

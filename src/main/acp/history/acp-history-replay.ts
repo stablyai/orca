@@ -52,7 +52,7 @@ export type AcpHistoryTurn = {
   /** The agent's id for the turn; null when its replay names none. */
   turn: string | null
   /** The execution's root message, in the order its chunks came. */
-  user: AcpHistoryUser
+  user?: AcpHistoryUser
   textOnly: boolean
   /** Later messages and output in source order, no longer marked as replay. */
   observations: (AcpHistoryUser | AcpLoadHistoryFrame)[]
@@ -165,6 +165,19 @@ export function acpHistoryTurns(
       throw new Error('unrecognised-history-frame')
     }
     const { update, _meta: meta } = parsed.data
+    if (update._meta?.vibeGoalContinuation === true && identity === 'prompt-id' && meta?.promptId) {
+      current = {
+        turn: meta.promptId,
+        observations: [],
+        textOnly: false,
+        messageIds: [],
+        startedAt: meta.agentTimestampMs ?? null
+      }
+      turns.push(current)
+      lastUser = undefined
+      inUser = false
+      ended = false
+    }
     if (update.sessionUpdate === 'user_message_chunk') {
       const key = identity === 'user-message-id' ? update.messageId : update._meta?.promptIndex
       marked ||= update._meta?.promptIndex !== undefined
@@ -193,6 +206,8 @@ export function acpHistoryTurns(
         ended = false
         if (identity === 'user-message-id') {
           nameTurn(current, update.messageId)
+        } else if (typeof update._meta?.vibeTurnId === 'string') {
+          nameTurn(current, meta?.promptId)
         }
       } else if (!current || ended) {
         throw new Error('unattributed-history-user')
@@ -251,6 +266,13 @@ export function acpHistoryTurns(
     throw new Error('unattributed-history-turn')
   }
   return turns
+}
+
+export function isMarkedAcpReplayFrame(frame: AcpLoadHistoryFrame): boolean {
+  return (
+    frame.method === 'session/update' &&
+    frameSchema.safeParse(frame.params).data?._meta?.isReplay === true
+  )
 }
 
 export function acpHistoryFrameTime(frame: AcpLoadHistoryFrame): number | null {

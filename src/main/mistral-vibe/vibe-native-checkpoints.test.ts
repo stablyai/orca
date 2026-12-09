@@ -17,7 +17,13 @@ it('resolves Orca turn identities and rewinds before the original input after st
   expect(await prepareVibeRewind(request, 'session', 'p:session:prompt%3Afirst')).toEqual({
     ok: true,
     entryId: 'prompt:first',
-    revert: { threadId: 'session', beforeTurnId: 'p:session:prompt%3Afirst', keptTurnId: null }
+    revert: {
+      threadId: 'session',
+      beforeTurnId: 'p:session:prompt%3Afirst',
+      keptTurnId: null,
+      historyDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      keptHistoryDigest: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    }
   })
   expect(await resolveVibeTurnIndex(request, 'another', turns, 'p:session:prompt%3Afirst')).toBe(-1)
   turns[1].status = 'in_progress'
