@@ -357,9 +357,9 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('leaves an Antigravity pane whose turn ended normally on a spent account, and skips fleet inventory for unmovable team panes', async () => {
+  it('moves an Antigravity pane only when its own turn ended on quota, and skips fleet inventory for unmovable team panes', async () => {
     const pty = makePty('pty-agy')
-    const agyRow = makeRow({
+    let agyRow = makeRow({
       agentType: 'antigravity',
       mainAgent: { state: 'done', stateStartedAt: NOW - 1000 }
     })
@@ -415,6 +415,15 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
     expect(restarted).toEqual([])
+
+    agyRow = makeRow({
+      agentType: 'antigravity',
+      lastAssistantMessage: 'RESOURCE_EXHAUSTED (code 429): Individual quota reached.',
+      mainAgent: { state: 'done', stateStartedAt: NOW - 500, outcome: 'failure' }
+    })
+    trigger.observe(movedToDone())
+    await flush()
+    expect(restarted).toEqual([{ ptyId: 'pty-agy', followupPrompt: undefined }])
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(
