@@ -30,8 +30,12 @@ import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 const platform = process.platform
-const ask = (distro = 'Ubuntu', options: { fresh?: boolean } = {}) =>
-  blockedWslDistroForPath('', distro, options)
+// The gate's woken, stop-settle and running-list state is module-wide and outlives a test's fake
+// clock: each test asks about its own distro, so no test depends on another's clock.
+let distroId = 0
+let distro = ''
+const ask = (name = distro, options: { fresh?: boolean } = {}) =>
+  blockedWslDistroForPath('', name, options)
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -39,6 +43,7 @@ beforeEach(() => {
   reads.count = 0
   reads.state = 'stopped'
   resetWslStoppedDistroHoldsForTests()
+  distro = `Distro${++distroId}`
 })
 
 afterEach(() => {
@@ -49,7 +54,7 @@ afterEach(() => {
 describe('the held "stopped" answer for background WSL readers', () => {
   it('answers a minute of focus-driven asks from one read', async () => {
     for (let i = 0; i < 20; i += 1) {
-      expect(await ask()).toEqual({ distro: 'Ubuntu', state: 'stopped' })
+      expect(await ask()).toEqual({ distro, state: 'stopped' })
       vi.advanceTimersByTime(2_900)
     }
     expect(reads.count).toBe(1)
@@ -60,15 +65,15 @@ describe('the held "stopped" answer for background WSL readers', () => {
   })
 
   it('keys holds case-insensitively', async () => {
-    await ask('Ubuntu')
-    await ask('UBUNTU')
+    await ask(distro)
+    await ask(distro.toUpperCase())
     expect(reads.count).toBe(1)
   })
 
   it('ends on the woken note, and unsubscribes once no hold remains', async () => {
     await ask()
     expect(hasWslStoppedDistroHoldListeners()).toBe(true)
-    noteWslDistroWoken('ubuntu')
+    noteWslDistroWoken(distro.toLowerCase())
     expect(hasWslStoppedDistroHoldListeners()).toBe(false)
     reads.state = 'running'
     expect(await ask()).toBeNull()
@@ -78,20 +83,20 @@ describe('the held "stopped" answer for background WSL readers', () => {
   it('ends when Orca runs wsl.exe in the distro', async () => {
     await resolveRunningWslDistros(async () => [])
     await ask()
-    signalWslDistroLaunched('Ubuntu')
+    signalWslDistroLaunched(distro)
     await ask()
     expect(reads.count).toBe(2)
   })
 
   it('ends on a settled confirmed list naming the distro, not one probed while it stopped', async () => {
     await ask()
-    noteWslDistroMayHaveStopped('Ubuntu')
-    await resolveRunningWslDistros(async () => ['Ubuntu'])
+    noteWslDistroMayHaveStopped(distro)
+    await resolveRunningWslDistros(async () => [distro])
     await ask()
     expect(reads.count).toBe(1)
 
     vi.advanceTimersByTime(1_000)
-    await resolveRunningWslDistros(async () => ['Ubuntu'])
+    await resolveRunningWslDistros(async () => [distro])
     await ask()
     expect(reads.count).toBe(2)
   })
@@ -105,9 +110,9 @@ describe('the held "stopped" answer for background WSL readers', () => {
 
   it('lets fresh callers and user acts past the hold', async () => {
     await ask()
-    await ask('Ubuntu', { fresh: true })
+    await ask(distro, { fresh: true })
     expect(reads.count).toBe(2)
-    expect(await runAsWslUserAct('Ubuntu', () => ask())).toBeNull()
+    expect(await runAsWslUserAct(distro, () => ask())).toBeNull()
     expect(reads.count).toBe(2)
   })
 })
