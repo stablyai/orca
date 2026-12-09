@@ -17,6 +17,8 @@ import {
   writeBotBudgetPolicy
 } from './bot-budget-policy'
 import { botBudgetScheduledQueueFailure } from './bot-budget-scheduled-refusal'
+import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { botBudgetSubmissionStatus } from './bot-budget-admission'
 import {
   normalizeBudgetHandoverFailure,
   StructuredAgentSessionBudgetBlocked
@@ -120,9 +122,30 @@ it('persists a scheduled budget refusal without replaying it or withdrawing anot
     })
     const status = readBotBudgetStatus(db, 'bot', now)
     expect(status.reason).toBe('accounting_unavailable')
+    const original = botBudgetAdmissionRefusal(status)
+    if (!original) {
+      throw new Error('the handover must retain its original budget refusal')
+    }
+    transaction(() =>
+      recordBotBudgetUnavailable(db, {
+        botId: 'bot',
+        sourceId: 'unsupported-worker',
+        now: now + 1,
+        active: false
+      })
+    )
+    const refreshed = botBudgetSubmissionStatus(db, target, 'send', now + 86_400_000, undefined, {
+      kind: 'bot',
+      botId: 'bot',
+      chatSessionId: 'chat'
+    })
+    expect(refreshed?.reason).toBe('available')
+    if (!refreshed) {
+      throw new Error('the next-day status must remain readable')
+    }
     const refusal = normalizeBudgetHandoverFailure(
       body,
-      new StructuredAgentSessionBudgetBlocked(status, 'send')
+      new StructuredAgentSessionBudgetBlocked(refreshed, 'send', original.refusal)
     )
     if (!(refusal instanceof StructuredAgentSessionInputNotAdmitted) || !refusal.outcome) {
       throw new Error('scheduled budget refusal must be a proven unwritten rejection')

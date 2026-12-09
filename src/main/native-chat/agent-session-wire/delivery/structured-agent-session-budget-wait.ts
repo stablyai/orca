@@ -18,13 +18,18 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalReference,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Proven unwritten input waits without acquiring another provider or account. */
 export class StructuredAgentSessionBudgetBlocked extends StructuredAgentSessionInputNotAdmitted {
   constructor(
     readonly status: BotDailyBudgetStatus,
-    readonly clientMessageId: string
+    readonly clientMessageId: string,
+    readonly refusal: AgentSessionWireRefusal | null = botBudgetAdmissionRefusal(status)?.refusal ??
+      null
   ) {
     super()
   }
@@ -65,7 +70,7 @@ export async function rethrowStructuredAgentSessionBudgetRefusal(
   if (isBotBudgetAdmissionRefusal(error)) {
     const status = await readStructuredAgentSessionBudget(journal, clientMessageId)
     if (status) {
-      throw new StructuredAgentSessionBudgetBlocked(status, clientMessageId)
+      throw new StructuredAgentSessionBudgetBlocked(status, clientMessageId, error.refusal)
     }
   }
   throw error
@@ -78,13 +83,13 @@ export function normalizeBudgetHandoverFailure(
   if (!(error instanceof StructuredAgentSessionBudgetBlocked) || body.origin !== 'automation-run') {
     return error
   }
-  const refusal = botBudgetAdmissionRefusal(error.status)
+  const refusal = error.refusal
   return refusal
     ? new StructuredAgentSessionInputNotAdmitted({
         state: 'rejected',
         ...agentSessionFailureWords(
           agentSessionFailureFact('startFailed', {
-            refusal: agentSessionRefusalReference(refusal.refusal),
+            refusal: agentSessionRefusalReference(refusal),
             neverReachedAgent: true
           }),
           { surface: 'rejection' }
