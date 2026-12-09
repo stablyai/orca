@@ -243,6 +243,15 @@ export function botChatRecordRow(
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...(turn
+      ? {
+          lastTurn: {
+            state: turn.state,
+            at: turn.at,
+            ...(turn.outcome ? { outcome: turn.outcome } : {})
+          }
+        }
+      : {}),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }
