@@ -9,7 +9,11 @@ import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-reg
 export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
 /** Prefix of every deferral that tells renderers a distro runs, so they re-ask what it refused. */
 export const RENDERER_REASK_DEFERRAL_PREFIX = 'renderer-reask:'
-/** After this long the poll stops serving a re-ask; window focus or a new refusal still do. */
+/**
+ * After this long the poll stops serving a re-ask. A repeat refusal from the same distro and
+ * reader is a no-op and does not revive it; window focus, a different reader or distro, or the
+ * user's Retry (which may start the distro) still bring a check back.
+ */
 export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
 
 type RendererReask = {
