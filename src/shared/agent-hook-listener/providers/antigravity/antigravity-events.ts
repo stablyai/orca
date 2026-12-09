@@ -274,7 +274,7 @@ export function normalizeAntigravityEvent(
   const failed = stateName === 'done' && stopFailed
   const stopError = failed ? readFirstString(hookPayload, ['error']) : undefined
   const model =
-    readFirstString(hookPayload, ['model', 'modelId', 'model_id']) ??
+    readFirstString(hookPayload, ['model', 'modelId', 'model_id', 'modelName']) ??
     (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.payload.model : undefined)
   const resetsTurn = isNewTurnEvent('antigravity', eventName)
   // Cache prompts per turn instead of rescanning large transcripts per hook.
