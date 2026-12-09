@@ -2531,7 +2531,8 @@ fn compute_prompt_standing(
 }
 
 fn newest_turn_opener(ctx: &mut StatusContext<'_>) -> Result<Value, ReadError> {
-    for (it, _) in ctx.select_items(false, &["prompt=1"], &[], "", false, false, None)? {
+    let mut stream = ctx.item_stream(&["prompt=1"], &[], "", false);
+    while let Some((it, _)) = stream.next(ctx)? {
         if is_root_item(&it) && it["turnScope"]["kind"].as_str() != Some("turn") {
             let iid = it["itemId"].as_str().unwrap_or("");
             return Ok(ctx.displayed(iid)?.unwrap_or(it));
