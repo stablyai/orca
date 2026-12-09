@@ -34,7 +34,16 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
+  draft?: 'source' | 'preview'
 }
+
+const markdownDraft = String.raw`**Check the model.** Is $v=\frac{d}{t}$ the right speed?
+
+$$
+d = \sqrt{x^2 + y^2}
+$$
+
+- Compare against the baseline.`
 
 const limitHit: UsageLimitFixtureState = {
   agent: 'Codex',
@@ -140,7 +149,16 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
 
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false,
+    draft
+  }: Scene
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
@@ -164,7 +182,7 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: <RealComposer initialDraft={draft ? markdownDraft : undefined} />,
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -175,6 +193,11 @@ function scene(
     ),
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
+      if (draft === 'preview') {
+        frame
+          .querySelector<HTMLButtonElement>('[data-composer-control="markdown-preview"] button')
+          ?.click()
+      }
       await (prompt === 'folded' ? foldQuestion(frame) : bare ? undefined : showJumpToLatest(frame))
     }
   })
@@ -220,3 +243,7 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+export const markdownSource720 = scene(720, { usage: back, draft: 'source' })
+export const markdownPreview320 = scene(320, { usage: back, draft: 'preview' })
+export const markdownPreview390 = scene(390, { usage: back, draft: 'preview' })
+export const markdownPreview720 = scene(720, { usage: back, draft: 'preview' })

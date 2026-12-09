@@ -1,3 +1,7 @@
+[data-composer-field][data-markdown-preview] [data-native-chat-prompt-editor] {
+  display: none;
+}
+
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
 /* Bold and headings stand out by weight alone, in the text color around them (body text in
    replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
