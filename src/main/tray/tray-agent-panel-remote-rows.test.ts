@@ -65,6 +65,14 @@ describe('parseServerWorktreeRows', () => {
     // The same evidence seen again keeps its first receipt, so a quiet pane still ages.
     const [again] = parseServerWorktreeRows('env-1', [worktree([agent()])], receipts, 90_000)
     expect(again.agents[0].mirroredEvidenceReceivedAt).toBe(50_000)
+
+    // A receipt keeps only its clocks, and goes once the server stops listing its pane.
+    expect(receipts.get(`tab-1:${LEAF}`)).toEqual({
+      updatedAt: 1_000,
+      mirroredEvidenceReceivedAt: 50_000
+    })
+    parseServerWorktreeRows('env-1', [worktree([])], receipts, 95_000)
+    expect(receipts.size).toBe(0)
   })
 })
 

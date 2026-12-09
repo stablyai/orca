@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
+import {
+  AGENT_STATUS_STATES,
+  type AgentStatusEntry
+} from '../../shared/agent-status/contracts/agent-status-types'
 import { withMirroredEvidenceReceipt } from '../../shared/agent-status/contracts/agent-status-freshness'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -29,6 +32,7 @@ const ServerAgentRowSchema = lazyZodSchema(() =>
     parentPaneKey: z.string().nullable(),
     state: z.enum(AGENT_STATUS_STATES),
     updatedAt: z.number(),
+    evidenceObservedAt: z.number().optional(),
     stateStartedAt: z.number(),
     toolName: z.string().nullable(),
     toolInput: z.string().nullable(),
@@ -58,7 +62,11 @@ const ServerWorktreeRowSchema = lazyZodSchema(() =>
   })
 )
 
-type ReceiptClocks = { updatedAt: number; mirroredEvidenceReceivedAt?: number }
+// Only the clocks a receipt is compared on; never the prompt or tool input.
+type ReceiptClocks = Pick<
+  AgentStatusEntry,
+  'updatedAt' | 'evidenceObservedAt' | 'mirroredEvidenceReceivedAt'
+>
 
 /** The key this desktop mirrors a server terminal pane under, where its reads are kept. */
 function localPaneKeyOf(serverPaneKey: string): string | undefined {
@@ -66,6 +74,7 @@ function localPaneKeyOf(serverPaneKey: string): string | undefined {
   return pane ? makePaneKey(toWebTerminalSurfaceTabId(pane.tabId), pane.leafId) : undefined
 }
 
+/** One server's rows; `receipts` is that server's, by pane key, and keeps only panes this reply lists. */
 export function parseServerWorktreeRows(
   environmentId: string,
   rows: readonly unknown[],
@@ -75,6 +84,7 @@ export function parseServerWorktreeRows(
   // Server-relative local/SSH hosts collapse to the server id, matching the desktop sidebar.
   const hostId = toRuntimeExecutionHostId(environmentId)
   const parsed: TrayAgentPanelWorktreeRow[] = []
+  const listed = new Set<string>()
   for (const raw of rows) {
     const worktree = ServerWorktreeRowSchema.safeParse(raw)
     if (!worktree.success) {
@@ -87,17 +97,28 @@ export function parseServerWorktreeRows(
         continue
       }
       const { activity, ...row } = agent.data
-      const receiptKey = `${environmentId}\0${row.paneKey}`
       // The server's clock is not this one; freshness runs from when this desktop received the row.
-      const received = withMirroredEvidenceReceipt(row, receipts.get(receiptKey), now)
-      receipts.set(receiptKey, received)
+      const clocks = withMirroredEvidenceReceipt<ReceiptClocks>(
+        { updatedAt: row.updatedAt, evidenceObservedAt: row.evidenceObservedAt },
+        receipts.get(row.paneKey),
+        now
+      )
+      listed.add(row.paneKey)
+      receipts.set(row.paneKey, clocks)
       agents.push({
-        ...received,
+        ...row,
+        mirroredEvidenceReceivedAt: clocks.mirroredEvidenceReceivedAt,
         localPaneKey: localPaneKeyOf(row.paneKey),
         serverUnread: activity?.unread === true
       })
     }
     parsed.push({ ...worktree.data, hostId, agents })
+  }
+  // A pane the server no longer lists drops its receipt.
+  for (const paneKey of receipts.keys()) {
+    if (!listed.has(paneKey)) {
+      receipts.delete(paneKey)
+    }
   }
   return parsed
 }
@@ -108,7 +129,8 @@ export class TrayAgentPanelRemoteRows {
   private readonly rowsByServer = new Map<string, TrayAgentPanelWorktreeRow[]>()
   private readonly labels = new Map<string, string>()
   private readonly watches = new Map<string, MobileDesktopRelayHostWatch>()
-  private readonly receipts = new Map<string, ReceiptClocks>()
+  // First receipts by server, then pane. They outlive a panel close so a quiet pane keeps aging.
+  private readonly receipts = new Map<string, Map<string, ReceiptClocks>>()
   // The newest worktree.ps request per server; older or pre-removal replies are dropped.
   private readonly latestRequest = new Map<string, number>()
   private requestCount = 0
@@ -164,6 +186,13 @@ export class TrayAgentPanelRemoteRows {
     this.live = live
     for (const server of servers) {
       this.labels.set(server.hostId, server.label)
+    }
+    // An unpaired server's receipts go; one that is only unavailable for now keeps them.
+    const paired = new Set(servers.map((server) => server.environmentId))
+    for (const environmentId of this.receipts.keys()) {
+      if (!paired.has(environmentId)) {
+        this.receipts.delete(environmentId)
+      }
     }
     const known = [
       ...this.rowsByServer.keys(),
@@ -230,9 +259,11 @@ export class TrayAgentPanelRemoteRows {
       if (!fetched || !this.onChange || this.latestRequest.get(server.environmentId) !== request) {
         return
       }
+      const receipts = this.receipts.get(server.environmentId) ?? new Map<string, ReceiptClocks>()
+      this.receipts.set(server.environmentId, receipts)
       this.rowsByServer.set(
         server.environmentId,
-        parseServerWorktreeRows(server.environmentId, fetched.rows, this.receipts, Date.now())
+        parseServerWorktreeRows(server.environmentId, fetched.rows, receipts, Date.now())
       )
       this.onChange()
     } catch (error) {
