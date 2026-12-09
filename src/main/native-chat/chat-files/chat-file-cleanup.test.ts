@@ -535,6 +535,12 @@ describe('chat-file-cleanup', () => {
             return true
           },
           removeForChat: async () => undefined
+        },
+        {
+          name: 'noop-other-strip',
+          appliesToStrip: () => false,
+          stripAtRest: async () => false,
+          removeForChat: async () => undefined
         }
       ]
     })

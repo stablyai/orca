@@ -104,8 +104,8 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     })
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
-  // Rotate starting offset across sweeps so a persistent failing prefix never starves later records.
-  let stripCursor = 0
+  // Rotate starting offset per strip entry so a persistent failing prefix never starves later records.
+  const stripCursors = new Map<string, number>()
 
   const isAtRest = (
     record: ChatFileCleanupRecord | null | undefined
@@ -247,35 +247,31 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
     if (!records || records.length === 0) {
       return result
     }
-    const stripFailures = new Map<string, number>()
-    const canStrip = (e: ChatFileCleanupEntry) =>
-      (stripFailures.get(e.name) ?? 0) < MAX_FAILURES_PER_ENTRY
-    const startAt = stripCursor % records.length
-    for (let i = 0; i < records.length; i += 1) {
-      if (isStopped() || ops >= MAX_OPERATIONS_PER_RUN || !strippers.some(canStrip)) {
-        break
-      }
-      const index = (startAt + i) % records.length
-      stripCursor = (index + 1) % records.length
-      const record = records[index]
-      if (++visited % YIELD_EVERY === 0) {
-        await yieldToEventLoop()
-      }
-      if (!isAtRest(record)) {
-        continue
-      }
-      const applicable = strippers.filter(
-        (entry) => canStrip(entry) && (!entry.appliesToStrip || entry.appliesToStrip(record))
-      )
-      if (applicable.length === 0) {
-        continue
-      }
-      await deps.serialize(record.sessionId, async () => {
-        const current = deps.getRecord(record.sessionId)
-        if (!isAtRest(current)) {
-          return
+    for (const entry of strippers) {
+      let entryFailures = 0
+      const startAt = (stripCursors.get(entry.name) ?? 0) % records.length
+      for (let i = 0; i < records.length; i += 1) {
+        if (
+          isStopped() ||
+          ops >= MAX_OPERATIONS_PER_RUN ||
+          entryFailures >= MAX_FAILURES_PER_ENTRY
+        ) {
+          break
         }
-        for (const entry of applicable) {
+        const index = (startAt + i) % records.length
+        stripCursors.set(entry.name, (index + 1) % records.length)
+        const record = records[index]
+        if (++visited % YIELD_EVERY === 0) {
+          await yieldToEventLoop()
+        }
+        if (!isAtRest(record) || (entry.appliesToStrip && !entry.appliesToStrip(record))) {
+          continue
+        }
+        await deps.serialize(record.sessionId, async () => {
+          const current = deps.getRecord(record.sessionId)
+          if (!isAtRest(current)) {
+            return
+          }
           try {
             const changed = await entry.stripAtRest!(current)
             if (changed !== false) {
@@ -284,8 +280,8 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
             }
           } catch (error) {
             result.failed += 1
+            entryFailures += 1
             ops += 1
-            stripFailures.set(entry.name, (stripFailures.get(entry.name) ?? 0) + 1)
             deps.logger.warn('chat file strip during sweep failed', {
               scope: 'chatFiles.sweep',
               entry: entry.name,
@@ -293,8 +289,8 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
               error
             })
           }
-        }
-      })
+        })
+      }
     }
 
     return result
