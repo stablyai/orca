@@ -225,6 +225,57 @@ describe('a drive saved as a running distro share', () => {
     expect(runProcess).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the vanished-key check armed through a failed run, until a run succeeds', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    vi.setSystemTime(START + MINUTE)
+    lastKnown.isWslBackedPath('L:\\repo')
+    // Outside Orca: `net use L: /delete`, then `subst L: C:\work`; PowerShell fails the first time.
+    persistent.delete('L')
+    runProcess.mockResolvedValue({ code: 1, timedOut: false, stdout: '' })
+    vi.setSystemTime(START + MINUTE + 1_000)
+    await (await import('./wsl-unc-access-gate')).blockedWslDistroForPath('L:\\repo')
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(true)
+    // Past the classifier's failure backoff, the next due read retries.
+    classifierSays('L|Fixed|')
+    vi.setSystemTime(START + 2 * MINUTE + 2_000)
+    lastKnown.isWslBackedPath('L:\\repo')
+    await vi.waitFor(() => expect(lastKnown.isWslBackedPath('L:\\repo')).toBe(false))
+    expect(runProcess).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses a persistent remap that lands while a run is already in flight', async () => {
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    await classifiedAsUbuntu(['M'])
+    vi.setSystemTime(START + MINUTE)
+    // M's timed run (Debian is stopped) is in flight, answering from before the remap.
+    const finish = classifierWaits(`L||${UBUNTU}\r\nM||${UBUNTU}`)
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    lastKnown.isWslBackedPath('M:\\repo')
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledTimes(1))
+    persistent.set('L', DEBIAN)
+    // The gate reads the new registry value and joins that run before it settles.
+    const read = refusedRead('L:\\src\\app')
+    await new Promise((resolve) => setImmediate(resolve))
+    finish()
+    expect(await read).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts the registry spelling when the classifier garbles a name, instead of rerunning', async () => {
+    seenRunning.add('Debian')
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    // Remapped to a distro named outside the console code page; PowerShell's output mangles it.
+    persistent.set('L', '\\\\wsl.localhost\\Ünïcode')
+    classifierSays('L||\\\\wsl.localhost\\Ãœnã¯code')
+    await readStorm(10, ['L'], START + MINUTE)
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Ünïcode')
+  })
+
   it('reads the registry at most once a second for a sweep over many paths', async () => {
     await classifiedAsUbuntu(['L'], { persistent: true })
     const lastKnown = await import('./wsl-mapped-drive-last-known')

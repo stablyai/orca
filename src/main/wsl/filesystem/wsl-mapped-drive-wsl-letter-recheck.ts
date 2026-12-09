@@ -165,11 +165,18 @@ function runForAllWslLetters(): Promise<void> {
     const letters = wslMappedDriveAnswers()
       .filter(({ letter }) => wslMappedDriveLastKnownWslShare(letter) !== null)
       .map(({ letter }) => letter)
+    const classifiedBefore = new Map(
+      letters.map((letter) => [letter, driveLetterClassifiedAt(letter)])
+    )
     const kinds = await classifyDriveLetters(letters, undefined, 0).catch(() => null)
     if (!kinds) {
       return
     }
     for (const letter of letters) {
+      // A failed run (it resolves with the old answers) settles nothing: the letter keeps its flags.
+      if (driveLetterClassifiedAt(letter) === classifiedBefore.get(letter)) {
+        continue
+      }
       // The classifier's answer now stands; a key seen again re-arms the vanished-key check.
       seenPersistent.delete(letter)
       const named = kinds.some((kind) => kind.letter === letter && kind.share !== null)
@@ -214,17 +221,17 @@ export async function confirmWslMappedDriveLetter(
     return
   }
   const letter = letterOfPath(path)
-  const classifiedAt = letter ? driveLetterClassifiedAt(letter) : undefined
-  await runForAllWslLetters()
-  const saved = letter ? wslMappedDriveLastKnownWslShare(letter) : null
-  if (!letter || !saved || driveLetterClassifiedAt(letter) !== classifiedAt) {
+  if (!letter) {
     return
   }
-  // The classifier didn't answer: the registry names the mapping its script would have read first,
-  // so the gate decides on that rather than let reads through on the old share.
+  await runForAllWslLetters()
+  // The registry names the mapping the classifier's script reads first. Where the run left another
+  // answer (it failed, it was a run already in flight when the drive was remapped, or it garbled a
+  // name), the gate decides on the registry's, rather than let reads through on the old share.
   registryReads.delete(letter)
   const persistent = readRegistryShare(letter, now)
-  if (typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
+  const saved = wslMappedDriveLastKnownWslShare(letter)
+  if (saved && typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
     rememberWslMappedDriveRead(letter, persistent.share, now)
   }
 }
