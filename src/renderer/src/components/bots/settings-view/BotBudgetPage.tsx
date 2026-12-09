@@ -11,8 +11,13 @@ import type {
   BotDailyBudgetReason,
   BotDailyBudgetStatus
 } from '../../../../../shared/bots/bot-daily-budget'
-import { botBudgetDay, parseBotBudgetUsd } from '../../../../../shared/bots/bot-budget-calendar'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import {
+  readBotBudgetSettings,
+  saveBotBudgetDraft,
+  validateBotBudgetDraft,
+  type BotBudgetPolicyDraft
+} from './bot-budget-settings-requests'
 
 const USD_FORMAT: Intl.NumberFormatOptions = {
   style: 'currency',
@@ -29,20 +34,13 @@ function useBotBudget(bot: Bot) {
   const load = useCallback(async () => {
     const read = ++reads.current
     setLoading(true)
-    try {
-      const next = await callBotRpc<BotDailyBudgetStatus>({ hostId }, 'bots.budget', { botId })
-      if (read === reads.current) {
-        setStatus(next)
-        setError(false)
+    const result = await readBotBudgetSettings({ hostId, id: botId })
+    if (read === reads.current) {
+      if (result.ok) {
+        setStatus(result.status)
       }
-    } catch {
-      if (read === reads.current) {
-        setError(true)
-      }
-    } finally {
-      if (read === reads.current) {
-        setLoading(false)
-      }
+      setError(!result.ok)
+      setLoading(false)
     }
   }, [botId, hostId])
   useEffect(() => {
@@ -54,12 +52,7 @@ function useBotBudget(bot: Bot) {
       reads.current += 1
     }
   }, [botId, hostId, load])
-  const save = async (policy: {
-    enabled: boolean
-    limitUsd: string
-    timezone: string
-    expectedRevision: number
-  }) => {
+  const save = async (policy: BotBudgetPolicyDraft) => {
     const next = await callBotRpc<BotDailyBudgetStatus>({ hostId }, 'bots.budget.set', {
       botId,
       ...policy
@@ -189,46 +182,37 @@ export function BotBudgetPolicyForm({
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
-    setInvalid(null)
-    try {
-      try {
-        parseBotBudgetUsd(limitUsd.trim())
-      } catch {
-        setInvalid('limit')
-        throw new Error(
-          t(
-            'bots.budget.invalidLimit',
-            'Enter a positive USD amount with up to six decimal places.'
-          )
-        )
-      }
-      try {
-        botBudgetDay(Date.now(), timezone.trim())
-      } catch {
-        setInvalid('timezone')
-        throw new Error(
-          t(
-            'bots.budget.invalidTimezone',
-            'Enter a valid IANA time zone, such as America/Sao_Paulo.'
-          )
-        )
-      }
-      setSaving(true)
-      await save({
-        enabled,
-        limitUsd: limitUsd.trim(),
-        timezone: timezone.trim(),
-        expectedRevision: status.policy?.revision ?? 0
-      })
-    } catch (failure) {
+    const problem = validateBotBudgetDraft(limitUsd, timezone)
+    setInvalid(problem)
+    if (problem !== null) {
       setError(
-        failure instanceof Error
-          ? failure.message
+        problem === 'limit'
+          ? t(
+              'bots.budget.invalidLimit',
+              'Enter a positive USD amount with up to six decimal places.'
+            )
+          : t(
+              'bots.budget.invalidTimezone',
+              'Enter a valid IANA time zone, such as America/Sao_Paulo.'
+            )
+      )
+      return
+    }
+    setSaving(true)
+    const result = await saveBotBudgetDraft(save, {
+      enabled,
+      limitUsd: limitUsd.trim(),
+      timezone: timezone.trim(),
+      expectedRevision: status.policy?.revision ?? 0
+    })
+    if (!result.ok) {
+      setError(
+        result.error instanceof Error
+          ? result.error.message
           : t('bots.budget.saveFailed', 'Could not save the budget. Refresh and try again.')
       )
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
   return (
     <form onSubmit={(event) => void submit(event)} className="flex min-w-0 flex-col gap-3">
