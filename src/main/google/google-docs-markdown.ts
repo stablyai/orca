@@ -227,7 +227,10 @@ export function markdownToDocText(markdown: string): MarkdownText {
     ) {
       open = false
     } else if (heading) {
-      push(heading[2] ?? '', { heading: heading[1]?.length ?? 1 })
+      // The optional closing run of #s is syntax; `C#` and `\#` stay text.
+      push((heading[2] ?? '').replace(/(?<=^|[ \t])#+$/, '').trimEnd(), {
+        heading: heading[1]?.length ?? 1
+      })
       open = false
     } else if (item) {
       // Nesting goes in as leading tabs, which Docs turns into list levels.
