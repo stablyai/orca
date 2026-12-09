@@ -88,7 +88,10 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
-export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = ['aiVault:scanProgress'] as const
+export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'aiVault:scanProgress',
+  'aiVault:scanPartialSessions'
+] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
 
