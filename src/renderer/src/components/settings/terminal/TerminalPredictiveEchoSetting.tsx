@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
@@ -144,36 +144,55 @@ export function TerminalPredictiveEchoSetting({
     settings.terminalRemotePredictiveEchoStyle
   )
 
+  const pendingHostEditsRef = useRef<Map<ExecutionHostId, PredictiveEchoMode | null>>(new Map())
+
+  useLayoutEffect(() => {
+    const pending = pendingHostEditsRef.current
+    for (const [hostId, expected] of pending) {
+      const current = getHostSettingOverride(settings, hostId, 'terminalRemotePredictiveEcho')
+      if ((expected === null && current === undefined) || current === expected) {
+        pending.delete(hostId)
+      }
+    }
+  }, [settings])
+
+  const commitHostEdits = (nextMode: PredictiveEchoMode | null): void => {
+    const pending = pendingHostEditsRef.current
+    for (const hostId of activeHostIds) {
+      pending.set(hostId, nextMode)
+    }
+    let nextOverrides = settings.hostSettingOverrides
+    for (const [hostId, value] of pending) {
+      nextOverrides =
+        value === null
+          ? clearHostSettingOverride(
+              { hostSettingOverrides: nextOverrides },
+              hostId,
+              'terminalRemotePredictiveEcho'
+            )
+          : setHostSettingOverride(
+              { hostSettingOverrides: nextOverrides },
+              hostId,
+              'terminalRemotePredictiveEcho',
+              value
+            )
+    }
+    updateSettings({ hostSettingOverrides: nextOverrides })
+  }
+
   const handleModeChange = (nextMode: PredictiveEchoMode): void => {
     if (!editingHost) {
       updateSettings({ terminalRemotePredictiveEcho: nextMode })
       return
     }
-    let nextOverrides = settings.hostSettingOverrides
-    for (const hostId of activeHostIds) {
-      nextOverrides = setHostSettingOverride(
-        { hostSettingOverrides: nextOverrides },
-        hostId,
-        'terminalRemotePredictiveEcho',
-        nextMode
-      )
-    }
-    updateSettings({ hostSettingOverrides: nextOverrides })
+    commitHostEdits(nextMode)
   }
 
   const handleResetOverride = (): void => {
     if (!editingHost) {
       return
     }
-    let nextOverrides = settings.hostSettingOverrides
-    for (const hostId of activeHostIds) {
-      nextOverrides = clearHostSettingOverride(
-        { hostSettingOverrides: nextOverrides },
-        hostId,
-        'terminalRemotePredictiveEcho'
-      )
-    }
-    updateSettings({ hostSettingOverrides: nextOverrides })
+    commitHostEdits(null)
   }
 
   const modeDescription =
