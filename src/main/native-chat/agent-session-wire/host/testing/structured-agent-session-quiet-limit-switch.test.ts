@@ -9,12 +9,16 @@ import type {
 import type { StructuredAgentSessionRequestFailure } from '../../observations/structured-agent-session-request-failures'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
+import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -67,7 +71,9 @@ let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
 /** A visible Claude chat with continue-after-limit and automatic switching on. */
-async function quietSwitchChat(options: { switching?: () => boolean; startAt?: number } = {}) {
+async function quietSwitchChat(
+  options: { switching?: () => boolean; continuing?: () => boolean; startAt?: number } = {}
+) {
   let clock = options.startAt ?? NOW
   let launchHome = HOME_A
   let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
@@ -89,7 +95,7 @@ async function quietSwitchChat(options: { switching?: () => boolean; startAt?: n
     hostDeps: { launchAccountHome: async () => launchHome },
     usageLimitAutoContinue: {
       isAccountSwitchingEnabled: options.switching ?? (() => true),
-      isEnabled: () => true,
+      isEnabled: options.continuing ?? (() => true),
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -260,6 +266,41 @@ it("delivers the held failure at once when the person's own message is admitted"
   const sent = rig!.send('do something else')
   expect(await sent.result).toMatchObject({ ok: true })
   expect(chat.failures).toHaveLength(1)
+  // Its completion too, though the chat has moved on to the new message.
+  expect(chat.completions).toEqual(['superseded:failure'])
+})
+
+it("settles quietly when the person's own Continue takes the held turn on", async () => {
+  const chat = await quietSwitchChat()
+  await chat.startTurn('resumed')
+  const turnItemId = await chat.fail('resumed', NOW + 3_600_000)
+  const body = hostTestMessage(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+  const fields = {
+    body: agentSessionMessagePayload(body),
+    usageLimitContinuationOfTurnItemId: turnItemId
+  }
+  const sent = await chat.host.send(QUEUED_RIG_CALLER, {
+    envelope: rig!.envelope(fields, 'agentSession.send', hostTestOperationId()),
+    ...fields,
+    body,
+    userSend: true
+  })
+  expect(sent).toMatchObject({ ok: true })
+  await chat.host.usageLimitContinue.tick()
+  await chat.publish()
+  expect(chat.failures.filter((f) => f.id === turnItemId)).toEqual([])
+  expect(chat.completions.filter((c) => c.startsWith('resumed:'))).toEqual([])
+})
+
+it('reads a held failure again from the journal when its chat closed before release', async () => {
+  const chat = await quietSwitchChat()
+  await chat.startTurn('closed')
+  const turnItemId = await chat.fail('closed', NOW + 3_600_000)
+  await rig!.store.setSessionTabVisibility(SESSION, false)
+  await chat.host.close(SESSION, 'user-close')
+  await chat.host.usageLimitContinue.tick()
+  await eventually(() => expect(chat.failures.map((f) => f.id)).toEqual([turnItemId]))
+  expect(await chat.failures[0].read()).toBeTruthy()
 })
 
 it('holds nothing with switching off: the failure and its completion arrive as the turn ends', async () => {
@@ -271,8 +312,10 @@ it('holds nothing with switching off: the failure and its completion arrive as t
   expect(chat.failures).toHaveLength(1)
 })
 
-it('replays a failure that ended before this process once, on the first pass only', async () => {
-  const chat = await quietSwitchChat({ startAt: NOW + 60_000 })
+it('replays a failure that ended before this process once, whenever the sweep first reads it', async () => {
+  // Continue-after-limit was turned off since: the failure a quit held is still owed.
+  const chat = await quietSwitchChat({ startAt: NOW + 60_000, continuing: () => false })
+  await chat.host.usageLimitContinue.tick()
   await chat.journal.appendItem(
     { provider: 'orca', clientMessageId: 'before-quit' },
     { kind: 'turn', turnId: 'before-quit', providerTurnId: 'before-quit', state: 'running' },

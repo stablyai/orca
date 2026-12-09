@@ -272,6 +272,8 @@ export type StructuredAgentSessionHostDeps = {
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
+  /** Any send the session admitted (not queued), with the usage-limit turn it continues, if any. */
+  onSendAdmitted?: (sessionId: string, continuationOfTurnItemId: string | undefined) => void
   /** Advisory tab-hidden notice; failures are logged. */
   onSessionTabHidden?: (sessionId: string, tabId?: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */
