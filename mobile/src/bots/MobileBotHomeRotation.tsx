@@ -101,6 +101,12 @@ export function MobileBotHomeRotation(props: {
           disabled={disabled}
           onChange={(value) => form.change('saveOpenItems', value)}
         />
+        <SwitchRow
+          label={t('bots.homeRotation.summary', 'Summarize Home context before rotating')}
+          value={form.draft.summarizeContext}
+          disabled={disabled}
+          onChange={(value) => form.change('summarizeContext', value)}
+        />
       </SettingsSection>
       <SettingsNote>
         {t(
@@ -112,6 +118,12 @@ export function MobileBotHomeRotation(props: {
         {t(
           'bots.homeRotation.checkpointHelp',
           'Saves up to 20 item titles in memory. This is not a summary of the conversation. A save failure postpones rotation.'
+        )}
+      </SettingsNote>
+      <SettingsNote>
+        {t(
+          'bots.homeRotation.summaryHelp',
+          'Uses the bot’s agent with tools disabled and consumes tokens. Summarizes a bounded recent excerpt, not the entire history. Failure or new activity postpones rotation; retries wait at least 15 minutes. The generated snapshot stays in memory and may be inaccurate.'
         )}
       </SettingsNote>
       {form.dirty && !form.valid ? (

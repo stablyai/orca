@@ -114,6 +114,15 @@ export function BotHomeRotationSection({ bot }: { bot: Bot }): React.JSX.Element
           checked={form.draft.saveOpenItems}
           onChange={() => form.change('saveOpenItems', !form.draft.saveOpenItems)}
         />
+        <SettingsSwitchRow
+          label={t('bots.homeRotation.summary', 'Summarize Home context before rotating')}
+          description={t(
+            'bots.homeRotation.summaryHelp',
+            'Uses the bot’s agent with tools disabled and consumes tokens. Summarizes a bounded recent excerpt, not the entire history. Failure or new activity postpones rotation; retries wait at least 15 minutes. The generated snapshot stays in memory and may be inaccurate.'
+          )}
+          checked={form.draft.summarizeContext}
+          onChange={() => form.change('summarizeContext', !form.draft.summarizeContext)}
+        />
         {form.dirty && !form.valid ? (
           <p role="alert" className="text-xs text-destructive">
             {t(
