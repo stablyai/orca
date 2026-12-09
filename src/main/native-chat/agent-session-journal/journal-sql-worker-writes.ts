@@ -1,7 +1,10 @@
 import { lstatSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type Database from '../../sqlite/sync-database'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import { JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX } from './database/journal-submission-window-indexes'
+import { hasJournalTableIndex } from './journal-sql-index-presence'
 import { runJournalTransaction } from './database/journal-database'
 import {
   initializeJournalDomainDatabase,
@@ -99,6 +102,31 @@ export function journalDestinationMatches(
   return JSON.stringify(destination) === JSON.stringify({ main, wal })
 }
 
+function ensureJournalSwitchIndexesBeforeBatch(
+  db: Database.Database,
+  list: readonly JournalSqlWriteRequest[]
+): void {
+  const hasSwitchDivider = list.some(
+    (request) =>
+      request.command.type === 'write' &&
+      request.command.command.operation.kind === 'item' &&
+      request.command.command.operation.body.kind === 'status' &&
+      request.command.command.operation.body.presentation ===
+        AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+  )
+  if (
+    !hasSwitchDivider ||
+    hasJournalTableIndex(db, 'journal_submission_attempts', 'journal_submission_accepted_fence')
+  ) {
+    return
+  }
+  try {
+    db.exec(JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX)
+  } catch {
+    /* Best-effort DDL: the fallback query stays exact when index creation cannot run. */
+  }
+}
+
 export async function runJournalSqlWorkerWrites(
   context: JournalSqlWriteContext,
   writer: JournalSqlBatch,
@@ -120,6 +148,7 @@ export async function runJournalSqlWorkerWrites(
       }
       return { responses, rolledBack: false, fault }
     }
+    ensureJournalSwitchIndexesBeforeBatch(context.database, list)
     const apply = (request: JournalSqlWriteRequest) => applyJournalSqlWriteRequest(context, request)
     const database = context.database
     const result = await writer.run(

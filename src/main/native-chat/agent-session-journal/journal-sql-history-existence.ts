@@ -87,42 +87,26 @@ export function hasAcceptedOrdinarySubmissionAfter(
   beforeFence: number,
   excludeItemId: string
 ): boolean {
-  // Seeks the fence range, so a long chat's accepted sends from before the switch are never visited.
-  const ranged = hasJournalTableIndex(
+  // Seeks the fence range when built; falls back to the accepted-send index with the exact same predicate.
+  const indexName = hasJournalTableIndex(
     db,
     'journal_submission_attempts',
     'journal_submission_accepted_fence'
   )
-  // Until that index is built: walk accepted sends newest-first and stop at the first pre-switch settle fence.
-  const rows = ranged
-    ? db
-        .prepare(
-          `SELECT item_id, dispatch_fence, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
-            FROM journal_submission_attempts INDEXED BY journal_submission_accepted_fence
-            WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-              AND accepted_sequence IS NOT NULL AND item_id<>?
-              AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?`
-        )
-        .iterate(target.sessionId, target.epoch, excludeItemId, minFence, beforeFence)
-    : db
-        .prepare(
-          `SELECT item_id, dispatch_fence, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
-            FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
-            WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-              AND accepted_sequence IS NOT NULL AND item_id<>?
-            ORDER BY accepted_sequence DESC`
-        )
-        .iterate(target.sessionId, target.epoch, excludeItemId)
+    ? 'journal_submission_accepted_fence'
+    : 'journal_submission_acceptance'
+  const rows = db
+    .prepare(
+      `SELECT item_id, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
+        FROM journal_submission_attempts INDEXED BY ${indexName}
+        WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
+          AND accepted_sequence IS NOT NULL AND item_id<>?
+          AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?`
+    )
+    .iterate(target.sessionId, target.epoch, excludeItemId, minFence, beforeFence)
   let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   for (const row of rows) {
-    if (!ranged && Number(row.dispatch_fence) < minFence) {
-      break
-    }
-    const rowFence = Number(row.effective_fence)
-    if (rowFence < minFence || rowFence >= beforeFence) {
-      continue
-    }
     const itemId = String(row.item_id)
     attemptBodyStmt ??= db.prepare(
       `SELECT admission_body_json FROM journal_submission_attempts
