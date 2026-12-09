@@ -39,17 +39,14 @@ function trimBlankLines(lines: string[], start = 0, end = lines.length): string 
   return lines.slice(start, end).join('\n')
 }
 
-function isNote(line: string, prefix: string): boolean {
-  return line.startsWith(prefix) && line.endsWith(']')
-}
+const isNote = (line: string, prefix: string): boolean =>
+  line.startsWith(prefix) && line.endsWith(']')
 
-function isMailPadding(line: string): boolean {
-  return !line.trim() || isNote(line, '[Agent mail. ') || isNote(line, '[Orca: ')
-}
+const isMailPadding = (line: string): boolean =>
+  !line.trim() || isNote(line, '[Agent mail. ') || isNote(line, '[Orca: ')
 
-function isMailBannerAt(lines: string[], index: number): boolean {
-  return Boolean(lines[index + 1]?.startsWith(SUBJECT_PREFIX)) && BANNER_HEADER.test(lines[index]!)
-}
+const isMailBannerAt = (lines: string[], index: number): boolean =>
+  Boolean(lines[index + 1]?.startsWith(SUBJECT_PREFIX)) && BANNER_HEADER.test(lines[index]!)
 
 function mailBodyEnd(lines: string[], start: number, end: number, fenced: Uint8Array): number {
   if (end > start && !fenced[end - 1] && isNote(lines[end - 1]!, ITEM_HINT)) {
@@ -79,9 +76,26 @@ function mailBodyEnd(lines: string[], start: number, end: number, fenced: Uint8A
   return end
 }
 
+function isEnvelopeTailStart(lines: string[], line: number, col: number, truncated: boolean) {
+  let first = lines[line]!.slice(col + REQUEST_CLOSE.length).trimStart()
+  let firstLine = line
+  for (let index = line + 1; (!first || isQuietBotResult(first)) && index < lines.length; index++) {
+    first = lines[index]!.trimStart()
+    firstLine = index
+  }
+  return (
+    !first ||
+    isQuietBotResult(first) ||
+    first.startsWith(METADATA_OPEN) ||
+    (truncated &&
+      (firstLine === lines.length - 1 ||
+        (firstLine === lines.length - 2 && METADATA_OPEN.startsWith(first.trimEnd()))))
+  )
+}
+
 /** Scans forward for `</USER_REQUEST>` preceded by `BANNER_SEPARATOR` (+ optional mail padding).
- *  Without `fenced`, returns the last candidate so trailing-reply fences stay outside the scan;
- *  with `fenced`, returns the first unfenced close and its separator line. */
+ *  Without `fenced`, prefers the last close followed by `<ADDITIONAL_METADATA>`, EOF, or legacy
+ *  truncation so trailing-reply fences stay outside the scan; with `fenced`, returns the first unfenced close. */
 function scanMailRequestClose(
   lines: string[],
   start: number,
@@ -91,6 +105,8 @@ function scanMailRequestClose(
   let prevLine = -1
   let prevText = ''
   let match: { line: number; column: number; end: number } | undefined
+  let tailMatch: { line: number; column: number; end: number } | undefined
+  const hasTruncationTail = !fenced && TRUNCATION_MARKER.test(`\n${lines.at(-1)!}`)
   for (let index = start; index < limit; index++) {
     const line = lines[index]!
     const isFenced = fenced !== undefined && fenced[index] !== 0
@@ -105,6 +121,9 @@ function scanMailRequestClose(
         if (fenced) {
           return match
         }
+        if (isEnvelopeTailStart(lines, index, column, hasTruncationTail)) {
+          tailMatch = match
+        }
       }
       prevText = ''
       prevLine = -1
@@ -115,15 +134,35 @@ function scanMailRequestClose(
       prevLine = index
     }
   }
-  return match
+  return tailMatch ?? match
 }
 
-function closedFenceLines(lines: string[], start: number, limit: number): Uint8Array {
+function isBannerBoundaryAt(lines: string[], index: number, limit: number): boolean {
+  if (lines[index] !== BANNER_SEPARATOR) {
+    return false
+  }
+  let next = index + 1
+  while (next < limit && isMailPadding(lines[next]!)) {
+    next++
+  }
+  return next < limit && isMailBannerAt(lines, next)
+}
+
+function closedFenceLines(
+  lines: string[],
+  start: number,
+  limit: number,
+  resetAtBanner: boolean
+): Uint8Array {
   const fenced = new Uint8Array(lines.length)
   let opener: string | undefined
   let fenceStart = start
   for (let index = start; index < limit; index++) {
     const line = lines[index]!
+    if (resetAtBanner && opener !== undefined && isBannerBoundaryAt(lines, index, limit)) {
+      opener = undefined
+      continue
+    }
     const match = FENCE_MARKER.exec(line)
     if (!match) {
       continue
@@ -235,12 +274,17 @@ export function antigravityMailEchoDisplayText(
     return undefined
   }
   const scanLimit = lastClose.line + 1
-  const fenced = closedFenceLines(lines, 0, scanLimit)
-  const close = scanMailRequestClose(lines, 2, scanLimit, fenced)
+  const envFenced = closedFenceLines(lines, 0, scanLimit, false)
+  const close = scanMailRequestClose(lines, 2, scanLimit, envFenced)
   if (!close) {
     return undefined
   }
-  const summary = summarizeMailRequest(lines, 0, close.end, fenced)
+  const summary = summarizeMailRequest(
+    lines,
+    0,
+    close.end,
+    closedFenceLines(lines, 0, close.end, true)
+  )
   let tailStart = close.column + REQUEST_CLOSE.length
   for (let index = 0; index < close.line; index++) {
     tailStart += lines[index]!.length + 1

@@ -112,10 +112,39 @@ it('unwraps echoed Antigravity orchestration mail envelopes while preserving fen
   expect(nativeChatFindSource(row!)).toBe(expectedSummary)
   expect(rootAssistantProse(echoed)).toBe(expectedSummary)
 
-  // Unclosed fence in mail body + fenced code block in trailing assistant reply still yields the reply.
-  const unclosedReq = `<USER_REQUEST>\n──── From: W (w) (worker_done) ────\nSubject: S\n\`\`\`text\nunclosed\n${SEP}\n</USER_REQUEST>\n${meta}\n\nI verified:\n\`\`\`sh\npnpm test\n\`\`\`\nNO_REPLY`
+  // Balanced fenced `</USER_REQUEST>` in mail body + reply with a code block still returns only the reply.
+  const fencedWithReply = `${req}\n${meta}\n\nI checked:\n\`\`\`sh\npnpm test\n\`\`\``
+  expect(projectStructuredItemsToNativeChat([assistantMsg(fencedWithReply)])[0]?.blocks).toEqual([
+    { type: 'text', text: 'I checked:\n```sh\npnpm test\n```' }
+  ])
+
+  // Unclosed fence in mail body + trailing reply quoting separator/close inside a bare fence still yields the reply.
+  const unclosedReq = `<USER_REQUEST>\n──── From: W (w) (worker_done) ────\nSubject: S\n\`\`\`text\nunclosed\n${SEP}\n</USER_REQUEST>\n${meta}\n\nI verified:\n\`\`\`\n${SEP}\n</USER_REQUEST>\n\`\`\`\nNO_REPLY`
   expect(projectStructuredItemsToNativeChat([assistantMsg(unclosedReq)])[0]?.blocks).toEqual([
-    { type: 'text', text: 'I verified:\n```sh\npnpm test\n```' }
+    { type: 'text', text: `I verified:\n\`\`\`\n${SEP}\n</USER_REQUEST>\n\`\`\`` }
+  ])
+
+  // Unclosed fence in one stacked banner does not pair with a fence in the next banner.
+  const stackedUnclosed = [
+    '<USER_REQUEST>',
+    '──── From: W1 (w1) (worker_done) ────',
+    'Subject: First',
+    '```text',
+    'partial',
+    '[Payload: {"id":1}]',
+    '[Reply: orca orchestration send --to dispatch:1]',
+    SEP,
+    '──── From: W2 (w2) (worker_done) ────',
+    'Subject: Second',
+    'continued',
+    '```',
+    '[Payload: {"id":2}]',
+    '[Reply: orca orchestration send --to dispatch:2]',
+    SEP,
+    '</USER_REQUEST>'
+  ].join('\n')
+  expect(projectStructuredItemsToNativeChat([assistantMsg(stackedUnclosed)])[0]?.blocks).toEqual([
+    { type: 'text', text: 'First\n\n```text\npartial\n\n---\n\nSecond\n\ncontinued\n```' }
   ])
 
   // Legacy 16 KiB truncation at, inside, or right after metadata still recovers the summary; empty/stacked-empty banners omit row.
