@@ -309,14 +309,23 @@ export function stub(options: StubOptions): void {
             }
           },
     'bots.tools.cancelProblems': () => ({ cancelled: true }),
-    'bots.tools.signIn.start': () => ({
-      flowId: 'flow-1',
-      revision: 1,
-      expiresAt: Date.now() + 300_000,
-      state: 'waiting',
-      authorizationUrl: HOST_PAGE,
-      redirectUri: 'http://127.0.0.1:41234/orca/app-callback'
-    }),
+    'bots.tools.signIn.start': () =>
+      options.connect === 'unsupported'
+        ? {
+            flowId: 'flow-1',
+            revision: 1,
+            expiresAt: Date.now(),
+            state: 'failed',
+            code: 'unsupported'
+          }
+        : {
+            flowId: 'flow-1',
+            revision: 1,
+            expiresAt: Date.now() + 300_000,
+            state: 'waiting',
+            authorizationUrl: HOST_PAGE,
+            redirectUri: 'http://127.0.0.1:41234/orca/app-callback'
+          },
     // Like the host's long poll: the change once, then nothing until it settles.
     'bots.tools.signIn.wait': () =>
       options.host === 'finishing' && waits++ === 0

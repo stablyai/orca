@@ -1,13 +1,6 @@
 import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -26,11 +19,9 @@ import {
   gitHubLinkedAccounts
 } from '../../../../../shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
-
-// Select items need a non-empty value.
-const ASK_EACH_TIME = 'ask'
 
 /** The default is one of the bots turned on for GitHub. */
 function DefaultBotPicker({
@@ -47,16 +38,8 @@ function DefaultBotPicker({
   const hostName = useBotHostLabel(hostId)
   // The host's account, so only its own bots.
   const bots = useHostBots(hostId).filter((bot) => bot.github)
-  const label = t('bots.github.account.defaultBot', 'Default bot for my requests')
-  // The default is the account's, so it may be a bot another of the owner's computers hosts.
-  const elsewhere =
-    defaultBotId && !bots.some((bot) => bot.id === defaultBotId) ? defaultBotId : null
-
-  const choose = async (value: string): Promise<void> => {
-    const result = await botGitHubCalls(hostId).setDefaultBot({
-      botId: value === ASK_EACH_TIME ? null : value,
-      userId
-    })
+  const choose = async (botId: string | null): Promise<void> => {
+    const result = await botGitHubCalls(hostId).setDefaultBot({ botId, userId })
     if (!result.ok) {
       toast.error(botGitHubErrorMessage(result.error, hostName))
     }
@@ -64,26 +47,14 @@ function DefaultBotPicker({
   }
 
   return (
-    <Select value={defaultBotId ?? ASK_EACH_TIME} onValueChange={(v) => void choose(v)}>
-      <SelectTrigger size="sm" aria-label={label} className="min-w-40">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ASK_EACH_TIME}>
-          {t('bots.github.account.askEachTime', 'Ask which bot')}
-        </SelectItem>
-        {bots.map((bot) => (
-          <SelectItem key={bot.id} value={bot.id}>
-            {bot.name}
-          </SelectItem>
-        ))}
-        {elsewhere ? (
-          <SelectItem value={elsewhere}>
-            {t('bots.github.account.otherComputer', 'A bot on another computer')}
-          </SelectItem>
-        ) : null}
-      </SelectContent>
-    </Select>
+    <ConnectorDefaultBotPicker
+      bots={bots}
+      defaultBotId={defaultBotId}
+      ariaLabel={t('bots.github.account.defaultBot', 'Default bot for my requests')}
+      askEachTimeLabel={t('bots.github.account.askEachTime', 'Ask which bot')}
+      otherComputerLabel={t('bots.github.account.otherComputer', 'A bot on another computer')}
+      onChoose={choose}
+    />
   )
 }
 

@@ -23,6 +23,7 @@ vi.mock('./agent-cli-latest-release', () => ({ latestAgentCliRelease }))
 vi.mock('./agent-cli-model-requirements', () => ({ readModelsNeedingCliUpdate: async () => [] }))
 
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
+import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
 const cliAt = (program: string) => ({
   program,
@@ -51,6 +52,28 @@ beforeEach(() => {
 })
 
 describe('runAgentCliUpdate', () => {
+  it('keeps npm Claude current while the native release leads npm latest', async () => {
+    found = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+    onDisk = new Map([[found, '2.1.337']])
+    update = () => {}
+    latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+      source.kind === 'claude-npm' ? '2.1.337' : '2.1.339'
+    )
+
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude']
+    })
+    expect(await runAgentCliUpdate('claude', {})).toEqual({ ok: true })
+
+    found = '/native/claude/versions/2.1.337'
+    onDisk.set(found, '2.1.337')
+    expect(await checkAgentCliUpdates({}, ['claude'])).toMatchObject({
+      updates: [{ agent: 'claude', installedVersion: '2.1.337', latestVersion: '2.1.339' }],
+      current: []
+    })
+  })
+
   it('reads the CLI a new chat finds once the update moved it', async () => {
     onDisk = new Map([['/old/bin/claude', '1.0.0']])
     found = '/old/bin/claude'
@@ -123,5 +146,28 @@ describe('runAgentCliUpdate', () => {
       updates: [],
       current: ['claude']
     })
+  })
+
+  it('keeps unified Cursor CLI current and accepts legacy-to-unified migration updates', async () => {
+    latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+      source.kind === 'grok-unified' ? '2.0.15' : '2026.12.04'
+    )
+
+    // Unified 2.0.15 must compare against the unified feed (2.0.15), not ACP registry (2026.12.04).
+    found = '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64'
+    onDisk = new Map([[found, '2.0.15']])
+    expect(await checkAgentCliUpdates({}, ['cursor'])).toEqual({
+      updates: [],
+      current: ['cursor']
+    })
+
+    // Legacy dated Cursor CLI migrating to unified 2.0.15 during `cursor-agent update` succeeds.
+    found = '/Users/a/.local/share/cursor-agent/versions/2026.10.20/cursor-agent'
+    onDisk = new Map([[found, '2026.10.20']])
+    update = () => {
+      found = '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64'
+      onDisk.set(found, '2.0.15')
+    }
+    expect(await runAgentCliUpdate('cursor', {})).toEqual({ ok: true })
   })
 })

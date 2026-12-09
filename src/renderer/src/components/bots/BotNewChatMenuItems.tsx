@@ -5,7 +5,12 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
+import { AgentInstallOffers } from '../agent/AgentInstallOffers'
+import type { AgentPickerMenuLaunch } from '../agent/AgentLaunchPickerMenuRow'
+import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
 import { BotAgentAvatar } from './BotAgentAvatar'
 import { botAgentLabel } from './bot-presentation'
@@ -19,16 +24,22 @@ import type { BotHomeOffers } from '../../../../shared/bots/bot-agent-choices'
 export function BotNewChatMenuItems({
   bot,
   offers,
-  workspaceId
+  workspaceId,
+  model,
+  runLaunch
 }: {
   bot: Bot
   offers: BotHomeOffers
   workspaceId?: string
+  model?: NewTabAgentMenuModel
+  runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
+  const isTeammate = offers.workspaceTabs === 'teammate'
+  const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   return (
     <>
       <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>
@@ -41,46 +52,58 @@ export function BotNewChatMenuItems({
         </span>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}
-      </DropdownMenuLabel>
-      {entries.map(({ agent, unavailable }) => {
-        const label = t('bots.newAgentChat', 'New {{agent}} Chat', {
-          agent: botAgentLabel(agent)
-        })
-        // The avatar shows the bot; its name stays in what screen readers and the tooltip say.
-        const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
-          name: bot.name,
-          agent: botAgentLabel(agent)
-        })
-        return unavailable ? (
-          <DropdownMenuItem
-            key={agent}
-            variant="create"
-            disabled
-            aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable)}`}
-            title={fullLabel}
-          >
-            <BotAgentAvatar bot={bot} agent={agent} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            <span className="font-normal text-muted-foreground">
-              {chatUnavailableLabel(unavailable)}
-            </span>
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem
-            key={agent}
-            variant="create"
-            onSelect={() => startSideChat(agent)}
-            onKeyDown={sendTypingToSearch}
-            aria-label={fullLabel}
-            title={fullLabel}
-          >
-            <BotAgentAvatar bot={bot} agent={agent} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-          </DropdownMenuItem>
-        )
-      })}
+      {hasReady ? (
+        <>
+          <DropdownMenuLabel>
+            {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}
+          </DropdownMenuLabel>
+          {entries.map(({ agent, unavailable }) => {
+            const label = t('bots.newAgentChat', 'New {{agent}} Chat', {
+              agent: botAgentLabel(agent)
+            })
+            // The avatar shows the bot; its name stays in what screen readers and the tooltip say.
+            const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
+              name: bot.name,
+              agent: botAgentLabel(agent)
+            })
+            return unavailable ? (
+              <DropdownMenuItem
+                key={agent}
+                variant="create"
+                disabled
+                aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable)}`}
+                title={fullLabel}
+              >
+                <BotAgentAvatar bot={bot} agent={agent} />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="font-normal text-muted-foreground">
+                  {chatUnavailableLabel(unavailable)}
+                </span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                key={agent}
+                variant="create"
+                onSelect={() => startSideChat(agent)}
+                onKeyDown={sendTypingToSearch}
+                aria-label={fullLabel}
+                title={fullLabel}
+              >
+                <BotAgentAvatar bot={bot} agent={agent} />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+              </DropdownMenuItem>
+            )
+          })}
+        </>
+      ) : (
+        <AgentInstallOffers
+          hostTarget={offers.workspaceTabs === 'teammate' ? null : botTarget(bot)}
+          model={offers.workspaceTabs === 'teammate' ? undefined : model}
+          runLaunch={offers.workspaceTabs === 'teammate' ? undefined : runLaunch}
+          hideAgentSettings
+          variant="create"
+        />
+      )}
     </>
   )
 }

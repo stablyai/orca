@@ -20,7 +20,8 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
     await runtime.hostPRCache?.backfill({ wait: true, signal, worktreeIds: params.worktreeIds })
     return scanWorkspaceCleanup(runtime.requireStore(), params, {
       signal,
-      getOrchestrationDb: () => runtime.getExistingOrchestrationDb()
+      getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      botHoldsRuntime: runtime
     })
   }
 })
@@ -58,6 +59,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
       const result = await scanWorkspaceCleanup(store, scanArgs, {
         signal: controller.signal,
         getOrchestrationDb: () => ctx.runtime.getExistingOrchestrationDb(),
+        botHoldsRuntime: ctx.runtime,
         onProgress: (progress) => {
           if (!stream.isClosed()) {
             emit({ kind: 'progress', progress })
