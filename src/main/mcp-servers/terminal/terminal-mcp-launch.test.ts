@@ -404,7 +404,11 @@ describe('the host list in an agent terminal', () => {
     input.env = { PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: claudeDir }
 
     const { command } = await withTerminalMcpServers(input, { relay, hostFolder })
-    expect(command).toMatch(/^claude '--mcp-config=[^']+'$/)
+    const parsed = tokenizeStartupCommand(command ?? '', 'posix')
+    expect(parsed.ok && parsed.tokens).toEqual([
+      'claude',
+      expect.stringMatching(/^--mcp-config=.+[/\\]claude-[0-9a-f]+\.json$/)
+    ])
     await vi.waitFor(() => {
       expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
         plain: { timestamp: 2 },
