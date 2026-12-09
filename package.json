@@ -330,7 +330,6 @@
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
-    "emoji-picker-react": "^4.22.3",
     "es-module-lexer": "1.7.0",
     "esbuild": "^0.28.2",
     "fflate": "0.8.3",
