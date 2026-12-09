@@ -539,6 +539,55 @@ describe('automation runs with late Claude background work', () => {
     expect(posted).toEqual(['Initial check done; deep scan running.'])
   })
 
+  it('preserves a failed descendant turn outcome at cap expiry while another child stays live', async () => {
+    vi.useFakeTimers()
+    let awake = 0
+    const h = createRunHarness()
+    const send = h.openRunPrompt('run-cap-fail', 'Dual scan')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const watch = watchBotTurnEnds(h.host as never, {
+      waitForBackgroundWork: true,
+      power: { awakeNow: () => awake },
+      backgroundWaitLimitMs: 60_000
+    })
+    let settled = false
+    const endedPromise = watch.next(send).finally(() => (settled = true))
+
+    // Turn 1 launches two background subagents and settles.
+    h.frame(
+      bgToolUse('a-cf-1', 'toolu_cf_a', 'Agent', { prompt: 'scan A', run_in_background: true })
+    )
+    h.frame(
+      bgToolUse('a-cf-2', 'toolu_cf_b', 'Agent', { prompt: 'scan B', run_in_background: true })
+    )
+    h.frame(taskStarted('agent_cf_a', 'toolu_cf_a', 'local_agent'))
+    h.frame(taskStarted('agent_cf_b', 'toolu_cf_b', 'local_agent'))
+    h.frame(assistantText('a-cf-3', 'Started both scans.'))
+    h.frame(successResult('r-cf-1'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+
+    // First child finishes and Turn 2 fails, while the second child stays live.
+    h.frame(taskNotif('tn-cf-a', 'agent_cf_a', 'toolu_cf_a', 'scan A done'))
+    h.frame({
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      uuid: 'r-cf-2',
+      result: 'scan A failed'
+    })
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.liveChildren.size).toBe(1)
+    expect(settled).toBe(false)
+
+    // Cap expires while the second child is still live: failed Turn 2 outcome must be preserved.
+    awake = 60_000
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(await endedPromise).toMatchObject({ outcome: 'failure' })
+  })
+
   it('finishes a run with no background work unchanged, excludes monitors, and excludes person steers', async () => {
     const plain = createRunHarness()
     const plainSend = plain.openRunPrompt('run-plain', 'Quick status')

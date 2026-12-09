@@ -46,23 +46,29 @@ export function resolveRunBackgroundWork(
       .toReversed()
       .map((e) => (e.turn.state === 'running' ? '' : replyOf(e.itemId, 'success')))
       .find((t) => t.trim()) ?? ''
-  if (
+  const active =
     chain.some((e) => e.turn.state === 'running') ||
-    liveChildren?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c))
-  ) {
-    return capExpired
-      ? { outcome: 'success' as const, message: prose(), backgroundTimedOut: true as const }
-      : ('waiting-background' as const)
+    (liveChildren?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c)) ?? false)
+  if (active && !capExpired) {
+    return 'waiting-background' as const
   }
   const last = chain.at(-1)!
-  const lastOutcome = chain.length > 1 ? readAgentJournalTurnOutcome(last.turn) : null
-  return lastOutcome && lastOutcome !== 'success'
-    ? {
-        outcome: lastOutcome,
-        message: replyOf(last.itemId, lastOutcome),
-        ...(lastOutcome === 'failure'
-          ? { error: structuredAgentSessionTurnFailureLine(items, last.itemId) }
-          : {})
-      }
-    : { outcome: 'success' as const, message: prose() }
+  const lastOutcome =
+    chain.length > 1 && last.turn.state !== 'running'
+      ? readAgentJournalTurnOutcome(last.turn)
+      : null
+  if (lastOutcome && lastOutcome !== 'success') {
+    return {
+      outcome: lastOutcome,
+      message: replyOf(last.itemId, lastOutcome),
+      ...(lastOutcome === 'failure'
+        ? { error: structuredAgentSessionTurnFailureLine(items, last.itemId) }
+        : {})
+    }
+  }
+  return {
+    outcome: 'success' as const,
+    message: prose(),
+    ...(active ? { backgroundTimedOut: true as const } : {})
+  }
 }
