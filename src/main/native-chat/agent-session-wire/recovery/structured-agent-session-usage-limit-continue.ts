@@ -7,7 +7,6 @@ import {
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -81,14 +80,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     let prev = `${this.enabled()}:${this.switchingOn()}`
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
       const enabled = this.enabled()
-      const switching = this.switchingOn()
-      const next = `${enabled}:${switching}`
+      const next = `${enabled}:${this.switchingOn()}`
       if (next !== prev) {
         if (prev.startsWith('true:') !== enabled) {
           this.told.forEach((listener) => listener())
         }
         prev = next
-        if (!enabled || !switching) {
+        if (!enabled || !this.switchingOn()) {
           void this.tick()
         }
         void this.publishScheduled().catch((error: unknown) =>
@@ -124,15 +122,10 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
-    const { accountSwitch, botFallback } = this.deps
-    ;[
-      this.limitedProviders,
-      this.cold,
-      this.attempts,
-      this.holds,
-      accountSwitch,
-      botFallback
-    ].forEach((c) => c?.clear())
+    ;[this.limitedProviders, this.cold, this.attempts, this.holds, this.deps.accountSwitch].forEach(
+      (c) => c?.clear()
+    )
+    this.deps.botFallback?.clear()
   }
 
   private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
@@ -155,16 +148,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
-    const { accountSwitch, botFallback } = this.deps
-    ;[this.limitedProviders, this.cold, this.holds, accountSwitch, botFallback].forEach((c) =>
+    ;[this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch].forEach((c) =>
       c?.retain(shown)
     )
+    this.deps.botFallback?.retain(shown)
   }
 
-  readState = (
-    id: string,
-    read: HostUsageLimitCut | null
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
+  readState = (id: string, read: HostUsageLimitCut | null) => {
     const active = this.activeCut(id, read)
     this.noteLimitedCut(id, active?.signedOut ? null : active)
     const cut = active && !active.signedOut ? this.holds.withSwitchReset(id, active) : null
@@ -248,8 +238,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
-    const write = this.deps.host.store.cancelUsageLimitContinue
-    return this.updateCancel(input, write).finally(() => this.cancelling.delete(key))
+    return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() =>
+      this.cancelling.delete(key)
+    )
   }
 
   resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
@@ -273,10 +264,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         (id, cut) => this.holds.withSwitchReset(id, cut).resetFromSwitch === true
       )
       const due: { id: string; cut: Cut; at: number }[] = []
-      for (const id of visible) {
-        if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
-          continue
-        }
+      for (const id of visible.filter((id) => this.deps.sessions.has(id) || this.cold.has(id))) {
         const rawRead = await this.cold.readForSweep(id)
         // Unreadable is not "no cut": its attempt record must survive to guard a repeat send.
         const read = rawRead === 'unreadable' ? rawRead : this.activeCut(id, rawRead)
@@ -291,10 +279,10 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
         this.noteLimitedCut(id, read?.signedOut ? null : read)
         const cut = read && this.holds.withSwitchReset(id, read)
-        if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
+        const attempt = this.attempts.get(id)
+        if (!cut || attempt?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)
         }
-        const attempt = this.attempts.get(id)
         if (
           !cut ||
           !this.continuable(id, cut) ||
