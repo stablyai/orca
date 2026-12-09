@@ -74,13 +74,8 @@ const SERVER_TARGET_TO_BUN_TARGET = {
 const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
-const enableAot =
-  !argv.includes('--no-aot') && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
-const allowAotCodeFromDisk =
-  !argv.includes('--no-aot-allow-code-from-disk') &&
-  (enableAot ||
-    argv.includes('--aot-allow-code-from-disk') ||
-    process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
+const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
+const explicitEnableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
 const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
@@ -127,6 +122,29 @@ const isHostTarget =
   targetPlatform === process.platform &&
   targetArch === process.arch &&
   (targetPlatform !== 'linux' || targetLibc === hostLibc)
+function detectBunAotSupport(executable) {
+  const probe = spawnSync(executable, ['build', '--help'], { encoding: 'utf8', timeout: 10_000 })
+  return probe.status === 0 && `${probe.stdout ?? ''}${probe.stderr ?? ''}`.includes('--aot')
+}
+const bunSupportsAot =
+  !explicitDisableAot && isHostTarget ? detectBunAotSupport(bunExecutable) : false
+if (explicitEnableAot && !isHostTarget) {
+  throw new Error(
+    `[build-orcad-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or pass --no-aot.`
+  )
+}
+if (explicitEnableAot && !bunSupportsAot) {
+  throw new Error(
+    `[build-orcad-bun] --aot was requested, but ${bunExecutable} does not support \`bun build --aot\`.`
+  )
+}
+// Default AOT ON for native host builds when the active Bun binary supports `--aot`.
+const enableAot = !explicitDisableAot && isHostTarget && bunSupportsAot
+const allowAotCodeFromDisk =
+  !argv.includes('--no-aot-allow-code-from-disk') &&
+  (enableAot ||
+    argv.includes('--aot-allow-code-from-disk') ||
+    process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
 const formatOptions = targetLibc ? { libc: targetLibc } : {}
 const exeSuffix = isWindowsTarget ? '.exe' : ''
 const orcadBinPath = join(outDir, `orcad${exeSuffix}`)
@@ -195,11 +213,6 @@ mkdirSync(join(outDir, 'bin'), { recursive: true })
 // 1. Compile the main `orcad` executable via `bun build --compile`.
 // Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
 const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
-if (enableAot && !isHostTarget) {
-  throw new Error(
-    `[build-orcad-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or omit --aot.`
-  )
-}
 const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const bunArgs = [
@@ -449,6 +462,24 @@ if (shouldSmoke) {
     ) {
       throw new Error(
         `Internal CLI version check failed (expected ${rootPackageVersion}): status=${cliVersionCheck.status} signal=${cliVersionCheck.signal} error=${cliVersionCheck.error?.message ?? 'none'} stdout=${cliVersionCheck.stdout} stderr=${cliVersionCheck.stderr}`
+      )
+    }
+    const ownerAdmissionCheck = spawnSync(
+      orcadBinPath,
+      ['--orca-internal-child', 'owner-admission', '[]'],
+      {
+        cwd: isolatedCwd,
+        encoding: 'utf8',
+        timeout: SMOKE_PROBE_TIMEOUT_MS
+      }
+    )
+    if (
+      ownerAdmissionCheck.error ||
+      ownerAdmissionCheck.status !== 0 ||
+      ownerAdmissionCheck.stdout.trim() !== 'CLEAR'
+    ) {
+      throw new Error(
+        `Internal owner-admission check failed: status=${ownerAdmissionCheck.status} stdout=${ownerAdmissionCheck.stdout} stderr=${ownerAdmissionCheck.stderr}`
       )
     }
     const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
