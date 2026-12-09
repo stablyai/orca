@@ -1,10 +1,12 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { writeFileDurable } from '../../filesystem/durable-file-write'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
@@ -136,6 +138,50 @@ export function markAntigravityWorkspaceTrusted(
   }
   writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
+}
+
+/** Pi's ProjectTrustStore keys canonical dirs in <agent dir>/trust.json; the nearest entry wins. */
+export async function markPiWorkspaceTrusted(
+  workspacePath: string,
+  home: string,
+  env?: Record<string, string | undefined>
+): Promise<void> {
+  const configuredDir = env?.PI_CODING_AGENT_DIR?.trim()
+  const agentDir =
+    configuredDir && isAbsolute(configuredDir) ? configuredDir : join(home, '.pi', 'agent')
+  const trustPath = join(agentDir, 'trust.json')
+  const absPath = await realpath(workspacePath).catch(() => workspacePath)
+  const data: Record<string, boolean | null> = {}
+  try {
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(trustPath, 'utf-8'))
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return
+    }
+    for (const [path, decision] of Object.entries(parsed)) {
+      // Pi rejects the whole store on an unexpected value; leave it for the agent to repair.
+      if (decision !== true && decision !== false && decision !== null) {
+        return
+      }
+      data[path] = decision
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      return
+    }
+  }
+  if (data[absPath] !== undefined) {
+    return
+  }
+  data[absPath] = true
+  const sorted = Object.fromEntries(
+    Object.entries(data).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  )
+  await mkdir(agentDir, { recursive: true, mode: 0o700 })
+  await writeFileDurable(
+    `${trustPath}.${process.pid}.${randomUUID()}.tmp`,
+    trustPath,
+    `${JSON.stringify(sorted, null, 2)}\n`
+  )
 }
 
 /** Kimi Code 2.3.1 keeps one exact-folder record per cwd (workspaceTrust/trustRecord.ts). */
