@@ -687,6 +687,7 @@
       "clearNotes": "Очистить заметки",
       "resetZoom": "Сбросить масштаб",
       "resetViewport": "Сбросить размер области просмотра",
+      "stopFitWidth": "Не подгонять по ширине",
       "findOnPage": "Найти на странице",
       "profile": "Профиль",
       "annotateModeWithShortcut": "Пометки, захват и рисование ({{value0}})",
@@ -20350,6 +20351,7 @@
             "appearanceMatchOrca": "Как в Orca",
             "appearanceLight": "Светлая",
             "appearanceDark": "Тёмная",
+            "fitWidth": "По ширине",
             "zoomPercent": "Масштаб {{value0}}%"
           },
           "GrabConfirmationSheet": {

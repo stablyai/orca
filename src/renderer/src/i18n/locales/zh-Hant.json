@@ -573,6 +573,7 @@
       "clearNotes": "清除註解",
       "resetZoom": "重設縮放比例",
       "resetViewport": "重設檢視區大小",
+      "stopFitWidth": "停止符合寬度",
       "findOnPage": "在頁面中尋找",
       "profile": "設定檔",
       "annotateModeWithShortcut": "標註、擷取或繪圖（{{value0}}）",
@@ -19079,6 +19080,7 @@
             "appearanceMatchOrca": "與 Orca 一致",
             "appearanceLight": "淺色",
             "appearanceDark": "深色",
+            "fitWidth": "符合寬度",
             "zoomPercent": "縮放 {{value0}}%"
           },
           "GrabConfirmationSheet": {

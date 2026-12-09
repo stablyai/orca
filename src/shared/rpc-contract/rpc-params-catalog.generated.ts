@@ -318,7 +318,8 @@ import {
   PageZoom,
   ReadImage,
   Reload,
-  SiteColorScheme
+  SiteColorScheme,
+  SiteFitWidth
 } from './browser/browser-core-params'
 import { ExtensionList, ExtensionReload } from './browser/browser-extension-params'
 import { DropFiles, MouseClick } from './browser/browser-extras-params'
@@ -1679,6 +1680,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
   'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.setSiteFitWidth': SiteFitWidth,
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,

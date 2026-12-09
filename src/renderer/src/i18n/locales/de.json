@@ -601,6 +601,7 @@
       "clearNotes": "Notizen löschen",
       "resetZoom": "Zoom zurücksetzen",
       "resetViewport": "Größe des Anzeigebereichs zurücksetzen",
+      "stopFitWidth": "Nicht mehr an Breite anpassen",
       "findOnPage": "Auf Seite suchen",
       "profile": "Profil",
       "annotateModeWithShortcut": "Anmerken, Erfassen oder Zeichnen ({{value0}})",
@@ -19334,6 +19335,7 @@
             "appearanceMatchOrca": "An Orca anpassen",
             "appearanceLight": "Hell",
             "appearanceDark": "Dunkel",
+            "fitWidth": "An Breite anpassen",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
