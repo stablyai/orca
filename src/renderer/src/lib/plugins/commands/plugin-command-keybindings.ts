@@ -65,6 +65,10 @@ export function findPluginCommandForKeybinding(
   )
 }
 
+// Why: the floating panel owner handles no sidebar.* actions, so its input proxy must not swallow the global sidebar toggles.
+const FLOATING_TERMINAL_INPUT_PASSTHROUGH_ACTION_IDS: ReadonlySet<KeybindingActionId> =
+  new Set<KeybindingActionId>(['sidebar.activity.toggle', 'sidebar.childWorkspaces.toggle'])
+
 export function globalShortcutTargetYields(
   input: KeybindingInput & Parameters<typeof fileSearchClaimsTextKey>[0],
   platform: NodeJS.Platform,
@@ -75,7 +79,8 @@ export function globalShortcutTargetYields(
 ): boolean {
   if (
     textFieldClaimsActionKey(input, actionId) ||
-    isFloatingWorkspaceTerminalInputTarget(input.target)
+    (isFloatingWorkspaceTerminalInputTarget(input.target) &&
+      !(actionId && FLOATING_TERMINAL_INPUT_PASSTHROUGH_ACTION_IDS.has(actionId)))
   ) {
     return true
   }
