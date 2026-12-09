@@ -23,6 +23,33 @@ __orca_ready_marker=""
 __orca_has_feature ready && __orca_ready_marker=1
 unset _orca_shell_features
 unset -f __orca_has_feature
+# WSL: a startup file that execs another shell (often zsh or fish) never reaches this wrapper's prompt
+# marker, so a held startup command would wait for the host's timeout. Mark readiness just before such
+# an exec, as the guest login script does for a shell without a wrapper. Redirection-only execs keep bash.
+__orca_exec_ready_guard() {
+  (( BASH_SUBSHELL == 0 )) || return 0
+  case "$BASH_COMMAND" in
+    set[[:space:]]*)
+      # The user's own functrace must survive the guard's cleanup.
+      case "$BASH_COMMAND" in *-*T*|*functrace*) __orca_exec_guard_functrace=1 ;; esac
+      return 0
+      ;;
+  esac
+  local __orca_exec_word="\${BASH_COMMAND#exec}"
+  __orca_exec_word="\${__orca_exec_word#"\${__orca_exec_word%%[![:space:]]*}"}"
+  case "$__orca_exec_word" in ''|'<'*|'>'*|'&'*|'{'*|[0-9]'<'*|[0-9]'>'*|[0-9][0-9]'<'*|[0-9][0-9]'>'*) return 0 ;; esac
+  __orca_ready_marker=""
+  printf "${SHELL_READY_MARKER_ESCAPED}"
+}
+__orca_exec_guard_spec=""
+if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
+  __orca_exec_guard_functrace=""
+  [[ -o functrace ]] && __orca_exec_guard_functrace=1
+  # Commands in sourced startup files reach a DEBUG trap only under functrace.
+  set -T
+  trap '[[ -n "\${__orca_ready_marker:-}" && ( "$BASH_COMMAND" == exec[[:space:]]* || "$BASH_COMMAND" == set[[:space:]]* ) ]] && __orca_exec_ready_guard' DEBUG
+  __orca_exec_guard_spec="$(trap -p DEBUG)"
+fi
 [[ -f /etc/profile ]] && source /etc/profile
 if [[ -f "$HOME/.bash_profile" ]]; then
   source "$HOME/.bash_profile"
@@ -31,6 +58,13 @@ elif [[ -f "$HOME/.bash_login" ]]; then
 elif [[ -f "$HOME/.profile" ]]; then
   source "$HOME/.profile"
 fi
+# Drop the exec guard before the user's own DEBUG trap is adopted below; a trap the user set replaced it.
+if [[ -n "$__orca_exec_guard_spec" ]]; then
+  [[ "$(trap -p DEBUG)" == "$__orca_exec_guard_spec" ]] && trap - DEBUG
+  [[ -n "$__orca_exec_guard_functrace" ]] || set +T
+fi
+# The guard stays defined: a profile tool may have chained the trap, and it is inert once marked.
+unset __orca_exec_guard_spec __orca_exec_guard_functrace
 # Older readline needs explicit bracketed paste so multiline prompts do not submit each newline.
 [[ $- == *i* ]] && bind 'set enable-bracketed-paste on' 2>/dev/null
 # Login profiles may already source .bashrc; sourcing it again would duplicate PATH, hooks and prompt setup.
@@ -114,7 +148,10 @@ ${BASH_PROMPT_COMMAND_COMPOSITION_BLOCK}
 __orca_prepend_prompt_command "__orca_osc133_precmd"
 # Mark readiness after user prompt setup without rerunning startup files.
 if [[ -n "$__orca_ready_marker" ]]; then
+  # Once: the host strips only the first marker, so later ones would reach the terminal.
   __orca_prompt_mark() {
+    [[ -n "\${__orca_ready_marker:-}" ]] || return 0
+    __orca_ready_marker=""
     printf "${SHELL_READY_MARKER_ESCAPED}"
   }
   __orca_append_prompt_command "__orca_prompt_mark"
