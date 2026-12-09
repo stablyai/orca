@@ -2836,7 +2836,9 @@
       "searchProjects": "Projekte suchen",
       "searchProjectsPlaceholder": "Projekte suchen…",
       "selectedCount": "{{count}} von {{total}}",
-      "status": "Status"
+      "status": "Status",
+      "inactiveDays_one": "{{count}} Tag",
+      "inactiveDays_other": "{{count}} Tagen"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Zurück zu den Arbeitsbereichsoptionen",
@@ -2864,7 +2866,9 @@
       "saving": "Wird gespeichert…",
       "stillSaving": "Wird noch gespeichert…",
       "thisComputer": "Dieser Computer",
-      "workspaceOptions": "Arbeitsbereichsoptionen"
+      "workspaceOptions": "Arbeitsbereichsoptionen",
+      "showInactive": "Inaktive",
+      "inactiveFor": "Inaktiv seit"
     },
     "hostBottomBar": {
       "workspaceOptions": "Arbeitsbereichsoptionen",

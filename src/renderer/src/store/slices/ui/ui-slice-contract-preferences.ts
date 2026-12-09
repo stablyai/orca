@@ -87,6 +87,10 @@ export type UISlicePreferences = {
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
+  hideInactiveWorkspaces: boolean
+  setHideInactiveWorkspaces: (v: boolean) => void
+  inactiveWorkspaceDays: number
+  setInactiveWorkspaceDays: (v: number) => void
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
   setExplorerDisplayRootForWorktree: (worktreeId: string, value: string) => void

@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
+import { inactiveWorkspaceClock } from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
+import { useNow } from '../../hooks/use-now'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostProjectCatalog } from './use-host-project-catalog'
@@ -177,16 +179,22 @@ function useFeedHostListSections({
       }),
     [state.view, projectOrderBy, domains, hostPlatform]
   )
+  const hideInactive = state.view.filters.hideInactiveWorkspaces
+  const inactiveWorkspaceNow = inactiveWorkspaceClock(
+    hideInactive,
+    useNow(10 * 60_000, hideInactive)
+  )
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
     () =>
       domains
         ? buildSidebarFeedRows(domains, catalog, view, {
             ...PHONE_FEED_LINEAGE,
-            botListedWorktreeIdentities: botListedIdentities
+            botListedWorktreeIdentities: botListedIdentities,
+            inactiveWorkspaceNow
           })
         : null,
-    [domains, catalog, view, botListedIdentities]
+    [domains, catalog, view, botListedIdentities, inactiveWorkspaceNow]
   )
   // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
   const preFeed = feed?.kind === 'reopen'

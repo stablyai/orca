@@ -53,7 +53,9 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     hiddenProjects: NO_HIDDEN_PROJECTS,
     filterRepoIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
-    visibleWorkspaceHostIds: null
+    visibleWorkspaceHostIds: null,
+    // Muting an inactive workspace would drop the news that should bring it back.
+    hideInactiveWorkspaces: false
   })
   return !visibleIds.includes(workspaceId)
 }

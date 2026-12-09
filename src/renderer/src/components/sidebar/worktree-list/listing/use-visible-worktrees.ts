@@ -7,6 +7,7 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
+import { useInactiveWorkspaceInputs } from './use-inactive-workspace-inputs'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
@@ -76,15 +77,20 @@ export function useVisibleSidebarWorktrees(args: {
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace,
+    hideInactiveWorkspaces,
+    inactiveWorkspaceDays,
     visibleWorkspaceHostIds,
     workspaceHostScope
   } = filterState
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const repos = useAppStore((s) => s.repos)
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
+  // "Hide inactive" exempts live agents, so it reads them as the sleeping sweep does.
+  const needsLiveAgents = !showSleepingWorkspaces || hideInactiveWorkspaces
+  const agentStatusEpoch = useAppStore((s) => (needsLiveAgents ? s.agentStatusEpoch : 0))
   // Opt-out lists must skip the clock so they cannot evict the sample shared by live lists.
-  const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
+  const agentStatusNow = needsLiveAgents ? getAgentStatusEpochNow(agentStatusEpoch) : 0
+  const inactive = useInactiveWorkspaceInputs()
   const selectPairedDevices = useMemo(
     () => createSidebarPairedDeviceIdsSelector(hideWorkspacesFromOtherDevices),
     [hideWorkspacesFromOtherDevices]
@@ -95,7 +101,7 @@ export function useVisibleSidebarWorktrees(args: {
   // With sleeping workspaces shown, visibility filtering short-circuits isSleeping and never reads activity maps.
   const needsActivityMaps = !showSleepingWorkspaces
   const tabsByWorktree = useAppStore((s) =>
-    needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
+    needsLiveAgents ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
   const ptyIdsByTabId = useAppStore((s) => (needsActivityMaps ? s.ptyIdsByTabId : null))
   const browserTabsByWorktree = useAppStore((s) =>
@@ -112,9 +118,9 @@ export function useVisibleSidebarWorktrees(args: {
   // Recompute on epoch, not every hook ping; key on the epoch too since ticks can share a millisecond sample.
   const [selectLiveAgentWorktreeIds] = useState(createLiveAgentWorktreeIdsSelector)
   const worktreeIdsWithLiveAgent = useAppStore((s) =>
-    showSleepingWorkspaces
-      ? EMPTY_WORKTREE_ID_SET
-      : selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
+    needsLiveAgents
+      ? selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
+      : EMPTY_WORKTREE_ID_SET
   )
   const sleepingSweepExemptWorktreeIds = useSleepingSweepRetention({
     enabled: !showSleepingWorkspaces,
@@ -155,6 +161,9 @@ export function useVisibleSidebarWorktrees(args: {
           hideWorkspacesFromOtherDevices,
           pairedDeviceIdsByEnvironment,
           alwaysShowDefaultBranchWorkspace,
+          hideInactiveWorkspaces,
+          inactiveWorkspaceDays,
+          ...inactive.facts,
           repoMap,
           hiddenProjects,
           workspaceHostScope,
@@ -186,6 +195,9 @@ export function useVisibleSidebarWorktrees(args: {
       hideDetachedHeadWorkspaces,
       hideWorkspacesFromOtherDevices,
       alwaysShowDefaultBranchWorkspace,
+      hideInactiveWorkspaces,
+      inactiveWorkspaceDays,
+      inactive.facts,
       workspaceHostScope,
       visibleWorkspaceHostIds,
       defaultHostId,

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
@@ -37,6 +38,18 @@ export type VisibleWorktreeOptions = {
   hideWorkspacesFromOtherDevices: boolean
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   alwaysShowDefaultBranchWorkspace?: boolean
+  hideInactiveWorkspaces: boolean
+  inactiveWorkspaceDays: number
+  /** The clock "Hide inactive" measures from (inactiveWorkspaceClock); 0 while that filter is off. */
+  inactiveWorkspaceNow: number
+  /** This window's visits, which count as activity for "Hide inactive". */
+  lastVisitedAtByWorktreeId?: Readonly<Record<string, number>>
+  /** The workspace on screen, never swept as inactive. */
+  activeWorktreeId?: string | null
+  /** Live activity that records lag between catalog refreshes; read only while "Hide inactive" is on. */
+  worktreeActivityStamps?: ActivityStamps
+  /** Agents still working or asking the user, however stale their last status. */
+  worktreeIdsWithUnfinishedAgent?: ReadonlySet<string>
   repoMap: Map<string, Repo>
   hiddenProjects: HiddenProjects
   workspaceHostScope: ExecutionHostScope

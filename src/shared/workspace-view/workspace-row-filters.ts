@@ -6,12 +6,20 @@ import {
   type WorkspaceKind,
   type WorkspaceKindSwitches
 } from '../worktree/visibility/workspace-kinds'
+import {
+  DEFAULT_INACTIVE_WORKSPACE_DAYS,
+  isIdleLongerThan,
+  normalizeInactiveWorkspaceDays
+} from './inactive-workspace-visibility'
 
 /** Persisted Workspace options filters shared across surfaces. */
 export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   hideSleepingWorkspaces: boolean
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
+  hideInactiveWorkspaces: boolean
+  /** Days without activity before "Hide inactive" sweeps a row; read only while that filter is on. */
+  inactiveWorkspaceDays: number
   hideWorkspacesFromOtherDevices: boolean
   filterRepoIds: readonly string[]
   /** The hosts shown; null shows every host. */
@@ -22,6 +30,8 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
 export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideSleepingWorkspaces: 'hideSleepingWorkspaces',
   alwaysShowDefaultBranchWorkspace: 'alwaysShowDefaultBranchWorkspace',
+  hideInactiveWorkspaces: 'hideInactiveWorkspaces',
+  inactiveWorkspaceDays: 'inactiveWorkspaceDays',
   hideDefaultBranchWorkspace: 'hideDefaultBranchWorkspace',
   hideAutomationGeneratedWorkspaces: 'hideAutomationGeneratedWorkspaces',
   hideCliCreatedWorkspaces: 'hideCliCreatedWorkspaces',
@@ -40,6 +50,8 @@ export const WORKSPACE_ROW_FILTER_KEYS = Object.keys(
 export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideSleepingWorkspaces: false,
   alwaysShowDefaultBranchWorkspace: true,
+  hideInactiveWorkspaces: false,
+  inactiveWorkspaceDays: DEFAULT_INACTIVE_WORKSPACE_DAYS,
   hideDefaultBranchWorkspace: false,
   hideAutomationGeneratedWorkspaces: false,
   hideCliCreatedWorkspaces: false,
@@ -68,6 +80,8 @@ export type WorkspaceRowFactReader<Row> = {
   isDetachedHead: (row: Row) => boolean
   isMainWorktree: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
+  /** Milliseconds since the row was last worked in; null when unknown or in use, which keeps it visible. */
+  idleMs: (row: Row) => number | null
 }
 
 /** Exempt the main checkout from sleeping sweeps, including detached/offline mains that may be a project’s only entry point (#8873). */
@@ -99,6 +113,10 @@ function buildWorkspaceRowPredicate<Row>(
       : filters.filterRepoIds
   const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  // Phones and paired clients write this too, so an unlisted count reads as the default.
+  const inactiveDays = filters.hideInactiveWorkspaces
+    ? normalizeInactiveWorkspaceDays(filters.inactiveWorkspaceDays)
+    : null
   let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
   for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
     const kind = WORKSPACE_KINDS[i]
@@ -130,6 +148,14 @@ function buildWorkspaceRowPredicate<Row>(
       }
     }
     if (repoIds && !repoIds.has(read.repoId(row))) {
+      return false
+    }
+    // The main checkout stays so a project never empties out of the list.
+    if (
+      inactiveDays !== null &&
+      !read.isMainWorktree(row) &&
+      isIdleLongerThan(read.idleMs(row), inactiveDays)
+    ) {
       return false
     }
     // Explicit hides still win; the exemption covers only the sleeping sweep.
@@ -174,9 +200,14 @@ function comparableFilterValue(
   filters: WorkspaceRowFilters,
   key: keyof WorkspaceRowFilters
 ): WorkspaceRowFilters[keyof WorkspaceRowFilters] {
-  return key === 'alwaysShowDefaultBranchWorkspace'
-    ? filters.alwaysShowDefaultBranchWorkspace !== false
-    : filters[key]
+  if (key === 'alwaysShowDefaultBranchWorkspace') {
+    return filters.alwaysShowDefaultBranchWorkspace !== false
+  }
+  // The day count only narrows while "Hide inactive" is on.
+  if (key === 'inactiveWorkspaceDays' && !filters.hideInactiveWorkspaces) {
+    return NO_WORKSPACE_ROW_FILTERS.inactiveWorkspaceDays
+  }
+  return filters[key]
 }
 
 /** The filters set away from their defaults: what Clear filters resets. */
@@ -201,6 +232,8 @@ export function summarizeActiveWorkspaceFilters(
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
+      // "Hide inactive" counts once, whatever its day count.
+      key !== 'inactiveWorkspaceDays' &&
       // Disabling the exemption narrows only an active sleeping sweep.
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )

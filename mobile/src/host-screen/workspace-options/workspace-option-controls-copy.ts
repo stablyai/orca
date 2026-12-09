@@ -1,6 +1,7 @@
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import { INACTIVE_WORKSPACE_DAY_CHOICES } from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { phoneCardPropertyChoices } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -16,6 +17,15 @@ function workspaceOptionChoices<Id extends string>(
     description: descriptions[choice.id] ?? choice.description
   }))
 }
+
+export const inactiveDayChoices = (t: Translate): WorkspaceViewChoice<string>[] =>
+  INACTIVE_WORKSPACE_DAY_CHOICES.map((count) => ({
+    id: String(count),
+    label: t('hostScreen.workspaceOptionControls.inactiveDays', '{{count}} days', {
+      count,
+      defaultValue_one: '{{count}} day'
+    })
+  }))
 
 export const groupByChoices = (t: Translate) =>
   workspaceOptionChoices(viewOptions.WORKSPACE_GROUP_BY_CHOICES, {

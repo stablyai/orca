@@ -96,7 +96,10 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
     }
   },
   // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
-  alwaysShowDefaultBranchWorkspace: () => {}
+  alwaysShowDefaultBranchWorkspace: () => {},
+  // The workspace on screen is never swept as inactive, so opening one changes no filter.
+  hideInactiveWorkspaces: () => {},
+  inactiveWorkspaceDays: () => {}
 }
 
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {

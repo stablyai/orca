@@ -8,6 +8,7 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
+import { normalizeInactiveWorkspaceDays } from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { hostScreenStylesSheet } from '../host-screen-styles'
@@ -20,7 +21,8 @@ import {
   cardLayoutChoices,
   activityLayoutChoices,
   cardPropertyChoices,
-  cardDisplayChoices
+  cardDisplayChoices,
+  inactiveDayChoices
 } from './workspace-option-controls-copy'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
@@ -325,6 +327,13 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
   cardDisplay: propertiesPage(cardDisplayChoices, { value: () => '', withAgentLayout: false }),
   hideSleepingWorkspaces: filterSwitch('hideSleepingWorkspaces'),
   alwaysShowDefaultBranchWorkspace: filterSwitch('alwaysShowDefaultBranchWorkspace'),
+  hideInactiveWorkspaces: filterSwitch('hideInactiveWorkspaces'),
+  inactiveWorkspaceDays: choicePage(
+    inactiveDayChoices,
+    (controller) =>
+      String(normalizeInactiveWorkspaceDays(controller.state.view.filters.inactiveWorkspaceDays)),
+    (controller) => (id) => controller.settings.setFilter('inactiveWorkspaceDays', Number(id))
+  ),
   hideDefaultBranchWorkspace: filterSwitch('hideDefaultBranchWorkspace'),
   hideAutomationGeneratedWorkspaces: filterSwitch('hideAutomationGeneratedWorkspaces'),
   hideCliCreatedWorkspaces: filterSwitch('hideCliCreatedWorkspaces'),

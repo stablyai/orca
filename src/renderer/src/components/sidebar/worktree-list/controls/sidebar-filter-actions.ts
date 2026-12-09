@@ -18,6 +18,8 @@ export type SidebarFilterState = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hideInactiveWorkspaces: boolean
+  inactiveWorkspaceDays: number
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep; absent means on. */
   alwaysShowDefaultBranchWorkspace?: boolean
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
@@ -28,6 +30,8 @@ export function sidebarWorkspaceRowFilters(state: SidebarFilterState): Workspace
   return {
     hideSleepingWorkspaces: !state.showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
+    hideInactiveWorkspaces: state.hideInactiveWorkspaces,
+    inactiveWorkspaceDays: state.inactiveWorkspaceDays,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
@@ -60,6 +64,8 @@ export function selectSidebarFilterState(
       state.hideWorkspacesFromOtherDevices &&
     cachedSidebarFilterState.alwaysShowDefaultBranchWorkspace ===
       state.alwaysShowDefaultBranchWorkspace &&
+    cachedSidebarFilterState.hideInactiveWorkspaces === state.hideInactiveWorkspaces &&
+    cachedSidebarFilterState.inactiveWorkspaceDays === state.inactiveWorkspaceDays &&
     cachedSidebarFilterState.visibleWorkspaceHostIds === state.visibleWorkspaceHostIds &&
     cachedSidebarFilterState.workspaceHostScope === state.workspaceHostScope
   ) {
@@ -74,6 +80,8 @@ export function selectSidebarFilterState(
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
+    hideInactiveWorkspaces: state.hideInactiveWorkspaces,
+    inactiveWorkspaceDays: state.inactiveWorkspaceDays,
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
     workspaceHostScope: state.workspaceHostScope
   }
@@ -88,6 +96,8 @@ export type SidebarFilterSetters = Pick<
   AppState,
   | 'setShowSleepingWorkspaces'
   | 'setAlwaysShowDefaultBranchWorkspace'
+  | 'setHideInactiveWorkspaces'
+  | 'setInactiveWorkspaceDays'
   | 'setHideDefaultBranchWorkspace'
   | 'setHideAutomationGeneratedWorkspaces'
   | 'setHideCliCreatedWorkspaces'
@@ -108,6 +118,10 @@ const RESET_SIDEBAR_FILTER: Record<
     store.setAlwaysShowDefaultBranchWorkspace(
       NO_WORKSPACE_ROW_FILTERS.alwaysShowDefaultBranchWorkspace !== false
     ),
+  hideInactiveWorkspaces: (store) =>
+    store.setHideInactiveWorkspaces(NO_WORKSPACE_ROW_FILTERS.hideInactiveWorkspaces),
+  inactiveWorkspaceDays: (store) =>
+    store.setInactiveWorkspaceDays(NO_WORKSPACE_ROW_FILTERS.inactiveWorkspaceDays),
   hideDefaultBranchWorkspace: (store) =>
     store.setHideDefaultBranchWorkspace(NO_WORKSPACE_ROW_FILTERS.hideDefaultBranchWorkspace),
   hideAutomationGeneratedWorkspaces: (store) =>

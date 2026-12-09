@@ -8,6 +8,10 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  inactiveWorkspaceClock,
+  workspaceIdleMs
+} from '../../../../src/shared/workspace-view/inactive-workspace-visibility'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -47,7 +51,8 @@ export function isPhoneRowInHiddenProject(
 function phoneRowFacts(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
+  inactiveWorkspaceNow: number
 ): WorkspaceRowFactReader<Worktree> {
   const parentByChild = new Map(
     [...(childrenByParentIdentity ?? [])].flatMap(([parent, children]) =>
@@ -70,7 +75,13 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
-    isSleeping: (w) => !isWorktreeActive(w)
+    isSleeping: (w) => !isWorktreeActive(w),
+    idleMs: (w) =>
+      workspaceIdleMs({
+        lastActiveAt: w.lastActivityAt,
+        inUse: w.isPinned === true || w.status === 'working' || w.status === 'permission',
+        now: inactiveWorkspaceNow
+      })
   }
 }
 
@@ -81,12 +92,18 @@ export function filterWorktrees(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
-  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  now: number = Date.now()
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
     filters,
-    phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    phoneRowFacts(
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      inactiveWorkspaceClock(filters.hideInactiveWorkspaces, now)
+    )
   )
   const q = search.trim().toLowerCase()
   if (!q) {

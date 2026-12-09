@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
+import { useInactiveWorkspaceInputs } from '../../worktree-list/listing/use-inactive-workspace-inputs'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import '../../worktree-list/listing/visible-worktrees'
 import { computeVisibleWorktrees } from '../../worktree-list/listing/compute-visible-worktrees'
@@ -49,12 +50,16 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     s.hideWorkspacesFromOtherDevices ? statuses : EMPTY_RUNTIME_STATUS_BY_ENVIRONMENT_ID
   )
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
+  const hideInactiveWorkspaces = useAppStore((s) => s.hideInactiveWorkspaces)
+  const inactiveWorkspaceDays = useAppStore((s) => s.inactiveWorkspaceDays)
+  // "Hide inactive" exempts live agents, so it reads them as the sleeping sweep does.
+  const needsLiveAgents = !showSleepingWorkspaces || hideInactiveWorkspaces
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
   const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
   const settings = useAppStore((s) => s.settings)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const tabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
+    needsLiveAgents ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
   const ptyIdsByTabId = useAppStore((s) => (!showSleepingWorkspaces ? s.ptyIdsByTabId : null))
   const browserTabsByWorktree = useAppStore((s) =>
@@ -67,15 +72,16 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
       s.structuredChatSleptAtByPaneKey
     )
   )
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
+  const agentStatusEpoch = useAppStore((s) => (needsLiveAgents ? s.agentStatusEpoch : 0))
   // Skip the shared clock for opt-out boards so they cannot evict the live-board sample.
-  const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
+  const agentStatusNow = needsLiveAgents ? getAgentStatusEpochNow(agentStatusEpoch) : 0
+  const inactive = useInactiveWorkspaceInputs()
   // Recompute on epoch, not every hook ping; key on the epoch too since ticks can share a millisecond sample.
   const [selectLiveAgentWorktreeIds] = useState(createLiveAgentWorktreeIdsSelector)
   const worktreeIdsWithLiveAgent = useAppStore((s) =>
-    showSleepingWorkspaces
-      ? EMPTY_WORKTREE_ID_SET
-      : selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
+    needsLiveAgents
+      ? selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
+      : EMPTY_WORKTREE_ID_SET
   )
 
   return useMemo(() => {
@@ -99,6 +105,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
           ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
           : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
         alwaysShowDefaultBranchWorkspace,
+        hideInactiveWorkspaces,
+        inactiveWorkspaceDays,
+        ...inactive.facts,
         repoMap,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         workspaceHostScope,
@@ -118,6 +127,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace,
+    hideInactiveWorkspaces,
+    inactiveWorkspaceDays,
+    inactive.facts,
     workspaceHostScope,
     visibleWorkspaceHostIds,
     settings,

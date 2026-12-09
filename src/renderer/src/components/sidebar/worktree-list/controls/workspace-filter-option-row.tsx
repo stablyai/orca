@@ -3,6 +3,7 @@ import {
   CalendarClock,
   GitBranch,
   GitCommitHorizontal,
+  Hourglass,
   MonitorSmartphone,
   Moon,
   SquareTerminal
@@ -18,6 +19,7 @@ export type WorkspaceFilterOptionKey = Extract<
   WorkspaceViewOptionKey,
   | 'hideSleepingWorkspaces'
   | 'alwaysShowDefaultBranchWorkspace'
+  | 'hideInactiveWorkspaces'
   | 'hideDefaultBranchWorkspace'
   | 'hideAutomationGeneratedWorkspaces'
   | 'hideCliCreatedWorkspaces'
@@ -60,6 +62,21 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
     indented: true,
     checked: (state) => state.alwaysShowDefaultBranchWorkspace,
     set: (next) => useAppStore.getState().setAlwaysShowDefaultBranchWorkspace(next)
+  },
+  hideInactiveWorkspaces: {
+    icon: <Hourglass className="size-3.5" />,
+    label: () =>
+      translate(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.hideInactive',
+        'Hide inactive'
+      ),
+    ariaLabel: () =>
+      translate(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.hideInactiveAria',
+        'Hide workspaces with no activity for the chosen number of days'
+      ),
+    checked: (state) => state.hideInactiveWorkspaces,
+    set: (next) => useAppStore.getState().setHideInactiveWorkspaces(next)
   },
   hideDefaultBranchWorkspace: {
     icon: <GitBranch className="size-3.5" />,

@@ -40,6 +40,8 @@ export const SIDEBAR_VIEW_UI_FIELDS = [
   'hideSleepingWorkspaces',
   'hideDefaultBranchWorkspace',
   'alwaysShowDefaultBranchWorkspace',
+  'hideInactiveWorkspaces',
+  'inactiveWorkspaceDays',
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',

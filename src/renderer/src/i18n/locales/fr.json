@@ -7786,7 +7786,13 @@
           "keepDefaultBranch": "Sauf la branche par défaut",
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille",
           "otherClients": "Masquer les espaces de travail d'autres clients",
-          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés"
+          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés",
+          "hideInactive": "Masquer les espaces inactifs",
+          "hideInactiveAria": "Masquer les espaces de travail sans activité depuis le nombre de jours choisi",
+          "inactiveFor": "Inactif depuis",
+          "inactiveDays_one": "{{count}} jour",
+          "inactiveDays_many": "{{count}} jours",
+          "inactiveDays_other": "{{count}} jours"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Tous les hôtes",

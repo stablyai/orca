@@ -10,7 +10,8 @@ type PreviousActive = { worktreeId: string | null; hostId: ExecutionHostId | nul
 type VisitState = Pick<
   AppState,
   'activeWorktreeId' | 'activeWorkspaceExecutionHostId' | 'markWorktreeVisited'
->
+> &
+  Partial<Pick<AppState, 'hideInactiveWorkspaces'>>
 
 export function readPreviousActive(state: VisitState): PreviousActive {
   return { worktreeId: state.activeWorktreeId, hostId: state.activeWorkspaceExecutionHostId }
@@ -23,9 +24,10 @@ type VisitStamp = Parameters<AppState['markWorktreeVisited']>
 export function visitStampsFor(
   workspaceId: string,
   previous: PreviousActive,
-  nextHostId?: ExecutionHostId | null
+  nextHostId?: ExecutionHostId | null,
+  stampLeave: boolean = ORCA_SIDEBAR_INPUTS_IS_MAIN
 ): VisitStamp[] {
-  if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+  if (!stampLeave) {
     return [[workspaceId]]
   }
   // Switch point: terminals no longer stamp Recent, so leaving a workspace marks it used up to now.
@@ -53,7 +55,9 @@ export function markVisited(
   navigationIntent?: 'user-open'
 ): void {
   noteUserWorkspaceOpen(workspaceId, navigationIntent)
-  for (const stamp of visitStampsFor(workspaceId, previous, nextHostId)) {
+  // "Hide inactive" measures from visits, so leaving a workspace must count as one.
+  const stampLeave = ORCA_SIDEBAR_INPUTS_IS_MAIN || state.hideInactiveWorkspaces === true
+  for (const stamp of visitStampsFor(workspaceId, previous, nextHostId, stampLeave)) {
     state.markWorktreeVisited(...stamp)
   }
 }

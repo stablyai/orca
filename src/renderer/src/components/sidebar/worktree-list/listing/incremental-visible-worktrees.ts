@@ -7,6 +7,7 @@ import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktre
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { haveSameVisibleOptions } from './visible-worktree-options-equality'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
@@ -21,49 +22,12 @@ export type IncrementalVisibleWorktreesState = {
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
 
-function sameOptionalStringList(
-  a: readonly string[] | undefined,
-  b: readonly string[] | undefined
+function haveSameVisibilityFields(
+  a: Worktree,
+  b: Worktree,
+  checkBranchAndHead: boolean,
+  checkActivityTime: boolean
 ): boolean {
-  return (
-    a === b ||
-    (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
-  )
-}
-
-function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
-  return (
-    a.filterRepoIds === b.filterRepoIds &&
-    a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
-    a.tabsByWorktree === b.tabsByWorktree &&
-    a.ptyIdsByTabId === b.ptyIdsByTabId &&
-    a.browserTabsByWorktree === b.browserTabsByWorktree &&
-    a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
-    a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
-    a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
-    a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
-    a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
-    a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
-    a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
-    a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
-    a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
-    a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
-    a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
-    a.repoMap === b.repoMap &&
-    a.hiddenProjects === b.hiddenProjects &&
-    a.workspaceHostScope === b.workspaceHostScope &&
-    a.visibleWorkspaceHostIds === b.visibleWorkspaceHostIds &&
-    a.defaultHostId === b.defaultHostId &&
-    a.worktreeLineageById === b.worktreeLineageById &&
-    a.lineageParentIdentities === b.lineageParentIdentities &&
-    a.injectLineageAncestors === b.injectLineageAncestors &&
-    a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
-    a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
-  )
-}
-
-function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: boolean): boolean {
   return (
     a.id === b.id &&
     a.instanceId === b.instanceId &&
@@ -82,7 +46,8 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.taskFolderMembers === b.taskFolderMembers &&
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry inline lineage read by getSameStoreLineageParent.
     (a as WorktreeWithInlineLineage).lineage === (b as WorktreeWithInlineLineage).lineage &&
-    (!checkBranchAndHead || (a.branch === b.branch && a.head === b.head))
+    (!checkBranchAndHead || (a.branch === b.branch && a.head === b.head)) &&
+    (!checkActivityTime || a.lastActivityAt === b.lastActivityAt)
   )
 }
 
@@ -100,7 +65,8 @@ function collectVisibilitySafeReplacements(
   prevByRepo: Record<string, Worktree[]>,
   prevRepoKeyCount: number,
   nextByRepo: Record<string, Worktree[]>,
-  checkBranchAndHead: boolean
+  checkBranchAndHead: boolean,
+  checkActivityTime: boolean
 ): WorktreeReplacement[] | 'fallback' {
   if (prevByRepo === nextByRepo) {
     return []
@@ -129,7 +95,7 @@ function collectVisibilitySafeReplacements(
       if (prevW === nextW) {
         continue
       }
-      if (!haveSameVisibilityFields(prevW, nextW, checkBranchAndHead)) {
+      if (!haveSameVisibilityFields(prevW, nextW, checkBranchAndHead, checkActivityTime)) {
         return 'fallback'
       }
       replacements.push({ prev: prevW, next: nextW })
@@ -271,7 +237,9 @@ export function advanceIncrementalVisibleWorktrees(
     prev.rowsByRepo,
     prev.repoKeyCount,
     worktreesByRepo,
-    checkBranchAndHead
+    checkBranchAndHead,
+    // New activity can bring a row back, but only while "Hide inactive" is sweeping.
+    options.hideInactiveWorkspaces
   )
   if (replacements === 'fallback') {
     return fullComputeVisibleWorktrees(worktreesByRepo, sortedIds, options, hiddenVmCheckouts)

@@ -28,6 +28,8 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
+import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import { InactiveWorkspaceDaysOptionItem } from './inactive-workspace-days-row'
 import {
   clearSidebarFiltersKeepingActiveRow,
   setShowSleepingWorkspacesKeepingActiveRow
@@ -66,6 +68,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
   const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
+  const hideInactiveWorkspaces = useAppStore((s) => s.hideInactiveWorkspaces)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const allRepos = useAppStore((s) => s.repos)
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
@@ -196,6 +199,12 @@ const SidebarFilter = React.memo(function SidebarFilter({
             )}
             checked={alwaysShowDefaultBranchWorkspace}
             onChange={setAlwaysShowDefaultBranchWorkspace}
+          />
+        )}
+        <WorkspaceFilterOptionRow optionKey="hideInactiveWorkspaces" />
+        {hideInactiveWorkspaces && (
+          <InactiveWorkspaceDaysOptionItem
+            preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
           />
         )}
         <FilterToggleRow

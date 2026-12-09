@@ -7360,7 +7360,13 @@
           "keepDefaultBranch": "Excepto la rama predeterminada",
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo",
           "otherClients": "Ocultar espacios de trabajo de otros clientes",
-          "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos"
+          "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos",
+          "hideInactive": "Ocultar inactivos",
+          "hideInactiveAria": "Ocultar espacios de trabajo sin actividad durante el número de días elegido",
+          "inactiveFor": "Inactivo durante",
+          "inactiveDays_one": "{{count}} día",
+          "inactiveDays_many": "{{count}} días",
+          "inactiveDays_other": "{{count}} días"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Diseño de actividad del Agent",

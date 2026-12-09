@@ -1046,6 +1046,10 @@
           "selectedProjects_one": "{{count}} project",
           "selectedProjects_other": "{{count}} projects"
         },
+        "SidebarWorkspaceFilterSection": {
+          "inactiveDays_one": "{{count}} day",
+          "inactiveDays_other": "{{count}} days"
+        },
         "SidebarWorkspaceOptionsMenu": {
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",

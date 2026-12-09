@@ -2958,7 +2958,11 @@
       "searchProjects": "Поиск проектов",
       "searchProjectsPlaceholder": "Поиск проектов…",
       "selectedCount": "{{count}} из {{total}}",
-      "status": "Статус"
+      "status": "Статус",
+      "inactiveDays_one": "{{count}} день",
+      "inactiveDays_few": "{{count}} дня",
+      "inactiveDays_many": "{{count}} дней",
+      "inactiveDays_other": "{{count}} дня"
     },
     "workspaceOptionsSheet": {
       "backToOptions": "Вернуться к параметрам рабочих пространств",
@@ -2986,7 +2990,9 @@
       "reset": "Сбросить",
       "computers": "Компьютеры",
       "saving": "Сохранение…",
-      "stillSaving": "Всё ещё сохраняется…"
+      "stillSaving": "Всё ещё сохраняется…",
+      "showInactive": "Неактивные",
+      "inactiveFor": "Без активности"
     },
     "workspaceRenameSheet": {
       "title": "Переименовать рабочее пространство",

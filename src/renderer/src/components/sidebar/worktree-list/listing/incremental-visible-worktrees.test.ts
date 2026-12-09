@@ -11,6 +11,11 @@ import { EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT } from '../../../../../../shared
 import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  NO_ACTIVITY_STAMPS,
+  stampWorkspaceActivity
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
 import {
   advanceIncrementalVisibleWorktrees,
@@ -64,6 +69,9 @@ function makeVisibleOptions(
     hideWorkspacesFromOtherDevices: false,
     pairedDeviceIdsByEnvironment: EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: true,
+    hideInactiveWorkspaces: false,
+    inactiveWorkspaceDays: 7,
+    inactiveWorkspaceNow: 0,
     repoMap,
     hiddenProjects: NO_HIDDEN_PROJECTS,
     workspaceHostScope: 'all',
@@ -266,5 +274,122 @@ describe('advanceIncrementalVisibleWorktrees', () => {
     byRepo = { r1: [{ ...w1, branch: '', head: 'abc1234' }, w2, w3, w4] }
     state = step(state)
     expect(state.visibleWorktrees.map((w) => w.id)).toEqual(['w4'])
+  })
+
+  it('shows a row again when it gains activity while inactive workspaces are hidden', () => {
+    const DAY = 86_400_000
+    const now = 100 * DAY
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const options = makeVisibleOptions(repoMap, {
+      hideInactiveWorkspaces: true,
+      inactiveWorkspaceDays: 7,
+      inactiveWorkspaceNow: now
+    })
+    const fresh = makeWorktree({ id: 'w1', repoId: 'r1', lastActivityAt: now - DAY })
+    const old = makeWorktree({ id: 'w2', repoId: 'r1', lastActivityAt: now - 8 * DAY })
+    const sortedIds = ['|w1', '|w2']
+
+    const v0 = advanceIncrementalVisibleWorktrees(
+      null,
+      { r1: [fresh, old] },
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v0.visibleWorktrees).toEqual([fresh])
+
+    const revived = { ...old, lastActivityAt: now }
+    const v1 = advanceIncrementalVisibleWorktrees(
+      v0,
+      { r1: [fresh, revived] },
+      sortedIds,
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v1.visibleWorktrees).toEqual([fresh, revived])
+  })
+
+  it('keeps an old row this window visited recently, by its host-qualified visit key', () => {
+    const DAY = 86_400_000
+    const now = 100 * DAY
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const old = makeWorktree({ id: 'w1', repoId: 'r1', lastActivityAt: now - 8 * DAY })
+    const options = makeVisibleOptions(repoMap, {
+      hideInactiveWorkspaces: true,
+      inactiveWorkspaceDays: 7,
+      inactiveWorkspaceNow: now,
+      lastVisitedAtByWorktreeId: { [getWorktreeHostIdentity(old)]: now - DAY }
+    })
+
+    const state = advanceIncrementalVisibleWorktrees(
+      null,
+      { r1: [old] },
+      ['|w1'],
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(state.visibleWorktrees).toEqual([old])
+  })
+
+  it('keeps an old record whose live activity stamp is recent', () => {
+    const DAY = 86_400_000
+    const now = 100 * DAY
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const old = makeWorktree({ id: 'w1', repoId: 'r1', lastActivityAt: now - 8 * DAY })
+    const byRepo = { r1: [old] }
+    const stamps = stampWorkspaceActivity(
+      {
+        worktreesByRepo: byRepo,
+        folderWorkspaces: [],
+        worktreeActivityStamps: NO_ACTIVITY_STAMPS,
+        folderActivityStamps: NO_ACTIVITY_STAMPS
+      },
+      'w1',
+      now - DAY
+    )?.worktreeActivityStamps
+    const options = makeVisibleOptions(repoMap, {
+      hideInactiveWorkspaces: true,
+      inactiveWorkspaceDays: 7,
+      inactiveWorkspaceNow: now,
+      worktreeActivityStamps: stamps
+    })
+
+    const state = advanceIncrementalVisibleWorktrees(
+      null,
+      byRepo,
+      ['|w1'],
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(state.visibleWorktrees).toEqual([old])
+  })
+
+  it('keeps old pinned rows and rows whose agent is still unfinished', () => {
+    const DAY = 86_400_000
+    const now = 100 * DAY
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const pinned = makeWorktree({
+      id: 'w1',
+      repoId: 'r1',
+      isPinned: true,
+      lastActivityAt: now - 8 * DAY
+    })
+    const waiting = makeWorktree({ id: 'w2', repoId: 'r1', lastActivityAt: now - 8 * DAY })
+    const old = makeWorktree({ id: 'w3', repoId: 'r1', lastActivityAt: now - 8 * DAY })
+    const options = makeVisibleOptions(repoMap, {
+      hideInactiveWorkspaces: true,
+      inactiveWorkspaceDays: 7,
+      inactiveWorkspaceNow: now,
+      worktreeIdsWithUnfinishedAgent: new Set(['w2'])
+    })
+
+    const state = advanceIncrementalVisibleWorktrees(
+      null,
+      { r1: [pinned, waiting, old] },
+      ['|w1', '|w2', '|w3'],
+      options,
+      EMPTY_HIDDEN_VM
+    )
+    expect(state.visibleWorktrees).toEqual([pinned, waiting])
   })
 })

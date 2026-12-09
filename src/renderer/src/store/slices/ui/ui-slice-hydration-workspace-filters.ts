@@ -7,6 +7,7 @@ import {
   normalizeVisibleExecutionHostIds
 } from '../../../../../shared/execution-host/execution-host'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
+import { normalizeInactiveWorkspaceDays } from '../../../../../shared/workspace-view/inactive-workspace-visibility'
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
@@ -51,6 +52,8 @@ export function hydrateWorkspaceFilters(
     // Why !== false: profiles written before #8873 have no key, and they are
     // precisely the ones showing the bug, so absence must mean "exempt".
     alwaysShowDefaultBranchWorkspace: ui.alwaysShowDefaultBranchWorkspace !== false,
+    hideInactiveWorkspaces: ui.hideInactiveWorkspaces === true,
+    inactiveWorkspaceDays: normalizeInactiveWorkspaceDays(ui.inactiveWorkspaceDays),
     ...sanitizePerWorktreePreferences(ui),
     gitGraphFiltersByWorktree: ui.gitGraphFiltersByWorktree ?? {},
     // Why: startup hydrates UI before repo catalogs, so defer repo-filter validation to the all-host refresh.
