@@ -446,7 +446,7 @@ importers:
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
       agent-browser:
-        specifier: ~0.43.0
+        specifier: 0.43.0
         version: 0.43.0
       bun:
         specifier: 1.4.4
@@ -509,10 +509,10 @@ importers:
         specifier: 4.0.3
         version: 4.0.3
       heic-to:
-        specifier: ^1.6.7
+        specifier: 1.6.7
         version: 1.6.7
       html-to-image:
-        specifier: ^1.11.13
+        specifier: 1.11.13
         version: 1.11.13
       husky:
         specifier: ^9.1.7
@@ -674,7 +674,7 @@ importers:
         specifier: 6.0.2
         version: 6.0.2
       utif2:
-        specifier: ^4.1.0
+        specifier: 4.1.0
         version: 4.1.0(@types/node@24.19.2)
       vite:
         specifier: ^8.4.1
