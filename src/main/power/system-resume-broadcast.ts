@@ -6,8 +6,19 @@ export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
 type ResumeEventSource = Pick<NodeJS.EventEmitter, 'on' | 'off'>
 
-function readProperty(value: unknown, key: string): unknown {
-  return value !== null && typeof value === 'object' ? Reflect.get(value, key) : undefined
+function readNumericLimit(value: unknown): number | undefined {
+  if (value === null || typeof value !== 'object' || !('limit' in value)) {
+    return undefined
+  }
+  const limit = Number(value.limit)
+  return Number.isFinite(limit) ? limit : undefined
+}
+
+function readThermalState(value: unknown): string | undefined {
+  if (value === null || typeof value !== 'object' || !('state' in value)) {
+    return undefined
+  }
+  return value.state === undefined ? undefined : String(value.state)
 }
 
 type ResumeBroadcastWindow = {
@@ -64,11 +75,10 @@ export function registerSystemResumeBroadcast(
       recordCrashBreadcrumb('system_power_event', { event: 'unlock-screen' })
     }
     const onSpeedLimitChange = (details?: unknown): void => {
-      const rawLimit = readProperty(details, 'limit')
-      const limit = rawLimit === undefined ? undefined : Number(rawLimit)
+      const limit = readNumericLimit(details)
       recordCrashBreadcrumb('system_power_event', {
         event: 'speed-limit-change',
-        ...(limit !== undefined && Number.isFinite(limit) ? { limit } : {})
+        ...(limit === undefined ? {} : { limit })
       })
     }
     standbyListeners.push(
@@ -81,8 +91,7 @@ export function registerSystemResumeBroadcast(
       recordCrashBreadcrumb('system_power_event', { event: 'user-did-resign-active' })
     }
     const onThermalChange = (details?: unknown): void => {
-      const rawState = readProperty(details, 'state')
-      const state = rawState === undefined ? undefined : String(rawState)
+      const state = readThermalState(details)
       recordCrashBreadcrumb('system_power_event', {
         event: 'thermal-state-change',
         ...(state ? { state } : {})
