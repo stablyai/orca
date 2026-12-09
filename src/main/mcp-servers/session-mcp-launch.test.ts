@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -659,6 +659,21 @@ describe('the MCP servers a chat launches with', () => {
       { relay, hostFolder: neverConfigured }
     )
     expect(orphanedBot.tools.hostMcpConfigAbsent).toBe(false)
+
+    // A symlinked (including dangling) workspace `.orca` component fails closed.
+    const symlinkedWorkspace = tempDir('mcp-symlinked-orca-')
+    symlinkSync(
+      join(symlinkedWorkspace, 'missing-target'),
+      join(symlinkedWorkspace, '.orca'),
+      'junction'
+    )
+    const symlinked = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `folder:${symlinkedWorkspace}`),
+      symlinkedWorkspace,
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(symlinked.tools.hostMcpConfigAbsent).toBe(false)
 
     // An unreadable or corrupt host list also fails closed.
     const corrupt = tempDir('mcp-host-corrupt-')

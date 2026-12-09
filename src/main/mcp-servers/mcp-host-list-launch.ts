@@ -238,6 +238,23 @@ export async function mcpServerProblemTargets(
 const isEnoent = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 
+async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean> {
+  const launchOrcaState = await lstat(dirname(botToolsPath(launchDirectory))).then(
+    (entry) => (entry.isDirectory() && !entry.isSymbolicLink() ? 'dir' : 'reject'),
+    (error: unknown) => (isEnoent(error) ? 'absent' : 'reject')
+  )
+  if (launchOrcaState === 'absent') {
+    return true
+  }
+  if (launchOrcaState === 'reject') {
+    return false
+  }
+  return lstat(botToolsPath(launchDirectory)).then(
+    () => false,
+    (error: unknown) => isEnoent(error)
+  )
+}
+
 /** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.orca` was never created,
  *  and `<launchDirectory>` has no `.orca/bot-tools.json`. Fails closed on any other error or symlink. */
 export async function isHostMcpConfigDirAbsent(
@@ -269,10 +286,7 @@ export async function isHostMcpConfigDirAbsent(
       () => false,
       (error: unknown) => isEnoent(error)
     ),
-    lstat(botToolsPath(launchDirectory)).then(
-      () => false,
-      (error: unknown) => isEnoent(error)
-    )
+    isLaunchBotToolsAbsent(launchDirectory)
   ])
   return orcaDirAbsent && launchBotToolsAbsent
 }
