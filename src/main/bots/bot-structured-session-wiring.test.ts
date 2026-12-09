@@ -198,6 +198,55 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     }
   )
 
+  it.each([
+    {
+      edit: 'clear without defaults',
+      launch: undefined,
+      defaultModel: undefined,
+      replacement: undefined
+    },
+    {
+      edit: 'model removal with a global default',
+      launch: { options: { effort: 'high' } },
+      defaultModel: 'claude-sonnet-4-6',
+      replacement: { model: 'claude-sonnet-4-6', effort: 'high' }
+    }
+  ])(
+    'retires an in-flight child after a concurrent $edit',
+    async ({ launch, defaultModel, replacement }) => {
+      const initialLaunch = { model: 'claude-opus', options: { effort: 'high' } }
+      let bot = makeTestBot({ agent: 'claude', launch: initialLaunch, launchRevision: 1 })
+      const tools = makeWiring(() => bot, defaultModel).launchTools
+      const sessionId = 'in-flight-launch'
+      const record = {
+        provider: 'claude' as const,
+        botLaunchRevision: 1,
+        location: {
+          ...HOST_TEST_LOCATION,
+          workspaceKind: 'folder' as const,
+          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+        }
+      }
+      const startupOptions = { model: 'claude-opus', effort: 'high' }
+      bot = { ...bot, launch, launchRevision: 2 }
+      const inFlight = tools.captureBotLaunchSnapshot?.(record, startupOptions)
+      tools.noteLaunched?.(sessionId, 'in-flight', inFlight)
+      expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(true)
+
+      bot = { ...bot, launch: initialLaunch, launchRevision: 3 }
+      expect(tools.outdated(sessionId)).toBe(false)
+
+      bot = { ...bot, launch, launchRevision: 4 }
+      const next = tools.captureBotLaunchSnapshot?.(
+        { ...record, botLaunchRevision: 4 },
+        replacement
+      )
+      expect(next?.appliedRevision).toBe(4)
+      tools.noteLaunched?.(sessionId, 'replacement', next)
+      expect(await runRetirement(sessionId, () => tools.changed(sessionId))).toBe(false)
+    }
+  )
+
   it('marks a live session outgrown when bot.launch changes, and clears after relaunch', async () => {
     let bot = makeTestBot({
       id: 'bot-hb',

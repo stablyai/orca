@@ -73,18 +73,19 @@ export function createBotLaunchSessionTracker(
     }
     const own = supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
     const ownKeys = Object.keys(own)
-    if (ownKeys.length === 0) {
-      if (revision === 0) {
-        return false
-      }
+    if (revision > 0) {
+      // The bot's keys at capture can already reflect a newer save than the launched options.
       const defaults = botChatLaunchDefaults(settings, bot)
-      if (Object.keys(defaults).length === 0) {
-        return snapshot.hadExplicitBotLaunch
+      if (ownKeys.length === 0 && Object.keys(defaults).length === 0) {
+        return snapshot.hadExplicitBotLaunch || Object.keys(snapshot.actualLaunched).length > 0
       }
       return !sameBotLaunchSeed(
         snapshot.actualLaunched,
         projectBotSeedForProvider(bot.agent, defaults)
       )
+    }
+    if (ownKeys.length === 0) {
+      return false
     }
     const keys = new Set([...snapshot.ownedKeys, ...ownKeys])
     return !sameBotLaunchSeed(
