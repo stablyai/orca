@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import type * as BotHomeOpenModule from '@/lib/bot-home-open'
 import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-bot-chat-open'
 import type {
   SharedBotHostsState,
@@ -20,12 +21,28 @@ import { publishBots, readHostBots, setBotHostListing } from '@/lib/bot-catalog-
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
-const mocks = vi.hoisted(() => ({
-  rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
-  error: vi.fn(),
-  revealHome: vi.fn(),
-  openSharedBotChat: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const openBotWorkspacePromises: Promise<boolean>[] = []
+  return {
+    rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
+    error: vi.fn(),
+    revealHome: vi.fn(),
+    openSharedBotChat: vi.fn(),
+    openBotWorkspacePromises
+  }
+})
+
+vi.mock('@/lib/bot-home-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotHomeOpenModule>()
+  return {
+    ...actual,
+    openBotWorkspace: (...args: Parameters<typeof actual.openBotWorkspace>) => {
+      const opening = actual.openBotWorkspace(...args)
+      mocks.openBotWorkspacePromises.push(opening)
+      return opening
+    }
+  }
+})
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (host: unknown, method: string, params?: unknown) =>
@@ -113,6 +130,7 @@ beforeEach(() => {
   mocks.error.mockReset()
   mocks.revealHome.mockReset()
   mocks.openSharedBotChat.mockReset()
+  mocks.openBotWorkspacePromises.length = 0
   clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
   seedHomeWorkspace()
@@ -764,6 +782,8 @@ describe('connecting shared bot placeholder hand-off', () => {
         { botId: 'shared-bot-1' }
       )
     )
+    const opening = mocks.openBotWorkspacePromises.at(-1)
+    expect(opening).toBeDefined()
     expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
     expect(readSharedBotPendingOpen()).toBeNull()
 
@@ -775,7 +795,7 @@ describe('connecting shared bot placeholder hand-off', () => {
     expect(useAppStore.getState().activeWorktreeId).toBe(SHARED_HOME_KEY)
 
     openChat.resolve({ sessionId: SHARED_SESSION_ID })
-    await flushMicrotasks()
+    await expect(opening).resolves.toBe(false)
 
     expect(mocks.openSharedBotChat).not.toHaveBeenCalled()
     expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
@@ -803,6 +823,8 @@ describe('connecting shared bot placeholder hand-off', () => {
         { botId: 'shared-bot-1' }
       )
     )
+    const opening = mocks.openBotWorkspacePromises.at(-1)
+    expect(opening).toBeDefined()
 
     // User clicks connecting bot B while bot A's hand-off is in flight.
     const secondPlaceholder = readHostBots(SECOND_HOST)[0]
@@ -822,7 +844,7 @@ describe('connecting shared bot placeholder hand-off', () => {
     expect(readSharedBotPendingOpen()).toBeNull()
 
     openChat.resolve({ sessionId: SHARED_SESSION_ID })
-    await flushMicrotasks()
+    await expect(opening).resolves.toBe(false)
 
     expect(mocks.openSharedBotChat).not.toHaveBeenCalled()
     expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
