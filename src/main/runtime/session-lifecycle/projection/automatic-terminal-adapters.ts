@@ -4,10 +4,11 @@ import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   claudePooledUsageLimit,
   claudeStopFailureFact
@@ -42,10 +43,14 @@ export type AutomaticTerminalRuntime = {
   }
   readonly store: () =>
     | {
-        getSettings(): {
-          activeClaudeAccountId?: string | null
-          claudeManagedAccounts?: readonly ClaudeManagedAccount[]
-        }
+        getSettings(): Partial<
+          Pick<
+            GlobalSettings,
+            | 'activeClaudeManagedAccountId'
+            | 'activeClaudeManagedAccountIdsByRuntime'
+            | 'claudeManagedAccounts'
+          >
+        >
       }
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
@@ -90,7 +95,10 @@ export function createClaudeAutomaticTerminalAdapter(
   let cachedKey: string | null = null
   let cachedSnapshot: (ClaudeHostFolders & { activeAccountId: string | null }) | null = null
   const getSnapshot = () => {
-    const key = `${rt.getClaudeSelectionEpoch()}:${rt.store()?.getSettings().activeClaudeAccountId ?? ''}`
+    // Why the saved selection too: a switch that keeps running sessions bumps no epoch.
+    const settings = rt.store()?.getSettings()
+    const host = settings ? normalizeClaudeRuntimeSelection(settings).host : null
+    const key = `${rt.getClaudeSelectionEpoch()}:${host ?? ''}`
     if (cachedSnapshot && cachedKey === key) {
       return cachedSnapshot
     }

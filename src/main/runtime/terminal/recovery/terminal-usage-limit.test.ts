@@ -140,7 +140,7 @@ function makeClaudeHarness(options?: {
       accounts: {
         getClaudeAccountsSnapshot: () => snapshotReads()
       },
-      store: () => ({ getSettings: () => ({ activeClaudeAccountId: hostAccount }) }),
+      store: () => ({ getSettings: () => ({ activeClaudeManagedAccountId: hostAccount }) }),
       listClaudePanes: () => [{ pty, session: pane.session }],
       claudePaneOf: () => ({ pty, session: pane.session }),
       getAgentStatusRowsForPane: () => (row ? [row] : [])
