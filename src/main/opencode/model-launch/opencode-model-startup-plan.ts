@@ -19,10 +19,12 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { probeOpenCodeLaunchCapabilities } from './opencode-launch-capabilities'
-import { resolveOpenCodeDirectModelExecutable } from './opencode-model-executable'
+import {
+  resolveOpenCodeDirectModelExecutable,
+  resolveOpenCodeOnLoginPath
+} from './opencode-model-executable'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
@@ -55,19 +57,17 @@ export async function resolveOpenCodeModelLaunchRoute(
       env[key] = value
     }
   }
-  if (process.platform !== 'win32' && inputs.agentEnv.PATH === undefined) {
-    const shellPath = (await resolveLoginShellEnvironment()).PATH
-    if (shellPath !== undefined) {
-      env.PATH = shellPath
-    }
-  }
   applyManagedDataAccountEnvironment(env, { launchAgent: 'opencode' })
   const capabilities = await probeOpenCodeLaunchCapabilities({
     command,
     agent: 'opencode',
     cwd: options.cwd,
     env,
-    hostIdentity: options.hostIdentity
+    hostIdentity: options.hostIdentity,
+    resolveExecutable:
+      process.platform !== 'win32' && inputs.agentEnv.PATH === undefined
+        ? (executable) => resolveOpenCodeOnLoginPath(executable, { cwd: options.cwd, env })
+        : undefined
   }).catch(() => null)
   if (!capabilities?.version) {
     refuseModel(OPENCODE_MODEL_VERSION_PROBE_REFUSAL)
