@@ -30477,7 +30477,7 @@
         "drop": "拖放以使用"
       },
       "generate": {
-        "placeholder": "描述你的 bot 外观…",
+        "placeholder": "描述外观…",
         "describe": "头像描述",
         "button": "生成",
         "generating": "正在生成…",

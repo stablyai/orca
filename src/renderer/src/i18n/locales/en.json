@@ -30103,7 +30103,7 @@
         "drop": "Drop to use"
       },
       "generate": {
-        "placeholder": "Describe your bot's look…",
+        "placeholder": "Describe a look…",
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",

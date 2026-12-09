@@ -93,12 +93,12 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
   }
   const { ref, name } = request.owner
   if (!request.eligible) {
-    // A newer choice won; an open picker keeps the picture in its slot.
+    // A newer choice won: the picture is dropped.
     finish(request)
     return
   }
   if (!canCheckRevision(ref)) {
-    // No upload without the revision check; an open picker keeps it for an explicit pick.
+    // No upload without the revision check; an open picker has already applied it (see landed).
     finish(request)
     if (!request.host) {
       failedForToast(name)

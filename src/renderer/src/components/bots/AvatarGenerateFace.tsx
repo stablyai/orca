@@ -196,7 +196,7 @@ function DescriptionField({
       })
     : allSignedOut
       ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
-      : t('bots.avatar.generate.placeholder', "Describe your bot's look…")
+      : t('bots.avatar.generate.placeholder', 'Describe a look…')
   return (
     <div
       className={cn(
@@ -224,8 +224,9 @@ function DescriptionField({
             }
           }
         }}
-        // One line at rest, growing to six, then scrolling.
-        className="scrollbar-sleek block max-h-[124px] min-h-[30px] min-w-0 flex-1 resize-none bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        // One line, scrolling sideways.
+        wrap="off"
+        className="block h-[30px] w-0 min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] text-foreground outline-none placeholder:text-muted-foreground read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
       />
       <div className="flex shrink-0 items-center gap-1 py-[3px]">
         <AvatarGenerateAgentMenu
@@ -290,7 +291,7 @@ export function GenerateField({
     <div className="pt-2">
       <DescriptionField face={face} onClose={onClose} onSignIn={signIn} />
       {face.agents.length === 0 ? (
-        <p className="mt-1.5 px-0.5 text-xs text-muted-foreground">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           {t('bots.avatar.generate.needsAgent', 'Needs Codex or Grok signed in.')}
         </p>
       ) : null}
