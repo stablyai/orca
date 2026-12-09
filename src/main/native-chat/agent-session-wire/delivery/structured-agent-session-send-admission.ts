@@ -97,6 +97,7 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
+  await context.deps.reconcileBotSessionLaunch?.(ctx.sessionId)
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let targetSelection = params.targetSelection
   if (

@@ -18,6 +18,7 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -53,6 +54,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({
         store,
+        recordStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),

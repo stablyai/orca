@@ -1,4 +1,8 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
+import {
+  botSessionLaunchReconciliation,
+  type BotSessionLaunchReconcileDeps
+} from './bot-launch-reconcile'
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { createBotLaunchSessionTracker } from './bot-launch-session-tracker'
@@ -52,8 +56,10 @@ export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
   store: () => {
     getBots?: () => readonly Bot[]
+    getSettings?: ReturnType<BotSessionLaunchReconcileDeps['store']>['getSettings']
     getRepos: () => readonly Repo[]
   } & BotProjectRuntimeEnvStore
+  recordStore?: BotSessionLaunchReconcileDeps['recordStore']
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -86,6 +92,7 @@ export function botStructuredSessionWiring(deps: {
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
+    | 'reconcileBotSessionLaunch'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
@@ -206,6 +213,7 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
+    reconcileBotSessionLaunch: botSessionLaunchReconciliation(deps, lookup),
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
       const base = await botSessionInstructions(

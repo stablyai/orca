@@ -135,6 +135,7 @@ export async function installOnJournal(
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
+    reconcileBotSessionLaunch: deps.reconcileBotSessionLaunch,
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     toolFreeSession: isToolFree,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),

@@ -1,3 +1,4 @@
+import type { AgentSessionBotLaunchOptionsMerge } from '../../agent-session/records/agent-session-record-options'
 import { describe, expect, it, vi } from 'vitest'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import type { Bot } from '../../../../shared/bot-types'
@@ -8,7 +9,9 @@ import {
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { replaceAgentSessionRecordOptions } from '../../agent-session/records/agent-session-record-options'
+import { mergeAgentSessionBotLaunchOptions } from '../../agent-session/records/agent-session-record-options'
+import { sharedBotLaunchReconciler } from '../../../bots/bot-launch-reconciler-state'
+import { applySavedBotUpdate } from '../../../bots/bot-controller-store'
 import { updateBot } from './bots-update'
 
 // The skill relink is a post-save effect: it touches the bot home, so the test only observes the call.
@@ -16,20 +19,23 @@ vi.mock('../../../bots/bot-skill-projects', () => ({
   relinkBotSkills: vi.fn(async () => undefined)
 }))
 
-function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecord[]) {
+function makeHarness(
+  initialBot: Bot,
+  initialRecords: readonly AgentSessionRecord[],
+  defaultModel?: string
+) {
+  sharedBotLaunchReconciler.reset()
   let bot = initialBot
   const records = new Map(initialRecords.map((record) => [record.sessionId, record]))
-  const replaceSessionOptions = vi.fn(
-    async (args: Parameters<typeof replaceAgentSessionRecordOptions>[1]) => {
-      const current = records.get(args.sessionId)
-      if (!current) {
-        throw new Error(`missing_record:${args.sessionId}`)
-      }
-      const next = replaceAgentSessionRecordOptions(current, args)
-      records.set(args.sessionId, next)
-      return next
+  const mergeBotLaunchOptions = vi.fn(async (args: AgentSessionBotLaunchOptionsMerge) => {
+    const current = records.get(args.sessionId)
+    if (!current) {
+      throw new Error(`missing_record:${args.sessionId}`)
     }
-  )
+    const next = mergeAgentSessionBotLaunchOptions(current, args)
+    records.set(args.sessionId, next)
+    return next
+  })
   const listWorkspaceStructuredSessions = vi.fn(async (worktreeId: string) => ({
     sessionIds: [...records.values()]
       .filter((record) => record.location.workspaceId === worktreeId)
@@ -38,7 +44,7 @@ function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecor
   }))
   const openAgentSessionRecordStore = vi.fn(async () => ({
     getRecord: (sessionId: string) => records.get(sessionId) ?? null,
-    replaceSessionOptions
+    mergeBotLaunchOptions
   }))
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only these runtime members.
@@ -46,22 +52,20 @@ function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecor
     callerScope: { kind: 'desktop' },
     runtime: {
       bots: {
+        list: () => [bot],
         update: async (
           _id: string,
           edit: (current: Bot) => { launch?: Bot['launch'] | null; name?: string }
         ) => {
-          const patch = edit(bot)
-          const { launch, ...rest } = patch
-          bot = {
-            ...bot,
-            ...rest,
-            ...(launch === null ? { launch: undefined } : launch !== undefined ? { launch } : {})
-          }
+          bot = applySavedBotUpdate(bot, edit(bot), false)
           return bot
         }
       },
       listWorkspaceStructuredSessions,
       openAgentSessionRecordStore,
+      requireStore: () => ({
+        getSettings: () => ({ agentLaunchChoices: { claude: { model: defaultModel } } })
+      }),
       listRepos: () => [],
       listProjects: () => [],
       listVisibleProjectHostSetups: () => []
@@ -73,12 +77,12 @@ function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecor
     records,
     listWorkspaceStructuredSessions,
     openAgentSessionRecordStore,
-    replaceSessionOptions
+    mergeBotLaunchOptions
   }
 }
 
 describe('updateBot launch propagation', () => {
-  it('writes new launch options to all matching-provider sessions in the bot home and skips unchanged or cleared launches', async () => {
+  it('writes new launch options to all matching-provider sessions in the bot home and skips unchanged launches and actively clears old values', async () => {
     const bot = makeTestBot({
       id: 'bot-hb',
       agent: 'antigravity',
@@ -94,7 +98,12 @@ describe('updateBot launch propagation', () => {
       provider: 'antigravity',
       options: { model: 'gemini-4-neon' },
       permissionMode: 'auto',
-      location: { ...homeChatBase.location, workspaceId: home, workspaceKind: 'folder' }
+      location: {
+        ...homeChatBase.location,
+        executionHostId: bot.hostId,
+        workspaceId: home,
+        workspaceKind: 'folder'
+      }
     }
     const secondHomeChatBase = agentSessionRecordFixture(
       agentSessionLeaseFixture({
@@ -109,7 +118,12 @@ describe('updateBot launch propagation', () => {
       provider: 'antigravity',
       options: { model: 'gemini-4-neon' },
       permissionMode: 'ask',
-      location: { ...secondHomeChatBase.location, workspaceId: home, workspaceKind: 'folder' }
+      location: {
+        ...secondHomeChatBase.location,
+        executionHostId: bot.hostId,
+        workspaceId: home,
+        workspaceKind: 'folder'
+      }
     }
     const otherWorkspaceBase = agentSessionRecordFixture(
       agentSessionLeaseFixture({
@@ -140,10 +154,15 @@ describe('updateBot launch propagation', () => {
       ...oldProviderBase,
       provider: 'claude',
       options: { model: 'claude-sonnet' },
-      location: { ...oldProviderBase.location, workspaceId: home, workspaceKind: 'folder' }
+      location: {
+        ...oldProviderBase.location,
+        executionHostId: bot.hostId,
+        workspaceId: home,
+        workspaceKind: 'folder'
+      }
     }
 
-    const { context, records, listWorkspaceStructuredSessions, replaceSessionOptions } =
+    const { context, records, listWorkspaceStructuredSessions, mergeBotLaunchOptions } =
       makeHarness(bot, [homeChat, secondHomeChat, otherWorkspaceChat, oldProviderChat])
 
     // 1. Changing launch pushes the new seed to matching-provider sessions in the bot home and preserves permissionMode.
@@ -156,7 +175,7 @@ describe('updateBot launch propagation', () => {
     )
 
     expect(listWorkspaceStructuredSessions).toHaveBeenCalledWith(home)
-    expect(replaceSessionOptions).toHaveBeenCalledTimes(2)
+    expect(mergeBotLaunchOptions).toHaveBeenCalledTimes(2)
     expect(records.get('home-chat')?.options).toEqual({
       model: 'gemini-4-hydrogen',
       effort: 'high'
@@ -172,7 +191,7 @@ describe('updateBot launch propagation', () => {
     expect(records.get('old-claude-chat')?.options).toEqual({ model: 'claude-sonnet' })
 
     // 2. Same launch again does nothing.
-    replaceSessionOptions.mockClear()
+    mergeBotLaunchOptions.mockClear()
     await updateBot(
       {
         botId: bot.id,
@@ -180,19 +199,16 @@ describe('updateBot launch propagation', () => {
       },
       context
     )
-    expect(replaceSessionOptions).not.toHaveBeenCalled()
+    expect(mergeBotLaunchOptions).not.toHaveBeenCalled()
 
     // 3. Unrelated update without launch does nothing.
     await updateBot({ botId: bot.id, updates: { name: 'hb-renamed' } }, context)
-    expect(replaceSessionOptions).not.toHaveBeenCalled()
+    expect(mergeBotLaunchOptions).not.toHaveBeenCalled()
 
-    // 4. Clearing launch (null) does not push to sessions.
+    // Clearing the launch with no global defaults removes its owned options.
     await updateBot({ botId: bot.id, updates: { launch: null } }, context)
-    expect(replaceSessionOptions).not.toHaveBeenCalled()
-    expect(records.get('home-chat')?.options).toEqual({
-      model: 'gemini-4-hydrogen',
-      effort: 'high'
-    })
+    expect(mergeBotLaunchOptions).toHaveBeenCalledTimes(2)
+    expect(records.get('home-chat')?.options).toBeUndefined()
   })
 
   it('drops launch options the session provider does not accept before writing them', async () => {
@@ -214,9 +230,18 @@ describe('updateBot launch propagation', () => {
       ...chatBase,
       provider: 'claude',
       options: { model: 'claude-sonnet' },
-      location: { ...chatBase.location, workspaceId: home, workspaceKind: 'folder' }
+      location: {
+        ...chatBase.location,
+        executionHostId: bot.hostId,
+        workspaceId: home,
+        workspaceKind: 'folder'
+      }
     }
-    const { context, records, replaceSessionOptions } = makeHarness(bot, [claudeChat])
+    const { context, records, mergeBotLaunchOptions } = makeHarness(
+      bot,
+      [claudeChat],
+      'claude-haiku'
+    )
 
     // serviceTier is a Codex-only key: writing it into a Claude record refuses every later send.
     await updateBot(
@@ -227,9 +252,52 @@ describe('updateBot launch propagation', () => {
       context
     )
 
-    expect(replaceSessionOptions).toHaveBeenCalledTimes(1)
+    expect(mergeBotLaunchOptions).toHaveBeenCalledTimes(1)
     expect(records.get('claude-home-chat')?.options).toEqual({ model: 'claude-opus' })
+    await updateBot({ botId: bot.id, updates: { launch: null } }, context)
+    expect(records.get('claude-home-chat')).toMatchObject({
+      botLaunchRevision: 2,
+      options: { model: 'claude-haiku' }
+    })
   })
+
+  it.each(['claude-b', 'claude-c'])(
+    'converges when saving %s overlaps the preceding broadcast',
+    async (model) => {
+      const bot = makeTestBot({ id: 'bot-race', agent: 'claude', launch: { model: 'claude-a' } })
+      const base = agentSessionRecordFixture(agentSessionLeaseFixture({ claimStatus: 'live' }))
+      const record: AgentSessionRecord = {
+        ...base,
+        provider: 'claude',
+        location: {
+          workspaceKind: 'folder',
+          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+          executionHostId: bot.hostId,
+          wslDistro: null
+        }
+      }
+      const { context, records, listWorkspaceStructuredSessions } = makeHarness(bot, [record])
+      const enumerating = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<{ sessionIds: string[]; hasUnreadable: boolean }>()
+      listWorkspaceStructuredSessions.mockImplementationOnce(() => {
+        enumerating.resolve()
+        return release.promise
+      })
+      const older = updateBot(
+        { botId: bot.id, updates: { launch: { model: 'claude-b' } } },
+        context
+      )
+      await enumerating.promise
+      const newer = await updateBot({ botId: bot.id, updates: { launch: { model } } }, context)
+      release.resolve({ sessionIds: [record.sessionId], hasUnreadable: false })
+      expect((await older).bot.launchRevision).toBe(1)
+      expect(newer.bot.launchRevision).toBe(2)
+      expect(records.get(record.sessionId)).toMatchObject({
+        botLaunchRevision: 2,
+        options: { model }
+      })
+    }
+  )
 
   it('keeps post-save effects running when session propagation fails', async () => {
     const bot = makeTestBot({
@@ -246,7 +314,12 @@ describe('updateBot launch propagation', () => {
       ...chatBase,
       provider: 'claude',
       options: { model: 'claude-sonnet' },
-      location: { ...chatBase.location, workspaceId: home, workspaceKind: 'folder' }
+      location: {
+        ...chatBase.location,
+        executionHostId: bot.hostId,
+        workspaceId: home,
+        workspaceKind: 'folder'
+      }
     }
     const { context, listWorkspaceStructuredSessions, openAgentSessionRecordStore } = makeHarness(
       bot,
@@ -272,11 +345,15 @@ describe('updateBot launch propagation', () => {
     // The seeded home chat keeps the session list nonempty, so the store open is actually reached.
     openAgentSessionRecordStore.mockRejectedValueOnce(new Error('store open failed'))
     await expect(
-      updateBot({ botId: bot.id, updates: { launch: { model: 'claude-haiku' } } }, context)
+      updateBot(
+        { botId: bot.id, updates: { launch: { model: 'claude-haiku' }, skillProjects: [] } },
+        context
+      )
     ).resolves.toBeDefined()
     expect(openAgentSessionRecordStore).toHaveBeenCalledTimes(1)
+    expect(relinkBotSkills).toHaveBeenCalledTimes(2)
     expect(warn).toHaveBeenCalledWith(
-      '[bots] could not propagate the bot launch change to its sessions',
+      '[bots] could not enumerate bot sessions after launch change; deferred',
       expect.objectContaining({ botId: bot.id })
     )
 

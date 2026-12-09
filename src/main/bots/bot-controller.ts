@@ -5,7 +5,9 @@ import {
   type BotStore,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  requireStoredBot,
+  applySavedBotUpdate,
+  saveBotUpdate
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -16,11 +18,7 @@ import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
@@ -222,13 +220,7 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
-      // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
-      // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
-      if (pictureChoice) {
-        delete updated.generatedOverMascot
-        updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
-      }
+      const updated = applySavedBotUpdate(bot, updates, pictureChoice)
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
@@ -236,7 +228,7 @@ export class BotController {
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
-      store.saveBot(next)
+      saveBotUpdate(store, bot, next)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {

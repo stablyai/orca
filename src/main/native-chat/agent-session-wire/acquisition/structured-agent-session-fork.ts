@@ -19,6 +19,7 @@ export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput
 ): Promise<AgentSessionAttachParams> {
   const { host } = input
+  await host.deps.reconcileBotSessionLaunch?.(input.sessionId)
   const name = acpAgentName(input.agent)
   const {
     record,
@@ -48,7 +49,10 @@ export async function prepareStructuredAgentSessionFork(
         ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
         : {})
     },
-    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
+    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {}),
+    ...(record.botLaunchRevision !== undefined
+      ? { botLaunchRevision: record.botLaunchRevision }
+      : {})
   }
   const fork = (prepared: JournalSqlForkCopy) => ({
     sessionId: record.sessionId,

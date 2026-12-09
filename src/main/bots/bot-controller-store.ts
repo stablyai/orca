@@ -1,5 +1,7 @@
+import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../shared/bots/bot-launch'
+import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { sharedBotLaunchReconciler } from './bot-launch-reconciler-state'
 import type { Bot } from '../../shared/bot-types'
-import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
@@ -91,4 +93,39 @@ export function requireStoredBot(store: BotStore, botId: string, includePending 
     throw new Error('bot_not_found')
   }
   return bot
+}
+
+export function applySavedBotUpdate(
+  bot: Bot,
+  updates: BotHostUpdates,
+  pictureChoice: boolean
+): Bot {
+  const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+  if (
+    updated.agent !== bot.agent ||
+    (updates.launch !== undefined &&
+      (!sameBotLaunchSeed(botLaunchSeedOptions(bot.launch), botLaunchSeedOptions(updated.launch)) ||
+        sharedBotLaunchReconciler.hasPending(bot.id)))
+  ) {
+    const revision = (bot.launchRevision ?? 0) + 1
+    if (!Number.isSafeInteger(revision)) {
+      throw new Error('Bot launch revision exhausted')
+    }
+    updated.launchRevision = revision
+  }
+  // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
+  // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
+  if (pictureChoice) {
+    delete updated.generatedOverMascot
+    updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
+  }
+  return updated
+}
+
+export function saveBotUpdate(store: BotStore, previous: Bot, next: Bot): void {
+  store.saveBot(next)
+  if (next.launchRevision !== undefined && next.launchRevision !== previous.launchRevision) {
+    sharedBotLaunchReconciler.abandonRevision(next.id, previous.launchRevision ?? 0)
+    sharedBotLaunchReconciler.markPendingWorkspace(next.id, next.launchRevision)
+  }
 }

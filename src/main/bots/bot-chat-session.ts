@@ -297,6 +297,7 @@ export async function startBotSession(
         }
       : {}),
     userConversationName: input.userConversationName,
+    botLaunchRevision: bot.launchRevision ?? 0,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
     atRest: true,

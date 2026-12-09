@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionBotLaunchOptionsMerge } from './agent-session-record-options'
 import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
@@ -50,4 +52,15 @@ export abstract class AgentSessionRecordPublication {
   protected commitStoreCommand<C extends AgentSessionStoreCommand>(command: C, check?: () => void) {
     return this.transactions.command(command, check)
   }
+
+  mergeBotLaunchOptions = (
+    args: AgentSessionBotLaunchOptionsMerge,
+    check?: (record: AgentSessionRecord) => void
+  ) =>
+    this.commitRecordCommand(args.sessionId, { kind: 'merge-bot-launch-options', args }, () => {
+      const current = this.transactions.state.records.get(args.sessionId)
+      if (current) {
+        check?.(current)
+      }
+    })
 }

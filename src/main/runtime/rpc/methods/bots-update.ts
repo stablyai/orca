@@ -17,48 +17,18 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import type { Bot } from '../../../../shared/bot-types'
 import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../../../shared/bots/bot-launch'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { supportedStructuredSeedOptions } from '../../agent-session/installation/structured-agent-runtime-metadata'
+import {
+  propagateBotLaunchOptionsToWorkspace,
+  sharedBotLaunchReconciler
+} from '../../../bots/bot-launch-reconcile'
+import type { BotLaunchSettings } from '../../../bots/bot-start-options'
 
-async function pushBotLaunchOptionsToSessions(
-  runtime: RpcContext['runtime'],
-  bot: Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'>,
-  seed: Readonly<Record<string, string>>
-): Promise<void> {
-  const { sessionIds } = await runtime.listWorkspaceStructuredSessions(
-    folderWorkspaceKey(bot.folderWorkspaceId)
-  )
-  if (sessionIds.length === 0) {
-    return
-  }
-  const store = await runtime.openAgentSessionRecordStore()
-  const now = Date.now()
-  for (const sessionId of sessionIds) {
-    const record = store.getRecord(sessionId)
-    if (!record || record.provider !== bot.agent) {
-      continue
-    }
-    // A saved seed can name a key this provider does not register (for example a Codex-only
-    // serviceTier on a Claude bot); writing it would refuse every later send from that chat.
-    const supported = supportedStructuredSeedOptions(record.provider, seed)
-    if (Object.keys(supported).length === 0) {
-      continue
-    }
-    try {
-      await store.replaceSessionOptions({
-        sessionId,
-        fence: record.lease.runtimeFence,
-        options: supported,
-        now
-      })
-    } catch (error: unknown) {
-      console.warn('[bots] could not update session options after bot launch change', {
-        botId: bot.id,
-        sessionId,
-        error
-      })
-    }
-  }
+function readLaunchSettings(runtime: RpcContext['runtime']): BotLaunchSettings {
+  return runtime.requireStore?.()?.getSettings?.() ?? null
+}
+
+function readLiveBot(runtime: RpcContext['runtime'], botId: string): Bot | undefined {
+  return runtime.bots.list?.().find((entry) => entry.id === botId)
 }
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
@@ -77,24 +47,44 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   let previousLaunch: Bot['launch']
+  let previousAgent: Bot['agent'] | undefined
+  let previousLaunchRevision = 0
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     previousLaunch = current.launch
+    previousAgent = current.agent
+    previousLaunchRevision = current.launchRevision ?? 0
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
   const nextLaunchSeed = botLaunchSeedOptions(bot.launch)
-  if (
+  const targetRevision = bot.launchRevision ?? 0
+  const agentChanged = previousAgent !== undefined && previousAgent !== bot.agent
+  const launchChanged =
     params.updates.launch !== undefined &&
-    nextLaunchSeed !== undefined &&
     !sameBotLaunchSeed(botLaunchSeedOptions(previousLaunch), nextLaunchSeed)
+  const revisionAdvanced = targetRevision !== previousLaunchRevision
+  if (revisionAdvanced) {
+    sharedBotLaunchReconciler.abandonRevision(bot.id, previousLaunchRevision)
+  }
+  if (
+    launchChanged ||
+    agentChanged ||
+    revisionAdvanced ||
+    (params.updates.launch !== undefined && sharedBotLaunchReconciler.hasPending(bot.id))
   ) {
-    // The new launch is already saved. A propagation failure (listing the bot home, opening the
-    // record store) must not reject the RPC and skip the post-save effects below: an identical
-    // retry computes those as unchanged. Per-session write failures are logged in the helper.
     try {
-      await pushBotLaunchOptionsToSessions(context.runtime, bot, nextLaunchSeed)
+      await propagateBotLaunchOptionsToWorkspace(
+        {
+          listWorkspaceStructuredSessions: (worktreeId) =>
+            context.runtime.listWorkspaceStructuredSessions(worktreeId),
+          openAgentSessionRecordStore: () => context.runtime.openAgentSessionRecordStore(),
+          getBot: (botId) => readLiveBot(context.runtime, botId),
+          settings: () => readLaunchSettings(context.runtime)
+        },
+        bot
+      )
     } catch (error: unknown) {
       console.warn('[bots] could not propagate the bot launch change to its sessions', {
         botId: bot.id,

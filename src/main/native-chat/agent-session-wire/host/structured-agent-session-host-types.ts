@@ -314,6 +314,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */
   launchTools?: StructuredAgentSessionLaunchTools
+  reconcileBotSessionLaunch?: (sessionId: string) => Promise<void>
   conversationNaming?: StructuredAgentSessionConversationNaming
   /** What rides ahead of a person's words for this host; absent adds nothing. */
   turnContext?: StructuredAgentSessionTurnContext

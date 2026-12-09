@@ -44,6 +44,7 @@ import { structuredAgentSessionRefusalMessage } from '../operations/structured-a
 
 /** Clients cannot assert spawn tokens, claim keys or owner death; only host observations grant authority. */
 export type AgentSessionAttachParams = {
+  botLaunchRevision?: number
   envelope: AgentSessionMutationEnvelope
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId
@@ -209,12 +210,14 @@ export function reserveRequestFor(input: {
   now: number
   models?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['models']
   userConversationName?: string
+  botLaunchRevision?: number
 }): Parameters<AgentSessionRecordStore['reserveOwner']>[0] {
   const { params, authority } = input
   return {
     sessionId: input.sessionId,
     location: params.location,
     provider: params.provider,
+    botLaunchRevision: input.botLaunchRevision ?? params.botLaunchRevision,
     accountHome: params.accountHome,
     ...(params.options ? { options: params.options, models: input.models } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId

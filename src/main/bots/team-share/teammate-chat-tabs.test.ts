@@ -210,6 +210,7 @@ it('opens a teammate’s fork in their own list, placed and titled by its source
       [C]: {
         conversationName: 'Release',
         provider: 'claude',
+        botLaunchRevision: 7,
         location: {
           executionHostId: 'local',
           wslDistro: null,
@@ -255,6 +256,7 @@ it('opens a teammate’s fork in their own list, placed and titled by its source
     sessionId: C,
     itemId: throughItemId
   })
+  expect(r.host.deps.store.getRecord(sessionId)?.botLaunchRevision).toBe(7)
   // Placed after its source, live and saved.
   expect(r.mine().order).toEqual([C, sessionId, B])
   expect(r.mineSaved()).toEqual([C, sessionId, B])

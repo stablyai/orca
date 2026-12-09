@@ -9,6 +9,7 @@ import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
 import { BotController } from '../bots/bot-controller'
+import { sharedBotLaunchReconciler } from '../bots/bot-launch-reconcile'
 import {
   BotLookAroundStore,
   lookAroundFileIo,
@@ -107,6 +108,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
+      sharedBotLaunchReconciler.forgetBot(botId)
       void this.botSharePicks()
         .then((picks) => picks.forget(botId))
         .catch(() => undefined)

@@ -178,6 +178,7 @@ async function runStart(
   const eligible = await lock.commit(async () => {
     // Re-derive release from this host’s exit proof when wind-down could not persist it.
     await releaseLeaseOfEndedStructuredAgentSessionChild(context, sessionId)
+    await context.deps.reconcileBotSessionLaunch?.(sessionId)
     return structuredAgentSessionStartParams(context, sessionId, startedFor)
   })
   if (!eligible.ok) {

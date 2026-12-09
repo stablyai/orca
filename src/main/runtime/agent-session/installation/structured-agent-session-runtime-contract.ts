@@ -164,6 +164,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   launchAccountHome?: StructuredAgentSessionHostDeps['launchAccountHome']
   /** See `StructuredAgentSessionHostDeps.launchTools`. */
   launchTools?: StructuredAgentSessionHostDeps['launchTools']
+  reconcileBotSessionLaunch?: StructuredAgentSessionHostDeps['reconcileBotSessionLaunch']
   /** That account home, prepared for a start of `record` in `launchDirectory`. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,

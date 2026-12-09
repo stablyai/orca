@@ -36,9 +36,11 @@ import {
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
+  mergeAgentSessionBotLaunchOptions,
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
   replaceAgentSessionRecordOptions,
+  type AgentSessionBotLaunchOptionsMerge,
   type AgentSessionOptionPick,
   type AgentSessionRanOptions
 } from './agent-session-record-options'
@@ -81,6 +83,10 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
+  | {
+      kind: 'merge-bot-launch-options'
+      args: AgentSessionBotLaunchOptionsMerge
+    }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
@@ -175,6 +181,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)
+      break
+    case 'merge-bot-launch-options':
+      next = mergeAgentSessionBotLaunchOptions(record, command.args)
       break
     case 'pick-option':
       next = pickAgentSessionOption(record, command.args)

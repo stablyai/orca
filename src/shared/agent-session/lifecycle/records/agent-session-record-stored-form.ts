@@ -54,6 +54,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const {
     sleptAt,
     reopenedAt,
+    botLaunchRevision,
     lastTurn,
     instructionsKey,
     asyncQuestionsSkippedThrough: skipped,
@@ -63,6 +64,10 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
   const validReopen =
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
+  const validBotLaunchRevision =
+    typeof botLaunchRevision === 'number' &&
+    Number.isSafeInteger(botLaunchRevision) &&
+    botLaunchRevision >= 0
   const validKey =
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&
@@ -73,6 +78,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
+      ...(validBotLaunchRevision ? { botLaunchRevision } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
@@ -83,6 +89,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
+      (botLaunchRevision !== undefined && !validBotLaunchRevision) ||
       (instructionsKey !== undefined && !validKey) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }

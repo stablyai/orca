@@ -1,4 +1,5 @@
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { InProcessCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
@@ -55,28 +56,27 @@ export { structuredAgentSessionCreateIntentFingerprint } from './structured-agen
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
-export async function prepareStructuredAgentSessionCreateForWorktree(args: {
-  runtime: OrcaRuntimeService
-  /** Installs the host lazily; called at the same point the RPC handler always installed it. */
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  caller: StructuredAgentSessionCaller
-  forkFrom?: { sessionId: string; throughItemId: string }
-  resumeFrom?: StructuredAgentSessionResumeSource
-  structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
-  /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
-  tabId?: string
-  firstMessage?: StructuredAgentSessionFirstMessage
-  atRest?: boolean
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<PreparedStructuredAgentSessionCreate> {
+export async function prepareStructuredAgentSessionCreateForWorktree(
+  args: {
+    runtime: OrcaRuntimeService
+    /** Installs the host lazily; called at the same point the RPC handler always installed it. */
+    ensureHost: () => Promise<StructuredAgentSessionHost>
+    envelope: AgentSessionMutationEnvelope
+    worktree: string
+    agent: StructuredAgentId
+    caller: StructuredAgentSessionCaller
+    forkFrom?: { sessionId: string; throughItemId: string }
+    resumeFrom?: StructuredAgentSessionResumeSource
+    structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+    /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
+    optionsMode?: 'replace-model-selection'
+    options?: Readonly<Record<string, string>>
+    /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
+    tabId?: string
+    firstMessage?: StructuredAgentSessionFirstMessage
+    atRest?: boolean
+  } & InProcessCreateOptions
+): Promise<PreparedStructuredAgentSessionCreate> {
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -159,6 +159,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
           atRest: {
             firstMessage: args.firstMessage,
             userConversationName: args.userConversationName,
+            botLaunchRevision: args.botLaunchRevision,
             beforeFirstMessage: args.beforeFirstMessage,
             beforeDelivery: args.beforeDelivery
           }
@@ -281,29 +282,28 @@ export async function commitStructuredAgentSessionCreate(args: {
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 
-export async function createStructuredAgentSessionForWorktree(args: {
-  runtime: OrcaRuntimeService
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  caller: StructuredAgentSessionCaller
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  activate: boolean
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  tabId?: string
-  /** Create without starting the agent; its first message starts it. */
-  atRest?: true
-  /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
-  person: NewChatTabPerson
-  stampsActsFor?: true
-  author?: ChatAuthor
-  firstMessage?: StructuredAgentSessionFirstMessage
-  signal?: AbortSignal
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+export async function createStructuredAgentSessionForWorktree(
+  args: {
+    runtime: OrcaRuntimeService
+    ensureHost: () => Promise<StructuredAgentSessionHost>
+    caller: StructuredAgentSessionCaller
+    envelope: AgentSessionMutationEnvelope
+    worktree: string
+    agent: StructuredAgentId
+    activate: boolean
+    optionsMode?: 'replace-model-selection'
+    options?: Readonly<Record<string, string>>
+    tabId?: string
+    /** Create without starting the agent; its first message starts it. */
+    atRest?: true
+    /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
+    person: NewChatTabPerson
+    stampsActsFor?: true
+    author?: ChatAuthor
+    firstMessage?: StructuredAgentSessionFirstMessage
+    signal?: AbortSignal
+  } & InProcessCreateOptions
+): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
     ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }

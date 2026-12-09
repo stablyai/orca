@@ -38,6 +38,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     startedFor: string
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
+  reconcileBotSessionLaunch?: (sessionId: string) => Promise<void>
   retireOutgrownChild: (
     sessionId: string,
     continuingId?: string,

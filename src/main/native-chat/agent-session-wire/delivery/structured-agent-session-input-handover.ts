@@ -43,6 +43,7 @@ export async function beginStructuredAgentSessionInputHandover(
   next: AgentJournalSubmission,
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
+  await deps.reconcileBotSessionLaunch?.(sessionId)
   let binding = awaitedChild
   let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
   const ownsInput = () => deps.sessions.get(sessionId) === session

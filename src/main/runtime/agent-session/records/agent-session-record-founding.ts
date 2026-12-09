@@ -18,6 +18,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'forkedFrom'
   | 'conversationName'
   | 'conversationNameSource'
+  | 'botLaunchRevision'
 >
 
 export function agentSessionRecordIdentityFields(
@@ -43,6 +44,9 @@ export function agentSessionRecordIdentityFields(
     ...(conversationName ? { conversationName } : {}),
     ...(conversationName && identity.conversationNameSource
       ? { conversationNameSource: identity.conversationNameSource }
+      : {}),
+    ...(identity.botLaunchRevision !== undefined
+      ? { botLaunchRevision: identity.botLaunchRevision }
       : {}),
     createdAt: now,
     updatedAt: now
