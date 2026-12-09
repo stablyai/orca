@@ -21,6 +21,10 @@ export function matchReplacementPreview(
   if (!replace?.compiled) {
     return undefined
   }
+  // Why: a long match is clipped in the result line, so its casing can differ from the real match.
+  if (match.displayMatchLength !== undefined && match.displayMatchLength < match.matchLength) {
+    return undefined
+  }
   return (
     previewLineReplacement(
       replace.compiled,

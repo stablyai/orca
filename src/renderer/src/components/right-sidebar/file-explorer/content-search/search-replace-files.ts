@@ -7,6 +7,7 @@ import {
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { useAppStore } from '@/store'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { SearchFileResult } from '../../../../../../shared/file-search/code-search-types'
 import type { FileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
@@ -57,8 +58,9 @@ async function replaceInSearchFile(
   if (openTabs.some((file) => file.isDirty)) {
     return { kind: 'dirty' }
   }
+  let release: (() => void) | undefined
   try {
-    await requestEditorSaveQuiesce(mutationTarget)
+    release = await requestEditorSaveQuiesce(mutationTarget)
     const readRoute = context.guard.assertCurrent()
     const file = await readRuntimeFileContent({
       target: readRoute.target,
@@ -79,15 +81,26 @@ async function replaceInSearchFile(
       return { kind: 'stale' }
     }
     const writeRoute = context.guard.assertCurrent()
-    await writeRuntimeFile(
+    const result = await writeRuntimeFile(
       { ...writeRoute, worktreeId: context.worktreeId, worktreePath: context.worktreePath },
       fileResult.filePath,
-      next.content
+      next.content,
+      undefined,
+      // Why: refuse instead of overwriting a change made after this read.
+      {
+        expectedSignature: getDiskBaselineSignature(file.content),
+        requireLosslessUtf8: true
+      }
     )
+    if (!result.ok) {
+      return result.diskConflict === 'not-utf8' ? { kind: 'notUtf8' } : { kind: 'stale' }
+    }
     notifyEditorExternalFileChange(mutationTarget)
     return { kind: 'replaced', count: next.count }
   } catch (error) {
     return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+  } finally {
+    release?.()
   }
 }
 

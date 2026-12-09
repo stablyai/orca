@@ -1,4 +1,5 @@
 import { escapeRegex } from '../../../../../../shared/text/regex-escaping'
+import { assertBoundedReplacePattern, translateRipgrepPattern } from './ripgrep-regex-compat'
 
 export type SearchReplaceQuery = {
   query: string
@@ -24,16 +25,11 @@ export type SearchReplaceTarget = { line: number; column: number; matchLength: n
 // Why: ripgrep's word chars are Unicode \w; plain \w is the fallback when the pattern rejects the u flag.
 const UNICODE_WORD_CHAR = '[\\p{L}\\p{N}\\p{M}_]'
 
-// Why: ripgrep's \z/\A anchors throw under the u flag, and the non-u fallback would
-// then read \z as a literal z. Translate them so the JS regex keeps ripgrep's meaning.
-function translateRipgrepAnchors(source: string): string {
-  return source
-    .replace(/(^|[^\\])((?:\\\\)*)\\z/g, '$1$2$')
-    .replace(/(^|[^\\])((?:\\\\)*)\\A/g, '$1$2^')
-}
-
 function compileRegex(query: SearchReplaceQuery): RegExp {
-  const source = query.useRegex ? translateRipgrepAnchors(query.query) : escapeRegex(query.query)
+  if (query.useRegex) {
+    assertBoundedReplacePattern(query.query)
+  }
+  const source = query.useRegex ? translateRipgrepPattern(query.query) : escapeRegex(query.query)
   const flags = query.caseSensitive ? 'g' : 'gi'
   const build = (unicode: boolean): RegExp => {
     const wordChar = unicode ? UNICODE_WORD_CHAR : '\\w'
@@ -210,6 +206,8 @@ export function replaceInText(
     targetsByLine.set(target.line, (targetsByLine.get(target.line) ?? new Set()).add(key))
   }
   const lines = content.split('\n')
+  // Why: inserted newlines follow the file, not the line's own terminator (the last line has none).
+  const fileEol = content.includes('\r\n') ? '\r\n' : '\n'
   let count = 0
   for (const [lineNumber, keys] of targetsByLine) {
     const raw = lines[lineNumber - 1]
@@ -228,7 +226,7 @@ export function replaceInText(
       }
       const replacement = buildMatchReplacement(compiled, match)
       next += line.slice(cursor, match.index)
-      next += eol ? replacement.replace(/\r?\n/g, '\r\n') : replacement
+      next += replacement.replace(/\r?\n/g, fileEol)
       cursor = match.index + match[0].length
       replaced = true
       count++

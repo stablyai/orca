@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   write: vi.fn(),
   notify: vi.fn(),
-  quiesce: vi.fn(async () => {}),
+  quiesce: vi.fn(),
+  release: vi.fn(),
   openFiles: new Array<{ filePath: string; isDirty: boolean }>()
 }))
 
@@ -57,6 +58,8 @@ function file(relativePath: string, columns: number[] = [1]): SearchFileResult {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.openFiles = []
+  mocks.quiesce.mockResolvedValue(mocks.release)
+  mocks.write.mockResolvedValue({ ok: true })
 })
 
 describe('replaceInSearchFiles', () => {
@@ -84,7 +87,9 @@ describe('replaceInSearchFiles', () => {
     expect(mocks.write).toHaveBeenCalledWith(
       expect.objectContaining({ worktreeId: 'wt', worktreePath: '/repo' }),
       '/repo/b.ts',
-      'new new'
+      'new new',
+      undefined,
+      expect.objectContaining({ requireLosslessUtf8: true })
     )
     expect(mocks.write).not.toHaveBeenCalledWith(
       expect.anything(),
@@ -92,6 +97,8 @@ describe('replaceInSearchFiles', () => {
       expect.anything()
     )
     expect(mocks.notify).toHaveBeenCalledTimes(2)
+    // The dirty file never takes the autosave hold; the two replacements release theirs.
+    expect(mocks.release).toHaveBeenCalledTimes(2)
   })
 
   it('replaces only the targeted match and reports binary or changed files as stale', async () => {
@@ -109,7 +116,13 @@ describe('replaceInSearchFiles', () => {
     expect(summary.replacedCount).toBe(1)
     expect(summary.staleFiles).toEqual(['image.png', 'c.ts'])
     expect(mocks.write).toHaveBeenCalledTimes(1)
-    expect(mocks.write).toHaveBeenCalledWith(expect.anything(), '/repo/a.ts', 'old new')
+    expect(mocks.write).toHaveBeenCalledWith(
+      expect.anything(),
+      '/repo/a.ts',
+      'old new',
+      undefined,
+      expect.objectContaining({ requireLosslessUtf8: true })
+    )
   })
 
   it('refuses to rewrite a file that did not decode as UTF-8', async () => {
@@ -119,6 +132,18 @@ describe('replaceInSearchFiles', () => {
 
     expect(summary.notUtf8Files).toEqual(['latin1.txt'])
     expect(mocks.write).not.toHaveBeenCalled()
+  })
+
+  it('reports a write refused by the disk precondition as stale', async () => {
+    mocks.read.mockResolvedValue({ content: 'old', isBinary: false })
+    mocks.write.mockResolvedValue({ ok: false, diskConflict: 'changed' })
+
+    const summary = await replaceInSearchFiles(context(), [{ fileResult: file('a.ts') }])
+
+    expect(summary.staleFiles).toEqual(['a.ts'])
+    expect(summary.replacedFiles).toBe(0)
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect(mocks.release).toHaveBeenCalledTimes(1)
   })
 
   it('reports a failed write without writing other files twice', async () => {

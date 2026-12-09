@@ -112,6 +112,41 @@ describe('replaceInText', () => {
     expect(replaceAll('a,b\r\n', split).content).toBe('a\r\nb\r\n')
   })
 
+  it('keeps ripgrep Unicode word classes so captures match the reported text', () => {
+    const compiled = compileSearchReplace(
+      query({ query: '(\\w+)|(.+)', useRegex: true }),
+      '$1',
+      false
+    )
+    expect(replaceAll('é', compiled)).toEqual({ content: 'é', count: 1 })
+  })
+
+  it('treats non-ASCII letters as word characters for \\b', () => {
+    const compiled = compileSearchReplace(
+      query({ query: '\\bfoo\\b', useRegex: true }),
+      'bar',
+      false
+    )
+    expect(replaceAll('éfooé foo', compiled)).toEqual({ content: 'éfooé bar', count: 1 })
+  })
+
+  it('refuses regexes that can backtrack catastrophically', () => {
+    expect(() =>
+      compileSearchReplace(query({ query: '(a+)+$|b', useRegex: true }), 'x', false)
+    ).toThrow(/backtrack/)
+    expect(() =>
+      compileSearchReplace(query({ query: '(a|aa)+', useRegex: true }), 'x', false)
+    ).toThrow(/backtrack/)
+    expect(() =>
+      compileSearchReplace(query({ query: '(ab)+', useRegex: true }), 'x', false)
+    ).not.toThrow()
+  })
+
+  it('uses the file newline style on a final line without a terminator', () => {
+    const compiled = compileSearchReplace(query({ query: ',', useRegex: true }), '\\n', false)
+    expect(replaceAll('header\r\na,b', compiled).content).toBe('header\r\na\r\nb')
+  })
+
   it('terminates on zero-length matches', () => {
     const compiled = compileSearchReplace(query({ query: '^', useRegex: true }), '> ', false)
     expect(replaceAll('a\nb', compiled)).toEqual({ content: '> a\n> b', count: 2 })
