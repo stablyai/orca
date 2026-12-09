@@ -43,10 +43,29 @@ it('keeps only unpublished work and private files, requires published prerequisi
       '-m',
       'published'
     ])
+    await git(provider, [
+      '-c',
+      'user.name=Recovery',
+      '-c',
+      'user.email=recovery@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'published tip'
+    ])
     const published = (await git(provider, ['rev-parse', 'HEAD'])).trim()
     await git(provider, ['remote', 'add', 'upstream', 'https://example.invalid/fixture/repo.git'])
     await git(provider, ['update-ref', 'refs/remotes/upstream/main', published])
-    await git(folder, ['clone', '--shared', provider, working])
+    await git(folder, [
+      '-c',
+      'protocol.file.allow=always',
+      'clone',
+      '--depth',
+      '1',
+      '--no-local',
+      provider,
+      working
+    ])
     await writeFile(join(working, 'source.txt'), 'local commit')
     await git(working, ['add', '.'])
     await git(working, [
@@ -74,6 +93,7 @@ it('keeps only unpublished work and private files, requires published prerequisi
       skipGeneratedReclaim: true,
       sessionKeys: new Set([key]),
       dependencyRoots: [directory],
+      publishedRepositories: [provider],
       canRemoveCheckout: async () => true,
       runGit: runTemporaryStorageGit
     }
@@ -104,6 +124,8 @@ it('keeps only unpublished work and private files, requires published prerequisi
     }
     await restoreTemporaryCheckoutArchive(recordPath, restored, runTemporaryStorageGit, false, 0)
     expect((await git(restored, ['show', 'HEAD:source.txt'])).trim()).toBe('local commit')
+    expect((await git(restored, ['show', 'HEAD~2:source.txt'])).trim()).toBe('published')
+    await expect(stat(join(restored, '.git', 'shallow'))).rejects.toMatchObject({ code: 'ENOENT' })
     expect((await git(restored, ['show', ':source.txt'])).trim()).toBe('staged private')
     expect(await readFile(join(restored, 'source.txt'), 'utf8')).toBe('unstaged private')
     expect(await readFile(join(restored, '.env'), 'utf8')).toBe('private configuration')

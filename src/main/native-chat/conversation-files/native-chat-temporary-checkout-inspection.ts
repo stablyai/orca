@@ -73,11 +73,8 @@ export async function inspectTemporaryCheckoutForArchive(
   if (linked && (await lstat(join(gitDirectory, 'locked')).catch(() => null))) {
     throw new Error('Linked worktree is locked')
   }
-  if (linked && (await lstat(join(gitDirectory, 'modules')).catch(() => null))) {
-    throw new Error('Linked submodule stores are retained')
-  }
-  if (await lstat(join(commonDirectory, 'shallow')).catch(() => null)) {
-    throw new Error('Shallow checkout needs a complete history before archival')
+  if (await lstat(join(gitDirectory, 'modules')).catch(() => null)) {
+    throw new Error('Submodule stores are retained')
   }
   if ((await git(path, ['config', '--get', '--default=', 'extensions.partialClone'])).trim()) {
     throw new Error('Partial clone needs complete objects before archival')

@@ -1,3 +1,4 @@
+import { temporaryRepositoryObjectSources } from './native-chat-temporary-object-sources'
 import { temporaryFlatObjectViews } from './native-chat-temporary-object-view'
 import { lstat, mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -8,11 +9,7 @@ import {
   restoreTemporaryArchiveFiles,
   temporaryArchiveDirectory
 } from './native-chat-temporary-archive-files'
-import {
-  temporaryArchiveGit,
-  temporaryObjectDirectories,
-  type TemporaryStorageGit
-} from './native-chat-temporary-archive-git'
+import { temporaryArchiveGit, type TemporaryStorageGit } from './native-chat-temporary-archive-git'
 import { parseCompactTemporaryRecoveryRecord } from './native-chat-temporary-recovery-validation'
 import { withTemporaryArchiveSpace } from './native-chat-temporary-archive-space'
 
@@ -43,19 +40,11 @@ export async function restoreCompactTemporaryCheckout(
   try {
     await temporaryArchiveDirectory(staging)
     await git(staging, ['-c', 'init.defaultObjectFormat=sha1', 'init', '--template='])
-    const alternatives = new Set<string>()
-    for (const base of record.bases) {
-      for (const path of base.localPaths) {
-        try {
-          const common = resolve(path, (await git(path, ['rev-parse', '--git-common-dir'])).trim())
-          for (const objects of await temporaryObjectDirectories(join(common, 'objects'))) {
-            alternatives.add(objects)
-          }
-        } catch {
-          /* Missing local published copies can be fetched explicitly. */
-        }
-      }
-    }
+    const published = await temporaryRepositoryObjectSources(
+      record.bases.flatMap((base) => base.localPaths),
+      git
+    )
+    const alternatives = new Set(published.objects)
     const objectViews = join(staging, '.git', 'orca-published-objects')
     const flatViews = await temporaryFlatObjectViews(objectViews, [...alternatives])
     const alternates = join(staging, '.git', 'objects', 'info', 'alternates')

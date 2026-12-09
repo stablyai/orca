@@ -1,6 +1,6 @@
-import { constants } from 'node:fs'
+import { temporaryRepositoryObjectSources } from './native-chat-temporary-object-sources'
 import { randomUUID } from 'node:crypto'
-import { copyFile, lstat, open, readFile, rm } from 'node:fs/promises'
+import { lstat, open, readFile, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { syncDirectory } from '../../../shared/file-write/sync-directory'
 import {
@@ -54,10 +54,12 @@ export async function archiveCompactTemporaryCheckout(
     }
   }
   const privateIndex = join(directory, 'read.index')
-  const sourceIndex = join(snapshot.gitDirectory, 'index')
-  await ((await lstat(sourceIndex).catch(() => null))
-    ? copyFile(sourceIndex, privateIndex, constants.COPYFILE_EXCL)
-    : git(path, ['read-tree', '--empty'], undefined, undefined, privateIndex))
+  // Copying an index changes its timestamp and can hide racy same-size edits.
+  await git(path, ['read-tree', '--empty'], undefined, undefined, privateIndex)
+  const stagedEntries = await git(path, ['ls-files', '--stage', '-z'])
+  if (stagedEntries) {
+    await git(path, ['update-index', '-z', '--index-info'], stagedEntries, undefined, privateIndex)
+  }
   const selected = await temporaryRecoveryFiles(
     path,
     snapshot.head,
@@ -124,6 +126,11 @@ export async function archiveCompactTemporaryCheckout(
   }
   const headText = await readFile(join(snapshot.gitDirectory, 'HEAD'), 'utf8')
   const symbolic = /^ref: (refs\/[^\s]+)\r?\n?$/.exec(headText)
+  const published = await temporaryRepositoryObjectSources(archive.publishedRepositories, git)
+  const bases = await temporaryPublishedBases(path, git, archive.publishedRepositories)
+  for (const base of bases) {
+    base.localPaths = [...new Set([...base.localPaths, ...published.repositories])]
+  }
   const metadata: TemporaryRecoveryMetadata = {
     version: 2,
     originalPath: retained?.originalPath ?? path,
@@ -131,14 +138,18 @@ export async function archiveCompactTemporaryCheckout(
     head: snapshot.head,
     headReference: symbolic?.[1] ?? null,
     refs,
-    bases: await temporaryPublishedBases(path, git, archive.publishedRepositories),
+    bases,
     files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)),
     deleted: selected.deleted
   }
   validateTemporaryArchiveFiles(path, metadata.files)
   const checkpoint = await withTemporaryArchiveSpace(directory, reserve, stopped, (signal) =>
-    createTemporaryRecoveryBundle(directory, snapshot, metadata, (cwd, args, input) =>
-      git(cwd, args, input, signal)
+    createTemporaryRecoveryBundle(
+      directory,
+      snapshot,
+      metadata,
+      (cwd, args, input) => git(cwd, args, input, signal),
+      published.objects
     )
   )
   if (!(await temporaryCheckoutUnchanged(path, snapshot, stopped))) {

@@ -61,6 +61,7 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
     await writeFile(join(consumer, 'source.txt'), 'unstaged content')
     const asset = randomBytes(10 * 1024 ** 2)
     await writeFile(join(consumer, 'asset.bin'), asset)
+    await git(consumer, ['update-index', '--assume-unchanged', 'asset.bin'])
     const binary = Buffer.from([0, 255, 128, 13, 10, 0])
     await writeFile(join(consumer, '.env'), binary)
     if (process.platform !== 'win32') {
@@ -106,9 +107,9 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
     await restoreTemporaryCheckoutArchive(record, consumer, runTemporaryStorageGit, false, 0)
     expect((await git(consumer, ['rev-parse', '--show-toplevel'])).trim()).toBe(consumer)
     expect(await readFile(join(consumer, 'source.txt'), 'utf8')).toBe('unstaged content')
-    expect(await readFile(join(consumer, '.env'))).toEqual(binary)
-    expect(await readFile(join(consumer, 'asset.bin'))).toEqual(asset)
-    expect(await readFile(join(consumer, '.git', 'index'))).toEqual(index)
+    expect((await readFile(join(consumer, '.env'))).equals(binary)).toBe(true)
+    expect((await readFile(join(consumer, 'asset.bin'))).equals(asset)).toBe(true)
+    expect((await readFile(join(consumer, '.git', 'index'))).equals(index)).toBe(true)
     expect(await git(consumer, ['for-each-ref', '--format=%(refname) %(objectname)'])).toBe(refs)
     expect((await git(consumer, ['show', ':source.txt'])).trim()).toBe('staged content')
     expect((await git(consumer, ['show', 'HEAD:source.txt'])).trim()).toBe('committed')
@@ -128,7 +129,7 @@ it('archives a whole dirty shared clone with unpublished refs, staged data, igno
       false,
       0
     )
-    expect(await readFile(join(consumer, '.env'))).toEqual(binary)
+    expect((await readFile(join(consumer, '.env'))).equals(binary)).toBe(true)
     await expect(readFile(join(consumer, '.git', 'index'))).rejects.toMatchObject({
       code: 'ENOENT'
     })
@@ -292,10 +293,10 @@ it('archives a dirty linked worktree, removes only its private registration and 
     expect((await git(recovered, ['symbolic-ref', 'HEAD'])).trim()).toBe(
       'refs/heads/private-branch'
     )
-    expect(await readFile(join(recovered, '.git', 'index'))).toEqual(index)
+    expect((await readFile(join(recovered, '.git', 'index'))).equals(index)).toBe(true)
     expect((await git(recovered, ['show', ':source.txt'])).trim()).toBe('staged')
     expect(await readFile(join(recovered, 'source.txt'), 'utf8')).toBe('unstaged')
-    expect(await readFile(join(recovered, '.env'))).toEqual(secret)
+    expect((await readFile(join(recovered, '.env'))).equals(secret)).toBe(true)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -338,7 +339,7 @@ it('preserves staged and unstaged files in a temporary repository before its fir
       false,
       0
     )
-    expect(await readFile(join(restored, '.git', 'index'))).toEqual(index)
+    expect((await readFile(join(restored, '.git', 'index'))).equals(index)).toBe(true)
     expect((await git(restored, ['show', ':source.txt'])).trim()).toBe('staged without commit')
     expect(await readFile(join(restored, 'source.txt'), 'utf8')).toBe('unstaged without commit')
   } finally {

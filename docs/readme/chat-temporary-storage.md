@@ -40,8 +40,10 @@ store. Clean tracked files come from Git. Ignored regenerable directories (`node
 output and package caches) are excluded. Other ignored data, including `.env` and local configs,
 is limited to 8 MiB per copy; larger private data keeps the source with a reason. Dangling objects,
 reflogs and history reachable from network remote refs are not archived. Registered repositories
-can supply published bases when a disposable clone's local origin is already gone. Unsupported
-layouts, filters, locks or failed verification retain the source.
+can supply published bases when a disposable clone's local origin is already gone. Shallow copies
+are eligible only when local published object stores let the independent verifier prove complete
+history. Missing parents, unsupported layouts, filters, locks or failed verification retain the
+source. Cleanup does not fetch missing history.
 
 Keep the record, its `work.bundle` and referenced `files` payloads together. Published history is
 an explicit recovery prerequisite: restore uses a local published repository if available;

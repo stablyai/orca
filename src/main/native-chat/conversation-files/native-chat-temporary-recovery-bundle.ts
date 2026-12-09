@@ -21,16 +21,19 @@ export async function createTemporaryRecoveryBundle(
   directory: string,
   snapshot: TemporaryCheckoutSnapshot,
   metadata: TemporaryRecoveryMetadata,
-  git: TemporaryStorageGit
+  git: TemporaryStorageGit,
+  additionalObjects: readonly string[] = []
 ): Promise<{ checkpoint: string; bundleDigest: string }> {
   const store = join(directory, '.packing.git')
   const verifier = join(directory, '.verification.git')
   try {
     const alternates = `${(
-      await temporaryFlatObjectViews(
-        join(directory, '.object-views'),
-        await temporaryObjectDirectories(join(snapshot.commonDirectory, 'objects'))
-      )
+      await temporaryFlatObjectViews(join(directory, '.object-views'), [
+        ...new Set([
+          ...(await temporaryObjectDirectories(join(snapshot.commonDirectory, 'objects'))),
+          ...additionalObjects
+        ])
+      ])
     )
       .map((path) => path.split(sep).join('/'))
       .join('\n')}\n`
