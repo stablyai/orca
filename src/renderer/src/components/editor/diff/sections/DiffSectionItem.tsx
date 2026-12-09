@@ -15,6 +15,7 @@ import {
   installMonacoEditorFindShortcut
 } from '../../commands/editor-shortcuts'
 import { DiffSectionBody } from './DiffSectionBody'
+import { keepFileBom } from '../monaco-view/diff-text-bom'
 import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
 import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
@@ -255,7 +256,7 @@ export function DiffSectionItem({
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
     const modelContentSub = onDiffModelEdit(modified, () => {
-      const current = modified.getValue()
+      const editorText = modified.getValue()
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -263,6 +264,7 @@ export function DiffSectionItem({
             return s
           }
 
+          const current = keepFileBom(s.modifiedContent, editorText)
           const savedModifiedContent =
             s.diffResult?.kind === 'text' ? s.diffResult.modifiedContent : s.modifiedContent
           const dirty = current !== savedModifiedContent

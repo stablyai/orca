@@ -28,6 +28,7 @@ import {
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
+import { withoutBom } from '../monaco-view/diff-text-bom'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import type { EditorTypography } from '../../../../../../shared/editor/editor-typography'
 
@@ -253,7 +254,7 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          modified={withoutBom(section.modifiedContent)}
           theme={monacoTheme}
           onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.

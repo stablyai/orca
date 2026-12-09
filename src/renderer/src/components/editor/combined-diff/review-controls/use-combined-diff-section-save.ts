@@ -12,6 +12,7 @@ import {
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { keepFileBom } from '../../diff/monaco-view/diff-text-bom'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
 import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
@@ -48,7 +49,9 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
 
-      const content = modifiedEditor?.getValue() ?? section.modifiedContent
+      const content = modifiedEditor
+        ? keepFileBom(section.modifiedContent, modifiedEditor.getValue())
+        : section.modifiedContent
       const absolutePath = joinPath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
