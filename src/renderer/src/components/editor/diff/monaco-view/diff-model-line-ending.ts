@@ -58,17 +58,21 @@ export function useDiffModelDiskLineEnding(
     if (!model || fileId === undefined || !isTabShowingDiskText(fileId)) {
       return
     }
-    const syncKey = syncKeyOf(model)
-    beginProgrammaticContentSync(syncKey)
-    try {
-      if (adoptDiskLineEnding(model, modifiedContent)) {
-        // The file's breaks are not typed ones; the new-file ending must not switch them back.
-        markExistingFileModel(model)
-      }
-    } finally {
-      endProgrammaticContentSync(syncKey)
-    }
+    adoptDiffDiskLineEnding(model, modifiedContent)
   }, [modifiedEditor, fileId, modifiedContent])
+}
+
+function adoptDiffDiskLineEnding(model: editor.ITextModel, diskText: string): void {
+  const syncKey = syncKeyOf(model)
+  beginProgrammaticContentSync(syncKey)
+  try {
+    if (adoptDiskLineEnding(model, diskText)) {
+      // The file's breaks are not typed ones; the new-file ending must not switch them back.
+      markExistingFileModel(model)
+    }
+  } finally {
+    endProgrammaticContentSync(syncKey)
+  }
 }
 
 /** The modified side's user edits; the new-file ending and disk adoption switches are not edits. */
