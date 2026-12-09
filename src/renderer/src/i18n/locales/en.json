@@ -2142,6 +2142,7 @@
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
+      "organizationManaged": "Set by your organization",
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
@@ -2330,6 +2331,7 @@
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "organizationDisabled": "Disabled by your organization",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },
@@ -27864,6 +27866,7 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
+      "organizationUpdatePolicy": "Your organization manages Orca updates.",
       "teamUpdatePolicy": "Your team manages Orca updates."
     },
     "automatic": {

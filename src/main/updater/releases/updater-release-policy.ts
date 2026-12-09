@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { OrcaCloudTeamPolicy } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { ManagedUpdatePolicy } from '../../../shared/orca-profiles/orca-managed-policy'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
@@ -7,6 +8,7 @@ import {
   normalizeTagToVersion,
   type ReleaseChannel
 } from '../../../shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
 
 export type TeamUpdatePolicy = Pick<
   OrcaCloudTeamPolicy,
@@ -21,6 +23,8 @@ export type TeamUpdatePolicy = Pick<
 > & {
   orgIds: readonly string[]
   emergency?: true
+  machineDelayFloorDays?: number
+  managedByMachine?: true
 }
 
 export type TeamUpdateApproval = {
@@ -63,7 +67,9 @@ export function sameTeamUpdatePolicy(
     left?.forceUpdateDelayDays === right?.forceUpdateDelayDays &&
     left?.forceUsesMemberDelay === right?.forceUsesMemberDelay &&
     left?.restartDeadlineHours === right?.restartDeadlineHours &&
-    left?.emergency === right?.emergency
+    left?.emergency === right?.emergency &&
+    left?.machineDelayFloorDays === right?.machineDelayFloorDays &&
+    left?.managedByMachine === right?.managedByMachine
   )
 }
 
@@ -86,6 +92,71 @@ export function applyEmergencyUpdateFloor(
     minimumVersion: minimum,
     emergency: true
   }
+}
+
+export function mergeMachineUpdatePolicy(
+  team: TeamUpdatePolicy | undefined,
+  machine: ManagedUpdatePolicy | undefined
+): TeamUpdatePolicy | undefined {
+  if (
+    !machine ||
+    (machine.disableUpdates !== true &&
+      machine.updateChannel === undefined &&
+      machine.minimumVersion === undefined &&
+      machine.updateDelayDays === undefined)
+  ) {
+    return team
+  }
+
+  const machineDisables = machine.disableUpdates === true
+  const disableUpdates = team?.disableUpdates === true || machineDisables
+  const updateChannel =
+    team?.updateChannel === 'stable' || machine.updateChannel === 'stable'
+      ? 'stable'
+      : (team?.updateChannel ?? machine.updateChannel)
+  const teamMinimum =
+    machineDisables && (!machine.minimumVersion || team?.emergency)
+      ? undefined
+      : team?.minimumVersion
+  const minimumVersion =
+    teamMinimum && machine.minimumVersion
+      ? compareVersions(machine.minimumVersion, teamMinimum) > 0
+        ? machine.minimumVersion
+        : teamMinimum
+      : (teamMinimum ?? machine.minimumVersion)
+  const updateDelayDays =
+    team?.updateDelayDays !== undefined && machine.updateDelayDays !== undefined
+      ? Math.max(team.updateDelayDays, machine.updateDelayDays)
+      : (team?.updateDelayDays ?? machine.updateDelayDays)
+
+  const merged: TeamUpdatePolicy = {
+    ...(team ?? { orgIds: [] }),
+    managedByMachine: true,
+    ...(disableUpdates ? { disableUpdates: true } : {}),
+    ...(updateChannel !== undefined ? { updateChannel } : {}),
+    ...(updateDelayDays !== undefined ? { updateDelayDays } : {})
+  }
+  if (minimumVersion !== undefined) {
+    merged.minimumVersion = minimumVersion
+  } else {
+    delete merged.minimumVersion
+  }
+  if (machineDisables) {
+    delete merged.emergency
+  }
+  if (merged.forceUpdates && machine.updateDelayDays !== undefined && machine.updateDelayDays > 0) {
+    merged.machineDelayFloorDays = Math.max(
+      merged.machineDelayFloorDays ?? 0,
+      machine.updateDelayDays
+    )
+  }
+  return merged
+}
+
+export function updatePolicyFailureCode(
+  policy: TeamUpdatePolicy | undefined
+): 'teamUpdatePolicy' | 'organizationUpdatePolicy' {
+  return policy?.managedByMachine ? 'organizationUpdatePolicy' : 'teamUpdatePolicy'
 }
 
 export function requiredMinimumVersion(
@@ -177,8 +248,11 @@ export function releaseSelectionPolicy({
     delayDays = usesMemberDelay
       ? Math.min(memberDelay, forceDelay ?? memberDelay)
       : (forceDelay ?? 0)
+    if (team.machineDelayFloorDays !== undefined) {
+      delayDays = Math.max(delayDays, normalizeUpdateDelayDays(team.machineDelayFloorDays))
+    }
   } else if (team?.updateDelayDays !== undefined) {
-    delayDays = Math.min(team.updateDelayDays, 30)
+    delayDays = normalizeUpdateDelayDays(team.updateDelayDays)
   }
   return {
     isPerfCheck,
