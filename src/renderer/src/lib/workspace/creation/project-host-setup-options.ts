@@ -23,10 +23,11 @@ import type { Translate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   dedupeReadySetupRows,
+  isSeparateProjectSetup,
   type SelectedProjectHostSetup
 } from './project-host-setup-row-dedupe'
 import {
-  resolveProjectGroupingMode,
+  normalizeProjectGroupingSettings,
   type ProjectGroupingSettings
 } from '../../../../../shared/project/grouping/project-grouping-settings'
 
@@ -70,11 +71,12 @@ export function getProjectHostSetupSelectionKey(
   return JSON.stringify([option.id, option.hostId])
 }
 
-type BuildReadySetupOptionsInput = {
-  projectId: string
+type BuildProjectHostSetupOptionsInput = {
+  projectId: string | null
   projectHostSetups: readonly ProjectHostSetup[]
   eligibleRepos: readonly Repo[]
   hosts: readonly ExecutionHostRegistryEntry[]
+  /** Shown as its host's row when that host has several checkouts of the project. */
   selectedSetup?: SelectedProjectHostSetup | null
   groupingSettings?: ProjectGroupingSettings
 }
@@ -87,37 +89,28 @@ type BuildNeedsSetupOptionsInput = {
   pendingSetupByHost: ReadonlyMap<ExecutionHostId, ProjectHostSetup>
 }
 
-type BuildProjectHostSetupOptionsInput = {
-  projectId: string | null
-  projectHostSetups: readonly ProjectHostSetup[]
-  eligibleRepos: readonly Repo[]
-  hosts: readonly ExecutionHostRegistryEntry[]
-  /** Shown as its host's row when that host has several checkouts of the project. */
-  selectedSetup?: SelectedProjectHostSetup | null
-  groupingSettings?: ProjectGroupingSettings
-}
-
-export function buildProjectHostSetupOptions({
-  projectId,
-  projectHostSetups,
-  eligibleRepos,
-  hosts,
-  selectedSetup,
-  groupingSettings
-}: BuildProjectHostSetupOptionsInput): ProjectHostSetupOption[] {
+export function buildProjectHostSetupOptions(
+  input: BuildProjectHostSetupOptionsInput
+): ProjectHostSetupOption[] {
+  const { projectId, projectHostSetups, hosts } = input
   if (!projectId) {
     return []
   }
-  const readyOptions = buildReadySetupOptions({
+  const normalizedGroupingSettings = normalizeProjectGroupingSettings(input.groupingSettings)
+  const { options: readyOptions, selectedGroup } = buildReadySetupOptions(
+    input,
+    projectId,
+    normalizedGroupingSettings
+  )
+  if (selectedGroup === 'separate') {
+    return readyOptions.sort((a, b) => compareProjectHostSetupOptions(a, b))
+  }
+  const readySetupByHost = new Map(readyOptions.map((option) => [option.hostId, option]))
+  const pendingSetupByHost = getPendingSetupByHost(
     projectId,
     projectHostSetups,
-    eligibleRepos,
-    hosts,
-    selectedSetup,
-    groupingSettings
-  })
-  const readySetupByHost = new Map(readyOptions.map((option) => [option.hostId, option]))
-  const pendingSetupByHost = getPendingSetupByHost(projectId, projectHostSetups)
+    selectedGroup === 'combined' ? normalizedGroupingSettings : undefined
+  )
   return [
     ...readyOptions,
     ...buildNeedsSetupOptions({
@@ -143,11 +136,16 @@ function getHostLocalProjectKind(
 
 function getPendingSetupByHost(
   projectId: string,
-  projectHostSetups: readonly ProjectHostSetup[]
+  projectHostSetups: readonly ProjectHostSetup[],
+  excludeSeparateWithSettings?: ProjectGroupingSettings
 ): Map<ExecutionHostId, ProjectHostSetup> {
   const setups = new Map<ExecutionHostId, ProjectHostSetup>()
   for (const setup of projectHostSetups) {
-    if (setup.projectId !== projectId || setup.setupState === 'ready') {
+    if (
+      setup.projectId !== projectId ||
+      setup.setupState === 'ready' ||
+      isSeparateProjectSetup(setup, excludeSeparateWithSettings)
+    ) {
       continue
     }
     if (!setups.has(setup.hostId)) {
@@ -157,14 +155,11 @@ function getPendingSetupByHost(
   return setups
 }
 
-function buildReadySetupOptions({
-  projectId,
-  projectHostSetups,
-  eligibleRepos,
-  hosts,
-  selectedSetup,
-  groupingSettings
-}: BuildReadySetupOptionsInput): ReadyProjectHostSetupOption[] {
+function buildReadySetupOptions(
+  { projectHostSetups, eligibleRepos, hosts, selectedSetup }: BuildProjectHostSetupOptionsInput,
+  projectId: string,
+  groupingSettings: ProjectGroupingSettings | undefined
+) {
   const eligibleRepoIds = new Set(eligibleRepos.map((repo) => repo.id))
   const hostById = new Map(hosts.map((host) => [host.id, host]))
   const readySetups = projectHostSetups.filter((setup) => {
@@ -178,25 +173,27 @@ function buildReadySetupOptions({
       !isRuntimeOwnedSshSetupHost(setup.hostId)
     )
   })
-  const combinedSetupIds = new Set<string>()
   const options = readySetups.map((setup) => {
-    if (resolveProjectGroupingMode(setup, groupingSettings) === 'repository') {
-      combinedSetupIds.add(setup.id)
-    }
+    const host = hostById.get(setup.hostId)
     return {
       id: setup.id,
       kind: 'ready' as const,
       projectId: setup.projectId,
       hostId: setup.hostId,
       repoId: setup.repoId,
-      label: hostById.get(setup.hostId)
-        ? translateHostDisplayLabel(hostById.get(setup.hostId)!)
-        : getExecutionHostLabel(setup.hostId),
+      label: host ? translateHostDisplayLabel(host) : getExecutionHostLabel(setup.hostId),
       detail: setup.displayName,
       path: setup.path
     }
   })
-  return dedupeReadySetupRows(options, hostById, selectedSetup, combinedSetupIds)
+  return dedupeReadySetupRows({
+    options,
+    setups: readySetups,
+    hostById,
+    getRowKey: getProjectHostSetupSelectionKey,
+    selected: selectedSetup,
+    groupingSettings
+  })
 }
 
 function buildNeedsSetupOptions({
