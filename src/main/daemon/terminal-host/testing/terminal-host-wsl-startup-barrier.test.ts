@@ -85,14 +85,16 @@ describe('Windows startup-command barrier', () => {
   }
 
   it('holds a WSL pane startup command until the guest prints the ready marker', async () => {
+    vi.useFakeTimers()
     const pane = await createPane({ shellPath: 'wsl.exe', wslDistro: 'Ubuntu' })
     // Distro login output before the shell reads its tty must not release the command.
     pane.emit('Welcome to Ubuntu\r\n')
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(pane.commandWrites()).toEqual([])
 
     pane.emit(`${MARKER}user@host:~$ `)
-    await vi.waitFor(() => expect(pane.commandWrites()).toEqual([`${COMMAND}\r`]))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pane.commandWrites()).toEqual([`${COMMAND}\r`])
   })
 
   it('never bracket-pastes into a WSL guest, which may be sh or dash', async () => {
