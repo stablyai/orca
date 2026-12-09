@@ -31,5 +31,20 @@ describe('findGitConflictBlocks', () => {
         ].join('\n')
       )
     ).toEqual([{ startLine: 1, baseLine: 3, separatorLine: 5, endLine: 8 }])
+    expect(
+      findGitConflictBlocks(
+        [
+          '<<<<<<< HEAD',
+          'Heading',
+          '=======',
+          'ours',
+          '||||||| base',
+          'base',
+          '=======',
+          'theirs',
+          '>>>>>>> theirs'
+        ].join('\n')
+      )
+    ).toEqual([{ startLine: 1, baseLine: 5, separatorLine: 7, endLine: 9 }])
   })
 })

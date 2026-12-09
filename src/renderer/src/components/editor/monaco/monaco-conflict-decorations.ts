@@ -128,6 +128,9 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
     if (lineStartsWith(content, lineStart, lineEnd, '|||||||')) {
       current.baseLine = lineNumber
       current.baseText = content.slice(lineStart, lineEnd)
+      // In diff3 the separator follows the base section; an earlier `=======` was current-side text.
+      current.separatorLine = undefined
+      current.separatorText = undefined
       return
     }
 
