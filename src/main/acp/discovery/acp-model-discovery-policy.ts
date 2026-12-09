@@ -135,7 +135,7 @@ export type AcpSessionModelDiscovery = {
     folder: string,
     args: string[],
     env: Readonly<Record<string, string>>,
-    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+    options?: { antigravityChatAuth?: AntigravityChatAuthConfig; dumpConfig?(): Promise<string> }
   ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true

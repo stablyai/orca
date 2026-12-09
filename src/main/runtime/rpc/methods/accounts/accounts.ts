@@ -81,6 +81,7 @@ async function refreshExplicitProviderUsage(
     () => Promise<unknown>
   > = {
     antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+    kimi: () => rateLimits.refreshKimi(),
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),
     copilot: () => rateLimits.refreshCopilot(),

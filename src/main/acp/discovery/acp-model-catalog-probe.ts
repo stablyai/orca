@@ -29,6 +29,7 @@ import {
 } from '../process/acp-agent-connection'
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
+import { acpListingConfig } from '../launch/acp-config-args'
 import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
@@ -190,7 +191,7 @@ export function createAcpModelCatalogProbe(
               try {
                 assertStructuredAgentResolutionCurrent(operation)
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const auth = { env, antigravityChatAuth }
+                const auth = acpListingConfig(launch, antigravityChatAuth, gate.signal)
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base
                 const args = [...prefixArgs, ...listed]

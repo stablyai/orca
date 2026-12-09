@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discovery-policy'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
@@ -68,11 +69,9 @@ function dshInstallDirectories(input: {
 }
 
 /** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(
-  folder: string,
-  args: string[],
-  env: Readonly<Record<string, string>>
-): Promise<string[]> {
+const dshListingSessionFolderArgs: NonNullable<
+  AcpSessionModelDiscovery['argsInSessionFolder']
+> = async (folder, args, env, options) => {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
   const patchPath = join(folder, 'listing-persistence.patch.json')
@@ -81,7 +80,9 @@ async function dshListingSessionFolderArgs(
     { id: 'session-query-sqlite', disabled: true }
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
-  const desktopArgs = await dshDesktopProviderPatchArgs(env, async () => folder)
+  const desktopArgs = options?.dumpConfig
+    ? await dshDesktopProviderPatchArgs(env, options.dumpConfig, async () => folder)
+    : []
   return [...args, ...desktopArgs, '--patch', patchPath]
 }
 

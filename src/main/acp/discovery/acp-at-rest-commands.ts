@@ -26,6 +26,7 @@ import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { enterAcpListingAccount } from './acp-listing-account'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import { acpCommandListingConfig } from '../launch/acp-config-args'
 import { supportsAcpStructuredLocation } from '../session/acp-structured-location-support'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { acpChatHomeNow } from '../launch/acp-launch-home-before-first-turn'
@@ -210,9 +211,8 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
                   deps.logger
                 ))
-              args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
-                antigravityChatAuth: auth
-              })
+              const config = acpCommandListingConfig(launch, args, gated)
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env, config)
               gated.throwIfAborted()
               check()
             }

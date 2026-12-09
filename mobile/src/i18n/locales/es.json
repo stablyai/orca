@@ -6641,10 +6641,6 @@
       "heading": "Conectar un servicio",
       "connect": "Conectar {{service}}"
     },
-    "workspaces": {
-      "show": "Mostrar los espacios de trabajo de {{name}}",
-      "hide": "Ocultar los espacios de trabajo de {{name}}"
-    },
     "groups": {
       "manageMembers": "Gestionar miembros",
       "newGroup": "Nuevo grupo",

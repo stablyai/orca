@@ -32,6 +32,11 @@ const GROUPED_MODEL_OPTION = {
       group: 'openrouter',
       name: 'OpenRouter',
       options: [{ value: '["openrouter","deepseek-v4-flash"]', name: 'deepseek-v4-flash' }]
+    },
+    {
+      group: 'unnamed',
+      name: '',
+      options: [{ value: '["unnamed","deepseek-v4-flash"]', name: 'deepseek-v4-flash' }]
     }
   ]
 }
@@ -74,6 +79,9 @@ describe('DSH_ACP_DIALECT', () => {
     expect(
       menu.models.find((model) => model.id === '["openrouter","deepseek-v4-flash"]')?.label
     ).toBe('OpenRouter / deepseek-v4-flash')
+    expect(menu.models.find((model) => model.id === '["unnamed","deepseek-v4-flash"]')?.label).toBe(
+      'unnamed / deepseek-v4-flash'
+    )
 
     const writeDefault = options.write('effort', 'default')
     expect(writeDefault).toEqual({ method: 'config', configId: 'reasoning_effort', value: '' })

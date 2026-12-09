@@ -80,6 +80,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     files.push(
       'windows-process-tree.node',
       'windows-security.node',
+      'windows-registry.node',
       'bin/orca.exe',
       'bin/conpty/conpty.dll',
       'bin/conpty/OpenConsole.exe'

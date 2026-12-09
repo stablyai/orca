@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import { afterEach, describe, expect, it } from 'vitest'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -171,12 +172,10 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH ACP desktop provider overlay', () => {
-  it('projects only provider routes absent from ACP into a disposable patch', async () => {
+  it('preserves effective ACP configuration when adding desktop provider routes', async () => {
     const dshHome = tempDir('dsh-acp-profile-')
     const desktopProfile = join(dshHome, 'profiles', 'desktop')
-    const acpProfile = join(dshHome, 'profiles', 'acp')
     mkdirSync(desktopProfile, { recursive: true })
-    mkdirSync(acpProfile, { recursive: true })
     const fixture = { models: [{ id: 'fixture-model', name: 'Fixture Model' }] }
     writeFileSync(
       join(desktopProfile, 'cordis.patch.yml'),
@@ -185,22 +184,35 @@ describe('DSH ACP desktop provider overlay', () => {
         { id: 'llm-pi-ai', config: { providers: { shared: { displayName: 'desktop' }, fixture } } }
       ])
     )
-    writeFileSync(
-      join(acpProfile, 'cordis.patch.yml'),
-      JSON.stringify([
-        { id: 'llm-pi-ai', config: { providers: { shared: { displayName: 'ACP' } } } }
-      ])
-    )
     const launch = await DSH_LAUNCH_SPEC.prepareConfigArgs?.({
       env: { DSH_HOME: dshHome },
-      dataDirectory: join(dshHome, 'orca')
+      dataDirectory: join(dshHome, 'orca'),
+      dumpConfig: async () => `- id: llm-pi-ai
+  config:
+    providers:
+      shared: { displayName: ACP }
+      bundled: { displayName: Bundled }
+    option: !!js someExpression()
+`
     })
     expect(launch?.args[0]).toBe('--patch')
     const patch = launch!.args[1]
     try {
-      expect(JSON.parse(readFileSync(patch, 'utf8'))).toEqual([
-        { id: 'llm-pi-ai', config: { providers: { fixture } } }
+      const patchText = readFileSync(patch, 'utf8')
+      expect(parse(patchText, { logLevel: 'silent' })).toEqual([
+        {
+          id: 'llm-pi-ai',
+          config: {
+            providers: {
+              shared: { displayName: 'ACP' },
+              bundled: { displayName: 'Bundled' },
+              fixture
+            },
+            option: 'someExpression()'
+          }
+        }
       ])
+      expect(patchText).toContain('!!js someExpression()')
     } finally {
       await launch?.release()
     }
