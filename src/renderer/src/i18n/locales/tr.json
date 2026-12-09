@@ -706,6 +706,9 @@
         "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
         "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} hedefine aktarılır"
     }
   },
   "editor": {

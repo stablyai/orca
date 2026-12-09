@@ -247,9 +247,6 @@ importers:
       '@parcel/watcher':
         specifier: ^2.5.6
         version: 2.5.6
-      heic-to:
-        specifier: ^1.6.7
-        version: 1.6.7
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
@@ -280,9 +277,6 @@ importers:
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
-      utif2:
-        specifier: ^4.1.0
-        version: 4.1.0(@types/node@24.19.2)
       ws:
         specifier: ^8.23.1
         version: 8.23.1(patch_hash=9393e04dd9a90b01eb7aa35fcd5b1431b5038ce999fbbd82651136193ba51f14)
@@ -329,9 +323,6 @@ importers:
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
-      '@oxlint/plugins':
-        specifier: 1.94.0
-        version: 1.94.0
       '@pierre/diffs':
         specifier: 1.7.2
         version: 1.7.2(@shikijs/themes@4.6.0)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
@@ -476,9 +467,6 @@ importers:
       agent-browser:
         specifier: ~0.43.0
         version: 0.43.0
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
       bun:
         specifier: 1.4.4
         version: 1.4.4
@@ -515,9 +503,6 @@ importers:
       emoji-picker-react:
         specifier: ^4.22.3
         version: 4.22.3(@types/react@19.2.18)(react@19.2.9)
-      emojibase-data:
-        specifier: 17.0.0
-        version: 17.0.0(emojibase@17.0.0)
       es-module-lexer:
         specifier: 1.7.0
         version: 1.7.0
@@ -545,6 +530,9 @@ importers:
       hast-util-to-text:
         specifier: 4.0.3
         version: 4.0.3
+      heic-to:
+        specifier: ^1.6.7
+        version: 1.6.7
       highlight.js:
         specifier: 11.11.1
         version: 11.11.1
@@ -569,9 +557,6 @@ importers:
       lucide-react:
         specifier: ^0.577.0
         version: 0.577.0(@types/react@19.2.18)(react@19.2.9)
-      markdown-table:
-        specifier: 3.0.4
-        version: 3.0.4
       marked:
         specifier: ^17.0.1
         version: 17.0.6
@@ -686,9 +671,6 @@ importers:
       sonner:
         specifier: 2.0.8
         version: 2.0.8(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
-      std-env:
-        specifier: 4.3.0
-        version: 4.3.0
       stream-chain:
         specifier: 4.2.6
         version: 4.2.6
@@ -728,6 +710,9 @@ importers:
       unist-util-visit-parents:
         specifier: 6.0.2
         version: 6.0.2
+      utif2:
+        specifier: ^4.1.0
+        version: 4.1.0(@types/node@24.19.2)
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -2403,10 +2388,6 @@ packages:
 
   '@oxlint/plugins@1.78.0':
     resolution: {integrity: sha512-Ypt8KeRYw+4jUtlPirfcHWMrn5ms12VrrFPD+Mds477/7tJxG1Kcz2Yrg2nVcTQEUx/GdlhS+BUg1kmxNm04Ug==}
-    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
-
-  '@oxlint/plugins@1.94.0':
-    resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@parcel/watcher-android-arm64@2.5.6':
@@ -5372,19 +5353,6 @@ packages:
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
-
-  emojibase-data@17.0.0:
-    resolution: {integrity: sha512-Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA==}
-    peerDependencies:
-      '@types/emojibase': '*'
-      emojibase: '*'
-    peerDependenciesMeta:
-      '@types/emojibase':
-        optional: true
-
-  emojibase@17.0.0:
-    resolution: {integrity: sha512-bXdpf4HPY3p41zK5swVKZdC/VynsMZ4LoLxdYDE+GucqkFwzcM1GVc4ODfYAlwoKaf2U2oNNUoOO78N96ovpBA==}
-    engines: {node: '>=18.12.0'}
 
   encodeurl@2.0.0:
     resolution: {integrity: sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg==}
@@ -8934,7 +8902,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.18)
       ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
       cross-spawn: 7.1.2
@@ -9340,8 +9308,6 @@ snapshots:
     optional: true
 
   '@oxlint/plugins@1.78.0': {}
-
-  '@oxlint/plugins@1.94.0': {}
 
   '@parcel/watcher-android-arm64@2.5.6':
     optional: true
@@ -11190,8 +11156,8 @@ snapshots:
       '@agent-browser/cli-linux-x64-musl': 0.43.0
       '@agent-browser/cli-win32-x64-msvc': 0.43.0
 
-  ajv-formats@3.0.1(ajv@8.20.0):
-    optionalDependencies:
+  ajv-formats@3.0.1:
+    dependencies:
       ajv: 8.20.0
 
   ajv@6.15.0:
@@ -11839,12 +11805,6 @@ snapshots:
   emoji-regex@10.6.0: {}
 
   emoji-regex@8.0.0: {}
-
-  emojibase-data@17.0.0(emojibase@17.0.0):
-    dependencies:
-      emojibase: 17.0.0
-
-  emojibase@17.0.0: {}
 
   encodeurl@2.0.0: {}
 

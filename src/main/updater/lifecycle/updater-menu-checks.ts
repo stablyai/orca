@@ -3,7 +3,11 @@ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
+import {
+  isTeamUpdatesDisabled,
+  managesUpdates,
+  updatePolicyFailureCode
+} from '../releases/updater-release-policy'
 import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
 import { holdForDaemonProtocol } from '../releases/updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
@@ -32,7 +36,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (isTeamUpdatesDisabled(team, app.getVersion())) {
       this.sendStatus({
         state: 'error',
-        ...updaterCodedMessage('teamUpdatePolicy'),
+        ...updaterCodedMessage(updatePolicyFailureCode(team)),
         userInitiated: true
       })
       return
@@ -45,7 +49,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       this.sendStatus({
         state: 'error',
-        ...updaterCodedMessage('teamUpdatePolicy'),
+        ...updaterCodedMessage(updatePolicyFailureCode(team)),
         userInitiated: true
       })
       return

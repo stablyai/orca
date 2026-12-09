@@ -7,10 +7,7 @@ import {
   useWslBridgeDistroRegistry,
   useWslBridgeDistroRegistryRefresh
 } from './wsl-bridge-distro-registry'
-import {
-  wslBridgeCardRereadsOnFocus,
-  wslBridgeCardToShow
-} from './wsl-bridge-removal-notice-eligibility'
+import { wslBridgeCardToShow } from './wsl-bridge-removal-notice-eligibility'
 import { useWslBridgeMovePrompts, WslBridgeMovePromptCard } from './WslBridgeMovePrompts'
 import { useWslBridgeRemovalNotices, WslBridgeRemovalNoticeCard } from './WslBridgeRemovalNotices'
 import { useWslSidebarAskTurn } from './wsl-sidebar-ask-order'
@@ -38,7 +35,7 @@ export default function WslBridgeCards(): React.JSX.Element | null {
   const moveTurn = useWslSidebarAskTurn('wsl-move', candidate?.kind === 'prompt')
   const removalTurn = useWslSidebarAskTurn('wsl-removal', candidate?.kind === 'notice')
   const card = moveTurn || removalTurn ? candidate : null
-  useWslBridgeDistroRegistryRefresh(bridgeDistros.size > 0, wslBridgeCardRereadsOnFocus(card))
+  useWslBridgeDistroRegistryRefresh(bridgeDistros.size > 0)
   if (!card) {
     return null
   }

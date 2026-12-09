@@ -24933,6 +24933,9 @@
         "blockedFromOrigin": "{{origin}} intentó abrir una ventana emergente que Orca no admite aquí.",
         "blockedFromSite": "Un sitio intentó abrir una ventana emergente que Orca no admite aquí."
       }
+    },
+    "import": {
+      "cookiesHost": "Se importan en {{host}}"
     }
   },
   "runtimeRpc": {

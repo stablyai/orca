@@ -24247,6 +24247,9 @@
         "blockedFromOrigin": "{{origin}} 尝试打开 Orca 在此不支持的弹窗。",
         "blockedFromSite": "某个网站尝试打开 Orca 在此不支持的弹窗。"
       }
+    },
+    "import": {
+      "cookiesHost": "导入到 {{host}}"
     }
   },
   "runtimeRpc": {
