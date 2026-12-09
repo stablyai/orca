@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { resolveWorkspaceMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
 import {
@@ -81,5 +84,30 @@ describe('createRuntimeWindowOwnershipCatalog membership lineage keys', () => {
     )
 
     expect(roots.botHomeByIdentity.get(workerIdentity)).toBe(botHomeIdentity)
+  })
+
+  it('resolves pure-client paired server workspaces and projects from remoteServerLayouts when pairedServerRows is disabled', () => {
+    const hostId = toRuntimeExecutionHostId('env-paired-mw')
+    const wsKey = 'repo-srv::/srv/project-a'
+    const wsId = workspaceIdentityOf(hostId, wsKey)
+    const catalog = createRuntimeWindowOwnershipCatalog({
+      getStore: () => null,
+      getWorkspaceRows: () => null,
+      getPairedServerRows: () => null,
+      getRemoteServerLayouts: () => ({
+        hasWorkspace: (ws) => ws === wsId,
+        hasWorkspaceForRepo: (host, repoId) => host === hostId && repoId === 'repo-srv'
+      }),
+      getCachedResolvedWorktrees: () => [],
+      getOwnInstallationId: () => 'install-local'
+    })
+
+    expect(catalog.findWorkspaceRow(hostId, wsKey)).toEqual({ exists: true, isArchived: false })
+    expect(catalog.findWorkspaceRow(hostId, 'repo-srv::/srv/missing')).toEqual({
+      exists: false,
+      isArchived: false
+    })
+    expect(catalog.hasProject(hostId, 'repo-srv')).toBe(true)
+    expect(catalog.hasProject(hostId, 'repo-other')).toBe(false)
   })
 })

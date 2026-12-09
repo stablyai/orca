@@ -9,7 +9,6 @@ import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/h
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
@@ -32,7 +31,8 @@ import {
 } from './remote-server-layout-ownership-port'
 import type {
   RemoteServerLayoutTransport,
-  RemoteSplitWorkspaceLayouts
+  RemoteSplitWorkspaceLayouts,
+  SubscribeRemoteWindowOptions
 } from './remote-server-layout-types'
 import { RemoteServerUpstreamSession } from './remote-server-upstream-session'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -104,14 +104,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     return () => void this.commitListeners.delete(listener)
   }
 
-  subscribeForWindow(options: {
-    readonly environmentId: string
-    readonly subscriptionId: string
-    readonly windowKey: string
-    readonly wanted?: (key: string) => boolean
-    readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
-    readonly onRefused?: (code: string) => void
-  }): { unsubscribe: () => void } {
+  subscribeForWindow(options: SubscribeRemoteWindowOptions): { unsubscribe: () => void } {
     if (!this.transport) {
       options.emit({ type: 'end' })
       return NOOP_UNSUB
@@ -150,32 +143,37 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     if (workspaces.length === 0 || this.sessions.size === 0) {
       return
     }
-    const affected = new Set<string>()
-    for (const ws of workspaces) {
-      const envId = environmentIdOfWorkspace(ws)
-      if (envId && this.sessions.has(envId)) {
-        affected.add(envId)
+    for (const envId of new Set(workspaces.map(environmentIdOfWorkspace))) {
+      if (envId) {
+        this.sessions.get(envId)?.fanout.publishOwnerChange(workspaces)
       }
-    }
-    for (const envId of affected) {
-      this.sessions.get(envId)?.fanout.publishOwnerChange(workspaces)
     }
   }
 
   readWorkspace = (ws: WorkspaceIdentity): WorkspaceLayout | undefined =>
     this.activeSessionOf(ws)?.cache.desktopLayout(getWorktreeIdFromHostIdentity(ws))?.layout
 
+  hasWorkspace = (ws: WorkspaceIdentity): boolean =>
+    this.activeSessionOf(ws)?.cache.get(getWorktreeIdFromHostIdentity(ws)) !== undefined
+
+  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean => {
+    const envId = environmentIdOfHost(hostId)
+    const keys =
+      envId && this.pureClientEnvs.has(envId) ? this.sessions.get(envId)?.cache.keys() : null
+    return keys ? keys.some((key) => key.startsWith(`${repoId}::`)) : false
+  }
+
   hasLayoutPartition = (ws: WorkspaceIdentity): boolean =>
     Boolean(this.activeSessionOf(ws)?.cache.hadLiveSnapshot)
 
   tabLabel = (ws: WorkspaceIdentity, tabId: string): string | null => {
-    const session = this.activeSessionOf(ws)
-    return session ? remoteTabLabel(session.cache, getWorktreeIdFromHostIdentity(ws), tabId) : null
+    const cache = this.activeSessionOf(ws)?.cache
+    return cache ? remoteTabLabel(cache, getWorktreeIdFromHostIdentity(ws), tabId) : null
   }
 
   readWorkspaceTabOverview = (ws: WorkspaceIdentity): WorkspaceTabOverviewEntry[] => {
-    const session = this.activeSessionOf(ws)
-    return session ? buildRemoteWorkspaceTabOverview(ws, session.cache) : []
+    const cache = this.activeSessionOf(ws)?.cache
+    return cache ? buildRemoteWorkspaceTabOverview(ws, cache) : []
   }
 
   applyInCommit = async (

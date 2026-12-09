@@ -4,6 +4,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
@@ -32,6 +33,20 @@ export type RemoteServerLayoutTransport = {
     environmentId: string,
     command: LayoutCommand
   ) => Promise<LayoutApplyReply | null>
+}
+
+export type SubscribeRemoteWindowOptions = {
+  readonly environmentId: string
+  readonly subscriptionId: string
+  readonly windowKey: string
+  readonly wanted?: (key: string) => boolean
+  readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
+  readonly onRefused?: (code: string) => void
+}
+
+export type RemoteServerCatalogLookup = {
+  readonly hasWorkspace: (ws: WorkspaceIdentity) => boolean
+  readonly hasWorkspaceForRepo: (hostId: ExecutionHostId, repoId: string) => boolean
 }
 
 export type RemoteSplitWorkspaceLayouts = {

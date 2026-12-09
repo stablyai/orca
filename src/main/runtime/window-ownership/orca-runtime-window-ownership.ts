@@ -97,6 +97,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         getStore: () => this.store,
         getWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
+        getRemoteServerLayouts: () => this.remoteServerLayouts,
         getCachedResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
         refreshResolvedWorktrees: async () => {
           await this.listResolvedWorktrees()
