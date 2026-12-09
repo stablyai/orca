@@ -127,18 +127,18 @@ function projectGroupIdForReveal(
   if (workspaceScope?.type === 'folder') {
     const folders = selectFolderWorkspaces(state)
     const hostId = worktree.hostId
-    const hostMatched = hostId
-      ? folders.find(
-          (candidate) =>
-            candidate.id === workspaceScope.folderWorkspaceId &&
-            getFolderWorkspaceHostIdentity(candidate) ===
-              composeWorktreeHostIdentity(hostId, worktree.id)
-        )
-      : undefined
+    if (hostId) {
+      // Stamped rows must not fall back to another host's same-id folder.
+      return folders.find(
+        (candidate) =>
+          candidate.id === workspaceScope.folderWorkspaceId &&
+          getFolderWorkspaceHostIdentity(candidate) ===
+            composeWorktreeHostIdentity(hostId, worktree.id)
+      )?.projectGroupId
+    }
     // Unstamped rows still fall back to the first id match, as before.
-    return (
-      hostMatched ?? folders.find((candidate) => candidate.id === workspaceScope.folderWorkspaceId)
-    )?.projectGroupId
+    return folders.find((candidate) => candidate.id === workspaceScope.folderWorkspaceId)
+      ?.projectGroupId
   }
   if (!repo) {
     return undefined
