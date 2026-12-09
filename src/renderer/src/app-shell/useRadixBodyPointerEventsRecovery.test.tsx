@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRecovery'
 
 function Harness() {
@@ -45,7 +46,7 @@ describe('useRadixBodyPointerEventsRecovery', () => {
     }
   }
 
-  it.each(['select-content', 'dropdown-menu-content', 'command-dialog-content'])(
+  it.each(['select-content', 'command-dialog-content'])(
     'preserves body pointer-events lock while %s is open',
     async (slot) => {
       render(<Harness />)
@@ -63,6 +64,40 @@ describe('useRadixBodyPointerEventsRecovery', () => {
       expect(document.body.style.pointerEvents).toBe('')
     }
   )
+
+  it('preserves body pointer-events lock for modal DropdownMenu but clears stale locks for modal={false}', async () => {
+    const { rerender } = render(
+      <>
+        <Harness />
+        <DropdownMenu open>
+          <DropdownMenuContent>
+            <DropdownMenuItem>Action</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    )
+    await flushRaf()
+
+    document.body.style.pointerEvents = 'none'
+    await flushRaf()
+    expect(document.body.style.pointerEvents).toBe('none')
+
+    rerender(
+      <>
+        <Harness />
+        <DropdownMenu modal={false} open>
+          <DropdownMenuContent>
+            <DropdownMenuItem>Action</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    )
+    await flushRaf()
+
+    document.body.style.pointerEvents = 'none'
+    await flushRaf()
+    expect(document.body.style.pointerEvents).toBe('')
+  })
 
   it('clears stale body pointer-events lock when select-content is closed or non-modal overlay is open', async () => {
     render(<Harness />)

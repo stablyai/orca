@@ -28,6 +28,7 @@ import {
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 const DropdownMenuCloseContext = React.createContext<() => void>(() => {})
+const DropdownMenuModalContext = React.createContext(true)
 
 function useDropdownMenuClose() {
   return React.useContext(DropdownMenuCloseContext)
@@ -37,6 +38,7 @@ function DropdownMenu({
   open: controlledOpen,
   defaultOpen,
   onOpenChange,
+  modal = true,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   const [open, setOpen] = useControllableState({
@@ -47,14 +49,17 @@ function DropdownMenu({
   })
   const close = React.useCallback(() => setOpen(false), [setOpen])
   return (
-    <DropdownMenuCloseContext value={close}>
-      <DropdownMenuPrimitive.Root
-        data-slot="dropdown-menu"
-        {...props}
-        open={open}
-        onOpenChange={setOpen}
-      />
-    </DropdownMenuCloseContext>
+    <DropdownMenuModalContext value={modal}>
+      <DropdownMenuCloseContext value={close}>
+        <DropdownMenuPrimitive.Root
+          data-slot="dropdown-menu"
+          {...props}
+          modal={modal}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      </DropdownMenuCloseContext>
+    </DropdownMenuModalContext>
   )
 }
 
@@ -91,6 +96,7 @@ function DropdownMenuContent({
   onOpenAutoFocus?: (event: Event) => void
 }) {
   const container = usePortalContainer(portalContainer)
+  const modal = React.useContext(DropdownMenuModalContext)
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
   return (
@@ -100,6 +106,7 @@ function DropdownMenuContent({
           <MenuDensityProvider value={density}>
             <DropdownMenuPrimitive.Content
               data-slot="dropdown-menu-content"
+              data-modal={modal ? 'true' : 'false'}
               sideOffset={sideOffset}
               className={cn(
                 'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
