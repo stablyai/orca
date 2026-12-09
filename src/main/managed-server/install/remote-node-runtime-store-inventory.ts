@@ -94,8 +94,8 @@ export function runtimeStoreInventoryCommand(
     `set -- "$rt"/${ORCAD_NODE_RUNTIME_DIR_PREFIX}*/.verified`,
     'if [ -e "$1" ]; then',
     `  order=$(ls -1t -- "$@") || { printf '%s\\n' ${REFS_ERR}; exit 0; }`,
-    // Avoid subshell pipeline so `need_proc` and `prev` updates survive the loop.
-    "  old_ifs=$IFS; IFS='\n'",
+    // Avoid subshell pipeline so `need_proc` and `prev` updates survive the loop; disable globbing on `$order`.
+    "  old_ifs=$IFS; IFS='\n'; set -f",
     '  for v in $order; do',
     '    v=${v%/.verified}',
     '    vname=${v##*/}',
@@ -116,7 +116,7 @@ export function runtimeStoreInventoryCommand(
         ]
       : []),
     '  done',
-    '  IFS=$old_ifs',
+    '  set +f; IFS=$old_ifs',
     'fi',
     // Processes only add holds; match runtime-relative paths to allow alternate symlinked-home spellings.
     'if [ "$need_proc" = 1 ]; then',
