@@ -54,6 +54,7 @@ export type CodexUsageBreakdownRow = {
 
 export type CodexUsageSessionRow = {
   sessionId: string
+  estimatedCostUsd?: number | null
   lastActiveAt: string
   durationMinutes: number
   projectLabel: string

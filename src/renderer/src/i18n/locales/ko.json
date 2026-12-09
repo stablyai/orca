@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "캐시 적중률",
+    "cacheWrite": "{{formatted}} 쓰기",
+    "antigravityQuotaScope": "토큰 및 캐시 사용량은 기록된 모델 단계에서 가져옵니다. Antigravity 구독은 세션별 요금을 제공하지 않습니다.",
+    "modelSteps": "모델 단계"
+  },
   "agentLaunch": {
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",
     "sshUnavailable": "이 SSH 호스트에서는 터미널 실행을 사용할 수 없습니다. 워크스페이스에서 터미널을 열고 에이전트를 시작하세요.",
@@ -5930,7 +5936,6 @@
           "c9f7cd30e9": "일일 사용량"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "캐시",
           "a8b7487ff7": "출력",
           "faf3444859": "입력",
           "0f03975d59": "턴",
@@ -5982,7 +5987,6 @@
           "609aa96e8b": "일일 사용량"
         },
         "CodexUsagePane": {
-          "e0b988599d": "합계",
           "bbd20344b8": "출력",
           "3acc582214": "입력",
           "bd0822ca47": "이벤트",
@@ -6023,7 +6027,6 @@
           "costExcludesUnpricedModels": "• 가격이 책정되지 않은 모델은 제외됩니다."
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "합계",
           "dfc4513657": "출력",
           "0f2f266c9d": "입력",
           "d416f5cf92": "이벤트",

@@ -80,6 +80,15 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
     modifiedAt: z.string(),
     messageCount: z.number(),
     totalTokens: z.number(),
+    antigravityTokenUsage: z
+      .object({
+        inputTokens: z.number().int().nonnegative(),
+        outputTokens: z.number().int().nonnegative(),
+        cacheReadTokens: z.number().int().nonnegative(),
+        modelSteps: z.number().int().positive()
+      })
+      .optional()
+      .catch(undefined),
     previewMessages: z.array(sessionPreviewMessageSchema),
     previewMessagesTruncated: z.boolean().optional(),
     firstUserPrompt: z.string().nullable().optional(),

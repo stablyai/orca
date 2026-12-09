@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "快取命中率",
+    "cacheWrite": "寫入 {{formatted}}",
+    "antigravityQuotaScope": "Token 和快取用量來自轉錄中的模型步驟。Antigravity 訂閱不提供個別工作階段定價。",
+    "modelSteps": "模型步驟"
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",
@@ -6582,7 +6588,6 @@
           "c9f7cd30e9": "每日用量"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "快取",
           "a8b7487ff7": "輸出",
           "faf3444859": "輸入",
           "0f03975d59": "輪次",
@@ -6634,7 +6639,6 @@
           "609aa96e8b": "每日用量"
         },
         "CodexUsagePane": {
-          "e0b988599d": "總計",
           "bbd20344b8": "輸出",
           "3acc582214": "輸入",
           "bd0822ca47": "事件",
@@ -6675,7 +6679,6 @@
           "costExcludesUnpricedModels": "• 不包含未定價模型"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "總計",
           "dfc4513657": "輸出",
           "0f2f266c9d": "輸入",
           "d416f5cf92": "事件",

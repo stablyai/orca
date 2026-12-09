@@ -18,7 +18,7 @@ import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
-export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
+export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 11
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);

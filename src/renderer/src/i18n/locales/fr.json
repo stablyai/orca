@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "Taux de réussite du cache",
+    "cacheWrite": "{{formatted}} écrits",
+    "antigravityQuotaScope": "Les jetons et le cache proviennent des étapes de modèle enregistrées. Les abonnements Antigravity ne proposent pas de tarifs par session.",
+    "modelSteps": "Étapes du modèle"
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",
@@ -6447,7 +6453,6 @@
           "c9f7cd30e9": "Utilisation quotidienne"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "Cache",
           "a8b7487ff7": "Sortie",
           "faf3444859": "Entrée",
           "0f03975d59": "Tours",
@@ -6499,7 +6504,6 @@
           "609aa96e8b": "Utilisation quotidienne"
         },
         "CodexUsagePane": {
-          "e0b988599d": "Total",
           "bbd20344b8": "Sortie",
           "3acc582214": "Entrée",
           "bd0822ca47": "Événements",
@@ -6540,7 +6544,6 @@
           "costExcludesUnpricedModels": "• exclut les modèles sans prix"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "Total",
           "dfc4513657": "Sortie",
           "0f2f266c9d": "Entrée",
           "d416f5cf92": "Événements",

@@ -196,6 +196,7 @@ export type SessionAccumulator = {
   previewMessages: AiVaultSessionPreviewMessage[]
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
+  antigravityTokenUsage?: AiVaultSession['antigravityTokenUsage']
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number

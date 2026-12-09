@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "Cache-Trefferrate",
+    "cacheWrite": "{{formatted}} geschrieben",
+    "antigravityQuotaScope": "Token- und Cache-Werte stammen aus aufgezeichneten Modellschritten. Für Antigravity-Abos gibt es keine Preise pro Sitzung.",
+    "modelSteps": "Modellschritte"
+  },
   "agentLaunch": {
     "connectSsh": "Verbinde dich mit dem SSH-Host dieses Arbeitsbereichs und versuche es erneut.",
     "sshUnavailable": "Der Terminalstart ist auf diesem SSH-Host nicht verfügbar. Öffne ein Terminal im Arbeitsbereich und starte den Agenten dort.",
@@ -6703,7 +6709,6 @@
           "c9f7cd30e9": "Tägliche Nutzung"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "Cache",
           "a8b7487ff7": "Ausgabe",
           "faf3444859": "Eingabe",
           "0f03975d59": "Runden",
@@ -6755,7 +6760,6 @@
           "609aa96e8b": "Tägliche Nutzung"
         },
         "CodexUsagePane": {
-          "e0b988599d": "Gesamt",
           "bbd20344b8": "Ausgabe",
           "3acc582214": "Eingabe",
           "bd0822ca47": "Ereignisse",
@@ -6796,7 +6800,6 @@
           "costExcludesUnpricedModels": "• ohne Modelle mit unbekannten Preisen"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "Gesamt",
           "dfc4513657": "Ausgabe",
           "0f2f266c9d": "Eingabe",
           "d416f5cf92": "Ereignisse",

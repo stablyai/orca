@@ -144,6 +144,9 @@ export function finalizeSession(
     modifiedAt: accumulator.modifiedAt,
     messageCount: accumulator.messageCount,
     totalTokens: accumulator.totalTokens,
+    ...(accumulator.antigravityTokenUsage
+      ? { antigravityTokenUsage: accumulator.antigravityTokenUsage }
+      : {}),
     previewMessages: accumulator.previewMessages,
     ...(accumulator.previewMessagesTruncated ? { previewMessagesTruncated: true } : {}),
     ...(accumulator.antigravityOpeningPrompt

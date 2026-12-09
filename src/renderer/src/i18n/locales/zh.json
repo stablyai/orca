@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "缓存命中率",
+    "cacheWrite": "写入 {{formatted}}",
+    "antigravityQuotaScope": "Token 和缓存用量来自转录中的模型步骤。Antigravity 订阅不提供逐会话定价。",
+    "modelSteps": "模型步骤"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",
@@ -5850,7 +5856,6 @@
           "c9f7cd30e9": "每日使用量"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "缓存",
           "a8b7487ff7": "输出",
           "faf3444859": "输入",
           "0f03975d59": "轮次",
@@ -5902,7 +5907,6 @@
           "609aa96e8b": "每日使用量"
         },
         "CodexUsagePane": {
-          "e0b988599d": "总计",
           "bbd20344b8": "输出",
           "3acc582214": "输入",
           "bd0822ca47": "事件",
@@ -5943,7 +5947,6 @@
           "costExcludesUnpricedModels": "• 不含未定价模型"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "总计",
           "dfc4513657": "输出",
           "0f2f266c9d": "输入",
           "d416f5cf92": "活动",

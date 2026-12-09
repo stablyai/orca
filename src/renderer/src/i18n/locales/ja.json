@@ -1,4 +1,10 @@
 {
+  "usageSessions": {
+    "cacheHitRate": "キャッシュヒット率",
+    "cacheWrite": "{{formatted}} 書き込み",
+    "antigravityQuotaScope": "トークンとキャッシュは記録済みのモデルステップに基づきます。Antigravity ではセッション単位の料金は提供されません。",
+    "modelSteps": "モデルステップ"
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
@@ -5874,7 +5880,6 @@
           "c9f7cd30e9": "毎日の使用量"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "キャッシュ",
           "a8b7487ff7": "出力",
           "faf3444859": "入力",
           "0f03975d59": "ターン",
@@ -5926,7 +5931,6 @@
           "609aa96e8b": "毎日の使用量"
         },
         "CodexUsagePane": {
-          "e0b988599d": "合計",
           "bbd20344b8": "出力",
           "3acc582214": "入力",
           "bd0822ca47": "イベント",
@@ -5967,7 +5971,6 @@
           "costExcludesUnpricedModels": "• 価格のないモデルを除く"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "合計",
           "dfc4513657": "出力",
           "0f2f266c9d": "入力",
           "d416f5cf92": "イベント",

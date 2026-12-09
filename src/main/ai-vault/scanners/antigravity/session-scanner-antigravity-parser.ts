@@ -34,6 +34,7 @@ import type {
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { recordAntigravityTokenUsage } from './antigravity-transcript-token-usage'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 type ParserSessionOptions = {
@@ -157,7 +158,12 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
     return
   }
 
-  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
+  if (source === 'MODEL' && type === 'PLANNER_RESPONSE') {
+    recordAntigravityTokenUsage(accumulator, record)
+    accumulator.model = extractString(record.model) ?? accumulator.model
+    if (!content) {
+      return
+    }
     accumulator.messageCount++
     addSessionText(accumulator, {
       role: 'assistant',

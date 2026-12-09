@@ -139,6 +139,13 @@ export type AiVaultSession = {
   modifiedAt: string
   messageCount: number
   totalTokens: number
+  /** Metered Antigravity model steps present in the transcript. Cache reads are separate from input. */
+  antigravityTokenUsage?: {
+    inputTokens: number
+    outputTokens: number
+    cacheReadTokens: number
+    modelSteps: number
+  }
   previewMessages: AiVaultSessionPreviewMessage[]
   /** The opening ask fell outside the newest-N window; first-prompt readers must not search the surviving preview. */
   previewMessagesTruncated?: boolean
