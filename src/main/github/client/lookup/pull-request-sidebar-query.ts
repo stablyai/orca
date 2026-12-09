@@ -53,7 +53,7 @@ const pullRequestSchema = lazyZodSchema(() =>
     labels: z
       .object({
         nodes: z.array(z.object({ name: z.string(), color: z.string() })),
-        pageInfo: z.object({ hasNextPage: z.literal(false) })
+        pageInfo: z.object({ hasNextPage: z.boolean() })
       })
       .optional(),
     state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
@@ -247,7 +247,7 @@ export async function parsePullRequestSidebarResponse(
   const { commits: _commits, stackEntry: _stackEntry, ...metadata } = pr
   return {
     ...metadata,
-    labels: pr.labels?.nodes,
+    labels: pr.labels?.pageInfo.hasNextPage ? undefined : pr.labels?.nodes,
     baseRefOid: pr.baseRefOid ?? undefined,
     headRefOid: pr.headRefOid ?? undefined,
     statusCheckRollup: statusCheckRollup ?? [],
