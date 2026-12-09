@@ -58,6 +58,8 @@ Previous snapshot files remain for old references, memory-history Undo and inspe
 
 ### Measured read alternatives
 
+These read-path measurements correspond to commit `8d4fbbeb5e2`; the subsequent role-retention and asynchronous-publication corrections are recorded separately below.
+
 macOS arm64, Node 26.13.0 with built-in SQLite, fresh process for each mode. Synthetic text-only journal: one Home, alternating user/assistant messages, sequences 1..N, no date filter. Representative: 200 messages with 500 repeated text characters each; extreme: 20,000 messages with 2,000 each. These are summary-read measurements, independent of #61389’s usage-report benchmarks. The comparison is the existing full continuation API as an implementation alternative versus the bounded API selected here; the previous summary-disabled feature performed zero additional summary reads or inference.
 
 | Scenario        | Read path                | First read | Warm median, 20 reads | Serialized result | RSS before → after first read and serialization |
@@ -78,3 +80,11 @@ The built CLI and actual isolated headless server executed the normal automation
 Real persistence/parser/state invariants cover legacy defaults versus partial patches; role registration write failure, trim/delete/reload and RPC refusal; bounded SQLite selection and unavailable/stale snapshots; memory publication without overwriting owner edits, deleting similarly prefixed owner notes or publishing a stale reference; and idle-close cursor refusal even when newer work has already settled. Desktop fixtures include the summary option in light/dark; mobile uses the existing form/typed mutation path. Physical phone, paired relay, Windows/Linux and paid-provider inference have not been exercised locally.
 
 The new summary switch was saved through the actual desktop UI → RPC → bot store in a hidden Electron renderer at 1200 × 900, then verified after reload and disabled while preserving the saved triggers. Four guard regressions were also demonstrated by temporarily reverting role tombstones, exclusive snapshot publication, source-cursor checks and final close-cursor evidence: all four targeted files failed. Production bytes were restored before the final gate.
+
+### Background-session retention follow-up
+
+An isolated file-store measurement with 1,000 bots created/deleted without background sessions found 78,900 persisted JSON bytes and 1,000 unnecessary empty records in the initial tombstone implementation. Empty records are now removed: the same workload writes 11 JSON bytes and retains zero bot records. These are persisted/serialized file bytes, not RSS or RPC measurements. Deleted bots with known background sessions still retain their ID-only role tombstones, as the real persistence regression verifies after reload.
+
+CodeRabbit identified that quiet-close eligibility classified summaries as Tidy-up runs and consulted the wrong history. An indexed summary-role lookup now selects `homeSummary.runs`; Tidy-up retains its own history. A disk-backed store regression fails with the original implementation and passes after the correction: the latest finished summary stays protected even after a Tidy-up completes, older summaries remain eligible for quiet closure, and Tidy-up protection remains intact. The focused close/persistence checks exercise the existing guard used both at selection and the final close recheck.
+
+Snapshot publication now uses the asynchronous hardlink counterpart of the existing exclusive-publication helper, including asynchronous Windows ACL repair. The real file/memory invariant still rejects overwriting an owner-edited snapshot. This removes synchronous filesystem work from the scheduled publication path without adding a blocking-call exception.

@@ -1,7 +1,7 @@
 import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
 import { rm } from 'node:fs/promises'
 import { nodeFileContentsEqual } from '../../shared/file-content/node-file-content-equality'
-import { publishFileWithoutOverwrite } from '../filesystem/atomic-file-publication'
+import { publishFileWithoutOverwriteAsync } from '../filesystem/exclusive-file-publication'
 import {
   durableWriteTempPath,
   writeTempFileDurable,
@@ -156,7 +156,7 @@ export async function saveHomeSummary(
   try {
     await writeTempFileDurable(temporary, text, 0o600)
     if (
-      !publishFileWithoutOverwrite(temporary, path) &&
+      !(await publishFileWithoutOverwriteAsync(temporary, path)) &&
       !(await nodeFileContentsEqual(path, text))
     ) {
       throw new Error('The saved Home summary was edited; rotation is deferred.')
