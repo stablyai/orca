@@ -56,7 +56,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
     notes: [
       'Pass --model, --effort or both. A choice you leave out keeps its current value.',
-      'Chats that use the bot’s defaults pick up the change on their next turn.'
+      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
   {

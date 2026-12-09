@@ -32,7 +32,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       const effortNote = effort ? ` (effort ${effort})` : ''
-      return `${updated.name} now runs on ${model}${effortNote}. Chats that use its defaults switch on their next turn.`
+      return `Updated ${updated.name} to use ${model}${effortNote}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
     })
   }
 }
