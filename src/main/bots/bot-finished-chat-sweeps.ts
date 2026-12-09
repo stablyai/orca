@@ -91,7 +91,8 @@ async function finishedBotChatsByLastUse(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
   bots: readonly Bot[],
-  orphans: ReturnType<typeof createOrphanSweeper>
+  orphans: ReturnType<typeof createOrphanSweeper>,
+  teammateTabs: ReadonlySet<string> | undefined
 ): Promise<FinishedBotChat[]> {
   const store = host.deps.store
   const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
@@ -115,7 +116,7 @@ async function finishedBotChatsByLastUse(
     if (!bot) {
       if (
         lastActivityAt <= quietBefore &&
-        !isHeldInChatTab(store, sessionId, runtime) &&
+        !isHeldInChatTab(store, sessionId, runtime, teammateTabs) &&
         orphans.isCandidate(record)
       ) {
         finished.push({ bot: null, sessionId, lastActivityAt, why: 'quiet' })
@@ -179,7 +180,8 @@ export async function closeFinishedBotChatsOnStart(
   }
   const bots = runtime.bots.list()
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
-  const finished = await finishedBotChatsByLastUse(runtime, host, bots, orphans)
+  const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const finished = await finishedBotChatsByLastUse(runtime, host, bots, orphans, teammateTabs)
   const reader = conversationRecordReader(host.deps.store)
   let closed = 0
   let taken = 0
@@ -190,14 +192,16 @@ export async function closeFinishedBotChatsOnStart(
     if (index > 0 && index % START_PASS_YIELD_EVERY === 0) {
       await yieldToEventLoop()
     }
-    const chat = bot ? closeableBotChat(runtime, host, bot, reader, sessionId, why) : null
+    const chat = bot
+      ? closeableBotChat(runtime, host, bot, reader, sessionId, why, teammateTabs)
+      : null
     if (
       bot
         ? !chat ||
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
           // A task chat still in use stays open, so it takes no slot.
           (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
-        : isHeldInChatTab(host.deps.store, sessionId, runtime) ||
+        : isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs) ||
           host.reads.subscriberCount(sessionId) > 0
     ) {
       continue
@@ -242,6 +246,7 @@ export async function closeQuietBotChats(
   const currentTime = now ?? hostNow(host)
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
+  const teammateTabs = runtime.teammateChatTabSessionIds?.()
   const openIds = openSessionIds(store)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
@@ -255,7 +260,7 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      isHeldInChatTab(store, found.sessionId, runtime) ||
+      isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
       (!found.bot && !orphans.isCandidate(found.record))
     ) {
       continue
@@ -264,7 +269,7 @@ export async function closeQuietBotChats(
     checked += 1
     try {
       const didClose = bot
-        ? await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet')
+        ? await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet', teammateTabs)
         : await orphans.close(sessionId)
       if (didClose) {
         closed += 1

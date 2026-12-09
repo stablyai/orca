@@ -89,9 +89,9 @@ export async function closeStructuredAgentSessionChild(
       admitClose
         ? (work) => {
             admitted =
-              admitClose(work) &&
               (options.closesHeldTab === true ||
-                !isHeldInChatTab(host.deps.store, sessionId, options.runtime))
+                !isHeldInChatTab(host.deps.store, sessionId, options.runtime)) &&
+              admitClose(work)
             return admitted
           }
         : undefined

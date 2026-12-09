@@ -5,10 +5,13 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 export function isHeldInChatTab(
   store: Pick<StructuredAgentSessionHost['deps']['store'], 'isSessionInBackground'>,
   sessionId: string,
-  runtime?: Pick<OrcaRuntimeService, 'chatTabPeople'>
+  runtime?: Pick<OrcaRuntimeService, 'chatTabPeople'>,
+  teammateTabs?: ReadonlySet<string>
 ): boolean {
   return (
     !store.isSessionInBackground(sessionId) ||
-    (runtime?.chatTabPeople(sessionId).some((person) => person !== 'owner') ?? false)
+    (teammateTabs
+      ? teammateTabs.has(sessionId)
+      : (runtime?.chatTabPeople(sessionId).some((person) => person !== 'owner') ?? false))
   )
 }

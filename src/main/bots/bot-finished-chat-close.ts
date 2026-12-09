@@ -97,18 +97,15 @@ export function closeableBotChat(
   bot: Bot,
   store: AgentSessionRecordReader,
   chatId: string,
-  why: FinishedBotChatCloseReason
+  why: FinishedBotChatCloseReason,
+  teammateTabs?: ReadonlySet<string>
 ): CloseableBotChat | null {
   const resolved = resolveLineageRunningSession(store, chatId)
   if (resolved.kind !== 'here') {
     return null
   }
   const { record, sessionId } = resolved
-  if (
-    !isOrcaSessionId(sessionId) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime) ||
-    host.reads.subscriberCount(sessionId) > 0
-  ) {
+  if (!isOrcaSessionId(sessionId) || host.reads.subscriberCount(sessionId) > 0) {
     return null
   }
   const rootId = canonicalOrcaSessionId(sessionId, store)
@@ -122,7 +119,8 @@ export function closeableBotChat(
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds)))
+      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
   ) {
     return null
   }
@@ -178,7 +176,8 @@ export async function closeFinishedBotChat(
   runtime: OrcaRuntimeService,
   botId: string,
   chatId: string,
-  why: FinishedBotChatCloseReason
+  why: FinishedBotChatCloseReason,
+  teammateTabs?: ReadonlySet<string>
 ): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly || !isOrcaSessionId(chatId)) {
@@ -192,7 +191,7 @@ export async function closeFinishedBotChat(
   if (!store) {
     return false
   }
-  const chat = closeableBotChat(runtime, host, bot, store, chatId, why)
+  const chat = closeableBotChat(runtime, host, bot, store, chatId, why, teammateTabs)
   if (
     !chat ||
     (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS) ||
