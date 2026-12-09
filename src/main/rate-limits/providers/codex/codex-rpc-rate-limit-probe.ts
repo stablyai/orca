@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CodexRateLimitResetOutcome,
+  ProviderRateLimits
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { extractCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { codexSpawnEnoent, isSpawnEnoent } from '../../../codex-cli/windows-only-agent-cli'
 import {
@@ -11,26 +14,24 @@ import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-r
 import { classifyCodexRpcErrorFailureKind } from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
+import { mapRpcConsumeOutcome } from './codex-reset-credit-client'
 
 const MAX_DIAGNOSTIC_OUTPUT_LENGTH = 100_000
+const JSON_RPC_METHOD_NOT_FOUND = -32601
 
-type RpcResponse = {
-  id: number
-  result?: unknown
-  error?: { code: number; message: string }
-}
+/** Older Codex CLIs without `account/rateLimitResetCredit/consume` return -32601; callers fall back to HTTP. */
+export class CodexRpcMethodUnsupportedError extends Error {}
 
+type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string } }
 type RpcDataStream = {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown
   off(event: 'data', listener: (chunk: Buffer) => void): unknown
 }
-
 type RpcInputStream = {
   write(data: string): unknown
   on(event: 'error', listener: (error: Error) => void): unknown
   off(event: 'error', listener: (error: Error) => void): unknown
 }
-
 type CodexRpcCloseListener = (code: number | null, signal: NodeJS.Signals | null) => void
 
 export type CodexRpcRateLimitChild = {
@@ -44,25 +45,29 @@ export type CodexRpcRateLimitChild = {
   off(event: 'close', listener: CodexRpcCloseListener): unknown
 }
 
-type CodexRpcRateLimitProbeOptions = {
+type CodexAppServerBaseOptions = {
   child: CodexRpcRateLimitChild
   codexCommand: string
   initTimeoutMs: number
   rpcTimeoutMs: number
-  fetchOptions?: CodexRateLimitFetchOptions
+  signal?: AbortSignal
   onSpawnError?: (error: Error) => void
   terminate: () => Promise<void>
 }
 
-function buildRpcMessage(id: number, method: string, params?: unknown): string {
-  return `${JSON.stringify({ jsonrpc: '2.0', id, method, params: params ?? {} })}\n`
-}
+type CodexAppServerRpcResult =
+  | { kind: 'ok'; result: unknown }
+  | { kind: 'rpc-error'; code: number; message: string; stderr: string }
+  | { kind: 'spawn-error'; error: Error; stderr: string }
+  | { kind: 'exit'; code: number | null; signal: NodeJS.Signals | null; stderr: string }
+  | { kind: 'timeout'; stderr: string }
+  | { kind: 'aborted' }
 
-export function readCodexRateLimitsViaRpc(
-  options: CodexRpcRateLimitProbeOptions
-): Promise<ProviderRateLimits> {
-  return new Promise<ProviderRateLimits>((resolve) => {
-    const { child, codexCommand, fetchOptions } = options
+function runCodexAppServerRequest(
+  options: CodexAppServerBaseOptions & { method: string; params?: unknown }
+): Promise<CodexAppServerRpcResult> {
+  return new Promise<CodexAppServerRpcResult>((resolve) => {
+    const { child, signal } = options
     let buffer = ''
     let stderr = ''
     let resolved = false
@@ -74,20 +79,20 @@ export function readCodexRateLimitsViaRpc(
         clearTimeout(timeout)
         timeout = null
       }
-      fetchOptions?.signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onAbort)
       child.stdout.off('data', onStdoutData)
       child.stderr.off('data', onStderrData)
       child.off('error', onChildError)
       child.off('close', onClose)
     }
 
-    function settle(result: ProviderRateLimits, settleOptions?: { kill?: boolean }): void {
+    function settle(result: CodexAppServerRpcResult, kill = false): void {
       if (resolved) {
         return
       }
       resolved = true
       cleanupListeners()
-      if (settleOptions?.kill) {
+      if (kill) {
         void options.terminate().then(
           () => resolve(result),
           () => resolve(result)
@@ -97,96 +102,51 @@ export function readCodexRateLimitsViaRpc(
       resolve(result)
     }
 
-    function onAbort(): void {
-      settle(abortedCodexRateLimitResult(), { kill: true })
-    }
-
-    if (fetchOptions?.signal) {
-      if (fetchOptions.signal.aborted) {
+    const onAbort = (): void => settle({ kind: 'aborted' }, true)
+    if (signal) {
+      if (signal.aborted) {
         onAbort()
         return
       }
-      fetchOptions.signal.addEventListener('abort', onAbort, { once: true })
+      signal.addEventListener('abort', onAbort, { once: true })
     }
 
     function armRpcDeadline(deadlineMs: number): void {
       if (timeout) {
         clearTimeout(timeout)
       }
-      timeout = setTimeout(() => {
-        settle(
-          {
-            provider: 'codex',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error: 'RPC timeout',
-            status: 'error'
-          },
-          { kill: true }
-        )
-      }, deadlineMs)
+      timeout = setTimeout(() => settle({ kind: 'timeout', stderr }, true), deadlineMs)
     }
     armRpcDeadline(options.initTimeoutMs)
 
     function sendRpc(method: string, params?: unknown): number {
       const id = ++rpcId
-      child.stdin.write(buildRpcMessage(id, method, params))
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params: params ?? {} })}\n`)
       return id
     }
 
-    function sendNotification(method: string): void {
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, params: {} })}\n`)
-    }
-
-    function onStderrData(chunk: Buffer): void {
+    const onStderrData = (chunk: Buffer): void => {
       stderr += chunk.toString()
       if (stderr.length > MAX_DIAGNOSTIC_OUTPUT_LENGTH) {
         stderr = stderr.slice(-MAX_DIAGNOSTIC_OUTPUT_LENGTH)
       }
     }
-
-    function onError(error: Error): void {
-      const enoent = isSpawnEnoent(error) ? codexSpawnEnoent(codexCommand) : null
-      settle(
-        {
-          provider: 'codex',
-          session: null,
-          weekly: null,
-          updatedAt: Date.now(),
-          error: enoent?.message ?? withMacTailscaleDnsHint(error.message, stderr),
-          status: enoent?.missing ? 'unavailable' : 'error'
-        },
-        { kill: true }
-      )
-    }
-
-    function onChildError(error: Error): void {
+    const onError = (error: Error): void => settle({ kind: 'spawn-error', error, stderr }, true)
+    const onChildError = (error: Error): void => {
       options.onSpawnError?.(error)
       onError(error)
     }
-
-    function onStdinError(error: Error): void {
-      onError(error)
-    }
-
-    function detachStdinErrorListener(): void {
+    const onStdinError = (error: Error): void => onError(error)
+    const detachStdinErrorListener = (): void => {
       child.stdin.off('error', onStdinError)
     }
+    const onClose: CodexRpcCloseListener = (code, closeSignal) =>
+      settle({ kind: 'exit', code, signal: closeSignal, stderr })
 
-    function onClose(code: number | null, signal: NodeJS.Signals | null): void {
-      settle({
-        provider: 'codex',
-        session: null,
-        weekly: null,
-        updatedAt: Date.now(),
-        error: describeCodexRpcExit(code, signal, stderr),
-        status: 'error'
-      })
-    }
-
-    let rateLimitsId: number | null = null
+    let requestId: number | null = null
     let initId: number
+    const settleRpcError = (err: { code: number; message: string }): void =>
+      settle({ kind: 'rpc-error', code: err.code, message: err.message, stderr }, true)
 
     function onStdoutData(chunk: Buffer): void {
       buffer += chunk.toString()
@@ -203,36 +163,29 @@ export function readCodexRateLimitsViaRpc(
             continue
           }
           if (message.id === initId) {
+            if (message.error) {
+              settleRpcError(message.error)
+              return
+            }
             armRpcDeadline(options.rpcTimeoutMs)
             try {
-              sendNotification('initialized')
-              rateLimitsId = sendRpc('account/rateLimits/read')
+              child.stdin.write(
+                `${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`
+              )
+              requestId = sendRpc(options.method, options.params)
             } catch (error) {
               onError(error instanceof Error ? error : new Error(String(error)))
             }
             continue
           }
-          if (rateLimitsId === null || message.id !== rateLimitsId || resolved) {
+          if (requestId === null || message.id !== requestId || resolved) {
             continue
           }
           if (message.error) {
-            const failureKind = classifyCodexRpcErrorFailureKind(message.error.message)
-            settle(
-              {
-                provider: 'codex',
-                session: null,
-                weekly: null,
-                updatedAt: Date.now(),
-                error: withMacTailscaleDnsHint(message.error.message, stderr),
-                status: 'error',
-                ...(failureKind ? { usageMetadata: { failureKind } } : {})
-              },
-              { kill: true }
-            )
+            settleRpcError(message.error)
             return
           }
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
-          settle(mapCodexRpcRateLimits(message.result as RpcRateLimitsResponse), { kill: true })
+          settle({ kind: 'ok', result: message.result }, true)
         } catch {
           // Non-JSON output from the RPC server is not part of the protocol stream.
         }
@@ -252,6 +205,95 @@ export function readCodexRateLimitsViaRpc(
       onError(error instanceof Error ? error : new Error(String(error)))
     }
   })
+}
+
+function codexRpcErrorResult(
+  error: string,
+  status: 'error' | 'unavailable' = 'error',
+  failureKind?: ReturnType<typeof classifyCodexRpcErrorFailureKind>
+): ProviderRateLimits {
+  return {
+    provider: 'codex',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error,
+    status,
+    ...(failureKind ? { usageMetadata: { failureKind } } : {})
+  }
+}
+
+export async function readCodexRateLimitsViaRpc(
+  options: Omit<CodexAppServerBaseOptions, 'signal'> & { fetchOptions?: CodexRateLimitFetchOptions }
+): Promise<ProviderRateLimits> {
+  const response = await runCodexAppServerRequest({
+    ...options,
+    signal: options.fetchOptions?.signal,
+    method: 'account/rateLimits/read'
+  })
+  switch (response.kind) {
+    case 'ok':
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
+      return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse)
+    case 'aborted':
+      return abortedCodexRateLimitResult()
+    case 'timeout':
+      return codexRpcErrorResult('RPC timeout')
+    case 'spawn-error': {
+      const enoent = isSpawnEnoent(response.error) ? codexSpawnEnoent(options.codexCommand) : null
+      return codexRpcErrorResult(
+        enoent?.message ?? withMacTailscaleDnsHint(response.error.message, response.stderr),
+        enoent?.missing ? 'unavailable' : 'error'
+      )
+    }
+    case 'exit':
+      return codexRpcErrorResult(
+        describeCodexRpcExit(response.code, response.signal, response.stderr)
+      )
+    case 'rpc-error':
+      return codexRpcErrorResult(
+        withMacTailscaleDnsHint(response.message, response.stderr),
+        'error',
+        classifyCodexRpcErrorFailureKind(response.message)
+      )
+  }
+}
+
+export async function consumeCodexResetCreditViaRpc(
+  options: CodexAppServerBaseOptions & { idempotencyKey: string }
+): Promise<CodexRateLimitResetOutcome> {
+  const response = await runCodexAppServerRequest({
+    ...options,
+    method: 'account/rateLimitResetCredit/consume',
+    params: { idempotencyKey: options.idempotencyKey }
+  })
+  switch (response.kind) {
+    case 'ok':
+      return mapRpcConsumeOutcome(response.result)
+    case 'aborted':
+      throw new Error('Codex reset aborted')
+    case 'timeout':
+      throw new Error('Codex reset timed out')
+    case 'spawn-error': {
+      const enoent = isSpawnEnoent(response.error) ? codexSpawnEnoent(options.codexCommand) : null
+      throw new Error(
+        enoent?.message ?? withMacTailscaleDnsHint(response.error.message, response.stderr)
+      )
+    }
+    case 'exit':
+      throw new Error(describeCodexRpcExit(response.code, response.signal, response.stderr))
+    case 'rpc-error': {
+      if (
+        response.code === JSON_RPC_METHOD_NOT_FOUND ||
+        /method not found|unknown method/i.test(response.message)
+      ) {
+        throw new CodexRpcMethodUnsupportedError(response.message)
+      }
+      throw new Error(
+        `Codex reset failed: ${withMacTailscaleDnsHint(response.message, response.stderr)}`
+      )
+    }
+  }
 }
 
 // Reauthentication classification and surfaced diagnostics must share the same sanitized text.

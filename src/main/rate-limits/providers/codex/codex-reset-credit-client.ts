@@ -189,6 +189,24 @@ export async function supplementCodexRateLimitResetCredits(
   }
 }
 
+export function mapRpcConsumeOutcome(result: unknown): CodexRateLimitResetOutcome {
+  const outcome =
+    result && typeof result === 'object' && 'outcome' in result
+      ? (result as { outcome?: unknown }).outcome
+      : undefined
+  if (
+    outcome === 'reset' ||
+    outcome === 'nothingToReset' ||
+    outcome === 'noCredit' ||
+    outcome === 'alreadyRedeemed'
+  ) {
+    return outcome
+  }
+  throw new Error(
+    `Unknown Codex reset outcome: ${typeof outcome === 'string' ? outcome : 'missing'}`
+  )
+}
+
 function mapBackendConsumeOutcome(code: string | undefined): CodexRateLimitResetOutcome {
   if (code === 'reset') {
     return 'reset'
