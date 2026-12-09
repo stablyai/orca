@@ -1,0 +1,122 @@
+import { BrowserWindow } from 'electron'
+import {
+  deferUntilWslDistroRunning,
+  readConfirmedRunningWslDistros
+} from '../../wsl/discovery/wsl-background-distro-gate'
+import { armWslDeferredRunningRecheck } from '../../wsl/discovery/wsl-deferred-running-recheck'
+import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-registration-check'
+
+export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
+/** Prefix of every deferral that tells renderers a distro runs, so they re-ask what it refused. */
+export const RENDERER_REASK_DEFERRAL_PREFIX = 'renderer-reask:'
+/** After this long the poll stops serving a re-ask; window focus or a new refusal still do. */
+export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
+
+type RendererReask = {
+  distro: string
+  registeredAt: number
+  cancel: () => void
+  /** False once nothing could show the re-read (e.g. the distro's last project was removed). */
+  stillWanted?: (distro: string) => boolean
+}
+
+// Keyed by distro and the deferral key, the same identity the gate keeps one task under.
+const reasks = new Map<string, RendererReask>()
+const pendingBroadcasts = new Set<string>()
+
+function broadcastWslDistroRunning(distro: string): void {
+  // Several re-asks for one distro drain together: one signal makes every renderer re-read once.
+  if (pendingBroadcasts.has(distro)) {
+    return
+  }
+  pendingBroadcasts.add(distro)
+  queueMicrotask(() => {
+    pendingBroadcasts.delete(distro)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window.isDestroyed()) {
+        continue
+      }
+      try {
+        window.webContents.send(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
+      } catch {
+        // A renderer can disappear between isDestroyed() and send().
+      }
+    }
+  })
+}
+
+function drop(id: string): void {
+  reasks.get(id)?.cancel()
+  reasks.delete(id)
+}
+
+async function pruneUnwantedReasks(): Promise<void> {
+  for (const [id, reask] of reasks) {
+    if (reask.stillWanted && !reask.stillWanted(reask.distro)) {
+      drop(id)
+    }
+  }
+  // One shared registry read (reg.exe, never boots a distro) answers every distro.
+  for (const distro of new Set([...reasks.values()].map((reask) => reask.distro))) {
+    if (await isWslDistroKnownUnregistered(distro)) {
+      for (const [id, reask] of reasks) {
+        if (reask.distro === distro) {
+          drop(id)
+        }
+      }
+    }
+  }
+}
+
+function anyWindowVisible(): boolean {
+  return BrowserWindow.getAllWindows().some(
+    (window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+  )
+}
+
+const rendererReaskRecheck = {
+  prune: pruneUnwantedReasks,
+  hasDeferredWork: () =>
+    [...reasks.values()].some(
+      (reask) => Date.now() - reask.registeredAt < RENDERER_REASK_POLL_LIFETIME_MS
+    ),
+  canProbe: anyWindowVisible,
+  // Lists running distros (never boots one); a confirmed list drains the deferrals it names.
+  probe: () => readConfirmedRunningWslDistros()
+}
+
+/** Tells renderers once `distro` runs, so they re-ask a background read it refused (E9). */
+export function broadcastWhenWslDistroRunning(
+  distro: string,
+  key: string,
+  options: { stillWanted?: (distro: string) => boolean } = {}
+): void {
+  const deferralKey = `${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
+  const id = `${distro.trim().toLowerCase()}\0${deferralKey}`
+  const cancel = deferUntilWslDistroRunning(distro, deferralKey, () => {
+    reasks.delete(id)
+    broadcastWslDistroRunning(distro)
+  })
+  reasks.set(id, { distro, registeredAt: Date.now(), cancel, stillWanted: options.stillWanted })
+  // A distro started outside Orca is seen by no Orca probe; look again while renderers wait.
+  armWslDeferredRunningRecheck(rendererReaskRecheck)
+}
+
+/** A refusal for a distro the registry no longer lists will never run again: nothing to wait for. */
+export async function broadcastWhenRegisteredWslDistroRuns(
+  distro: string,
+  key: string,
+  options: { stillWanted?: (distro: string) => boolean } = {}
+): Promise<void> {
+  if (await isWslDistroKnownUnregistered(distro)) {
+    return
+  }
+  broadcastWhenWslDistroRunning(distro, key, options)
+}
+
+/** For tests: forget every re-ask without broadcasting. */
+export function resetRendererReasksForTests(): void {
+  for (const id of reasks.keys()) {
+    drop(id)
+  }
+}

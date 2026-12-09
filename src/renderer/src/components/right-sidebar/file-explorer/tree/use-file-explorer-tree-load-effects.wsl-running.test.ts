@@ -2,6 +2,7 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
+import { noteFileExplorerRootListed } from './file-explorer-wake-reads'
 
 const ROOT = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\proj'
 let onRunning: ((distro: string) => void) | null = null
@@ -55,6 +56,14 @@ it('relists a root a stopped distro refused once that distro runs, however it st
 
 it('leaves a listed root alone when a distro starts', () => {
   const resetAndLoad = mount(null)
+  onRunning?.('orca-qa-f4')
+  expect(resetAndLoad).not.toHaveBeenCalled()
+})
+
+it("keeps a root Retry just listed: the distro's running signal right after does not relist it", () => {
+  // Retry's read listed; the effect still holds the older render's error when the signal lands.
+  const resetAndLoad = mount("WSL distro 'orca-qa-f4' is not running.")
+  noteFileExplorerRootListed(ROOT)
   onRunning?.('orca-qa-f4')
   expect(resetAndLoad).not.toHaveBeenCalled()
 })

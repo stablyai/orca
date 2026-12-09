@@ -25,17 +25,40 @@ type FileExplorerTreeStatusProps = {
   startingWslDistro?: string | null
 }
 
-// Delayed so a running distro's quick read never flashes "Starting"; only a real boot shows it.
-const STARTING_FADE =
-  'animate-in fade-in-0 fill-mode-backwards delay-700 motion-reduce:animate-none'
+/** How long a WSL root read waits before it says it is starting the distro. */
+export const STARTING_WSL_DISTRO_DELAY_MS = 700
 
-export function FileExplorerStartingWslDistro({ distro }: { distro: string }): React.JSX.Element {
+/**
+ * "Starting <distro>…", mounted only once the read has waited STARTING_WSL_DISTRO_DELAY_MS: a
+ * running distro's quick read never flashes it, and nothing takes layout space before then.
+ */
+export function FileExplorerStartingWslDistro({
+  distro,
+  strip = false
+}: {
+  distro: string
+  /** Its own row above a shown tree, rather than inline beside the spinner. */
+  strip?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
-  return (
-    <span role="status" className={`ml-2 ${STARTING_FADE}`} data-file-explorer-starting-wsl="">
+  const [due, setDue] = React.useState(false)
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDue(true), STARTING_WSL_DISTRO_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!due) {
+    return null
+  }
+  const label = (
+    <span
+      role="status"
+      className={`${strip ? '' : 'ml-2 '}animate-in fade-in-0 motion-reduce:animate-none`}
+      data-file-explorer-starting-wsl=""
+    >
       {t('fileExplorer.root.startingDistro', 'Starting {{distro}}…', { distro })}
     </span>
   )
+  return strip ? <div className="px-2 py-1 text-xs text-muted-foreground">{label}</div> : label
 }
 
 /** Treats even an empty error message as a failed read, keeping unreadable directories distinct from empty ones. */

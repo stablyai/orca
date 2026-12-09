@@ -37,5 +37,8 @@ it('asks to hear when a distro that refused a status poll as stopped runs, so th
       worktreePath: '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\repo'
     })
   ).rejects.toBe(refusal)
-  expect(broadcastWhenRefusedWslDistroRuns).toHaveBeenCalledWith(refusal)
+  expect(broadcastWhenRefusedWslDistroRuns).toHaveBeenCalledWith(
+    refusal,
+    expect.objectContaining({ key: 'git-status' })
+  )
 })

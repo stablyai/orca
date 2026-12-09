@@ -99,7 +99,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw await explainRefusedReadDir(error, args)
+        throw await explainRefusedReadDir(error, args, store)
       }
     }
   )

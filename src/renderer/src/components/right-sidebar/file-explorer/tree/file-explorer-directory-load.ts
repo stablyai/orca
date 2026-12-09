@@ -15,7 +15,11 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from './file-explorer-dir-load-state'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
-import { fileExplorerWakeReadToAwait, trackFileExplorerWakeRead } from './file-explorer-wake-reads'
+import {
+  fileExplorerWakeReadToAwait,
+  noteFileExplorerRootListed,
+  trackFileExplorerWakeRead
+} from './file-explorer-wake-reads'
 
 export type FileExplorerDirLoadOptions = {
   force?: boolean
@@ -66,7 +70,7 @@ export async function loadFileExplorerDir({
     if (outcome === 'failed' && depth === -1) {
       options?.onRootReadFailed?.()
     }
-    return outcome === 'listed' || (outcome === 'failed' && !options?.failOnError)
+    return outcome === 'failed' && !options?.failOnError
   }
   const loadToken = dirLoadTracker.begin(dirPath)
   const settleWakeRead = options?.wakeWslDistro
@@ -93,6 +97,7 @@ export async function loadFileExplorerDir({
       return false
     }
     if (depth === -1) {
+      noteFileExplorerRootListed(dirPath)
       setRootError(null)
       setSourceWorkspaceId(activeWorktreeId?.trim() || null)
     }

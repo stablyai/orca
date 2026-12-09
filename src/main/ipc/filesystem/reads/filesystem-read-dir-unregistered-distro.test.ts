@@ -50,6 +50,8 @@ it('reports a share read whose distro the registry no longer lists as not instal
       dirPath: '\\\\wsl.localhost\\Ubuntu\\home\\u\\project'
     })
   ).rejects.toThrow("WSL distro 'Ubuntu' is not installed.")
+  // A distro that is gone will never run: nothing waits to re-ask.
+  expect(broadcastWhenRefusedWslDistroRuns).not.toHaveBeenCalled()
 })
 
 it('asks to hear when a distro that refused the read as stopped runs, so the explorer relists', async () => {
@@ -67,5 +69,8 @@ it('asks to hear when a distro that refused the read as stopped runs, so the exp
       dirPath: '\\\\wsl.localhost\\Debian\\home\\u\\project'
     })
   ).rejects.toBe(refusal)
-  expect(broadcastWhenRefusedWslDistroRuns).toHaveBeenCalledWith(refusal)
+  expect(broadcastWhenRefusedWslDistroRuns).toHaveBeenCalledWith(
+    refusal,
+    expect.objectContaining({ key: 'fs-read' })
+  )
 })

@@ -25,7 +25,12 @@ vi.mock('./file-explorer-directory-listing', async (importOriginal) => ({
 }))
 
 import { useFileExplorerTree } from './useFileExplorerTree'
-import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
+import {
+  FILE_EXPLORER_ROOT_FRESH_MS,
+  FILE_EXPLORER_WAKE_WAIT_MS,
+  fileExplorerStartingWslDistro,
+  isFileExplorerRootFreshOrWaking
+} from './file-explorer-wake-reads'
 
 const ROOT = '\\\\wsl.localhost\\orca-qa-g2\\home\\qa\\proj'
 const STOPPED = new Error(
@@ -35,6 +40,7 @@ const STOPPED = new Error(
 afterEach(() => {
   cleanup()
   reads.pending.length = 0
+  vi.useRealTimers()
 })
 
 function listing(names: string[]): FileExplorerDirectoryListing {
@@ -44,29 +50,73 @@ function listing(names: string[]): FileExplorerDirectoryListing {
   }
 }
 
-function mountSwitchWake() {
-  const hook = renderHook(() => useFileExplorerTree(ROOT, new Set<string>(), 'folder:g2'))
+function mountSwitchWake(root = ROOT) {
+  const hook = renderHook(() => useFileExplorerTree(root, new Set<string>(), 'folder:g2'))
   // The user's own switch: the reset's root read may start the stopped distro.
   act(() => hook.result.current.resetAndLoad({ wakeWslDistro: true }))
   return hook
 }
 
 describe('a workspace-switch wake read of a stopped WSL distro', () => {
-  it('is not replaced by a background refresh the stopped distro refuses', async () => {
+  it('is not replaced by a background refresh the stopped distro refuses, which re-reads after', async () => {
     const hook = mountSwitchWake()
     // Coverage debt or a watcher event asks for a background relist while the distro boots.
+    let refreshed: Promise<unknown> | undefined
+    act(() => {
+      refreshed = hook.result.current.refreshTree()
+    })
+    expect(reads.pending.map((r) => r.wake)).toEqual([true])
+    await act(async () => reads.pending.shift()!.resolve(listing(['README.md'])))
+    // Requested during the boot, the refresh may not take the boot's listing: it reads afresh.
+    expect(reads.pending.map((r) => [r.dirPath, r.wake])).toEqual([[ROOT, false]])
+    await act(async () => reads.pending.shift()!.resolve(listing(['README.md', 'new.ts'])))
+    await act(async () => {
+      await refreshed
+    })
+
+    expect(hook.result.current.rootError).toBeNull()
+    expect(hook.result.current.dirCache[ROOT].children.map((n) => n.name)).toEqual([
+      'README.md',
+      'new.ts'
+    ])
+  })
+
+  it('waits at most the bound, then reads and shows that read, releasing later reads', async () => {
+    vi.useFakeTimers()
+    const hook = mountSwitchWake()
     act(() => {
       void hook.result.current.refreshTree()
     })
-    for (const read of reads.pending.filter((r) => !r.wake)) {
-      await act(async () => read.reject(STOPPED))
-    }
-    const wakeRead = reads.pending.find((r) => r.wake)!
-    await act(async () => wakeRead.resolve(listing(['README.md'])))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FILE_EXPLORER_WAKE_WAIT_MS)
+    })
+    expect(reads.pending.map((r) => r.wake)).toEqual([true, false])
+    await act(async () => reads.pending[1].reject(STOPPED))
+    expect(hook.result.current.rootError).toContain('is not running')
+    // The unanswered boot no longer holds anyone, nor claims to be starting the distro.
+    expect(fileExplorerStartingWslDistro(ROOT)).toBeNull()
+  })
 
-    expect(hook.result.current.rootError).toBeNull()
-    expect(hook.result.current.dirCache[ROOT].children.map((n) => n.name)).toEqual(['README.md'])
-    expect(reads.pending.filter((r) => r.dirPath === ROOT && !r.wake)).toEqual([])
+  it('never waits on a root outside WSL', async () => {
+    const local = '/Users/qa/proj'
+    const hook = mountSwitchWake(local)
+    act(() => {
+      void hook.result.current.refreshTree()
+    })
+    expect(reads.pending.map((r) => [r.dirPath, r.wake])).toEqual([
+      [local, true],
+      [local, false]
+    ])
+  })
+
+  it('calls the root fresh while waking and right after it listed, then stale', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    mountSwitchWake()
+    expect(isFileExplorerRootFreshOrWaking(ROOT)).toBe(true)
+    await act(async () => reads.pending.shift()!.resolve(listing(['README.md'])))
+    expect(isFileExplorerRootFreshOrWaking(ROOT)).toBe(true)
+    vi.setSystemTime(Date.now() + FILE_EXPLORER_ROOT_FRESH_MS)
+    expect(isFileExplorerRootFreshOrWaking(ROOT)).toBe(false)
   })
 
   it('holds a background read of an expanded folder until the root listed, then reads it', async () => {

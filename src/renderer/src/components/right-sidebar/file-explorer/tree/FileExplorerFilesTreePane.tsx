@@ -165,9 +165,7 @@ export function FileExplorerFilesTreePane({
           </div>
         )}
       {showTree && startingWslDistro && (
-        <div className="px-2 py-1 text-xs text-muted-foreground">
-          <FileExplorerStartingWslDistro distro={startingWslDistro} />
-        </div>
+        <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
       )}
       {!showTree && (
         <FileExplorerTreeStatus

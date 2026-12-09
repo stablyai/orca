@@ -13,6 +13,7 @@ import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/worksp
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import { isFileExplorerRootFreshOrWaking } from './file-explorer-wake-reads'
 
 type UseFileExplorerTreeLoadEffectsParams = {
   /** The store worktree id, keying the user's own switches to this workspace. */
@@ -128,10 +129,20 @@ export function useFileExplorerTreeLoadEffects({
     runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey)
   )
   const retryAfterContactRef = useRef(() => {})
+  const retryOnDistroRunningRef = useRef(() => {})
   // Kept current from an effect, not render; the subscription below outlives renders.
   useEffect(() => {
     retryAfterContactRef.current = () => {
       if (visibleFilesWorktreePath && rootError) {
+        resetAndLoad()
+      }
+    }
+    retryOnDistroRunningRef.current = () => {
+      if (
+        visibleFilesWorktreePath &&
+        rootError &&
+        !isFileExplorerRootFreshOrWaking(visibleFilesWorktreePath)
+      ) {
         resetAndLoad()
       }
     }
@@ -144,8 +155,9 @@ export function useFileExplorerTreeLoadEffects({
       retryAfterContactRef.current()
     )
   }, [runtimeEnvironmentId])
-  // A WSL distro that refused a read as stopped now runs, however it started: relist a failed root.
-  useEffect(() => subscribeWslDistroRunning(() => retryAfterContactRef.current()), [])
+  // A WSL distro that refused a read as stopped now runs, however it started: relist a failed root,
+  // unless a user act's read of it is in flight or it just listed (Retry's result stands).
+  useEffect(() => subscribeWslDistroRunning(() => retryOnDistroRunningRef.current()), [])
 
   useEffect(() => {
     if (
