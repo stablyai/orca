@@ -31494,6 +31494,101 @@
       "stopSharing": "공유 중지…",
       "allYourLinks": "내 링크 전체",
       "alreadyUpToDate": "링크가 이미 최신 상태입니다"
+    },
+    "discord": {
+      "connect": {
+        "linked": "Discord를 연동했습니다.",
+        "waiting": "브라우저에서 Discord 연동을 완료하세요…"
+      },
+      "errors": {
+        "off": "아직 Discord를 사용할 수 없습니다.",
+        "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
+        "notLinked": "먼저 Discord 계정을 연동한 후 다시 시도하세요.",
+        "notInstalled": "해당 Discord 서버에 Orca가 설치되어 있지 않습니다.",
+        "notAMember": "연동한 Discord 계정이 해당 서버의 멤버여야 합니다.",
+        "replaced": "Discord 로그인이 완료되지 않았습니다. 이후에 시작한 로그인으로 대체되었을 수 있습니다. 처음부터 다시 시도하세요.",
+        "wrongAccount": "다른 Orca 계정에서 시작한 로그인입니다. 현재 계정에서 Discord를 다시 연동하세요.",
+        "rateLimited": "시도 횟수가 너무 많습니다. 1분 정도 기다린 후 다시 시도하세요.",
+        "unavailable": "Discord가 응답하지 않았습니다. 다시 시도하세요.",
+        "signedOut": "Discord를 연결하려면 Orca Cloud에 로그인하세요.",
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요."
+      },
+      "howToAsk": "채널에서 <code>@Orca</code>를 멘션하면 스레드가 시작됩니다. 직접 선택하려면 <code>@Orca {{handle}}</code>를 멘션하세요. 대화를 이어가려면 같은 스레드에 답글을 남기세요.",
+      "setup": {
+        "title": "{{name}}을(를) Discord에 추가",
+        "workspaceCap": "{{name}}: Linear, GitHub, Discord에서 공유하는 커넥터 워크스페이스 슬롯 {{limit}}개 중 {{used}}개를 사용 중입니다(Discord 다이렉트 메시지에도 슬롯 1개를 사용합니다). 다른 서버를 추가하기 전에 워크스페이스 하나를 제거하세요.",
+        "isOn": "Discord에 {{name}} 추가됨",
+        "connectTitle": "Discord 연결",
+        "checking": "Discord 확인 중…",
+        "close": "닫기",
+        "retry": "다시 시도",
+        "tryIt": "Orca가 볼 수 있는 채널에서 사용해 보기",
+        "doneNote": "현재 {{name}}에 질문할 수 있는 사람은 나뿐입니다. 커넥터에서 언제든 사람이나 Discord 역할을 추가할 수 있습니다.",
+        "finish": "완료",
+        "copyInvite": "초대 링크 복사",
+        "inviteNoteUntil": "{{time}}까지 한 번만 사용할 수 있습니다. Orca는 인식할 수 없는 서버에서 자동으로 나갑니다.",
+        "stillWaiting": "Discord에 설치되기를 기다리는 중…",
+        "waitingInstall": "Discord에서 서버에 Orca를 추가하는 과정을 완료하세요…",
+        "newLink": "새 링크 받기",
+        "step1Title": "Discord 계정 연동",
+        "step1Desc": "Orca가 {{name}}을(를) 소유한 Discord 계정을 확인할 수 있도록 본인의 브라우저에서 Discord에 로그인하세요. 이 단계는 본인만 진행할 수 있습니다.",
+        "step2Title": "Discord에 추가",
+        "step2Desc": "서버에 Orca 앱을 설치하거나 서버 관리자에게 일회용 초대 링크를 공유하세요.",
+        "existingServers": "설치된 서버",
+        "addToServer": "추가",
+        "step2InviteHint": "이 초대 링크는 Orca 앱 설치에만 사용되며 Discord 계정은 연동되지 않습니다. 직접 승인하거나 서버 관리자에게 일회용 초대 링크를 보내세요.",
+        "preparingLink": "초대 링크 준비 중…",
+        "addToDiscord": "Discord에 추가",
+        "linkButton": "Discord 연동"
+      },
+      "connection": {
+        "installedBy": "설치한 사람: {{name}}",
+        "yourDefaultHere": "이 서버에서 내 기본값: {{name}}",
+        "removeSharedNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버에서 지정한 Discord 사용자와 역할이 지워집니다. 내 계정과 {{server}}의 연결은 유지됩니다. 다른 컴퓨터에서 사용하지 않는 경우 설정 › Discord에서 연결을 해제하세요.",
+        "removeLastNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버에서 지정한 Discord 사용자와 역할이 지워집니다. Orca는 내 계정에서 {{server}} 연결을 해제합니다. 다른 Orca 계정이 계속 사용 중이면 Orca는 서버에 남습니다.",
+        "removeConfirm": "제거",
+        "disconnectRetryHint": "{{error}} 설정 › Discord에서 {{server}} 연결 해제를 다시 시도할 수 있습니다.",
+        "finishSetup": "설정 완료",
+        "unlinked": "{{server}}에서 응답하려면 Discord 계정을 연동하세요.",
+        "notInstalled": "{{server}}에 Orca가 설치되어 있지 않습니다.",
+        "keptOnOtherComputer": "다른 컴퓨터에서 사용 중이므로 {{server}} 연결을 유지했습니다."
+      },
+      "whoCanAsk": {
+        "deletedRole": "삭제된 역할",
+        "roleTag": "Discord 역할",
+        "roleNote": "{{server}}에서 {{roles}} 역할을 가진 사람은 누구나 {{name}}에 질문하고 도구를 사용할 수 있습니다. 승인에는 여전히 {{owner}}의 확인이 필요합니다.",
+        "addOneRole": "역할 1개 추가",
+        "addSelected": "{{count}}개 추가",
+        "searchIn": "{{server}}에서 Discord 역할 또는 사람 검색",
+        "rolesHeading": "Discord 역할",
+        "peopleIn": "{{server}}에서 확인된 사용자",
+        "add": "사람 또는 Discord 역할 추가",
+        "noMatch": "“{{query}}”에 일치하는 역할이나 사람이 없습니다",
+        "noMatchDetail": "{{server}}의 Discord 역할과 Orca가 해당 서버에서 확인한 사용자를 추가할 수 있습니다. 그 외 사용자에게는 나에게 문의하라는 답변이 전송됩니다.",
+        "outsiders": "{{server}}의 나머지 사용자에게는 나에게 문의하라는 답변이 전송됩니다.",
+        "needsSetup": "설정을 마쳐 Discord를 연동하고 {{server}}에 Orca를 설치한 뒤, 여기에서 역할이나 사람을 선택하세요.",
+        "you": "나"
+      },
+      "account": {
+        "descriptionOnHost": "{{host}}에서 이름을 지정하지 않고 @Orca를 멘션할 때 응답할 내 기본값입니다.",
+        "description": "이름을 지정하지 않고 @Orca를 멘션할 때 응답할 내 기본값입니다. 서버별로 또는 다이렉트 메시지에 대해 설정할 수 있습니다.",
+        "disconnectTitle": "{{server}} 연결을 해제할까요?",
+        "disconnectNote": "내 Orca 계정에서 {{server}} 연결을 해제합니다. 같은 계정의 다른 컴퓨터에서 이 연결을 사용하지 않는지 확인하세요. 다른 Orca 계정이 계속 사용 중이면 Orca는 서버에 남습니다.",
+        "disconnect": "연결 해제",
+        "dmAndFallback": "다이렉트 메시지 및 대체 설정",
+        "linkedAs": "@{{username}} 계정 연동됨",
+        "globalDefaultLabel": "다이렉트 메시지와 개별 설정이 없을 때 사용할 내 기본값",
+        "noBotsInServer": "이 서버에 bots가 없습니다",
+        "yourDefaultHere": "이 서버에서 내 기본값",
+        "serverDefaultLabel": "{{server}}에서 내 기본값",
+        "linkFromApp": "{{host}}에 페어링된 컴퓨터의 Orca에서 Discord를 연동하세요.",
+        "unlinked": "커넥터 또는 설정 › 계정 › 연동된 계정에서 Discord를 추가해 계정을 연동하세요."
+      },
+      "signOut": {
+        "title": "@{{username}} 계정에서 Discord 로그아웃을 할까요?",
+        "one": "현재 Discord에서 응답하는 대상은 {{bots}}입니다. 로그아웃하면 @{{username}} 계정으로 다시 로그인할 때까지 응답이 중단됩니다.",
+        "many": "현재 Discord에서 응답하는 대상은 {{bots}}입니다. 로그아웃하면 @{{username}} 계정으로 다시 로그인할 때까지 모두 응답을 중단합니다."
+      }
     }
   },
   "plugins": {

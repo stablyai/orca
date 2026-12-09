@@ -30565,6 +30565,101 @@
       "stopSharing": "停止分享…",
       "allYourLinks": "你的所有連結",
       "alreadyUpToDate": "連結已是最新"
+    },
+    "discord": {
+      "connect": {
+        "linked": "已連結 Discord。",
+        "waiting": "請在瀏覽器中完成 Discord 連結…"
+      },
+      "errors": {
+        "off": "Discord 目前尚無法使用。",
+        "notAllowed": "此 Orca 帳號尚未開放使用 Discord。",
+        "notLinked": "請先連結你的 Discord 帳號，再試一次。",
+        "notInstalled": "該 Discord 伺服器尚未安裝 Orca。",
+        "notAMember": "你連結的 Discord 帳號必須是該伺服器的成員。",
+        "replaced": "Discord 登入未完成，可能已被較新的登入要求取代。請重新開始。",
+        "wrongAccount": "這次登入是從另一個 Orca 帳號發起的。請使用目前的帳號重新連結 Discord。",
+        "rateLimited": "嘗試次數過多。請稍候一分鐘再試一次。",
+        "unavailable": "Discord 沒有回應。請再試一次。",
+        "signedOut": "請登入 Orca Cloud 以連線至 Discord。",
+        "unreachable": "無法連線至 Orca Cloud。請檢查網路連線後再試一次。"
+      },
+      "howToAsk": "在頻道中提及 <code>@Orca</code> 即可開啟討論串，也可以提及 <code>@Orca {{handle}}</code> 直接選取這一個。在同一討論串中回覆即可繼續對話。",
+      "setup": {
+        "title": "將 {{name}} 加入 Discord",
+        "workspaceCap": "{{name}} 已使用 Linear、GitHub 和 Discord 共用的 {{limit}} 個連接器工作區名額中的 {{used}} 個（Discord 私人訊息也會占用 1 個名額）。請先移除一個工作區，再新增其他伺服器。",
+        "isOn": "{{name}} 已加入 Discord",
+        "connectTitle": "連線至 Discord",
+        "checking": "正在檢查 Discord…",
+        "close": "關閉",
+        "retry": "再試一次",
+        "tryIt": "在 Orca 看得到的任一頻道中試用",
+        "doneNote": "目前只有你能向 {{name}} 提問。你可以隨時到「連接器」新增使用者或 Discord 身分組。",
+        "finish": "完成",
+        "copyInvite": "複製邀請連結",
+        "inviteNoteUntil": "有效期限至 {{time}}，僅能使用一次。Orca 會自動離開無法辨識的伺服器。",
+        "stillWaiting": "仍在等待完成 Discord 安裝…",
+        "waitingInstall": "請在 Discord 中完成將 Orca 加入伺服器的操作…",
+        "newLink": "取得新連結",
+        "step1Title": "連結你的 Discord 帳號",
+        "step1Desc": "請在自己的瀏覽器中登入 Discord，讓 Orca 確認哪個 Discord 帳號擁有 {{name}}。此步驟只能由你本人完成。",
+        "step2Title": "加入 Discord",
+        "step2Desc": "將 Orca 應用程式安裝到伺服器，或與伺服器管理員分享一次性邀請連結。",
+        "existingServers": "已安裝 Orca 的伺服器",
+        "addToServer": "新增",
+        "step2InviteHint": "此邀請僅用於安裝 Orca 應用程式，不會連結任何人的 Discord 帳號。你可以自行核准，或將這個一次性邀請連結傳給伺服器管理員。",
+        "preparingLink": "正在準備邀請連結…",
+        "addToDiscord": "加入 Discord",
+        "linkButton": "連結 Discord"
+      },
+      "connection": {
+        "installedBy": "由 {{name}} 安裝",
+        "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
+        "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳號仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Discord」中斷連線。",
+        "removeLastNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。Orca 會中斷 {{server}} 與你的帳號之間的連線。如果仍有其他 Orca 帳號使用該伺服器，Orca 會留在其中。",
+        "removeConfirm": "移除",
+        "disconnectRetryHint": "{{error}} 你可以前往「設定 › Discord」，再試一次中斷與 {{server}} 的連線。",
+        "finishSetup": "完成設定",
+        "unlinked": "請連結你的 Discord 帳號，以便在 {{server}} 中回覆。",
+        "notInstalled": "{{server}} 尚未安裝 Orca。",
+        "keptOnOtherComputer": "其他電腦仍在使用 {{server}}，已保留連線。"
+      },
+      "whoCanAsk": {
+        "deletedRole": "已刪除的身分組",
+        "roleTag": "Discord 身分組",
+        "roleNote": "在 {{server}} 中擁有 {{roles}} 的任何人都可以向 {{name}} 提問並使用其工具。需要核准的操作仍須由 {{owner}} 核准。",
+        "addOneRole": "新增 1 個身分組",
+        "addSelected": "新增 {{count}} 項",
+        "searchIn": "搜尋 {{server}} 中的 Discord 身分組或使用者",
+        "rolesHeading": "Discord 身分組",
+        "peopleIn": "曾在 {{server}} 出現的使用者",
+        "add": "新增使用者或 Discord 身分組",
+        "noMatch": "找不到符合「{{query}}」的身分組或使用者",
+        "noMatchDetail": "可以新增 {{server}} 的 Discord 身分組，以及 Orca 曾在該伺服器見過的使用者。其他人會收到回覆，請他們來找你。",
+        "outsiders": "{{server}} 的其他使用者會收到回覆，請他們來找你。",
+        "needsSetup": "請先完成設定，連結 Discord 並在 {{server}} 安裝 Orca，再到這裡選取身分組或使用者。",
+        "you": "你"
+      },
+      "account": {
+        "descriptionOnHost": "在 {{host}} 上提及 @Orca 而未指定名稱時，會由你設定的預設對象回覆。",
+        "description": "提及 @Orca 而未指定名稱時，會由你設定的預設對象回覆。可以分別為各伺服器和私人訊息設定預設對象。",
+        "disconnectTitle": "要中斷與 {{server}} 的連線嗎？",
+        "disconnectNote": "此操作會中斷 {{server}} 與你的 Orca 帳號之間的連線。請確認此帳號下的其他電腦未使用此連線。如果仍有其他 Orca 帳號使用該伺服器，Orca 會留在其中。",
+        "disconnect": "中斷連線",
+        "dmAndFallback": "私人訊息與備用設定",
+        "linkedAs": "已連結 @{{username}}",
+        "globalDefaultLabel": "你的私人訊息及未另外設定時的預設對象",
+        "noBotsInServer": "此伺服器沒有 bots",
+        "yourDefaultHere": "你在此伺服器的預設對象",
+        "serverDefaultLabel": "你在 {{server}} 的預設對象",
+        "linkFromApp": "請在與 {{host}} 配對的電腦上開啟 Orca 並連結 Discord。",
+        "unlinked": "請在「連接器」或「設定 › 帳號 › 已連結的帳號」中新增 Discord，以連結你的帳號。"
+      },
+      "signOut": {
+        "title": "要登出 Discord 帳號 @{{username}} 嗎？",
+        "one": "目前由 {{bots}} 在 Discord 回覆。登出後，要再次以 @{{username}} 登入才會恢復回覆。",
+        "many": "目前由 {{bots}} 在 Discord 回覆。登出後，它們都會暫停回覆，直到你再次以 @{{username}} 登入。"
+      }
     }
   },
   "plugins": {

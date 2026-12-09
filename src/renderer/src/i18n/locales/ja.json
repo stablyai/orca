@@ -30773,6 +30773,101 @@
       "stopSharing": "共有を停止…",
       "allYourLinks": "すべてのリンク",
       "alreadyUpToDate": "リンクはすでに最新です"
+    },
+    "discord": {
+      "connect": {
+        "linked": "Discord を連携しました。",
+        "waiting": "ブラウザーで Discord の連携を完了してください…"
+      },
+      "errors": {
+        "off": "Discord はまだ利用できません。",
+        "notAllowed": "この Orca アカウントではまだ Discord を利用できません。",
+        "notLinked": "先に Discord アカウントを連携してから、もう一度お試しください。",
+        "notInstalled": "その Discord サーバーに Orca がインストールされていません。",
+        "notAMember": "連携した Discord アカウントでそのサーバーに参加している必要があります。",
+        "replaced": "Discord へのサインインが完了しませんでした。新しいサインイン操作が優先された可能性があります。最初からやり直してください。",
+        "wrongAccount": "別の Orca アカウントから開始されたサインインです。このアカウントで Discord を連携し直してください。",
+        "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
+        "unavailable": "Discord から応答がありませんでした。もう一度お試しください。",
+        "signedOut": "Discord を接続するには、Orca Cloud にサインインしてください。",
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+      },
+      "howToAsk": "チャンネルで <code>@Orca</code> とメンションすると、スレッドが始まります。直接選ぶには <code>@Orca {{handle}}</code> とメンションしてください。やり取りは同じスレッドで続けられます。",
+      "setup": {
+        "title": "{{name}} を Discord に追加",
+        "workspaceCap": "{{name}} は Linear、GitHub、Discord で共通のコネクターワークスペース枠を {{limit}} 件中 {{used}} 件使用しています（Discord のダイレクトメッセージにも 1 枠を使用します）。別のサーバーを追加する前に、ワークスペースを 1 件削除してください。",
+        "isOn": "{{name}} は Discord に追加済みです",
+        "connectTitle": "Discord を接続",
+        "checking": "Discord を確認中…",
+        "close": "閉じる",
+        "retry": "再試行",
+        "tryIt": "Orca がアクセスできるチャンネルで試す",
+        "doneNote": "現在 {{name}} に質問できるのはあなただけです。「コネクター」から、いつでもユーザーや Discord のロールを追加できます。",
+        "finish": "完了",
+        "copyInvite": "招待リンクをコピー",
+        "inviteNoteUntil": "{{time}} まで 1 回だけ使えます。Orca は認識できないサーバーから自動的に退出します。",
+        "stillWaiting": "Discord へのインストールを待っています…",
+        "waitingInstall": "Discord でサーバーへの Orca の追加を完了してください…",
+        "newLink": "新しいリンクを取得",
+        "step1Title": "Discord アカウントを連携",
+        "step1Desc": "普段お使いのブラウザーで Discord にサインインすると、Orca が {{name}} の所有者の Discord アカウントを確認できます。この手順は本人のみが行えます。",
+        "step2Title": "Discord に追加",
+        "step2Desc": "サーバーに Orca アプリをインストールするか、サーバー管理者に 1 回限りの招待リンクを共有してください。",
+        "existingServers": "インストール済みのサーバー",
+        "addToServer": "追加",
+        "step2InviteHint": "この招待リンクは Orca アプリのインストール専用です。Discord アカウントは連携されません。ご自身で承認するか、サーバー管理者に 1 回限りの招待リンクを送ってください。",
+        "preparingLink": "招待リンクを準備中…",
+        "addToDiscord": "Discord に追加",
+        "linkButton": "Discord を連携"
+      },
+      "connection": {
+        "installedBy": "{{name}} がインストール",
+        "yourDefaultHere": "このサーバーでのあなたの既定の応答先：{{name}}",
+        "removeSharedNote": "{{server}} のユーザーは {{name}} に質問できなくなり、このサーバーで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピューターで使用していなければ、「設定 › Discord」で接続を解除できます。",
+        "removeLastNote": "{{server}} のユーザーは {{name}} に質問できなくなり、このサーバーで設定した Discord ユーザーとロールも解除されます。Orca は {{server}} とあなたのアカウントの接続を解除します。別の Orca アカウントが使用している場合、Orca はサーバーに残ります。",
+        "removeConfirm": "削除",
+        "disconnectRetryHint": "{{error}} 「設定 › Discord」から {{server}} の接続解除を再試行できます。",
+        "finishSetup": "設定を完了",
+        "unlinked": "{{server}} で応答できるようにするには、Discord アカウントを連携してください。",
+        "notInstalled": "{{server}} に Orca がインストールされていません。",
+        "keptOnOtherComputer": "別のコンピューターで使用中のため、{{server}} との接続を維持しました。"
+      },
+      "whoCanAsk": {
+        "deletedRole": "削除済みのロール",
+        "roleTag": "Discord ロール",
+        "roleNote": "{{server}} で {{roles}} が付与されているユーザーは、{{name}} に質問したり、そのツールを使ったりできます。承認は引き続き {{owner}} が行う必要があります。",
+        "addOneRole": "ロールを 1 件追加",
+        "addSelected": "{{count}} 件追加",
+        "searchIn": "{{server}} の Discord ロールやユーザーを検索",
+        "rolesHeading": "Discord ロール",
+        "peopleIn": "{{server}} で確認済みのユーザー",
+        "add": "ユーザーや Discord ロールを追加",
+        "noMatch": "「{{query}}」に一致するロールやユーザーが見つかりません",
+        "noMatchDetail": "{{server}} の Discord ロールと、Orca が確認済みのユーザーを追加できます。それ以外のユーザーには、あなたに問い合わせるよう返信されます。",
+        "outsiders": "{{server}} のその他のユーザーには、あなたに問い合わせるよう返信されます。",
+        "needsSetup": "設定を完了して Discord を連携し、{{server}} に Orca をインストールしてから、ここでロールやユーザーを選択してください。",
+        "you": "あなた"
+      },
+      "account": {
+        "descriptionOnHost": "{{host}} で名前を指定せずに @Orca とメンションしたときに使う、あなたの既定の応答先です。",
+        "description": "名前を指定せずに @Orca とメンションしたときに使う、あなたの既定の応答先です。サーバーごととダイレクトメッセージ用に設定できます。",
+        "disconnectTitle": "{{server}} との接続を解除しますか？",
+        "disconnectNote": "Orca アカウントと {{server}} の接続を解除します。同じアカウントを使う他のコンピューターで使用していないことを確認してください。別の Orca アカウントが使用している場合、Orca はサーバーに残ります。",
+        "disconnect": "接続を解除",
+        "dmAndFallback": "ダイレクトメッセージと予備の応答先",
+        "linkedAs": "@{{username}} として連携済み",
+        "globalDefaultLabel": "ダイレクトメッセージと、個別設定がない場合に使う既定の応答先",
+        "noBotsInServer": "このサーバーに bots はありません",
+        "yourDefaultHere": "このサーバーでのあなたの既定の応答先",
+        "serverDefaultLabel": "{{server}} でのあなたの既定の応答先",
+        "linkFromApp": "{{host}} とペアリングしたコンピューターの Orca から Discord を連携してください。",
+        "unlinked": "「コネクター」または「設定 › アカウント › 連携済みアカウント」から Discord を追加して、アカウントを連携してください。"
+      },
+      "signOut": {
+        "title": "@{{username}} として連携中の Discord からサインアウトしますか？",
+        "one": "現在、Discord では {{bots}} が応答します。サインアウトすると、@{{username}} として再度サインインするまで応答が停止します。",
+        "many": "現在、Discord では {{bots}} が応答します。サインアウトすると、@{{username}} として再度サインインするまで、すべて応答を停止します。"
+      }
     }
   },
   "speechModelUpdate": {
