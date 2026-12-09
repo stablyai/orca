@@ -253,8 +253,7 @@ it('keeps group reply text with the send that opened the turn before its echo', 
       sessionId: 'chat-1',
       clientMessageId,
       body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-      fence: 1,
-      delivery: 'queue'
+      fence: 1
     })
   await send('opener', 'What changed?')
   const openerUuid = sentUuid(h.sent[0])
@@ -292,13 +291,17 @@ it('keeps group reply text with the send that opened the turn before its echo', 
   })
 
   expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-  const submissions = h.lateSettlements.map<AgentJournalSubmission>(
-    ({ clientMessageId, answeredInTurn }) => ({
+  const submissions = h.lateSettlements.map<AgentJournalSubmission>((settlement) => {
+    if (!('providerIdentity' in settlement)) {
+      throw new Error(`Expected an accepted dispatch for ${settlement.clientMessageId}`)
+    }
+    const { clientMessageId, answeredInTurn } = settlement
+    return {
       clientMessageId,
       fence: 1,
       payloadFingerprint: clientMessageId,
       dispatchState: 'accepted',
-      providerItemId: null,
+      providerItemId: agentJournalItemKey(settlement.providerIdentity),
       reason: null,
       submittedAt: 1,
       resolvedAt: 2,
@@ -306,8 +309,8 @@ it('keeps group reply text with the send that opened the turn before its echo', 
         turnItemId: agentJournalItemKey(answeredInTurn.turn),
         via: answeredInTurn.via
       }
-    })
-  )
+    }
+  })
   const snapshot = { items: [...h.itemsById.values()], submissions }
   expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
   expect(submissions).toMatchObject([
