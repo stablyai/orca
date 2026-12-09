@@ -80,28 +80,9 @@ export function isThreadLinkedChat(
   return false
 }
 
-/** Quiet close skips any chat in someone's tab list: retiring a tab drops an unsent phone draft
- *  scoped to it. */
-export const quietCloseKeepsTab = (
-  host: StructuredAgentSessionHost,
-  place: SessionTabPlace,
-  sessionId: string,
-  workspaceId: string
-): boolean =>
-  place !== 'background' || host.deps.teammateListsChat?.(sessionId, workspaceId) === true
-
-const closeablePlace = (
-  host: StructuredAgentSessionHost,
-  store: AgentSessionRecordReader,
-  sessionId: string,
-  workspaceId: string,
-  why: FinishedBotChatCloseReason
-): boolean => {
-  const place = sessionTabPlaceCheck(store)(sessionId)
-  return why === 'task'
-    ? place !== 'closed'
-    : !quietCloseKeepsTab(host, place, sessionId, workspaceId)
-}
+/** Quiet close skips any chat in a tab: retiring a tab drops an unsent phone draft scoped to it. */
+const closeablePlace = (place: SessionTabPlace, why: FinishedBotChatCloseReason): boolean =>
+  why === 'task' ? place !== 'closed' : place === 'background'
 
 export type CloseableBotChat = {
   sessionId: OrcaSessionId
@@ -142,7 +123,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    !closeablePlace(host, store, sessionId, record.location.workspaceId, why)
+    !closeablePlace(sessionTabPlaceCheck(store)(sessionId), why)
   ) {
     return null
   }
@@ -227,7 +208,9 @@ export async function closeIdleFinishedChat(
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
-      closeablePlace(host, store, sessionId, live.record.location.workspaceId, why) &&
+      closeablePlace(sessionTabPlaceCheck(store)(sessionId), why) &&
+      (why !== 'quiet' ||
+        host.deps.teammateListsChat?.(sessionId, live.record.location.workspaceId) !== true) &&
       host.reads.subscriberCount(sessionId) === 0 &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&

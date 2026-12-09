@@ -23,7 +23,6 @@ import {
   hostNow,
   isThreadLinkedChat,
   QUIET_BOT_CHAT_CLOSE_MS,
-  quietCloseKeepsTab,
   sideChatOwesNothingSync,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
@@ -248,14 +247,7 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      (found.bot
-        ? quietCloseKeepsTab(
-            host,
-            tabPlace(found.sessionId),
-            found.sessionId,
-            found.record.location.workspaceId
-          )
-        : !orphans.isCandidate(found.record))
+      (found.bot ? tabPlace(found.sessionId) !== 'background' : !orphans.isCandidate(found.record))
     ) {
       continue
     }
