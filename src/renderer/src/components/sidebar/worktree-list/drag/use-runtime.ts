@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { endGridViewSidebarDrag } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
@@ -67,6 +68,8 @@ export function useWorktreeDragRuntime(args: {
     }
     drag.preview?.remove()
     worktreePointerDragRef.current = null
+    // Every end of a row drag (drop, cancel, a listing that drops the row, unmount) releases the grid's overlay.
+    endGridViewSidebarDrag()
     setSidebarPointerDragDocumentStyles(false)
     setDragOverStatus(null)
     setPinDragOver(false)

@@ -60,6 +60,8 @@ export function focusActiveGridCell(): void {
     const state = useAppStore.getState()
     return (
       request === latestRequest &&
+      // Settings or another view opened meanwhile: leave its focus alone.
+      state.activeView === 'terminal' &&
       state.activeWorktreeId === activeWorktreeId &&
       state.activeTabId === activeTabId
     )
@@ -67,7 +69,9 @@ export function focusActiveGridCell(): void {
   if (activeTabType === 'terminal' && activeTabId) {
     focusTerminalTabSurface(activeTabId, null, {
       shouldFocus: stillSelected,
-      fallbackRoot: () => cellRoot(activeWorktreeId)
+      fallbackRoot: () => cellRoot(activeWorktreeId),
+      // A terminal still restoring has no input yet; keys must not stay with another cell's terminal.
+      onNoFallbackTarget: () => releaseFocusOutside(activeWorktreeId)
     })
     return
   }
@@ -89,11 +93,15 @@ export function focusActiveGridCell(): void {
         return
       }
       // Nothing to focus here: at least release focus another cell still holds.
-      const held = document.activeElement
-      const cell = cellRoot(activeWorktreeId)
-      if (held instanceof HTMLElement && held !== document.body && !cell?.contains(held)) {
-        held.blur()
-      }
+      releaseFocusOutside(activeWorktreeId)
     })
   )
+}
+
+function releaseFocusOutside(workspaceId: string): void {
+  const held = document.activeElement
+  const cell = cellRoot(workspaceId)
+  if (held instanceof HTMLElement && held !== document.body && !cell?.contains(held)) {
+    held.blur()
+  }
 }

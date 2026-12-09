@@ -10,7 +10,6 @@ import type { WorktreePointerDrag } from './row-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import {
   commitGridViewSidebarDrop,
-  endGridViewSidebarDrag,
   trackGridViewSidebarDrag
 } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 
@@ -94,7 +93,6 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || event.pointerId !== drag.pointerId) {
         return
       }
-      endGridViewSidebarDrag()
       clearWorktreeDrag()
     }
 
@@ -104,7 +102,6 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
-      endGridViewSidebarDrag()
       clearWorktreeDrag()
     }
 

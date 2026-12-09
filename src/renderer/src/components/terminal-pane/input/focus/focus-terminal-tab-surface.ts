@@ -16,6 +16,8 @@ type FocusTerminalTabSurfaceOptions = {
   shouldFocus?: () => boolean
   /** Limits the last-resort fallback to this root (a grid cell), never another cell's terminal. */
   fallbackRoot?: () => ParentNode | null
+  /** Called when the scoped fallback finds no terminal to focus (e.g. still restoring). */
+  onNoFallbackTarget?: () => void
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
 }
@@ -121,6 +123,8 @@ export function focusTerminalTabSurface(
         ) ?? null
       if (fallback) {
         focusTerminalHelper(fallback, options)
+      } else {
+        options.onNoFallbackTarget?.()
       }
     })
     pendingFocusFrameIds.push(secondFrameId)

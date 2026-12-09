@@ -1,5 +1,6 @@
 import type { useAppStore } from '../../../store/index'
 import {
+  applyBackgroundMountTabRestriction,
   canDeferColdActivationTabsForHost,
   planColdActivationTabDeferral,
   revealActivationDeferredTabs
@@ -67,6 +68,14 @@ export function admitShownCellTerminals(args: {
   })
   const allTabIds = tabs.map((tab) => tab.id)
   if (args.mountedWorktreeIds.has(id)) {
+    if (!args.deferredMountTabIdsByWorktree.has(id)) {
+      // A targeted background mount (one requested tab) restricts without an activation deferral; the
+      // cell's visible tabs join it. An unrestricted mount is left as it is.
+      applyBackgroundMountTabRestriction(args.restrictions, args.mountedWorktreeIds, id, [
+        ...immediateTabIds
+      ])
+      return
+    }
     revealActivationDeferredTabs({
       restrictions: args.restrictions,
       deferredMountTabIdsByWorktree: args.deferredMountTabIdsByWorktree,

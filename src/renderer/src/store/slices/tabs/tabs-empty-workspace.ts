@@ -1,7 +1,11 @@
 import type { AppState } from '../../types'
 import { workspaceEditorFiles } from '../editor/tabs/workspace-editor-files'
 import { hasSplitLandingGroup } from './split-landing-groups'
-import { gridViewStore, shownGridColumns } from '@/lib/workspace/grid-view/grid-view-core-store'
+import {
+  gridViewStore,
+  handOverEmptiedGridCell,
+  shownGridColumns
+} from '@/lib/workspace/grid-view/grid-view-core-store'
 
 // Last user-close lands on welcome; failed-create cleanup preserves selection.
 type LandingState = Pick<
@@ -25,10 +29,21 @@ export function landsOnEmptiedWorktree(
   remainingTabs: number
 ): boolean {
   return (
-    current.activeWorktreeId === worktreeId &&
-    remainingTabs === 0 &&
     // A grid cell stays on screen, empty; the close reaction then makes a neighbour cell active.
     !shownGridColumns(gridViewStore.getState(), worktreeId) &&
+    emptiedActiveWorktree(current, worktreeId, remainingTabs)
+  )
+}
+
+/** The active worktree has nothing left to render after this close. */
+function emptiedActiveWorktree(
+  current: LandingState,
+  worktreeId: string,
+  remainingTabs: number
+): boolean {
+  return (
+    current.activeWorktreeId === worktreeId &&
+    remainingTabs === 0 &&
     (current.tabsByWorktree[worktreeId] ?? []).length === 0 &&
     (current.browserTabsByWorktree[worktreeId] ?? []).length === 0 &&
     workspaceEditorFiles(current.openFiles, current.unifiedTabsByWorktree[worktreeId]).length ===
@@ -65,14 +80,12 @@ export function landOnEmptiedWorktree(
   worktreeId: string
 ): boolean {
   const state = get()
-  if (
-    !landsOnEmptiedWorktree(
-      state,
-      worktreeId,
-      (state.unifiedTabsByWorktree[worktreeId] ?? []).length
+  const remainingTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).length
+  if (!landsOnEmptiedWorktree(state, worktreeId, remainingTabs)) {
+    // Main dropped the last tab of a grid cell after the close's own reaction ran: hand over now.
+    return (
+      emptiedActiveWorktree(state, worktreeId, remainingTabs) && handOverEmptiedGridCell(worktreeId)
     )
-  ) {
-    return false
   }
   set((current) => emptiedWorktreeLandingPatch(current, worktreeId))
   return true

@@ -14,7 +14,7 @@ export function ProjectGroupAddToGridViewMenuItem({
   hostId?: ExecutionHostId
 }): React.JSX.Element | null {
   const onlyWorkspaceKey = useAppStore((state) =>
-    onlyFolderWorkspaceKeyOfProjectGroup(state, projectGroupId)
+    onlyFolderWorkspaceKeyOfProjectGroup(state, projectGroupId, hostId)
   )
   const available = useCanUseGridView()
   if (!onlyWorkspaceKey || !available) {

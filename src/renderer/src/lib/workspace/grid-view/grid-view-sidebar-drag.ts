@@ -12,9 +12,12 @@ import { flushGridViewSave, setGridViewColumns } from './grid-view-store'
 import { gridCellHost, gridViewStore, setGridCellHost } from './grid-view-core-store'
 import {
   getRepoExecutionHostId,
+  getWorktreeExecutionHostId,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -72,7 +75,10 @@ export function getGridViewDragSource(): string | null {
 }
 
 export function endGridViewSidebarDrag(): void {
-  sidebarDragStore.setState({ pointer: null, sourceId: null })
+  const { pointer, sourceId } = sidebarDragStore.getState()
+  if (pointer !== null || sourceId !== null) {
+    sidebarDragStore.setState({ pointer: null, sourceId: null })
+  }
 }
 
 /**
@@ -148,21 +154,56 @@ function workspaceRowHost(workspaceId: string): ExecutionHostId | undefined {
   return repo ? getRepoExecutionHostId(repo) : undefined
 }
 
-/** A dragged project header adds its workspace when it has exactly one; true when released over the grid. */
-export function dropProjectIntoGridView(repoId: string, x: number, y: number): boolean {
-  const worktrees = selectWorktreesByRepo(useAppStore.getState())[repoId] ?? []
-  return commitGridViewSidebarDrop(x, y, worktrees.length === 1 ? [worktrees[0]!.id] : [])
+type HeaderRepo = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+
+/**
+ * A project header's only workspace on that header's host, or null when it has none or several. The
+ * same repo can list copies on several hosts; each host's header counts only its own.
+ */
+export function onlyWorkspaceIdOfRepoOnHost(
+  state: { worktreesByRepo?: Record<string, readonly { id: string; hostId?: ExecutionHostId }[]> },
+  repo: HeaderRepo
+): string | null {
+  const host = getRepoExecutionHostId(repo)
+  const members = (selectWorktreesByRepo(state)?.[repo.id] ?? []).filter(
+    (worktree) => getWorktreeExecutionHostId(worktree, repo) === host
+  )
+  return members.length === 1 ? members[0]!.id : null
 }
 
-/** A folder project's only workspace, or null when it has none or several. */
-export function onlyFolderWorkspaceKeyOfProjectGroup(
-  state: {
-    folderWorkspaces?: readonly { id: string; projectGroupId: string; isArchived: boolean }[]
-  },
+/** A dragged project header adds its workspace when it has exactly one; true when released over the grid. */
+export function dropProjectIntoGridView(repo: HeaderRepo, x: number, y: number): boolean {
+  const workspaceId = onlyWorkspaceIdOfRepoOnHost(useAppStore.getState(), repo)
+  return commitGridViewSidebarDrop(
+    x,
+    y,
+    workspaceId ? [workspaceId] : [],
+    getRepoExecutionHostId(repo)
+  )
+}
+
+type FolderWorkspaceRow = {
+  id: string
   projectGroupId: string
+  isArchived: boolean
+  connectionId?: string | null
+  executionHostId?: string | null
+}
+
+/**
+ * A folder project's only workspace, or null when it has none or several. With `hostId` (a header for
+ * one host's copy of the group), only that host's workspaces count.
+ */
+export function onlyFolderWorkspaceKeyOfProjectGroup(
+  state: { folderWorkspaces?: readonly FolderWorkspaceRow[] },
+  projectGroupId: string,
+  hostId?: string
 ): string | null {
   const members = (selectFolderWorkspaces(state) ?? []).filter(
-    (workspace) => workspace.projectGroupId === projectGroupId && !workspace.isArchived
+    (workspace) =>
+      workspace.projectGroupId === projectGroupId &&
+      !workspace.isArchived &&
+      (hostId === undefined || getRepoExecutionHostId(workspace) === hostId)
   )
   return members.length === 1 ? folderWorkspaceKey(members[0]!.id) : null
 }
@@ -171,19 +212,37 @@ export function onlyFolderWorkspaceKeyOfProjectGroup(
 export function dropProjectGroupIntoGridView(
   projectGroupId: string,
   x: number,
-  y: number
+  y: number,
+  hostId?: string
 ): boolean {
-  const workspaceKey = onlyFolderWorkspaceKeyOfProjectGroup(useAppStore.getState(), projectGroupId)
-  return commitGridViewSidebarDrop(x, y, workspaceKey ? [workspaceKey] : [])
+  const workspaceKey = onlyFolderWorkspaceKeyOfProjectGroup(
+    useAppStore.getState(),
+    projectGroupId,
+    hostId
+  )
+  const executionHostId = hostId ? normalizeExecutionHostId(hostId) : null
+  return commitGridViewSidebarDrop(
+    x,
+    y,
+    workspaceKey ? [workspaceKey] : [],
+    executionHostId ?? undefined
+  )
 }
 
 /** The folder project header drag's grid hooks: follow the pointer, and drop when released over the grid. */
 export const gridViewProjectGroupDrag = {
+  end: endGridViewSidebarDrag,
   track: (event: { clientX: number; clientY: number }): void =>
     trackGridViewSidebarDrag(event.clientX, event.clientY),
   drop: (
-    session: { promoted: boolean; groupId: string },
+    session: { promoted: boolean; groupId: string; rootProjectHeaderHostId?: string },
     event: { clientX: number; clientY: number }
   ): boolean =>
-    session.promoted && dropProjectGroupIntoGridView(session.groupId, event.clientX, event.clientY)
+    session.promoted &&
+    dropProjectGroupIntoGridView(
+      session.groupId,
+      event.clientX,
+      event.clientY,
+      session.rootProjectHeaderHostId
+    )
 }

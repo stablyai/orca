@@ -128,3 +128,15 @@ export function onScreenWorkspaceIds(activeWorkspaceId: string | null): readonly
       ? [activeWorkspaceId]
       : []
 }
+
+// Set by grid-view-activation, which needs the app store; store slices reach it through this seam.
+let emptiedCellHandOver: ((workspaceId: string) => boolean) | null = null
+
+export function setEmptiedGridCellHandOver(handOver: (workspaceId: string) => boolean): void {
+  emptiedCellHandOver = handOver
+}
+
+/** An emptied grid cell's neighbour that opens becomes active; false when none does or no grid shows it. */
+export function handOverEmptiedGridCell(workspaceId: string): boolean {
+  return emptiedCellHandOver?.(workspaceId) ?? false
+}

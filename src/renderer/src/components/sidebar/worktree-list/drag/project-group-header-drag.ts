@@ -24,6 +24,7 @@ import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autosc
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
+import { useReleaseGridDragOnUnmount } from './use-release-grid-drag-on-unmount'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
@@ -134,6 +135,8 @@ export function useProjectGroupHeaderDrag({
         setSessionArmed(false)
         return
       }
+      // Escape, pointer cancel or blur must also release the grid's drop overlay.
+      gridViewProjectGroupDrag.end()
       try {
         session.handleEl.releasePointerCapture(session.pointerId)
       } catch {
@@ -293,6 +296,8 @@ export function useProjectGroupHeaderDrag({
     refreshHeaderRects,
     sessionArmed
   ])
+
+  useReleaseGridDragOnUnmount(dragSessionRef)
 
   useHeaderDragBodyCursor(state.draggingGroupId !== null)
 

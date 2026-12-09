@@ -266,7 +266,7 @@ export function useRepoHeaderDrag({
         const intoGrid =
           e.type === 'pointerup' &&
           session.promoted &&
-          dropProjectIntoGridView(session.repo.id, e.clientX, e.clientY)
+          dropProjectIntoGridView(session.repo, e.clientX, e.clientY)
         endDrag(e.type === 'pointerup' && !intoGrid)
       }
     }
