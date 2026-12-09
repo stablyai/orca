@@ -124,6 +124,21 @@ describe('publishHermesSessionToolEnv', () => {
     await expect(publish('chat', () => true)).resolves.toBeTypeOf('function')
   })
 
+  // The launch pins the store the chat runs, so its tools land there rather than in the sticky
+  // profile a bare root would follow.
+  it('publishes into the pinned home, beside a profile it does not run', async () => {
+    const sticky = join(home, 'profiles', 'work')
+    await mkdir(join(sticky, 'plugins', 'orca-status'), { recursive: true })
+    await writeFile(join(sticky, 'plugins', 'orca-status', '__init__.py'), getPluginInitSource())
+    await writeFile(join(sticky, 'config.yaml'), 'plugins:\n  enabled: [orca-status]\n')
+    await writeFile(join(home, 'active_profile'), 'work\n')
+
+    await publish('root-chat', () => true)
+    expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual({
+      ORCA_AGENT_SESSION_TOOL_TOKEN: 'root-chat'
+    })
+  })
+
   it("accepts a host child's mark that serves this profile's gateway (#56294)", async () => {
     await withChild(async (childPid) => {
       await writeMark(`${process.pid}-${childPid}`, HERMES_PLUGIN_GENERATION)

@@ -31,7 +31,7 @@ import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingAccount } from './acp-listing-account'
-import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
+import { acpLaunchSpecForAccount, acpListingArgs } from '../launch/acp-launch-command'
 import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
@@ -139,7 +139,7 @@ export function createAcpModelCatalogProbe(
           current()
           const launch = {
             command,
-            args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
+            args: [...prefixArgs, ...acpListingArgs(spec, env)],
             cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
@@ -186,7 +186,7 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const base = acpListingArgs(spec, env, model)
                 const auth = { env, antigravityChatAuth }
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base

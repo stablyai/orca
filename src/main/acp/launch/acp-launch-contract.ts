@@ -149,6 +149,10 @@ export type AcpLaunchSpec = {
     env: Readonly<Record<string, string>>,
     cwd?: string
   ): string[]
+  /** Arguments naming the account home this launch runs, for an agent whose own flags pick which store
+   *  it opens. Applied to every run, including the read-only, tool-free and probe ones that take no
+   *  user overrides. */
+  accountHomeArgs?(env: Readonly<Record<string, string>>): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The model (name or id) the agent's own settings start it on, which its ACP server does not
