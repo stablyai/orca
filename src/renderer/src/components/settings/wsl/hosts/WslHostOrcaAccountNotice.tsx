@@ -1,8 +1,12 @@
-import { CircleAlert } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../../../shared/orca-account-runtime-capabilities'
 import type { OrcaAccountServerStatus } from '../../../../../../shared/orca-account-server-sign-in'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -16,176 +20,220 @@ import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 
+const CODE_PILL = {
+  userCode: (
+    <code className="rounded border border-border bg-muted px-1 py-px font-mono text-2xs font-semibold text-foreground" />
+  )
+}
+
+export type WslHostAccountNoticeStatus = Pick<OrcaAccountServerStatus, 'state' | 'storage'>
+export type WslHostNoticeVariant = 'row' | 'mobile-single' | 'mobile-group'
+
+export function isWslHostAccountSignedOut(
+  account: WslHostAccountNoticeStatus | null | undefined
+): account is WslHostAccountNoticeStatus {
+  return account?.state === 'signed-out' || account?.state === 'reconnect-required'
+}
+
 export type WslHostOrcaAccountNoticeViewProps = {
-  hostName: string
-  account: Pick<OrcaAccountServerStatus, 'state' | 'storage'>
+  account: WslHostAccountNoticeStatus
   signIn: BotHostSignInView
   updateRequired: boolean
-  variant?: 'row' | 'card'
+  variant?: WslHostNoticeVariant
+  hostName?: string
   onSignIn: () => void
   onCancel: () => void
   onCopyLink: (url: string) => void
 }
 
-/** Warning with inline sign-in action when a managed WSL host is signed out or expired. */
-export function WslHostOrcaAccountNoticeView({
-  hostName,
-  account,
-  signIn,
-  updateRequired,
-  variant = 'row',
-  onSignIn,
-  onCancel,
-  onCopyLink
-}: WslHostOrcaAccountNoticeViewProps): React.JSX.Element | null {
+/** Quiet signed-out / waiting notice for `WslHostRow` (`row`) and `Settings → Mobile` (`mobile-*`). */
+export function WslHostOrcaAccountNoticeView(
+  p: WslHostOrcaAccountNoticeViewProps
+): React.JSX.Element | null {
   const t = useTranslate()
-  if (account.state !== 'signed-out' && account.state !== 'reconnect-required') {
+  if (!isWslHostAccountSignedOut(p.account)) {
     return null
   }
-  const expired = account.state === 'reconnect-required'
-  const cantSave = account.storage.kind === 'refused' ? account.storage.reason : null
-  const canStart = cantSave === null && !updateRequired
-  const isWaiting = signIn.phase === 'waiting'
-  const isStarting = signIn.phase === 'starting'
+  const variant = p.variant ?? 'row'
+  const isRow = variant === 'row'
+  if (p.signIn.phase === 'waiting') {
+    const { userCode, verificationUrl } = p.signIn.prompt
+    return (
+      <div
+        data-testid={isRow ? 'wsl-host-signed-out-notice' : undefined}
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs',
+          isRow ? 'border-t border-border/60 pt-2.5' : 'px-3 py-2'
+        )}
+      >
+        <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground">
+          <LoadingSpinner className="size-3 shrink-0" />
+          <span className="min-w-0">
+            {!isRow && p.hostName ? (
+              <>
+                <span className="font-medium text-foreground">{p.hostName}</span>
+                <span aria-hidden className="mx-1.5">
+                  ·
+                </span>
+              </>
+            ) : null}
+            <Trans
+              i18n={i18n}
+              i18nKey="components.settings.wslHosts.account.confirmCode"
+              defaults="Confirm <userCode>{{code}}</userCode> in your browser."
+              values={{ code: userCode }}
+              components={CODE_PILL}
+            />
+          </span>
+        </p>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => p.onCopyLink(verificationUrl)}
+          >
+            {t('bots.host.signIn.copyLink', 'Copy link')}
+          </Button>
+          <Button type="button" size="xs" variant="ghost" onClick={p.onCancel}>
+            {t('bots.host.signIn.cancel', 'Cancel')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
-  const heading = expired
-    ? t('components.settings.wslHosts.account.expiredTitle', '{{host}}’s Orca sign-in expired', {
-        host: hostName
-      })
-    : t('components.settings.wslHosts.account.signedOutTitle', '{{host}} is signed out', {
-        host: hostName
-      })
-
-  const detail =
+  const expired = p.account.state === 'reconnect-required'
+  const cantSave = p.account.storage.kind === 'refused' ? p.account.storage.reason : null
+  const cantSaveCopy =
     cantSave !== null
-      ? t('bots.host.notice.cantSave', '{{host}} can’t save an Orca sign-in: {{reason}}', {
-          host: hostName,
+      ? t('components.settings.wslHosts.account.cantSave', 'Can’t save sign-in: {{reason}}', {
           reason: cantSave
         })
-      : updateRequired
+      : null
+  const rowDetail =
+    cantSaveCopy ??
+    (p.updateRequired
+      ? t(
+          'components.settings.wslHosts.account.updateFirst',
+          'Update Orca to sign in for direct phone access.'
+        )
+      : t(
+          'components.settings.wslHosts.account.signedOutDetail',
+          'Needed for direct phone access.'
+        ))
+  const mobileSingleSuffix =
+    cantSave !== null
+      ? t(
+          'components.settings.wslHosts.account.mobileSingleCantSave',
+          'can’t save sign-in: {{reason}}',
+          { reason: cantSave }
+        )
+      : p.updateRequired
         ? t(
-            'components.settings.wslHosts.account.updateFirst',
-            'Update Orca on {{host}} to sign it in for direct mobile Relay access.',
-            { host: hostName }
+            'components.settings.wslHosts.account.mobileSingleUpdateFirst',
+            'needs an Orca update for direct phone access.'
           )
         : expired
           ? t(
-              'components.settings.wslHosts.account.expiredBody',
-              'Sign in again so phones can keep {{host}} directly reachable over Orca Relay.',
-              { host: hostName }
+              'components.settings.wslHosts.account.mobileSingleExpired',
+              'sign-in expired — needed for direct phone access.'
             )
           : t(
-              'components.settings.wslHosts.account.signedOutBody',
-              'Direct phone pairing over Orca Relay (“Keep reachable”) needs {{host}} signed in.',
-              { host: hostName }
+              'components.settings.wslHosts.account.mobileSingleSignedOut',
+              'isn’t signed in — needed for direct phone access.'
             )
-
-  const buttonLabel = expired
-    ? t('components.settings.wslHosts.account.signInAgain', 'Sign in again')
-    : t('components.settings.wslHosts.account.signIn', 'Sign in')
+  const mobileGroupStatus =
+    cantSaveCopy ??
+    (p.updateRequired
+      ? t('components.settings.wslHosts.account.mobileUpdateFirstShort', 'Update Orca first')
+      : expired
+        ? t('components.settings.wslHosts.account.mobileExpiredShort', 'Sign-in expired')
+        : t('components.settings.wslHosts.account.mobileSignedOutShort', 'Signed out'))
 
   return (
     <div
-      data-testid="wsl-host-signed-out-notice"
+      data-testid={isRow ? 'wsl-host-signed-out-notice' : undefined}
       className={cn(
-        'flex items-start gap-2.5 border border-border text-xs',
-        variant === 'card' ? 'rounded-lg bg-muted/40 p-3' : 'rounded-md bg-muted/30 px-3 py-2'
+        'flex flex-wrap justify-between gap-y-2 text-xs',
+        isRow
+          ? 'items-start gap-x-4 border-t border-border/60 pt-2.5'
+          : 'items-center gap-x-3 px-3 py-2'
       )}
     >
-      <CircleAlert
-        className={cn(
-          'mt-0.5 shrink-0 text-status-warning',
-          variant === 'card' ? 'size-4' : 'size-3.5'
-        )}
-        aria-hidden
-      />
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p className={cn('font-medium text-foreground', variant === 'card' && 'text-sm')}>
-              {heading}
+      <div className="flex min-w-0 flex-1 items-start gap-2">
+        <span
+          aria-hidden
+          className={cn('mt-1 size-2 shrink-0 rounded-full bg-status-warning', !isRow && 'mx-0.5')}
+        />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          {isRow ? (
+            <>
+              <p className="font-medium text-foreground">
+                {expired
+                  ? t('components.settings.wslHosts.account.expiredHeading', 'Sign-in expired')
+                  : t(
+                      'components.settings.wslHosts.account.signedOutHeading',
+                      'Signed out of Orca'
+                    )}
+              </p>
+              <p className="text-muted-foreground">{rowDetail}</p>
+            </>
+          ) : variant === 'mobile-single' ? (
+            <p className="text-muted-foreground">
+              <span className="font-medium text-foreground">{p.hostName}</span> {mobileSingleSuffix}
             </p>
-            <p className="text-muted-foreground">{detail}</p>
-          </div>
-          {canStart && !isWaiting ? (
-            <Button
-              type="button"
-              size={variant === 'card' ? 'sm' : 'xs'}
-              variant="outline"
-              disabled={isStarting}
-              onClick={onSignIn}
-            >
-              {isStarting ? <LoadingSpinner className="size-3" /> : null}
-              {buttonLabel}
-            </Button>
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-medium text-foreground">{p.hostName}</span>
+              <span className="text-muted-foreground">{mobileGroupStatus}</span>
+            </div>
+          )}
+          {p.signIn.phase === 'failed' && p.signIn.error ? (
+            <p role="alert" className="text-destructive">
+              {p.signIn.error}
+            </p>
           ) : null}
         </div>
-        {signIn.phase === 'failed' && signIn.error ? (
-          <p className="text-destructive">{signIn.error}</p>
-        ) : null}
-        {isWaiting ? (
-          <div className="space-y-1">
-            <p role="status" className="flex items-start gap-1.5 text-muted-foreground">
-              <LoadingSpinner className="mt-0.5 size-3 shrink-0" />
-              <span>
-                {t(
-                  'bots.host.signIn.waitingSystemBrowser',
-                  'Approve in your browser. Check the page shows {{code}}.',
-                  { code: signIn.prompt.userCode }
-                )}
-              </span>
-            </p>
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => onCopyLink(signIn.prompt.verificationUrl)}
-              >
-                {t('bots.host.signIn.copyLink', 'Copy link')}
-              </Button>
-              <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
-                {t('bots.host.signIn.cancel', 'Cancel')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
       </div>
+      {cantSave === null && !p.updateRequired ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={p.signIn.phase === 'starting'}
+          onClick={p.onSignIn}
+        >
+          {p.signIn.phase === 'starting' ? <LoadingSpinner className="size-3" /> : null}
+          {expired
+            ? t('components.settings.wslHosts.account.signInAgain', 'Sign in again')
+            : t('components.settings.wslHosts.account.signIn', 'Sign in')}
+        </Button>
+      ) : null}
     </div>
   )
 }
 
-/** E9-safe signed-out warning for a managed WSL host: never queries unless the host is `ready`. */
-export function WslHostOrcaAccountNotice({
-  environmentId,
-  hostName,
-  ready,
-  variant = 'row'
-}: {
-  environmentId: string
-  hostName: string
-  ready: boolean
-  variant?: 'row' | 'card'
+/** Wires sign-in actions and host capability checks for an already-read WSL host account status. */
+export function WslHostLiveOrcaAccountNotice(p: {
+  hostId: ExecutionHostId
+  account: WslHostAccountNoticeStatus
+  variant?: WslHostNoticeVariant
+  hostName?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const hostId = toRuntimeExecutionHostId(environmentId)
-  // E9: stopped/idle/connecting WSL distros must never be probed for account status.
-  const account = useBotHostOrcaAccount(hostId, ready)
-  const signIn = useBotHostSignIn(hostId)
-  const verified = useBotHostVerified(hostId)
-  const approves = useBotHostHas(hostId, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
-  if (!ready || !account) {
-    return null
-  }
+  const signIn = useBotHostSignIn(p.hostId)
+  const verified = useBotHostVerified(p.hostId)
+  const approves = useBotHostHas(p.hostId, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
   return (
     <WslHostOrcaAccountNoticeView
-      hostName={hostName}
-      account={account}
+      account={p.account}
       signIn={signIn}
       updateRequired={verified && !approves}
-      variant={variant}
-      onSignIn={() => void startBotHostSignIn(hostId)}
-      onCancel={() => cancelBotHostSignIn(hostId)}
+      variant={p.variant}
+      hostName={p.hostName}
+      onSignIn={() => void startBotHostSignIn(p.hostId)}
+      onCancel={() => cancelBotHostSignIn(p.hostId)}
       onCopyLink={(url) =>
         void window.api.ui
           .writeClipboardText(url)
@@ -194,4 +242,20 @@ export function WslHostOrcaAccountNotice({
       }
     />
   )
+}
+
+/** E9-safe signed-out warning for a managed WSL host: never queries unless the host is `ready`. */
+export function WslHostOrcaAccountNotice({
+  environmentId,
+  ready
+}: {
+  environmentId: string
+  ready: boolean
+}): React.JSX.Element | null {
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  // E9: stopped/idle/connecting WSL distros must never be probed for account status.
+  const account = useBotHostOrcaAccount(hostId, ready)
+  return ready && isWslHostAccountSignedOut(account) ? (
+    <WslHostLiveOrcaAccountNotice hostId={hostId} account={account} />
+  ) : null
 }

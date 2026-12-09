@@ -189,11 +189,7 @@ export function WslHostRow({
             />
           )}
           {desktopSignedIn && !unavailableLabel && ready ? (
-            <WslHostOrcaAccountNotice
-              environmentId={environment.id}
-              hostName={environment.name}
-              ready={ready}
-            />
+            <WslHostOrcaAccountNotice environmentId={environment.id} ready={ready} />
           ) : null}
           {/* Why: the overflow item alone went unfound (#53572); a running move's line speaks instead. */}
           {extraFooter ?? (offersMove ? <WslMoveHostRowOffer distro={distro} /> : null)}

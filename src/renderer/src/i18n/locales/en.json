@@ -25639,13 +25639,22 @@
       },
       "wslHosts": {
         "account": {
-          "expiredTitle": "{{host}}’s Orca sign-in expired",
-          "signedOutTitle": "{{host}} is signed out",
-          "updateFirst": "Update Orca on {{host}} to sign it in for direct mobile Relay access.",
-          "expiredBody": "Sign in again so phones can keep {{host}} directly reachable over Orca Relay.",
-          "signedOutBody": "Direct phone pairing over Orca Relay (“Keep reachable”) needs {{host}} signed in.",
+          "signedOutHeading": "Signed out of Orca",
+          "expiredHeading": "Sign-in expired",
+          "signedOutDetail": "Needed for direct phone access.",
+          "updateFirst": "Update Orca to sign in for direct phone access.",
+          "cantSave": "Can’t save sign-in: {{reason}}",
+          "confirmCode": "Confirm <userCode>{{code}}</userCode> in your browser.",
+          "signIn": "Sign in",
           "signInAgain": "Sign in again",
-          "signIn": "Sign in"
+          "mobileGroupHeader": "Sign in WSL hosts for direct phone access.",
+          "mobileSignedOutShort": "Signed out",
+          "mobileExpiredShort": "Sign-in expired",
+          "mobileUpdateFirstShort": "Update Orca first",
+          "mobileSingleSignedOut": "isn’t signed in — needed for direct phone access.",
+          "mobileSingleExpired": "sign-in expired — needed for direct phone access.",
+          "mobileSingleUpdateFirst": "needs an Orca update for direct phone access.",
+          "mobileSingleCantSave": "can’t save sign-in: {{reason}}"
         }
       }
     },
