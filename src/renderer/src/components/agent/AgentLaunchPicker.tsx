@@ -58,6 +58,7 @@ export const AgentLaunchPicker = memo(
   function AgentLaunchPicker({
     model,
     entries: suppliedEntries,
+    allowedInstallAgent,
     triggerLabel,
     triggerDetail,
     triggerIcon,
@@ -87,6 +88,7 @@ export const AgentLaunchPicker = memo(
   }: {
     model: NewTabAgentMenuModel
     entries?: AgentPickerEntry[]
+    allowedInstallAgent?: AgentPickerEntry['agent']
     triggerLabel?: string
     /** Muted after triggerLabel, as the launch summary follows an agent's name. */
     triggerDetail?: string
@@ -335,6 +337,7 @@ export const AgentLaunchPicker = memo(
             {zeroReady ? (
               <AgentInstallOffers
                 model={model}
+                allowedAgent={allowedInstallAgent}
                 entries={entries}
                 disabled={disabled}
                 leadingChoices={[

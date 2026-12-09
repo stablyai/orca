@@ -98,6 +98,7 @@ export function BotAgentSettings({
         <BotAgentLaunchPicker
           model={menu.model}
           choices={modelOnly ? menu.choices.filter((agent) => agent === bot.agent) : menu.choices}
+          allowedInstallAgent={modelOnly ? bot.agent : undefined}
           value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
