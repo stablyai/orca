@@ -1,15 +1,31 @@
 // Address headers per RFC 5322: display names may be quoted (with \-escapes) and hold commas, @ and
 // <; (comments) and <angle-addrs> may hold commas too. Only the angle-addr, or a bare address, is real.
 
-// `blank`: nothing but whitespace and comments; `unclosed`: a quote, comment or <...> never ends.
-type Scanned = { outside: string; lastAngle: string | null; blank: boolean; unclosed: boolean }
+// `blank`: nothing but whitespace and comments; `unclosed`: a quote, comment or <...> never ends;
+// `openQuoteOrComment`: a quote or comment never ends.
+type Scanned = {
+  outside: string
+  lastAngle: string | null
+  blank: boolean
+  unclosed: boolean
+  openQuoteOrComment: boolean
+}
 
-// Walks one header, dropping comments, keeping quoted text where it stands, and calling `at` for
-// each char outside quotes, comments and angle brackets.
+type ScanOptions = {
+  // Called for each char outside quotes, comments and angle brackets.
+  at?: (index: number) => void
+  commentAt?: (from: number, to: number) => void
+  // Called when a quoted string outside angle brackets ends.
+  quoteAt?: () => void
+  angleAt?: (address: string) => void
+  // Quotes and comments are plain text.
+  literal?: boolean
+}
+
+// Walks one header, dropping comments and keeping quoted text where it stands.
 function scan(
   text: string,
-  at?: (index: number) => void,
-  commentAt?: (from: number, to: number) => void
+  { at, commentAt, quoteAt, angleAt, literal = false }: ScanOptions = {}
 ): Scanned {
   let outside = ''
   let lastAngle: string | null = null
@@ -46,17 +62,25 @@ function scan(
       } else {
         keep(char)
         quoted = char !== '"'
+        if (!quoted && angle === null) {
+          quoteAt?.()
+        }
       }
-    } else if (char === '(') {
+    } else if (char === '(' && !literal) {
       comment = 1
       commentStart = i
-    } else if (char === '"') {
+    } else if (char === '"' && !literal) {
       quoted = true
       keep(char)
     } else if (angle !== null) {
       if (char === '>') {
         lastAngle = angle
+        angleAt?.(angle)
         angle = null
+      } else if (char === '<') {
+        // An address holds no <, so the last one before > opens it.
+        outside += `<${angle}`
+        angle = ''
       } else {
         angle += char
       }
@@ -67,16 +91,25 @@ function scan(
       at?.(i)
     }
   }
-  return { outside, lastAngle, blank, unclosed: quoted || comment > 0 || angle !== null }
+  const openQuoteOrComment = quoted || comment > 0
+  return {
+    outside,
+    lastAngle,
+    blank,
+    unclosed: openQuoteOrComment || angle !== null,
+    openQuoteOrComment
+  }
 }
 
 /** Remove structured address comments, preserving parentheses inside quoted names. */
 export function withoutAddressComments(entry: string): string {
   let result = ''
   let from = 0
-  const { unclosed } = scan(entry, undefined, (start, end) => {
-    result += `${entry.slice(from, start)} `
-    from = end
+  const { unclosed } = scan(entry, {
+    commentAt: (start, end) => {
+      result += `${entry.slice(from, start)} `
+      from = end
+    }
   })
   return unclosed ? entry : result + entry.slice(from)
 }
@@ -99,7 +132,7 @@ export function splitAddresses(header: string | undefined): string[] {
   let inGroup = false
   // Only an entry's first colon can open a group, which keeps the name checks linear.
   let colonSeen = false
-  scan(text, (index) => {
+  const at = (index: number) => {
     const char = text[index]
     if (char === ':' && !colonSeen) {
       colonSeen = true
@@ -118,7 +151,8 @@ export function splitAddresses(header: string | undefined): string[] {
       colonSeen = false
       inGroup = false
     }
-  })
+  }
+  scan(text, { at })
   entries.push(text.slice(start))
   // RFC 5322 allows empty and comment-only entries; they name no one.
   return entries.map((entry) => entry.trim()).filter((entry) => !scan(entry).blank)
@@ -147,23 +181,28 @@ export function mailboxAddresses(header: string | undefined): string[] {
   return splitAddresses(header).flatMap((entry) => mailboxAddress(entry) ?? [])
 }
 
-// A quoted phrase can contain fake brackets. Inside a real angle address its quotes are part of the mailbox.
-const QUOTED_OR_ANGLE = /"(?:[^"\\]|\\.)*"|<((?:[^<>"]|"(?:[^"\\]|\\.)*")+)>/g
+// A quote or comment that never closes hides nothing, so `O"Brien <a@x.com>` keeps its address.
+function readsLiterally(entry: string): boolean {
+  return scan(entry).openQuoteOrComment
+}
 
-/** The `<...>` addresses in an entry, so `"Ops <old@x.com>" <sam@x.com>` gives only sam@x.com. */
-export function angleAddresses(entry: string): string[] {
-  if (!entry.includes('<')) {
-    return []
-  }
-  return Array.from(withoutAddressComments(entry).matchAll(QUOTED_OR_ANGLE)).flatMap((match) =>
-    match[1] === undefined ? [] : [match[1]]
-  )
+/** The first `<...>` address in an entry, so `"Ops <old@x.com>" <sam@x.com>` gives sam@x.com. */
+export function firstAngleAddress(entry: string): string | null {
+  let first: string | null = null
+  scan(entry, {
+    literal: readsLiterally(entry),
+    angleAt: (address) => {
+      first ??= address
+    }
+  })
+  return first
 }
 
 /**
  * Whether one recipient argument names more than one mailbox, so it was really a list:
- * `a@x.com, Lee <lee@x.com>`, or `Sam <s@x.com> Lee <l@x.com>` missing its comma. A part with a
- * `<...>` counts that address and any following bare mailbox, so `Lee, Sam <s@x.com>` names one.
+ * `a@x.com, Lee <lee@x.com>`, or `Sam <s@x.com> Lee <l@x.com>` missing its comma. A part counts its
+ * `<...>` addresses and any bare address after them; text before a `<...>` is its display name, so
+ * `Lee, Sam <s@x.com>` names one.
  */
 export function namesSeveralMailboxes(entry: string): boolean {
   // Every mailbox holds an @, so an entry with at most one names at most one mailbox.
@@ -171,35 +210,41 @@ export function namesSeveralMailboxes(entry: string): boolean {
     return false
   }
   let mailboxes = 0
-  const syntax = withoutAddressComments(entry).replace(
-    QUOTED_OR_ANGLE,
-    (_token, angle: string | undefined) => {
-      if (angle === undefined) {
-        // Keep a quoted local part countable without exposing commas or @ signs inside a display name.
-        return 'x'
-      }
-      if (angle.includes('@')) {
-        mailboxes++
-      }
-      return '<>'
+  // The part's text outside comments and <...> since its last <...>, and whether it had one.
+  let bare = ''
+  let angled = false
+  const endPart = () => {
+    // After a <...> the next word is another mailbox (`Sam <s@x.com> lee@x.com`); without one, a
+    // group name (`Team: a@x.com`) prefixes the bare address.
+    const address = angled
+      ? bare.trim().split(/\s+/, 1)[0]
+      : bare.slice(bare.lastIndexOf(':') + 1).trim()
+    if (/^[^\s@]+@[^\s@]+$/.test(address)) {
+      mailboxes += 1
     }
-  )
-  for (const part of syntax.split(/[,;]/)) {
-    const angle = part.lastIndexOf('<>')
-    // Text before an angle address is its display name. A bare mailbox after it is another recipient.
-    const bare =
-      angle === -1
-        ? part.slice(part.lastIndexOf(':') + 1).trim()
-        : part
-            .slice(angle + 2)
-            .trim()
-            .split(/\s+/, 1)[0]
-    if (/^[^\s@]+@[^\s@]+$/.test(bare)) {
-      mailboxes++
-    }
-    if (mailboxes > 1) {
-      return true
-    }
+    bare = ''
+    angled = false
   }
-  return false
+  scan(entry, {
+    literal: readsLiterally(entry),
+    at: (index) => {
+      const char = entry[index]
+      if (char === ',' || char === ';') {
+        endPart()
+      } else {
+        bare += char
+      }
+    },
+    // A quoted local part (`"lee"@x.com`) stays one word of a bare address.
+    quoteAt: () => {
+      bare += 'x'
+    },
+    angleAt: (address) => {
+      angled = true
+      bare = ''
+      mailboxes += Number(address.includes('@'))
+    }
+  })
+  endPart()
+  return mailboxes > 1
 }

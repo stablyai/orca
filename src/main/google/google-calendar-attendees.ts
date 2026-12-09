@@ -1,4 +1,4 @@
-import { angleAddresses, namesSeveralMailboxes } from '../../shared/google/email-address-list'
+import { firstAngleAddress, namesSeveralMailboxes } from '../../shared/google/email-address-list'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
@@ -13,7 +13,7 @@ export function attendeeEmails(entries: string[]): string[] {
         `"${shown}" holds more than one email address. Separate attendees with commas.`
       )
     }
-    const email = (angleAddresses(entry)[0] ?? entry).trim().toLowerCase()
+    const email = (firstAngleAddress(entry) ?? entry).trim().toLowerCase()
     if (!EMAIL.test(email)) {
       throw new GoogleToolError(
         `"${shown}" isn't an email address. \`orca contacts find <name>\` looks one up.`
