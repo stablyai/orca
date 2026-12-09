@@ -26,12 +26,10 @@ const KNOWN_FENCE_LANGUAGES = new Set(
 
 type ParenMeta = { close: number; afterSpace: number; angle: boolean }
 type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
-
 function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
   return regex.exec(text)
 }
-
 function scanRunEnd(text: string, start: number, ch: string): number {
   let end = start
   while (end < text.length && text[end] === ch) {
@@ -54,7 +52,6 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
     }
   }
   const tokens: InlineToken[] = []
-
   for (let index = 0; index < text.length;) {
     const ch = text[index]
 
@@ -76,13 +73,11 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
         continue
       }
     }
-
     if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
       tokens.push(text[index + 1])
       index += 2
       continue
     }
-
     if (ch === '`') {
       const runEnd = scanRunEnd(text, index, '`')
       const runLen = runEnd - index
@@ -110,7 +105,6 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
       index = runEnd
       continue
     }
-
     if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
       const openBracket = ch === '!' ? index + 1 : index
       const rawClose = closeBracket.get(openBracket)
@@ -157,7 +151,6 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
         }
       }
     }
-
     if (ch === '<') {
       const match =
         execAt(BR_TAG, text, index) ??
@@ -169,7 +162,6 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
         continue
       }
     }
-
     // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop mid-line ATX heading marks (`##`..`######`).
     if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
       const hashEnd = scanRunEnd(text, index, '#')
@@ -182,7 +174,6 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
         continue
       }
     }
-
     if (ch === '*' || ch === '_' || ch === '~') {
       const runEnd = scanRunEnd(text, index, ch)
       if (ch === '_' && runEnd - index === 2) {
@@ -197,11 +188,9 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
       index = runEnd
       continue
     }
-
     tokens.push(ch)
     index += 1
   }
-
   return resolveDelimiters(tokens)
 }
 
@@ -225,7 +214,6 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
   }
   const bracketStack: { open: number; flat: boolean }[] = []
   const parenStack: ParenFrame[] = []
-
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const topParen = parenStack.at(-1)

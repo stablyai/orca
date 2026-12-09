@@ -45,19 +45,24 @@ describe('buildNotificationOptions', () => {
     )
   })
 
-  it('falls back on markup-only replies and leaves tool lines and failure copy untouched', () => {
+  it('falls back on markup-only replies/questions and leaves tool lines and failures untouched', () => {
     const tool = { agentToolName: 'Bash', agentToolInput: 'ls *.ts && cat __init__.py' }
     expect(build({ ...tool, agentLastAssistantMessage: '---' }).body).toBe('Claude finished.')
-    expect(build({ ...tool, agentState: 'blocked' }).body).toBe(
-      'Using Bash: ls *.ts && cat __init__.py'
-    )
+    const blocked = { agentState: 'blocked' as const }
+    expect(
+      build({
+        ...blocked,
+        agentPendingPrompt: { question: '---' },
+        agentLastAssistantMessage: 'Build ok.'
+      }).body
+    ).toBe('Claude needs input.')
+    expect(build({ ...tool, ...blocked }).body).toBe('Using Bash: ls *.ts && cat __init__.py')
     const fail = {
       agentType: 'codex' as const,
       agentTurnOutcome: 'failure' as const,
-      agentFailure: { kind: 'contextFull' as const }
+      agentFailure: { kind: 'contextFull' as const },
+      agentLastAssistantMessage: '**ignored**'
     }
-    expect(build({ ...fail, agentLastAssistantMessage: '**ignored**' }).body).not.toContain(
-      'ignored'
-    )
+    expect(build(fail).body).not.toContain('ignored')
   })
 })

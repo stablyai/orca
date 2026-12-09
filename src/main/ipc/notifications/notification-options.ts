@@ -174,7 +174,7 @@ function buildAgentTaskCompleteRichBody(
     return failure
   }
   const pending = buildAgentPendingBody(args, translate)
-  if (pending) {
+  if (pending !== undefined) {
     return pending
   }
   const reply = args.agentLastAssistantMessage?.trim()
@@ -192,19 +192,21 @@ function buildAgentTaskCompleteRichBody(
 function buildAgentPendingBody(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
-): string | null {
+): string | null | undefined {
   const pending = args.agentPendingPrompt
   if (!pending) {
-    return null
+    return undefined
   }
-  return 'question' in pending
-    ? normalizeNotificationText(
-        markdownPlainText(
-          sliceAtCodeUnitLimit(pending.question ?? '', NOTIFICATION_MARKDOWN_SCAN_LIMIT)
-        ),
-        NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-      ) || null
-    : buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
+  if ('question' in pending) {
+    const raw = pending.question?.trim()
+    return raw
+      ? normalizeNotificationText(
+          markdownPlainText(sliceAtCodeUnitLimit(raw, NOTIFICATION_MARKDOWN_SCAN_LIMIT)),
+          NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+        ) || null
+      : undefined
+  }
+  return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate) ?? undefined
 }
 
 function buildAgentToolBody(

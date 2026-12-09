@@ -5,7 +5,7 @@ import { stripInlineMarkdown } from './markdown-plain-inline'
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
 const LINK_REF_DEF =
-  /^\[([^\]]+)\]:\s+(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
+  /^\[([^\]]+)\]:\s+(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
 const BARE_FENCE_OPENER = /^[ ]{0,3}(?:`{3,}|~{3,})[ \t]*(?:[a-z0-9_+.#-]+[ \t]*)?$/i
 const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])\s+)/
 const TABLE_DELIM_CELL = /^:?-+:?$/
@@ -66,42 +66,48 @@ export function markdownPlainText(markdown: string): string {
 
 function collectBlockLines(markdown: string): BlockLine[] {
   const rawLines = markdown.split(/\r?\n|\r/)
-  const fence = createMarkdownFenceTracker()
+  let fence = createMarkdownFenceTracker()
   const blocks: BlockLine[] = []
   let quoteDepth = 0
-
+  let fenceQuoteDepth = 0
   for (const rawLine of rawLines) {
+    let line = rawLine
+    let depth = 0
+    const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
+    let trimmed = rawLine.trimStart()
+    while (depth < maxDepth && trimmed[0] === '>' && (!trimmed[1] || /[\s>]/.test(trimmed[1]))) {
+      depth += 1
+      trimmed = trimmed.slice(1).trimStart()
+    }
+    if (depth > 0) {
+      line = trimmed
+    }
+    if (fence.insideFence && depth < fenceQuoteDepth) {
+      fence = createMarkdownFenceTracker()
+      fenceQuoteDepth = 0
+      blocks.push({ text: '', isCode: false })
+    }
     const wasInside = fence.insideFence
-    // Emit a paragraph break on fence transitions so empty fences still separate surrounding prose.
-    if (wasInside || rawLines.length > 1 || BARE_FENCE_OPENER.test(rawLine)) {
-      fence.consume(rawLine)
+    if (wasInside || rawLines.length > 1 || BARE_FENCE_OPENER.test(line)) {
+      fence.consume(line)
       if (wasInside !== fence.insideFence) {
-        quoteDepth = 0
+        fenceQuoteDepth = fence.insideFence ? depth : 0
+        quoteDepth = fence.insideFence ? 0 : depth
         blocks.push({ text: '', isCode: false })
         continue
       }
     }
     if (fence.insideFence) {
-      blocks.push({ text: rawLine.trim(), isCode: true })
+      blocks.push({ text: line.trim(), isCode: true })
       continue
-    }
-    let unquoted = rawLine.trim()
-    let depth = 0
-    while (unquoted.startsWith('>') && (unquoted.length === 1 || /[\s>]/.test(unquoted[1]))) {
-      depth += 1
-      unquoted = unquoted.slice(1).trimStart()
     }
     if (depth !== quoteDepth) {
       blocks.push({ text: '', isCode: false })
       quoteDepth = depth
     }
-    const expanded = expandFlattenedTableLine(unquoted)
-    if (expanded) {
-      for (const item of expanded) {
-        blocks.push(item)
-      }
-    } else {
-      blocks.push({ text: unquoted, isCode: false })
+    const unquoted = line.trim()
+    for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
+      blocks.push(item)
     }
   }
   return blocks
@@ -171,9 +177,6 @@ function findTableRows(blocks: readonly BlockLine[]): Set<number> {
       continue
     }
     const pipes = (blocks[i].pipes ??= findUnescapedPipes(blocks[i].text))
-    if (blocks[i].text.startsWith('|') && pipes.length >= 2) {
-      rows.add(i)
-    }
     if (!isTableDelimiter(blocks[i].text, pipes)) {
       continue
     }
@@ -204,28 +207,24 @@ function canBeTableContentRow(line: BlockLine): boolean {
 }
 
 function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
-  const rawCells: string[] = []
-  let cellStart = 0
+  const raw: string[] = []
+  let s = 0
   for (const pipe of pipes) {
-    rawCells.push(trimmed.slice(cellStart, pipe))
-    cellStart = pipe + 1
+    raw.push(trimmed.slice(s, pipe))
+    s = pipe + 1
   }
-  rawCells.push(trimmed.slice(cellStart))
-  const start = trimmed.startsWith('|') && !rawCells[0].trim() ? 1 : 0
-  const dropEnd =
-    rawCells.length > start && !rawCells.at(-1)!.trim() && pipes.at(-1) === trimmed.length - 1
-  return rawCells.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
+  raw.push(trimmed.slice(s))
+  const start = trimmed.startsWith('|') && !raw[0].trim() ? 1 : 0
+  const dropEnd = raw.length > start && !raw.at(-1)!.trim() && pipes.at(-1) === trimmed.length - 1
+  return raw.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
 }
 
 function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
   const cells = pipes.length > 0 ? splitTableCells(trimmed, pipes) : []
-  if (cells.length === 0) {
-    return false
-  }
   const hasOuterPipes = trimmed.startsWith('|') && pipes.at(-1) === trimmed.length - 1
   return cells.length === 1
     ? (hasOuterPipes ? TABLE_DELIM_CELL : TABLE_SINGLE_DELIM_CELL).test(cells[0])
-    : cells.every((cell) => TABLE_DELIM_CELL.test(cell))
+    : cells.length > 1 && cells.every((cell) => TABLE_DELIM_CELL.test(cell))
 }
 
 function formatTableRow(line: BlockLine, refDefs: ReadonlySet<string>): string {
@@ -233,26 +232,24 @@ function formatTableRow(line: BlockLine, refDefs: ReadonlySet<string>): string {
   return isTableDelimiter(line.text, pipes)
     ? ''
     : splitTableCells(line.text, pipes)
-        .map((c) => stripInlineMarkdown(c, refDefs))
+        .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs))
         .join(' ')
 }
 
 function stripTrailingHeadingHashes(text: string): string {
-  const trimmed = text.trimEnd()
-  let end = trimmed.length
-  while (end > 0 && trimmed[end - 1] === '#') {
+  const t = text.trimEnd()
+  let end = t.length
+  while (end > 0 && t[end - 1] === '#') {
     end -= 1
   }
-  return end < trimmed.length && end > 0 && /[ \t]/.test(trimmed[end - 1])
-    ? trimmed.slice(0, end).trimEnd()
-    : text
+  return end < t.length && end > 0 && /[ \t]/.test(t[end - 1]) ? t.slice(0, end).trimEnd() : text
 }
 
 function formatBlockPrefixLine(trimmed: string, refDefs: ReadonlySet<string>): string {
   let text = trimmed
   let isHeading = false
   for (;;) {
-    if (text.startsWith('>') && (text.length === 1 || /[\s>]/.test(text[1]))) {
+    if (text[0] === '>' && (!text[1] || /[\s>]/.test(text[1]))) {
       text = text.slice(1).trimStart()
       continue
     }
@@ -266,8 +263,10 @@ function formatBlockPrefixLine(trimmed: string, refDefs: ReadonlySet<string>): s
     if (!list) {
       break
     }
-    const body = text.slice(list[0].length)
-    text = body.replace(/^\[[ xX]\]\s+/, '').trimStart()
+    text = text
+      .slice(list[0].length)
+      .replace(/^\[[ xX]\]\s+/, '')
+      .trimStart()
   }
   return text
     ? stripInlineMarkdown(isHeading ? stripTrailingHeadingHashes(text) : text, refDefs)

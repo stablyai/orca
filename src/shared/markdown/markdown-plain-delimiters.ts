@@ -25,7 +25,6 @@ export function indexCodeSpans(text: string): Map<number, number> {
   }
   const runsByLength = new Map<number, number[]>()
   const runs: { start: number; length: number; escaped: boolean }[] = []
-
   for (let i = 0; i < text.length;) {
     if (text[i] !== '`') {
       i += 1
@@ -47,7 +46,6 @@ export function indexCodeSpans(text: string): Map<number, number> {
     }
     list.push(start)
   }
-
   const cursorByLength = new Map<number, number>()
   let minStart = 0
   for (const { start, length, escaped } of runs) {
@@ -120,7 +118,6 @@ export function classifyDelimiter(text: string, start: number, end: number, char
   const nextIsPunct = PUNCTUATION.test(next)
   const left = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct || CJK.test(prev))
   const right = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct || CJK.test(next))
-
   let canOpen = left
   let canClose = right
   if (char === '~' && count !== 2) {
@@ -135,7 +132,9 @@ export function classifyDelimiter(text: string, start: number, end: number, char
     const nextIsExt = next === '.' && end + 1 < text.length && WORD_CHAR.test(text[end + 1])
     if (
       ((prev === '/' || prev === '\\') && (next === '/' || next === '\\' || nextIsExt)) ||
-      (ASCII_ALNUM.test(prev) && ASCII_ALNUM.test(next))
+      (ASCII_ALNUM.test(prev) &&
+        ASCII_ALNUM.test(next) &&
+        (count === 1 || /\d/.test(prev) || /\d/.test(next)))
     ) {
       return null
     }
@@ -147,7 +146,6 @@ export function classifyDelimiter(text: string, start: number, end: number, char
 export function resolveDelimiters(tokens: InlineToken[]): string {
   const openers: OpenerEntry[] = []
   const openersBottom = new Map<string, number>()
-
   for (let closerIdx = 0; closerIdx < tokens.length; closerIdx += 1) {
     const closer = tokens[closerIdx]
     if (typeof closer === 'string') {
@@ -174,7 +172,6 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
       openers.push({ tokenIndex: closerIdx, token: closer })
     }
   }
-
   return tokens
     .map((t) => (typeof t === 'string' ? t : t.count > 0 ? t.char.repeat(t.count) : ''))
     .join('')

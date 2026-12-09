@@ -3,32 +3,35 @@ import { markdownPlainText } from './markdown-plain-text'
 
 describe('markdownPlainText', () => {
   const cases: [string, string][] = [
-    ['**Next:** #60604; __Done__; >= 3; *x\n> y*\n>> z*', 'Next: #60604; Done; >= 3; *x y* z*'],
+    ['**Next:** #60604; Build**kite**; __Done__; >= 3', 'Next: #60604; Buildkite; Done; >= 3'],
     ['Use **a.ts\nor b.ts**?\n```ts\n```\n**x\n```ts\n```\ny**', 'Use a.ts or b.ts? **x y**'],
-    ['````\n~~~keep-this\n````', '~~~keep-this'],
+    ['````\n~~~keep-this\n````\n*x\n> y*\n>> z*', '~~~keep-this *x y* z*'],
     [
-      'See [report][r] and [docs][].\n[r]: https://a.co\n[docs]: https://a.co/d',
-      'See report and docs.'
+      '[r][r], [docs][], [g][g]\n[r]: https://a.co\n[docs]: https://a.co/d\n[g]: ./g.md',
+      'r, docs, g'
     ],
     ['已完成**修复** **注意：**🎉**Done**🎉', '已完成修复 注意：🎉Done🎉'],
     ['Updated (**`a.ts`**, **`b.ts`**); ```bash pnpm test', 'Updated (a.ts, b.ts); pnpm test'],
     ['## Summary ##\r\n*unit* _notes_ ~~old~~.\r\n1. Ship', 'Summary unit notes old. Ship'],
-    ['> ## Quoted\n> - [x] **First**\n> - [ ] `second_item`', 'Quoted First second_item'],
     [
-      'Latency (<1ms): [the **report**](https://en.wikipedia.org/wiki/Foo_(bar)), ![Chart](c.png), [d](<https://a.co/x y>), <https://a.co/a_b>, <https://x.com|Slack> (Promise<void>).',
-      'Latency (<1ms): the report, Chart, d, https://a.co/a_b, Slack (Promise<void>).'
+      '> ## Q\n> - [x] **1st**\n> - [ ] `a_b`\n> ~~~sh\n> echo **lit**\n> ~~~',
+      'Q 1st a_b echo **lit**'
+    ],
+    [
+      'Latency (<1ms): [the **r**](https://en.wikipedia.org/wiki/Foo_(bar)), ![C](c.png), [d](<https://a.co/x y>), <https://a.co/a_b>, <https://x.com|Slack> (Promise<void>).',
+      'Latency (<1ms): the r, C, d, https://a.co/a_b, Slack (Promise<void>).'
     ],
     ['Title\n=====\n[1]: https://a.co\n[PR]: https://a.co ok', 'Title [PR]: https://a.co ok'],
     ['Fix:\n```ts\n# c\n- f\na ** b\n```\nDone.', 'Fix: # c - f a ** b Done.'],
     ['Fixed: ```ts const ok = true ``` and ```go build```', 'Fixed: const ok = true and go build'],
     ['Run `cd C:\\repo\\`, `npm i`, `` `tick` ``', 'Run cd C:\\repo\\, npm i, `tick`'],
     [
-      '| S | St |\n| :--- | ---: |\n| A | **Up**<br>v2 |\n| `a | b` | - |\n| x\\|y | ok |',
-      'S St A Up v2 a | b - x|y ok'
+      '| S | St |\n| :--- | ---: |\n| A | **Up**<br>v2 |\n| `a\\|b` | - |\n| x\\|y | ok |',
+      'S St A Up v2 a|b - x|y ok'
     ],
     [
-      'S | V\n- | -\nA | **Down**\n\n[a]: https://a.co|c2\n---|---',
-      'S V A Down [a]: https://a.co c2'
+      'S | V\n- | -\nA | **Down**\n\n[a]: https://a.co|c2\n---|---\n\n| grep a | wc',
+      'S V A Down [a]: https://a.co c2 | grep a | wc'
     ],
     ['## S | A | B | | --- | --- | | 1 | **Up** | ## Next', 'S A B 1 Up Next'],
     ['See [Deploy](https://console.example.com/long/truncated/path', 'See Deploy'],
@@ -51,15 +54,15 @@ describe('markdownPlainText', () => {
     [
       'C:\\r\\.git\\c, \\\\s\\a, path=\\\\s\\a, D:\\a\\_t, "**C:\\r\\.git\\c**", C:\\r\\*.ts, C:\\r\\**\\*.ts, "**https://a.co/a_b**"',
       'C:\\r\\.git\\c, \\\\s\\a, path=\\\\s\\a, D:\\a\\_t, "C:\\r\\.git\\c", C:\\r\\*.ts, C:\\r\\**\\*.ts, "https://a.co/a_b"'
-    ],
-    ['---\n***\n___\n##\n> ', ''],
-    ['```ts\n```', ''],
-    ['![](https://a.co/i.png)', '']
+    ]
   ]
 
   it('strips Markdown syntax while preserving identifiers, globs, math, URLs, and Windows paths', () => {
     for (const [input, expected] of cases) {
       expect(markdownPlainText(input)).toBe(expected)
+    }
+    for (const empty of ['---\n***\n___\n##\n> ', '```ts\n```', '![](https://a.co/i.png)']) {
+      expect(markdownPlainText(empty)).toBe('')
     }
   })
 
