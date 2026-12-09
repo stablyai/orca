@@ -11,10 +11,12 @@ import { readString } from './tool-input-preview'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
 
 // Only known process-exit reasons prove session death; /clear, /resume and unknown reasons do not.
+// Why not 'other': Claude sends it when a signal ends it (a host power-off SIGTERMs every agent
+// seconds before the host dies, #9827). That is no user exit, so it must not retire the resume;
+// the shell's exit status, or the process probe, proves the exit instead.
 const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
   'prompt_input_exit',
   'logout',
-  'other',
   'bypass_permissions_disabled'
 ])
 

@@ -1,5 +1,6 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
+import { isSignalTerminatedExitCode } from '../../../../shared/terminal/shell/signal-terminated-exit-code'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -81,9 +82,14 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
   }
 
   private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
-    // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
-    void this.recheckHookAgentPresenceForPty(ptyId)
-    this.retirePtyAgentLaunchAuthority(ptyId, true)
+    // Why: a host power-off SIGTERMs the agent seconds before the host itself dies (#9827). That is
+    // no user exit, so it must not retire the pane's resume as one; the PTY's loss settles it.
+    const userEnded = !isSignalTerminatedExitCode(exitCode)
+    if (userEnded) {
+      // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
+      void this.recheckHookAgentPresenceForPty(ptyId)
+    }
+    this.retirePtyAgentLaunchAuthority(ptyId, userEnded)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
