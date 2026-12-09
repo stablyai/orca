@@ -130,10 +130,14 @@ export function useNativeChatSurface({
       if (transcript && !transcript.lastResponseCopyText) {
         return
       }
+      // Leave the key to an open subagent sheet (e.g. a Ctrl+C binding still copies its selection).
+      if (root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)) {
+        return
+      }
       e.preventDefault()
       // Immediate: the terminal's window capture listener would otherwise still see the key.
       e.stopImmediatePropagation()
-      if (e.repeat || root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)) {
+      if (e.repeat) {
         return
       }
       const result = transcript?.lastResponseCopyText?.() ?? { status: 'empty' as const }
