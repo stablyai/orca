@@ -277,6 +277,9 @@ export type AcpDialect = {
     update: ToolCallUpdate,
     tool?: AgentJournalToolCallItem
   ): AcpIdleWorkChange | undefined
+  /** Whether a tool update belongs to a running or settled async background job rather than
+   *  blocking foreground work. */
+  toolBackgroundState?(update: ToolCallUpdate): 'running' | 'settled' | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
   /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */
