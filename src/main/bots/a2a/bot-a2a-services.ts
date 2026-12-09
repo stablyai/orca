@@ -33,10 +33,9 @@ export async function botA2aService(runtime: OrcaRuntimeService): Promise<BotA2a
         (botId) =>
           registration.accepting() &&
           runtime.bots.enabled() &&
-          runtime.bots
-            .list()
-            .some((bot) => bot.id === botId && bot.agent === 'claude' && !bot.paused),
-        botA2aExecution(runtime)
+          runtime.bots.list().some((bot) => bot.id === botId && !bot.paused),
+        botA2aExecution(runtime),
+        (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.agent ?? ''
       )
       const changed = () => {
         service.refreshAuthorization()

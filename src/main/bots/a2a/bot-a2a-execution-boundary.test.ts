@@ -24,6 +24,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     })
     const external = (id: string) =>
       db.getBotConversationActsFor(id)?.actsFor.some((asker) => asker.kind === 'external') === true
+    let configuredAgent = 'claude'
     const privateRead = () => {
       throw new Error('Private runtime data accessed')
     }
@@ -38,7 +39,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
           {
             id: 'bot-a',
             name: 'Reviewer',
-            agent: 'claude',
+            agent: configuredAgent,
             folderWorkspaceId: 'bot-home',
             permissionMode: 'full-access',
             hostMcpServers: true
@@ -137,9 +138,13 @@ it('keeps private startup inputs and every tool out of external sessions, includ
         undefined
       )
     ).toThrow('cannot call Orca tools')
+    configuredAgent = 'pi'
+    expect(
+      await wiring.resolveSessionInstructions({ ...record, provider: 'pi' }, directory, null, true)
+    ).toBe('Review code supplied by this client.')
     await expect(
       wiring.resolveSessionInstructions({ ...record, provider: 'codex' }, directory, null, true)
-    ).rejects.toThrow('tool-free Claude')
+    ).rejects.toThrow('published reply-only boundary')
   } finally {
     db.close()
     rmSync(directory, { recursive: true, force: true })

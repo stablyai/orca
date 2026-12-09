@@ -1,3 +1,4 @@
+import { botA2aExecutionSupported } from '../../../../../shared/bots/bot-a2a-execution-policy'
 import { useEffect, useState, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -74,11 +75,19 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
       title={t('bots.a2a.title', 'A2A clients')}
       foot={t(
         'bots.a2a.scope',
-        'External clients receive replies from this Claude bot using only its public description and their conversation. Tools, files, shared memory and other chats are unavailable. Unpublishing revokes every key and context.'
+        'External clients receive replies from this bot using only its public description and their conversation. Tools, files, shared memory and other chats are unavailable. The bot uses its configured runtime without fallback. Unpublishing revokes every key and context.'
       )}
     >
       <SecuritySurface>
         <div className="flex flex-col gap-3 p-3 text-sm">
+          {!botA2aExecutionSupported(bot.agent) ? (
+            <p className="text-muted-foreground">
+              {t(
+                'bots.a2a.unsupported',
+                'The current runtime cannot enforce this publication’s reply-only limits. Discovery and key management remain available, but execution is refused until a supported runtime is configured.'
+              )}
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="text-destructive">
               {error}
@@ -146,10 +155,6 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
                 </>
               ) : null}
             </>
-          ) : bot.agent !== 'claude' ? (
-            <p className="text-muted-foreground">
-              {t('bots.a2a.unsupported', 'A2A publishing is available only for Claude bots.')}
-            </p>
           ) : status ? (
             <form
               className="flex flex-col gap-2"

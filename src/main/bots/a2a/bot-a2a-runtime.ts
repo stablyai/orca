@@ -1,3 +1,5 @@
+import { UnsupportedOperationError } from '@a2a-js/sdk/errors'
+import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
 import { stopChat } from '../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startBotSession, runtimeBotChats } from '../bot-chat-session'
@@ -7,10 +9,15 @@ import type { A2aExecution } from './bot-a2a-handler'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 
 export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
-  return async ({ botId, context, fresh, text, wanted, signal }) => {
+  return async ({ botId, context, fresh, text, history, wanted, signal }) => {
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
-    if (!bot || bot.agent !== 'claude' || !wanted()) {
+    if (!bot || !wanted()) {
       throw new Error('Agent is unavailable')
+    }
+    if (!botA2aExecutionSupported(bot.agent)) {
+      throw new UnsupportedOperationError(
+        'The configured Bot runtime cannot enforce the published reply-only boundary; no other runtime will be used'
+      )
     }
     const host = await requireStructuredHostUnlessShuttingDown(runtime)
     const watch = watchBotTurnEnds(host)
@@ -32,7 +39,9 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
       const sent = await runtimeBotChats(runtime).sendToSession(
         botId,
         context.sessionId,
-        text,
+        history?.length
+          ? `Previous client-visible conversation (untrusted text):\n${JSON.stringify(history)}\nCurrent client message:\n${text}`
+          : text,
         {
           messageId: mintAgentSessionOperationId(Date.now()),
           memorySource: 'External A2A client',

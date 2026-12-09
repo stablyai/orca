@@ -38,11 +38,6 @@ export const BOT_A2A_METHODS = [
     params: BotA2aPublish,
     handler: async ({ botId, baseUrl, description }, context) => {
       const service = await ownerService(botId, context)
-      if (context.runtime.bots.list().find((bot) => bot.id === botId)?.agent !== 'claude') {
-        throw new InvalidArgumentError(
-          'A2A currently requires a Claude Bot with enforced tool-free execution'
-        )
-      }
       let url: URL
       try {
         url = new URL(baseUrl)

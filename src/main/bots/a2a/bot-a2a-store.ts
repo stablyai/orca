@@ -24,7 +24,8 @@ const Context = lazyZodSchema(() =>
     id: z.string(),
     publicationId: z.string(),
     clientId: z.string(),
-    sessionId: z.string()
+    sessionId: z.string(),
+    runtime: z.string().optional()
   })
 )
 const Receipt = lazyZodSchema(() =>
@@ -36,6 +37,7 @@ const Receipt = lazyZodSchema(() =>
     contextId: z.string(),
     replyId: z.string(),
     reply: z.string().optional(),
+    input: z.string().optional(),
     error: z.string().optional()
   })
 )
@@ -219,6 +221,29 @@ export class BotA2aStore {
     )
   }
 
+  conversation(context: A2aContext): { user: string; assistant: string }[] {
+    const turns = this.state.receipts.filter(
+      (entry) =>
+        entry.contextId === context.id &&
+        entry.publicationId === context.publicationId &&
+        entry.clientId === context.clientId &&
+        entry.reply !== undefined
+    )
+    if (turns.some((entry) => entry.input === undefined)) {
+      throw new Error('This context predates portable conversation history; start a new context')
+    }
+    const result: { user: string; assistant: string }[] = []
+    let size = 0
+    for (const entry of turns.toReversed()) {
+      size += entry.input!.length + entry.reply!.length
+      if (size > 96_000) {
+        break
+      }
+      result.unshift({ user: entry.input!, assistant: entry.reply! })
+    }
+    return result
+  }
+
   receipt(key: string): A2aReceipt | undefined {
     return this.state.receipts.find((entry) => entry.key === key)
   }
@@ -248,7 +273,7 @@ export class BotA2aStore {
       await this.save({
         ...this.state,
         contexts: this.state.contexts.some((entry) => entry.id === context.id)
-          ? this.state.contexts
+          ? this.state.contexts.map((entry) => (entry.id === context.id ? context : entry))
           : [...this.state.contexts, context],
         receipts: [...this.state.receipts, receipt]
       })

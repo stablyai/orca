@@ -33002,7 +33002,7 @@
     },
     "a2a": {
       "title": "A2A clients",
-      "scope": "External clients receive replies from this Claude bot using only its public description and their conversation. Tools, files, shared memory and other chats are unavailable. Unpublishing revokes every key and context.",
+      "scope": "External clients receive replies from this bot using only its public description and their conversation. Tools, files, shared memory and other chats are unavailable. The bot uses its configured runtime without fallback. Unpublishing revokes every key and context.",
       "discovery": "Discovery URL",
       "unpublish": "Unpublish",
       "revoke": "Revoke key",
@@ -33014,7 +33014,7 @@
       "originPlaceholder": "https://agent.example.com",
       "description": "Public description and instructions",
       "publish": "Publish for A2A clients",
-      "unsupported": "A2A publishing is available only for Claude bots."
+      "unsupported": "The current runtime cannot enforce this publication’s reply-only limits. Discovery and key management remain available, but execution is refused until a supported runtime is configured."
     }
   },
   "plugins": {

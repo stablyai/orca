@@ -1,10 +1,10 @@
+import { piConversationFiles } from '../history/rpc-conversation-files'
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -72,8 +72,6 @@ export type PiRpcLaunchPartDeps = {
 
 // RPC turns require agent_settled (Pi 0.84+); older versions remain terminal-only.
 export const PI_RPC_MINIMUM_VERSIONS = ['0.84.0'] as const
-// Before 1.5.1 Pi shrinks prompt images but sends steered and follow-up ones as given.
-const PI_SHRINKS_EVERY_IMAGE_VERSION = '1.5.1'
 
 export function resolvePiRpcCommand(
   env: Readonly<Record<string, string>>,
@@ -146,6 +144,7 @@ export function piRpcLaunchPart(
 ): StructuredAgentLaunchPartResolver<PiRpcResolvedLaunch> {
   return async (basis, identity) => {
     const { record } = basis
+    const external = basis.readOnly === 'external-a2a'
     if (process.platform === 'win32' && !isWindowsProcessStartTimeAvailable()) {
       throw new Error('Pi structured sessions require Windows process creation-time proof')
     }
@@ -199,7 +198,17 @@ export function piRpcLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld('pi', launchVersion)
     }
-    const visuals = await basis.visuals()
+    if (
+      external &&
+      (launchVersion.status !== 'ready' ||
+        !hasReachedAppVersion(launchVersion.version, '1.0.4') ||
+        prefixArgs.length > 0)
+    ) {
+      throw new Error(
+        'External Bot execution requires verified Pi 1.0.4 or later without prefix arguments'
+      )
+    }
+    const visuals = external ? null : await basis.visuals()
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
@@ -221,24 +230,27 @@ export function piRpcLaunchPart(
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
-    if (deps.managedExtensionsEnabled?.()) {
+    if (!external && deps.managedExtensionsEnabled?.()) {
       piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
     }
-    const backgroundWork = await (
-      deps.ensureBackgroundWorkBridge ??
-      (() =>
-        ensurePiBackgroundWorkBridge((error) =>
-          deps.logger?.warn('Pi chat starts without its background-work bridge', {
-            scope: 'pi-background-work',
-            error
-          })
-        ))
-    )()
+    const backgroundWork = external
+      ? null
+      : await (
+          deps.ensureBackgroundWorkBridge ??
+          (() =>
+            ensurePiBackgroundWorkBridge((error) =>
+              deps.logger?.warn('Pi chat starts without its background-work bridge', {
+                scope: 'pi-background-work',
+                error
+              })
+            ))
+        )()
     return {
       launch: {
         command,
         prefixArgs,
-        fullAccess: deps.resolveFullAccess?.() ?? true,
+        fullAccess: external || (deps.resolveFullAccess?.() ?? true),
+        ...(external ? { externalReplyOnly: true } : {}),
         previous,
         ...(sessionFile || forkFile
           ? { lineage: piConversationFiles(record.providerHandleChain) }
@@ -262,29 +274,14 @@ export function piRpcLaunchPart(
               }
             }
           : {}),
-        ...(launchVersion.status === 'ready' &&
-        hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
+        // Before 1.5.1 Pi shrinks only prompt images.
+        ...(launchVersion.status === 'ready' && hasReachedAppVersion(launchVersion.version, '1.5.1')
           ? { shrinksImages: true as const }
           : {})
       },
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

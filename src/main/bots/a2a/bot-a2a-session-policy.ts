@@ -1,3 +1,4 @@
+import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
 import type { Bot } from '../../../shared/bot-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionRuntimeDeps } from '../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
@@ -46,8 +47,10 @@ export function withBotA2aSessionPolicy(
         return wiring.resolveSessionInstructions(...args)
       }
       const bot = botOfRecord(record)
-      if (!bot || record.provider !== 'claude') {
-        throw new Error('A2A requires a tool-free Claude Bot')
+      if (!bot || !botA2aExecutionSupported(record.provider) || bot.agent !== record.provider) {
+        throw new Error(
+          'The configured Bot runtime cannot enforce the published reply-only boundary'
+        )
       }
       return policy.instructions(bot.id)
     },

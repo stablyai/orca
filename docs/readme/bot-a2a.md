@@ -1,14 +1,13 @@
 # Publish a Bot for A2A clients
 
-A2A publishing is off by default. This implementation supports reply-only Claude
-Bots through the A2A 1.0 JSON-RPC binding. An external caller can supply text (for
+A2A publishing is off by default. Publishing belongs to the Bot, independently of its configured runtime, through the A2A 1.0 JSON-RPC binding. An external caller can supply text (for
 example, a diff to review), receive a reply, and continue its own conversation.
 It cannot run tools or use the Bot's private instructions, memory, files, skills,
 connectors, workers, items, or other conversations.
 
 ## Setup
 
-1. Choose a Claude Bot and open **Sharing → A2A clients** in the owner's Orca.
+1. Choose a Bot and open **Sharing → A2A clients** in the owner's Orca.
 2. Enter the HTTPS origin that already routes to this host's Orca HTTP/WebSocket
    listener. Configure TLS and the reverse proxy yourself; publishing does not
    open a firewall, create a tunnel, or make a private listener public. HTTP is
@@ -33,16 +32,37 @@ URL and call `sendMessage`; no Orca pairing or custom protocol client is require
 Each key is scoped to one publication of one Bot. Context IDs are bound to that
 key and publication. Reusing another key's context, even for the same Bot, fails.
 External sessions carry an explicit non-owner identity, have no host tab, and use
-the existing tool-free host policy with Claude's tools disabled, strict MCP
-configuration, disabled hooks, no filesystem settings or automatic memory, and
-an explicit Orca RPC refusal. They retain only their own conversation transcript.
-Other providers are refused: their startup configuration, inherited context and
-tool enforcement have not been verified for this boundary.
+the shared reply-only execution policy and an explicit Orca RPC refusal. The
+currently configured runtime must enforce that same grant before it can execute.
+There is no silent provider fallback. The runtime integrations below enforce the
+boundary differently; ordinary guest/team-share chat is not a substitute, because
+it can load the Bot's normal instructions and tools.
+
+| Configured runtime | External execution                                                                                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude             | Verified version >=2.1.248; literal SDK prompts, no tools/MCP/hooks/skills/plugins, no filesystem settings/automatic memory/connectors.                                                                                    |
+| Pi                 | Verified version >=1.0.4; no tools/MCP/extensions/skills/templates/context files, no project approval, explicit public system prompt and empty append (no APPEND_SYSTEM.md), no inherited launch resources.                |
+| Codex              | Refused: existing feature switches do not eliminate model-defined tools such as `apply_patch`; filesystem preparation can precede approval, and the installed 0.174.0 app-server has no public deny-all tool-policy field. |
+| Other Bot runtimes | Refused until their startup inputs and pre-execution boundary are verified; generic ACP cancellation after `tool_call` is too late to guarantee this grant.                                                                |
+
+The other Bot runtime choices are antigravity, grok, opencode, omp, cursor, hermes,
+copilot, opencode2, kimi, kiro, aug, goose, kilo, mimo-code, gemini, droid,
+qwen-code, cline, devin, codebuddy, dsh and qoder-cn. They remain publishable and
+revocable, but `SendMessage` returns `UnsupportedOperationError` (-32004). This
+is an integration limit, not permission to route their requests through Claude.
+
+A runtime change preserves the discovery URL, publication and keys. In-flight
+requests are interrupted. A subsequent turn on a supported runtime creates a
+fresh internal session and carries only this client's recorded input/reply pairs
+(up to the most recent 96,000 characters), keeping its A2A `contextId`. No private
+provider state crosses runtimes. Contexts created before portable history was
+recorded must start a new context when switching; same-runtime follow-up still
+works. Unsupported runtimes preserve discovery and revocation and reject new
+execution. Returning to a supported runtime can continue the retained context.
 
 Revoking a key removes its A2A contexts/receipts and interrupts active requests.
 Unpublishing revokes all keys and contexts, including clients with cached cards.
-Pausing, deleting, changing to an unsupported provider, or shutting down the host
-also makes the endpoint unavailable. Cancellation cannot undo work already
+Pausing, deleting, or shutting down the host also makes execution unavailable. Cancellation cannot undo work already
 completed; this initial implementation deliberately provides no external tools.
 Existing local conversation transcripts are retained by Orca's usual journal
 lifecycle; revocation is not transcript deletion.
@@ -78,7 +98,7 @@ two requests per key run concurrently, with one active request per context.
   excluded; ordinary local sessions keep their existing configuration.
 - The SDK integration tests use real loopback HTTP and the independent official
   A2A client. The runtime test adds real Bot session creation, delivery and reply
-  attribution with a scripted provider. This is not live Claude inference.
+  attribution through real Claude and Pi runtime adapters with scripted provider replies. Claude uses an actual synthetic child process; Pi uses its scripted transport. This is not live model inference. Codex is exercised as a refused runtime, not as successful inference.
 - Startup security tests exercise actual Bot prompt construction and Claude
   launch options against synthetic owner/client data; no real Bot is published
   and no live owner credentials are used.
@@ -87,3 +107,10 @@ Protocol reference: [A2A 1.0 specification](https://a2a-protocol.org/v1.0.0/spec
 Claude's [SDK filesystem settings documentation](https://code.claude.com/docs/en/agent-sdk/claude-code-features)
 explains why disabling tools alone is insufficient: filesystem settings, automatic
 memory and inherited connectors need separate controls.
+
+Runtime-control references: [Pi CLI flags](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/src/cli/args.ts),
+[Pi resource loading](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/src/core/resource-loader.ts),
+[Codex tool registration](https://github.com/openai/codex/blob/4c4f82e5fbd9fbbfa310010b9ac8c4871b58b258/codex-rs/core/src/tools/spec_plan.rs),
+and [Codex patch preparation before approval](https://github.com/openai/codex/blob/4c4f82e5fbd9fbbfa310010b9ac8c4871b58b258/codex-rs/core/src/tools/handlers/apply_patch.rs).
+A broader tool/filesystem grant would require a separate owner-visible publication
+contract or a host sandbox, not removal of these guards.

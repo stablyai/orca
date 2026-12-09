@@ -28,6 +28,7 @@ export type PiRpcLaunchOptions = {
   forkFile?: string
   /** Appended to Pi's own system prompt; a path keeps the text clear of argument-length limits. */
   instructionsFile?: string
+  externalReplyOnly?: boolean
   /** Skill folders loaded beside Pi's own. */
   skillDirs?: readonly string[]
   /** Absent: every tool Pi has. */
@@ -129,6 +130,18 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
   ) {
     throw new Error('Pi fork requires one source session file')
   }
+  if (
+    options.externalReplyOnly &&
+    ((options.prefixArgs?.length ?? 0) > 0 ||
+      (options.extraArgs?.length ?? 0) > 0 ||
+      options.backgroundWork ||
+      options.botTools ||
+      options.skillDirs?.length ||
+      !options.instructionsFile ||
+      options.tools !== 'none')
+  ) {
+    throw new Error('External Bot execution refuses inherited Pi launch resources')
+  }
   const args = [...(options.extraArgs ?? [])]
   const selection =
     options.tools &&
@@ -181,7 +194,25 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       '--mode',
       'rpc',
       ...args,
-      ...(options.instructionsFile ? ['--append-system-prompt', options.instructionsFile] : []),
+      ...(options.instructionsFile
+        ? [
+            options.externalReplyOnly ? '--system-prompt' : '--append-system-prompt',
+            options.instructionsFile
+          ]
+        : []),
+      ...(options.externalReplyOnly
+        ? [
+            '--no-extensions',
+            '--no-skills',
+            '--no-prompt-templates',
+            '--no-themes',
+            '--no-context-files',
+            '--no-approve',
+            // Empty explicit append suppresses APPEND_SYSTEM.md discovery.
+            '--append-system-prompt',
+            ''
+          ]
+        : []),
       ...(options.skillDirs ?? []).flatMap((dir) => ['--skill', dir]),
       // Plain names replace the whole selection, a resumed session's included, and leave MCP tools undeclared.
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),

@@ -1,3 +1,4 @@
+import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
 import { randomUUID } from 'node:crypto'
 import { AgentCard, Message, Role, type SendMessageRequest } from '@a2a-js/sdk'
 import type { A2ARequestHandler } from '@a2a-js/sdk/server'
@@ -15,6 +16,7 @@ export type A2aExecution = (input: {
   context: A2aContext
   fresh: boolean
   text: string
+  history?: { user: string; assistant: string }[]
   wanted: () => boolean
   signal: AbortSignal
 }) => Promise<string>
@@ -60,7 +62,8 @@ export class BotA2aHandler {
   constructor(
     readonly store: BotA2aStore,
     private readonly available: (botId: string) => boolean,
-    private readonly execute: A2aExecution
+    private readonly execute: A2aExecution,
+    private readonly runtimeOf: (botId: string) => string = () => 'claude'
   ) {
     this.unsubscribe = store.onChange(() => this.refreshAuthorization())
   }
@@ -117,7 +120,9 @@ export class BotA2aHandler {
     clientId: string,
     params: SendMessageRequest
   ): Promise<Message> {
+    const runtime = this.runtimeOf(publication.botId)
     const wanted = () =>
+      this.runtimeOf(publication.botId) === runtime &&
       !this.abort.signal.aborted &&
       this.isAvailable(publication.botId) &&
       this.store.authorized(publication, clientId)
@@ -178,12 +183,21 @@ export class BotA2aHandler {
       }
       throw new Error(existing.error ?? 'Execution was interrupted; it will not be repeated')
     }
-    const context = message.contextId
+    if (!botA2aExecutionSupported(runtime)) {
+      throw new UnsupportedOperationError(
+        'The configured Bot runtime cannot enforce the published reply-only boundary; no other runtime will be used'
+      )
+    }
+    const previous = message.contextId
       ? this.store.context(message.contextId, publication.id, clientId)
       : { id: randomUUID(), sessionId: randomUUID(), publicationId: publication.id, clientId }
-    if (!context) {
+    if (!previous) {
       throw new RequestMalformedError('Context is unavailable')
     }
+    const switched = (previous.runtime ?? 'claude') !== runtime
+    const fresh = !message.contextId || switched
+    const history = switched ? this.store.conversation(previous) : undefined
+    const context = { ...previous, runtime, ...(switched ? { sessionId: randomUUID() } : {}) }
     if (
       this.busy.has(context.id) ||
       [...this.active.values()].filter((entry) => entry.clientId === clientId).length >= 2
@@ -196,7 +210,8 @@ export class BotA2aHandler {
       clientId,
       fingerprint,
       contextId: context.id,
-      replyId: randomUUID()
+      replyId: randomUUID(),
+      input: text
     }
     this.busy.add(context.id)
     const abort = new AbortController()
@@ -207,7 +222,8 @@ export class BotA2aHandler {
         this.execute({
           botId: publication.botId,
           context,
-          fresh: !message.contextId,
+          fresh,
+          history,
           text,
           wanted,
           signal: AbortSignal.any([this.abort.signal, abort.signal])
@@ -233,7 +249,7 @@ export class BotA2aHandler {
             {
               error: 'Execution did not return an isolated reply; it will not be repeated'
             },
-            message.contextId ? undefined : context.id
+            fresh ? context.id : undefined
           )
         } catch {
           /* The admitted receipt remains non-replayable. */
