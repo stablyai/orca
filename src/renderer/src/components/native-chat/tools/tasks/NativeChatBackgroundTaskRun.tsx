@@ -10,7 +10,6 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { sayBackgroundTaskTranslated } from './background-task-words-text'
-import { KIND_ICONS } from './background-task-kind-icons'
 
 /** Mounted only while open, so collapsed rows never lay out captured output. */
 function CommandOutputPanel({
@@ -64,14 +63,18 @@ export function NativeChatBackgroundTaskRun({
   const failed = row.dotState === 'failed'
   const disclosure = useNativeChatDisclosure(`background-task:${block.taskId}`, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
-  const Icon = KIND_ICONS[row.kind]
   const commandOutput = row.commandOutput
   const discloses = commandOutput !== null && showsCommand
   const open = !showsCommand || disclosure.open
+  const failedLastLine = failed && !open ? row.commandOutputLastLine : null
+  // Detail lines sit 4px under the title, 2px apart.
+  const detailGap = (above: boolean) => (above ? 'mt-0.5' : 'mt-1')
   const header = (
     <>
-      <Icon aria-hidden="true" className="size-3.5 shrink-0 text-chat-foreground-faint" />
-      <AgentStateDot state={row.dotState} size="sm" title={null} />
+      {/* The status dot holds the transcript's 14px icon column, so the title meets the text column. */}
+      <span className="flex w-3.5 shrink-0 justify-center">
+        <AgentStateDot state={row.dotState} size="sm" title={null} />
+      </span>
       <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
         {row.label}
       </span>
@@ -81,7 +84,7 @@ export function NativeChatBackgroundTaskRun({
     </>
   )
   return (
-    <div className="min-w-0 py-0.5 font-sans text-sm leading-relaxed text-chat-foreground-faint">
+    <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
       {!discloses ? (
         <div className="flex min-h-6 min-w-0 items-center gap-1.5">{header}</div>
       ) : (
@@ -109,22 +112,24 @@ export function NativeChatBackgroundTaskRun({
       )}
       {row.sentence === null ? null : (
         <p
-          className={cn(
-            'mt-0.5 pl-7 text-xs [overflow-wrap:anywhere]',
-            failed && 'text-destructive'
-          )}
+          className={cn('mt-1 pl-5 text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}
         >
           {row.sentence}
         </p>
       )}
-      {failed && !open && row.commandOutputLastLine ? (
+      {failedLastLine ? (
         // A collapsed failure keeps one line of why; the dot alone would hide the error.
-        <p className="mt-0.5 truncate pl-7 font-mono text-xs text-destructive">
-          {row.commandOutputLastLine}
+        <p
+          className={cn(
+            'truncate pl-5 font-mono text-xs text-destructive',
+            detailGap(row.sentence !== null)
+          )}
+        >
+          {failedLastLine}
         </p>
       ) : null}
       {commandOutput === null ? null : (
-        <div className="pl-7">
+        <div className="pl-5">
           <NativeChatExpandable open={open}>
             <CommandOutputPanel
               command={showsCommand ? row.label : null}
@@ -135,7 +140,14 @@ export function NativeChatBackgroundTaskRun({
         </div>
       )}
       {row.output === null ? null : (
-        <p className="mt-0.5 truncate pl-7 font-mono text-xs text-chat-foreground-faint">
+        <p
+          className={cn(
+            'truncate pl-5 font-mono text-xs text-chat-foreground-faint',
+            detailGap(
+              row.sentence !== null || failedLastLine !== null || (commandOutput !== null && open)
+            )
+          )}
+        >
           {row.output}
         </p>
       )}

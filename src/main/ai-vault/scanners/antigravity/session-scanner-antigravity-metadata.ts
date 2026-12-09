@@ -4,7 +4,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
-export const ANTIGRAVITY_INDEX_MAX_BYTES = 4 * 1024 * 1024
+export const ANTIGRAVITY_INDEX_MAX_BYTES = 32 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
 
 type JsonRecord = Record<string, unknown>
@@ -16,7 +16,7 @@ function record(value: unknown): JsonRecord | null {
 }
 function entries(value: unknown): [string, unknown][] {
   const object = record(value)
-  return object ? Object.entries(object).slice(0, MAX_INDEX_ENTRIES) : []
+  return object ? Object.entries(object).slice(-MAX_INDEX_ENTRIES) : []
 }
 function parse(content: string | null): JsonRecord | null {
   return content && Buffer.byteLength(content) <= ANTIGRAVITY_INDEX_MAX_BYTES

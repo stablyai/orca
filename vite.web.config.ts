@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createShikiWasmAssetPlugin } from './config/build-plugins/shiki-wasm-asset'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import {
   ignoreIneffectiveDynamicImport,
@@ -32,6 +33,7 @@ export default defineConfig({
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
+    createShikiWasmAssetPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
@@ -63,6 +65,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    plugins: () => [createShikiWasmAssetPlugin()],
     rollupOptions: {
       output: { charset: 'ascii' }
     }

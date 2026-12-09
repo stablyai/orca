@@ -35,6 +35,7 @@ export type SearchQueryRowProps = {
   onQueryChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void
   onClearSearch: () => void
+  onCloseSearch?: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void
   onToggleRegex: () => void
@@ -56,6 +57,7 @@ export function SearchQueryRow({
   onQueryChange,
   onKeyDown,
   onClearSearch,
+  onCloseSearch,
   onToggleCaseSensitive,
   onToggleWholeWord,
   onToggleRegex,
@@ -137,12 +139,16 @@ export function SearchQueryRow({
             }
           }}
         >
-          {query ? (
+          {query || onCloseSearch ? (
             // Why: in a near-minimum sidebar the query needs the room; Escape still clears.
             <span className="mr-1 flex @max-[240px]:hidden">
               <ToggleButton
-                onClick={onClearSearch}
-                title={t('auto.components.right.sidebar.SearchQueryRow.clearLabel', 'Clear search')}
+                onClick={query ? onClearSearch : onCloseSearch!}
+                title={
+                  query
+                    ? t('auto.components.right.sidebar.SearchQueryRow.clearLabel', 'Clear search')
+                    : t('auto.components.railPage.closeSearch', 'Close search')
+                }
               >
                 <X className="size-3" />
               </ToggleButton>

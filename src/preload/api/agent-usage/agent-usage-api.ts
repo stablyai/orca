@@ -21,11 +21,13 @@ import type {
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
   AntigravityTargetUsageRead,
+  ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
-  RuntimeTargetUsageRead
+  RuntimeTargetUsageRead,
+  UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type UsageProviderSnapshot = {
@@ -74,10 +76,12 @@ export type RateLimitsApi = {
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
+  useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
-  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean) => Promise<void>
-  fetchInactiveCodexAccounts: () => Promise<void>
+  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
+  fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
+  refreshKimi: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
   refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>

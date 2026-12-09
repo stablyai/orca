@@ -26,6 +26,8 @@ export type CodexRolloutDeleteKeptCounts = {
   stillAllowedFalse: number
   protectedRoot: number
   unreadable: number
+  spawnedChild: number
+  codexReconciliationSkipped: number
 }
 
 export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCounts {
@@ -41,7 +43,9 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
     changedMidCheck: 0,
     stillAllowedFalse: 0,
     protectedRoot: 0,
-    unreadable: 0
+    unreadable: 0,
+    spawnedChild: 0,
+    codexReconciliationSkipped: 0
   }
 }
 

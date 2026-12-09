@@ -11,6 +11,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
+import { PopoverLayerContext } from './popover-layer-context'
 
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
@@ -190,31 +191,35 @@ function PopoverContent({
     <PortalContainerContext value={container}>
       <PopoverPrimitive.Portal container={container ?? undefined}>
         <OverlayFocusScope value={scope}>
-          <PopoverPrimitive.Content
-            data-slot="popover-content"
-            align={align}
-            sideOffset={sideOffset}
-            // Match dropdown surface/border/shadow tokens so popovers remain distinct from the dark canvas.
-            className={cn(
-              'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-              popoverToneVariants({ tone }),
-              wheelScroll && 'popover-wheel-scroll',
-              className
-            )}
-            ref={focusScopeRef}
-            // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
-            style={
-              {
-                ...style,
-                WebkitAppRegion: 'no-drag'
-              } as React.CSSProperties
-            }
-            onWheel={handleConsumerWheel}
-            onWheelCapture={handleConsumerWheelCapture}
-            {...props}
-            onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)}
-            onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-          />
+          <PopoverLayerContext value>
+            <PopoverPrimitive.Content
+              data-slot="popover-content"
+              align={align}
+              sideOffset={sideOffset}
+              // Match dropdown surface/border/shadow tokens so popovers remain distinct from the dark canvas.
+              className={cn(
+                'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                popoverToneVariants({ tone }),
+                wheelScroll && 'popover-wheel-scroll',
+                className
+              )}
+              ref={focusScopeRef}
+              // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
+              style={
+                {
+                  ...style,
+                  WebkitAppRegion: 'no-drag'
+                } as React.CSSProperties
+              }
+              onWheel={handleConsumerWheel}
+              onWheelCapture={handleConsumerWheelCapture}
+              {...props}
+              onCloseAutoFocus={(event) =>
+                handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
+              }
+              onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
+            />
+          </PopoverLayerContext>
         </OverlayFocusScope>
       </PopoverPrimitive.Portal>
     </PortalContainerContext>
