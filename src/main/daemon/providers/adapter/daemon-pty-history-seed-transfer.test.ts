@@ -243,6 +243,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
         ptyController: {
           write: () => true,
           kill: () => true,
+          getForegroundProcess: (id) => adapter.getForegroundProcess(id),
           claimStablePaneCreate: () => claimRuntimePaneCreate(paneOwner),
           stopAndWait: (id, opts) => stopAndWaitPtyFromRuntimeController(deps, id, opts)
         },
@@ -338,6 +339,7 @@ describe.skipIf(process.platform === 'win32')('historySeedFromSessionId transfer
       id,
       opts
     ) {
+      // ast-grep-ignore: test-no-real-time-wait -- Inject a kill reply delayed past the old 1 ms timeout.
       await delay(50)
       return kill.call(this, id, opts)
     })
