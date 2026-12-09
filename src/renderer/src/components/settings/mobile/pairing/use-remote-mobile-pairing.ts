@@ -19,6 +19,9 @@ import {
 } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
+const MAX_SAME_EXPIRY_RETRIES = 2
+const SAME_EXPIRY_RETRY_LEAD_MS = 95_000
+
 async function encodeQrInRenderer(
   pairingUrl: string
 ): Promise<{ qrDataUrl: string | null; qrSize: number | null }> {
@@ -68,6 +71,8 @@ export function useRemoteMobilePairing(args: {
   const [devices, setDevices] = useState<PairedMobileDevice[]>([])
   const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
   const requestIdRef = useRef(0)
+  const lastOfferExpiryRef = useRef<number | null>(null)
+  const sameExpiryRetriesRef = useRef(0)
   const liveRef = useRef({ connected, capable, deviceCount: 0 })
   const account = useBotHostOrcaAccount(hostId, capable && connected)
   const prevAccountStateRef = useRef(account?.state)
@@ -88,11 +93,15 @@ export function useRemoteMobilePairing(args: {
     liveRef.current = { connected, capable, deviceCount: devices.length }
     if (!connected || !capable) {
       requestIdRef.current += 1
+      lastOfferExpiryRef.current = null
+      sameExpiryRetriesRef.current = 0
     }
   }, [connected, capable, devices.length])
 
   const clearOffer = useCallback(() => {
     requestIdRef.current += 1
+    lastOfferExpiryRef.current = null
+    sameExpiryRetriesRef.current = 0
     setOffer(null)
     setUnavailable(null)
     setLoading(false)
@@ -131,7 +140,9 @@ export function useRemoteMobilePairing(args: {
   }, [capable, connected, loadDevices])
 
   const generateOffer = useCallback(
-    async (opts: { rotate?: boolean; mode?: MobilePairingConnectionMode } = {}) => {
+    async (
+      opts: { rotate?: boolean; mode?: MobilePairingConnectionMode; fromExpiry?: boolean } = {}
+    ) => {
       if (!capable || !connected) {
         return
       }
@@ -158,11 +169,25 @@ export function useRemoteMobilePairing(args: {
           if (!isActive()) {
             return
           }
+          const prevExpiry = lastOfferExpiryRef.current
+          const unchanged =
+            opts.fromExpiry === true &&
+            prevExpiry != null &&
+            result.offerExpiresAt != null &&
+            result.offerExpiresAt <= prevExpiry
+          let qrExpiresAt = result.offerExpiresAt
+          if (unchanged && sameExpiryRetriesRef.current < MAX_SAME_EXPIRY_RETRIES) {
+            sameExpiryRetriesRef.current += 1
+            qrExpiresAt = Date.now() + SAME_EXPIRY_RETRY_LEAD_MS
+          } else if (!unchanged) {
+            sameExpiryRetriesRef.current = 0
+            lastOfferExpiryRef.current = result.offerExpiresAt
+          }
           setOffer({
             qrDataUrl: encoded.qrDataUrl,
             qrSize: encoded.qrSize,
             pairingUrl: result.pairingUrl,
-            qrExpiresAt: result.offerExpiresAt,
+            qrExpiresAt,
             direct: result.direct,
             qrError: encoded.qrDataUrl === null
           })
@@ -265,7 +290,7 @@ export function useRemoteMobilePairing(args: {
 
   usePairingOfferExpiry(
     connected && capable ? (offer?.qrExpiresAt ?? null) : null,
-    () => void generateOffer()
+    () => void generateOffer({ fromExpiry: true })
   )
 
   useMobilePairingDevicePolling({
