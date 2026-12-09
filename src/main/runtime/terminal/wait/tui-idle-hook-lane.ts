@@ -136,12 +136,12 @@ export function evaluateHookTurn(
     return null
   }
   const turn = readHookTurn()
-  // Why only a done for `turn-end`: an end that posts nothing leaves the row working forever.
-  if (authority === 'turn-end' && turn?.state !== 'done') {
-    return null
-  }
   if (turn?.blockedReason) {
     return { kind: 'blocked', reason: turn.blockedReason }
+  }
+  // Why ignore non-blocking `working` for `turn-end`: an end that posts nothing leaves the row working forever.
+  if (authority === 'turn-end' && turn?.state !== 'done' && turn?.state !== 'permission') {
+    return null
   }
   switch (turn?.state) {
     case undefined:
