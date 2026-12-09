@@ -17,9 +17,6 @@ vi.mock('@/lib/bot-access-requests', () => ({
 vi.mock('@/lib/bot-host-orca-account', () => ({ useBotHostOnOwnAccount: () => true }))
 vi.mock('./bot-access-confirm', () => ({ useConfirmBotAccess: () => async () => true }))
 vi.mock('./orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
-vi.mock('./use-bot-access-place', () => ({
-  useBotAccessPlace: () => ({ computer: 'this computer', there: 'here', local: true, named: null })
-}))
 vi.mock('./use-bot-host-label', () => ({ useBotHostLabel: () => null }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 

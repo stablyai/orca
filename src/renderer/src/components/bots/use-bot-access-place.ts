@@ -4,6 +4,8 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { botHostMachineName } from '@/lib/bot-host-status'
 import type { AppState } from '@/store/types'
+import { useAppStore } from '@/store'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { BOT_ACCESS_COPY, botAccessPlace } from '../../../../shared/bots/bot-access-copy'
 import {
   toRuntimeExecutionHostId,
@@ -41,6 +43,18 @@ export function placeFor(
     t(`bots.access.${id}`, BOT_ACCESS_COPY[id])
   )
   return { ...place, local: here, named: here ? null : name?.trim() || null }
+}
+
+/**
+ * `placeFor`'s `named`, read once from the store when a message needs it (a failed answer), instead of
+ * subscribing every list to host updates: the paired host's verified name, or null for this computer
+ * or a name not known yet.
+ */
+export function readBotAccessNamedHost(hostId: ExecutionHostId): string | null {
+  if (hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()) {
+    return null
+  }
+  return serverName(useAppStore.getState(), readRuntimeStatuses(), hostId)?.trim() || null
 }
 
 export function useBotAccessPlace(hostId: ExecutionHostId): BotAccessPlaceWords {
