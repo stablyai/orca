@@ -19,12 +19,13 @@ const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
 
 // Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
 const KNOWN_FENCE_LANGUAGES = new Set(
-  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala sh shell solidity sql svelte swift terraform tex text toml ts tsx txt vue xml yaml yml zig zsh'.split(
+  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala scss sh shell solidity sql svelte swift terraform tex text toml ts tsx txt typescript vue xml yaml yml zig zsh'.split(
     ' '
   )
 )
 
-type ParenMeta = { close: number; firstAfterSpace: number; angleWrapped: boolean }
+type ParenMeta = { close: number; afterSpace: number; angle: boolean }
+type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
 
 function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
@@ -39,12 +40,12 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
-function stripInlineMarkdownImpl(text: string, depth: number): string {
+export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>, depth = 0) {
   if (!text) {
     return ''
   }
   const codeSpans = indexCodeSpans(text)
-  const { closeBracket, parenMeta } = precomputeLinkDelimiters(text, codeSpans)
+  const { closeBracket, parenMeta } = precomputeLinks(text, codeSpans, Boolean(refDefs?.size))
   let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
   for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
     if (WHITESPACE.test(text[i])) {
@@ -53,39 +54,31 @@ function stripInlineMarkdownImpl(text: string, depth: number): string {
     }
   }
   const tokens: InlineToken[] = []
-  const pushText = (value: string): void => {
-    if (!value) {
-      return
-    }
-    const last = tokens.at(-1)
-    if (last?.kind === 'text') {
-      last.text += value
-    } else {
-      tokens.push({ kind: 'text', text: value })
-    }
-  }
 
   for (let index = 0; index < text.length;) {
     const ch = text[index]
 
-    // Keep Windows drive/UNC paths (including globs like `C:\repo\*.ts`) verbatim before backslash unescaping.
-    const startsWinPath =
-      (ch === '\\' && text[index + 1] === '\\') ||
-      (ASCII_ALNUM.test(ch) &&
-        text[index + 1] === ':' &&
-        text[index + 2] === '\\' &&
-        (index === 0 || !ASCII_ALNUM.test(text[index - 1])))
-    if (startsWinPath) {
-      const cleanPath = trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
-      if (cleanPath) {
-        pushText(cleanPath)
-        index += cleanPath.length
+    // Keep Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs verbatim before escaping/delimiters.
+    const prevCh = text[index - 1] ?? ''
+    const isWin =
+      (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
+      (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
+    const literalRegex = isWin
+      ? WINDOWS_PATH
+      : (ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)
+        ? BARE_URL
+        : null
+    if (literalRegex) {
+      const literal = trimTrailingEmphasisMarks(execAt(literalRegex, text, index)?.[0] ?? '')
+      if (literal) {
+        tokens.push(literal)
+        index += literal.length
         continue
       }
     }
 
     if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
-      pushText(text[index + 1])
+      tokens.push(text[index + 1])
       index += 2
       continue
     }
@@ -98,32 +91,21 @@ function stripInlineMarkdownImpl(text: string, depth: number): string {
         let code = text.slice(runEnd, spanEnd - runLen)
         if (runLen >= 3) {
           // Flattened multiline fences had `\n``` ` -> trailing space before closer; keep tight inline ` ```go build``` `.
-          code = code.endsWith(' ') ? stripFlattenedFenceLanguage(code) : code.trim()
-        } else if (
-          code.length >= 2 &&
-          code.startsWith(' ') &&
-          code.endsWith(' ') &&
-          /[^ ]/.test(code)
-        ) {
+          code = code.endsWith(' ') ? stripFenceLang(code) : code.trim()
+        } else if (code[0] === ' ' && code.at(-1) === ' ' && /[^ ]/.test(code)) {
           code = code.slice(1, -1)
         }
-        pushText(code)
+        tokens.push(code)
         index = spanEnd
         continue
       }
       if (runLen >= 3) {
-        pushText(stripFlattenedFenceLanguage(text.slice(runEnd)))
+        tokens.push(stripFenceLang(text.slice(runEnd)))
         break
       }
-      const prev = text[index - 1] ?? ''
       const next = text[runEnd] ?? ''
-      if (
-        runLen !== 1 ||
-        (prev && !WHITESPACE.test(prev) && prev !== '(') ||
-        !next ||
-        WHITESPACE.test(next)
-      ) {
-        pushText(text.slice(index, runEnd))
+      if (runLen !== 1 || (prevCh && !/[\s(]/.test(prevCh)) || !next || WHITESPACE.test(next)) {
+        tokens.push(text.slice(index, runEnd))
       }
       index = runEnd
       continue
@@ -131,55 +113,65 @@ function stripInlineMarkdownImpl(text: string, depth: number): string {
 
     if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
       const openBracket = ch === '!' ? index + 1 : index
-      const closeIdx = closeBracket.get(openBracket)
-      if (closeIdx !== undefined && text[closeIdx + 1] === '(') {
-        const openParen = closeIdx + 1
-        const meta = parenMeta.get(openParen)
-        const label = text.slice(openBracket + 1, closeIdx)
-        const valid =
-          meta &&
-          (meta.angleWrapped ||
-            meta.firstAfterSpace === -1 ||
-            `"'(`.includes(text[meta.firstAfterSpace]))
-        if (valid) {
-          pushText(depth < 8 ? stripInlineMarkdownImpl(label, depth + 1) : label)
-          index = meta.close + 1
-          continue
+      const rawClose = closeBracket.get(openBracket)
+      if (rawClose !== undefined) {
+        const closeIdx = rawClose < 0 ? ~rawClose : rawClose
+        const nextCh = text[closeIdx + 1]
+        let linkEnd = -1
+        if (nextCh === '(') {
+          const meta = parenMeta.get(closeIdx + 1)
+          if (
+            meta &&
+            (meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace]))
+          ) {
+            linkEnd = meta.close + 1
+          } else if (
+            !meta &&
+            closeIdx + 2 > lastStopIndex &&
+            TRUNCATED_URL_TAIL.test(text.slice(closeIdx + 2))
+          ) {
+            linkEnd = text.length
+          }
+        } else if (refDefs?.size && nextCh === '[') {
+          const rawRefClose = closeBracket.get(closeIdx + 1)
+          // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
+          if (
+            rawRefClose !== undefined &&
+            rawRefClose >= 0 &&
+            (rawRefClose > closeIdx + 2 || rawClose >= 0)
+          ) {
+            const refText =
+              rawRefClose === closeIdx + 2
+                ? text.slice(openBracket + 1, closeIdx)
+                : text.slice(closeIdx + 2, rawRefClose)
+            if (refDefs.has(refText.trim().toLowerCase())) {
+              linkEnd = rawRefClose + 1
+            }
+          }
         }
-        if (
-          !meta &&
-          openParen + 1 > lastStopIndex &&
-          TRUNCATED_URL_TAIL.test(text.slice(openParen + 1))
-        ) {
-          pushText(depth < 8 ? stripInlineMarkdownImpl(label, depth + 1) : label)
-          break
+        if (linkEnd !== -1) {
+          const label = text.slice(openBracket + 1, closeIdx)
+          tokens.push(depth < 8 ? stripInlineMarkdown(label, refDefs, depth + 1) : label)
+          index = linkEnd
+          continue
         }
       }
     }
 
     if (ch === '<') {
-      const brMatch = execAt(BR_TAG, text, index)
-      const linkMatch = brMatch
-        ? null
-        : (execAt(SLACK_LABELED_LINK, text, index) ?? execAt(AUTOLINK, text, index))
-      if (brMatch || linkMatch) {
-        pushText(brMatch ? ' ' : linkMatch![1].trim())
-        index += (brMatch ?? linkMatch)![0].length
-        continue
-      }
-    }
-
-    if ((ch === 'h' || ch === 'H') && (index === 0 || !ASCII_ALNUM.test(text[index - 1]))) {
-      const url = trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
-      if (url) {
-        pushText(url)
-        index += url.length
+      const match =
+        execAt(BR_TAG, text, index) ??
+        execAt(SLACK_LABELED_LINK, text, index) ??
+        execAt(AUTOLINK, text, index)
+      if (match) {
+        tokens.push(match[1] !== undefined ? match[1].trim() : ' ')
+        index += match[0].length
         continue
       }
     }
 
     // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop mid-line ATX heading marks (`##`..`######`).
-    if (ch === '#' && index > 0 && WHITESPACE.test(text[index - 1])) {
+    if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
       const hashEnd = scanRunEnd(text, index, '#')
       const count = hashEnd - index
       if (count >= 2 && count <= 6 && hashEnd < text.length && WHITESPACE.test(text[hashEnd])) {
@@ -196,22 +188,17 @@ function stripInlineMarkdownImpl(text: string, depth: number): string {
       if (ch === '_' && runEnd - index === 2) {
         const dunderEnd = findDunderEnd(text, index)
         if (dunderEnd !== -1) {
-          pushText(text.slice(index, dunderEnd))
+          tokens.push(text.slice(index, dunderEnd))
           index = dunderEnd
           continue
         }
       }
-      const delim = classifyDelimiter(text, index, runEnd, ch)
-      if (delim) {
-        tokens.push(delim)
-      } else {
-        pushText(text.slice(index, runEnd))
-      }
+      tokens.push(classifyDelimiter(text, index, runEnd, ch) ?? text.slice(index, runEnd))
       index = runEnd
       continue
     }
 
-    pushText(ch)
+    tokens.push(ch)
     index += 1
   }
 
@@ -220,7 +207,7 @@ function stripInlineMarkdownImpl(text: string, depth: number): string {
 
 function trimTrailingEmphasisMarks(value: string): string {
   let end = value.length
-  while (end > 0 && ',.;:!?'.includes(value[end - 1])) {
+  while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
     end -= 1
   }
   const punctStart = end
@@ -230,33 +217,22 @@ function trimTrailingEmphasisMarks(value: string): string {
   return end < punctStart ? value.slice(0, end) : value
 }
 
-function precomputeLinkDelimiters(
-  text: string,
-  codeSpans: ReadonlyMap<number, number>
-): { closeBracket: Map<number, number>; parenMeta: Map<number, ParenMeta> } {
+function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, hasRef: boolean) {
   const closeBracket = new Map<number, number>()
   const parenMeta = new Map<number, ParenMeta>()
-  if (!text.includes('[') || !text.includes('(')) {
+  if (!text.includes('[') || (!text.includes('(') && !hasRef)) {
     return { closeBracket, parenMeta }
   }
-  let nextCloseAngle = -1
-  let nextAfterAngle = -1
-  type ParenFrame = {
-    open: number
-    sawContent: boolean
-    firstSpace: number
-    firstAfterSpace: number
-  }
-  const bracketStack: number[] = []
+  const bracketStack: { open: number; flat: boolean }[] = []
   const parenStack: ParenFrame[] = []
 
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const topParen = parenStack.at(-1)
     if (topParen && ch !== ')' && !WHITESPACE.test(ch)) {
-      topParen.sawContent = true
-      if (topParen.firstSpace !== -1 && topParen.firstAfterSpace === -1) {
-        topParen.firstAfterSpace = index
+      topParen.content = true
+      if (topParen.space !== -1 && topParen.afterSpace === -1) {
+        topParen.afterSpace = index
       }
     }
     const spanEnd = ch === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
@@ -265,56 +241,51 @@ function precomputeLinkDelimiters(
       continue
     }
     if (ch === '[') {
-      bracketStack.push(index)
+      const parent = bracketStack.at(-1)
+      if (parent) {
+        parent.flat = false
+      }
+      bracketStack.push({ open: index, flat: true })
     } else if (ch === ']') {
-      const open = bracketStack.pop()
-      if (open !== undefined) {
-        closeBracket.set(open, index)
+      const frame = bracketStack.pop()
+      if (frame) {
+        closeBracket.set(frame.open, frame.flat ? index : ~index)
       }
     } else if (ch === '(') {
-      if (text[index + 1] === '<') {
-        if (nextCloseAngle < index + 2) {
-          const found = text.indexOf('>', index + 2)
-          nextCloseAngle = found === -1 ? text.length : found
-          nextAfterAngle =
-            nextCloseAngle < text.length ? scanRunEnd(text, nextCloseAngle + 1, ' ') : -1
+      if (text[index - 1] === ']' && text[index + 1] === '<') {
+        let j = index + 2
+        while (j < text.length && text[j] !== '>' && text[j] !== '<' && text[j] !== ')') {
+          j += 1
         }
-        if (nextAfterAngle !== -1 && text[nextAfterAngle] === ')') {
-          parenMeta.set(index, { close: nextAfterAngle, firstAfterSpace: -1, angleWrapped: true })
-          index = nextAfterAngle + 1
+        const close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1
+        if (close !== -1 && text[close] === ')') {
+          parenMeta.set(index, { close, afterSpace: -1, angle: true })
+          index = close + 1
           continue
         }
       }
-      parenStack.push({ open: index, sawContent: false, firstSpace: -1, firstAfterSpace: -1 })
+      parenStack.push({ open: index, content: false, space: -1, afterSpace: -1 })
     } else if (ch === ')') {
       const frame = parenStack.pop()
       if (frame) {
-        parenMeta.set(frame.open, {
-          close: index,
-          firstAfterSpace: frame.firstAfterSpace,
-          angleWrapped: false
-        })
+        parenMeta.set(frame.open, { close: index, afterSpace: frame.afterSpace, angle: false })
         const parent = parenStack.at(-1)
-        if (parent && parent.firstSpace === -1 && frame.firstSpace !== -1) {
-          parent.firstSpace = frame.firstSpace
-          parent.firstAfterSpace = frame.firstAfterSpace
+        if (parent && parent.space === -1 && frame.space !== -1) {
+          parent.space = frame.space
+          parent.afterSpace = frame.afterSpace
         }
       }
-    } else if (topParen?.sawContent && topParen.firstSpace === -1 && WHITESPACE.test(ch)) {
-      topParen.firstSpace = index
+    } else if (topParen?.content && topParen.space === -1 && WHITESPACE.test(ch)) {
+      topParen.space = index
     }
     index += 1
   }
   return { closeBracket, parenMeta }
 }
 
-function stripFlattenedFenceLanguage(content: string): string {
-  const match = FLATTENED_FENCE_LANG.exec(content)
-  return match && KNOWN_FENCE_LANGUAGES.has(match[1].toLowerCase())
-    ? content.slice(match[0].length).trim()
-    : content.trim()
-}
-
-export function stripInlineMarkdown(text: string): string {
-  return stripInlineMarkdownImpl(text, 0)
+function stripFenceLang(content: string): string {
+  const m = FLATTENED_FENCE_LANG.exec(content)
+  return (
+    m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase()) ? content.slice(m[0].length) : content
+  ).trim()
 }

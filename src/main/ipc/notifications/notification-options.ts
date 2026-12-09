@@ -11,7 +11,7 @@ import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
 import {
   hasSlackMentionMarkup,
-  slackMentionsPlainText
+  transformWithPlainSlackMentions
 } from '../../../shared/connectors/slack-message-markup'
 import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -177,14 +177,13 @@ function buildAgentTaskCompleteRichBody(
   if (pending) {
     return pending
   }
-  // Resolve Slack mentions before stripping Markdown so notification banners read as plain text.
   const reply = args.agentLastAssistantMessage?.trim()
   if (reply) {
     const bounded = sliceAtCodeUnitLimit(reply, NOTIFICATION_MARKDOWN_SCAN_LIMIT)
-    const plain = markdownPlainText(
-      args.agentRepliesInSlack ? slackMentionsPlainText(bounded) : bounded
-    )
-    // A markup-only reply (e.g. a horizontal rule) falls back to the status line, not an older tool call.
+    const plain = args.agentRepliesInSlack
+      ? transformWithPlainSlackMentions(bounded, markdownPlainText)
+      : markdownPlainText(bounded)
+    // Markup-only replies (e.g. a horizontal rule) fall back to the status line, not an older tool call.
     return normalizeNotificationText(plain, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null
   }
   return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mobilePushAlertContent } from '../../../shared/notifications/mobile-push-alert'
 import { buildNotificationOptions } from './notification-options'
 
-const done = (extra: Partial<Parameters<typeof buildNotificationOptions>[0]>) =>
+const build = (extra: Partial<Parameters<typeof buildNotificationOptions>[0]>) =>
   buildNotificationOptions({
     source: 'agent-task-complete',
     agentType: 'claude',
@@ -11,67 +11,53 @@ const done = (extra: Partial<Parameters<typeof buildNotificationOptions>[0]>) =>
   })
 
 describe('buildNotificationOptions', () => {
-  it('strips Markdown from assistant replies before the 180-character truncation for desktop and phone push', () => {
+  it('strips Markdown from assistant replies before 180-char truncation for desktop and phone push', () => {
     const longUrl = `https://example.com/${'segment/'.repeat(30)}report`
-    const result = done({
+    const result = build({
       agentLastAssistantMessage: `## Summary\n- **Next:** review [the report](${longUrl}) and check \`foo_bar_baz\``
     })
-    expect(result.body).toBe('Summary Next: review the report and check foo_bar_baz')
-
-    expect(
-      mobilePushAlertContent({
-        type: 'notification',
-        source: 'agent-task-complete',
-        agentState: 'done',
-        notificationSeq: 1,
-        notificationEpoch: 'epoch-1',
-        ...result
-      })?.body
-    ).toBe('Summary Next: review the report and check foo_bar_baz')
-
-    const longPlain = done({ agentLastAssistantMessage: `**Done:** ${'word '.repeat(50)}` })
-    expect(longPlain.body.length).toBe(180)
-    expect(longPlain.body.startsWith('Done: word ') && longPlain.body.endsWith('…')).toBe(true)
+    const expected = 'Summary Next: review the report and check foo_bar_baz'
+    expect(result.body).toBe(expected)
+    const alert = mobilePushAlertContent({
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'done',
+      notificationSeq: 1,
+      notificationEpoch: 'e1',
+      ...result
+    })
+    expect(alert?.body).toBe(expected)
+    const longPlain = build({ agentLastAssistantMessage: `**Done:** ${'word '.repeat(50)}` }).body
+    expect(longPlain.length).toBe(180)
+    expect(longPlain.startsWith('Done: word ') && longPlain.endsWith('…')).toBe(true)
   })
 
-  it('resolves Slack mentions and labeled links before stripping Markdown', () => {
-    const result = done({
+  it('resolves Slack mentions safely and strips Markdown on replies and pending prompts', () => {
+    const slack = build({
       agentRepliesInSlack: true,
       agentLastAssistantMessage:
-        '<@U12345|alice_smith> <#C12345|eng> **Ready:** see <https://x.com|the report> for `deploy_v2`'
+        '<@U12345|_ops_> `<#C12345|eng>` <@U12345|C:\\a_b> <@U12345|ops!>[doc](https://x.com) **Ready:** <https://x.com|report>'
     })
-    expect(result.body).toBe('@alice_smith #eng Ready: see the report for deploy_v2')
+    expect(slack.body).toBe('@_ops_ #eng @C:\\a_b @ops!doc Ready: report')
+    const prompt = { question: 'Should I update **config.ts** or keep `legacy_mode`?' }
+    expect(build({ agentState: 'blocked', agentPendingPrompt: prompt }).body).toBe(
+      'Should I update config.ts or keep legacy_mode?'
+    )
   })
 
-  it('strips Markdown from pending blocking questions', () => {
-    const result = done({
-      agentState: 'blocked',
-      agentPendingPrompt: { question: 'Should I update **config.ts** or keep `legacy_mode`?' }
-    })
-    expect(result.body).toBe('Should I update config.ts or keep legacy_mode?')
-  })
-
-  it('falls back to status copy on markup-only replies and leaves tool lines and failure copy untouched', () => {
-    expect(
-      done({ agentLastAssistantMessage: '---', agentToolName: 'Bash', agentToolInput: 'ls *.ts' })
-        .body
-    ).toBe('Claude finished.')
-
-    expect(
-      done({
-        agentState: 'blocked',
-        agentToolName: 'Bash',
-        agentToolInput: 'ls *.ts && cat __init__.py'
-      }).body
-    ).toBe('Using Bash: ls *.ts && cat __init__.py')
-
-    expect(
-      done({
-        agentType: 'codex',
-        agentTurnOutcome: 'failure',
-        agentFailure: { kind: 'contextFull' },
-        agentLastAssistantMessage: '**ignored**'
-      }).body
-    ).not.toContain('ignored')
+  it('falls back on markup-only replies and leaves tool lines and failure copy untouched', () => {
+    const tool = { agentToolName: 'Bash', agentToolInput: 'ls *.ts && cat __init__.py' }
+    expect(build({ ...tool, agentLastAssistantMessage: '---' }).body).toBe('Claude finished.')
+    expect(build({ ...tool, agentState: 'blocked' }).body).toBe(
+      'Using Bash: ls *.ts && cat __init__.py'
+    )
+    const fail = {
+      agentType: 'codex' as const,
+      agentTurnOutcome: 'failure' as const,
+      agentFailure: { kind: 'contextFull' as const }
+    }
+    expect(build({ ...fail, agentLastAssistantMessage: '**ignored**' }).body).not.toContain(
+      'ignored'
+    )
   })
 })

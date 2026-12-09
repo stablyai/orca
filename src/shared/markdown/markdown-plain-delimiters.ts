@@ -7,7 +7,6 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const WORD_CHAR = /\w/
 
 export type DelimToken = {
-  kind: 'delim'
   char: '*' | '_' | '~'
   count: number
   origCount: number
@@ -15,7 +14,7 @@ export type DelimToken = {
   canClose: boolean
 }
 
-export type InlineToken = { kind: 'text'; text: string } | DelimToken
+export type InlineToken = string | DelimToken
 type OpenerEntry = { tokenIndex: number; token: DelimToken }
 
 /** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
@@ -42,12 +41,11 @@ export function indexCodeSpans(text: string): Map<number, number> {
     }
     const length = i - start
     runs.push({ start, length, escaped: backslashes % 2 === 1 })
-    const list = runsByLength.get(length)
-    if (list) {
-      list.push(start)
-    } else {
-      runsByLength.set(length, [start])
+    const list = runsByLength.get(length) ?? []
+    if (list.length === 0) {
+      runsByLength.set(length, list)
     }
+    list.push(start)
   }
 
   const cursorByLength = new Map<number, number>()
@@ -83,9 +81,8 @@ function adjacentChar(text: string, index: number, dir: -1 | 1): string {
     hi + 1 < text.length &&
     isHighSurrogate(text.charCodeAt(hi)) &&
     isLowSurrogate(text.charCodeAt(hi + 1))
-  return dir === -1
-    ? text.slice(index - (wide ? 2 : 1), index)
-    : text.slice(index, index + (wide ? 2 : 1))
+  const step = wide ? 2 : 1
+  return dir === -1 ? text.slice(index - step, index) : text.slice(index, index + step)
 }
 
 /** Match a single-identifier dunder (`__init__`, `__tests__`) in O(len) so neither `__` enters the opener stack. */
@@ -93,65 +90,57 @@ export function findDunderEnd(text: string, start: number): number {
   if (start > 0 && WORD_CHAR.test(text[start - 1])) {
     return -1
   }
-  for (let i = start + 2; i < text.length;) {
+  for (let i = start + 2; i < text.length; i += 1) {
     if (
       ASCII_ALNUM.test(text[i]) ||
       (text[i] === '_' && i > start + 2 && ASCII_ALNUM.test(text[i + 1] ?? ''))
     ) {
-      i += 1
-    } else if (text[i] === '_' && text[i + 1] === '_') {
-      const end = i + 2
-      return i > start + 2 && text[end] !== '_' && !(end < text.length && WORD_CHAR.test(text[end]))
-        ? end
-        : -1
-    } else {
+      continue
+    }
+    if (text[i] !== '_' || text[i + 1] !== '_' || i <= start + 2) {
       return -1
     }
+    const end = i + 2
+    if (WORD_CHAR.test(text[end] ?? '')) {
+      return -1
+    }
+    // Leave TitleCase emphasis (`__Done__`) to delimiter resolution while preserving dunders (`__init__`, `__FILE__`).
+    return /^[A-Z][a-z]+$/.test(text.slice(start + 2, i)) ? -1 : end
   }
   return -1
 }
 
-export function classifyDelimiter(
-  text: string,
-  start: number,
-  end: number,
-  char: '*' | '_' | '~'
-): DelimToken | null {
+export function classifyDelimiter(text: string, start: number, end: number, char: '*' | '_' | '~') {
   const count = end - start
   const prev = adjacentChar(text, start, -1)
   const next = adjacentChar(text, end, 1)
   const prevIsSpace = !prev || WHITESPACE.test(prev)
   const nextIsSpace = !next || WHITESPACE.test(next)
-  const prevIsPunct = Boolean(prev) && PUNCTUATION.test(prev)
-  const nextIsPunct = Boolean(next) && PUNCTUATION.test(next)
-  const prevIsCjk = Boolean(prev) && CJK.test(prev)
-  const nextIsCjk = Boolean(next) && CJK.test(next)
-  const left = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct || prevIsCjk)
-  const right = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct || nextIsCjk)
+  const prevIsPunct = PUNCTUATION.test(prev)
+  const nextIsPunct = PUNCTUATION.test(next)
+  const left = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct || CJK.test(prev))
+  const right = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct || CJK.test(next))
 
   let canOpen = left
   let canClose = right
-  if (char === '~') {
-    if (count !== 2) {
-      return null
-    }
-  } else if (char === '_') {
-    canOpen = left && !(prev && WORD_CHAR.test(prev)) && (!right || prevIsPunct)
-    canClose = right && !(next && WORD_CHAR.test(next)) && (!left || nextIsPunct)
-  } else {
+  if (char === '~' && count !== 2) {
+    return null
+  }
+  if (char === '_') {
+    canOpen = left && !WORD_CHAR.test(prev) && (!right || prevIsPunct)
+    canClose = right && !WORD_CHAR.test(next) && (!left || nextIsPunct)
+  } else if (char === '*') {
     // Keep path globs (`src/**/file.ts`, `src/*.ts`, `C:\repo\*.ts`) and inline math (`2*3*4`, `x**2`) verbatim,
     // while still allowing bold paths/URLs ending with `/` before sentence punctuation (`**https://x.com/**.`).
     const nextIsExt = next === '.' && end + 1 < text.length && WORD_CHAR.test(text[end + 1])
     if (
       ((prev === '/' || prev === '\\') && (next === '/' || next === '\\' || nextIsExt)) ||
-      (prev && next && ASCII_ALNUM.test(prev) && ASCII_ALNUM.test(next))
+      (ASCII_ALNUM.test(prev) && ASCII_ALNUM.test(next))
     ) {
       return null
     }
   }
-  return canOpen || canClose
-    ? { kind: 'delim', char, count, origCount: count, canOpen, canClose }
-    : null
+  return canOpen || canClose ? { char, count, origCount: count, canOpen, canClose } : null
 }
 
 /** O(n) CommonMark delimiter stack with monotonic token-index watermarks (`openersBottom`). */
@@ -161,16 +150,16 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
 
   for (let closerIdx = 0; closerIdx < tokens.length; closerIdx += 1) {
     const closer = tokens[closerIdx]
-    if (closer.kind !== 'delim') {
+    if (typeof closer === 'string') {
       continue
     }
     while (closer.canClose && closer.count > 0) {
       const strong =
         closer.char !== '~' && closer.count === 2
-          ? scanOpenerSlot(openers, closer, closerIdx, openersBottom, true)
+          ? findOpener(openers, closer, closerIdx, openersBottom, true)
           : -1
       const slot =
-        strong !== -1 ? strong : scanOpenerSlot(openers, closer, closerIdx, openersBottom, false)
+        strong !== -1 ? strong : findOpener(openers, closer, closerIdx, openersBottom, false)
       if (slot === -1) {
         break
       }
@@ -187,19 +176,19 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
   }
 
   return tokens
-    .map((t) => (t.kind === 'text' ? t.text : t.count > 0 ? t.char.repeat(t.count) : ''))
+    .map((t) => (typeof t === 'string' ? t : t.count > 0 ? t.char.repeat(t.count) : ''))
     .join('')
 }
 
-function scanOpenerSlot(
+function findOpener(
   openers: readonly OpenerEntry[],
   closer: DelimToken,
   closerIdx: number,
-  openersBottom: Map<string, number>,
-  requireStrong: boolean
+  bottoms: Map<string, number>,
+  strong: boolean
 ): number {
-  const key = `${closer.char}:${requireStrong ? 1 : 0}:${closer.origCount % 3}:${closer.canOpen ? 1 : 0}`
-  const bottom = openersBottom.get(key) ?? -1
+  const key = `${closer.char}:${strong ? 1 : 0}:${closer.origCount % 3}:${closer.canOpen ? 1 : 0}`
+  const bottom = bottoms.get(key) ?? -1
   for (let slot = openers.length - 1; slot >= 0; slot -= 1) {
     const { tokenIndex, token: opener } = openers[slot]
     if (tokenIndex <= bottom) {
@@ -209,21 +198,17 @@ function scanOpenerSlot(
       opener.char !== closer.char ||
       opener.count === 0 ||
       (closer.char === '~' && (opener.count !== 2 || closer.count !== 2)) ||
-      (requireStrong && opener.count < 2)
-    ) {
-      continue
-    }
-    if (
-      closer.char !== '~' &&
-      (opener.canClose || closer.canOpen) &&
-      closer.origCount % 3 !== 0 &&
-      (opener.origCount + closer.origCount) % 3 === 0
+      (strong && opener.count < 2) ||
+      (closer.char !== '~' &&
+        (opener.canClose || closer.canOpen) &&
+        closer.origCount % 3 !== 0 &&
+        (opener.origCount + closer.origCount) % 3 === 0)
     ) {
       continue
     }
     return slot
   }
   // Exclude only tokens strictly before closerIdx so a both-flanking token can still open for later closers.
-  openersBottom.set(key, closerIdx - 1)
+  bottoms.set(key, closerIdx - 1)
   return -1
 }
