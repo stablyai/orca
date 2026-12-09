@@ -17,7 +17,7 @@ export type StructuredAgentSessionLeftoverStore = Pick<AgentSessionRecordStore, 
 export type StructuredAgentSessionExitSettlement = Omit<
   StructuredAgentSessionDeadGenerationInput,
   'journal' | 'sessionId' | 'fence'
-> & { ownerFence: number }
+> & { ownerFence: number; deathEvidenceKind?: 'kill-delivered' }
 
 export type StructuredAgentSessionLeftoverSettlementInput = {
   store: StructuredAgentSessionLeftoverStore
@@ -61,7 +61,9 @@ export async function settleStructuredAgentSessionLeftovers(
       sessionId,
       fence,
       ...(exit ? { exit } : {}),
-      ...(input.exit && typeof observedAt === 'number'
+      ...(input.exit &&
+      input.exit.deathEvidenceKind !== 'kill-delivered' &&
+      typeof observedAt === 'number'
         ? { budgetExit: { ownerFence: input.exit.ownerFence, observedAt } }
         : {}),
       below,

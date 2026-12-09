@@ -1,7 +1,35 @@
-import { MAX_CODEX_RECORDED_TURN_ENDS } from './codex-dispatch-receipt-correlation'
+import {
+  MAX_CODEX_PENDING_DISPATCH_ECHOES,
+  MAX_CODEX_RECORDED_TURN_ENDS
+} from './codex-dispatch-receipt-correlation'
 
 export class CodexBudgetTurnModels {
   private readonly models = new Map<string, string | null>()
+  private readonly pending = new Map<string, string | null>()
+
+  requested(clientMessageId: string, model: string | undefined): void {
+    if (this.pending.has(clientMessageId)) {
+      return
+    }
+    this.pending.set(clientMessageId, model ?? null)
+    if (this.pending.size > MAX_CODEX_PENDING_DISPATCH_ECHOES) {
+      const oldest = this.pending.keys().next().value
+      if (oldest !== undefined) {
+        this.pending.delete(oldest)
+      }
+    }
+  }
+
+  discardRequest(clientMessageId: string): void {
+    this.pending.delete(clientMessageId)
+  }
+
+  bindRequest(clientMessageId: string, threadId: string, turnId: string): void {
+    if (this.pending.has(clientMessageId)) {
+      this.bind(threadId, turnId, this.pending.get(clientMessageId) ?? undefined)
+      this.pending.delete(clientMessageId)
+    }
+  }
 
   bind(threadId: string, turnId: string, model: string | undefined): void {
     const key = JSON.stringify([threadId, turnId])

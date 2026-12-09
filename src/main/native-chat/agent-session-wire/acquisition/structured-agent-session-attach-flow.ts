@@ -1,6 +1,7 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
+  recordAcquisitionFailure,
   settlePostAcquisitionAttachFailure,
   settleUnsupportedReservation
 } from './structured-agent-session-attach-failure'
@@ -225,7 +226,7 @@ export async function performAttach(
         owner = 'acquired'
       }
     } catch (error) {
-      await input.onAcquisitionFailed?.(error)
+      const failures = await recordAcquisitionFailure(input, error)
       const wording = {
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
@@ -244,7 +245,7 @@ export async function performAttach(
           })
         } catch (settlementError) {
           throw new AggregateError(
-            [error, settlementError],
+            [...failures, settlementError],
             'agent session acquisition failure settlement failed'
           )
         }

@@ -244,6 +244,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     const afterSends = new Map(after.submissions.map((send) => [send.clientMessageId, send]))
     settlement = {
       ownerFence: child.fence,
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
       settlementId: `${expected ? 'expected-close:' : PROVIDER_EXIT_ROW_PREFIX}${sessionId}:${child.fence}:${child.generation ?? 'unknown'}`,
       pendingSubmissionReason: expected
         ? 'provider_closed_before_acknowledgement'

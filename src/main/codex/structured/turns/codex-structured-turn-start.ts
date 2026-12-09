@@ -1,5 +1,5 @@
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
-import { bindCodexBudgetTurnModel } from './codex-budget-turn-models'
+import { bindCodexBudgetTurnModel, CodexBudgetTurnModels } from './codex-budget-turn-models'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
@@ -124,6 +124,8 @@ export async function startCodexTurn(
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
     const budgetModel = requestControls.model
+    host.budgetTurnModels ??= new CodexBudgetTurnModels()
+    host.budgetTurnModels.requested(input.clientMessageId, budgetModel)
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
@@ -159,6 +161,7 @@ export async function startCodexTurn(
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)
               if (turnId) {
+                host.budgetTurnModels?.bindRequest(input.clientMessageId, host.threadId, turnId)
                 bindCodexBudgetTurnModel(host, host.threadId, turnId, budgetModel)
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
               }
@@ -167,6 +170,9 @@ export async function startCodexTurn(
           }
         )
         .catch((error: unknown) => {
+          if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+            host.budgetTurnModels?.discardRequest(input.clientMessageId)
+          }
           if (
             host.permissions &&
             (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error))

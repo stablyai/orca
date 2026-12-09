@@ -18,6 +18,9 @@ it('keeps interrupted turn pricing immutable while a different-model start is pe
     connection: {
       request: async (_method, params, options) => {
         const id = readRecord(params).clientUserMessageId
+        if (id === 'timeout') {
+          throw new Error('reply timed out')
+        }
         if (id === 'failed') {
           written.resolve()
           const reply = await pending.promise
@@ -54,4 +57,13 @@ it('keeps interrupted turn pricing immutable while a different-model start is pe
   await startCodexTurn(host, { clientMessageId: 'last', body, turnOptions: { model: 'gpt-5.4' } })
   expect(host.budgetTurnModels?.model('thread', 'new-turn')).toBe('gpt-5.4')
   expect(host.budgetTurnModels?.model('thread', 'interrupted')).toBe('gpt-5.2')
+  await expect(
+    startCodexTurn(host, { clientMessageId: 'timeout', body, turnOptions: { model: 'gpt-5.2' } })
+  ).rejects.toThrow('reply timed out')
+  host.budgetTurnModels?.bindRequest('unrelated', 'thread', 'late-turn')
+  expect(host.budgetTurnModels?.model('thread', 'late-turn')).toBeUndefined()
+  host.budgetTurnModels?.bindRequest('timeout', 'thread', 'late-turn')
+  expect(host.budgetTurnModels?.model('thread', 'late-turn')).toBe('gpt-5.2')
+  host.budgetTurnModels?.bind('thread', 'late-turn', 'gpt-5.4')
+  expect(host.budgetTurnModels?.model('thread', 'late-turn')).toBe('gpt-5.2')
 })

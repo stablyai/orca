@@ -1,5 +1,6 @@
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { setTimeout as delay } from 'node:timers/promises'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type {
   BotBudgetSourceEvidence,
   BotDailyBudgetStatus
@@ -286,10 +287,17 @@ export async function waitForStructuredAgentSessionBudget(input: {
     if (!input.current() || input.signal?.aborted) {
       return
     }
-    status = await readStructuredAgentSessionBudget(
-      input.journal,
-      input.clientMessageId,
-      await input.source()
-    )
+    try {
+      const source = await waitForPromiseWithSignal(Promise.resolve(input.source()), input.signal)
+      if (!input.current() || input.signal?.aborted) {
+        return
+      }
+      status = await readStructuredAgentSessionBudget(input.journal, input.clientMessageId, source)
+    } catch (error) {
+      if (input.signal?.aborted) {
+        return
+      }
+      throw error
+    }
   }
 }
