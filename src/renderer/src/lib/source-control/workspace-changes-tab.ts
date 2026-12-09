@@ -21,7 +21,7 @@ import type { GitStatusResult } from '../../../../shared/git/status/git-status-t
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 
-const pendingOpens = new Set<string>()
+const pendingOpens = new Map<string, symbol>()
 const latestOpens = new Map<string, symbol>()
 
 function reviewBaseRef(repo: Repo, worktree: Worktree, status: GitStatusResult) {
@@ -82,11 +82,12 @@ export async function openWorkspaceChanges(
   const resolvedTargetGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
   const ownerKey = JSON.stringify([worktreeId, scope.route])
   const key = JSON.stringify([ownerKey, resolvedTargetGroupId])
-  if (pendingOpens.has(key)) {
+  const pendingRequest = pendingOpens.get(key)
+  if (pendingRequest && pendingRequest === latestOpens.get(ownerKey)) {
     return
   }
-  pendingOpens.add(key)
   const request = Symbol()
+  pendingOpens.set(key, request)
   latestOpens.set(ownerKey, request)
   const isCurrentRequest = () => latestOpens.get(ownerKey) === request
   let pending: string | number | undefined
@@ -193,7 +194,9 @@ export async function openWorkspaceChanges(
     if (pending !== undefined) {
       toast.dismiss(pending)
     }
-    pendingOpens.delete(key)
+    if (pendingOpens.get(key) === request) {
+      pendingOpens.delete(key)
+    }
     if (isCurrentRequest()) {
       latestOpens.delete(ownerKey)
     }
