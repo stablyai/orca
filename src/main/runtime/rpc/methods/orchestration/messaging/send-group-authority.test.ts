@@ -41,7 +41,12 @@ it('inserts no group mail when a coordinator is replaced during budget admission
         db,
         from: 'coordinator',
         groupAddress: '@worktree:workspace',
-        sender: { terminalHandle: 'coordinator', paneKey: 'coordinator:leaf', orcaSessionId: null },
+        sender: {
+          address: 'coordinator',
+          terminalHandle: 'coordinator',
+          paneKey: 'coordinator:leaf',
+          orcaSessionId: null
+        },
         senderPaneKey: 'coordinator:leaf',
         senderRunId: run.id,
         explicitRunId: undefined,
