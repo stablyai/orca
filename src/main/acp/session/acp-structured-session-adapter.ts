@@ -24,6 +24,7 @@ import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
 import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
+import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import {
   acpChildStopCapabilities,
@@ -258,8 +259,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   setOption = (input: SetOptionInput) => {
     const s = this.live(input.sessionId)
+    const onSwitch = () => reportAcpModelOptionSwitch(s, this.deps.onEvent)
     // Bound option writes so they cannot hold the session queue indefinitely.
-    return applyAcpSessionOption(s, input, this.writeBound(s, input.signal)).finally(() =>
+    return applyAcpSessionOption(s, input, this.writeBound(s, input.signal), onSwitch).finally(() =>
       trackAcpBackgroundWrite(this.children.pendingBackgroundWrites, s.resumeCursorWrite)
     )
   }
@@ -270,10 +272,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
 
-  readOptions = async (input: { sessionId: string; fence: number }) => {
-    const session = this.live(input.sessionId)
-    return readAcpLiveOptions(session, session.permissionModes)
-  }
+  readOptions = async (input: { sessionId: string; fence: number }) =>
+    readAcpLiveOptions(this.live(input.sessionId))
 
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
   readCommands = (sessionId: string) =>

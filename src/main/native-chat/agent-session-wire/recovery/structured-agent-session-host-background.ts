@@ -83,8 +83,9 @@ function createAccountSwitchController(
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
-      const live = store.getRecord(id)
+      const live = record ? store.getRecord(id) : null
       return (
+        record !== undefined &&
         active() &&
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal.aborted) &&
@@ -122,7 +123,7 @@ function createAccountSwitchController(
           verdicts.cancelling,
           after
         )
-        if (entry && isCurrent(entry)) {
+        if (entry?.record && isCurrent(entry)) {
           const list = cuts.get(entry.record.provider) ?? []
           list.push(entry)
           cuts.set(entry.record.provider, list)
@@ -207,9 +208,7 @@ function createAccountSwitchController(
               : true
           if (moved) {
             const movedList = moved.handled?.length ? moved.handled : [moved]
-            if (movedList.some((c) => !verdicts.isMoved(c.id, c.cut))) {
-              movedAny = true
-            }
+            movedAny ||= movedList.some((c) => !verdicts.isMoved(c.id, c.cut))
             skipped.delete(provider)
             record(moved)
             if (active()) {

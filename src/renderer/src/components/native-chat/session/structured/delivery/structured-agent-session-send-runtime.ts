@@ -40,10 +40,11 @@ type SendRuntime = {
 }
 
 export type PendingSendReservation = {
-  stop: () => void
+  stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
   retry?: () => void
+  cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()

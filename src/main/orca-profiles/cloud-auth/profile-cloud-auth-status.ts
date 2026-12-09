@@ -7,8 +7,22 @@ import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 
 function withManagedGate(status: OrcaProfileAuthStatus): OrcaProfileAuthStatus {
-  const managedGate = evaluateManagedAuthGate(getManagedPolicyState(), status)
-  return managedGate ? { ...status, managedGate } : status
+  const loadState = getManagedPolicyState()
+  const managedGate = evaluateManagedAuthGate(loadState, status)
+  const managedUpdatePolicy =
+    loadState.status === 'invalid'
+      ? { disableUpdates: true }
+      : loadState.status === 'active'
+        ? loadState.policy.updates
+        : undefined
+  if (!managedGate && !managedUpdatePolicy) {
+    return status
+  }
+  return {
+    ...status,
+    ...(managedGate ? { managedGate } : {}),
+    ...(managedUpdatePolicy ? { managedUpdatePolicy } : {})
+  }
 }
 
 export function getOrcaProfileAuthStatusFromProfile(

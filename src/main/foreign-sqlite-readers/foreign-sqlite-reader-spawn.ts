@@ -17,6 +17,7 @@ import type {
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
+import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
@@ -26,11 +27,16 @@ function defaultWorkerFactory(): Worker {
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
-const sharedClient = new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
+const sharedClient = new ForeignSqliteReaderClient({
+  workerFactory: defaultWorkerFactory
+})
 
 const lastCursorProfileByPath = new Map<
   string,
-  { stamp: string; result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }> }
+  {
+    stamp: string
+    result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }>
+  }
 >()
 const lastEmptyOpenCodeBinderStampByPath = new Map<string, string>()
 // A write landing in the same coarse mtime tick as the stat (WAL reset rewriting in
@@ -128,6 +134,14 @@ export function readCodexStateThreadInfoFromWorker(
   threadId: string
 ): Promise<CodexStateThreadInfo> {
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
+}
+
+/** Never falls back to a main-thread read: a worker that does not answer resolves null. */
+export function readCodexStateDbBackfillFromWorker(
+  request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
+  generation: number
+): Promise<CodexStateDbBackfillRead | null> {
+  return sharedClient.readCodexStateDbBackfill(request, generation)
 }
 
 export function readForeignBrowserHistory(

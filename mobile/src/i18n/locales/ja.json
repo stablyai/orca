@@ -1943,6 +1943,14 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "新しいチャットを開始",
+        "compactContext": "会話のコンテキストを圧縮",
+        "mcpManage": "MCP サーバーを管理",
+        "model": "モデルを選択",
+        "effort": "推論レベルを選択",
+        "planSwitch": "プランモードに切り替え"
+      },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
@@ -1950,6 +1958,7 @@
         "showMoreFiles": "さらに {{count}} 個を表示"
       },
       "composer": {
+        "clearDescription": "会話のコンテキストをクリア",
         "planMode": "プラン",
         "exitPlanMode": "プランモードを終了",
         "pastedTextLabel": "貼り付けたテキスト",
@@ -6463,6 +6472,7 @@
       "manageMembers": "メンバーを管理",
       "newGroup": "新規グループ",
       "cancel": "キャンセル",
+      "back": "戻る",
       "group": "グループ",
       "groupActions": "グループの操作",
       "pendingRequests": "保留中のリクエスト",
@@ -7513,7 +7523,7 @@
       "toolClaudePrepareFailed": "Claude Code で {{name}} を準備できませんでした。ツールの設定を確認してください。",
       "toolNameTaken": "このボットにはすでに {{name}} という名前のツールがあります。",
       "toolNameTakenByAgent": "お使いの {{agent}} にはすでに {{name}} という名前のツールがあり、このボットにも渡されます。--name で別の名前を指定してください。",
-      "toolNameTakenByCodexStdio": "お使いの Codex にはすでに {{name}} という名前のローカルツールがあるため、このボットの {{name}} は動きません。このボットのツール名を変更してください。",
+      "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
       "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",

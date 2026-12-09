@@ -161,7 +161,11 @@ export async function deleteCheckedWorkspace(args: {
     ) {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
-    if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
+    const automationIndex = readAutomationIndex()
+    if (automationIndex.status === 'unverified') {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
     if (recheck.action === 'archive') {
