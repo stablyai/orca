@@ -161,10 +161,10 @@ async function create(context: HandlerContext): Promise<void> {
       throw new RuntimeClientError('invalid_argument', '--fields-json must be a JSON object.')
     }
     const fields = customFields
-    if (['project', 'issuetype', 'summary', 'description'].some((key) => key in fields)) {
+    if (['project', 'issuetype', 'summary'].some((key) => key in fields)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Use the project, type, title and body flags for standard fields.'
+        'Use the project, type and title flags for standard fields.'
       )
     }
   }

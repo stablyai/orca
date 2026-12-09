@@ -13,7 +13,7 @@ export function hasJiraAssigneeCreateField(fields: readonly JiraCreateField[]): 
 
 export function isVisibleJiraCreateField(
   field: JiraCreateField,
-  descriptionField = 'description'
+  descriptionField: string | null = 'description'
 ): boolean {
   return (
     field.required &&

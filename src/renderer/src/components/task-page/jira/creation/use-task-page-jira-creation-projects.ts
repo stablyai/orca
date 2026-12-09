@@ -76,13 +76,15 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
       null,
     [availableJiraIssueTypes, newJiraIssueTypeId]
   )
-  const visibleJiraCreateFields = useMemo(
-    () =>
-      jiraCreateFields.filter((field) =>
-        isVisibleJiraCreateField(field, newJiraIssueDescriptionField)
-      ),
-    [jiraCreateFields, newJiraIssueDescriptionField]
-  )
+  const visibleJiraCreateFields = useMemo(() => {
+    const hasDescriptionMetadata = jiraCreateFields.some(
+      (field) => typeof field.isDescription === 'boolean'
+    )
+    // Only older hosts need the cached site mapping to identify the body field.
+    return jiraCreateFields.filter((field) =>
+      isVisibleJiraCreateField(field, hasDescriptionMetadata ? null : newJiraIssueDescriptionField)
+    )
+  }, [jiraCreateFields, newJiraIssueDescriptionField])
   const hasMissingJiraCreateField = useMemo(
     () =>
       (jiraCreateFields.some((field) => field.isDescription && field.required) &&
