@@ -1,5 +1,5 @@
-// Reads enabled HTTP/SSE MCP servers from Antigravity's `config/mcp_config.json` so `agy acp`
-// preloads them at session open instead of dropping auth-requiring config entries.
+// Reads enabled HTTP/SSE MCP servers from Antigravity's `config/mcp_config.json` so an older
+// `agy acp` preloads them at session open; 1.5.25 gave sign-in config entries 0 tools (#58972).
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
 import { acpMcpServer } from '../acp/launch/acp-mcp-server'
@@ -7,6 +7,7 @@ import { readAgentConfigText } from '../mcp-servers/agent-configs/agent-config-f
 import { agentMcpConfigLocations } from '../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { parseAgentMcpConfigText } from '../mcp-servers/agent-configs/agent-mcp-config-read'
 import { hasMcpEntryToolRestriction } from '../../shared/mcp/agent-mcp-bridge-entry'
+import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -125,5 +126,12 @@ export async function readAntigravityOwnHttpMcpServersForEnv(
   return servers
 }
 
-export const readAntigravityOwnHttpMcpServers: AcpOwnMcpServersLoader = ({ env }) =>
-  readAntigravityOwnHttpMcpServersForEnv(env)
+// From 1.5.26 `agy acp` loads its own HTTP servers with their stored OAuth tokens (seen with
+// an OAuth-protected server) and keeps a forwarded same-named server as a second, renamed copy
+// (#60782).
+const AGY_LOADS_OWN_HTTP_MCP_SERVERS = '1.5.26'
+
+export const readAntigravityOwnHttpMcpServers: AcpOwnMcpServersLoader = async ({ env, version }) =>
+  version !== null && hasReachedAppVersion(version, AGY_LOADS_OWN_HTTP_MCP_SERVERS)
+    ? []
+    : readAntigravityOwnHttpMcpServersForEnv(env)

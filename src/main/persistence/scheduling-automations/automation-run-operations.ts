@@ -43,7 +43,7 @@ import {
 
 export type AutomationRunOperations = {
   state: PersistedState
-  flush: () => void
+  flush: (options?: { touchedAutomations?: boolean }) => void
   recordAutomationRunsDelta?: (
     delta: AutomationRunsDelta | null,
     prev: readonly AutomationRun[] | undefined,
@@ -171,7 +171,7 @@ export function createAutomationRun(
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
-  operations.flush()
+  operations.flush({ touchedAutomations: false })
   return run
 }
 
@@ -282,8 +282,8 @@ export function updateAutomationRun(
       'automation-run-finished'
     )
   }
-  touchAutomation(operations.state, updated.automationId, now)
-  operations.flush()
+  const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
+  operations.flush({ touchedAutomations })
   return updated
 }
 
@@ -316,7 +316,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   operations.state.automationRuns = next
   operations.recordAutomationRunsDelta?.(computeUpdatedRunsDelta(updatedRuns), prev, next)
   if (updatedRuns.length > 0) {
-    operations.flush()
+    operations.flush({ touchedAutomations: false })
   }
   return updatedRuns.length
 }

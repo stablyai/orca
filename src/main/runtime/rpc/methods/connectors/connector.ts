@@ -28,6 +28,7 @@ import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { requireStructuredHost } from '../../../../bots/bot-chat-session'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -140,14 +141,15 @@ export const CONNECTOR_METHODS = [
       }
       const seam = runtime.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
-      const delivered = seam?.deliveredTurn(sessionId) ?? false
       // The note explains a later turn of its own, so an agent not known to start one gets none.
       const provider =
         getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.provider
       if (!botBackgroundCompletionStartsTurn(botSessionAgent(bot.agent, provider))) {
         return { place: null }
       }
-      const placed = await wakeReplyPlace(bot.id, target, delivered, () =>
+      const answered = (conversation: { source: string; externalId: string }) =>
+        runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
+      const placed = await wakeReplyPlace(bot.id, target, answered, () =>
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
       return placed ?? { place: null }
@@ -157,3 +159,19 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_REACT_METHOD,
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
+
+/** Whether the chat's running turn answered a message of `conversation`, checked on the journal
+ *  reader (opener first, stopping at the first matching steer); false when no turn runs. */
+async function runningTurnAnswersConversation(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  conversation: { source: string; externalId: string }
+): Promise<boolean> {
+  const host = await requireStructuredHost(runtime)
+  const turn = host.publishedWork(sessionId)?.activeTurn
+  if (!turn) {
+    return false
+  }
+  const reads = await host.journalReads(sessionId)
+  return reads.turnAnswersConversation(turn.turnId, conversation)
+}

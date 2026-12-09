@@ -104,6 +104,15 @@ export const BotChats = lazyZodSchema(() =>
   })
 )
 
+/** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
+export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    replacedSessionId: requiredString('Missing replaced session id'),
+    nextSessionId: requiredString('Missing next session id')
+  })
+)
+
 /** One of a bot's chats, by the id `orca bot chats` prints, given its tab in the bot's home again. */
 export const BotChatOpen = lazyZodSchema(() =>
   z.object({
@@ -123,6 +132,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })

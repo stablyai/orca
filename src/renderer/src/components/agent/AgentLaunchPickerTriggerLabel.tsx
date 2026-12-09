@@ -3,7 +3,7 @@ import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
 import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** Where an agent opens, as the field and its accessible name say it. */
@@ -29,7 +29,6 @@ export function AgentLaunchPickerTriggerLabel({
   /** Shown right-aligned and muted: where the agent opens. */
   surface?: AgentPickerSurface
 }) {
-  const t = useTranslate()
   return (
     <>
       {icon}
@@ -38,16 +37,12 @@ export function AgentLaunchPickerTriggerLabel({
         {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
       </span>
       {surface ? (
-        <span
-          className="flex shrink-0 items-center gap-1.5 text-muted-foreground"
-          aria-hidden="true"
-        >
+        <span className="flex shrink-0 items-center text-muted-foreground" aria-hidden="true">
           {surface === 'chat' ? (
             <MessageSquare className="size-3.5" />
           ) : (
             <SquareTerminal className="size-3.5" />
           )}
-          {agentSurfaceName(surface, t)}
         </span>
       ) : null}
     </>

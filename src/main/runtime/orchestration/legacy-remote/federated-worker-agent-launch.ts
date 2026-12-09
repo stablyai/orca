@@ -6,7 +6,12 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { executeAgentLaunch } from '../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { resolveUnattendedSetupDecision } from '../../../workspace-hooks/effective-hook-config'
+import {
+  formatUnattendedSetupSkipWarning,
+  readUnattendedSetupTrustContext,
+  resolveUnattendedSetupLaunch
+} from '../../../workspace-hooks/effective-hook-config'
+import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
@@ -34,12 +39,13 @@ export async function launchFederatedWorkerAgent(args: {
   setupSource: string
   effects: FederationEffect[]
   /** The created worktree's setup receipt, as soon as it exists, so a later failure reports it. */
-  onSetup: (setup: WorkerSetupReceipt) => void
+  onSetup: (setup: WorkerSetupReceipt, warning?: string) => void
   onStage: (stage: 'worktree_create' | 'terminal_create') => void
 }): Promise<{
   worktree: { id: string }
   terminalHandle: string
   terminalCreation?: RuntimeTerminalCreate
+  warning?: string
 }> {
   const { runtime, db, params, effects } = args
   if (!args.agent) {
@@ -51,6 +57,7 @@ export async function launchFederatedWorkerAgent(args: {
   const agent = args.agent
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let createWarning: string | undefined
   const launched = await executeAgentLaunch({
     runtime,
     intent: {
@@ -82,7 +89,11 @@ export async function launchFederatedWorkerAgent(args: {
           stage: 'worktree_creating'
         })
         const repoInfo = await runtime.showRepo(repo)
-        const setupDecision = resolveUnattendedSetupDecision(repoInfo, params.setup)
+        const setupLaunch = resolveUnattendedSetupLaunch(
+          repoInfo,
+          params.setup,
+          readUnattendedSetupTrustContext(runtime)
+        )
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
@@ -101,7 +112,10 @@ export async function launchFederatedWorkerAgent(args: {
           comment: params.comment,
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
-          setupDecision,
+          setupDecision: setupLaunch.decision,
+          ...(setupLaunch.approvedSetupHashes?.length
+            ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
+            : {}),
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true,
           createdWithAgent: agent,
@@ -140,13 +154,22 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
-          effective: setupDecision,
+          effective: result.setupTrustMismatch ? 'skip' : setupLaunch.decision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',
           state: result.setupReceipt?.state ?? 'not_configured'
         }
-        args.onSetup(setup)
+        createWarning = joinWorkerStartWarnings(
+          result.warning,
+          formatUnattendedSetupSkipWarning({
+            hookFound: setup.hookFound,
+            state: setup.state,
+            setupTrustMismatch: Boolean(result.setupTrustMismatch),
+            skippedUnapprovedSharedHooks: setupLaunch.skippedUnapprovedSharedHooks
+          })
+        )
+        args.onSetup(setup, createWarning)
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
         }
@@ -187,5 +210,11 @@ export async function launchFederatedWorkerAgent(args: {
   if (!worktree) {
     throw new Error('Federated worker topology did not resolve.')
   }
-  return { worktree, terminalHandle: launched.outcome.handle, terminalCreation }
+  const warning = joinWorkerStartWarnings(createWarning, launched.warning)
+  return {
+    worktree,
+    terminalHandle: launched.outcome.handle,
+    terminalCreation,
+    ...(warning ? { warning } : {})
+  }
 }
