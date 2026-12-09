@@ -423,6 +423,29 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(JSON.parse(sent!.payload!)).not.toHaveProperty('ownerChange')
   })
 
+  it('does not mark a paired device’s item change as the owner’s', async () => {
+    const rig = await createRig()
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: THREAD,
+        source: { kind: 'thread', title: 'Support Thread' },
+        title: 'Reply to customer thread',
+        status: 'working',
+        links: []
+      },
+      THREAD_ACTOR,
+      1_000
+    )
+
+    rig.items.ownerComment(uid, 'Ship it', { kind: 'owner', device: 'phone-1' })
+    const [owed] = rig.items.owedMail(0).mails
+
+    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))
+    expect(JSON.parse(sent!.payload!)).not.toHaveProperty('ownerChange')
+  })
+
   it('inserts orca:items mail and wakes immediately for a mixed batch with same-bot and owner changes', async () => {
     const rig = await createRig()
     const { uid } = rig.items.add(
