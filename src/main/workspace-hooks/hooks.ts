@@ -6,6 +6,7 @@ import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hoo
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
+import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
@@ -242,8 +243,8 @@ export function runHook(
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
-  return getHookShell().then(
-    (shell) =>
+  return Promise.all([getHookShell(), resolveHookCommand(script)]).then(
+    ([shell, hookCommand]) =>
       new Promise<HookProcessOutcome>((resolve) => {
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
         let settled = false
@@ -256,12 +257,14 @@ export function runHook(
           if (deadline) {
             clearTimeout(deadline)
           }
+          // A timed-out runner is being killed anyway; deleting it stops cmd before its next line.
+          void hookCommand.cleanup?.()
           resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
         let child: ReturnType<typeof spawn>
         try {
-          child = spawn(script, {
+          child = spawn(hookCommand.command, {
             cwd,
             shell,
             // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
@@ -316,6 +319,8 @@ export function runHook(
             }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
-      })
+      }),
+    // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
+    (error: unknown) => hookSpawnFailure(error, { hookName, cwd })
   )
 }
