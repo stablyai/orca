@@ -23,9 +23,6 @@ it('steps through drawn images in reading order, without wrapping, whatever orde
   expect(set.place(first)).toEqual({ current: first, previous: null, next: second })
   expect(set.place(second)).toEqual({ current: second, previous: first, next: third })
   expect(set.place(third)).toEqual({ current: third, previous: second, next: null })
-  // A redrawn row registers an equal image under a new identity.
-  expect(set.place({ ...second })).toEqual({ current: second, previous: first, next: third })
-
   removeSecond()
   expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
   expect(set.place(second)).toBeNull()
@@ -34,10 +31,10 @@ it('steps through drawn images in reading order, without wrapping, whatever orde
 it('keeps an image that is still being read in the set, and hands its viewer the bytes once they arrive', () => {
   const set = createMobileNativeChatImageSet()
   const first = { uri: 'data:image/png;base64,AA', label: 'shot' }
-  const slot = { source: '/host/shot.png' }
+  const slot = { occurrence: 'row-3:/host/shot.png' }
   const reading = { uri: null, label: 'shot', slot }
-  // The same host file drawn twice: only the slot tells the two apart.
-  const twin = { uri: null, label: 'shot', slot: { source: '/host/shot.png' } }
+  // The same host file drawn in another row.
+  const twin = { uri: null, label: 'shot', slot: { occurrence: 'row-2:/host/shot.png' } }
   set.add(first, nodeAt(1))
   const removeReading = set.add(reading, nodeAt(3))
   set.add(twin, nodeAt(2))
@@ -54,7 +51,7 @@ it('keeps an image that is still being read in the set, and hands its viewer the
 it('does not step to an image whose read failed, but lets one that failed while open be left', () => {
   const set = createMobileNativeChatImageSet()
   const first = { uri: 'data:image/png;base64,AA', label: 'first' }
-  const slot = { source: '/host/gone.png' }
+  const slot = { occurrence: 'row-2:/host/gone.png' }
   const reading = { uri: null, label: 'gone', slot }
   const failed = { uri: null, label: 'gone', failed: true as const, slot }
   const third = { uri: 'data:image/png;base64,CC', label: 'third' }
@@ -68,10 +65,10 @@ it('does not step to an image whose read failed, but lets one that failed while 
 
 it('keeps the bytes of an image whose row is trimmed while it is open, and none for one trimmed mid-read', () => {
   const set = createMobileNativeChatImageSet()
-  const slot = { source: '/host/shot.png' }
+  const slot = { occurrence: 'row-1:/host/shot.png' }
   const reading = { uri: null, label: 'shot', slot }
   const read = { uri: 'data:image/png;base64,BB', label: 'shot', slot }
-  const gone = { uri: null, label: 'gone', slot: { source: '/host/gone.png' } }
+  const gone = { uri: null, label: 'gone', slot: { occurrence: 'row-2:/host/gone.png' } }
   set.add(reading, nodeAt(1))()
   set.add(read, nodeAt(1))()
   set.add(gone, nodeAt(2))()
@@ -84,7 +81,7 @@ it('keeps the bytes of an image whose row is trimmed while it is open, and none 
 it('skips an image the viewer could not decode once the reader has left it', () => {
   const set = createMobileNativeChatImageSet()
   const first = { uri: 'data:image/png;base64,AA', label: 'first' }
-  const broken = { uri: 'https://example.com/broken.png', label: 'broken', slot: { source: 'b' } }
+  const broken = { uri: 'https://example.com/broken.png', label: 'broken', slot: {} }
   const third = { uri: 'data:image/png;base64,CC', label: 'third' }
   set.add(first, nodeAt(1))
   set.add(broken, nodeAt(2))
@@ -96,4 +93,36 @@ it('skips an image the viewer could not decode once the reader has left it', () 
   expect(set.place(broken)).toEqual({ current: broken, previous: first, next: third })
   expect(set.place(first)).toEqual({ current: first, previous: null, next: third })
   expect(set.place(third)).toEqual({ current: third, previous: first, next: null })
+
+  // A later load in the viewer succeeded.
+  set.recover(broken)
+  expect(set.place(first)).toEqual({ current: first, previous: null, next: broken })
+  expect(set.place(third)).toEqual({ current: third, previous: broken, next: null })
+})
+
+it('follows an open image through a redraw of its row, but never swaps it for the same file drawn elsewhere', () => {
+  const set = createMobileNativeChatImageSet()
+  const uri = 'data:image/png;base64,AA'
+  const open = { uri, label: 'shot', slot: { occurrence: 'row-1:/host/shot.png' } }
+  // The same file again in the same row, and still being read in a later row.
+  const beside = { uri, label: 'shot', slot: { occurrence: 'row-1:/host/shot.png' } }
+  const elsewhere = { uri: null, label: 'shot', slot: { occurrence: 'row-2:/host/shot.png' } }
+  const removeBeside = set.add(beside, nodeAt(1))
+  const removeOpen = set.add(open, nodeAt(2))
+  set.add(elsewhere, nodeAt(3))
+  expect(set.place(open)).toEqual({ current: open, previous: beside, next: elsewhere })
+
+  removeBeside()
+  removeOpen()
+  const besideAgain = { ...beside, slot: { occurrence: 'row-1:/host/shot.png' } }
+  const openAgain = { ...open, slot: { occurrence: 'row-1:/host/shot.png' } }
+  const removeBesideAgain = set.add(besideAgain, nodeAt(1))
+  const removeOpenAgain = set.add(openAgain, nodeAt(2))
+  expect(set.place(open)).toEqual({ current: openAgain, previous: besideAgain, next: elsewhere })
+
+  // The row is trimmed: the twin in row 2 is not the open image.
+  removeBesideAgain()
+  removeOpenAgain()
+  expect(set.place(open)).toBeNull()
+  expect(set.latest(open)).toBe(open)
 })

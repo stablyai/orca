@@ -7,9 +7,12 @@ export type MobileNativeChatViewedImage = {
   uri: string | null
   label: string
   failed?: true
-  /** A transcript thumbnail's place in the image set: one object per drawing, with a `source` that outlasts a redraw. */
-  slot?: { source: string }
+  /** A transcript thumbnail's place in the image set: one object per drawing. `occurrence` names the row and file drawn, so it outlasts a redraw; absent outside a transcript row. */
+  slot?: { occurrence?: string }
 }
+
+/** The transcript row being drawn, which tells one occurrence of an image from another of the same file. */
+export const MobileNativeChatImageRowContext = createContext<string | undefined>(undefined)
 
 export type MobileNativeChatRowActionsOptions = { rewindable?: true }
 
@@ -19,6 +22,8 @@ export type MobileNativeChatRowOverlays = {
   openImage?: (image: MobileNativeChatViewedImage) => void
   /** A drawn transcript image, loaded or not, joins the set its viewer steps through; `node` is its thumbnail, which orders it. Returns its removal. */
   registerImage?: (image: MobileNativeChatViewedImage, node: () => unknown) => () => void
+  /** Its thumbnail could not be decoded, so the viewer does not step to it. */
+  failImage?: (image: MobileNativeChatViewedImage) => void
   /** A long press buzzes as the sheet opens; a tap on ⋯ opens it silently. */
   openActions: (
     message: NativeChatMessage,

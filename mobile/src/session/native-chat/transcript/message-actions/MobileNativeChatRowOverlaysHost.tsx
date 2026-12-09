@@ -78,6 +78,7 @@ export function MobileNativeChatRowOverlaysHost({
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
       registerImage: images.add,
+      failImage: images.fail,
       openActions: (
         message: NativeChatMessage,
         via: 'longPress' | 'press' = 'longPress',
@@ -163,6 +164,7 @@ function TranscriptImageViewer({
       label={current.label}
       // A row the list dropped mid-read will never deliver its image.
       failed={current.failed || (!place && !current.uri)}
+      onLoad={() => images.recover(current)}
       onError={() => images.fail(current)}
       actions={MobileImageViewerActions}
       onClose={onClose}

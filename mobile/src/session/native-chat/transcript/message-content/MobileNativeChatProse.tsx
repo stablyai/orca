@@ -21,6 +21,7 @@ import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shar
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
+  MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,
   type MobileNativeChatViewedImage
 } from '../message-actions/mobile-native-chat-row-overlays'
@@ -215,7 +216,9 @@ function ImageAttachmentContent({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { openImage, registerImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const { openImage, registerImage, failImage, imageSource } = useContext(
+    MobileNativeChatRowOverlaysContext
+  )
   const thumb = useRef<HostInstance>(null)
   const direct = block.url ?? block.path
   const renderable = isRenderableImageUri(direct) ? direct : null
@@ -242,9 +245,12 @@ function ImageAttachmentContent({
   const uri = renderable ?? read?.uri ?? null
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
   const source = renderable ?? hostPath
-  const [undecodable, setUndecodable] = useState<string | null>(null)
-  const failed = (read !== null && !read.uri) || (uri !== null && undecodable === uri)
-  const slot = useMemo(() => (source ? { source } : null), [source])
+  const failed = read !== null && !read.uri
+  const row = useContext(MobileNativeChatImageRowContext)
+  const slot = useMemo(
+    () => (source ? (row === undefined ? {} : { occurrence: `${row}\n${source}` }) : null),
+    [source, row]
+  )
   const viewed = useMemo<MobileNativeChatViewedImage | null>(
     () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
     [slot, uri, label, failed]
@@ -279,7 +285,7 @@ function ImageAttachmentContent({
         source={{ uri }}
         style={styles.imageThumb}
         resizeMode="contain"
-        onError={() => setUndecodable(uri)}
+        onError={() => failImage?.(viewed)}
       />
     </Pressable>
   )

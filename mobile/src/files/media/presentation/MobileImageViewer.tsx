@@ -48,6 +48,7 @@ export function MobileImageViewer({
   actions: Actions,
   onPrevious,
   onNext,
+  onLoad,
   onError,
   onClose
 }: {
@@ -65,7 +66,8 @@ export function MobileImageViewer({
   /** In a set of images: steps back or on. Null at that end; both omitted for a lone image. */
   onPrevious?: (() => void) | null
   onNext?: (() => void) | null
-  /** The image at `uri` could not be decoded. */
+  /** The image at `uri` loaded, or could not be decoded. */
+  onLoad?: () => void
   onError?: () => void
   onClose: () => void
 }): React.JSX.Element {
@@ -107,7 +109,12 @@ export function MobileImageViewer({
             upscale={upscale}
             insets={contentInsets}
             swipe={stepping ? { onPrevious: onPrevious ?? null, onNext: onNext ?? null } : null}
-            onLoad={() => shownUri && setSettled({ uri: shownUri, loaded: true })}
+            onLoad={() => {
+              if (shownUri) {
+                setSettled({ uri: shownUri, loaded: true })
+                onLoad?.()
+              }
+            }}
             onError={() => {
               if (shownUri) {
                 setSettled({ uri: shownUri, loaded: false })
