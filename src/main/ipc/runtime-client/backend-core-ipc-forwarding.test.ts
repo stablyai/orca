@@ -1,26 +1,37 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { ipcHandles, browserWindows, webContentsById, trashItem, broadcastWhenWslDistroRunning } =
-  vi.hoisted(() => {
-    const windows: {
-      isDestroyed: () => boolean
-      webContents: { send: ReturnType<typeof vi.fn> }
-    }[] = []
-    return {
-      ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
-      browserWindows: windows,
-      webContentsById: new Map<
-        number,
-        { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
-      >(),
-      trashItem: vi.fn(async (_path: string) => {}),
-      broadcastWhenWslDistroRunning: vi.fn()
-    }
-  })
+const {
+  ipcHandles,
+  browserWindows,
+  webContentsById,
+  trashItem,
+  broadcastWhenWslDistroRunning,
+  sendToTrustedUIRenderer
+} = vi.hoisted(() => {
+  const windows: {
+    isDestroyed: () => boolean
+    webContents: { send: ReturnType<typeof vi.fn> }
+  }[] = []
+  return {
+    ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    browserWindows: windows,
+    webContentsById: new Map<
+      number,
+      { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
+    >(),
+    trashItem: vi.fn(async (_path: string) => {}),
+    broadcastWhenWslDistroRunning: vi.fn(),
+    sendToTrustedUIRenderer: vi.fn()
+  }
+})
 
 vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning
+}))
+
+vi.mock('../ui', () => ({
+  sendToTrustedUIRenderer
 }))
 
 vi.mock('electron', () => ({
@@ -344,6 +355,43 @@ describe('backend core IPC forwarding and host', () => {
     expect(winSend).not.toHaveBeenCalled()
 
     coreForwarder.dispose()
+    runtimeForwarder.dispose()
+  })
+
+  it('keeps gh:prRefreshEvent sequences monotonic across backend restarts and preserves in-epoch order', async () => {
+    sendToTrustedUIRenderer.mockReset()
+    const runtimeForwarder = createBackendRuntimeForwarder({
+      callRuntimeControl: vi.fn(async () => null)
+    })
+
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 100 }]
+    })
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 99 }]
+    })
+
+    runtimeForwarder.advancePRRefreshSequenceEpoch()
+
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 1 }]
+    })
+
+    expect(sendToTrustedUIRenderer.mock.calls).toEqual([
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 100 }],
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 99 }],
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 101 }]
+    ])
+
     runtimeForwarder.dispose()
   })
 })

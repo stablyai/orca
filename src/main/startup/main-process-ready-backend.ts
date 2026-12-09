@@ -130,6 +130,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
+      forwarder.advancePRRefreshSequenceEpoch()
     }
   })
   app.on('browser-window-focus', onAiVaultWindowFocus)

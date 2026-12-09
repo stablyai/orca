@@ -19,10 +19,9 @@ import {
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
 function parseGitHubWorkItemMutation(value: unknown): GitHubWorkItemMutation | null {
-  if (typeof value !== 'object' || value === null) {
-    return null
-  }
   if (
+    typeof value !== 'object' ||
+    value === null ||
     !('repoPath' in value) ||
     typeof value.repoPath !== 'string' ||
     !('type' in value) ||
@@ -35,7 +34,7 @@ function parseGitHubWorkItemMutation(value: unknown): GitHubWorkItemMutation | n
   const repoId = 'repoId' in value && typeof value.repoId === 'string' ? value.repoId : undefined
   return {
     repoPath: value.repoPath,
-    ...(repoId !== undefined ? { repoId } : {}),
+    ...(repoId ? { repoId } : {}),
     type: value.type,
     number: value.number
   }
@@ -55,6 +54,7 @@ export type BackendRuntimeForwarder = {
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
   noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
+  advancePRRefreshSequenceEpoch(): void
   trackSender(sender: WebContents): void
   activeStreamCount(): number
   dispose(): void
@@ -76,6 +76,8 @@ export function createBackendRuntimeForwarder(
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
   const activeAiVaultScanKeys = new Set<string>()
+  let prRefreshSequenceOffset = 0
+  let highestPrRefreshSequence = 0
   const noteAiVaultScanProgress = (scanKey: string, active: boolean): void => {
     if (active) {
       activeAiVaultScanKeys.add(scanKey)
@@ -223,7 +225,20 @@ export function createBackendRuntimeForwarder(
           return null
         }
         if (parsed.channel === 'gh:prRefreshEvent') {
-          electronPRRefreshRenderer.sendToTrustedUI(parsed.channel, parsed.args[0])
+          const rawEvent = parsed.args[0]
+          let eventToSend = rawEvent
+          if (
+            typeof rawEvent === 'object' &&
+            rawEvent !== null &&
+            'sequence' in rawEvent &&
+            typeof rawEvent.sequence === 'number' &&
+            Number.isFinite(rawEvent.sequence)
+          ) {
+            const sequence = prRefreshSequenceOffset + rawEvent.sequence
+            highestPrRefreshSequence = Math.max(highestPrRefreshSequence, sequence)
+            eventToSend = { ...rawEvent, sequence }
+          }
+          electronPRRefreshRenderer.sendToTrustedUI(parsed.channel, eventToSend)
           return null
         }
         if (parsed.channel === 'gh:workItemMutated') {
@@ -281,6 +296,10 @@ export function createBackendRuntimeForwarder(
       for (const scanKey of keys) {
         broadcastToWindows('aiVault:scanProgress', [{ scanKey, progress: null }])
       }
+    },
+
+    advancePRRefreshSequenceEpoch(): void {
+      prRefreshSequenceOffset = highestPrRefreshSequence
     },
 
     trackSender(sender: WebContents): void {

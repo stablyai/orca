@@ -25,6 +25,7 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
@@ -136,14 +137,18 @@ export async function startDesktopBackendRuntimeHost(args: {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
+  const store = activatedStore
+  setNetworkProxySettingsSource(() => store.getSettings())
+  registerCleanup(() => setNetworkProxySettingsSource(null))
   terminalIpcHost.attachRuntime(runtime)
+  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   registerBackendCoreIpcHandlers({
     registrar: coreIpcHost.registrar,
     userDataPath: config.paths.userData,
     runtime,
-    store: activatedStore,
+    store,
     services: activatedServices,
-    hasLiveDesktopRenderer: () => coreIpcHost.syntheticSenderCount() > 0,
+    hasLiveDesktopRenderer,
     hostSend,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
@@ -152,8 +157,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerBackendIntegrationIpcHandlers({
     registrar: coreIpcHost.registrar,
     runtime,
-    store: activatedStore,
+    store,
     services: activatedServices,
+    hasLiveDesktopRenderer,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId),
     hostSend
   })

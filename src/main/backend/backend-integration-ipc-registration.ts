@@ -94,6 +94,7 @@ export type RegisterBackendIntegrationIpcOptions = {
   runtime: OrcaRuntimeService
   store: Store
   services: BackendExposedCoreServices
+  hasLiveDesktopRenderer: () => boolean
   hasLiveSender: (senderId: number) => boolean
   hostSend: (
     senderId: number | null,
@@ -106,16 +107,19 @@ export type RegisterBackendIntegrationIpcOptions = {
 export function registerBackendIntegrationIpcHandlers(
   opts: RegisterBackendIntegrationIpcOptions
 ): void {
-  const { registrar, runtime, store, services, hasLiveSender, hostSend } = opts
+  const { registrar, runtime, store, services, hasLiveDesktopRenderer, hasLiveSender, hostSend } =
+    opts
 
   setGitHubWorkItemMutationPort((payload, senderId) => {
-    hostSend(senderId ?? null, 'gh:workItemMutated', [payload])
+    if (hasLiveDesktopRenderer()) {
+      hostSend(senderId ?? null, 'gh:workItemMutated', [payload])
+    }
   })
 
   registerGitHubPRRefreshHandlers(store, services.stats, runtime, registrar, {
     isRendererOpen: hasLiveSender,
     sendToTrustedUI: (channel, payload) => {
-      if (channel === 'gh:prRefreshEvent') {
+      if (channel === 'gh:prRefreshEvent' && hasLiveDesktopRenderer()) {
         hostSend(null, 'gh:prRefreshEvent', [payload])
       }
     }
