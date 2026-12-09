@@ -32309,7 +32309,10 @@
       "expired": "此申請已被開啟或已過期。請開啟機器人的設定查看待處理項目。",
       "failed": "無法開啟此申請。請檢查你的連線，然後重試。",
       "notHere": "此申請是針對另一部電腦上的機器人。請在執行它的電腦上開啟連結。",
-      "decideFailed": "無法儲存你的答覆。請重試。"
+      "decideFailed": "無法儲存你的答覆。請重試。",
+      "grantedNotAdded": "已授予存取權限，但 {{person}} 未加入「誰可以提問」。",
+      "signInToAnswerHere": "請在此電腦上登入 Orca Cloud 以回覆要求。",
+      "signInToAnswer": "請在電腦「{{computer}}」上登入 Orca Cloud 以回覆要求。"
     },
     "connect": {
       "cancel": "取消",
@@ -33824,7 +33827,9 @@
       "shareButton": "分享",
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
-      "backTip": "返回（Esc）"
+      "backTip": "返回（Esc）",
+      "guestSuffix": "（訪客）",
+      "externalSuffix": "（外部）"
     },
     "offline": "離線",
     "telegram": {

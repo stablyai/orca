@@ -34107,7 +34107,10 @@
       "expired": "Este pedido já foi aberto ou expirou. Abra as configurações do bot para ver o que está pendente.",
       "failed": "Não foi possível abrir este pedido. Verifique a conexão e tente novamente.",
       "notHere": "Este pedido é para um bot em outro computador. Abra o link no computador em que ele é executado.",
-      "decideFailed": "Não foi possível salvar sua resposta. Tente novamente."
+      "decideFailed": "Não foi possível salvar sua resposta. Tente novamente.",
+      "grantedNotAdded": "Acesso dado, mas não foi possível adicionar {{person}} a “Quem pode pedir”.",
+      "signInToAnswerHere": "Entre no Orca Cloud neste computador para responder a pedidos.",
+      "signInToAnswer": "Entre no Orca Cloud no computador “{{computer}}” para responder a pedidos."
     },
     "connector": {
       "howToAsk": "Como perguntar",
@@ -34438,7 +34441,9 @@
       "shareButton": "Compartilhar",
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
-      "backTip": "Voltar (Esc)"
+      "backTip": "Voltar (Esc)",
+      "guestSuffix": " (convidado)",
+      "externalSuffix": " (externo)"
     },
     "offline": "Offline",
     "telegram": {

@@ -32286,7 +32286,10 @@
       "expired": "Diese Anfrage wurde bereits geöffnet oder ist abgelaufen. Öffne die Einstellungen des Bots, um zu sehen, was noch aussteht.",
       "failed": "Diese Anfrage konnte nicht geöffnet werden. Prüfe deine Verbindung und versuche es erneut.",
       "notHere": "Diese Anfrage gilt für einen Bot auf einem anderen Computer. Öffne den Link auf dem Computer, auf dem er läuft.",
-      "decideFailed": "Deine Antwort konnte nicht gespeichert werden. Versuche es erneut."
+      "decideFailed": "Deine Antwort konnte nicht gespeichert werden. Versuche es erneut.",
+      "grantedNotAdded": "Zugriff gewährt, aber {{person}} wurde nicht zu „Wer fragen darf“ hinzugefügt.",
+      "signInToAnswerHere": "Melde dich auf diesem Computer bei Orca Cloud an, um Anfragen zu beantworten.",
+      "signInToAnswer": "Melde dich auf dem Computer „{{computer}}“ bei Orca Cloud an, um Anfragen zu beantworten."
     },
     "connect": {
       "cancel": "Abbrechen",
@@ -33801,7 +33804,9 @@
       "shareButton": "Teilen",
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
-      "backTip": "Zurück (Esc)"
+      "backTip": "Zurück (Esc)",
+      "guestSuffix": " (Gast)",
+      "externalSuffix": " (extern)"
     },
     "offline": "Offline",
     "telegram": {

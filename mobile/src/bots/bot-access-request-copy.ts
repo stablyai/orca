@@ -17,6 +17,7 @@ import {
   type BotAccessConnector
 } from '../../../src/shared/bots/bot-access-reach'
 import type { Translate } from '../i18n/mobile-i18n'
+import { phonePersonName } from './phone-person-suffixes'
 import {
   mobileBotAccessCopy,
   mobileBotAccessNames,
@@ -77,12 +78,20 @@ export type PhoneAccessGrant = {
   workspace: string | null
 }
 
-export function accessRequestGrant(request: ConnectorAccessRequest): PhoneAccessGrant {
+/** The asker's name, with a guest's or external person's label in the phone's language. */
+export function phoneRequesterName(t: Translate, request: ConnectorAccessRequest): string {
+  return phonePersonName(t, request.requester)
+}
+
+export function accessRequestGrant(
+  request: ConnectorAccessRequest,
+  t: Translate
+): PhoneAccessGrant {
   return {
     people: [
       {
         id: request.requester.id,
-        name: accessRequestPerson(request),
+        name: phoneRequesterName(t, request),
         identity: uniqueRequestIdentity(request)
       }
     ],
@@ -180,28 +189,41 @@ export function accessDecisionCopy(
 export const accessRequestExpiredLine = (t: Translate): string =>
   t('bots.accessDecide.expired', 'This request was already answered or has expired.')
 
-/** Why the host didn't save an answer. */
+/**
+ * Why the host didn't save an answer, as the desktop says it. `named` is the machine name of the
+ * computer the bot runs on, when the phone knows it; the phone itself is never that computer.
+ */
 export function accessDecideFailureLine(
   request: ConnectorAccessRequest,
   error: string,
-  t: Translate
+  t: Translate,
+  named: string | null = null
 ): string {
   switch (error) {
     case 'expired':
       return accessRequestExpiredLine(t)
+    // Nothing was given: the list filled before the cloud was asked.
     case 'full':
-      return mobileBotAccessCopy(t, 'full', { person: accessRequestPerson(request) })
+      return mobileBotAccessCopy(t, 'full', { person: phoneRequesterName(t, request) })
+    // The grant is recorded but the person isn't listed, which a full list can keep so: no promise.
     case 'granted_not_added':
       return t(
-        'bots.accessDecide.grantedNotAdded',
-        'Access was given, but {{person}} isn’t listed yet. Orca will add them.',
-        { person: accessRequestPerson(request) }
+        'bots.accessRequest.grantedNotAdded',
+        'Access given, but {{person}} wasn’t added to Who can ask.',
+        { person: phoneRequesterName(t, request) }
       )
+    // Nothing was saved: the bot's computer isn't signed in to Orca Cloud.
     case 'signed_out':
-      return t(
-        'bots.accessDecide.signedOut',
-        'Sign in to Orca on your computer to answer requests.'
-      )
+      return named
+        ? t(
+            'bots.accessRequest.signInToAnswer',
+            'Sign in to Orca Cloud on {{computer}} to answer requests.',
+            { computer: named }
+          )
+        : t(
+            'bots.accessRequest.signInToAnswerOnHost',
+            'Sign in to Orca Cloud on the bot’s computer to answer requests.'
+          )
     default:
       return mobileBotAccessCopy(t, 'decideFailed')
   }

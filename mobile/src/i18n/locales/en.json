@@ -7521,8 +7521,6 @@
     },
     "accessDecide": {
       "expired": "This request was already answered or has expired.",
-      "grantedNotAdded": "Access was given, but {{person}} isn’t listed yet. Orca will add them.",
-      "signedOut": "Sign in to Orca on your computer to answer requests.",
       "whatTheyCanDoMany": "What they can do"
     },
     "tabs": {
@@ -7764,7 +7762,14 @@
       "toolsMany": "{{count}} MCP servers: {{names}}"
     },
     "accessRequest": {
-      "review": "Review"
+      "review": "Review",
+      "grantedNotAdded": "Access given, but {{person}} wasn’t added to Who can ask.",
+      "signInToAnswer": "Sign in to Orca Cloud on {{computer}} to answer requests.",
+      "signInToAnswerOnHost": "Sign in to Orca Cloud on the bot’s computer to answer requests.",
+      "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
+      "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
+      "failed": "Couldn’t open this request. Check your connection, then try again.",
+      "unsupportedFromPhone": "Review this request in Orca on your computer."
     },
     "picture": {
       "invalid": "That picture could not be used. Pick a PNG or JPG image.",
@@ -8813,7 +8818,11 @@
     "memoryHistory": {
       "tidyUp": "Tidy-up"
     },
-    "newAgentChatUnavailable": "Unavailable"
+    "newAgentChatUnavailable": "Unavailable",
+    "people": {
+      "guestSuffix": " (guest)",
+      "externalSuffix": " (external)"
+    }
   },
   "mobileWebShell": {
     "terminalDirectionPad": {

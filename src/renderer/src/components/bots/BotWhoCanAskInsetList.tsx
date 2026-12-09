@@ -6,9 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { botMemberSource, type Bot, type BotMember } from '../../../../shared/bot-types'
+import { botMemberSource, type Bot } from '../../../../shared/bot-types'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
-import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { AttentionDot } from './AttentionDot'
 import { BotConnectorCaption, BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import { BotAccessControlLine } from './BotAccessReach'
@@ -19,10 +18,10 @@ import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
 import { useBotConnectorPaged } from './bot-connector-page'
+import { botPersonName } from './bot-person-suffixes'
+import type { BotMember } from '../../../../shared/bot-types'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px]'
-
-const memberName = (member: BotMember): string => member.name || member.id
 
 export function BotWhoCanAskInsetList({
   bot,
@@ -32,6 +31,8 @@ export function BotWhoCanAskInsetList({
   service: BotWhoCanAskService
 }): React.JSX.Element {
   const t = useTranslate()
+  // A guest's or external person's label in the language shown now; a role or app as stored.
+  const memberName = (member: BotMember): string => botPersonName(t, member)
   const list = useBotWhoCanAsk(bot, service)
   const { listed, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
@@ -68,7 +69,7 @@ export function BotWhoCanAskInsetList({
       <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
-          const person = accessRequestPerson(request)
+          const person = botPersonName(t, request.requester)
           return (
             <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
               <AttentionDot />
@@ -142,7 +143,7 @@ export function BotWhoCanAskInsetList({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                  name: memberName(member)
+                  name: botPersonName(t, member)
                 })}
                 onClick={() => list.remove(member)}
               >

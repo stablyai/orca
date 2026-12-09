@@ -7899,8 +7899,6 @@
     },
     "accessDecide": {
       "expired": "Diese Anfrage wurde bereits beantwortet oder ist abgelaufen.",
-      "grantedNotAdded": "Der Zugriff wurde gegeben, aber {{person}} ist noch nicht aufgeführt. Orca fügt die Person hinzu.",
-      "signedOut": "Melde dich auf deinem Computer bei Orca an, um Anfragen zu beantworten.",
       "whatTheyCanDoMany": "Was sie tun können"
     },
     "waits": {
@@ -8102,7 +8100,14 @@
       "startAgent": "{{agent}} starten"
     },
     "accessRequest": {
-      "review": "Prüfen"
+      "review": "Prüfen",
+      "grantedNotAdded": "Zugriff gewährt, aber {{person}} wurde nicht zu „Wer fragen darf“ hinzugefügt.",
+      "signInToAnswer": "Melde dich auf dem Computer „{{computer}}“ bei Orca Cloud an, um Anfragen zu beantworten.",
+      "signInToAnswerOnHost": "Melde dich auf dem Computer des Bots bei Orca Cloud an, um Anfragen zu beantworten.",
+      "notOwner": "Diese Anfrage gilt für ein anderes Orca-Konto. Melde dich als Eigentümer des Bots an, um sie zu prüfen.",
+      "expired": "Diese Anfrage wurde bereits geöffnet oder ist abgelaufen. Öffne die Einstellungen des Bots, um zu sehen, was noch aussteht.",
+      "failed": "Diese Anfrage konnte nicht geöffnet werden. Prüfe deine Verbindung und versuche es erneut.",
+      "unsupportedFromPhone": "Prüfe diese Anfrage in Orca auf deinem Computer."
     },
     "picture": {
       "invalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild.",
@@ -9385,6 +9390,10 @@
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt.",
       "notSent": "Nicht gesendet; erneut versuchen."
+    },
+    "people": {
+      "guestSuffix": " (Gast)",
+      "externalSuffix": " (extern)"
     }
   },
   "hostMutation": {

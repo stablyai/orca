@@ -6,7 +6,6 @@ import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lu
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -16,21 +15,22 @@ import { PrCommentAvatar } from '../source-control/review/pull-request/comments/
 import { radii, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { accessRequestGrant, accessRequestLine } from './bot-access-request-copy'
+import {
+  accessRequestGrant,
+  accessRequestLine,
+  phoneRequesterName
+} from './bot-access-request-copy'
+import { faceName, whoCanAskName } from './who-can-ask-name'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { mobileBotAccessCopy } from './mobile-bot-access-copy'
 
 // The sheets' one face: 32, as the agent rows' faces.
 const FACE = LIST_FACE_SLOT
+
+export { whoCanAskName }
 /** Where hairlines start in a group of faces, under the names. */
 export const WHO_FACE_INSET = LIST_FACE_INSET
-
-/** How a person or app reads here: Slack names its apps "… (app)", which the app's mark already says. */
-export function whoCanAskName(member: Pick<BotMember, 'id' | 'name' | 'kind'>): string {
-  const name = member.name || member.id
-  return member.kind === 'app' ? name.replace(/\s*\(app\)$/i, '') || name : name
-}
 
 /** A picture, else initials on the person's tint; an app or the owner, a mark on a grey disc. */
 export function MobilePersonFace(props: {
@@ -76,7 +76,7 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   return (
     <MobilePersonFace
       id={member.id}
-      name={whoCanAskName(member)}
+      name={faceName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
       mark={member.kind === 'app' ? Bot : undefined}
     />
@@ -169,7 +169,7 @@ export function MobileWhoCanAskPersonRow(props: {
 }) {
   const t = useMobileTranslation()
   const { member } = props
-  const name = whoCanAskName(member)
+  const name = whoCanAskName(member, t)
   return (
     <RowWithActions
       busy={props.busy}
@@ -204,7 +204,7 @@ export function MobileWhoCanAskRequestRow(props: {
 }) {
   const t = useMobileTranslation()
   const { request } = props
-  const person = accessRequestPerson(request)
+  const person = phoneRequesterName(t, request)
   const review = {
     label: mobileBotAccessCopy(t, 'review'),
     accessibilityLabel: t('bots.settings.reviewName', 'Review {{name}}', { name: person }),
@@ -259,7 +259,7 @@ export function MobileWhoCanAskReview(props: {
   return (
     <>
       <MobileBotAccessDecisionContent
-        grant={accessRequestGrant(props.request)}
+        grant={accessRequestGrant(props.request, t)}
         bot={props.bot}
         onGrant={() => props.onDecide('granted')}
         onClose={props.onClose}

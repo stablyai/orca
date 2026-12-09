@@ -39,6 +39,12 @@ export const BOT_ACCESS_COPY = {
   decline: 'Decline',
   review: 'Review…',
   full: 'Remove someone before adding {{person}}.',
+  // The grant is recorded but the person isn't on the list, which a full list can keep so: no retry, no promise.
+  grantedNotAdded: 'Access given, but {{person}} wasn’t added to Who can ask.',
+  // Nothing was saved; the bot runs on this computer, or on one whose name isn't known.
+  signInToAnswerHere: 'Sign in to Orca Cloud on this computer to answer requests.',
+  // Nothing was saved; {{computer}} is the paired host's name.
+  signInToAnswer: 'Sign in to Orca Cloud on {{computer}} to answer requests.',
   decideFailed: 'Couldn’t save your answer. Try again.',
   // Who can ask: one summary, then what they reach, then advice. See bot-access-reach.ts.
   whoCanAsk: 'Who can ask {{name}}',

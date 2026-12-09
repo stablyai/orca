@@ -1700,10 +1700,13 @@
       "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
       "failed": "Couldn’t open this request. Check your connection, then try again.",
       "full": "Remove someone before adding {{person}}.",
+      "grantedNotAdded": "Access given, but {{person}} wasn’t added to Who can ask.",
       "heading": "Asking for access",
       "notHere": "This request is for a bot on another computer. Open the link on the computer that runs it.",
       "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
-      "reviewButton": "Review…"
+      "reviewButton": "Review…",
+      "signInToAnswer": "Sign in to Orca Cloud on {{computer}} to answer requests.",
+      "signInToAnswerHere": "Sign in to Orca Cloud on this computer to answer requests."
     },
     "apps": {
       "composioLine": {

@@ -33,6 +33,7 @@ import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
+import { botPersonName } from './bot-person-suffixes'
 
 type ReportApproval = (key: string, approval: boolean) => void
 
@@ -268,7 +269,7 @@ const NeedItem = memo(function NeedItem({
         <NeedRow
           kind="access"
           title={t('bots.needs.access', '{{person}} asked for access', {
-            person: request.requester.name || request.requester.handle
+            person: botPersonName(t, request.requester)
           })}
           detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
           action={{

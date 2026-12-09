@@ -32532,7 +32532,10 @@
       "expired": "이 요청은 이미 열렸거나 만료되었습니다. 대기 중인 항목을 보려면 봇 설정을 여세요.",
       "failed": "이 요청을 열지 못했습니다. 연결을 확인하고 다시 시도하세요.",
       "notHere": "이 요청은 다른 컴퓨터에 있는 봇에 대한 것입니다. 봇을 실행하는 컴퓨터에서 링크를 여세요.",
-      "decideFailed": "응답을 저장하지 못했습니다. 다시 시도하세요."
+      "decideFailed": "응답을 저장하지 못했습니다. 다시 시도하세요.",
+      "grantedNotAdded": "접근 권한을 부여했지만 {{person}}님이 ‘요청할 수 있는 사람’에 추가되지 않았습니다.",
+      "signInToAnswerHere": "요청에 답하려면 이 컴퓨터에서 Orca Cloud에 로그인하세요.",
+      "signInToAnswer": "요청에 답하려면 ‘{{computer}}’ 컴퓨터에서 Orca Cloud에 로그인하세요."
     },
     "connect": {
       "cancel": "취소",
@@ -33942,7 +33945,9 @@
       "shareButton": "공유",
       "viewing": "{{name}}의 워크스페이스 보는 중",
       "back": "뒤로",
-      "backTip": "뒤로 (Esc)"
+      "backTip": "뒤로 (Esc)",
+      "guestSuffix": " (게스트)",
+      "externalSuffix": " (외부)"
     },
     "offline": "오프라인",
     "telegram": {

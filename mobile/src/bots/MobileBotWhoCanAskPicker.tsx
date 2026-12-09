@@ -2,6 +2,7 @@
 // connector's workspace, then Add them together; whoever can already ask is left out.
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
+import { personStandingFields } from '../../../src/shared/bots/connector-person-name'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -61,6 +62,7 @@ const asMember = (found: Found, connector: WhoCanAskConnector): BotMember => ({
   name: found.name,
   ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
   ...(found.app ? { kind: 'app' as const } : {}),
+  ...personStandingFields(found),
   ...connector.stamp
 })
 
@@ -107,7 +109,7 @@ export function MobileBotWhoCanAskPicker(props: {
       <ListRow
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
-        title={whoCanAskName(member)}
+        title={whoCanAskName(member, t)}
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"

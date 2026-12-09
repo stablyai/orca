@@ -1,6 +1,5 @@
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
 import { hostBotActivity } from './host-bot-activity'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
@@ -196,7 +195,7 @@ export function drawHostBotEntries(
         // As the desktop's line counts them: its items and the people asking, beside its rows' asks.
         itemsNeedingYou: needsYou + access.length
       },
-      ...(access[0] ? { askedForAccess: accessRequestPerson(access[0]) } : {}),
+      ...(access[0] ? { askedForAccess: access[0].requester } : {}),
       statusLine: botStatusLine(dot, bot.paused, inputs.t),
       ...(purposeMatch ? { searchPurpose: purposeMatch } : {}),
       paused: bot.paused,

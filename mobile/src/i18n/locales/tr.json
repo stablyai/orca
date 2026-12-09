@@ -6857,8 +6857,6 @@
     },
     "accessDecide": {
       "expired": "Bu istek zaten yanıtlanmış veya süresi dolmuş.",
-      "grantedNotAdded": "Erişim verildi ancak {{person}} henüz listede görünmüyor. Orca bu kişiyi ekleyecek.",
-      "signedOut": "İstekleri yanıtlamak için bilgisayarınızda Orca oturumu açın.",
       "whatTheyCanDoMany": "Yapabilecekleri işlemler"
     },
     "tabs": {
@@ -8525,7 +8523,14 @@
       "startAgent": "{{agent}} ajanını başlat"
     },
     "accessRequest": {
-      "review": "İncele"
+      "review": "İncele",
+      "grantedNotAdded": "Erişim verildi ancak {{person}} “Kimler sorabilir” listesine eklenmedi.",
+      "signInToAnswer": "İsteklere yanıt vermek için “{{computer}}” bilgisayarında Orca Cloud'da oturum açın.",
+      "signInToAnswerOnHost": "İsteklere yanıt vermek için botun bilgisayarında Orca Cloud'da oturum açın.",
+      "notOwner": "Bu istek başka bir Orca hesabına ait. İncelemek için botun sahibi olarak oturum açın.",
+      "expired": "Bu istek daha önce açılmış veya süresi dolmuş. Bekleyen istekleri görmek için botun ayarlarını açın.",
+      "failed": "İstek açılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+      "unsupportedFromPhone": "Bu isteği bilgisayarınızdaki Orca'da inceleyin."
     },
     "picture": {
       "invalid": "Bu görsel kullanılamadı. PNG veya JPG bir görsel seçin.",
@@ -9305,6 +9310,10 @@
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
       "notSent": "Gönderilemedi; yeniden deneyin."
+    },
+    "people": {
+      "guestSuffix": " (misafir)",
+      "externalSuffix": " (harici)"
     }
   },
   "sidebar": {

@@ -31780,6 +31780,9 @@
       "heading": "请求访问权限",
       "decline": "拒绝",
       "full": "请先移除一个人，再添加 {{person}}",
+      "grantedNotAdded": "已授予访问权限，但 {{person}} 未加入“谁可以提问”",
+      "signInToAnswerHere": "请在此电脑上登录 Orca Cloud 以回复请求",
+      "signInToAnswer": "请在电脑“{{computer}}”上登录 Orca Cloud 以回复请求",
       "notOwner": "此请求是发给另一个 Orca 账户的。请以 bot 所有者的身份登录后再审核",
       "expired": "此请求已被打开过或已过期。请打开 bot 的设置查看待处理的请求",
       "failed": "无法打开此请求。请检查网络连接，然后重试",
@@ -33863,7 +33866,9 @@
       "shareButton": "共享",
       "viewing": "正在查看 {{name}} 的工作区",
       "back": "返回",
-      "backTip": "返回（Esc）"
+      "backTip": "返回（Esc）",
+      "guestSuffix": "（访客）",
+      "externalSuffix": "（外部）"
     },
     "offline": "离线",
     "telegram": {

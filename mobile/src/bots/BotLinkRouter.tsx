@@ -251,7 +251,7 @@ function BotLinkResolver({
       if (redemption.kind !== 'redeemed') {
         Alert.alert(
           t('bots.link.openRequestFailed', 'Couldn’t open request'),
-          accessRequestRefusalLine(redemption)
+          accessRequestRefusalLine(redemption, t)
         )
         onDone()
         return

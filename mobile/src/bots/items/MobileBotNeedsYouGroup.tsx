@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
+import { phoneRequesterName } from '../bot-access-request-copy'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
@@ -49,7 +49,7 @@ function AccessAskRow({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const title = t('bots.needs.access', '{{person}} asked for access', {
-    person: accessRequestPerson(request)
+    person: phoneRequesterName(t, request)
   })
   const row = (
     <ListRow

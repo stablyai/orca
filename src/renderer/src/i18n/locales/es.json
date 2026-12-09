@@ -33101,7 +33101,10 @@
       "expired": "Esta solicitud ya se abrió o ha caducado. Abre los ajustes del bot para ver qué está pendiente.",
       "failed": "No se pudo abrir esta solicitud. Comprueba tu conexión y vuelve a intentarlo.",
       "notHere": "Esta solicitud es para un bot de otro equipo. Abre el enlace en el equipo que lo ejecuta.",
-      "decideFailed": "No se pudo guardar tu respuesta. Vuelve a intentarlo."
+      "decideFailed": "No se pudo guardar tu respuesta. Vuelve a intentarlo.",
+      "grantedNotAdded": "Acceso dado, pero {{person}} no se añadió a «Quién puede preguntar».",
+      "signInToAnswerHere": "Inicia sesión en Orca Cloud en este equipo para responder solicitudes.",
+      "signInToAnswer": "Inicia sesión en Orca Cloud en el equipo «{{computer}}» para responder solicitudes."
     },
     "connect": {
       "cancel": "Cancelar",
@@ -34517,7 +34520,9 @@
       "shareButton": "Compartir",
       "viewing": "Viendo el espacio de trabajo de {{name}}",
       "back": "Atrás",
-      "backTip": "Atrás (Esc)"
+      "backTip": "Atrás (Esc)",
+      "guestSuffix": " (invitado)",
+      "externalSuffix": " (externo)"
     },
     "offline": "Sin conexión",
     "telegram": {

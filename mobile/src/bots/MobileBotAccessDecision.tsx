@@ -174,7 +174,7 @@ export function useBotAccessDecisionPage(
         <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
         <ScrollView showsVerticalScrollIndicator={false}>
           <MobileBotAccessDecisionContent
-            grant={accessRequestGrant(reviewing)}
+            grant={accessRequestGrant(reviewing, t)}
             bot={{
               ...bot,
               accessHost: phoneAccessHost(client ? readConnectionStatusProbe(client) : undefined)

@@ -8382,8 +8382,6 @@
     },
     "accessDecide": {
       "expired": "이 요청은 이미 응답되었거나 만료되었습니다.",
-      "grantedNotAdded": "접근 권한을 주었지만 {{person}}님이 아직 목록에 없습니다. Orca가 추가할 예정입니다.",
-      "signedOut": "요청에 응답하려면 컴퓨터에서 Orca에 로그인하세요.",
       "whatTheyCanDoMany": "이들이 할 수 있는 일"
     },
     "templateSkills": {
@@ -8616,7 +8614,14 @@
       "startAgent": "{{agent}} 시작"
     },
     "accessRequest": {
-      "review": "리뷰"
+      "review": "리뷰",
+      "grantedNotAdded": "접근 권한을 부여했지만 {{person}}님이 ‘요청할 수 있는 사람’에 추가되지 않았습니다.",
+      "signInToAnswer": "요청에 답하려면 ‘{{computer}}’ 컴퓨터에서 Orca Cloud에 로그인하세요.",
+      "signInToAnswerOnHost": "요청에 답하려면 봇의 컴퓨터에서 Orca Cloud에 로그인하세요.",
+      "notOwner": "이 요청은 다른 Orca 계정에 대한 것입니다. 검토하려면 봇 소유자 계정으로 로그인하세요.",
+      "expired": "이 요청은 이미 열렸거나 만료되었습니다. 대기 중인 항목을 보려면 봇 설정을 여세요.",
+      "failed": "이 요청을 열지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "unsupportedFromPhone": "이 요청은 컴퓨터의 Orca에서 검토하세요."
     },
     "picture": {
       "invalid": "그 사진을 사용할 수 없습니다. PNG 또는 JPG 이미지를 선택하세요.",
@@ -9387,6 +9392,10 @@
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
       "notSent": "전송되지 않았습니다. 다시 시도하세요."
+    },
+    "people": {
+      "guestSuffix": " (게스트)",
+      "externalSuffix": " (외부)"
     }
   },
   "sidebar": {
