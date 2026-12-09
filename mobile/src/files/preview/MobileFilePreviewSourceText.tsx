@@ -13,7 +13,6 @@ import type { MobileDiffLine } from '../../source-control/review/diff-state/mobi
 import {
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
-  mobileCodeLineColumns,
   mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
@@ -92,8 +91,7 @@ export function MobileFilePreviewSourceText({
       computeExpandedCodeColumns(
         document.maxColumns,
         expandedLimits,
-        (index) => document.getLine(index).text,
-        mobileCodeLineColumns
+        (index) => document.getLine(index).text
       ),
     [document, expandedLimits]
   )

@@ -17,7 +17,6 @@ import {
   DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
-  mobileCodeLineColumns,
   mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
@@ -125,17 +124,11 @@ export function MobileDiffReviewLines({
   )
   // Keep line scan independent of charWidth so measuring the font probe doesn't rescan all diff lines.
   const { digits, codeColumns, hasLongLines } = useMemo(
-    () => measureMobileDiffLineMetrics(lines, mobileCodeLineColumns),
+    () => measureMobileDiffLineMetrics(lines),
     [lines]
   )
   const effectiveColumns = useMemo(
-    () =>
-      computeExpandedCodeColumns(
-        codeColumns,
-        expandedLimits,
-        (index) => lines[index]?.text,
-        mobileCodeLineColumns
-      ),
+    () => computeExpandedCodeColumns(codeColumns, expandedLimits, (index) => lines[index]?.text),
     [codeColumns, expandedLimits, lines]
   )
   const numberWidth = mobileDiffReviewNumberWidth(digits, charWidth)

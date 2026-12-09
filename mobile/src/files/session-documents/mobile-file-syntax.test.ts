@@ -3,7 +3,9 @@ import { createMobileFilePreviewDocument } from '../preview/mobile-file-preview-
 import { highlightMobileCode } from './mobile-file-syntax'
 import {
   clipMobileCodeLineSegments,
+  computeExpandedCodeColumns,
   MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+  MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
   MOBILE_CODE_LINE_EXPAND_STEP_CHARS
 } from './mobile-code-line-display'
 
@@ -58,5 +60,22 @@ describe('mobile file syntax highlighting and display clipping', () => {
     )
     expect(expanded.truncated).toBe(false)
     expect(expanded.segments).toBe(segments)
+
+    // Tab-heavy lines must stay bounded by visual columns too (64k tabs cannot expand to 512k columns).
+    const tabFlood = `${'\t'.repeat(MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)}x`
+    const tabClipped = clipMobileCodeLineSegments(
+      tabFlood,
+      [{ kind: 'plain', text: tabFlood }],
+      MAX_MOBILE_CODE_LINE_EXPANDED_CHARS
+    )
+    expect(tabClipped.truncated).toBe(true)
+    expect(tabClipped.segments[0]?.text.length).toBe(8_000)
+    expect(
+      computeExpandedCodeColumns(
+        4_000,
+        new Map([[0, MAX_MOBILE_CODE_LINE_EXPANDED_CHARS]]),
+        () => tabFlood
+      )
+    ).toBe(MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)
   })
 })

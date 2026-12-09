@@ -13,7 +13,7 @@ import {
   MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
   TRUNCATED_LINE_SUFFIX,
   clipMobileCodeLineSegments,
-  safeMobileLinePrefix
+  mobileCodeLinePrefixBudget
 } from '../../../files/session-documents/mobile-code-line-display'
 import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
 import { spacing, type } from '../../../theme/mobile-theme'
@@ -51,10 +51,9 @@ function accessibilityLabelForLine(
 ): string {
   const number = mobileDiffLineNumber(line)
   if (variant === 'file') {
+    const { end } = mobileCodeLinePrefixBudget(line.text, displayLimit, displayLimit)
     const text =
-      line.text.length > displayLimit
-        ? `${safeMobileLinePrefix(line.text, displayLimit)}${TRUNCATED_LINE_SUFFIX}`
-        : line.text
+      end < line.text.length ? `${line.text.slice(0, end)}${TRUNCATED_LINE_SUFFIX}` : line.text
     return t('components.diffReviewLine.fileLine', 'Line {{number}}, {{text}}', {
       number,
       text
@@ -267,8 +266,6 @@ const NUMBER_PADDING = 12
 // The code starts clear of the pinned gutter's edge, so a sideways scroll never slides it under the numbers.
 const CODE_START_PADDING = spacing.xs
 const CODE_END_PADDING = 10
-// The page's default tab-size, so a tabbed line's width matches what it draws.
-const TAB_COLUMNS = 8
 
 export function mobileDiffReviewGutterWidth(
   numberWidth: number,
@@ -281,25 +278,7 @@ export function mobileCodeLineColumns(
   text: string,
   maxColumns = MAX_MOBILE_CODE_LINE_COLUMNS
 ): number {
-  let columns = 0
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index)
-    if (code === 9) {
-      columns = (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
-    } else {
-      columns += 1
-      if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
-        const next = text.charCodeAt(index + 1)
-        if (next >= 0xdc00 && next <= 0xdfff) {
-          index += 1
-        }
-      }
-    }
-    if (columns >= maxColumns) {
-      return maxColumns
-    }
-  }
-  return columns
+  return mobileCodeLinePrefixBudget(text, text.length, maxColumns).columns
 }
 
 /** How wide a row must be to hold the longest line, so every row scrolls sideways together. */

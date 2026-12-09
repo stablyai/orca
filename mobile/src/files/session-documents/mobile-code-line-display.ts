@@ -1,14 +1,14 @@
 import type { MobileSyntaxSegment } from './mobile-file-syntax'
 
-// Cap initial rendered line length so minified single-line bundles never allocate million-pixel text runs or layout boxes.
+// Cap initial rendered line length and visual columns so minified or tab-heavy lines never allocate million-pixel layout boxes.
 export const MAX_MOBILE_CODE_LINE_DISPLAY_CHARS = 4_000
 export const MOBILE_CODE_LINE_EXPAND_STEP_CHARS = 16_000
-// Bound cumulative expansion so repeated taps cannot recreate a million-pixel layout box in Chromium.
+// Bound cumulative expansion by both characters and visual columns so repeated taps cannot recreate million-pixel rows.
 export const MAX_MOBILE_CODE_LINE_EXPANDED_CHARS = 64_000
-// Matches MAX_MOBILE_CODE_LINE_DISPLAY_CHARS * 8-column tab stops so no clipped line can overflow its row frame.
-export const MAX_MOBILE_CODE_LINE_COLUMNS = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS * 8
+export const MAX_MOBILE_CODE_LINE_COLUMNS = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS
 export const TRUNCATED_LINE_SUFFIX = '…'
 export const EXPAND_LINE_BUTTON_WIDTH = 28
+const TAB_COLUMNS = 8
 
 export function safeMobileLinePrefix(text: string, maxChars: number): string {
   if (text.length <= maxChars) {
@@ -22,16 +22,58 @@ export function safeMobileLinePrefix(text: string, maxChars: number): string {
   return text.slice(0, end)
 }
 
+export function mobileCodeLinePrefixBudget(
+  text: string,
+  maxChars: number,
+  maxColumns = maxChars,
+  start = 0,
+  limit = text.length
+): { end: number; columns: number } {
+  const charCap = Math.min(limit, start + maxChars)
+  let columns = 0
+  let index = start
+  while (index < charCap) {
+    const code = text.charCodeAt(index)
+    let nextColumns: number
+    let step = 1
+    if (code === 9) {
+      nextColumns = (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
+    } else {
+      nextColumns = columns + 1
+      if (code >= 0xd800 && code <= 0xdbff && index + 1 < limit) {
+        const next = text.charCodeAt(index + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          if (index + 2 > charCap) {
+            break
+          }
+          step = 2
+        }
+      }
+    }
+    if (nextColumns > maxColumns) {
+      break
+    }
+    columns = nextColumns
+    index += step
+  }
+  return { end: index, columns }
+}
+
 export function clipMobileCodeLineSegments(
   text: string,
   segments: MobileSyntaxSegment[],
-  maxChars = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS
+  maxChars = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+  maxColumns = maxChars
 ): { segments: MobileSyntaxSegment[]; truncated: boolean } {
-  if (text.length <= maxChars) {
+  if (text.length <= maxChars && text.length * TAB_COLUMNS <= maxColumns) {
+    return { segments, truncated: false }
+  }
+  const { end } = mobileCodeLinePrefixBudget(text, maxChars, maxColumns)
+  if (end >= text.length) {
     return { segments, truncated: false }
   }
   const clipped: MobileSyntaxSegment[] = []
-  let remaining = maxChars
+  let remaining = end
   for (let index = 0; index < segments.length && remaining > 0; index += 1) {
     const segment = segments[index]!
     if (segment.text.length <= remaining) {
@@ -73,24 +115,23 @@ export function trimSyntaxSegmentsToLineBoundary(
 }
 
 export function measureMobileDiffLineMetrics(
-  lines: readonly { text: string; oldLineNumber?: number; newLineNumber?: number }[],
-  measureColumns: (text: string, maxColumns: number) => number
+  lines: readonly { text: string; oldLineNumber?: number; newLineNumber?: number }[]
 ): { digits: number; codeColumns: number; hasLongLines: boolean } {
   let digits = 1
   let codeColumns = 0
   let hasLongLines = false
   for (const line of lines) {
     digits = Math.max(digits, String(line.newLineNumber ?? line.oldLineNumber ?? '').length)
-    const clipped = line.text.length > MAX_MOBILE_CODE_LINE_DISPLAY_CHARS
-    if (clipped) {
+    const { end, columns } = mobileCodeLinePrefixBudget(
+      line.text,
+      MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+      MAX_MOBILE_CODE_LINE_COLUMNS
+    )
+    if (end < line.text.length) {
       hasLongLines = true
     }
-    const displayText = clipped
-      ? safeMobileLinePrefix(line.text, MAX_MOBILE_CODE_LINE_DISPLAY_CHARS)
-      : line.text
-    const cols = measureColumns(displayText, MAX_MOBILE_CODE_LINE_COLUMNS)
-    if (cols > codeColumns) {
-      codeColumns = cols
+    if (columns > codeColumns) {
+      codeColumns = columns
     }
   }
   return { digits, codeColumns, hasLongLines }
@@ -99,8 +140,7 @@ export function measureMobileDiffLineMetrics(
 export function computeExpandedCodeColumns(
   baseColumns: number,
   expandedLimits: ReadonlyMap<number, number> | null,
-  getLineText: (index: number) => string | undefined,
-  measureColumns: (text: string, maxColumns: number) => number
+  getLineText: (index: number) => string | undefined
 ): number {
   if (!expandedLimits || expandedLimits.size === 0) {
     return baseColumns
@@ -111,9 +151,10 @@ export function computeExpandedCodeColumns(
     if (!text) {
       continue
     }
-    const cols = measureColumns(safeMobileLinePrefix(text, limit), limit * 8)
-    if (cols > maxCols) {
-      maxCols = cols
+    const bounded = Math.min(limit, MAX_MOBILE_CODE_LINE_EXPANDED_CHARS)
+    const { columns } = mobileCodeLinePrefixBudget(text, bounded, bounded)
+    if (columns > maxCols) {
+      maxCols = columns
     }
   }
   return maxCols
