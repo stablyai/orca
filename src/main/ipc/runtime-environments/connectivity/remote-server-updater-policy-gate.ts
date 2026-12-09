@@ -172,17 +172,17 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   if (resolved.kind === 'disabled') {
     return blockedByPolicy(method, hostRuntimeId)
   }
-  if (resolved.kind === 'not-available') {
+  if (resolved.kind === 'not-available' || resolved.kind === 'not-ready') {
     return snap(method, hostStatus, {
       state: 'not-available',
       userInitiated: true,
-      ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
+      ...(resolved.kind === 'not-available' && resolved.delayedUpdate
+        ? { delayedUpdate: resolved.delayedUpdate }
+        : {})
     })
   }
   if (resolved.kind !== 'target') {
-    const coded = updaterCodedMessage(
-      resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-    )
+    const coded = updaterCodedMessage('updateServerUnreachable')
     return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
   }
   return {

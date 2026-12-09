@@ -510,6 +510,33 @@ describe('resolveRemoteServerReleaseTarget', () => {
       kind: 'respond',
       response: { ok: true, result: { status: { state: 'not-available', userInitiated: true } } }
     })
+
+    // While a release asset for this server is still uploading, report up to date; offer it once published.
+    let assetReady = false
+    const uploadingCheck = () =>
+      enforceRemoteServerUpdaterPolicy({
+        method: 'updater.check',
+        params: {},
+        runtimeId: 'rt_1',
+        getPolicyContext: policy,
+        getHostStatus: async () => makeStatus({ hostPlatform: 'linux', hostArch: 'arm64' }),
+        deps: {
+          fetchReleaseTags: async () =>
+            assetReady
+              ? { tags: ['v2.1.0'], state: 'ready' as const }
+              : { tags: [], state: 'not-ready' as const }
+        }
+      })
+    expect(await uploadingCheck()).toMatchObject({
+      kind: 'respond',
+      response: { ok: true, result: { status: { state: 'not-available', userInitiated: true } } }
+    })
+    assetReady = true
+    expect(await uploadingCheck()).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v2.1.0' },
+      validatedRuntimeId: 'rt_1'
+    })
   })
 
   it('honors desktop memberChannel=rc for stable servers without an explicit prerelease option', async () => {
