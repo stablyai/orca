@@ -17,10 +17,15 @@ import {
   sleepUntilPerformanceTime,
   wslDistroWakeActStartedAt,
   wslDistroWokenAt,
+  WSL_STOP_CONFIRM_MAX_WAIT_MS,
   WSL_STOP_SETTLE_MS
 } from './wsl-distro-stop-window'
 
-export { WSL_STOP_CONFIRM_MS, WSL_STOP_SETTLE_MS } from './wsl-distro-stop-window'
+export {
+  WSL_STOP_CONFIRM_MAX_WAIT_MS,
+  WSL_STOP_CONFIRM_MS,
+  WSL_STOP_SETTLE_MS
+} from './wsl-distro-stop-window'
 export {
   deferUntilWslDistroRunning,
   hasWslDistroWorkDeferred,
@@ -148,14 +153,19 @@ export async function settledWslRunningReadAnchor(
 /**
  * A read from `anchor` named `distro`: if `distro` may still be stopping (WSL_STOP_CONFIRM_MS),
  * waits out that window and returns the start a re-read must have to prove it runs; else undefined.
+ * 'capped' when the window ends past `waitUntil`: stops keep coming, so the distro isn't proven up.
  */
 export async function confirmWslRunningReadAnchor(
   distro: string,
-  anchor: number | undefined
-): Promise<number | undefined> {
+  anchor: number | undefined,
+  waitUntil = Infinity
+): Promise<number | undefined | 'capped'> {
   const floor = confirmedWslRunningFloor(distro)
   if (floor <= (anchor ?? -Infinity)) {
     return undefined
+  }
+  if (floor > waitUntil) {
+    return 'capped'
   }
   await sleepUntilPerformanceTime(floor)
   return floor
@@ -170,7 +180,8 @@ function namesDistro(read: WslRunningDistrosRead, distro: string): boolean {
 
 /**
  * One running read for `distro`: a list naming it inside a stop's confirm window is read again past
- * it, and again past a later stop noted while it waited.
+ * it, and again past a later stop noted while it waited, for at most WSL_STOP_CONFIRM_MAX_WAIT_MS.
+ * Past that cap it answers unavailable: background work skips the distro, and nothing calls it stopped.
  */
 async function readConfirmingRunning(
   distro: string,
@@ -179,8 +190,12 @@ async function readConfirmingRunning(
 ): Promise<WslRunningDistrosRead> {
   let anchor = await settledWslRunningReadAnchor(distro, startedAfter)
   let running = await read(anchor)
+  const waitUntil = performance.now() + WSL_STOP_CONFIRM_MAX_WAIT_MS
   while (namesDistro(running, distro)) {
-    const confirmAnchor = await confirmWslRunningReadAnchor(distro, anchor)
+    const confirmAnchor = await confirmWslRunningReadAnchor(distro, anchor, waitUntil)
+    if (confirmAnchor === 'capped') {
+      return { status: 'unavailable' }
+    }
     if (confirmAnchor === undefined) {
       break
     }

@@ -105,6 +105,22 @@ describe('classifyWslBridgeExit', () => {
     expect(verdict).toBe('lost')
   })
 
+  it('closes as an ordinary exit once a crash-looping link keeps moving the window on', async () => {
+    const { identity, readBootId, exitAt } = await exitedPane()
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
+    let verdict: string | undefined
+    void classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+      identity.rebootedSinceSpawn('session-1', distro)
+    ).then((answer) => (verdict = answer))
+    // Another pane of the distro exits every 3 s while WSL keeps listing it.
+    for (let elapsed = 0; elapsed < 18_000; elapsed += 3_000) {
+      await vi.advanceTimersByTimeAsync(3_000)
+      noteWslDistroMayHaveStopped(distro)
+    }
+    expect(verdict).toBe('unavailable')
+    expect(readBootId).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['lost', STOPPED],
     ['running', null],

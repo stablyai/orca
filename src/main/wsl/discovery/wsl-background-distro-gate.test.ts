@@ -4,6 +4,7 @@ import {
   isWslDistroRunningForBackgroundWork,
   noteWslDistroMayHaveStopped,
   settledWslRunningReadAnchor,
+  WSL_STOP_CONFIRM_MAX_WAIT_MS,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
@@ -120,6 +121,27 @@ describe('a list naming a distro right after a link into it died', () => {
     wsl.listed = []
     await vi.advanceTimersByTimeAsync(5_000)
     expect(answer()).toBe(false)
+  })
+
+  it('gives up as unverifiable once a crash-looping link keeps moving the window on', async () => {
+    wsl.listed = ['CrashLooping']
+    noteWslDistroMayHaveStopped('CrashLooping')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const answer = backgroundRead('CrashLooping')
+    // The link dies again every 3 s while WSL keeps listing the distro.
+    for (let elapsed = 0; elapsed < 12_000; elapsed += 3_000) {
+      await vi.advanceTimersByTimeAsync(3_000)
+      noteWslDistroMayHaveStopped('CrashLooping')
+    }
+    expect(answer()).toBeUndefined()
+    for (let elapsed = 0; elapsed < 6_000; elapsed += 3_000) {
+      await vi.advanceTimersByTimeAsync(3_000)
+      noteWslDistroMayHaveStopped('CrashLooping')
+    }
+    // Within the 15 s cap of its first read: not running, for background work.
+    expect(answer()).toBe(false)
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(WSL_STOP_CONFIRM_MAX_WAIT_MS)
   })
 
   /** A user act on `distro` from `startAt` to `settleAt` (ms from the death), which may throw. */

@@ -7,6 +7,7 @@
  */
 import {
   confirmWslRunningReadAnchor,
+  WSL_STOP_CONFIRM_MAX_WAIT_MS,
   readConfirmedRunningWslDistros,
   settledWslRunningReadAnchor,
   wasWslDistroStartedByActSince,
@@ -19,7 +20,8 @@ export const WSL_DISTRO_LOSS_EXIT_CODE = -1
 // Each list of a non-zero bridge exit gives wsl.exe this long before its retry; a clean exit 0 skips it.
 const WSL_EXIT_CHECK_FIRST_MS = 3_000
 // One retry past the failure backoff when a read can't answer. A list naming the distro is read
-// again past the stop's confirm window, so a wedged wsl.exe holds the tab about 10 + 5 + 10 s.
+// again past each stop's confirm window, waiting until at most WSL_STOP_CONFIRM_MAX_WAIT_MS (15 s)
+// after the first read: the tab closes within about 15 s, or about 10 + 15 + 10 s if wsl.exe wedges.
 const WSL_EXIT_CHECK_TOTAL_MS = 10_000
 
 export type ReadRunningWslDistros = (options: {
@@ -52,9 +54,14 @@ export async function checkWslBridgeDistro(
     running.distros.some((candidate) => candidate.trim().toLowerCase() === key)
   let anchor = startedAfter
   let running = await readAnswered(anchor, readRunning, firstMs, totalMs)
-  // A later exit of the distro noted while this waited moves its window on: wait that out too.
+  // A later exit of the distro noted while this waited moves its window on: wait that out too, up
+  // to the cap. Exits still coming then prove nothing: an ordinary exit, with no boot-id read.
+  const waitUntil = performance.now() + WSL_STOP_CONFIRM_MAX_WAIT_MS
   while (names(running)) {
-    const confirmAfter = await confirmWslRunningReadAnchor(distro, anchor)
+    const confirmAfter = await confirmWslRunningReadAnchor(distro, anchor, waitUntil)
+    if (confirmAfter === 'capped') {
+      return 'unavailable'
+    }
     if (confirmAfter === undefined) {
       break
     }

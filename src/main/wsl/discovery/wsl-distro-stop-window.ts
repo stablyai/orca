@@ -9,6 +9,8 @@ export const WSL_STOP_SETTLE_MS = 500
 // `wsl --terminate` takes seconds and WSL lists the distro until it is done (QA saw a reboot 2 s
 // after `wsl -t`): a list naming it counts as running only from this long after the stop.
 export const WSL_STOP_CONFIRM_MS = 5_000
+// Each later stop moves the window on; a link crash-looping into the distro must not stall a reader.
+export const WSL_STOP_CONFIRM_MAX_WAIT_MS = 15_000
 
 const mayHaveStoppedAt = new Map<string, number>()
 const wokenAt = new Map<string, number>()
