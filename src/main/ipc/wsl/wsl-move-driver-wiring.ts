@@ -55,7 +55,6 @@ import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
-import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
@@ -83,7 +82,6 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
     () => app.getPath('userData'),
     (senderId) => getTrustedUIRendererWebContents()?.id === senderId,
     () => createWslMoveDriverDeps(store, runtime, 'user'),
-    () => createWslMoveUndoPorts(store, app.getPath('userData')),
     () => store.getSettings()
   )
   registerWslMoveWorktreeRepairHandler(

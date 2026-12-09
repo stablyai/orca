@@ -4,8 +4,11 @@ import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import type { Store } from '../../persistence/loading-store/store'
+import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 
 export type AppRelaunchReason =
   | 'admin-restart'
@@ -24,6 +27,34 @@ export function relaunchApp(
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
   runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+}
+
+export function scheduleAppRelaunchExit(
+  store: Pick<Store, 'flushPendingOrThrowAsync'>,
+  beforeExit: () => void
+): void {
+  setTimeout(async () => {
+    try {
+      relaunchApp('renderer-request')
+    } catch (error) {
+      console.warn('[app] Could not schedule relaunch:', error)
+      return
+    }
+    await runBeforeRelaunchCleanup(beforeExit)
+    // The relay can accept settings writes between the preflight save and the committed fence.
+    await runBeforeRelaunchCleanup(() =>
+      withinProfilePersistenceDeadline(
+        (signal) =>
+          store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true,
+            signal
+          }),
+        WILL_QUIT_TEARDOWN_DEADLINE_MS
+      )
+    )
+    app.exit(0)
+  }, 150)
 }
 
 // The user restarted Orca, so the new window comes forward even when `orca open` started this one.

@@ -1,5 +1,4 @@
-import type { LinearClient } from '@linear/sdk'
-import { createLinearClient } from '../requests/linear-sdk'
+import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'

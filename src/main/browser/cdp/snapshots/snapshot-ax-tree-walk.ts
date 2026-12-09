@@ -80,7 +80,7 @@ export function walkTree(
     return
   }
 
-  if (!name && !isLandmark) {
+  if (!name && !isLandmark && !isInteractive) {
     walkChildren(node, nodeById, depth, entries, nextRef)
     return
   }
@@ -130,6 +130,10 @@ export function walkTree(
       backendDOMNodeId: node.backendDOMNodeId ?? 0,
       depth
     })
+    // Unlabeled editors and ARIA 1.1 combobox wrappers keep their text and inner controls.
+    if (!name) {
+      walkChildren(node, nodeById, depth + 1, entries, nextRef)
+    }
     return
   }
 

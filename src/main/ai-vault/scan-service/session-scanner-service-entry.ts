@@ -1,15 +1,13 @@
 import { setActiveSink } from '../../observability/tracer'
+import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
   flushSessionParseCachePersist,
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
-import { scanAiVaultSessions } from '../session-scanner'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
@@ -40,6 +38,7 @@ import {
 if (!process.send) {
   throw new Error('AI Vault service requires a parent IPC channel.')
 }
+stripInternalCompileCacheEnv()
 
 setActiveSink({
   push: (record) => {
@@ -86,21 +85,6 @@ function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`
 }
 
-async function scanReportingProgress(
-  request: Extract<AiVaultServiceRequest, { operation: 'scan' }>,
-  signal: AbortSignal
-): Promise<{ result: AiVaultListResult; work: AiVaultScanWork | null }> {
-  const stopProgress = trackAiVaultScanProgress(signal, (work) =>
-    send({ type: 'progress', id: request.id, work })
-  )
-  try {
-    const result = await scanAiVaultSessions({ ...request.options, signal })
-    return { result, work: aiVaultScanWork(signal) }
-  } finally {
-    stopProgress()
-  }
-}
-
 async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultServiceResultValue> {
   const controller = new AbortController()
   controllers.set(request.id, controller)
@@ -141,7 +125,12 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
       }
     }
     const startedAt = performance.now()
-    const { result, work } = await scanReportingProgress(request, controller.signal)
+    const { result, work } = await runScanReportingProgress({
+      options: request.options,
+      signal: controller.signal,
+      onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+      onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
+    })
     for (const session of result.sessions) {
       if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
         cacheServiceTitle(titleIndex, {
