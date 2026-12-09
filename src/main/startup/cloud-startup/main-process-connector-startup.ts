@@ -14,15 +14,19 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import type { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
+import { stopQuitService } from '../quit/quit-service-stop'
 
 let sharedBotHosts: SharedBotHosts | null = null
+let cloudExitCommitted = false
+
+export const isMainProcessCloudFenced = (): boolean => cloudExitCommitted
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
  * Created before the window exists, so its sign-in and sign-out hooks always find it.
  */
 export function installMainProcessConnectorCloud(serve: boolean): void {
-  if (!state.core.runtime || !state.store) {
+  if (isMainProcessCloudFenced() || !state.core.runtime || !state.store) {
     return
   }
   const runtime = state.core.runtime
@@ -32,7 +36,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     store: state.store,
     userDataPath,
     kind: serve ? 'serve' : 'desktop',
-    isFenced: () => state.isQuitting
+    isFenced: isMainProcessCloudFenced
   })
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
   installGoogleSetupHostWatch(runtime, {
@@ -58,6 +62,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
     cloud: () => runtime.getConnectorCloud(),
+    isFenced: isMainProcessCloudFenced,
     // Old homes go through the runtime's own delete, as a bot home's do.
     homes: {
       folderWorkspaceIds: () => store.getFolderWorkspaces().map((home) => home.id),
@@ -131,9 +136,14 @@ export function mainProcessConnectorCloud(): ConnectorCloud | null {
 
 /** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
 export function fenceMainProcessCloudOnQuit(): void {
-  state.core.relayHost?.fence()
-  mainProcessConnectorCloud()?.fence()
-  sharedBotHosts?.stop()
+  if (cloudExitCommitted) {
+    return
+  }
+  cloudExitCommitted = true
+  // Stop share reads before they can apply the fenced connector's sign-out refusal.
+  stopQuitService('shared agents', () => sharedBotHosts?.stop())
+  stopQuitService('connector', () => mainProcessConnectorCloud()?.fence())
+  stopQuitService('phone relay', () => state.core.relayHost?.stop())
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.
