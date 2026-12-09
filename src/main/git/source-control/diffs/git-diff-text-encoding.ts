@@ -3,7 +3,12 @@ import { setImmediate } from 'node:timers/promises'
 import type { Match } from 'chardet'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
-import { type AnalyseSample, guessEncodings, hasConfidentGuess } from './git-diff-encoding-guess'
+import {
+  type AnalyseSample,
+  guessEncodings,
+  hasConfidentGuess,
+  prefersPairedScript
+} from './git-diff-encoding-guess'
 
 // Combined diffs guess several sides on the same runtime thread.
 const ENCODING_SAMPLE_BYTES = 8 * 1024
@@ -134,6 +139,7 @@ async function decodeWithExplicitEncoding(
 }
 
 type SideGuess = { bytes: Buffer; sample: Buffer; match: Match | undefined; confident: boolean }
+type DecodedSide = { text: string; encoding: string }
 
 async function decodeWithGuesses([left, right]: Readonly<DiffSides<Buffer | undefined>>): Promise<
   DiffSides<string | undefined>
@@ -154,7 +160,7 @@ async function decodeWithGuesses([left, right]: Readonly<DiffSides<Buffer | unde
   }
   const leftSide = left && (await guessSide(analyse, left))
   const rightSide = right && (await guessSide(analyse, right))
-  // A side's own confident guess that reads it is final, so a conversion keeps each side's encoding.
+  // A side's own confident guess that reads it is kept, so a conversion keeps each side's encoding.
   const leftOwn = leftSide?.confident ? await decodeWithOwnGuess(analyse, leftSide) : undefined
   const rightOwn = rightSide?.confident ? await decodeWithOwnGuess(analyse, rightSide) : undefined
   if (leftSide && rightSide && leftOwn === undefined && rightOwn === undefined) {
@@ -166,12 +172,28 @@ async function decodeWithGuesses([left, right]: Readonly<DiffSides<Buffer | unde
     )
   }
   // A confident side's candidates were already tried; an unsure one next to a decoded side uses its own.
-  return [
-    leftOwn ??
-      (leftSide && !leftSide.confident ? await decodeWithOwnGuess(analyse, leftSide) : undefined),
-    rightOwn ??
-      (rightSide && !rightSide.confident ? await decodeWithOwnGuess(analyse, rightSide) : undefined)
-  ]
+  const decodeUnsureSide = async (
+    side: SideGuess | undefined,
+    own: DecodedSide | undefined
+  ): Promise<DecodedSide | undefined> =>
+    own ?? (side && !side.confident ? await decodeWithOwnGuess(analyse, side) : undefined)
+  const leftDecoded = await decodeUnsureSide(leftSide, leftOwn)
+  const rightDecoded = await decodeUnsureSide(rightSide, rightOwn)
+  return Promise.all([
+    decodeWithPairedScript(leftSide, leftDecoded, rightDecoded),
+    decodeWithPairedScript(rightSide, rightDecoded, leftDecoded)
+  ])
+}
+
+// A Latin read next to the other side's script read would split unchanged lines between the sides.
+async function decodeWithPairedScript(
+  side: SideGuess | undefined,
+  own: DecodedSide | undefined,
+  other: DecodedSide | undefined
+): Promise<string | undefined> {
+  return side && own && other && prefersPairedScript(side.sample, own.encoding, other.encoding)
+    ? ((await decodeWithEncoding(side.bytes, other.encoding)) ?? own.text)
+    : own?.text
 }
 
 async function guessSide(analyse: AnalyseSample, bytes: Buffer): Promise<SideGuess> {
@@ -183,18 +205,18 @@ async function guessSide(analyse: AnalyseSample, bytes: Buffer): Promise<SideGue
 async function decodeWithOwnGuess(
   analyse: AnalyseSample,
   { bytes, sample, match }: SideGuess
-): Promise<string | undefined> {
+): Promise<DecodedSide | undefined> {
   return decodeWithFirstReadable(bytes, await guessEncodings(analyse, sample, match))
 }
 
 async function decodeWithFirstReadable(
   bytes: Buffer,
   encodings: readonly string[]
-): Promise<string | undefined> {
+): Promise<DecodedSide | undefined> {
   for (const encoding of encodings) {
     const text = await decodeWithEncoding(bytes, encoding)
     if (text !== undefined) {
-      return text
+      return { text, encoding }
     }
   }
   return undefined

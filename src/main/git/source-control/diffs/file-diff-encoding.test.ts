@@ -98,6 +98,15 @@ const windows1251ExcerptBytes = Buffer.from(
   '2020202020202020c2eee7e2f0e0f23b0a20202020caeeede5f6c5f1ebe83b0a',
   'hex'
 )
+const cSumFunction = (name: string): string =>
+  `static int ${name}(const int *values, size_t length) {\n    int total = 0;\n    for (size_t index = 0; index < length; index++) {\n        total += values[index];\n    }\n    return total;\n}\n`
+const windows1251CheckCommentText = '// Проверяем входные данные\n'
+const windows1251CheckCommentBytes = Buffer.from(
+  '2f2f20cff0eee2e5f0ffe5ec20e2f5eee4edfbe520e4e0ededfbe50a',
+  'hex'
+)
+const windows1251SumCommentText = '// Возвращает сумму\n'
+const windows1251SumCommentBytes = Buffer.from('2f2f20c2eee7e2f0e0f9e0e5f220f1f3ececf30a', 'hex')
 const czechText =
   'Všichni lidé rodí se svobodní a sobě rovní co do důstojnosti a práv.\nKaždý má právo na svobodu myšlení, svědomí a náboženství.\n'
 const czechIso88592Bytes = Buffer.from(
@@ -326,6 +335,23 @@ it('decodes both sides with one encoding guess when neither side is sure of its 
   expect(await getDiff(repo, 'module.bsl', false)).toMatchObject({
     originalContent: windows1251ModuleText,
     modifiedContent: windows1251ExcerptText
+  })
+})
+
+it("reads a side with too few Cyrillic words to guess with the other side's script", async () => {
+  const original = Buffer.concat([windows1251CheckCommentBytes, Buffer.from(cSumFunction('count'))])
+  await writeFile(join(repo, 'count.c'), original)
+  await git(['add', '--', 'count.c'])
+  await commit('cyrillic')
+  // The original alone reads as confident ISO-8859-1; the modified side has enough words for windows-1251.
+  await writeFile(
+    join(repo, 'count.c'),
+    Buffer.concat([original, windows1251SumCommentBytes, Buffer.from(cSumFunction('sum'))])
+  )
+  const originalText = windows1251CheckCommentText + cSumFunction('count')
+  expect(await getDiff(repo, 'count.c', false)).toMatchObject({
+    originalContent: originalText,
+    modifiedContent: originalText + windows1251SumCommentText + cSumFunction('sum')
   })
 })
 

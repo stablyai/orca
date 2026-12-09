@@ -110,8 +110,30 @@ function normalizeEncodingName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
-// Cyrillic, Greek, Hebrew and Arabic words are runs of high bytes; Latin text puts accents inside ASCII words.
 function hasNonLatinWords(sample: Buffer): boolean {
+  const { highBytes, wordBytes } = countNonLatinWordBytes(sample)
+  return wordBytes >= MINIMUM_SCRIPT_WORD_BYTES && wordBytes * 2 >= highBytes
+}
+
+/** A Latin read of script-shaped words yields to the other diff side's script, which this side's own
+ * sample could not guess (too few words, or chardet's line model picked a code page that cannot read it). */
+export function prefersPairedScript(
+  sample: Buffer,
+  ownEncoding: string,
+  pairedEncoding: string
+): boolean {
+  if (
+    !LATIN_SINGLE_BYTE_ENCODINGS.has(ownEncoding) ||
+    !(pairedEncoding === 'ibm866' || NON_LATIN_SINGLE_BYTE_ENCODINGS.has(pairedEncoding))
+  ) {
+    return false
+  }
+  const { highBytes, wordBytes } = countNonLatinWordBytes(sample)
+  return wordBytes > 0 && wordBytes * 2 >= highBytes
+}
+
+// Cyrillic, Greek, Hebrew and Arabic words are runs of high bytes; Latin text puts accents inside ASCII words.
+function countNonLatinWordBytes(sample: Buffer): { highBytes: number; wordBytes: number } {
   let highBytes = 0
   let wordBytes = 0
   for (let start = 0; start < sample.length;) {
@@ -129,7 +151,7 @@ function hasNonLatinWords(sample: Buffer): boolean {
     }
     start = end
   }
-  return wordBytes >= MINIMUM_SCRIPT_WORD_BYTES && wordBytes * 2 >= highBytes
+  return { highBytes, wordBytes }
 }
 
 function isAsciiLetter(byte: number | undefined): boolean {
