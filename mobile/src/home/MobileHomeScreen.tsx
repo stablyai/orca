@@ -45,6 +45,7 @@ import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 
 // The floating button's height plus its gap above the tab bar.
 const FAB_CLEARANCE = 56 + spacing.lg
@@ -213,9 +214,9 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
+  // + shows only where it can work: Feed or Workspaces with a computer connected, Automations on a connected one.
   const fab =
-    tab === 'feed' && data.connectedHosts.length > 0
+    (tab === 'feed' || tab === 'workspaces') && data.connectedHosts.length > 0
       ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
       : tab === 'automations' && automationsHostId && automationsHostConnected
         ? {
@@ -266,6 +267,12 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                  />
+                ) : id === 'workspaces' ? (
+                  <MobileHomeWorkspacesTab
+                    data={data}
+                    subscribed={focused && id === tab}
+                    bottomInset={contentBottom}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
