@@ -20,30 +20,44 @@ export function awaitsWslDistroStart(): boolean {
   return hasWslDistroWorkDeferred(RESUMABLE_DEFERRALS)
 }
 
-/** Whether window focus should list: a resumable wait, or a read wait with no list for a minute. */
-export function createWslFocusRecheckDue(
-  now: () => number = () => performance.now()
-): () => boolean {
-  let lastReadWaitDueAt = -Infinity
-  return () => {
+export type WslFocusRecheckOptions = {
+  /** Drops read waits nothing could show (project removed, distro unregistered) before listing. */
+  pruneReadWaits?: () => Promise<void>
+  now?: () => number
+}
+
+/**
+ * Window focus: lists at once for a resumable wait, and for a read wait (live or past its poll
+ * lifetime) only when nothing listed for a minute and the wait survives a prune.
+ */
+export function createWslFocusRecheck(
+  recheck: WslStoppedDistroRecheck,
+  options: WslFocusRecheckOptions = {}
+): () => Promise<void> {
+  const now = options.now ?? (() => performance.now())
+  let lastReadWaitListAt = -Infinity
+  return async () => {
     if (awaitsWslDistroStart()) {
-      return true
+      await recheck(true)
+      return
     }
     if (!hasWslDistroWorkDeferred(READ_WAIT_DEFERRALS)) {
-      return false
+      return
     }
     const at = now()
     const listedAt = peekConfirmedRunningWslDistrosObservation()?.probeStartedAt ?? -Infinity
     // Its own floor too: a failing list leaves no observation and must not list on every focus.
-    if (at - Math.max(listedAt, lastReadWaitDueAt) < WSL_READ_WAIT_FOCUS_RECHECK_MS) {
-      return false
+    if (at - Math.max(listedAt, lastReadWaitListAt) < WSL_READ_WAIT_FOCUS_RECHECK_MS) {
+      return
     }
-    lastReadWaitDueAt = at
-    return true
+    // An expired wait is outside the poll's prune: unpruned, it would list every minute for good.
+    await options.pruneReadWaits?.().catch(() => {})
+    // Only a list actually taken spends the minute; a throttled one leaves the next focus free.
+    if (hasWslDistroWorkDeferred(READ_WAIT_DEFERRALS) && (await recheck(true))) {
+      lastReadWaitListAt = at
+    }
   }
 }
-
-export const wslFocusRecheckDue = createWslFocusRecheckDue()
 
 /** Whether a running read begun at `startedAt` was served from the cache, which may predate a start. */
 export function wasRunningReadCached(startedAt: number): boolean {

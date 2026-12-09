@@ -71,7 +71,8 @@ function readInUse(read: WslDistrosInUse): ReadonlySet<string> | null {
   }
 }
 
-async function pruneUnwantedReasks(): Promise<void> {
+/** Drops re-asks nothing could show any more; the poll and window focus run it before listing. */
+export async function pruneUnwantedReasks(): Promise<void> {
   // One index per source per pass, however many re-asks share it (STA-25106).
   const inUse = new Map<WslDistrosInUse, ReadonlySet<string> | null>()
   for (const [id, reask] of reasks) {

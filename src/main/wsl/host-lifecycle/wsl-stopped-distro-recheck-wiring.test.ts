@@ -14,7 +14,7 @@ import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   awaitsWslDistroStart,
-  createWslFocusRecheckDue,
+  createWslFocusRecheck,
   createWslStoppedDistroRecheck,
   WSL_STOPPED_DISTRO_RECHECK_MS
 } from './wsl-stopped-distro-recheck'
@@ -138,11 +138,8 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
   const service = { start: async () => {} } as unknown as WslHostService
   // Far past any list the cache holds, so only the focus path's own minute floor applies.
-  startWslHostServiceThenLaunchConnect(
-    service,
-    recheck,
-    createWslFocusRecheckDue(() => 1e12 + clock)
-  )
+  const focus = createWslFocusRecheck(recheck, { now: () => 1e12 + clock })
+  startWslHostServiceThenLaunchConnect(service, recheck, focus)
   const { port, connector } = hostPort('Alpine', { enabled: false, ready: 0 })
   await expect(ensureWslHostForRuntimeCall('env-Alpine', port)).rejects.toThrow()
   expect(port.parked.has('env-Alpine')).toBe(true)

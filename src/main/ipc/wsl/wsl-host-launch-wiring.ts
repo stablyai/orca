@@ -6,9 +6,10 @@ import { setWslHostConnectOnLaunch } from '../../../shared/remote-runtime/host-s
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
 import {
+  createWslFocusRecheck,
   recheckStoppedWslDistros,
-  wslFocusRecheckDue,
   type WslStoppedDistroRecheck
 } from '../../wsl/host-lifecycle/wsl-stopped-distro-recheck'
 
@@ -51,7 +52,9 @@ export function runAfterFirstAppWindowPaint(task: () => void, fallbackMs: number
 export function startWslHostServiceThenLaunchConnect(
   service: WslHostService,
   recheck: WslStoppedDistroRecheck = recheckStoppedWslDistros,
-  focusDue: () => boolean = wslFocusRecheckDue
+  focusRecheck: () => Promise<void> = createWslFocusRecheck(recheck, {
+    pruneReadWaits: pruneUnwantedReasks
+  })
 ): void {
   const started = service.start()
   void started.catch((error: unknown) => {
@@ -62,7 +65,7 @@ export function startWslHostServiceThenLaunchConnect(
     return
   }
   // A distro started from a Windows shell tells Orca nothing; returning to Orca re-reads it.
-  app.on('browser-window-focus', () => void recheck(focusDue()).catch(() => {}))
+  app.on('browser-window-focus', () => void focusRecheck().catch(() => {}))
   void started
     .catch(() => {})
     .then(() =>
