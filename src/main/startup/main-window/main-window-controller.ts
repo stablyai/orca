@@ -208,6 +208,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.mainWindow = window
+  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
+  trackMainWindowShown(window)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
     if (state.mainWindow === window) {
@@ -253,7 +255,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('restore', resumeSyntheticTitleSpinnerTimer)
   window.on('hide', stopSyntheticTitleSpinnerTimer)
   window.on('minimize', stopSyntheticTitleSpinnerTimer)
-  trackMainWindowShown(window)
   window.on('show', notifyMainWindowBecameVisible)
   window.on('restore', notifyMainWindowBecameVisible)
   window.on('focus', notifyMainWindowFocused)

@@ -40,17 +40,13 @@ export function notifyMainWindowBecameVisible(): void {
   becameVisible.notify()
 }
 /**
- * Tracks whether `window` was ever shown: a show, restore or focus, or already visible when this
- * attaches (a slow startup's fallback reveal can show it before the controller's listeners).
+ * Tracks whether `window` was ever shown: a show, restore or focus. Attach right after creation,
+ * before any await, so no show is missed; never read isVisible(), which Windows can report true
+ * for a background-launched window that was never shown.
  */
-export function trackMainWindowShown(
-  window: Pick<BrowserWindow, 'isDestroyed' | 'isVisible' | 'on'>
-): void {
+export function trackMainWindowShown(window: Pick<BrowserWindow, 'on'>): void {
   const markShown = (): void => {
     mainWindowShown = true
-  }
-  if (!window.isDestroyed() && window.isVisible()) {
-    markShown()
   }
   window.on('show', markShown)
   window.on('restore', markShown)

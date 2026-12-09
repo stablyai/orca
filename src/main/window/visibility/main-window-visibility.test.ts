@@ -21,15 +21,14 @@ function fakeWindow(visible: boolean) {
 }
 
 function track(window: ReturnType<typeof fakeWindow>): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracking reads only isDestroyed, isVisible and on
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracking reads only on
   const asWindow = window as unknown as Parameters<Visibility['trackMainWindowShown']>[0]
   visibility.trackMainWindowShown(asWindow)
 }
 
-it('counts a window a slow startup showed before its listeners attached', () => {
-  expect(visibility.hasMainWindowBeenShown()).toBe(false)
+it('does not count a window that reports visible but was never shown (a background launch)', () => {
   track(fakeWindow(true))
-  expect(visibility.hasMainWindowBeenShown()).toBe(true)
+  expect(visibility.hasMainWindowBeenShown()).toBe(false)
 })
 
 it('counts a focused window as shown, but not a created one', () => {
