@@ -185,6 +185,21 @@ export class AcpChildSessions {
         ...(open === undefined || textKey(open) === textKey(item) ? [] : this.closeText(slot)),
         { type: 'text.delta', item, channel, text: update.content.text }
       ]
+      if (this.dialect.messageSnapshots && item.id !== undefined) {
+        events = [
+          {
+            type: 'item.update',
+            item: item.id,
+            body: {
+              kind: 'message',
+              role: channel,
+              blocks: [{ type: 'text', text: update.content.text }],
+              state: update._meta?.complete === true ? 'completed' : 'running'
+            }
+          }
+        ]
+        this.replies.delete(producer.agentId)
+      }
       this.openText.set(slot, item)
       if (channel === 'assistant') {
         this.recordReply(producer.agentId, textKey(item), update.content.text)

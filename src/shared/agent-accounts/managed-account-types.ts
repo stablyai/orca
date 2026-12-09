@@ -1,7 +1,7 @@
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
 
-export type ManagedDataAccountProvider = 'opencode' | 'devin'
+export type ManagedDataAccountProvider = 'opencode' | 'devin' | 'mistral-vibe'
 
 export type ManagedDataAccountSummary = {
   id: string

@@ -1,4 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { createNativeRewindFiles } from './native-rewind-files'
+import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -20,6 +22,10 @@ import {
 } from './rewind-checkpoint-workspace-scope'
 
 export type StructuredAgentSessionRewindCheckpoints = {
+  runNativeRestore?: (
+    sessionId: string,
+    task: () => ReturnType<NonNullable<StructuredAgentSessionAdapter['rewind']>>
+  ) => ReturnType<NonNullable<StructuredAgentSessionAdapter['rewind']>>
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
@@ -188,7 +194,15 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
+  const nativeFiles = createNativeRewindFiles(
+    readHost,
+    resolveSessionDirectory,
+    isWorkspaceBusy,
+    getService
+  )
+
   return {
+    runNativeRestore: nativeFiles.run,
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
@@ -235,10 +249,19 @@ export function createStructuredAgentSessionRewindCheckpoints(
         signal
       })
     },
-    checkRewindCheckpoint: (sessionId, itemId, signal) =>
+    checkRewindCheckpoint: async (sessionId, itemId, signal) =>
+      (await nativeFiles.availability(sessionId, itemId, signal)) ??
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
-    preflightRestoreForRewind: (sessionId, itemId) =>
-      getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
+    preflightRestoreForRewind: async (sessionId, itemId) => {
+      const native = await nativeFiles.availability(sessionId, itemId)
+      return native
+        ? native.canRestoreFiles
+          ? null
+          : native.reason === 'workspace-busy'
+            ? 'workspace-busy'
+            : 'checkpoint-unavailable'
+        : getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy })
+    },
     restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({

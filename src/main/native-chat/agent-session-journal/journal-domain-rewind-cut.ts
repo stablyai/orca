@@ -1,5 +1,6 @@
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlScope } from './journal-sql-scope'
+import { isProviderTimelineTurnInNamespace } from '../agent-session-timeline/provider-timeline-identity'
 import {
   JOURNAL_REWIND_CONTEXT,
   JOURNAL_REWIND_JOINS,
@@ -39,7 +40,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
       .get(...prefix)!.sequence ?? 0
   )
   const selected = db
-    .prepare(`SELECT item.sequence,item.sequence_index,item.ordinal,
+    .prepare(`SELECT item.sequence,item.sequence_index,item.ordinal,item.turn_item_id,owner.provider_turn_id,
     CASE WHEN send.dispatch_state='accepted' THEN COALESCE(send.provider_item_id,item.item_id)
       ELSE item.item_id END AS provider_item_id
     FROM journal_items item ${JOURNAL_REWIND_JOINS}
@@ -52,9 +53,17 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   const providerItemId = String(selected.provider_item_id)
   const key = parseAgentJournalItemKey(providerItemId)
   const claude = key?.provider === 'claude' && target.provider === 'claude'
+  const vibe =
+    target.provider === 'mistral-vibe' &&
+    key?.provider === 'legacy' &&
+    key.agent === 'mistral-vibe' &&
+    (key.sessionId === scope.sessionId || key.sessionId === target.nativeId) &&
+    typeof selected.provider_turn_id === 'string' &&
+    isProviderTimelineTurnInNamespace(selected.provider_turn_id, target.nativeId)
   if (
     !target.portable &&
     !claude &&
+    !vibe &&
     (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
   ) {
     return null
@@ -63,10 +72,30 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     floor,
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
-    byTurnRecord: claude || target.portable === true
+    byTurnRecord: claude || vibe || target.portable === true
   }
   if (target.portable) {
     const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
+    return { cut, membership }
+  }
+  if (vibe) {
+    const first = db
+      .prepare(`SELECT sequence,sequence_index,ordinal FROM journal_items
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+        AND (item_id=? OR turn_item_id=?)
+      ORDER BY sequence,sequence_index,ordinal LIMIT 1`)
+      .get(...prefix, floor, selected.turn_item_id, selected.turn_item_id)
+    if (!first) {
+      return null
+    }
+    scope.examined(first)
+    membership.boundary = rewindPosition(first)
+    const cut: JournalRewindCut = {
+      floor,
+      providerItemId,
+      beforeTurnId: String(selected.provider_turn_id),
+      keptTurnId: null
+    }
     return { cut, membership }
   }
   if (claude && key?.provider === 'claude') {

@@ -211,6 +211,8 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
+  /** Named message chunks carry complete text, including provider revisions. */
+  messageSnapshots?: true
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */

@@ -31,14 +31,16 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     capabilities: {
       // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
       rewind: true,
-      portableRewind: true,
+      ...(spec.nativeCheckpoints ? {} : { portableRewind: true }),
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
-      ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
-        ? { fork: 'tip' as const, portableFork: true as const }
-        : { fork: 'portable' as const }),
+      ...(spec.nativeCheckpoints
+        ? { fork: 'checkpoint' as const }
+        : spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
+          ? { fork: 'tip' as const, portableFork: true as const }
+          : { fork: 'portable' as const }),
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,
-      threadGoal: false,
+      threadGoal: spec.nativeGoals === true,
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,

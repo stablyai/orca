@@ -20,6 +20,7 @@ import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { AGY_HOME_SKILL_FOLDERS, linkAntigravityUserSkills } from './antigravity-chat-user-skills'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import type * as AcpConnectionModule from '../acp/process/acp-agent-connection'
 import {
   agentModelCatalogEntryWithSuccess,
   type AgentModelCatalogEntry
@@ -127,7 +128,10 @@ function connect(launch: ProviderProcessLaunch) {
   return child
 }
 
-vi.mock('../acp/process/acp-agent-connection', () => ({ createAcpAgentConnection: connect }))
+vi.mock('../acp/process/acp-agent-connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof AcpConnectionModule>()),
+  createAcpAgentConnection: connect
+}))
 
 it('checks compatibility and the current login without recovering an unrelated live turn', async () => {
   const host = fakeHost()

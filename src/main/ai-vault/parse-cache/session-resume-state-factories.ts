@@ -56,6 +56,7 @@ export function resumableStateFactoryFor(
       return (messages) => createDshSessionResumeState(candidate.file, messages)
     case 'devin':
     case 'grok':
+    case 'mistral-vibe':
     case 'hermes':
     case 'jcode':
     case 'cline':

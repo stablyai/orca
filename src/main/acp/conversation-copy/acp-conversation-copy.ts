@@ -138,7 +138,13 @@ export async function copyAcpConversation(
       })
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
-        forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
+        forkAdvertised(
+          connection,
+          input.providerSessionId,
+          launch.cwd,
+          deps.spec.agent,
+          deps.spec.nativeCheckpoints ? input.checkpoint?.turnId : undefined
+        ),
         signal
       )
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
@@ -261,7 +267,8 @@ async function forkAdvertised(
   connection: AcpStructuredConnection,
   sessionId: string,
   cwd: string,
-  agent: string
+  agent: string,
+  throughTurnId?: string
 ): Promise<string> {
   const initialized = await connection.initialize()
   observeAcpForkSupport(agent, initialized)
@@ -269,7 +276,7 @@ async function forkAdvertised(
   if (agentCapabilities?.sessionCapabilities?.fork == null) {
     throw new AcpRpcError(-32601, 'session/fork is not advertised')
   }
-  return connection.forkSession(sessionId, cwd)
+  return connection.forkSession(sessionId, cwd, throughTurnId)
 }
 
 /** Recheck the selected account at fork boundaries. */

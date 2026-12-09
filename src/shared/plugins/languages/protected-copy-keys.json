@@ -723,6 +723,7 @@
     "auto.components.workspace.cleanup.WorkspaceCleanupDialog.mergedStatus",
     "auto.components.workspace.cleanup.WorkspaceCleanupDialog.unchangedStatus",
     "auto.components.workspace.cleanup.backgroundRemoval.error",
+    "auto.lib.agent.catalog.ca73055bd0",
     "auto.lib.agent.catalog.e7a4ca5103",
     "auto.lib.agent.catalog.fc80296033",
     "auto.main.ipc.diagnostics.uploadConfirm.cancel",

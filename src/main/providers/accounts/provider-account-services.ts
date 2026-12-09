@@ -1,3 +1,8 @@
+import {
+  fetchMistralVibeUsage,
+  mistralVibeUsageAccountId
+} from '../../mistral-vibe/mistral-vibe-usage-fetcher'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
@@ -41,6 +46,14 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
+  rateLimits.setMistralVibeUsageSource({
+    accountId: mistralVibeUsageAccountId,
+    read: fetchMistralVibeUsage
+  })
+  getManagedDataAccountService().onChanged(() => {
+    rateLimits.invalidateMistralVibeUsage()
+    void rateLimits.refreshMistralVibe().catch(() => {})
+  })
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)

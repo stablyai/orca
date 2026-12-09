@@ -1,3 +1,4 @@
+import { MistralVibeUsageStore } from '../mistral-vibe-analytics/store'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { ClaudeUsageStore } from '../claude-usage/store'
@@ -91,6 +92,7 @@ export function createUsageService(host: UsageStoreHost) {
     claudeUsage: new ClaudeUsageStore(host),
     codexUsage: new CodexUsageStore(host),
     openCodeUsage: new OpenCodeUsageStore(host),
+    mistralVibeUsage: new MistralVibeUsageStore(host),
     museUsage: new MuseUsageStore(host)
   }
   const all = Object.values(stores)
@@ -99,6 +101,7 @@ export function createUsageService(host: UsageStoreHost) {
   registerUsageQueries(handlers, 'codexUsage', stores.codexUsage)
   registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage)
   registerUsageQueries(handlers, 'museUsage', stores.museUsage)
+  registerUsageQueries(handlers, 'mistralVibeUsage', stores.mistralVibeUsage)
   let accepting = true
   const active = new Set<Promise<unknown>>()
   const stop = async (): Promise<void> => {

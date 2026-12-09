@@ -15,6 +15,7 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
 
 export type AcpInstructionsLaunchFields = Pick<
   AcpInstructionsLaunch,
+  | 'additionalDirectories'
   | 'sessionMeta'
   | 'resumeSessionMeta'
   | 'takesSessionMeta'
@@ -31,6 +32,9 @@ export function acpInstructionsLaunchFields(
     return {}
   }
   return {
+    ...(instructions.additionalDirectories
+      ? { additionalDirectories: instructions.additionalDirectories }
+      : {}),
     ...(instructions.sessionMeta
       ? {
           sessionMeta: instructions.sessionMeta,

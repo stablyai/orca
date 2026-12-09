@@ -81,6 +81,7 @@ export function formatResetCreditExpiry(
 }
 
 const AGENT_ICON_PROVIDERS = [
+  'mistral-vibe',
   'gemini',
   'kimi',
   'antigravity',

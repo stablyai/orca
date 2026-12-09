@@ -262,6 +262,8 @@ export class RewindCheckpointService {
   hasActiveRestore = (excludingSessionId?: string) =>
     this.workspaceLocks.hasActiveRestore(excludingSessionId)
 
+  runNativeRestore = this.workspaceLocks.runRestore.bind(this.workspaceLocks)
+
   waitForWorkspaceRestore: WorkspaceLockMap['waitForActiveRestore'] = async (...args) => {
     try {
       await this.workspaceLocks.waitForActiveRestore(...args)

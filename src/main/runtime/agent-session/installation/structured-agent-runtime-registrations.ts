@@ -192,7 +192,7 @@ function createAcpAdapter(
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
-    return new AcpStructuredSessionAdapter({
+    return new (spec.adapter ?? AcpStructuredSessionAdapter)({
       spec,
       textTaskLaunch: {
         resolveEnvironment: sources.resolveBaseEnvironment,
@@ -227,6 +227,7 @@ function createAcpAdapter(
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect:
         deps.openAcpConnection ??
+        spec.connect ??
         (spec.agent === 'opencode' || spec.agent === 'opencode2'
           ? createOpenCodeAcpConnection
           : createAcpAgentConnection),

@@ -1,3 +1,4 @@
+import { AgentIcon } from '../agent/icons/AgentIcon'
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -263,7 +264,12 @@ export function ProviderUsageRow({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <h5 className="truncate text-sm font-semibold text-foreground">{provider.label}</h5>
+            <h5 className="truncate text-sm font-semibold text-foreground">
+              {provider.id === 'mistral-vibe' ? (
+                <AgentIcon agent="mistral-vibe" size={16} className="mr-1 inline-block" />
+              ) : null}
+              {provider.label}
+            </h5>
             <Badge variant={statusVariant}>{stateKnown ? status : '—'}</Badge>
           </div>
           <p className="mt-1 truncate text-xs text-muted-foreground">

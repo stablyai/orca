@@ -33,6 +33,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   opencode2: false,
   zcode: false,
   grok: false, // chat_history.jsonl supplies messages.
+  'mistral-vibe': false,
   hermes: false, // state.db supplies messages.
   rovo: false, // session_context.json supplies messages.
   openclaw: true,

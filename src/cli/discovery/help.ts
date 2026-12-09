@@ -223,13 +223,13 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--display-name <text> UI label shown for dispatched worker rows'
   }
   if (command === 'account add' && flag === 'agent') {
-    return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+    return '--agent <id>           Account provider: claude, codex, opencode, devin, or mistral-vibe (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
     return '--agent <id>           Agent ID from orca agent installed'
   }
   if (command.startsWith('account ') && flag === 'agent') {
-    return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
+    return '--agent <id>           Account provider: claude, codex, opencode, devin, mistral-vibe, or antigravity'
   }
   if (command === 'chat rename' && flag === 'session') {
     return '--session <id>        Chat session id (defaults to the chat this runs in)'

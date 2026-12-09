@@ -13,6 +13,11 @@ import {
 /** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
   {
+    agent: 'mistral-vibe',
+    loginCommand: ['vibe-acp', '--setup'],
+    installCommand: 'curl -fsSL https://mistral.ai/vibe/install.sh | bash'
+  },
+  {
     agent: 'claude',
     loginCommand: ['claude', 'auth', 'login'],
     installCommand: 'curl -fsSL https://claude.ai/install.sh | bash',

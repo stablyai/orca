@@ -216,6 +216,12 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
   prepareRewind?: PrepareStructuredRewind
+  /** Read the provider's own file checkpoint; the host supplies workspace exclusion. */
+  checkNativeRewindFiles?(input: {
+    sessionId: string
+    beforeTurnId: string
+    signal?: AbortSignal
+  }): Promise<boolean>
   /** Observe lost-reply rewind effects without repeating; keptTurnId null means no turns retained. */
   recoverRewind?(input: {
     sessionId: string
@@ -229,7 +235,11 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     sessionId: string
     fence: number
     beforeTurnId: string
-  }): Promise<{ ok: true } | { ok: false; reason: AgentSessionRewindReason }>
+    restoreFiles?: boolean
+  }): Promise<
+    | { ok: true; filesRestored?: boolean; filesRollbackIncomplete?: boolean }
+    | { ok: false; reason: AgentSessionRewindReason }
+  >
   /** Save the rewind fork before changing journal/record; refusals preserve the conversation, even at rest. */
   forkForRewind?(input: {
     record: AgentSessionRecord

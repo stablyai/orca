@@ -1,4 +1,5 @@
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
+import { readVibeTranscript } from '../mistral-vibe/vibe-transcript'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -60,6 +61,9 @@ export async function readNativeChatTranscript(
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
   try {
+    if (agent === 'mistral-vibe') {
+      return { messages: await readVibeTranscript(filePath, sessionId) }
+    }
     const decode = nativeChatLineDecoderForAgent(agent)
     if (decode) {
       return {

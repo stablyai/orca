@@ -7599,14 +7599,14 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "mistralUsageDescription": "Orca stats, Claude, Codex, OpenCode and Muse token analytics, plus Grok and Mistral Vibe subscription usage."
           }
         },
         "usage": {
@@ -7682,6 +7682,38 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Refresh",
+          "allowance": "Monthly allowance used",
+          "reset": "Resets",
+          "loading": "Reading Mistral Vibe usage…",
+          "empty": "Set up Mistral Vibe in AI provider accounts to read your allowance.",
+          "accounts": "AI provider accounts",
+          "error": "Could not read Mistral Vibe usage from this host. Check the connection and host version, then retry.",
+          "recentSessionsDescription": "Saved totals for the most recently active Mistral Vibe sessions in this scope."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "All local Mistral Vibe usage",
+          "title": "Mistral Vibe Usage Tracking",
+          "enableLabel": "Enable Mistral Vibe usage analytics",
+          "disabledDescription": "Reads saved Mistral Vibe session summaries to show token, model, and project totals.",
+          "optionsLabel": "Mistral Vibe usage options",
+          "refreshAriaLabel": "Refresh Mistral Vibe usage",
+          "emptyMessage": "No local Mistral Vibe usage found yet for this scope.",
+          "sessionsTurns": "Sessions / recorded turns",
+          "noCostNote": "New Orca activity records usage by turn, model and day. Older Vibe session totals use their last activity date and latest model/project. Cache-write and cost totals are unavailable."
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Daily usage",
+          "c756cda6a8": "Input, output and cache-read tokens by day.",
+          "e4bdcf0071": "tokens",
+          "99a91d3143": "Input",
+          "7b596a88b2": "Output",
+          "c646e1783c": "Cached input"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Recorded turns"
         }
       },
       "sparse": {
@@ -11295,7 +11327,6 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
-          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
           "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
@@ -11353,7 +11384,8 @@
           "742ca66ea6": "Privacy & telemetry",
           "c2bb9fc528": "Floating workspace",
           "f1fddf7764": "Input & editing",
-          "d60b7f0e58": "Quick commands"
+          "d60b7f0e58": "Quick commands",
+          "mistralUsageDescription": "Orca stats, Claude, Codex, OpenCode and Muse token analytics, plus Grok and Mistral Vibe subscription usage."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",

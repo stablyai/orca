@@ -202,6 +202,13 @@ export function StatusBarVisibilityMenu({
           {t('auto.components.status.bar.StatusBar.copilotUsageMenu', 'Copilot Usage')}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('mistral-vibe')}
+          onCheckedChange={() => toggleStatusBarItem('mistral-vibe')}
+        >
+          <AgentIcon agent="mistral-vibe" size={14} />
+          {t('auto.lib.agent.catalog.ca73055bd0', 'Mistral Vibe')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('deepseek')}
           onCheckedChange={() => {
             recordFeatureInteraction('usage-tracking')

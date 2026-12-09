@@ -49,7 +49,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
-  constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
+  constructor(protected readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     if (deps.spec.reconcileAtRestHistory) {
       this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
@@ -211,7 +211,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 
-  private readonly live = (sessionId: string): AcpStructuredSession => {
+  protected readonly live = (sessionId: string): AcpStructuredSession => {
     const session = this.children.sessions.get(sessionId)
     if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
       throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)

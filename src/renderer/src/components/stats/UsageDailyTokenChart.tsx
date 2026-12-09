@@ -62,50 +62,52 @@ export function UsageDailyTokenChart<T extends { day: string }>({
         <h4 className="text-sm font-semibold text-foreground">{title}</h4>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
-      <div className="grid h-56 grid-cols-10 items-end gap-3">
-        {shownDays.map((entry) => (
-          <div key={entry.day} className="flex h-full min-w-0 flex-col justify-end gap-2">
-            <span className="text-center text-[11px] text-muted-foreground">
-              {formatTokens(getDayTotal(entry), intlLocale)}
-            </span>
-            <div className="flex min-h-0 flex-1 items-end justify-center">
-              <div className="flex h-full w-full max-w-12 overflow-hidden rounded-t-sm bg-muted/60">
-                <div
-                  className={`flex h-full w-full ${firstSeriesAt === 'bottom' ? 'flex-col-reverse' : 'flex-col justify-end'}`}
-                >
-                  {visibleSeries.map((item) => {
-                    const value = item.value(entry)
-                    const tooltipValue = item.tooltipValue?.(entry) ?? value
-                    return value > 0 ? (
-                      <TooltipProvider key={item.key}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <div
-                              className={item.className}
-                              style={{ height: `${(value / maxDailyTotal) * 100}%` }}
-                            />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" sideOffset={8}>
-                            <div className="text-xs">
-                              <div>{entry.day}</div>
-                              <div>
-                                {item.label}: {tooltipValue.toLocaleString(intlLocale)}{' '}
-                                {tokensLabel}
+      <div className="overflow-x-auto">
+        <div className="grid h-56 min-w-xl grid-cols-10 items-end gap-3">
+          {shownDays.map((entry) => (
+            <div key={entry.day} className="flex h-full min-w-0 flex-col justify-end gap-2">
+              <span className="text-center text-[11px] text-muted-foreground">
+                {formatTokens(getDayTotal(entry), intlLocale)}
+              </span>
+              <div className="flex min-h-0 flex-1 items-end justify-center">
+                <div className="flex h-full w-full max-w-12 overflow-hidden rounded-t-sm bg-muted/60">
+                  <div
+                    className={`flex h-full w-full ${firstSeriesAt === 'bottom' ? 'flex-col-reverse' : 'flex-col justify-end'}`}
+                  >
+                    {visibleSeries.map((item) => {
+                      const value = item.value(entry)
+                      const tooltipValue = item.tooltipValue?.(entry) ?? value
+                      return value > 0 ? (
+                        <TooltipProvider key={item.key}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <div
+                                className={item.className}
+                                style={{ height: `${(value / maxDailyTotal) * 100}%` }}
+                              />
+                            </TooltipTrigger>
+                            <TooltipContent side="top" sideOffset={8}>
+                              <div className="text-xs">
+                                <div>{entry.day}</div>
+                                <div>
+                                  {item.label}: {tooltipValue.toLocaleString(intlLocale)}{' '}
+                                  {tokensLabel}
+                                </div>
                               </div>
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : null
-                  })}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      ) : null
+                    })}
+                  </div>
                 </div>
               </div>
+              <span className="text-center text-[11px] text-muted-foreground">
+                {entry.day.slice(5)}
+              </span>
             </div>
-            <span className="text-center text-[11px] text-muted-foreground">
-              {entry.day.slice(5)}
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {series.map((item) => {

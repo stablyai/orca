@@ -1,3 +1,7 @@
+import type {
+  MistralVibeUsageSnapshot,
+  MistralVibeUsageBreakdownKind
+} from '../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   BackendConnectionListener,
@@ -67,6 +71,11 @@ export type ClaudeUsageApi = UsageProviderApi<ClaudeUsageSnapshot, ClaudeUsageBr
 export type CodexUsageApi = UsageProviderApi<CodexUsageSnapshot, CodexUsageBreakdownKind>
 
 export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeUsageBreakdownKind>
+
+export type MistralVibeUsageApi = UsageProviderApi<
+  MistralVibeUsageSnapshot,
+  MistralVibeUsageBreakdownKind
+>
 
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
 

@@ -1,4 +1,8 @@
-import { existsSync } from 'node:fs'
+import type {
+  MistralVibeUsageDailyAggregate,
+  MistralVibeUsageSession
+} from '../../mistral-vibe-analytics/types'
+import { access } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
@@ -27,21 +31,28 @@ import {
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
-function defaultWorkerFactory(): Worker {
-  const workerPath = resolveWorkerThreadEntryPath(
+function workerEntryPath(): string {
+  return resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     USAGE_SCAN_WORKER_ENTRY_FILENAME
   )
-  // Reject missing entries synchronously; never await a worker that cannot become ready.
-  if (!existsSync(workerPath)) {
-    throw new Error(`Usage scan worker entry not found: ${workerPath}`)
-  }
-  return spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
+}
+
+function defaultWorkerFactory(): Worker {
+  return spawnWorkerThread(workerEntryPath(), { name: 'orca-usage-scan' })
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
 
-function getSharedClient(): UsageScanWorkerClient {
+async function getSharedClient(): Promise<UsageScanWorkerClient> {
+  if (!sharedClient) {
+    // Reject missing builds before queuing work, without blocking the host on a filesystem read.
+    try {
+      await access(workerEntryPath())
+    } catch {
+      throw new Error(`Usage scan worker entry not found: ${workerEntryPath()}`)
+    }
+  }
   sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
   return sharedClient
 }
@@ -55,8 +66,10 @@ export function scanClaudeUsageFilesViaWorker(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   return scanClaudeUsageOnWorker(
-    (body) =>
-      getSharedClient().scan(body.providerId === 'claude' ? { ...body, profileDirs } : body),
+    async (body) =>
+      (await getSharedClient()).scan(
+        body.providerId === 'claude' ? { ...body, profileDirs } : body
+      ),
     worktrees,
     sourceCache
   )
@@ -69,7 +82,11 @@ export function scanCodexUsageFilesViaWorker(
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
-  return scanCodexUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+  return scanCodexUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
 }
 
 export function scanOpenCodeUsageDatabasesViaWorker(
@@ -81,8 +98,10 @@ export function scanOpenCodeUsageDatabasesViaWorker(
   dailyAggregates: OpenCodeUsageDailyAggregate[]
 }> {
   return scanOpenCodeUsageOnWorker(
-    (body) =>
-      getSharedClient().scan(body.providerId === 'opencode' ? { ...body, accountDataDirs } : body),
+    async (body) =>
+      (await getSharedClient()).scan(
+        body.providerId === 'opencode' ? { ...body, accountDataDirs } : body
+      ),
     worktrees,
     sourceCache
   )
@@ -95,18 +114,45 @@ export function scanMuseUsageFilesViaWorker(
   sessions: MuseUsageSession[]
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
-  return scanMuseUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+  return scanMuseUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
-export function splitUsageCacheFileViaWorker(
+export async function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
 ): Promise<UsageCacheSplitResult> {
-  return getSharedClient().splitCacheFile(request)
+  return (await getSharedClient()).splitCacheFile(request)
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
   const client = sharedClient
   sharedClient = null
   await client?.dispose()
+}
+
+export async function scanMistralVibeUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef,
+  homes: string[]
+): Promise<{
+  sessions: MistralVibeUsageSession[]
+  dailyAggregates: MistralVibeUsageDailyAggregate[]
+}> {
+  const result = await (
+    await getSharedClient()
+  ).scan({
+    operation: 'scan',
+    providerId: 'mistral-vibe',
+    worktrees,
+    sourceCache,
+    homes
+  })
+  if (result.operation !== 'scan' || result.providerId !== 'mistral-vibe') {
+    throw new Error('Unexpected Mistral Vibe scan response')
+  }
+  return { sessions: result.sessions, dailyAggregates: result.dailyAggregates }
 }

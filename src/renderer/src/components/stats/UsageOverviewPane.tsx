@@ -1,15 +1,15 @@
+import { UsageOverviewProviders } from './UsageOverviewProviders'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
-import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
+import { CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
 import { useAppStore } from '../../store'
-import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-overview-model'
-import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
+import { DailyIntensityGrid, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -50,27 +50,35 @@ export function UsageOverviewPane(): React.JSX.Element {
   const openCodeScanState = useAppStore((state) => state.openCodeUsageScanState)
   const openCodeSummary = useAppStore((state) => state.openCodeUsageSummary)
   const openCodeDaily = useAppStore((state) => state.openCodeUsageDaily)
+  const mistralVibeFailure = useAppStore((state) => state.mistralVibeUsageFailure)
   const museFailure = useAppStore((state) => state.museUsageFailure)
+  const mistralVibeScanState = useAppStore((state) => state.mistralVibeUsageScanState)
   const museScanState = useAppStore((state) => state.museUsageScanState)
+  const mistralVibeSummary = useAppStore((state) => state.mistralVibeUsageSummary)
   const museSummary = useAppStore((state) => state.museUsageSummary)
+  const mistralVibeDaily = useAppStore((state) => state.mistralVibeUsageDaily)
   const museDaily = useAppStore((state) => state.museUsageDaily)
   const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
   const observeCodexUsage = useAppStore((state) => state.observeCodexUsage)
   const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
+  const observeMistralVibeUsage = useAppStore((state) => state.observeMistralVibeUsage)
   const observeMuseUsage = useAppStore((state) => state.observeMuseUsage)
   const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
   const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
   const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
+  const refreshMistralVibeUsage = useAppStore((state) => state.refreshMistralVibeUsage)
   const refreshMuseUsage = useAppStore((state) => state.refreshMuseUsage)
   const enableClaudeUsage = useAppStore((state) => state.enableClaudeUsage)
   const enableCodexUsage = useAppStore((state) => state.enableCodexUsage)
   const enableOpenCodeUsage = useAppStore((state) => state.enableOpenCodeUsage)
+  const enableMistralVibeUsage = useAppStore((state) => state.enableMistralVibeUsage)
   const enableMuseUsage = useAppStore((state) => state.enableMuseUsage)
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
+  useUsageObservation(observeMistralVibeUsage)
   useUsageObservation(observeMuseUsage)
 
   const overview = useMemo(
@@ -91,6 +99,11 @@ export function UsageOverviewPane(): React.JSX.Element {
           summary: openCodeSummary,
           daily: openCodeDaily
         },
+        mistralVibe: {
+          scanState: mistralVibeScanState,
+          summary: mistralVibeSummary,
+          daily: mistralVibeDaily
+        },
         muse: {
           scanState: museScanState,
           summary: museSummary,
@@ -104,8 +117,11 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      mistralVibeDaily,
       museDaily,
+      mistralVibeScanState,
       museScanState,
+      mistralVibeSummary,
       museSummary,
       openCodeDaily,
       openCodeScanState,
@@ -122,6 +138,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
+    { name: 'Mistral Vibe', message: usageFailureMessage(mistralVibeFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
@@ -134,6 +151,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
+    'mistral-vibe': mistralVibeScanState,
     muse: museScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
@@ -144,6 +162,9 @@ export function UsageOverviewPane(): React.JSX.Element {
 
   const handleRefresh = (): void => {
     void Promise.all([
+      mistralVibeScanState?.enabled || mistralVibeFailure || !mistralVibeScanState
+        ? refreshMistralVibeUsage()
+        : Promise.resolve(),
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
         : Promise.resolve(),
@@ -306,54 +327,27 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-semibold text-foreground">
-              {t('auto.components.stats.UsageOverviewPane.33f7b043d2', 'Providers')}
-            </h4>
-            <p className="text-xs text-muted-foreground">
-              {allProvidersKnown
-                ? t(
-                    'auto.components.stats.UsageOverviewPane.providersEnabledWithData',
-                    '{{enabled}} enabled - {{withData}} with data',
-                    { enabled: overview.enabledProviderCount, withData: overview.dataProviderCount }
-                  )
-                : '—'}
-            </p>
-          </div>
-          <Badge variant="outline" className="gap-1">
-            <Activity className="size-3" />
-            {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
-              count: overview.sessions,
-              formatted: overview.sessions.toLocaleString(intlLocale),
-              defaultValue_one: '{{formatted}} session'
-            })}
-          </Badge>
-        </div>
-        <div className="grid gap-3 xl:grid-cols-2">
-          {overview.providers.map((provider) => (
-            <ProviderUsageRow
-              key={provider.id}
-              provider={provider}
-              totalTokens={overview.totalTokens}
-              stateKnown={!!knownProviders[provider.id]}
-              onEnable={() => {
-                recordFeatureInteraction('usage-tracking')
-                if (provider.id === 'claude') {
-                  void enableClaudeUsage()
-                } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
-                } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
-                } else {
-                  void enableMuseUsage()
-                }
-              }}
-            />
-          ))}
-        </div>
-      </section>
+      <UsageOverviewProviders
+        overview={overview}
+        knownProviders={{
+          claude: !!claudeScanState,
+          codex: !!codexScanState,
+          opencode: !!openCodeScanState,
+          'mistral-vibe': !!mistralVibeScanState,
+          muse: !!museScanState
+        }}
+        onEnable={(provider) => {
+          recordFeatureInteraction('usage-tracking')
+          const enable = {
+            claude: enableClaudeUsage,
+            codex: enableCodexUsage,
+            opencode: enableOpenCodeUsage,
+            'mistral-vibe': enableMistralVibeUsage,
+            muse: enableMuseUsage
+          }
+          void enable[provider]()
+        }}
+      />
     </div>
   )
 }

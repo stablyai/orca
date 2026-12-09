@@ -1,18 +1,21 @@
-import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
+import { RateLimitServiceMistralVibeUsage } from './service-mistral-vibe-usage'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  settleSiblingProviderResult,
+  settleOpenCodeUsageResult
+} from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
-export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
+export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceMistralVibeUsage {
   protected async runFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
+    const mistralTask = this.fetchMistralVibeUsage(signal).catch(() => {})
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -100,15 +103,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
 
     const claude = settleSiblingProviderResult('claude', claudeResult)
     const codex = settleSiblingProviderResult('codex', codexResult)
-    const opencodeGoSettled = settleSiblingProviderResult('opencode-go', opencodeGoResult)
-    const opencodeGo: ProviderRateLimits =
-      opencodeGoResult.status === 'fulfilled'
-        ? opencodeGoSettled
-        : { ...opencodeGoSettled, monthly: null }
+    const opencodeGo = settleOpenCodeUsageResult(opencodeGoResult)
     const kimi = settleSiblingProviderResult('kimi', kimiResult)
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
-    const isCurrent = (provider: GatedUsageProvider): boolean =>
+    const isCurrent = (provider: GatedUsageProvider) =>
       !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
     const latestCodexHome =
       !codexFetchGated && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
@@ -308,5 +307,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
     const copilot = copilotTask.resolve(copilotSettled)
     this.updateState({ ...this.state, muse, deepseek, copilot })
+    await mistralTask
   }
 }

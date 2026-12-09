@@ -1,6 +1,7 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
+  activeProviderReadings,
   ACTIVE_FAILURE_REFETCH_MS,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -70,25 +71,11 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   protected getActiveProviderState(): ActiveProviderState[] {
-    // Exhaustive provider keys prevent new providers from silently missing startup-error recovery.
-    const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
-      claude: this.state.claude,
-      codex: this.state.codex,
-      gemini: this.state.gemini,
-      'opencode-go': this.state.opencodeGo,
-      kimi: this.state.kimi,
-      minimax: this.state.minimax,
-      grok: this.state.grok,
-      antigravity: this.state.antigravity,
-      cursor: this.state.cursor,
-      copilot: this.state.copilot,
-      zcode: this.state.zcode,
-      muse: this.state.muse,
-      deepseek: this.state.deepseek
-    }
+    const byProvider = activeProviderReadings(this.state)
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
       .filter(([provider]) => this.isProviderActiveForPolling(provider as ActiveRateLimitProvider))
+      .filter(([provider]) => provider !== 'mistral-vibe' || this.hasMistralVibeUsageSource())
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
       .map(([provider, limits]) => ({
         provider: provider as ActiveRateLimitProvider,

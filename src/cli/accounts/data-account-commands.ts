@@ -1,3 +1,4 @@
+import { mistralVibeAccountEnvironment } from '../../shared/agent-launch/environment/mistral-vibe-account-environment'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +24,7 @@ export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode and Devin accounts.'
+      'Update or restart this Orca host to manage CLI accounts.'
     )
   }
 }
@@ -64,6 +65,18 @@ export async function addDataAccount(
   }
   const loginOptions = readOpenCodeLoginOptions(ctx, provider)
   await assertDataAccountsSupported(ctx)
+  if (provider === 'mistral-vibe') {
+    const snapshot =
+      await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
+        'accounts.listData'
+      )
+    if (!snapshot.result['mistral-vibe']) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update or restart this Orca host to manage Mistral Vibe accounts.'
+      )
+    }
+  }
   const directory = mkdtempSync(join(tmpdir(), `orca-account-add-${provider}-`))
   const session: InteractiveLoginSession = {
     child: null,
@@ -78,7 +91,7 @@ export async function addDataAccount(
     async () => {
       const dataHome = join(directory, 'data')
       await login(
-        provider,
+        provider === 'mistral-vibe' ? 'vibe-acp' : provider,
         provider === 'opencode'
           ? [
               'auth',
@@ -87,8 +100,11 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'mistral-vibe'
+            ? ['--setup']
+            : ['auth', 'login', '--force-manual-token-flow'],
         {
+          ...(provider === 'mistral-vibe' ? mistralVibeAccountEnvironment(dataHome) : {}),
           XDG_DATA_HOME: dataHome,
           XDG_CONFIG_HOME: join(directory, 'config'),
           XDG_CACHE_HOME: join(directory, 'cache'),
@@ -163,8 +179,11 @@ function readOpenCodeLoginOptions(
 }
 
 export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin') {
-    throw new RuntimeClientError('invalid_argument', 'Use --agent opencode or --agent devin.')
+  if (provider !== 'opencode' && provider !== 'devin' && provider !== 'mistral-vibe') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use --agent opencode, --agent devin, or --agent mistral-vibe.'
+    )
   }
   await assertDataAccountsSupported(ctx)
   const result =

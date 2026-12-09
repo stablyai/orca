@@ -306,6 +306,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       usageRevision: this.usagePublication.revision,
       rateLimits: {
         ...this.state,
+        ...this.mistralVibeSnapshot(),
         // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
         minimaxCookieConfigured,
         minimaxApiKeyConfigured,

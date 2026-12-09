@@ -123,6 +123,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCopilot = getVisibleUsageProvider('copilot', rateLimits.copilot, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
+  const visibleMistralVibe = getVisibleUsageProvider(
+    'mistral-vibe',
+    rateLimits.mistralVibe,
+    usageSettings
+  )
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
@@ -185,6 +190,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCopilot ? visibleCopilot : null,
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
+      statusBarItems.includes('mistral-vibe') ? visibleMistralVibe : null,
       showDeepSeek ? visibleDeepSeek : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )

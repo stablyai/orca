@@ -25,6 +25,7 @@ export type UsageProviderSettings = Pick<
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
+  mistralVibeAuthConfigured?: boolean
   deepseekApiKeyConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
@@ -43,6 +44,7 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  mistralVibe?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
 }
 
@@ -81,6 +83,7 @@ export function hasUsageProviderSettings(
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
+    settings?.mistralVibeAuthConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
     settings?.antigravityConfigured === true
   )
@@ -122,6 +125,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
+  }
+  if (providerId === 'mistral-vibe') {
+    return settings.mistralVibeAuthConfigured === true
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
@@ -201,6 +207,7 @@ export function buildStatusBarUsageSettings(options: {
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
+    mistralVibeAuthConfigured: rateLimits.mistralVibeAuthConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,
       isWslOwner: options.isWslOwner,
@@ -250,6 +257,7 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
   ) {
     return false
@@ -268,6 +276,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.mistralVibe) &&
     !isProviderConfigured(providers.deepseek)
   )
 }
@@ -285,6 +294,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
+    providers.mistralVibe,
     providers.deepseek
   ].some((provider) => provider?.status === 'fetching')
 }

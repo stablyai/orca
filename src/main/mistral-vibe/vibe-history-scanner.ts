@@ -1,0 +1,68 @@
+import { dirname, join } from 'node:path'
+import type { AiVaultSession } from '../../shared/ai-vault/contracts/ai-vault-types'
+import type { FileWithMtime } from '../ai-vault/session-scanner-types'
+import type { TranscriptMessageSink } from '../ai-vault/transcripts/session-transcript-consumers'
+import {
+  createAccumulator,
+  finalizeSession,
+  updateTimeline
+} from '../ai-vault/parsing/session-scanner-accumulator'
+import { addSessionText } from '../ai-vault/parsing/session-scanner-messages'
+import { readVibeProjection } from './vibe-stored-projection'
+import { readVibeTranscript } from './vibe-transcript-reader'
+import { vibeObject, vibeNumber } from './vibe-wire-values'
+
+export async function scanVibeHistory(
+  file: FileWithMtime,
+  platform: NodeJS.Platform,
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
+): Promise<AiVaultSession | null> {
+  signal?.throwIfAborted()
+  const { projection, sessionId } = await readVibeProjection(dirname(file.path), signal)
+  const value = vibeObject(projection)
+  const session = vibeObject(vibeObject(value.snapshot).session)
+  if (session.id !== sessionId || session.startedBySessionId || session.spawnedBySessionId) {
+    return null
+  }
+  const api = vibeObject(value.session_api)
+  const config = vibeObject(api.agent_config)
+  const accumulator = createAccumulator({ agent: 'mistral-vibe', file, sessionId, messages })
+  accumulator.cwd = typeof config.workdir === 'string' ? config.workdir : null
+  accumulator.model =
+    typeof vibeObject(config.completion ?? {}).model === 'string'
+      ? String(vibeObject(config.completion).model)
+      : null
+  accumulator.title = typeof session.title === 'string' ? session.title : null
+  accumulator.totalTokens =
+    vibeNumber(vibeObject(session.tokenUsage ?? {}).inputTokens) +
+    vibeNumber(vibeObject(session.tokenUsage ?? {}).outputTokens)
+  updateTimeline(accumulator, new Date(vibeNumber(session.createdAt)).toISOString())
+  updateTimeline(accumulator, new Date(vibeNumber(session.updatedAt)).toISOString())
+  if (messages?.active) {
+    const history = await readVibeTranscript(join(dirname(file.path), 'CURRENT'), sessionId, signal)
+    for (const message of history) {
+      signal?.throwIfAborted()
+      const text = message.blocks
+        .flatMap((block) =>
+          block.type === 'text' ? [block.text] : block.type === 'tool-result' ? [block.output] : []
+        )
+        .join('\n\n')
+      if (message.role === 'user' || message.role === 'assistant' || message.role === 'tool') {
+        addSessionText(accumulator, { role: message.role, text, timestamp: message.timestamp })
+        accumulator.messageCount++
+      }
+      await messages.drain?.()
+    }
+  } else {
+    accumulator.messageCount = Object.keys(vibeObject(api.turn_outcomes ?? {})).length * 2
+    if (typeof session.preview === 'string') {
+      addSessionText(accumulator, {
+        role: 'user',
+        text: session.preview,
+        timestamp: session.createdAt
+      })
+    }
+  }
+  return finalizeSession(accumulator, platform)
+}

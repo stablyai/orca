@@ -8,6 +8,7 @@ import {
   createClaudeProvider,
   createCodexProvider,
   createMuseProvider,
+  createMistralVibeProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
 import { getIntlLocale } from '@/i18n/i18n'
@@ -18,7 +19,8 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
-    createMuseProvider(input.muse, t)
+    createMuseProvider(input.muse, t),
+    createMistralVibeProvider(input.mistralVibe ?? { scanState: null, summary: null, daily: [] }, t)
   ]
   const daily = buildDailyOverview(input)
   const bestDay =

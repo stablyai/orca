@@ -1,3 +1,4 @@
+import { scanMistralVibeUsage } from '../../mistral-vibe-analytics/scanner'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -132,6 +133,14 @@ async function runScan(
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
+    }
+    case 'mistral-vibe': {
+      const result = await scanMistralVibeUsage(
+        request.worktrees,
+        request.homes ?? [],
+        onFilesScanned
+      )
+      return { operation: 'scan', providerId: 'mistral-vibe', ...result }
     }
     case 'muse': {
       const result = await scanMuseUsageFiles(

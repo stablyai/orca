@@ -23,6 +23,7 @@ const REFRESHABLE_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   'cursor',
   'opencode-go',
   'zcode',
+  'mistral-vibe',
   'deepseek',
   'grok'
 ])

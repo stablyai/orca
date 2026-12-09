@@ -10,6 +10,7 @@ import { parseAntigravitySessionFile } from '../scanners/antigravity/session-sca
 import { parseDroidSessionFile } from '../scanners/droid/session-scanner-droid-parser'
 import { parseClineSessionFile } from '../scanners/cline/session-scanner-cline-parser'
 import { parseGrokSessionFile } from '../scanners/grok/session-scanner-grok-parser'
+import { scanVibeHistory } from '../../mistral-vibe/vibe-history-scanner'
 import {
   parseMessageGraphSessionFile,
   parseRovoSessionFile
@@ -143,6 +144,8 @@ export async function parseAgentSessionFile(
     }
     case 'grok':
       return parseGrokSessionFile(candidate.file, platform, messages, signal)
+    case 'mistral-vibe':
+      return scanVibeHistory(candidate.file, platform, messages, signal)
     case 'hermes': {
       const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path, 'hermes')
       return sqliteCandidate

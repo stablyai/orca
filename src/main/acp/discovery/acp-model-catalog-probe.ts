@@ -188,7 +188,7 @@ export function createAcpModelCatalogProbe(
                 >(
                   () =>
                     (listingProcess = gate.retain(
-                      (deps.connectSession ?? createAcpAgentConnection)(
+                      (deps.connectSession ?? spec.connect ?? createAcpAgentConnection)(
                         { ...launch, args },
                         connectionOptions
                       )
@@ -255,9 +255,9 @@ export function createAcpModelCatalogProbe(
             attemptedModels = result.attemptedModels
             configured = result.configured
           } else {
+            const connect = deps.connect ?? spec.connect ?? createAcpAgentConnection
             models = await runAgentModelCatalogSession(
-              () =>
-                gate.retain((deps.connect ?? createAcpAgentConnection)(launch, connectionOptions)),
+              () => gate.retain(connect(launch, connectionOptions)),
               async (connection) => {
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)
