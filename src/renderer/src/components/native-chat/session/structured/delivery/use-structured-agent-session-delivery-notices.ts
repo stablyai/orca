@@ -99,6 +99,7 @@ function sameNoticesKept(
     const same =
       before !== undefined &&
       before.sending === notice.sending &&
+      before.targetAgent === notice.targetAgent &&
       before.text === notice.text &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
