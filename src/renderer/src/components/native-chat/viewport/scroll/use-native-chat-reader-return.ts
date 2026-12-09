@@ -3,6 +3,7 @@ import {
   geometryOf,
   hasMeasurableViewport,
   isNearBottom,
+  NATIVE_CHAT_FOLLOW_REARM_PX,
   type ScrollGeometry
 } from './native-chat-autoscroll'
 
@@ -61,12 +62,26 @@ export function useNativeChatReaderReturn(
       const element = scrollRef.current
       const previous = element?.scrollTop
       write()
-      // A no-op pin leaves pending native movement for its classified scroll event.
-      if (hasMeasurableViewport(element) && element.scrollTop !== previous) {
-        observeGeometry(geometryOf(element), true)
+      if (!hasMeasurableViewport(element)) {
+        return
+      }
+      const geometry = geometryOf(element)
+      if (geometry.scrollTop !== previous) {
+        observeGeometry(geometry, true)
+        return
+      }
+      // Record a browser shrink-clamp at the end so a later regrow scroll is not read as upward movement.
+      const baseline = previousGeometryRef.current
+      if (
+        followingRef.current &&
+        baseline &&
+        geometry.scrollTop < baseline.scrollTop &&
+        isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+      ) {
+        observeGeometry(geometry, false)
       }
     },
-    [observeGeometry, scrollRef]
+    [followingRef, observeGeometry, previousGeometryRef, scrollRef]
   )
   const readerReturned = (geometry: ScrollGeometry, programmatic: boolean): boolean => {
     const start = observeGeometry(geometry, programmatic)
