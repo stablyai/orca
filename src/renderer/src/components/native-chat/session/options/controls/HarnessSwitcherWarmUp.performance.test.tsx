@@ -18,11 +18,12 @@ vi.mock(
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
-const state = vi.hoisted(() => ({ mounted: 0 }))
+const state = vi.hoisted(() => ({ mounted: 0, mounts: 0 }))
 vi.mock('./use-harness-switcher-entries', () => ({
   useHarnessSwitcherEntries: () => {
     useEffect(() => {
       state.mounted += 1
+      state.mounts += 1
       return () => {
         state.mounted -= 1
       }
@@ -34,12 +35,14 @@ vi.mock('./use-harness-switcher-entries', () => ({
 beforeEach(() => {
   vi.useFakeTimers()
   state.mounted = 0
+  state.mounts = 0
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   state.mounted = 0
+  state.mounts = 0
 })
 
 const LIVE: SessionOptionDescriptor[] = [
@@ -113,4 +116,102 @@ it('holds zero warm subscriptions at rest and releases them after the intent win
     vi.advanceTimersByTime(HARNESS_WARM_MS)
   })
   expect(state.mounted).toBe(0)
+})
+
+it('runs only one warm read across many pickers in the same workspace', async () => {
+  const workspaceSwitch: NativeChatHarnessSwitchControl = {
+    ...harnessSwitch,
+    worktreeId: 'wt-many'
+  }
+  render(
+    <TooltipProvider>
+      {Array.from({ length: 50 }, (_, index) => (
+        <NativeChatPaneLifetime key={index} isVisible shown conversationKey={`many-${index}`}>
+          <NativeChatSessionOptionPickers
+            surface={surface}
+            snapshot={LIVE}
+            isWorking={false}
+            harnessSwitch={workspaceSwitch}
+          />
+        </NativeChatPaneLifetime>
+      ))}
+    </TooltipProvider>
+  )
+
+  const buttons = screen.getAllByRole('button', { name: /^Opus, Claude/ })
+  for (const button of buttons) {
+    await act(async () => {
+      fireEvent.focus(button)
+    })
+  }
+  expect(state.mounted).toBe(1)
+  expect(state.mounts).toBe(1)
+
+  await act(async () => {
+    vi.advanceTimersByTime(HARNESS_WARM_MS)
+  })
+  expect(state.mounted).toBe(0)
+})
+
+it('does not re-read on repeated hover/focus cycles in the same workspace', async () => {
+  const cycleSwitch: NativeChatHarnessSwitchControl = {
+    ...harnessSwitch,
+    worktreeId: 'wt-cycle'
+  }
+  render(
+    <TooltipProvider>
+      <NativeChatPaneLifetime isVisible shown conversationKey="cycle">
+        <NativeChatSessionOptionPickers
+          surface={surface}
+          snapshot={LIVE}
+          isWorking={false}
+          harnessSwitch={cycleSwitch}
+        />
+      </NativeChatPaneLifetime>
+    </TooltipProvider>
+  )
+
+  const button = screen.getByRole('button', { name: /^Opus, Claude/ })
+  for (let i = 0; i < 50; i += 1) {
+    await act(async () => {
+      fireEvent.focus(button)
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(HARNESS_WARM_MS + 1_000)
+    })
+  }
+  expect(state.mounts).toBe(1)
+  expect(state.mounted).toBe(0)
+})
+
+it('keeps at most one live warm read across workspaces', async () => {
+  render(
+    <TooltipProvider>
+      <NativeChatPaneLifetime isVisible shown conversationKey="ws-a">
+        <NativeChatSessionOptionPickers
+          surface={surface}
+          snapshot={LIVE}
+          isWorking={false}
+          harnessSwitch={{ ...harnessSwitch, worktreeId: 'wt-a' }}
+        />
+      </NativeChatPaneLifetime>
+      <NativeChatPaneLifetime isVisible shown conversationKey="ws-b">
+        <NativeChatSessionOptionPickers
+          surface={surface}
+          snapshot={LIVE}
+          isWorking={false}
+          harnessSwitch={{ ...harnessSwitch, worktreeId: 'wt-b' }}
+        />
+      </NativeChatPaneLifetime>
+    </TooltipProvider>
+  )
+
+  const [buttonA, buttonB] = screen.getAllByRole('button', { name: /^Opus, Claude/ })
+  await act(async () => {
+    fireEvent.focus(buttonA!)
+  })
+  await act(async () => {
+    fireEvent.focus(buttonB!)
+  })
+  expect(state.mounted).toBe(1)
 })

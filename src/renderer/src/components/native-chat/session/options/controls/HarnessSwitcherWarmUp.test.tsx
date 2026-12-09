@@ -66,7 +66,7 @@ const harnessSwitch: NativeChatHarnessSwitchControl = {
   switchTo: async () => true
 }
 
-function renderComposer(shown = true) {
+function renderComposer(shown = true, worktreeId?: string) {
   render(
     <NativeChatPaneLifetime isVisible shown={shown} conversationKey="chat">
       <TooltipProvider>
@@ -74,7 +74,7 @@ function renderComposer(shown = true) {
           surface={surface}
           snapshot={LIVE}
           isWorking={false}
-          harnessSwitch={harnessSwitch}
+          harnessSwitch={worktreeId ? { ...harnessSwitch, worktreeId } : harnessSwitch}
         />
       </TooltipProvider>
     </NativeChatPaneLifetime>
@@ -92,7 +92,7 @@ it('warms inventory on focus so first open shows every agent with no flash', asy
 })
 
 it('reads nothing from a pane kept connected but hidden while a workspace hands off to it', async () => {
-  const button = renderComposer(false)
+  const button = renderComposer(false, 'wt-hidden')
   await act(async () => fireEvent.focus(button))
   expect(inventory.reads).toBe(0)
 })

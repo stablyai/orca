@@ -5,17 +5,41 @@ import { useHarnessSwitcherEntries, type HarnessSwitchSource } from './use-harne
 
 export const HARNESS_WARM_MS = 10_000
 
+// One warm read at a time, and one per workspace: another would ask the host again for what the first just read.
+let releaseLive: (() => void) | null = null
+let warmedKey: string | null = null
+
+const harnessWarmKey = (source: HarnessSwitchSource): string =>
+  source.worktreeId ??
+  (source.target?.kind === 'environment' ? `environment:${source.target.environmentId}` : 'local')
+
 /** A hover or focus of the picker button asks for the read; it is given up after a short while, so a closed picker holds nothing. */
-export function useHarnessWarmUp(): { warm: boolean; request: () => void } {
+export function useHarnessWarmUp(harnessSwitch: HarnessSwitchSource | null | undefined): {
+  warm: boolean
+  request: () => void
+} {
+  const key = harnessSwitch ? harnessWarmKey(harnessSwitch) : null
   const [requestedAt, setRequestedAt] = useState(0)
   useEffect(() => {
     if (!requestedAt) {
       return undefined
     }
-    const timer = setTimeout(() => setRequestedAt(0), HARNESS_WARM_MS)
-    return () => clearTimeout(timer)
+    const release = () => setRequestedAt(0)
+    releaseLive?.()
+    releaseLive = release
+    const timer = setTimeout(release, HARNESS_WARM_MS)
+    return () => {
+      clearTimeout(timer)
+      if (releaseLive === release) {
+        releaseLive = null
+      }
+    }
   }, [requestedAt])
-  const request = useCallback(() => setRequestedAt(Date.now()), [])
+  const request = useCallback(() => {
+    if (key !== null && key !== warmedKey) {
+      setRequestedAt(Date.now())
+    }
+  }, [key])
   return { warm: requestedAt !== 0, request }
 }
 
@@ -29,5 +53,10 @@ export function HarnessSwitcherWarmUp({ harnessSwitch }: { harnessSwitch: Harnes
 
 function WarmEntries({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
   useHarnessSwitcherEntries(harnessSwitch, undefined)
+  const key = harnessWarmKey(harnessSwitch)
+  // Marked only once the read really starts, so a hidden pane's request does not use it up.
+  useEffect(() => {
+    warmedKey = key
+  }, [key])
   return null
 }

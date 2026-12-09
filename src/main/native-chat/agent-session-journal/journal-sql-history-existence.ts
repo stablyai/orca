@@ -93,21 +93,26 @@ export function hasAcceptedOrdinarySubmissionAfter(
     'journal_submission_attempts',
     'journal_submission_accepted_fence'
   )
+  // Until that index is built: a send settles at or after the fence it was handed over at, so
+  // seeking the settle fence skips the same history.
   const rows = db
     .prepare(
       `SELECT item_id, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
         FROM journal_submission_attempts INDEXED BY ${
-          ranged ? 'journal_submission_accepted_fence' : 'journal_submission_acceptance'
+          ranged ? 'journal_submission_accepted_fence' : 'journal_submission_latest_fence'
         }
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
           AND accepted_sequence IS NOT NULL AND item_id<>?
-          ${ranged ? `AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?` : 'ORDER BY accepted_sequence DESC'}`
+          AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?
+          ${ranged ? '' : 'AND current=1 AND dispatch_fence>=?'}`
     )
     .iterate(
       target.sessionId,
       target.epoch,
       excludeItemId,
-      ...(ranged ? [minFence, beforeFence] : [])
+      minFence,
+      beforeFence,
+      ...(ranged ? [] : [minFence])
     )
   let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined

@@ -151,7 +151,38 @@ it('seeks only the post-switch effective-fence range and preserves fallback equi
     expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(true)
     expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:503')).toBe(false)
     fallbackDb.prepare(`DELETE FROM journal_submission_attempts WHERE item_id='sub:503'`).run()
+
+    const originalFallbackPrepare = fallbackDb.prepare.bind(fallbackDb)
+    let fallbackSql: string | undefined
+    let fallbackArgs: Parameters<ReturnType<Database['prepare']>['iterate']> = []
+    const fallbackSpy = vi.spyOn(fallbackDb, 'prepare').mockImplementation((sql: string) => {
+      const stmt = originalFallbackPrepare(sql)
+      if (sql.includes('AS effective_fence')) {
+        fallbackSql = sql
+        const originalIterate = stmt.iterate.bind(stmt)
+        stmt.iterate = (...args) => {
+          fallbackArgs = args
+          return originalIterate(...args)
+        }
+      }
+      return stmt
+    })
     expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(false)
+    fallbackSpy.mockRestore()
+
+    expect(fallbackSql).toBeDefined()
+    const fallbackPlan = fallbackDb
+      .prepare(`EXPLAIN QUERY PLAN ${fallbackSql!}`)
+      .all(...fallbackArgs)
+      .map((row) => String(row.detail))
+    expect(
+      fallbackPlan.some((line) =>
+        line.includes(
+          'USING INDEX journal_submission_latest_fence (session_id=? AND epoch=? AND dispatch_fence>?)'
+        )
+      )
+    ).toBe(true)
+    expect(fallbackDb.prepare(fallbackSql!).all(...fallbackArgs)).toHaveLength(1)
   } finally {
     fallbackDb.close()
   }
