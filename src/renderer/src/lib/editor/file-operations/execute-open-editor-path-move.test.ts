@@ -145,6 +145,38 @@ describe('Reopen Closed Tab after an explorer rename', () => {
     expect(await reopened()).toEqual(expected)
   })
 
+  it.each(['unstaged', 'staged'] as const)(
+    'reopens a closed %s diff as a diff beside the renamed edit tab that stayed open',
+    async (diffSource) => {
+      const filePath = join(root, 'docs/a.md')
+      mkdirSync(join(filePath, '..'), { recursive: true })
+      writeFileSync(filePath, '# doc\n')
+      const store = useAppStore.getState()
+      store.openFile(
+        { filePath, relativePath: 'docs/a.md', worktreeId, language: 'markdown', mode: 'edit' },
+        { suppressActiveRuntimeFallback: true }
+      )
+      store.openDiff(worktreeId, filePath, 'docs/a.md', 'markdown', diffSource === 'staged', {
+        suppressActiveRuntimeFallback: true
+      })
+      await main.settle()
+      const diffId = useAppStore.getState().openFiles.find((f) => f.mode === 'diff')!.id
+      useAppStore.getState().closeFile(diffId)
+      await main.settle()
+
+      await renameInExplorer('docs/a.md', 'b.md')
+      expect(useAppStore.getState().reopenClosedTab(worktreeId)).toBe(true)
+      await main.settle()
+
+      const { openFiles, activeFileId } = useAppStore.getState()
+      expect(openFiles.map((f) => [f.mode, f.relativePath, f.diffSource])).toEqual([
+        ['edit', 'docs/b.md', undefined],
+        ['diff', 'docs/b.md', diffSource]
+      ])
+      expect(openFiles.find((f) => f.id === activeFileId)?.mode).toBe('diff')
+    }
+  )
+
   it('reopens the old path again once the rename is undone', async () => {
     await openAndCloseDocument('docs/a.md')
     await renameInExplorer('docs/a.md', 'b.md')

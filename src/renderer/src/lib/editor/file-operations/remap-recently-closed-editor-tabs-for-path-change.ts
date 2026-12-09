@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import { basename } from '@/lib/path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { buildDiffEditorFileId } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { rewriteRecentlyClosedEditorTabs } from '@/store/slices/editor/closing/recently-closed-editor-tabs'
 import {
   isOpenFileOnMoveOwner,
@@ -41,19 +42,30 @@ export function remapRecentlyClosedEditorTabsForPathChange({
         return snapshot
       }
       const filePath = computeMovedPath(fromPath, toPath, snapshot.filePath)
-      // The closed tab's id names its old path; reopening resolves a fresh one.
+      const relativePath = getUpdatedRelativePath({
+        filePath: snapshot.filePath,
+        relativePath: snapshot.relativePath,
+        worktreeId: snapshot.worktreeId,
+        updatedPath: filePath,
+        initiatingWorktreeId: worktreeId,
+        initiatingWorktreePath: worktreePath
+      })
+      // A diff keeps its own id shape, or reopening would reuse the id of an edit tab open at the new path.
       const { reopenId: _reopenId, ...moved } = snapshot
       return {
         ...moved,
         filePath,
-        relativePath: getUpdatedRelativePath({
-          filePath: snapshot.filePath,
-          relativePath: snapshot.relativePath,
-          worktreeId: snapshot.worktreeId,
-          updatedPath: filePath,
-          initiatingWorktreeId: worktreeId,
-          initiatingWorktreePath: worktreePath
-        }),
+        relativePath,
+        ...(snapshot.mode === 'diff' && snapshot.diffSource && snapshot.reopenId
+          ? {
+              reopenId: buildDiffEditorFileId(
+                snapshot.worktreeId,
+                snapshot.diffSource,
+                relativePath,
+                snapshot.runtimeEnvironmentId
+              )
+            }
+          : {}),
         ...(snapshot.mode === 'edit' ? { language: detectLanguage(basename(filePath)) } : {})
       }
     })
