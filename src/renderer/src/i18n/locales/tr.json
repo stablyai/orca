@@ -24597,9 +24597,11 @@
         "keepOpen": "Açık tut",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
+        "bannerFinishedShort": "{{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",
         "boundRunning": "{{worker}} ile birlikte kapanır",
         "boundFinished": "{{worker}} tamamlandı · {{countdown}} içinde kapanır",
+        "boundFinishedShort": "{{worker}} · {{countdown}} içinde kapanır",
         "boundFallbackName": "ilgili çalışan"
       }
     },

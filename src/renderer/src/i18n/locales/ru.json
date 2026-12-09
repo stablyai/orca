@@ -26032,9 +26032,11 @@
         "keepOpen": "Оставить открытым",
         "bannerRunning": "Закроется через {{minutes}} мин после завершения",
         "bannerFinished": "Завершён · закроется через {{countdown}}",
+        "bannerFinishedShort": "Через {{countdown}}",
         "bannerFinishedStatus": "Воркер завершён · скоро закроется",
         "boundRunning": "Закроется вместе с: {{worker}}",
         "boundFinished": "{{worker}} завершён · Закроется через {{countdown}}",
+        "boundFinishedShort": "{{worker}} · через {{countdown}}",
         "boundFallbackName": "воркер"
       }
     },

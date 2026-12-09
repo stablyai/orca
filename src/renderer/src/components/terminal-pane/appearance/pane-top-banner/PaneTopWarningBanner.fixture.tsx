@@ -141,6 +141,16 @@ const localizedNarrow = (language: BuiltInUiLanguage) =>
 
 export const workerNarrowEs = localizedNarrow('es')
 export const workerNarrowRu = localizedNarrow('ru')
+export const workerNarrowZhHant = localizedNarrow('zh-Hant')
+
+export const workerBadgeFocused = defineFixture({
+  width: 512,
+  interact: (frame) => {
+    const focus: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
+    frame.querySelector<HTMLElement>('[data-variant="paneQuietLabel"]')?.focus(focus)
+  },
+  render: () => <WorkerPane state={FINISHED} />
+})
 
 function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX.Element | null {
   const t = useTranslate()

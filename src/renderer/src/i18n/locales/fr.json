@@ -24652,9 +24652,11 @@
         "keepOpen": "Garder ouvert",
         "bannerRunning": "Se ferme {{minutes}} min après la fin",
         "bannerFinished": "Terminé · fermeture dans {{countdown}}",
+        "bannerFinishedShort": "Ferme dans {{countdown}}",
         "bannerFinishedStatus": "Worker terminé · fermeture prochaine",
         "boundRunning": "Se ferme avec {{worker}}",
         "boundFinished": "{{worker}} terminé · Fermeture dans {{countdown}}",
+        "boundFinishedShort": "{{worker}} · ferme dans {{countdown}}",
         "boundFallbackName": "son worker"
       }
     },

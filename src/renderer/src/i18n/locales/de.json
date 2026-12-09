@@ -24605,9 +24605,11 @@
         "keepOpen": "Offen halten",
         "bannerRunning": "Schließt {{minutes}} Min. nach Abschluss",
         "bannerFinished": "Abgeschlossen · schließt in {{countdown}}",
+        "bannerFinishedShort": "Schließt in {{countdown}}",
         "bannerFinishedStatus": "Worker abgeschlossen · schließt bald",
         "boundRunning": "Schließt mit {{worker}}",
         "boundFinished": "{{worker}} abgeschlossen · Schließt in {{countdown}}",
+        "boundFinishedShort": "{{worker}} · schließt in {{countdown}}",
         "boundFallbackName": "Worker"
       }
     },

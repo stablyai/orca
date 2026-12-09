@@ -12,9 +12,8 @@ import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 
 // Splits the translated line at the worker's name, so each language keeps its own word order.
 const NAME_SLOT = '\u0000'
-const CLAUSE_SEPARATOR = ' · '
 
-export type BoundWorkerTitleDensity = 'full' | 'compact' | 'icon' | 'countdown'
+export type BoundWorkerTitleDensity = 'full' | 'compact' | 'icon'
 
 /** On a terminal that closes with a worker: the worker's agent icon and its tab's name, a link that
  *  focuses the worker's pane while it has one, plain text once it is gone. */
@@ -37,35 +36,35 @@ export function BoundWorkerTitle({
     t('components.orchestration.workerAutoClose.boundFallbackName', 'its worker'),
     environmentId
   )
+  const hideName = countdown !== null && density === 'icon'
   const line =
     countdown === null
       ? t('components.orchestration.workerAutoClose.boundRunning', 'Closes with {{worker}}', {
           worker: NAME_SLOT
         })
-      : t(
-          'components.orchestration.workerAutoClose.boundFinished',
-          '{{worker}} finished · Closes in {{countdown}}',
-          { worker: NAME_SLOT, countdown }
-        )
-  const [before, after = ''] = line.split(NAME_SLOT)
+      : hideName
+        ? t(
+            'components.orchestration.workerAutoClose.bannerFinishedShort',
+            'Closes in {{countdown}}',
+            { countdown }
+          )
+        : density === 'compact'
+          ? t(
+              'components.orchestration.workerAutoClose.boundFinishedShort',
+              '{{worker}} · closes in {{countdown}}',
+              { worker: NAME_SLOT, countdown }
+            )
+          : t(
+              'components.orchestration.workerAutoClose.boundFinished',
+              '{{worker}} finished · closes in {{countdown}}',
+              { worker: NAME_SLOT, countdown }
+            )
+  const [leading, trailing = ''] = hideName ? ['', line] : line.split(NAME_SLOT)
   const icon = link.tab ? (
     <TabAgentIcon tab={link.tab} />
   ) : boundTo.agent && isTuiAgent(boundTo.agent) ? (
     <AgentIcon agent={boundTo.agent} size={12} className="shrink-0" />
   ) : null
-  const sepIndex = after.indexOf(CLAUSE_SEPARATOR)
-  const hideName = countdown !== null && (density === 'icon' || density === 'countdown')
-  const leading = countdown !== null && density !== 'full' ? '' : before
-  const trailing =
-    countdown === null || density === 'full'
-      ? after
-      : density === 'countdown'
-        ? countdown
-        : sepIndex === -1
-          ? hideName
-            ? after.trimStart()
-            : after
-          : after.slice(hideName ? sepIndex + CLAUSE_SEPARATOR.length : sepIndex)
   const keepFullName = hideName || (countdown !== null && link.name.length <= 5)
   const floorWithIcon = !keepFullName && countdown !== null && icon !== null
   const floorTextOnly = !keepFullName && countdown !== null && icon === null
@@ -81,42 +80,40 @@ export function BoundWorkerTitle({
   )
   const reveal = link.reveal
   return (
-    <span className={cn('flex min-w-0 items-center', hideName && 'gap-1')}>
+    <span className={cn('flex min-w-0 items-center', hideName && 'gap-0.5')}>
       {leading ? <span className="shrink-0 whitespace-pre">{leading}</span> : null}
-      {workerContent ? (
-        reveal ? (
-          <Button
-            type="button"
-            variant="link"
-            size="inlineInherit"
-            title={hideName ? link.name : undefined}
-            aria-label={hideName ? link.name : undefined}
-            className={cn(
-              'max-w-64 overflow-hidden align-bottom',
-              keepFullName ? 'shrink-0' : 'shrink',
-              floorWithIcon && 'min-w-15',
-              floorTextOnly && 'min-w-11',
-              countdown === null && 'min-w-0'
-            )}
-            onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
-          >
-            {workerContent}
-          </Button>
-        ) : (
-          <span
-            title={hideName ? link.name : undefined}
-            className={cn(
-              'inline-flex max-w-64 items-center gap-1 overflow-hidden align-bottom',
-              keepFullName ? 'shrink-0' : 'shrink',
-              floorWithIcon && 'min-w-15',
-              floorTextOnly && 'min-w-11',
-              countdown === null && 'min-w-0'
-            )}
-          >
-            {workerContent}
-          </span>
-        )
-      ) : null}
+      {!workerContent ? null : reveal ? (
+        <Button
+          type="button"
+          variant="link"
+          size="inlineInherit"
+          title={hideName ? link.name : undefined}
+          aria-label={hideName ? link.name : undefined}
+          className={cn(
+            'max-w-64 overflow-hidden align-bottom',
+            keepFullName ? 'shrink-0' : 'shrink',
+            floorWithIcon && 'min-w-15',
+            floorTextOnly && 'min-w-11',
+            countdown === null && 'min-w-0'
+          )}
+          onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
+        >
+          {workerContent}
+        </Button>
+      ) : (
+        <span
+          title={hideName ? link.name : undefined}
+          className={cn(
+            'inline-flex max-w-64 items-center gap-1 overflow-hidden align-bottom',
+            keepFullName ? 'shrink-0' : 'shrink',
+            floorWithIcon && 'min-w-15',
+            floorTextOnly && 'min-w-11',
+            countdown === null && 'min-w-0'
+          )}
+        >
+          {workerContent}
+        </span>
+      )}
       {trailing ? <span className="shrink-0 whitespace-pre">{trailing}</span> : null}
     </span>
   )

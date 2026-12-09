@@ -24244,9 +24244,11 @@
         "keepOpen": "Mantener abierto",
         "bannerRunning": "Se cierra {{minutes}} min después de terminar",
         "bannerFinished": "Finalizado · se cierra en {{countdown}}",
+        "bannerFinishedShort": "En {{countdown}}",
         "bannerFinishedStatus": "Trabajador finalizado · se cerrará pronto",
         "boundRunning": "Se cierra con {{worker}}",
         "boundFinished": "{{worker}} finalizó · Se cierra en {{countdown}}",
+        "boundFinishedShort": "{{worker}} · cierra en {{countdown}}",
         "boundFallbackName": "su trabajador"
       }
     },

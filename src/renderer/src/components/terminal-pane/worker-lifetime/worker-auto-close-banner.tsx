@@ -9,13 +9,6 @@ import {
 import type { PaneTopBannerProps } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { BoundWorkerTitle } from './BoundWorkerTitle'
 
-const BANNER_PART_SEPARATOR = ' · '
-
-function afterFinishedSeparator(line: string): string | null {
-  const index = line.indexOf(BANNER_PART_SEPARATOR)
-  return index === -1 ? null : line.slice(index + BANNER_PART_SEPARATOR.length)
-}
-
 /** A temporary orchestration worker's banner, the same in a terminal and a chat; null once kept open. */
 export function workerAutoCloseBannerProps(
   state: WorkerAutoCloseState | null,
@@ -46,12 +39,11 @@ export function workerAutoCloseBannerProps(
       { countdown }
     )
   )
-  const clause = typeof title === 'string' ? afterFinishedSeparator(title) : null
   const narrowTitles =
     countdown === null
       ? undefined
       : boundTo
-        ? (['compact', 'icon', 'countdown'] as const).map((density) => (
+        ? (['compact', 'icon'] as const).map((density) => (
             <BoundWorkerTitle
               key={density}
               boundTo={boundTo}
@@ -60,14 +52,13 @@ export function workerAutoCloseBannerProps(
               density={density}
             />
           ))
-        : clause
-          ? [
-              <span key="clause" className="inline-block first-letter:uppercase">
-                {clause}
-              </span>,
-              countdown
-            ]
-          : [countdown]
+        : [
+            t(
+              'components.orchestration.workerAutoClose.bannerFinishedShort',
+              'Closes in {{countdown}}',
+              { countdown }
+            )
+          ]
   return {
     // Why empty while running: one live node that mounts empty is announced reliably when finishing
     // fills it; a pre-filled or re-mounted region may be skipped. The ticking countdown stays outside it.
@@ -91,7 +82,7 @@ export function workerAutoCloseBannerProps(
     primaryAction: (
       // Why ghost, not ghost-muted: beside the muted title it must read as the action; a terminal pane recolours it to its surface.
       <Button type="button" variant="ghost" size="xs-compact" onClick={keepOpen}>
-        <span className="truncate">{workerKeepOpenLabel(t)}</span>
+        {workerKeepOpenLabel(t)}
       </Button>
     )
   }

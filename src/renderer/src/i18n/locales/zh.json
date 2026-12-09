@@ -23564,9 +23564,11 @@
         "keepOpen": "保持打开",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
+        "bannerFinishedShort": "{{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",
         "boundRunning": "随 {{worker}} 一同关闭",
         "boundFinished": "{{worker}} 已完成 · {{countdown}}后关闭",
+        "boundFinishedShort": "{{worker}} · {{countdown}}后关闭",
         "boundFallbackName": "其工作者"
       }
     },

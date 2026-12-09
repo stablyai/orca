@@ -25773,9 +25773,11 @@
         "keepOpen": "Manter aberto",
         "bannerRunning": "Fecha {{minutes}} min após terminar",
         "bannerFinished": "Concluído · fecha em {{countdown}}",
+        "bannerFinishedShort": "Fecha em {{countdown}}",
         "bannerFinishedStatus": "Worker concluído · fecha em breve",
         "boundRunning": "Fecha com {{worker}}",
         "boundFinished": "{{worker}} concluído · Fecha em {{countdown}}",
+        "boundFinishedShort": "{{worker}} · fecha em {{countdown}}",
         "boundFallbackName": "seu worker"
       }
     },

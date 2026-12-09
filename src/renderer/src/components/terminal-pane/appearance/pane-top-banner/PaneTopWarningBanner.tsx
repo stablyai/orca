@@ -213,7 +213,7 @@ function useFitTitleTier(
     if (!titleEl || !banner) {
       return
     }
-    const stepIfOverflow = (): void => {
+    const step = (): void => {
       if (stateRef.current.tier < tierCount - 1 && titleOverflows(titleEl)) {
         setTier((c) => Math.min(c + 1, tierCount - 1))
       }
@@ -228,10 +228,10 @@ function useFitTitleTier(
       if (grew && stateRef.current.tier > 0) {
         setTier(0)
       } else {
-        stepIfOverflow()
+        step()
       }
     })
-    const mutations = new MutationObserver(stepIfOverflow)
+    const mutations = new MutationObserver(step)
     resizes.observe(banner)
     mutations.observe(titleEl, { characterData: true, childList: true, subtree: true })
     return () => {
@@ -278,7 +278,6 @@ export function PaneTopBanner({
     onShown?.()
   }, [onShown])
   if (tone === 'quiet') {
-    const isFinalTier = Boolean(narrowTitles?.length) && activeTier === titleTiers.length - 1
     const quietBadge = badge ? (
       <Badge
         variant="paneQuietLabel"
@@ -295,10 +294,9 @@ export function PaneTopBanner({
         data-tone="quiet"
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
-          // column does or, under floating pane controls, a gap before them.
-          '@container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.25rem))] pl-(--pane-padding-x,4px) text-xs',
+          // column does or, under floating pane controls, clear of them (the ghost action already carries horizontal padding).
+          '@container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))] pl-(--pane-padding-x,4px) text-xs',
           actionPlacement === 'start' ? 'gap-1' : 'gap-2',
-          isFinalTier && '[&>button]:min-w-0 [&>button]:shrink [&>button]:overflow-hidden',
           className
         )}
       >
@@ -316,9 +314,8 @@ export function PaneTopBanner({
         <p
           ref={titleRef}
           className={cn(
-            'text-muted-foreground',
-            isFinalTier ? 'shrink-0 whitespace-nowrap' : 'min-w-0 truncate',
-            actionPlacement === 'end' && 'flex-1'
+            'min-w-0 truncate text-muted-foreground',
+            actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1'
           )}
         >
           {titleTiers[activeTier]}
