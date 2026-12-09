@@ -14,3 +14,27 @@ export function requireUniqueUpsertKeys(keys: readonly string[], column: string)
     seen.add(key)
   }
 }
+
+export function requireUnambiguousStoredKeys(
+  keys: readonly string[],
+  rows: readonly string[][],
+  keyColumn: number,
+  firstRow: number
+): void {
+  const wanted = new Set(keys)
+  const firstMatch = new Map<string, number>()
+  for (let index = 1; index < rows.length; index++) {
+    const key = rows[index]?.[keyColumn]
+    if (key === undefined || !wanted.has(key)) {
+      continue
+    }
+    const row = firstRow + index
+    const previous = firstMatch.get(key)
+    if (previous !== undefined) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${previous}, ${row}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    firstMatch.set(key, row)
+  }
+}
