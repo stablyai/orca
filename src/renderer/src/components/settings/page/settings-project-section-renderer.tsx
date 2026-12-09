@@ -1,10 +1,8 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { RepositoryPane } from '../repository/RepositoryPane'
 import {
@@ -121,13 +119,14 @@ export function renderProjectSettingsSections(
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
                 removalSetups={settingsProject.setups}
-                isLocalWindowsProject={
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  terminal.isWindowsTerminalHost
-                }
-                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                // Local projects live on this desktop, whichever host the Settings scope shows.
+                isLocalWindowsProject={showsProjectRuntimeSetting(
+                  repo,
+                  terminal.localWslSupportedPlatform
+                )}
+                wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+                wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
                 updateProject={(projectId, updates) =>
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }

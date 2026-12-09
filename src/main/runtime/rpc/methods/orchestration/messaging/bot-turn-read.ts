@@ -75,7 +75,7 @@ export async function readBotTurn(
 }
 
 /** The shared agent whose chat this is and its teammates' names, for who typed or was run for. */
-export function botTurnPeople(
+function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
@@ -87,7 +87,7 @@ export function botTurnPeople(
 }
 
 /** How every read of this chat's turns classifies a message, against `actsFor`. */
-export function botTurnLookups(
+function botTurnLookups(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
