@@ -1,5 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotUpdateParams, BotUpdateResult } from '../../../../shared/rpc-contract/bots-params'
+import type { BotRosterRef } from '../../../../shared/bot-roster'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -19,7 +20,10 @@ import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-c
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 
-export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+export async function updateBot(
+  params: BotUpdateParams,
+  context: RpcContext
+): Promise<BotUpdateResult> {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
@@ -39,13 +43,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
-    projectChanged =
-      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
-  })
+  // What the queue saved, so the caller names the reports that moved and not a guess from an older list.
+  const moved: BotRosterRef[] = []
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    (current) => {
+      prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+      const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+      projectChanged =
+        params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+      return normalized
+    },
+    (reports) => moved.push(...reports)
+  )
   const launchChanged =
     params.updates.launch !== undefined &&
     prior.setup !== null &&
@@ -102,5 +112,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     })
   }
   // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  return {
+    bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot,
+    ...(u.reportsTo === undefined ? {} : { moved })
+  }
 }

@@ -14,7 +14,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
     <div className="settings-view-shell bg-background px-8 py-6">
       <div data-bot-settings-root className="@container/settings-view">
         <SettingsInsetGroup title="Agent">
-          <BotReportsToSelect bot={bot} bots={BOTS} update={async () => null} />
+          <BotReportsToSelect bot={bot} bots={BOTS} save={() => {}} />
         </SettingsInsetGroup>
       </div>
     </div>
@@ -23,7 +23,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
 
 export const reportsToBot = defineFixture({ width: 520, render: () => <Row bot={reviewer} /> })
 
-// Chief has reports, so the row names them: they follow it.
+// Chief has reports, so the row says they follow it.
 export const reportsToOwner = defineFixture({ width: 520, render: () => <Row bot={chief} /> })
 
 // Release manager can pick You or Chief: PR review lead and Reviewer report to Chief already.

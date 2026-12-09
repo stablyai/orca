@@ -32484,8 +32484,8 @@
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
       "reportsTo": "Reports to",
       "reportsToOwner": "You",
-      "reportsToBringsReports_one": "{{names}} reports to it and follows it to the bot you pick.",
-      "reportsToBringsReports_other": "{{names}} report to it and follow it to the bot you pick."
+      "reportsToReportsFollow": "Bots that report to it follow it to the bot you pick.",
+      "reportsToMoved": "{{names}} moved with {{name}}."
     },
     "items": {
       "activity": {

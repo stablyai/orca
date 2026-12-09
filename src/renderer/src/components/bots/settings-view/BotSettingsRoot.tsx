@@ -354,7 +354,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
-        <BotReportsToRow bot={bot} update={update} />
+        <BotReportsToRow bot={bot} />
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}

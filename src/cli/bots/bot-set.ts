@@ -3,11 +3,8 @@ import { z } from 'zod'
 import { botOfAddress } from '../../shared/bot-roster'
 import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../shared/bot-types'
-import {
-  BOT_REPORTS_TO_CYCLE,
-  BOT_REPORTS_TO_UNKNOWN,
-  planBotReportsTo
-} from '../../shared/bots/bot-reporting-line'
+import { BOT_REPORTS_TO_CYCLE, BOT_REPORTS_TO_UNKNOWN } from '../../shared/bots/bot-reporting-line'
+import type { BotUpdateResult } from '../../shared/rpc-contract/bots-params'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -48,10 +45,8 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const bot = named(bots, selector)
     const manager = to.toLowerCase() === OWNER ? null : named(bots, to)
     const params = { botId: bot.id, updates: { reportsTo: manager?.id ?? null } }
-    // Only names the reports that move with it; the host decides and checks again in its own queue.
-    const plan = planBotReportsTo(bots, bot.id, manager?.id ?? null)
     const result = await client
-      .call<{ bot: Bot }>('bots.update', params, {
+      .call<BotUpdateResult>('bots.update', params, {
         requestSelection: {
           paramsForStatus: (raw) => {
             const status = HostStatus.safeParse(raw)
@@ -80,30 +75,25 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         }
         throw error
       })
-    // The reports that follow it there; --json names them too.
-    const moved = (plan.ok ? plan.moved : []).flatMap((change) => {
-      const report = bots.find((entry) => entry.id === change.id)
-      return report ? [{ id: report.id, name: report.name }] : []
-    })
-    const shown = {
-      ...result,
-      result: { ...result.result, ...(moved.length > 0 ? { moved } : {}) }
-    }
-    printResult(shown, json, (value) => {
+    // Everything printed is what the host saved in its own queue: the list above may be older by now,
+    // so it only lends a name to an id, and a host that names no moved reports gets none named.
+    printResult(result, json, (value) => {
       const name = JSON.stringify(bot.name)
-      const top = bots.find((entry) => entry.id === value.bot.reportsTo)
-      if (!top) {
+      const topId = value.bot.reportsTo
+      if (topId === undefined) {
         return `${name} now reports to your owner.`
       }
+      const top = JSON.stringify(bots.find((entry) => entry.id === topId)?.name ?? topId)
       const filed =
-        manager && manager.id !== top.id
-          ? ` ${JSON.stringify(manager.name)} reports to ${JSON.stringify(top.name)}, so ${name} is filed there too.`
+        manager && manager.id !== topId
+          ? ` ${JSON.stringify(manager.name)} reports to ${top}, so ${name} is filed there too.`
           : ''
+      const moved = value.moved ?? []
       const followed =
         moved.length > 0
           ? ` Its own reports moved with it: ${moved.map((entry) => JSON.stringify(entry.name)).join(', ')}.`
           : ''
-      return `${name} now reports to ${JSON.stringify(top.name)}.${filed}${followed}`
+      return `${name} now reports to ${top}.${filed}${followed}`
     })
   }
 }

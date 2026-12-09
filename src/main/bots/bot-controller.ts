@@ -2,6 +2,7 @@ import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
+  type BotReportsMoved,
   type BotStore,
   persistBotStore,
   requireBotStore,
@@ -197,8 +198,9 @@ export class BotController {
     )
   }
 
-  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost.
+   *  `reportsMoved` hears the reports this update filed under the bot's new manager. */
+  update(botId: string, edit: BotEdit, reportsMoved?: BotReportsMoved): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
@@ -235,7 +237,7 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
-      saveBotReportsTo(store, moved)
+      saveBotReportsTo(store, moved, reportsMoved)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {

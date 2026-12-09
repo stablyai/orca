@@ -17,6 +17,7 @@ import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
+import type { BotRosterRef } from '../bot-roster'
 
 export * from './bots-lifecycle-params'
 
@@ -159,6 +160,9 @@ export const BotTakeOverParams = lazyZodSchema(() =>
 
 export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
+/** `moved` are the bot's own reports its host filed under the same manager, there whenever the update
+ *  set who it reports to. A host from before the field leaves it out. */
+export type BotUpdateResult = { bot: Bot; moved?: BotRosterRef[] }
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &

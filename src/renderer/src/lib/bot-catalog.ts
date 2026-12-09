@@ -9,7 +9,8 @@ import {
   type BotDeleteParams,
   type BotSessionStartParams,
   type BotTakeOverParams,
-  type BotUpdateParams
+  type BotUpdateParams,
+  type BotUpdateResult
 } from '../../../shared/rpc-contract/bots-params'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from 'zustand/react/shallow'
@@ -213,8 +214,12 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+/** Shown at once, so a second change made before the first lands builds on it. The result is the
+ *  host's own, with the reports it says moved when the update set who the bot reports to. */
+export async function saveBotUpdate(
+  target: BotRef,
+  updates: BotUpdateParams['updates']
+): Promise<BotUpdateResult> {
   const { hostId } = target
   publish(
     readHostBots(hostId).map((entry) =>
@@ -225,14 +230,18 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   )
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    const result = await callBotRpc<BotUpdateResult>(target, 'bots.update', {
       botId: target.id,
       updates
     })
-    return stampBotHost(hostId, bot)
+    return { ...result, bot: stampBotHost(hostId, result.bot) }
   } finally {
     await endUpdate()
   }
+}
+
+export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  return (await saveBotUpdate(target, updates)).bot
 }
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */

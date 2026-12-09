@@ -5,8 +5,9 @@ import {
   planBotReportsAfterDelete,
   planBotReportsTo
 } from '../../shared/bots/bot-reporting-line'
+import type { BotRosterRef } from '../../shared/bot-roster'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
-import type { BotStore } from './bot-controller-store'
+import type { BotReportsMoved, BotStore } from './bot-controller-store'
 
 type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
 
@@ -27,19 +28,24 @@ export function resolveBotReportsTo(
   return { updates: { ...updates, reportsTo: plan.reportsTo ?? null }, moved: plan.moved }
 }
 
+/** `saved` hears the bots this really saved, so a caller reports those and not a plan of its own. */
 export function saveBotReportsTo(
   store: ReportsToStore,
-  changes: readonly BotReportsToChange[]
+  changes: readonly BotReportsToChange[],
+  saved?: BotReportsMoved
 ): void {
   const bots = store.getBots()
+  const moved: BotRosterRef[] = []
   for (const change of changes) {
     const bot = bots.find((entry) => entry.id === change.id)
     if (bot) {
       const { reportsTo: _previous, ...rest } = bot
       const reportsTo = change.reportsTo ? { reportsTo: change.reportsTo } : {}
       store.saveBot({ ...rest, ...reportsTo, updatedAt: Date.now() })
+      moved.push({ id: bot.id, name: bot.name })
     }
   }
+  saved?.(moved)
 }
 
 /** A bot about to be deleted hands its reports to its own manager, so none is left pointing at it. */

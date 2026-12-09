@@ -1,5 +1,6 @@
 // Bot settings: the bot this one reports to on its computer, or its owner.
 import { Network } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   Select,
   SelectContent,
@@ -14,8 +15,8 @@ import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botManagers, planBotReportsTo } from '../../../../../shared/bots/bot-reporting-line'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BotAvatar } from '../BotAvatar'
+import { updateBotReportsTo } from '../bot-update-reporting'
 import { SettingsInsetRow } from './BotSettingsRows'
 
 const OWNER_VALUE = '__owner__'
@@ -24,39 +25,33 @@ const OWNER_VALUE = '__owner__'
 export function BotReportsToSelect({
   bot,
   bots,
-  update
+  save
 }: {
   bot: Bot
   /** Every bot on the same computer, this one included. */
   bots: readonly Bot[]
-  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
+  /** null is the owner. */
+  save: (reportsTo: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const managers = botManagers(bots)
   const manager = managers.get(bot.id)
   const choices = bots.filter((other) => {
     const plan = planBotReportsTo(bots, bot.id, other.id)
     return other.id === manager?.id || (plan.ok && plan.reportsTo === other.id)
   })
-  const reports = bots.filter((other) => managers.get(other.id)?.id === bot.id)
+  const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
   const title = t('bots.settingsView.reportsTo', 'Reports to')
   return (
     <SettingsInsetRow
       icon={<Network />}
       title={title}
+      // The rule only: which bots moved is the host's to say, once it has saved.
       detail={
-        reports.length > 0
+        hasReports
           ? t(
-              'bots.settingsView.reportsToBringsReports',
-              '{{names}} report to it and follow it to the bot you pick.',
-              {
-                count: reports.length,
-                names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
-                  reports.map((report) => report.name)
-                ),
-                defaultValue_one: '{{names}} reports to it and follows it to the bot you pick.'
-              }
+              'bots.settingsView.reportsToReportsFollow',
+              'Bots that report to it follow it to the bot you pick.'
             )
           : undefined
       }
@@ -65,7 +60,7 @@ export function BotReportsToSelect({
       end={
         <Select
           value={manager?.id ?? OWNER_VALUE}
-          onValueChange={(next) => void update({ reportsTo: next === OWNER_VALUE ? null : next })}
+          onValueChange={(next) => save(next === OWNER_VALUE ? null : next)}
         >
           <SelectTrigger size="xs" className="max-w-40" aria-label={title}>
             <SelectValue />
@@ -90,17 +85,27 @@ export function BotReportsToSelect({
 }
 
 /** Hidden where it could not be saved: an older host, a teammate's shared agent, or a computer with one bot. */
-export function BotReportsToRow({
-  bot,
-  update
-}: {
-  bot: Bot
-  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-}): React.JSX.Element | null {
+export function BotReportsToRow({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const supported = useBotHostHas(bot.hostId, BOTS_REPORTS_TO_RUNTIME_CAPABILITY)
   const bots = useHostBots(bot.hostId)
   if (!supported || isSharedBotHost(bot.hostId) || bots.length < 2) {
     return null
   }
-  return <BotReportsToSelect bot={bot} bots={bots} update={update} />
+  // Names the reports the host says it moved, never ones worked out from the list shown here.
+  const save = async (reportsTo: string | null): Promise<void> => {
+    const moved = await updateBotReportsTo(bot, reportsTo)
+    if (moved.length > 0) {
+      toast.message(
+        t('bots.settingsView.reportsToMoved', '{{names}} moved with {{name}}.', {
+          names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+            moved.map((report) => report.name)
+          ),
+          name: bot.name
+        })
+      )
+    }
+  }
+  return <BotReportsToSelect bot={bot} bots={bots} save={(reportsTo) => void save(reportsTo)} />
 }
