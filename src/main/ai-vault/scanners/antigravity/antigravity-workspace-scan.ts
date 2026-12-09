@@ -13,6 +13,11 @@ import {
   antigravityHistoryPathForBrainDir
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
+import { antigravityCachePath } from './session-scanner-antigravity-metadata'
+import {
+  readAntigravityMetadataTitles,
+  withAntigravityMetadataTitles
+} from './session-scanner-antigravity-title-index'
 import {
   createAntigravitySummaryWorkspaceLookup,
   createAntigravitySummaryWorkspaceSession
@@ -133,8 +138,8 @@ export async function withAntigravityWorkspaceScan<T>(
         | ReadonlyMap<string, ReadonlySet<string>>
         | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>),
       includeOpeningPromptReader = false
-    ): AntigravityWorkspaceResolver =>
-      createAntigravityWorkspaceResolver(
+    ): AntigravityWorkspaceResolver => {
+      const baseResolver = createAntigravityWorkspaceResolver(
         (path, onTransientError) =>
           readLocalAntigravityHistory(path, args.signal, onTransientError),
         createAntigravitySummaryWorkspaceLookup(
@@ -157,17 +162,36 @@ export async function withAntigravityWorkspaceScan<T>(
             : {})
         }
       )
+      return {
+        warmRoots: baseResolver.warmRoots,
+        async enrich(session, historyPath, enrichOptions) {
+          const enriched = await baseResolver.enrich(session, historyPath, enrichOptions)
+          if (enriched.agent !== 'antigravity') {
+            return enriched
+          }
+          const namedTitle = (
+            await readAntigravityMetadataTitles(
+              antigravityCachePath(historyPath, 'conversation_metadata.json'),
+              args.signal
+            )
+          ).get(enriched.sessionId)
+          return namedTitle ? { ...enriched, title: namedTitle } : enriched
+        }
+      }
+    }
     const resolver = buildResolver()
-    return await activeWorkspaceResolver.run(resolver, () =>
-      fn({
-        resolver,
-        createFreshResolver: (overrideIds) => buildResolver(overrideIds, true),
-        sawPreparingReader: summarySession.sawPreparingReader,
-        sawMetadataFailure: (historyPath) => failedMetadataRoots.has(historyPath),
-        sawSummaryFailure: (dbPath) => summarySession.sawTransientFailure(dbPath),
-        sawTransientFailure: (historyPath, dbPath) =>
-          failedMetadataRoots.has(historyPath) || summarySession.sawTransientFailure(dbPath)
-      })
+    return await withAntigravityMetadataTitles(() =>
+      activeWorkspaceResolver.run(resolver, () =>
+        fn({
+          resolver,
+          createFreshResolver: (overrideIds) => buildResolver(overrideIds, true),
+          sawPreparingReader: summarySession.sawPreparingReader,
+          sawMetadataFailure: (historyPath) => failedMetadataRoots.has(historyPath),
+          sawSummaryFailure: (dbPath) => summarySession.sawTransientFailure(dbPath),
+          sawTransientFailure: (historyPath, dbPath) =>
+            failedMetadataRoots.has(historyPath) || summarySession.sawTransientFailure(dbPath)
+        })
+      )
     )
   } finally {
     summarySession.dispose()

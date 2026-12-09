@@ -147,8 +147,14 @@ async function loadTitles(
     hasJson ? readLocalAntigravityHistory(metadataPath, signal) : Promise.resolve(null)
   ).then(
     (content) => {
+      if (signal?.aborted) {
+        if (metadataTitleCache.get(metadataPath) === pending) {
+          metadataTitleCache.delete(metadataPath)
+        }
+        return { signature, titles: new Map<string, string>() }
+      }
       const titles = antigravityMetadataTitles(content)
-      if (hasDb && dbPath && !signal?.aborted) {
+      if (hasDb && dbPath) {
         for (const [id, title] of readAntigravitySummaryDbTitles(dbPath)) {
           titles.set(id, title)
         }
