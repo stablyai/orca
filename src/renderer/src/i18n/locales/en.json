@@ -14401,6 +14401,7 @@
             "storage": "Store its own data",
             "secrets": "Store its own encrypted secrets",
             "settingsOwn": "Read and change its own settings",
+            "conversationLineage": "See which of your native conversations started which native worker chats, without reading their content",
             "agentsRead": "Get notified when agent status changes",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
@@ -15881,6 +15882,7 @@
           "openFilename": "Open {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "nativeSessionWorkersChanged": "When supervised native session workers change",
           "worktreeCreated": "When a workspace is created",
           "worktreeRemoved": "When a workspace is removed",
           "agentStatusChanged": "When an agent’s status changes",

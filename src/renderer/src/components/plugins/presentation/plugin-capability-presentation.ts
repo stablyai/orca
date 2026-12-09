@@ -25,6 +25,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.workspaceRead',
         'Read workspace names, branches, and terminals'
       )
+    case 'conversation:lineage':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.conversationLineage',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['conversation:lineage']
+      )
     case 'agent:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',

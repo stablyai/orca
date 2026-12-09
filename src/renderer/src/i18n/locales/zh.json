@@ -12753,6 +12753,7 @@
             "storage": "存储自己的数据",
             "secrets": "存储自己的加密密钥",
             "settingsOwn": "读取和更改自己的设置",
+            "conversationLineage": "查看你的原生会话派生了哪些工作会话，不读取聊天内容",
             "agentsRead": "在智能体状态更改时获得通知",
             "terminalRun": "在终端中运行命令（包括 SSH）",
             "terminalRead": "读取终端的输出（包括 SSH）",
@@ -12964,6 +12965,7 @@
           "openFilename": "打开 {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "nativeSessionWorkersChanged": "原生会话派生的工作会话发生变化时",
           "worktreeCreated": "创建工作区时",
           "worktreeRemoved": "移除工作区时",
           "agentStatusChanged": "智能体状态变化时",

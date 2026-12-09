@@ -1,3 +1,7 @@
+import { readPluginSessionWorkers } from '../workers/host-api/plugin-session-workers'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -124,6 +128,16 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.listSessionWorkers = (sessionId) =>
+    readPluginSessionWorkers(
+      sessionId,
+      readAgentSessionRecordStore(),
+      () => runtime.getOrchestrationDb(),
+      (id, workspaceId) =>
+        !isPersonWorkspaceKey(workspaceId) &&
+        getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(id) === false &&
+        runtime.chatTabPersonOf(id) === 'owner'
+    )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)

@@ -54,6 +54,15 @@ function failureDetail(error: unknown): string {
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
+  'agent.listSessionWorkers': bind(
+    api['agent.listSessionWorkers'],
+    async ({ sessionId }, { services }) => {
+      if (!services.listSessionWorkers) {
+        throw new PluginHostCallError('unavailable', 'no native session host')
+      }
+      return services.listSessionWorkers(sessionId)
+    }
+  ),
   'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
     listPluginWorkspaces(
       rpc(services),

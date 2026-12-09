@@ -13457,6 +13457,7 @@
             "storage": "儲存自己的資料",
             "secrets": "儲存自己的加密機密資料",
             "settingsOwn": "讀取和變更外掛自己的設定",
+            "conversationLineage": "查看你的原生對話派生了哪些工作對話，不讀取聊天內容",
             "agentsRead": "代理程式狀態變更時收到通知",
             "terminalRun": "在你的終端機中執行命令，包括 SSH 終端機",
             "terminalRead": "讀取你的終端機輸出，包括 SSH 終端機",
@@ -14995,6 +14996,7 @@
           "needsWorkspace": "需要開啟的工作區"
         },
         "PluginContributionActionEvents": {
+          "nativeSessionWorkersChanged": "原生對話派生的工作對話變更時",
           "worktreeCreated": "建立工作區時",
           "worktreeRemoved": "移除工作區時",
           "agentStatusChanged": "代理狀態變更時",

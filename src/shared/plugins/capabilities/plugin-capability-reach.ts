@@ -11,6 +11,7 @@ const WORKER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<PluginCapabilityKi
   'workspace:create',
   'automation:read',
   'automation:write',
+  'conversation:lineage',
   'history:read'
 ])
 

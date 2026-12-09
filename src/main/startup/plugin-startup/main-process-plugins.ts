@@ -265,5 +265,17 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
   })
+  runtime.onClientEvent(
+    (event) => {
+      if (
+        event.type === 'orchestrationSessionWorkersChanged' &&
+        pluginService.wantsEvent('agent.sessionWorkers.changed') &&
+        runtime.chatTabPersonOf(event.sessionId) === 'owner'
+      ) {
+        pluginService.emitEvent('agent.sessionWorkers.changed', {})
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }
