@@ -8382,6 +8382,8 @@
     },
     "accessDecide": {
       "expired": "이 요청은 이미 응답되었거나 만료되었습니다.",
+      "grantedNotAdded": "접근 권한을 부여했지만 {{person}}님이 ‘요청할 수 있는 사람’에 추가되지 않았습니다.",
+      "signedOut": "요청에 응답하려면 컴퓨터에서 Orca에 로그인하세요.",
       "whatTheyCanDoMany": "이들이 할 수 있는 일"
     },
     "templateSkills": {
@@ -8615,9 +8617,6 @@
     },
     "accessRequest": {
       "review": "리뷰",
-      "grantedNotAdded": "접근 권한을 부여했지만 {{person}}님이 ‘요청할 수 있는 사람’에 추가되지 않았습니다.",
-      "signInToAnswer": "요청에 답하려면 ‘{{computer}}’ 컴퓨터에서 Orca Cloud에 로그인하세요.",
-      "signInToAnswerOnHost": "요청에 답하려면 봇의 컴퓨터에서 Orca Cloud에 로그인하세요.",
       "notOwner": "이 요청은 다른 Orca 계정에 대한 것입니다. 검토하려면 봇 소유자 계정으로 로그인하세요.",
       "expired": "이 요청은 이미 열렸거나 만료되었습니다. 대기 중인 항목을 보려면 봇 설정을 여세요.",
       "failed": "이 요청을 열지 못했습니다. 연결을 확인하고 다시 시도하세요.",

@@ -5,8 +5,7 @@ import type {
 } from '../../../src/shared/connector-bot-access-contract'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
-import { accessDecideFailureLine, phoneAccessHost } from './bot-access-request-copy'
+import { accessDecideFailureLine } from './bot-access-request-copy'
 import { decideBotAccessRequest, readHostAccessRequests } from './bot-access-request-operations'
 import type { RouteBot } from './use-route-bot'
 
@@ -79,10 +78,7 @@ export function useBotAccessRequests({
           setRequests((rows) => rows.filter((row) => row.requestId !== request.requestId))
         }
         if (!answer.ok) {
-          // The computer the bot runs on, by the name the phone reads for its confirm.
-          const host = phoneAccessHost(readConnectionStatusProbe(client))
-          const named = 'name' in host ? host.name : null
-          showToast(accessDecideFailureLine(request, answer.error, t, named), 2400)
+          showToast(accessDecideFailureLine(request, answer.error, t), 2400)
         }
         // The host added the person; show them under People with access.
         if (answer.ok && decision === 'granted') {

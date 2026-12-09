@@ -15,7 +15,7 @@ const english = translator({})
 const keyOf: Translate = (key) => key
 const portuguese = translator({
   'bots.people.guestSuffix': ' (convidado)',
-  'bots.accessRequest.grantedNotAdded':
+  'bots.accessDecide.grantedNotAdded':
     'Acesso dado, mas não foi possível adicionar {{person}} a “Quem pode pedir”.'
 })
 
@@ -39,31 +39,23 @@ describe('accessDecideFailureLine on the phone', () => {
     expect(line).not.toMatch(/will add|yet|try again/i)
   })
 
-  it('names the bot’s computer when the phone knows it, and never says "this computer"', () => {
-    expect(accessDecideFailureLine(request(), 'signed_out', english, 'm4 air')).toBe(
-      'Sign in to Orca Cloud on m4 air to answer requests.'
-    )
-    const unnamed = accessDecideFailureLine(request(), 'signed_out', english, null)
-    expect(unnamed).toBe('Sign in to Orca Cloud on the bot’s computer to answer requests.')
-    expect(unnamed).not.toMatch(/this computer|your computer/)
-    expect(unnamed).not.toContain('{{')
+  it('tells the responder to sign in on the bot’s computer, never "this" or "your" computer', () => {
+    const line = accessDecideFailureLine(request(), 'signed_out', english)
+    expect(line).toBe('Sign in to Orca Cloud on the bot’s computer to answer requests.')
+    expect(line).not.toMatch(/this computer|your computer/)
+    expect(line).not.toContain('{{')
   })
 
   it('uses distinct keys, keeping full, expired and the generic line', () => {
-    const keys = [
-      'expired',
-      'full',
-      'granted_not_added',
-      'signed_out',
-      'signed_out',
-      'cloud_error'
-    ].map((error, i) => accessDecideFailureLine(request(), error, keyOf, i === 4 ? 'm4 air' : null))
+    const keys = ['expired', 'full', 'granted_not_added', 'signed_out', 'cloud_error'].map(
+      (error) => accessDecideFailureLine(request(), error, keyOf)
+    )
+    // Each phone branch keeps its existing key.
     expect(keys).toEqual([
       'bots.accessDecide.expired',
       'bots.access.full',
-      'bots.accessRequest.grantedNotAdded',
-      'bots.accessRequest.signInToAnswerOnHost',
-      'bots.accessRequest.signInToAnswer',
+      'bots.accessDecide.grantedNotAdded',
+      'bots.accessDecide.signedOut',
       'bots.access.decideFailed'
     ])
   })
@@ -80,7 +72,7 @@ describe('accessDecideFailureLine on the phone', () => {
 
 describe('the final unnamed-host line (UX)', () => {
   it('reads as UX worded it, with no placeholder', () => {
-    expect(accessDecideFailureLine(request(), 'signed_out', english, null)).toBe(
+    expect(accessDecideFailureLine(request(), 'signed_out', english)).toBe(
       'Sign in to Orca Cloud on the bot’s computer to answer requests.'
     )
   })

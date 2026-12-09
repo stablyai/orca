@@ -8082,6 +8082,8 @@
     },
     "accessDecide": {
       "expired": "Cette demande a déjà reçu une réponse ou a expiré.",
+      "grantedNotAdded": "Accès donné, mais l’ajout de {{person}} à « Qui peut demander » a échoué.",
+      "signedOut": "Connectez-vous à Orca Cloud sur l’ordinateur du bot pour répondre aux demandes.",
       "whatTheyCanDoMany": "Ce que ces personnes peuvent faire"
     },
     "waits": {
@@ -8286,9 +8288,6 @@
     },
     "accessRequest": {
       "review": "À examiner",
-      "grantedNotAdded": "Accès donné, mais l’ajout de {{person}} à « Qui peut demander » a échoué.",
-      "signInToAnswer": "Connectez-vous à Orca Cloud sur l’ordinateur « {{computer}} » pour répondre aux demandes.",
-      "signInToAnswerOnHost": "Connectez-vous à Orca Cloud sur l’ordinateur du bot pour répondre aux demandes.",
       "notOwner": "Cette demande concerne un autre compte Orca. Connectez-vous en tant que propriétaire du bot pour l’examiner.",
       "expired": "Cette demande a déjà été ouverte ou a expiré. Ouvrez les paramètres du bot pour voir ce qui est en attente.",
       "failed": "Impossible d’ouvrir cette demande. Vérifiez votre connexion, puis réessayez.",

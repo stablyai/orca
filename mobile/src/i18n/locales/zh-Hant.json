@@ -7933,6 +7933,8 @@
     },
     "accessDecide": {
       "expired": "此請求已被回覆或已過期。",
+      "grantedNotAdded": "已授予存取權限，但 {{person}} 未加入「誰可以提問」。",
+      "signedOut": "請在電腦上登入 Orca 以回覆請求。",
       "whatTheyCanDoMany": "他們可以做什麼"
     },
     "tabs": {
@@ -8175,9 +8177,6 @@
     },
     "accessRequest": {
       "review": "檢視",
-      "grantedNotAdded": "已授予存取權限，但 {{person}} 未加入「誰可以提問」。",
-      "signInToAnswer": "請在電腦「{{computer}}」上登入 Orca Cloud 以回覆要求。",
-      "signInToAnswerOnHost": "請在機器人的電腦上登入 Orca Cloud 以回覆要求。",
       "notOwner": "此申請屬於另一個 Orca 帳戶。請以機器人擁有者的身分登入後再審查。",
       "expired": "此申請已被開啟或已過期。請開啟機器人的設定查看待處理項目。",
       "failed": "無法開啟此申請。請檢查你的連線，然後重試。",

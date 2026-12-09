@@ -8082,6 +8082,8 @@
     },
     "accessDecide": {
       "expired": "Esta solicitud ya se respondió o ha caducado.",
+      "grantedNotAdded": "Acceso dado, pero {{person}} no se añadió a «Quién puede preguntar».",
+      "signedOut": "Inicia sesión en Orca Cloud en el equipo del bot para responder solicitudes.",
       "whatTheyCanDoMany": "Qué pueden hacer"
     },
     "waits": {
@@ -8286,9 +8288,6 @@
     },
     "accessRequest": {
       "review": "Revisar",
-      "grantedNotAdded": "Acceso dado, pero {{person}} no se añadió a «Quién puede preguntar».",
-      "signInToAnswer": "Inicia sesión en Orca Cloud en el equipo «{{computer}}» para responder solicitudes.",
-      "signInToAnswerOnHost": "Inicia sesión en Orca Cloud en el equipo del bot para responder solicitudes.",
       "notOwner": "Esta solicitud es para otra cuenta de Orca. Inicia sesión como propietario del bot para revisarla.",
       "expired": "Esta solicitud ya se abrió o ha caducado. Abre los ajustes del bot para ver qué está pendiente.",
       "failed": "No se pudo abrir esta solicitud. Comprueba tu conexión y vuelve a intentarlo.",

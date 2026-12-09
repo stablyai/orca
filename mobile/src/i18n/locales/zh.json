@@ -7886,6 +7886,8 @@
     },
     "accessDecide": {
       "expired": "此请求已被回复或已过期",
+      "grantedNotAdded": "已授予访问权限，但 {{person}} 未加入“谁可以提问”",
+      "signedOut": "请在电脑上登录 Orca 以回复请求",
       "whatTheyCanDoMany": "他们可以做什么"
     },
     "tabs": {
@@ -8128,9 +8130,6 @@
     },
     "accessRequest": {
       "review": "审核",
-      "grantedNotAdded": "已授予访问权限，但 {{person}} 未加入“谁可以提问”",
-      "signInToAnswer": "请在电脑“{{computer}}”上登录 Orca Cloud 以回复请求",
-      "signInToAnswerOnHost": "请在机器人的电脑上登录 Orca Cloud 以回复请求",
       "notOwner": "此请求是发给另一个 Orca 账户的。请以 bot 所有者的身份登录后再审核",
       "expired": "此请求已被打开过或已过期。请打开 bot 的设置查看待处理的请求",
       "failed": "无法打开此请求。请检查网络连接，然后重试",

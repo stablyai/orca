@@ -7521,6 +7521,8 @@
     },
     "accessDecide": {
       "expired": "This request was already answered or has expired.",
+      "grantedNotAdded": "Access given, but {{person}} wasn’t added to Who can ask.",
+      "signedOut": "Sign in to Orca Cloud on the bot’s computer to answer requests.",
       "whatTheyCanDoMany": "What they can do"
     },
     "tabs": {
@@ -7763,9 +7765,6 @@
     },
     "accessRequest": {
       "review": "Review",
-      "grantedNotAdded": "Access given, but {{person}} wasn’t added to Who can ask.",
-      "signInToAnswer": "Sign in to Orca Cloud on {{computer}} to answer requests.",
-      "signInToAnswerOnHost": "Sign in to Orca Cloud on the bot’s computer to answer requests.",
       "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
       "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
       "failed": "Couldn’t open this request. Check your connection, then try again.",

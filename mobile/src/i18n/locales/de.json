@@ -7899,6 +7899,8 @@
     },
     "accessDecide": {
       "expired": "Diese Anfrage wurde bereits beantwortet oder ist abgelaufen.",
+      "grantedNotAdded": "Zugriff gewährt, aber {{person}} wurde nicht zu „Wer fragen darf“ hinzugefügt.",
+      "signedOut": "Melde dich auf dem Computer des Bots bei Orca Cloud an, um Anfragen zu beantworten.",
       "whatTheyCanDoMany": "Was sie tun können"
     },
     "waits": {
@@ -8101,9 +8103,6 @@
     },
     "accessRequest": {
       "review": "Prüfen",
-      "grantedNotAdded": "Zugriff gewährt, aber {{person}} wurde nicht zu „Wer fragen darf“ hinzugefügt.",
-      "signInToAnswer": "Melde dich auf dem Computer „{{computer}}“ bei Orca Cloud an, um Anfragen zu beantworten.",
-      "signInToAnswerOnHost": "Melde dich auf dem Computer des Bots bei Orca Cloud an, um Anfragen zu beantworten.",
       "notOwner": "Diese Anfrage gilt für ein anderes Orca-Konto. Melde dich als Eigentümer des Bots an, um sie zu prüfen.",
       "expired": "Diese Anfrage wurde bereits geöffnet oder ist abgelaufen. Öffne die Einstellungen des Bots, um zu sehen, was noch aussteht.",
       "failed": "Diese Anfrage konnte nicht geöffnet werden. Prüfe deine Verbindung und versuche es erneut.",

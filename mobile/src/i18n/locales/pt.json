@@ -8082,6 +8082,8 @@
     },
     "accessDecide": {
       "expired": "Esta solicitação já foi respondida ou expirou.",
+      "grantedNotAdded": "Acesso dado, mas não foi possível adicionar {{person}} a “Quem pode pedir”.",
+      "signedOut": "Entre no Orca Cloud no computador do bot para responder a pedidos.",
       "whatTheyCanDoMany": "O que eles podem fazer"
     },
     "waits": {
@@ -8286,9 +8288,6 @@
     },
     "accessRequest": {
       "review": "Revisão",
-      "grantedNotAdded": "Acesso dado, mas não foi possível adicionar {{person}} a “Quem pode pedir”.",
-      "signInToAnswer": "Entre no Orca Cloud no computador “{{computer}}” para responder a pedidos.",
-      "signInToAnswerOnHost": "Entre no Orca Cloud no computador do bot para responder a pedidos.",
       "notOwner": "Este pedido é para outra conta do Orca. Entre como dono do bot para revisá-lo.",
       "expired": "Este pedido já foi aberto ou expirou. Abra as configurações do bot para ver o que está pendente.",
       "failed": "Não foi possível abrir este pedido. Verifique a conexão e tente novamente.",

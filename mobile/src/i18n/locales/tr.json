@@ -6857,6 +6857,8 @@
     },
     "accessDecide": {
       "expired": "Bu istek zaten yanıtlanmış veya süresi dolmuş.",
+      "grantedNotAdded": "Erişim verildi ancak {{person}} “Kimler sorabilir” listesine eklenmedi.",
+      "signedOut": "İsteklere yanıt vermek için botun bilgisayarında Orca Cloud'da oturum açın.",
       "whatTheyCanDoMany": "Yapabilecekleri işlemler"
     },
     "tabs": {
@@ -8524,9 +8526,6 @@
     },
     "accessRequest": {
       "review": "İncele",
-      "grantedNotAdded": "Erişim verildi ancak {{person}} “Kimler sorabilir” listesine eklenmedi.",
-      "signInToAnswer": "İsteklere yanıt vermek için “{{computer}}” bilgisayarında Orca Cloud'da oturum açın.",
-      "signInToAnswerOnHost": "İsteklere yanıt vermek için botun bilgisayarında Orca Cloud'da oturum açın.",
       "notOwner": "Bu istek başka bir Orca hesabına ait. İncelemek için botun sahibi olarak oturum açın.",
       "expired": "Bu istek daha önce açılmış veya süresi dolmuş. Bekleyen istekleri görmek için botun ayarlarını açın.",
       "failed": "İstek açılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
