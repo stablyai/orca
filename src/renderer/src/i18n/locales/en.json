@@ -2639,7 +2639,11 @@
         "running": "Running",
         "title": "Channel",
         "switch": "Switch",
-        "unvetted": "Unvetted builds can break. Downgrades allowed."
+        "unvetted": "Unvetted builds can break. Downgrades allowed.",
+        "organizationSet": "Set by your organization",
+        "teamSet": "Set by your team",
+        "organizationManaged": "Managed by your organization",
+        "teamManaged": "Managed by your team"
       },
       "status": {
         "checking": "Checking…",

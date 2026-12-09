@@ -86,7 +86,8 @@ describe('resolveAutomaticUpdatesSettingState', () => {
       disabledBy: 'organization',
       teamForced: false,
       minimumRequired: false,
-      delayLock: null
+      delayLock: null,
+      channelLock: { channel: null, source: 'organization' }
     })
 
     // Machine minimum above installed version disables Off (promotes to notify) without locking the row.
@@ -121,5 +122,38 @@ describe('resolveAutomaticUpdatesSettingState', () => {
       resolveEffectiveUpdatePolicyLocks({ updateDelayDays: 21 }, { updateDelayDays: 7 }, '1.4.286')
         .delayLock
     ).toEqual({ days: 21, source: 'team' })
+  })
+
+  it('locks the advanced channel picker whenever team or machine policy manages updates', () => {
+    expect(
+      resolveEffectiveUpdatePolicyLocks(undefined, undefined, '1.4.286').channelLock
+    ).toBeNull()
+    expect(
+      resolveEffectiveUpdatePolicyLocks(undefined, { updateChannel: 'stable' }, '1.4.286')
+        .channelLock
+    ).toEqual({ channel: 'stable', source: 'organization' })
+    expect(
+      resolveEffectiveUpdatePolicyLocks(undefined, { updateDelayDays: 14 }, '1.4.286').channelLock
+    ).toEqual({ channel: null, source: 'organization' })
+    expect(
+      resolveEffectiveUpdatePolicyLocks({ updateChannel: 'rc' }, undefined, '1.4.286').channelLock
+    ).toEqual({ channel: 'rc', source: 'team' })
+    expect(
+      resolveEffectiveUpdatePolicyLocks({ updateDelayDays: 7 }, undefined, '1.4.286').channelLock
+    ).toEqual({ channel: null, source: 'team' })
+    expect(
+      resolveEffectiveUpdatePolicyLocks(
+        { updateChannel: 'stable' },
+        { updateChannel: 'rc' },
+        '1.4.286'
+      ).channelLock
+    ).toEqual({ channel: 'stable', source: 'team' })
+    expect(
+      resolveEffectiveUpdatePolicyLocks(
+        { updateChannel: 'rc' },
+        { updateChannel: 'stable' },
+        '1.4.286'
+      ).channelLock
+    ).toEqual({ channel: 'stable', source: 'organization' })
   })
 })

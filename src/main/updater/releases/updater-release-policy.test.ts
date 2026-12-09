@@ -355,5 +355,43 @@ it('merges machine update policy with team policy using strictest-wins per key',
       ignoreDelay: true,
       getUpdateDelayDays: () => 0
     }).delayDays
-  ).toBe(90)
+  ).toBe(30)
+
+  // Both team and machine policy delays cap at 30 days, preserving strictest-wins under the cap.
+  expect(
+    releaseSelectionPolicy({
+      team: { orgIds: ['org_a'], updateDelayDays: 60 },
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: true,
+      getUpdateDelayDays: () => 0
+    }).delayDays
+  ).toBe(30)
+  expect(
+    releaseSelectionPolicy({
+      team: mergeMachineUpdatePolicy(
+        { orgIds: ['org_a'], updateDelayDays: 7 },
+        { updateDelayDays: 60 }
+      ),
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: true,
+      getUpdateDelayDays: () => 0
+    }).delayDays
+  ).toBe(30)
+  expect(
+    releaseSelectionPolicy({
+      team: mergeMachineUpdatePolicy(
+        { orgIds: ['org_a'], forceUpdates: true, forceUpdateDelayDays: 2 },
+        { updateDelayDays: 60 }
+      ),
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: true,
+      getUpdateDelayDays: () => 0
+    }).delayDays
+  ).toBe(30)
 })
