@@ -1,4 +1,5 @@
 import {
+  drainGithubCacheWrites,
   persistGithubCache,
   suspendGithubCachePersistence
 } from '../github-cache/github-cache-persistence'
@@ -120,6 +121,8 @@ export class WriteFlushBarrierOperations {
       .finally(async () => {
         // A rejected drain skips the final save, which would otherwise close the cache handle.
         suspendGithubCachePersistence(runtime)
+        // The off-main save's connection must close before the profile can be moved.
+        await drainGithubCacheWrites(runtime)
         if (runtime.profileStateAuthority?.asynchronous) {
           runtime.writesFrozen = true
           await runtime.profileStateAuthority.close()
@@ -195,7 +198,10 @@ export async function flushCurrentStateAsync(
         await (final
           ? runtime.activeViewPreference.flushAsync()
           : runtime.activeViewPreference.flushPendingAsync(signal))
-        // Quit and explicit barriers save the cache now; best-effort flushes may wait.
+        // Quit and explicit barriers save the cache now, after any off-main save; others may wait.
+        if (final || requireInitialGenerationDurable) {
+          await drainGithubCacheWrites(runtime)
+        }
         persistGithubCache(
           runtime,
           final || requireInitialGenerationDurable ? 'barrier' : 'routine'

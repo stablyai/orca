@@ -57,7 +57,7 @@ type SettingsInsetRowProps = {
   /** The second line wraps instead of truncating, for descriptions. */
   wrapDetail?: boolean
   /** A short muted value at the row's end, such as "Local Mac"; shown only when it fits whole. */
-  value?: string | null
+  value?: React.ReactNode
   /** A control at the row's end (a switch, a button). Without one, `onOpen` draws a chevron. */
   end?: React.ReactNode
   onOpen?: () => void

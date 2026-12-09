@@ -6,7 +6,8 @@ import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
   getUncommittedChangesLabel,
-  getUnpushedCommitsLabel
+  getUnpushedCommitsLabel,
+  getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
@@ -82,6 +83,18 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
   return parts
 }
 
+const BOT_HOLD_NOTICE_BLOCKERS = [
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
+] as const
+
+function getBotHoldParts(candidate: WorkspaceCleanupCandidate): string[] {
+  return BOT_HOLD_NOTICE_BLOCKERS.filter((blocker) => candidate.blockers.includes(blocker)).map(
+    (blocker) => getWorkspaceCleanupBlockerLabel(blocker)
+  )
+}
+
 /** The row's one optional second line; null when nothing needs saying. */
 export function getWorkspaceCleanupRowNotice(
   candidate: WorkspaceCleanupCandidate,
@@ -92,6 +105,6 @@ export function getWorkspaceCleanupRowNotice(
   if (group === 'cannot-delete') {
     return { tone: 'plain', text: getCannotDeleteText(candidate, t, canForgetLocally) }
   }
-  const parts = getLocalFileParts(candidate, t)
+  const parts = [...getLocalFileParts(candidate, t), ...getBotHoldParts(candidate)]
   return parts.length > 0 ? { tone: 'warning', text: parts.join(' · ') } : null
 }
