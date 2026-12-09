@@ -34,6 +34,8 @@ export type WslMoveDialogState =
       selected: WslMoveRowRef[]
       /** The preview of `selected`; null while it is being checked. */
       preview: WslMovePreview | null
+      /** With nothing listed: the projects to check once the distro lists them again. */
+      only?: WslMoveRowRef[]
     }
   | {
       stage: 'running'
@@ -187,7 +189,8 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     candidates,
     distroPreview,
     selected,
-    preview: wholeDistro || selected.length === 0 ? distroPreview : null
+    preview: wholeDistro || selected.length === 0 ? distroPreview : null,
+    ...(all.length === 0 && only ? { only } : {})
   })
   if (!wholeDistro && selected.length > 0) {
     await recheckWslMove()
@@ -202,7 +205,7 @@ export async function recheckWslMove(): Promise<void> {
   }
   // Nothing listed (the distro preview was refused): check the whole distro again.
   if (dialog.candidates.repoIds.length + dialog.candidates.folderWorkspaceIds.length === 0) {
-    await openWslMoveDialog({ distro: dialog.distro })
+    await openWslMoveDialog({ distro: dialog.distro, only: dialog.only })
     return
   }
   const token = ++previewToken

@@ -139,7 +139,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
             type="button"
             variant="outline"
             className="sm:mr-auto"
-            disabled={preview === null}
+            disabled={preview === null && selected.length > 0}
             onClick={props.onRecheck}
           >
             {t('wslMove.preview.checkAgain', 'Check again')}
