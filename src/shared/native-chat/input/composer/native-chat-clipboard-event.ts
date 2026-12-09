@@ -65,9 +65,28 @@ export function clipboardEventPromptText<F extends ClipboardFileLike>(
   return textOnlyLabelsCopiedFiles(text, names) ? '' : text
 }
 
+function isSingleHttpUrl(text: string): boolean {
+  return /^https?:\/\//i.test(text) && !/\s/.test(text)
+}
+
+/** Firefox's Copy Image labels its one image with the image's http(s) URL. */
+function textOnlyLabelsCopiedImage<F extends ClipboardFileLike>(
+  text: string,
+  data: ClipboardDataLike<F>
+): boolean {
+  return (
+    data.files.length === 1 &&
+    Array.from(data.items).filter((item) => item.type.startsWith('image/')).length === 1 &&
+    isSingleHttpUrl(text.trim())
+  )
+}
+
 /** Real text, not just copied-file labels: Office copies carry a picture of their text, Finder copies only name files. */
 export function clipboardEventHasRealText<F extends ClipboardFileLike>(
   event: ClipboardEventDataLike<F>
 ): boolean {
-  return clipboardEventPromptText(event, true) !== ''
+  const text = clipboardEventPromptText(event, true)
+  return (
+    text !== '' && !(event.clipboardData && textOnlyLabelsCopiedImage(text, event.clipboardData))
+  )
 }
