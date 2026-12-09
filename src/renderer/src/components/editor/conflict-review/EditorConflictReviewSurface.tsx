@@ -84,7 +84,7 @@ export function EditorConflictReviewSurface({
       activeFile.worktreeId,
       absolutePath
     )
-    const conflict = toOpenConflictMetadata(entry, recordView ?? undefined)
+    const conflict = toOpenConflictMetadata(entry, recordView)
 
     return {
       contentFile: {
