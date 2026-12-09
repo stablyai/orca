@@ -5,7 +5,6 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
-  catalogOwnsHost,
   isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
   resolveProjectGroupOwnerHostId,
@@ -21,8 +20,11 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
-import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
-import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
+import {
+  applyProjectGroupDeleteCascade,
+  nextFilterProjectGroupIdsAfterDelete,
+  ownerProjectGroupSubtreeIds
+} from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
@@ -117,11 +119,10 @@ export function createProjectGroupMutationActions(
           return false
         }
         // Capture before the server call so a concurrent refresh cannot drop child ids from the clear.
-        const deletedGroupIds = getProjectGroupSubtreeIds(
-          get().projectGroups.filter((group) =>
-            ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
-          ),
-          groupId
+        const deletedGroupIds = ownerProjectGroupSubtreeIds(
+          get().projectGroups,
+          groupId,
+          ownerHostId
         )
         const deleted =
           target.kind === 'local'
@@ -139,13 +140,13 @@ export function createProjectGroupMutationActions(
         }
         set((s) => {
           const cascaded = applyProjectGroupDeleteCascade(s, groupId, ownerHostId)
-          // Keep a deleted-subtree id when the same id still exists on another loaded host.
-          const survivingGroupIds = new Set(cascaded.projectGroups.map((group) => group.id))
-          const selected = s.filterProjectGroupIds
-          const nextSelected = selected.filter(
-            (id) => !deletedGroupIds.has(id) || survivingGroupIds.has(id)
+          const nextSelected = nextFilterProjectGroupIdsAfterDelete(
+            s.filterProjectGroupIds,
+            deletedGroupIds,
+            ownerProjectGroupSubtreeIds(s.projectGroups, groupId, ownerHostId),
+            new Set(cascaded.projectGroups.map((group) => group.id))
           )
-          return nextSelected.length === selected.length
+          return nextSelected.length === s.filterProjectGroupIds.length
             ? cascaded
             : { ...cascaded, filterProjectGroupIds: nextSelected }
         })
