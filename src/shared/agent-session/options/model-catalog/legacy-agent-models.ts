@@ -120,3 +120,86 @@ export function classifyAgentModels(
   classified.set(models, byAgent)
   return classes
 }
+
+type PickerModelInput = ({ id: string; value?: undefined } | { value: string; id?: undefined }) & {
+  resolvedModel?: string | null
+  isDefault?: boolean
+  legacy?: boolean
+  isLegacy?: boolean
+  hidden?: boolean
+}
+
+export type ModelPickerRow<T> = T & { legacy?: true }
+
+export type ModelPickerSections<T> = {
+  rows: ModelPickerRow<T>[]
+  legacy: { rows: ModelPickerRow<T>[]; count: number } | null
+}
+
+function pickerModelId(model: PickerModelInput): string {
+  return model.id ?? model.value
+}
+
+function isListedModelArray(models: readonly PickerModelInput[]): models is readonly ListedModel[] {
+  return models.length === 0 || models[0].id !== undefined
+}
+
+/**
+ * Shared model-picker partition: hides covered aliases unless current or searched, folds legacy
+ * models while browsing, and orders legacy models last with `legacy: true` when searching.
+ */
+export function modelPickerSections<T extends PickerModelInput>({
+  agent,
+  models,
+  current,
+  query,
+  expanded = false
+}: {
+  agent?: string
+  models: readonly T[]
+  current?: string | readonly (string | undefined)[]
+  query?: string
+  expanded?: boolean
+}): ModelPickerSections<T> {
+  const classes =
+    agent !== undefined
+      ? classifyAgentModels(
+          agent,
+          isListedModelArray(models)
+            ? models
+            : models.map((model) => ({
+                id: pickerModelId(model),
+                resolvedModel: model.resolvedModel,
+                isDefault: model.isDefault
+              }))
+        )
+      : null
+  const isCurrent = (id: string): boolean =>
+    Array.isArray(current) ? current.includes(id) : current !== undefined && id === current
+  const searching = Boolean(query?.trim())
+  const currentRows: ModelPickerRow<T>[] = []
+  const legacyRows: ModelPickerRow<T>[] = []
+  for (const model of models) {
+    const id = pickerModelId(model)
+    const isHidden = classes ? classes.hidden.has(id) : Boolean(model.hidden)
+    if (isHidden && !searching && !isCurrent(id)) {
+      continue
+    }
+    const isLegacy = classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy)
+    if (isLegacy) {
+      legacyRows.push(
+        model.legacy === true ? (model as ModelPickerRow<T>) : { ...model, legacy: true }
+      )
+    } else {
+      currentRows.push(model as ModelPickerRow<T>)
+    }
+  }
+  if (searching) {
+    return { rows: [...currentRows, ...legacyRows], legacy: null }
+  }
+  return {
+    rows: currentRows,
+    legacy:
+      legacyRows.length > 0 ? { rows: expanded ? legacyRows : [], count: legacyRows.length } : null
+  }
+}

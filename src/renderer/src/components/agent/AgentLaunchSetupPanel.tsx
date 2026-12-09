@@ -168,6 +168,7 @@ export function AgentLaunchSetupPanel({
         value={model.id}
         label={model.label}
         detail={modelRows.details.get(model.id)}
+        legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={state.modelDisabled}
         onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
@@ -308,7 +309,7 @@ export function AgentLaunchSetupPanel({
                     current={search?.current}
                     disabled={disabled}
                     query={modelQuery}
-                    showLegacyTag={isSwitcher}
+                    showLegacyTag
                     onPick={(setup) => {
                       const close = takeEnterPick()
                       if (!close) {
