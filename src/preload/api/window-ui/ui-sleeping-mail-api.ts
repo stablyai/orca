@@ -4,6 +4,7 @@ import type { SleepingMailChange } from '../../../shared/workspace/lifecycle/sle
 
 export type SleepingMailUiApi = {
   onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void
+  consumePendingOpenMobilePairing?: () => Promise<{ environmentId?: string } | null>
   onSleepingMailChanged: (callback: (change: SleepingMailChange) => void) => () => void
   replySleepingAgentWake: (reply: { requestId: string; woke: boolean }) => void
   /** A pane's own edge names its key; a runtime environment's edge names the environment. */

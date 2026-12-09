@@ -32,16 +32,22 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
-  const unsubscribeOpenMobilePairing = window.api.ui.onOpenMobilePairing?.(({ environmentId }) => {
+  const openMobilePairingFromMain = (environmentId?: string): void => {
     const store = useAppStore.getState()
     const requested = environmentId?.trim()
-    const matched =
-      requested && requested !== 'local'
-        ? ((
-            store.runtimeEnvironments.find((env) => env.id === requested) ??
-            store.runtimeEnvironments.find((env) => env.name === requested)
-          )?.id ?? requested)
-        : null
+    let matched: string | null = null
+    if (requested && requested !== 'local') {
+      const exactId = store.runtimeEnvironments.find((env) => env.id === requested)
+      if (exactId) {
+        matched = exactId.id
+      } else {
+        const normalized = requested.normalize('NFKC').toLocaleLowerCase()
+        const nameMatches = store.runtimeEnvironments.filter(
+          (env) => env.name.normalize('NFKC').trim().toLocaleLowerCase() === normalized
+        )
+        matched = nameMatches.length === 1 ? nameMatches[0].id : requested
+      }
+    }
     requestMobileQrAutoGenerate(matched ?? 'local')
     store.openSettingsTarget({
       pane: 'mobile',
@@ -49,10 +55,32 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       hostScope: matched ? { kind: 'environment', environmentId: matched } : { kind: 'local' }
     })
     store.openSettingsPage()
+  }
+
+  const consumePendingMobilePairing = (): void => {
+    const pending = window.api.ui.consumePendingOpenMobilePairing?.()
+    if (pending && typeof pending.then === 'function') {
+      void pending
+        .then((item) => {
+          if (item) {
+            openMobilePairingFromMain(item.environmentId)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  const unsubscribeOpenMobilePairing = window.api.ui.onOpenMobilePairing?.(({ environmentId }) => {
+    if (window.api.ui.consumePendingOpenMobilePairing) {
+      consumePendingMobilePairing()
+    } else {
+      openMobilePairingFromMain(environmentId)
+    }
   })
   if (unsubscribeOpenMobilePairing) {
     unsubs.push(unsubscribeOpenMobilePairing)
   }
+  consumePendingMobilePairing()
 
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
     useAppStore.getState().openSkillShare(shareId)

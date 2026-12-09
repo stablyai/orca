@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -62,6 +62,8 @@ import {
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
 import {
+  consumePendingOpenMobilePairing,
+  dispatchMobilePairingUiOpen,
   setBackgroundWindowOpener,
   setMobilePairingUiOpener
 } from './window/activation/background-window-open'
@@ -85,22 +87,12 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
-setMobilePairingUiOpener((environmentId) => {
-  const window = state.mainWindow
-  if (
-    !window ||
-    window.isDestroyed() ||
-    window.webContents.isDestroyed() ||
-    window.webContents.isLoadingMainFrame()
-  ) {
-    return false
-  }
-  if (!process.env.ORCA_BACKGROUND_LAUNCH) {
-    focusExistingWindow()
-  }
-  window.webContents.send('ui:openMobilePairing', { environmentId })
-  return true
-})
+ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
+  consumePendingOpenMobilePairing(e.sender.id)
+)
+setMobilePairingUiOpener((envId) =>
+  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+)
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingWindowAction(request)

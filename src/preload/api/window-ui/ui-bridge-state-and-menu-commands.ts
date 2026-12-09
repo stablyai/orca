@@ -36,6 +36,8 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openMobilePairing', listener)
     return () => ipcRenderer.removeListener('ui:openMobilePairing', listener)
   },
+  consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
