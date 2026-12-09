@@ -93,7 +93,7 @@ export class AutomationService {
     this.onRunNotLaunched = opts.onRunNotLaunched ?? null
     this.chatDispatcher = opts.chatDispatcher ?? null
     this.publish = opts.onAutomationsChanged ?? null
-    this.runs = createAutomationRunWriter(store, this.publish, opts.onNextRunChanged)
+    this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
           observer: opts.terminalObserver,
