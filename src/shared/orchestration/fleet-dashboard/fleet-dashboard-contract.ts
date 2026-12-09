@@ -28,6 +28,9 @@ export const FLEET_EVENT_KINDS = [
   'host_restarted',
   'host_lost',
   'host_left',
+  /** Retired for good (the owner removed it, or its pool deleted or replaced its pod): details
+   *  keep its name and pool so the history still names it. */
+  'host_removed',
   'host_drain_started',
   'host_drain_ended',
   'worker_moved',
@@ -57,12 +60,25 @@ export type FleetEvent = {
   dispatchId: string | null
   /** worker_moved/worker_resumed: where it came from and the archived turn it continued from. */
   fromName?: string | null
+  /** worker_moved/worker_resumed: the Dispatch it left, so the history shows that one as moved. */
+  fromDispatchId?: string | null
   toName?: string | null
   turn?: number | null
   /** Why: an away/lost reason, the limit that blocked a start, a pool member's size class; for a
    *  transfer, what moved (commits or files and their size). */
   reason?: string | null
+  /** host_removed: workers fenced on it (stopped in history) when it was removed with them. */
+  fencedWorkers?: number
 }
+
+/** Why a host was retired (host_removed's reason). */
+export const HOST_REMOVED_REASONS = [
+  'owner',
+  'pod-deleted',
+  'pod-replaced',
+  'pool-removed'
+] as const
+export type HostRemovedReason = (typeof HOST_REMOVED_REASONS)[number]
 
 export type FleetEventInput = Omit<FleetEvent, 'id' | 'at'>
 
@@ -90,7 +106,10 @@ export type FleetHostWorker = {
 }
 
 /** A command job as a host row lists it (no worktree path). */
-export type FleetHostJob = Pick<HostJob, 'jobId' | 'command' | 'state' | 'createdAt'>
+export type FleetHostJob = Pick<HostJob, 'jobId' | 'command' | 'state' | 'createdAt'> & {
+  /** The repo a pool pod clones for the job before it runs. */
+  seeding?: string
+}
 
 /** A pool as the dashboard lists it; its quota headroom is the last one read, with its time. */
 export type FleetPool = HostPoolStatus & { headroomAt: string | null }

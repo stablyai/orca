@@ -18,6 +18,7 @@ import {
   joinablePoolFormDefaults,
   joinablePoolFormOf,
   readJoinablePoolForm,
+  recommendedStorageGib,
   workerImageVersionMismatch,
   type JoinablePoolForm
 } from '../../../src/shared/orchestration/fleet-dashboard/joinable-pool-form'
@@ -60,9 +61,9 @@ export function MobileJoinablePoolSheet({
     ? [
         {
           key: 'minIdle',
-          label: t('fleet.join.ondemand.minIdle', 'Min idle pods'),
+          label: t('fleet.join.ondemand.minIdle', 'Min free agent slots'),
           numeric: true,
-          hint: `${t('fleet.join.ondemand.minIdleHint', 'Ready pods of the default size, so a start takes seconds. 0: a pod per start only.')} ${recommended('1')}`
+          hint: `${t('fleet.join.ondemand.minIdleHint', 'Free agent slots kept ready, on running pods first and else on warm pods, so a start takes seconds. 0: a pod per start only.')} ${recommended('1')}`
         },
         {
           key: 'maxPods',
@@ -164,20 +165,21 @@ export function MobileJoinablePoolSheet({
           }
         ]),
     ...onDemandAdvanced,
-    ...(onDemand
-      ? []
-      : [
-          {
-            key: 'agentsPerPod' as const,
-            label: t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
-            numeric: false,
-            hint: t(
-              'fleet.join.pool.agentsPerPodHint',
-              'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.'
-            ),
-            placeholder: t('fleet.join.pool.auto', 'Auto')
-          }
-        ]),
+    {
+      key: 'agentsPerPod',
+      label: t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
+      numeric: false,
+      hint: onDemand
+        ? t(
+            'fleet.join.pool.agentsPerPodOnDemandHint',
+            'Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.'
+          )
+        : t(
+            'fleet.join.pool.agentsPerPodHint',
+            'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.'
+          ),
+      placeholder: t('fleet.join.pool.auto', 'Auto')
+    },
     {
       key: 'labels',
       label: t('fleet.join.pool.labels', 'Labels'),
@@ -191,7 +193,7 @@ export function MobileJoinablePoolSheet({
           key: 'storageGib',
           label: t('fleet.join.pool.storageSize', 'Size (GiB)'),
           numeric: true,
-          hint: recommended('20')
+          hint: recommended(String(recommendedStorageGib(form)))
         },
         {
           key: 'storageClass',
@@ -268,10 +270,13 @@ export function MobileJoinablePoolSheet({
         ) : (
           <View style={styles.switchRow}>
             <Text style={styles.switchLabel}>
-              {t('fleet.join.pool.modeOnDemand', 'One per worker (on demand)')}
+              {t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')}
             </Text>
             <MobileSwitch
-              accessibilityLabel={t('fleet.join.pool.modeOnDemand', 'One per worker (on demand)')}
+              accessibilityLabel={t(
+                'fleet.join.pool.modeOnDemandAgents',
+                'As agents need them (on demand)'
+              )}
               value={onDemand}
               onValueChange={(on) =>
                 setForm((prev) => ({ ...prev, mode: on ? 'on-demand' : 'fixed' }))

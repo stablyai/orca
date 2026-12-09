@@ -5,11 +5,14 @@ import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update
 const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.fleetSnapshot',
   'orchestration.fleetEvents',
+  'orchestration.fleetHistory',
   'orchestration.fleetSubscribe',
   'orchestration.fleetRefresh',
   'orchestration.fleetHostMemory',
   // Read-only: the session header's host chip shows a server's class, labels and trust.
   'orchestration.hostList',
+  // Read-only: the bot and automation editors' "Runs on" choices.
+  'orchestration.runsOnChoices',
   'orchestration.fleetHostReclaimScan',
   'orchestration.fleetHostReclaimApply',
   'orchestration.fleetHostDrain',
@@ -25,6 +28,8 @@ const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.hostSet',
   'orchestration.poolSet',
   'orchestration.projectLimitSet',
+  // A host that is gone: the person removes it (refused while live or, without force, busy).
+  'orchestration.hostRemove',
   // Worker join: links and joined workers; pools without the chart download (no file on a phone).
   'orchestration.workerJoinLinkCreate',
   'orchestration.workerJoinLinkList',
@@ -39,7 +44,10 @@ const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.joinablePoolUpgradeCommand',
   // Move to computer: a workspace's or chat's one conversation to another paired computer.
   'orchestration.workerMoveTargets',
-  'orchestration.chatMove'
+  'orchestration.chatMove',
+  // A chat's Workers sheet: move a worker, or start one (here or in a pool) as the chat.
+  'orchestration.workerMove',
+  'orchestration.chatWorkerStart'
 ]
 
 /** Fleet and software-update routes both run on the computer the phone targets. */

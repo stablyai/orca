@@ -31902,7 +31902,6 @@
       "stateIdle": "空闲",
       "error": "无法读取智能体：{{reason}}",
       "bot": "机器人 {{name}}",
-      "more": "另外 {{n}} 个",
       "placed": "已分派的 worker（{{n}}）"
     },
     "queuedMove": {

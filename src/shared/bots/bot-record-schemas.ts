@@ -19,6 +19,7 @@ import {
 } from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
+import { AutomationRunsOnSchema } from '../automations/automation-runs-on'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = [] as const
@@ -177,6 +178,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** With the worker fleet on, where its automations' runs in a new conversation go unless an
+     *  automation chooses; absent runs here. Older hosts drop it. */
+    runsOn: AutomationRunsOnSchema.optional().catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */

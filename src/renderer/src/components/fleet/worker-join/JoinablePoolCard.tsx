@@ -8,8 +8,12 @@ import type { WorkerJoin } from './use-worker-join'
 import type { WorkerJoinDialogs } from './worker-join-dialog-state'
 import { JoinablePoolActions } from './JoinablePoolActions'
 import { OnDemandPoolStatus } from './OnDemandPoolStatus'
-import { poolMode } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import {
+  podSlots,
+  poolMode
+} from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 
+import { FleetHistorySection } from '../FleetHistorySection'
 /** A joinable pool: its seats, pod size and image, and how to install it. */
 export function JoinablePoolCard({
   details,
@@ -35,10 +39,18 @@ export function JoinablePoolCard({
         ? t('fleet.join.card.defaultPodSize', 'Default pod')
         : t('fleet.join.card.podSize', 'Per pod'),
       onDemand
-        ? t('fleet.join.card.onDemandSize', '{{cpu}} CPU · {{ram}} RAM · one worker per pod', {
-            cpu: pool.size.cpu,
-            ram: formatMib(pool.size.memoryMib)
-          })
+        ? t(
+            'fleet.join.card.onDemandAgents',
+            '{{cpu}} CPU · {{ram}} RAM · {{agents}} agents per pod',
+            {
+              cpu: pool.size.cpu,
+              ram: formatMib(pool.size.memoryMib),
+              agents: podSlots(
+                pool.size,
+                pool.memberMaxWorkers ?? details.manager?.chart?.agentsPerPod ?? null
+              )
+            }
+          )
         : t('fleet.join.card.podSizeText', '{{cpu}} CPU · {{ram}} RAM · agents: {{agents}}', {
             cpu: pool.size.cpu,
             ram: formatMib(pool.size.memoryMib),
@@ -118,6 +130,7 @@ export function JoinablePoolCard({
         ))}
       </dl>
       <JoinablePoolActions details={details} join={join} />
+      <FleetHistorySection scope={{ kind: 'pool', pool: pool.name }} />
     </section>
   )
 }

@@ -36,7 +36,7 @@ function dispatchIdOf(result: unknown): string | undefined {
 }
 
 /** Links the start's recorded needs (and reasons) to the Dispatch it became. */
-function linkStart(runtime: OrcaRuntimeService, placed: PlacedStart, result: unknown): void {
+export function linkStart(runtime: OrcaRuntimeService, placed: PlacedStart, result: unknown): void {
   const dispatchId = dispatchIdOf(result)
   if (placed.key && dispatchId) {
     linkWorkNeeds(runtime.getOrchestrationDb(), placed.key, { dispatchId })

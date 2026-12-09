@@ -29,6 +29,8 @@ const ChartValuesSchema = lazyZodSchema(() =>
       chartVersion: z.string(),
       namespace: z.string(),
       persistence: z.boolean(),
+      volumeRetire: z.enum(['reuse', 'delete']),
+      agentsPerPod: z.number().int().min(0).max(16),
       storageClass: z.string().nullable(),
       storageGib: z.number(),
       managerCpu: z.number(),
@@ -46,6 +48,8 @@ function chartValuesOf(env: NodeJS.ProcessEnv): PoolChartValues {
     chartVersion: raw.chartVersion ?? '',
     namespace: env.ORCA_POOL_NAMESPACE ?? raw.namespace ?? '',
     persistence: raw.persistence === true,
+    volumeRetire: raw.volumeRetire ?? 'reuse',
+    agentsPerPod: raw.agentsPerPod ? raw.agentsPerPod : null,
     storageClass: raw.storageClass || null,
     storageGib: raw.storageGib ?? 10,
     managerCpu: raw.managerCpu ?? 0,
@@ -137,9 +141,16 @@ export async function syncPoolManager(
       await createTokenedPod(call, scope, create)
     })
   }
-  const [pods, volumes] = await Promise.all([
+  const [{ pods, leavingVolumes }, volumes] = await Promise.all([
     listPoolPods(call, scope),
     chart.persistence ? listPoolVolumes(call, scope) : Promise.resolve([])
   ])
-  return { pods, chart, volumes, errors }
+  const leaving = new Set(leavingVolumes)
+  return {
+    pods,
+    chart,
+    volumes: volumes.filter((v) => !leaving.has(v)),
+    leavingVolumes: volumes.filter((v) => leaving.has(v)),
+    errors
+  }
 }

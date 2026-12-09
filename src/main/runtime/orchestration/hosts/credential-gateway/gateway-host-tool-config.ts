@@ -4,6 +4,7 @@ import {
   credentialGatewayEnv
 } from '../../../../credential-gateway/credential-gateway-env'
 import { setGatewayGitRewrites } from '../../../../git/command-runner/git-environment/credential-gateway-git-rewrites'
+import { gatewayForwarderUrl } from '../../../../credential-gateway/credential-gateway-host-forwarder'
 
 /** Forges whose git traffic goes through the coordinator's gateway; their own addresses are never used. */
 const GATEWAY_FORGES = ['github.com', 'gitlab.com'] as const
@@ -59,10 +60,14 @@ export async function gatewayHostToolConfig(): Promise<GatewayHostToolConfig | n
  * git runner gets the rules; the owner's terminals and other children keep their environment. It
  * covers all of this Orca's git, so a gateway host's Orca is a dedicated worker (its own OS user),
  * not someone's daily app, whose github.com/gitlab.com remotes would then go to the credential gateway too.
+ * Starts the forwarder too, so agents that outlived a restart of this Orca reach the gateway again.
  * A no-op until a coordinator has set this host's gateway.
  */
 export async function applyGatewayGitToHostProcess(): Promise<boolean> {
   const config = await gatewayHostToolConfig()
   setGatewayGitRewrites(config?.gitConfig ?? null)
+  if (config) {
+    await gatewayForwarderUrl()
+  }
   return config !== null
 }

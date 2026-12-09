@@ -1,9 +1,13 @@
-import { access } from 'node:fs/promises'
+import { access, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, posix, win32 } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { ClaudeTrustConfigTarget, ClaudeTrustPathStyle } from './claude-folder-trust-file'
+import {
+  toClaudeTrustKey,
+  type ClaudeTrustConfigTarget,
+  type ClaudeTrustPathStyle
+} from './claude-folder-trust-file'
 
 type ClaudeConfigEnv = {
   CLAUDE_CONFIG_DIR?: string
@@ -71,4 +75,14 @@ export async function resolveLocalClaudeTrustConfigAsync(args: {
     }),
     keyStyle: style
   }
+}
+
+/** `claudeTrustKeysForHostPath` without blocking: the resolved and real forms of the path. */
+export async function claudeTrustKeysForHostPathAsync(
+  workspacePath: string,
+  keyStyle: ClaudeTrustPathStyle
+): Promise<string[]> {
+  const real = await realpath(workspacePath).catch(() => null)
+  const forms = [resolve(workspacePath), ...(real ? [real] : [])]
+  return [...new Set(forms.map((form) => toClaudeTrustKey(form, keyStyle)))]
 }

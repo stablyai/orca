@@ -100,6 +100,27 @@ const COPY: Record<
       ? t('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
       : null
   },
+  fleetNeedsProject: (_params, t) =>
+    t('automations.runFailures.fleetNeedsProject', EN.fleetNeedsProject),
+  fleetNotPlaced: (params, t) => {
+    const reason = params?.reason
+    return typeof reason === 'string'
+      ? t('automations.runFailures.fleetNotPlaced', EN.fleetNotPlaced, { reason })
+      : null
+  },
+  fleetWorkerLost: (params, t) => {
+    const host = params?.host
+    return typeof host === 'string'
+      ? t('automations.runFailures.fleetWorkerLost', EN.fleetWorkerLost, { host })
+      : null
+  },
+  fleetWorkerFailed: (params, t) => {
+    const host = params?.host
+    const reason = params?.reason
+    return typeof host === 'string' && typeof reason === 'string'
+      ? t('automations.runFailures.fleetWorkerFailed', EN.fleetWorkerFailed, { host, reason })
+      : null
+  },
   missedGraceWindow: (_params, t) =>
     t('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: (_params, t) => t('automations.runFailures.targetMissing', EN.targetMissing),
@@ -198,4 +219,21 @@ export function automationRunErrorText(
     return run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
+}
+
+/** Where a fleet run ran, as the desktop says it: "Fleet worker vm-2 (after pod-1 was lost)". */
+export function automationRunRanOnText(
+  ranOn: MobileAutomationRun['ranOn'],
+  t: Translate
+): string | null {
+  if (!ranOn) {
+    return null
+  }
+  const where = t('automations.mobile.ranOnHost', 'Fleet worker {{host}}', { host: ranOn.host })
+  const lost = ranOn.lostOn ?? []
+  return lost.length > 0
+    ? `${where} ${t('automations.mobile.ranOnAfterLost', '(after {{lost}} was lost)', {
+        lost: lost.join(', ')
+      })}`
+    : where
 }

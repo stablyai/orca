@@ -15,6 +15,7 @@ import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import { MobileOfflineBotHostsSheet, useOfflineBotHostsSheet } from './MobileOfflineBotHostsSheet'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -33,6 +34,7 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
 export function useMobileBotsListParts(controller: HostScreenController) {
   const groupEditor = useMobileBotGroupEditor(controller)
+  const offlineHosts = useOfflineBotHostsSheet()
   const { newBot, hostId } = controller
   /** The Bots header for its section; null for every other section. */
   const header = (
@@ -70,7 +72,11 @@ export function useMobileBotsListParts(controller: HostScreenController) {
   const footer = (section: Section, collapsedKeys: ReadonlySet<string>): ReactElement | null =>
     section.endLines &&
     !((section.count ?? 0) > 0 && collapsedKeys.has(section.collapseKey ?? section.key)) ? (
-      <MobileBotsListEnd lines={section.endLines} underRows={section.data.length > 0} />
+      <MobileBotsListEnd
+        lines={section.endLines}
+        underRows={section.data.length > 0}
+        onManageHosts={offlineHosts.open}
+      />
     ) : null
   /** A bot group's row, or a bot's chat or paging row; null for every other row. */
   const groupRow = (
@@ -112,5 +118,15 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       />
     ) : null
   }
-  return { header, footer, groupRow, sheets: groupEditor.sheets }
+  const sheets = (
+    <>
+      {groupEditor.sheets}
+      <MobileOfflineBotHostsSheet
+        hosts={offlineHosts.hosts}
+        pairedHostId={hostId ?? undefined}
+        onClose={offlineHosts.close}
+      />
+    </>
+  )
+  return { header, footer, groupRow, sheets }
 }

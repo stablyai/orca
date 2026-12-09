@@ -12,6 +12,8 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
+import { decideAttachedRest } from '../attach/attached-rest-report'
+import { recordWorkerAttachment } from '../../db/worker-dispatch/worker-attachment-store'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
 
 const WORKER_SESSION = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
@@ -672,5 +674,72 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     sendCoordinatorMail('new work')
     completeTurn(reporter, 'turn-status-then-new-work')
     expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+})
+
+describe('attached teammates idle while their worker runs', () => {
+  it('escalates an unreported teammate stopped with its worker once, as gone, only after the worker ends', () => {
+    const db = new OrchestrationDb(':memory:')
+    const runId = db.createRun({
+      objective: 'attached tester',
+      coordinatorHandle: COORDINATOR_ADDRESS,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: COORDINATOR_SESSION
+    }).id
+    const start = (handle: string) =>
+      db.createDispatchContext({
+        taskId: db.createTask({ spec: handle, runId }).id,
+        assigneeHandle: handle,
+        creator: { kind: 'session', orcaSessionId: COORDINATOR_SESSION },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+    const parentId = start('term_worker').id
+    const tester = start('term_tester')
+    db.db
+      .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'ready')")
+      .run(parentId)
+    recordWorkerAttachment(db, {
+      dispatchId: tester.id,
+      parentDispatchId: parentId,
+      role: 'tester',
+      keep: false,
+      environmentId: 'local',
+      snapshotCommit: null,
+      snapshotPath: null,
+      snapshotWorkspaceId: null,
+      snapshotSourcePath: null,
+      snapshotRef: null
+    })
+    const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    const escalations = () =>
+      db.db
+        .prepare('SELECT subject, body FROM messages WHERE to_handle = ? ORDER BY sequence')
+        .all(`run:${runId}`)
+        .map((row) => ({ subject: String(row.subject), body: String(row.body) }))
+
+    observeWorker(
+      db,
+      { kind: 'local', dispatch: tester },
+      {
+        presence: 'at-rest',
+        fence: 'tester-turn-1',
+        legacyStopKey: 'tester-turn-1',
+        rest: { from: 'term_tester', reason: 'finished', lastOutput: 'Waiting for the worker.' }
+      },
+      deps
+    )
+    expect(escalations()).toEqual([])
+
+    db.db
+      .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+      .run(parentId)
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(tester.id)
+    decideAttachedRest(tester.id, deps)
+    decideAttachedRest(tester.id, deps)
+    const sent = escalations()
+    expect(sent.map((mail) => mail.subject)).toEqual(['Worker exited without reporting'])
+    expect(sent[0].body).toContain('Its Dispatch is closed as failed.')
+    expect(sent[0].body).not.toContain('still open')
+    db.close()
   })
 })

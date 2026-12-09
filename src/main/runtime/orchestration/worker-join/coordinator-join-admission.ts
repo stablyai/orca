@@ -23,6 +23,7 @@ import {
   forgetReplacedWorker
 } from './joined-worker-store'
 import { hashSecret, randomToken } from './worker-join-secrets'
+import { retireReplacedMembers } from '../hosts/orphaned-joined-hosts'
 import type { TunnelAdmission, TunnelAdmitter } from './coordinator-worker-tunnels'
 import {
   poolSettings,
@@ -182,17 +183,21 @@ async function pairJoin(
     const replaces =
       previous !== null &&
       (await pinnedKeyOf(userDataPath, previous.environmentId)) === offer.publicKeyB64
+    // Hosts this join replaces: their rows go now, their host records once the join is in.
+    const replaced: string[] = []
     if (replaces) {
       forgetReplacedWorker(db, previous.environmentId)
+      replaced.push(previous.environmentId)
     } else if (settings.staleMember && !isConnected(settings.staleMember.tunnelId)) {
       // Still gone after pairing: its seat is this pod's. Forgotten, not retired, so a member wrongly
       // taken for gone may join again; its old server is found lost and its work resumes elsewhere.
       forgetReplacedWorker(db, settings.staleMember.environmentId)
+      replaced.push(settings.staleMember.environmentId)
     }
     // A restarted manager starts on empty disk: its earlier rows and pairings go.
     for (const old of settings.manager?.replaces ?? []) {
       if (old !== previous?.environmentId && forgetReplacedWorker(db, old)) {
-        await removeEnvironment(userDataPath, old).catch(() => undefined)
+        replaced.push(old)
       }
     }
     if (!replaces && rejoinOverfills(db, settings)) {
@@ -223,6 +228,7 @@ async function pairJoin(
       server.peerFingerprint
     )
     ensureHostLeases(runtime)
+    retireReplacedMembers(runtime, replaced)
     return { ok: true, tunnelId, environmentId, credential }
   } catch (error) {
     detach()

@@ -59,6 +59,8 @@ export type JoinablePool = {
   managerCpu?: number
   managerMemoryMib?: number
   networkPolicy?: boolean
+  /** The image its manager last reported running; a change there (a helm upgrade) updates `image`. */
+  runningImage?: string
   createdAt: string
 }
 

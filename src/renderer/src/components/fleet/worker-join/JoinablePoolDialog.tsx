@@ -27,6 +27,7 @@ import {
   joinablePoolFormOf,
   podSizePresetOf,
   readJoinablePoolForm,
+  recommendedStorageGib,
   workerImageVersionMismatch,
   type JoinablePoolForm,
   type PodSizePreset
@@ -100,8 +101,8 @@ export function JoinablePoolDialog({
           ? editDescription(t, impact)
           : onDemand
             ? t(
-                'fleet.join.pool.onDemandDescription',
-                'The chart installs a small manager that makes one pod per worker, sized per start, and deletes it when the worker ends. Warm pods make starts fast.'
+                'fleet.join.pool.onDemandAgentsDescription',
+                'The chart installs a small manager that makes pods as agents need them, a few agents per pod, and deletes a pod once its agents ended. Warm pods make starts fast.'
               )
             : t(
                 'fleet.join.pool.podsDescription',
@@ -149,14 +150,16 @@ export function JoinablePoolDialog({
             }}
           >
             <ToggleGroupItem value="on-demand">
-              {t('fleet.join.pool.modeOnDemand', 'One per worker (on demand)')}
+              {t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')}
             </ToggleGroupItem>
             <ToggleGroupItem value="fixed">
               {t('fleet.join.pool.modeFixed', 'Fixed set')}
             </ToggleGroupItem>
           </ToggleGroup>
           <span className="text-xs text-muted-foreground">
-            {recommended(t('fleet.join.pool.modeOnDemand', 'One per worker (on demand)'))}
+            {recommended(
+              t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')
+            )}
           </span>
         </div>
         {onDemand ? (
@@ -240,14 +243,22 @@ export function JoinablePoolDialog({
           <CollapsibleContent>
             <div className="grid gap-3 pt-1">
               {onDemand ? <OnDemandAdvancedFields field={field} /> : null}
-              {onDemand
-                ? null
-                : field(
-                    'agentsPerPod',
-                    t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
-                    `${t('fleet.join.pool.agentsPerPodHint', 'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.')} ${recommended(t('fleet.join.pool.auto', 'Auto'))}`,
-                    t('fleet.join.pool.auto', 'Auto')
-                  )}
+              {field(
+                'agentsPerPod',
+                t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
+                `${
+                  onDemand
+                    ? t(
+                        'fleet.join.pool.agentsPerPodOnDemandHint',
+                        'Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.'
+                      )
+                    : t(
+                        'fleet.join.pool.agentsPerPodHint',
+                        'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.'
+                      )
+                } ${recommended(t('fleet.join.pool.auto', 'Auto'))}`,
+                t('fleet.join.pool.auto', 'Auto')
+              )}
               <div className="grid gap-1 text-sm">
                 <span>{t('fleet.join.dialog.signIn', 'How agents sign in')}</span>
                 <Select
@@ -303,7 +314,7 @@ export function JoinablePoolDialog({
                   {field(
                     'storageGib',
                     t('fleet.join.pool.storageSize', 'Size (GiB)'),
-                    recommended('20')
+                    recommended(String(recommendedStorageGib(form)))
                   )}
                   {field(
                     'storageClass',

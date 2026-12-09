@@ -1,8 +1,9 @@
 import { createPrivateKey, createPublicKey, generateKeyPair, X509Certificate } from 'node:crypto'
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { stageCredentialFile } from '../../../../credentials/credential-file-io'
 import { buildGatewayClientCsr } from './gateway-client-csr'
 import { adoptLegacyGatewayDir } from '../../../../credential-gateway/credential-gateway-legacy-dir'
 import { setGatewayGitRewrites } from '../../../../git/command-runner/git-environment/credential-gateway-git-rewrites'
@@ -32,12 +33,10 @@ async function readText(name: string): Promise<string | null> {
 
 /** Written beside the old file and renamed over it, owner-only. */
 async function writePrivate(name: string, text: string): Promise<void> {
-  const dir = await storeDir()
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  const temp = join(dir, `.${name}.${process.pid}.tmp`)
-  await writeFile(temp, text, { mode: 0o600 })
-  await chmod(temp, 0o600)
-  await rename(temp, join(dir, name))
+  await stageCredentialFile(join(await storeDir(), name), text, {
+    createDirectory: true,
+    requirePrivateWindowsFile: true
+  })
 }
 
 /** Writes a non-secret config file beside the credential gateway identity (owner-only like the rest). */

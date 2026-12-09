@@ -21,6 +21,7 @@ import { watchStructuredSetup, type StructuredSetupWait } from './structured-set
 import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import { folderTrustHint } from './worker-start-folder-trust-hint'
 
 const READY_DEADLINE_MS = 10 * 60_000
 const QUIET_READ_MARGIN_MS = 500
@@ -303,7 +304,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.${folderTrustHint(screen, worker.worktree_id)}`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)

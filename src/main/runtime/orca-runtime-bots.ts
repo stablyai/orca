@@ -33,6 +33,7 @@ import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
+import { keepHostBotCopy } from '../bots/host-bot-copies/host-bot-copy-read'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
@@ -182,7 +183,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   /** The paired servers' rosters as last read, for an `@` pick and a send that misses here. */
-  readonly pairedBotRosters = pairedBotRosterCache(this)
+  readonly pairedBotRosters = pairedBotRosterCache(this, (roster) => keepHostBotCopy(this, roster))
 
   /** What the work record reads: orchestration, worktrees and the conversation store. */
   private readonly botWorkRuntime: BotWorkRuntime = {

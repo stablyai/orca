@@ -22,6 +22,13 @@ import {
   fleetWorkersText
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import type { FleetWorkerEntry } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import {
+  fleetHistorySummary,
+  fleetHistoryWorkIn,
+  fleetSummaryText
+} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
+import { FleetHistorySection } from './FleetHistorySection'
+import { useFleetHistoryView } from './fleet-history-context'
 import { FleetHostWorkers } from './FleetHostWorkers'
 import type { FleetCoordinator } from './use-fleet-coordinator'
 import { hostAgentsTarget } from './fleet-coordinators'
@@ -29,6 +36,7 @@ import { useHostAgents } from './use-host-agents'
 import { FleetHostAgentList, useHostAgentsLine } from './FleetHostAgents'
 import { FleetComputerUseBadge } from './FleetComputerUseBadge'
 import { FleetHostRoleMenuItems } from './FleetHostRoleMenuItems'
+import { FleetHostRemoveMenuItem } from './FleetHostRemoveDialog'
 
 export const FLEET_STATE_DOT: Record<string, string> = {
   live: 'bg-status-success',
@@ -56,8 +64,16 @@ export function FleetWorkerRow({
   // Read only while expanded; collapsed, the row keeps the snapshot's counts (and any last read).
   const agents = useHostAgents(target, coordinator.state.snapshot?.at ?? null, open)
   const agentsLine = useHostAgentsLine(agents)
+  const history = useFleetHistoryView()
+  const done = history?.history
+    ? fleetHistoryWorkIn(history.history, { kind: 'host', environmentId: host.environmentId })
+    : null
   const expandable =
-    target !== null || host.workers.length > 0 || host.jobs.length > 0 || host.drain !== null
+    target !== null ||
+    host.workers.length > 0 ||
+    host.jobs.length > 0 ||
+    host.drain !== null ||
+    (done?.length ?? 0) > 0
   return (
     <li
       className="rounded-md border border-border/60 px-2 py-1.5"
@@ -100,6 +116,9 @@ export function FleetWorkerRow({
               {[
                 host.leaseState !== null ? agentsLine : null,
                 fleetWorkersText(t, host),
+                done && done.length > 0 && history
+                  ? fleetSummaryText(t, fleetHistorySummary(done, history.nowMs))
+                  : null,
                 fleetTrustChoice(t, host.trust).label,
                 resources ?? t('fleet.tree.noResources', 'no resources reported yet'),
                 joined && !joined.connected
@@ -123,6 +142,7 @@ export function FleetWorkerRow({
         <>
           <FleetHostAgentList state={agents} nowMs={coordinator.nowMs} />
           <FleetHostWorkers host={host} actions={coordinator.actions} nowMs={coordinator.nowMs} />
+          <FleetHistorySection scope={{ kind: 'host', environmentId: host.environmentId }} />
         </>
       ) : null}
     </li>
@@ -184,7 +204,9 @@ function FleetWorkerMenu({
               {t('fleet.join.remove', 'Remove…')}
             </DropdownMenuItem>
           </>
-        ) : null}
+        ) : (
+          <FleetHostRemoveMenuItem host={host} actions={actions} />
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

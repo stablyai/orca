@@ -2047,9 +2047,7 @@
         "needsYouCount": "{{count}} mit Handlungsbedarf",
         "runningCount": "{{count}} laufend",
         "workersRegion": "Worker",
-        "stopOnComputer": "Worker auf dem Computer stoppen oder entfernen, auf dem sie laufen",
-        "stateOnHost": "{{state}} · auf {{host}}",
-        "onHost": "Auf {{host}}"
+        "stopOnComputer": "Worker auf dem Computer stoppen oder entfernen, auf dem sie laufen"
       }
     },
     "hostOfflineBanner": {
@@ -8732,9 +8730,6 @@
       "otherCoordinators": "Andere Koordinatoren",
       "pool": "Pool {{name}} · {{n}} Mitglieder · {{load}} laufen",
       "remoteHosts": "Hosts, keine Worker ({{n}})"
-    },
-    "agents": {
-      "more": "und {{n}} weitere"
     },
     "queuedMove": {
       "badge": "Zieht nach diesem Zug nach {{host}} um",

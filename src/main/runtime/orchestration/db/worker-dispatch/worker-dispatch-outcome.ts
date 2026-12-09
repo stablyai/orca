@@ -1,4 +1,5 @@
 import type { WorkerDispatchRow } from '../orchestration-records'
+import { armWorkerTerminalAutoReleaseIfEnabled } from '../worker-terminal/worker-terminal-auto-release'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
@@ -130,6 +131,8 @@ export function failWorkerStart(
     }
     this.closeQuestionsForDispatch(dispatchId)
     recordFailedStartDispatchIdentity(this, this.getWorkerDispatch(dispatchId) as WorkerDispatchRow)
+    // A start that failed after its terminal opened closes like a finished worker unless kept open.
+    armWorkerTerminalAutoReleaseIfEnabled(this, dispatchId)
     if (ownsTransaction) {
       this.db.exec('COMMIT')
     }

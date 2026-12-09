@@ -31,6 +31,7 @@ import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
+import { useRemovedHostBots } from './host-bot-history/HostBotHistoryDialog'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { botErrorMessage } from './bot-presentation'
@@ -82,6 +83,7 @@ export function SidebarBotsSection({
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
+  const removedHostBots = useRemovedHostBots()
   const openNewBot = (): void => {
     setNewMenuOpen(false)
     setNewBotOpen(true)
@@ -293,11 +295,15 @@ export function SidebarBotsSection({
               ) : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
-                onOpenChange={setNewMenuOpen}
+                onOpenChange={(open) => {
+                  removedHostBots.onMenuOpenChange(open)
+                  setNewMenuOpen(open)
+                }}
                 canCreateGroup={bots.length >= 2}
                 onNewBot={openNewBot}
                 onImport={() => setImportOpen(true)}
                 onNewGroup={() => setEditingGroup('new')}
+                onFromRemovedHost={removedHostBots.open}
               />
             </>
           )
@@ -398,6 +404,7 @@ export function SidebarBotsSection({
           onImport={() => setImportOpen(true)}
         />
       ) : null}
+      {removedHostBots.dialog}
       {importOpen ? (
         <LazyImportBotDialog open={importOpen} onOpenChange={setImportOpen} onCreated={onOpenBot} />
       ) : null}

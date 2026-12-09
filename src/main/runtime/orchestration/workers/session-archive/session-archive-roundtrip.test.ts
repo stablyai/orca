@@ -12,11 +12,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   applySnapshot,
-  bundleCapture,
   captureWorktree,
   prepareRestoreBranch,
   type PackedRepo
 } from './session-archive-git'
+import { bundleCapture } from './session-archive-bundle'
+import { heldCommits, shareBases } from '../../transfer/worker-transfer-git'
 import { SESSION_ARCHIVE_MANIFEST_FILE } from './session-archive-manifest'
 import { beginTurn, checksumTurnFiles, commitTurn, readLatestTurn } from './session-archive-store'
 
@@ -68,8 +69,12 @@ describe('session archive', () => {
 
     const dispatchDir = join(root, 'archive', 'task_1', 'ctx_1')
     const staging = await beginTurn(dispatchDir)
-    const repo = await captureWorktree(source, staging, 'origin/main')
-    await bundleCapture(source, staging, repo)
+    const repo = await bundleCapture(
+      source,
+      staging,
+      await captureWorktree(source, staging, 'origin/main'),
+      null
+    )
     writeFileSync(
       join(staging, SESSION_ARCHIVE_MANIFEST_FILE),
       JSON.stringify(manifestFor(repo, await checksumTurnFiles(staging)))
@@ -99,6 +104,75 @@ describe('session archive', () => {
     const movedAgain = { ...latest!.manifest.repo, branch }
     expect(await prepareRestoreBranch(target, latest!.dir, movedAgain, 'x')).toBe(
       'feature-resumed-2'
+    )
+  })
+
+  it('leaves out of a move bundle only what the target confirmed it holds or fetched', async () => {
+    const root = scratch()
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
+    const source = join(root, 'source')
+    git(root, 'clone', '-q', join(root, 'origin.git'), source)
+    git(source, 'commit', '-q', '--allow-empty', '-m', 'base')
+    git(source, 'push', '-q', 'origin', 'HEAD:main')
+    // Cloned before the branch was pushed: the target holds it only once it fetches.
+    git(root, 'clone', '-q', join(root, 'origin.git'), join(root, 'target'))
+    git(source, 'checkout', '-qb', 'feature')
+    writeFileSync(join(source, 'pushed.txt'), 'pushed\n')
+    git(source, 'add', '.')
+    git(source, 'commit', '-qm', 'pushed')
+    git(source, 'push', '-q', 'origin', 'feature')
+    const head = git(source, 'rev-parse', 'HEAD')
+    const movedTo = async (name: string) => {
+      const target = join(root, name)
+      const staging = scratch()
+      const basis = await heldCommits(target, await shareBases(source, null), { fetch: true })
+      const repo = await bundleCapture(
+        source,
+        staging,
+        await captureWorktree(source, staging, null),
+        basis
+      )
+      expect(git(target, 'rev-parse', await prepareRestoreBranch(target, staging, repo, 'x'))).toBe(
+        head
+      )
+      return repo.bundled
+    }
+
+    // The target fetched the branch from its own (local-path) remote: nothing to bundle.
+    expect(await movedTo('target')).toBe(false)
+    // Deleted on the remote, still tracked by the source: the target cannot fetch it, so it is bundled.
+    git(root, '--git-dir=origin.git', 'branch', '-D', 'feature')
+    git(root, '--git-dir=origin.git', 'gc', '-q', '--prune=now')
+    git(root, 'clone', '-q', join(root, 'origin.git'), join(root, 'fresh'))
+    expect(await movedTo('fresh')).toBe(true)
+  })
+
+  it('bundles a pushed branch the remote has since deleted when nothing was confirmed', async () => {
+    const root = scratch()
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
+    const source = join(root, 'source')
+    git(root, 'clone', '-q', join(root, 'origin.git'), source)
+    git(source, 'commit', '-q', '--allow-empty', '-m', 'base')
+    git(source, 'push', '-q', 'origin', 'HEAD:main')
+    git(source, 'remote', 'set-head', 'origin', 'main')
+    git(source, 'checkout', '-qb', 'feature')
+    git(source, 'commit', '-q', '--allow-empty', '-m', 'pushed')
+    git(source, 'push', '-q', '-u', 'origin', 'feature')
+    // The source still tracks origin/feature; the remote no longer has it.
+    git(root, '--git-dir=origin.git', 'branch', '-D', 'feature')
+    git(root, '--git-dir=origin.git', 'gc', '-q', '--prune=now')
+    const target = join(root, 'target')
+    git(root, 'clone', '-q', join(root, 'origin.git'), target)
+
+    const staging = scratch()
+    const repo = await bundleCapture(
+      source,
+      staging,
+      await captureWorktree(source, staging, null),
+      null
+    )
+    expect(git(target, 'rev-parse', await prepareRestoreBranch(target, staging, repo, 'x'))).toBe(
+      git(source, 'rev-parse', 'HEAD')
     )
   })
 

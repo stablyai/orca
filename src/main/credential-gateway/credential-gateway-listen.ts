@@ -1,5 +1,3 @@
-import { isIP } from 'node:net'
-
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', ''])
 
 export function parseCredentialGatewayListen(
@@ -26,20 +24,4 @@ export function parseCredentialGatewayListenList(
   return parsed.length > 0 && parsed.every((entry) => entry !== null)
     ? parsed.filter((entry): entry is { host: string; port: number } => entry !== null)
     : null
-}
-
-/**
- * Whether a request's source address names its host on this listen address: loopback (this
- * computer) or the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48), where WireGuard vouches for it.
- * Anywhere else (a LAN, a pod network, behind a router's SNAT) only a client certificate does.
- */
-export function sourceIdentifiesHost(host: string): boolean {
-  if (host === 'localhost' || host === '::1' || host.startsWith('127.')) {
-    return true
-  }
-  if (isIP(host) === 4) {
-    const [first, second] = host.split('.').map(Number)
-    return first === 100 && second >= 64 && second <= 127
-  }
-  return isIP(host) === 6 && /^fd7a:115c:a1e0:/i.test(host)
 }

@@ -31394,7 +31394,6 @@
       "stateIdle": "閒置",
       "error": "無法讀取代理：{{reason}}",
       "bot": "機器人 {{name}}",
-      "more": "另外 {{n}} 個",
       "placed": "已分派的 worker（{{n}}）"
     },
     "queuedMove": {

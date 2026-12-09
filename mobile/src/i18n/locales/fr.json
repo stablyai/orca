@@ -2104,9 +2104,7 @@
         "needsYouCount": "{{count}} à traiter",
         "runningCount": "{{count}} en cours",
         "workersRegion": "Workers",
-        "stopOnComputer": "Arrêtez ou effacez les workers sur l'ordinateur où ils s'exécutent",
-        "stateOnHost": "{{state}} · sur {{host}}",
-        "onHost": "Sur {{host}}"
+        "stopOnComputer": "Arrêtez ou effacez les workers sur l'ordinateur où ils s'exécutent"
       }
     },
     "hostOfflineBanner": {
@@ -8921,9 +8919,6 @@
       "otherCoordinators": "Autres coordinateurs",
       "pool": "Pool {{name}} · {{n}} membres · {{load}} en cours",
       "remoteHosts": "Hôtes, pas des workers ({{n}})"
-    },
-    "agents": {
-      "more": "et {{n}} de plus"
     },
     "queuedMove": {
       "badge": "Passe sur {{host}} après ce tour",

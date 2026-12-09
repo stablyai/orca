@@ -338,7 +338,7 @@ export class PeerMailRelay {
         deletedChat: deletedCoordinatorChat
       })
       afterRemoteItemImported(this.runtime, db, item, Boolean(imported))
-      return imported
+      return imported && 'to' in imported ? imported : undefined
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined

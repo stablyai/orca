@@ -27,6 +27,7 @@ const REFRESH_MS = 60_000
 let index = EMPTY
 let readKey = ''
 let readAt = 0
+let readFrom: readonly RuntimeClientTarget[] = []
 let reading: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
@@ -83,6 +84,7 @@ function refresh(coordinators: readonly RuntimeClientTarget[]): void {
   }
   readKey = key
   readAt = Date.now()
+  readFrom = coordinators
   if (coordinators.length === 0) {
     publish(EMPTY)
     return
@@ -90,6 +92,16 @@ function refresh(coordinators: readonly RuntimeClientTarget[]): void {
   reading = readAll(coordinators).finally(() => {
     reading = null
   })
+}
+
+/** Reads the registries again now, as after a host was removed, instead of within the minute. */
+export function rereadFleetHostRegistry(): void {
+  readAt = 0
+  if (reading) {
+    void reading.then(() => refresh(readFrom))
+    return
+  }
+  refresh(readFrom)
 }
 
 function subscribe(listener: () => void): () => void {

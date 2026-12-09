@@ -2,7 +2,11 @@ import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
-import type { BotsListEndLine, Section } from '../worktree/workspace-list/workspace-list-types'
+import type {
+  BotsListEndLine,
+  OfflineBotHost,
+  Section
+} from '../worktree/workspace-list/workspace-list-types'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -94,20 +98,45 @@ export function MobileBotsSectionHeader({
 /** Quiet lines after the last bot: no bots yet, or a computer whose bots can't list. */
 export function MobileBotsListEnd({
   lines,
-  underRows
+  underRows,
+  onManageHosts
 }: {
   lines: readonly BotsListEndLine[]
   /** Under bot rows, the lines start where their names do; else where the header's title does. */
   underRows: boolean
+  /** Opens a line's down servers, to remove or look back at; absent, their lines only say so. */
+  onManageHosts?: (hosts: readonly OfflineBotHost[]) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   return (
     <View style={[styles.end, underRows && styles.endUnderRows]}>
-      {lines.map((line) => (
-        <Text key={line.key} style={styles.endLine}>
-          {line.text}
-        </Text>
-      ))}
+      {lines.map((line) => {
+        const hosts = line.offlineHosts
+        if (!hosts || !onManageHosts) {
+          return (
+            <Text key={line.key} style={styles.endLine}>
+              {line.text}
+            </Text>
+          )
+        }
+        return (
+          <Pressable
+            key={line.key}
+            onPress={() => onManageHosts(hosts)}
+            accessibilityRole="button"
+            accessibilityHint={t('bots.offlineHosts.manageHint', 'Lists them to remove or review')}
+            // A 44 pt target around the footnote line that leaves the lines' spacing alone.
+            hitSlop={END_ACTION_SLOP}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
+            <Text style={styles.endLine}>
+              {line.text}{' '}
+              <Text style={styles.endLink}>{t('bots.offlineHosts.manage', 'Manage')}</Text>
+            </Text>
+          </Pressable>
+        )
+      })}
     </View>
   )
 }
@@ -135,6 +164,7 @@ export function MobileBotsShowMore({ hidden, onPress }: { hidden: number; onPres
 
 // Where a bot row's name starts: its padding, the 32 pt picture and its gap.
 const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
+const END_ACTION_SLOP = { top: 12, bottom: 12 }
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
@@ -156,6 +186,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
   endLine: { ...type.footnote, color: colors.textSecondary },
+  endLink: { color: colors.accentBlue },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.
   showMore: {
     minHeight: 44,

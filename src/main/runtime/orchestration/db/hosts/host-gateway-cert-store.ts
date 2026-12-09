@@ -5,6 +5,7 @@ export const HOST_GATEWAY_CERT_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS host_gateway_certs (
   environment_id    TEXT PRIMARY KEY,
   peer_fingerprint  TEXT NOT NULL,
+  cert_fingerprint  TEXT,
   not_before        TEXT NOT NULL,
   not_after         TEXT NOT NULL,
   gateway_url         TEXT NOT NULL,
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS host_gateway_certs (
 export type IssuedGatewayCert = {
   environmentId: string
   peerFingerprint: string
+  certFingerprint: string
   notBefore: string
   notAfter: string
   gatewayUrl: string
@@ -34,6 +36,7 @@ export function getIssuedGatewayCert(
   return {
     environmentId,
     peerFingerprint: text('peer_fingerprint'),
+    certFingerprint: text('cert_fingerprint'),
     notBefore: text('not_before'),
     notAfter: text('not_after'),
     gatewayUrl: text('gateway_url')
@@ -54,14 +57,22 @@ export function listIssuedGatewayCerts(db: OrchestrationDb): IssuedGatewayCert[]
 export function recordIssuedGatewayCert(db: OrchestrationDb, cert: IssuedGatewayCert): void {
   db.db
     .prepare(
-      `INSERT INTO host_gateway_certs (environment_id, peer_fingerprint, not_before, not_after, gateway_url)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO host_gateway_certs (environment_id, peer_fingerprint, cert_fingerprint, not_before, not_after, gateway_url)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(environment_id) DO UPDATE SET peer_fingerprint = excluded.peer_fingerprint,
+         cert_fingerprint = excluded.cert_fingerprint,
          not_before = excluded.not_before, not_after = excluded.not_after,
          gateway_url = excluded.gateway_url,
          issued_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
     )
-    .run(cert.environmentId, cert.peerFingerprint, cert.notBefore, cert.notAfter, cert.gatewayUrl)
+    .run(
+      cert.environmentId,
+      cert.peerFingerprint,
+      cert.certFingerprint,
+      cert.notBefore,
+      cert.notAfter,
+      cert.gatewayUrl
+    )
 }
 
 /** Forgets a host's certificate record (unjoin, left): it is not renewed again. */

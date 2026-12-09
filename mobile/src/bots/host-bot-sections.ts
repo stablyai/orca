@@ -12,6 +12,7 @@ import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/worksp
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import type {
   BotsListEndLine,
+  OfflineBotHost,
   Section,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
@@ -70,7 +71,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const endLines: BotsListEndLine[] = []
   /** A host whose bots don't list keeps the homes it marks out of its folders, and says why in one
    *  line. A host too old to mark them can't be told apart from real folders. */
-  const unlisted = (hostId: ExecutionHostId, text: string, always: boolean): void => {
+  const hideHomes = (hostId: ExecutionHostId): boolean => {
     let hid = false
     for (const row of inputs.rows) {
       if (row.botHome === true && hostOf(row) === hostId) {
@@ -78,10 +79,14 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         hid = true
       }
     }
-    if (hid || always) {
+    return hid
+  }
+  const unlisted = (hostId: ExecutionHostId, text: string, always: boolean): void => {
+    if (hideHomes(hostId) || always) {
       endLines.push({ key: `unlisted:${hostId}`, text })
     }
   }
+  const cantReach: OfflineBotHost[] = []
   const searching = inputs.search.trim().length > 0
   if (botsOff) {
     groupHomes(
@@ -139,13 +144,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     }
     if (listing.kind === 'unreachable') {
       // Its bots aren't listed until it connects, and their homes don't show as folders meanwhile.
-      unlisted(
-        listing.hostId,
-        t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-          host
-        }),
-        true
-      )
+      hideHomes(listing.hostId)
+      if (!listing.noBots) {
+        cantReach.push({ hostId: listing.hostId, label: host })
+      }
       continue
     }
     const hostRows = inputs.rows.filter((row) => hostOf(row) === listing.hostId)
@@ -154,6 +156,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
+  }
+  const offlineLine = cantReachLine(cantReach, t)
+  if (offlineLine) {
+    endLines.push(offlineLine)
   }
   const newBotHostId = defaultNewBotHostId(listings)
   if (total === 0 && !newBotHostId && endLines.length === 0) {
@@ -253,6 +259,30 @@ function groupHomes(listing: ListedHostBots, hostRows: readonly Worktree[]): str
       ? [composeWorktreeHostIdentity(listing.hostId, row.worktreeId)]
       : []
   })
+}
+
+/** One server that can't be reached says so by name; several say how many, and name them on tap. */
+export function cantReachLine(
+  hosts: readonly OfflineBotHost[],
+  t: Translate
+): BotsListEndLine | null {
+  const [only] = hosts
+  if (!only) {
+    return null
+  }
+  return hosts.length === 1
+    ? {
+        key: `unlisted:${only.hostId}`,
+        text: t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+          host: only.label
+        }),
+        offlineHosts: hosts
+      }
+    : {
+        key: 'unlisted:offline-hosts',
+        text: t('bots.list.hostsOffline', '{{count}} hosts offline', { count: hosts.length }),
+        offlineHosts: hosts
+      }
 }
 
 function pausedMatchesLine(count: number, t: Translate): string {

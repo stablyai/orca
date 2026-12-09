@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, open, readdir, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { stageCredentialFile } from '../../../credentials/credential-file-io'
 import {
+  CLAUDE_GATEWAY_LAUNCH_SETTINGS,
   CLAUDE_LAUNCH_ACCOUNT_PIN_ENV,
   CODEX_LAUNCH_ACCOUNT_PIN_ENV,
   LAUNCH_ACCOUNT_GRANT_ENV
@@ -12,11 +13,14 @@ import {
   type AccountGrantPutParamsValue,
   type WorkerAccountGrantRefValue
 } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { checkGrantDirectory } from './worker-account-grant-directory'
 import { OrchestrationError } from '../orchestration-error'
 import { prepareWorkerClaudeHome } from './worker-claude-home-setup'
+import { linkGatewayCodexHistory } from './worker-gateway-codex-history'
 import { gatewayForwarderUrl } from '../../../credential-gateway/credential-gateway-host-forwarder'
 import { adoptLegacyGatewayDir } from '../../../credential-gateway/credential-gateway-legacy-dir'
 import { CREDENTIAL_GATEWAY_TOKEN_ENV } from '../../../credential-gateway/credential-gateway-env'
+import { CREDENTIAL_GATEWAY_CODEX_DIR } from '../../../codex/configuration/homes/codex-credential-gateway-home'
 
 /**
  * Logins a paired coordinator hands this host, one file per grant, private to this user and
@@ -29,25 +33,37 @@ function grantsRoot(userDataPath: string): string {
   return join(userDataPath, GRANTS_DIR)
 }
 
+const GRANT_ID = /^[a-z0-9-]{8,64}$/
+
+function peerPathComponent(peer: string): string {
+  const component = encodeURIComponent(peer)
+  if (!component || component.endsWith('.') || component.length > 255) {
+    throw new Error('Invalid worker account grant peer.')
+  }
+  return component
+}
+
 /** A paired coordinator's own folders; one coordinator never reads another's logins or transcripts. */
 function peerRoot(userDataPath: string, peer: string): string {
-  return join(grantsRoot(userDataPath), 'peers', encodeURIComponent(peer))
+  return join(grantsRoot(userDataPath), 'peers', peerPathComponent(peer))
 }
 
 /** One Claude folder for every Claude account a coordinator grants here: the token picks the
  *  account, and the shared transcripts let a worker resume after it moves to another account. */
-export function workerClaudeHome(userDataPath: string, peer: string): string {
-  return join(peerRoot(userDataPath, peer), 'claude-home')
+export async function workerClaudeHome(userDataPath: string, peer: string): Promise<string> {
+  const home = join(peerRoot(userDataPath, peer), 'claude-home')
+  await checkGrantDirectory(userDataPath, home, true)
+  return home
 }
 
 /** A Codex home with no login, whose model calls all go to the coordinator's gateway. */
 export async function workerGatewayCodexHome(userDataPath: string, peer: string): Promise<string> {
-  const dir = await adoptLegacyGatewayDir(
-    peerRoot(userDataPath, peer),
-    'codex-relay',
-    'codex-credential-gateway'
-  )
-  return join(dir, 'home')
+  const root = peerRoot(userDataPath, peer)
+  await checkGrantDirectory(userDataPath, root)
+  const dir = await adoptLegacyGatewayDir(root, 'codex-relay', CREDENTIAL_GATEWAY_CODEX_DIR)
+  const home = join(dir, 'home')
+  await checkGrantDirectory(userDataPath, home, true)
+  return home
 }
 
 /** The env var a gateway Codex sends as its provider key: the launch's gateway token. */
@@ -74,13 +90,8 @@ async function writeGatewayCodexConfig(home: string, gatewayUrl: string): Promis
     'requires_openai_auth = false',
     ''
   ].join('\n')
-  await mkdir(home, { recursive: true, mode: 0o700 })
-  await writeFile(join(home, 'config.toml'), config, { mode: 0o600 })
-}
-
-/** A Codex login lives in its home's auth.json, so each granted Codex account has its own home. */
-export function workerCodexHome(userDataPath: string, peer: string, accountId: string): string {
-  return join(peerRoot(userDataPath, peer), 'codex', encodeURIComponent(accountId), 'home')
+  await stageCredentialFile(join(home, 'config.toml'), config, { requirePrivateWindowsFile: true })
+  await linkGatewayCodexHistory(home)
 }
 
 /** Grants live under their coordinator, so two coordinators can never collide on one id. */
@@ -88,8 +99,29 @@ export function peerGrantsDir(userDataPath: string, peer: string): string {
   return join(peerRoot(userDataPath, peer), 'grants')
 }
 
-export function grantFile(userDataPath: string, peer: string, grantId: string): string {
+function grantFile(userDataPath: string, peer: string, grantId: string): string {
+  if (!GRANT_ID.test(grantId)) {
+    throw new Error('Invalid worker account grant id.')
+  }
   return join(peerGrantsDir(userDataPath, peer), `${grantId}.json`)
+}
+
+export async function removeStoredGrant(
+  userDataPath: string,
+  peer: string,
+  grantId: string
+): Promise<boolean> {
+  const file = grantFile(userDataPath, peer, grantId)
+  try {
+    await checkGrantDirectory(userDataPath, dirname(file))
+    await rm(file)
+    return true
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
 }
 
 /** The launch env's grant marker: the id and its coordinator, never the login itself. */
@@ -103,7 +135,8 @@ export function parseGrantMarker(marker: string): { peer: string; grantId: strin
     return null
   }
   try {
-    return { grantId: match[1], peer: decodeURIComponent(match[2]) }
+    const peer = decodeURIComponent(match[2])
+    return peerPathComponent(peer) === match[2] ? { grantId: match[1], peer } : null
   } catch {
     return null
   }
@@ -120,12 +153,10 @@ export type StoredGrant = {
   agent: AccountGrantPutParamsValue['agent']
   accountId: string
   label?: string
-  /** A Claude setup token, or a gateway launch token. */
+  /** Scoped gateway token, or a legacy provider token read only for deletion. */
   token?: string
   /** Set for a gateway launch: the coordinator's gateway the agent sends its model calls to. */
   gatewayUrl?: string
-  /** Codex only: the coordinator's lease generation this login was handed out under. */
-  epoch?: number
 }
 
 export async function putWorkerAccountGrant(
@@ -141,16 +172,17 @@ export async function putWorkerAccountGrant(
       { effectsApplied: false }
     )
   }
-  if (credential.kind === 'codex-auth-lease') {
-    // Until the coordinator's checkout lease and epoch exist, a Codex login here could refresh twice.
+  const gatewayUrl = gatewayLaunchUrl(credential)
+  if (!gatewayUrl?.startsWith('https://') || !('token' in credential)) {
     throw new OrchestrationError(
       'capability_unsupported',
-      'This computer does not take Codex logins from a paired Orca yet. No effects were applied.',
+      'This host accepts only HTTPS credential gateway grants. No effects were applied.',
       { effectsApplied: false }
     )
   }
   const file = grantFile(userDataPath, peer, params.grantId)
   return inGrantOrder(file, async () => {
+    await checkGrantDirectory(userDataPath, dirname(file), true)
     const existing = await readStoredGrant(userDataPath, peer, params.grantId)
     if (existing) {
       // Installed once: a retried start re-puts the same login, which stays as it was; anything
@@ -164,7 +196,6 @@ export async function putWorkerAccountGrant(
       }
       return { grantId: params.grantId }
     }
-    const gatewayUrl = gatewayLaunchUrl(credential)
     const stored: StoredGrant = {
       grantId: params.grantId,
       peer,
@@ -172,12 +203,12 @@ export async function putWorkerAccountGrant(
       accountId: params.accountId,
       ...(params.label ? { label: params.label } : {}),
       token: credential.token,
-      ...(gatewayUrl ? { gatewayUrl } : {})
+      gatewayUrl
     }
-    await prepareWorkerClaudeHome(workerClaudeHome(userDataPath, peer))
+    await prepareWorkerClaudeHome(await workerClaudeHome(userDataPath, peer))
     await stageCredentialFile(file, JSON.stringify(stored), {
-      createDirectory: true,
-      durable: true
+      durable: true,
+      requirePrivateWindowsFile: true
     })
     return { grantId: params.grantId }
   })
@@ -205,7 +236,28 @@ export async function readStoredGrant(
   grantId: string
 ): Promise<StoredGrant | null> {
   try {
-    const raw = await readFile(grantFile(userDataPath, peer, grantId), 'utf8')
+    const file = grantFile(userDataPath, peer, grantId)
+    await checkGrantDirectory(userDataPath, dirname(file))
+    const entry = await lstat(file)
+    if (!entry.isFile() || entry.nlink !== 1) {
+      return null
+    }
+    const handle = await open(file, 'r')
+    let raw: string
+    try {
+      const current = await handle.stat()
+      if (
+        current.dev !== entry.dev ||
+        current.ino !== entry.ino ||
+        current.size > 16_384 ||
+        (process.getuid && (current.uid !== process.getuid() || (current.mode & 0o077) !== 0))
+      ) {
+        return null
+      }
+      raw = await handle.readFile('utf8')
+    } finally {
+      await handle.close()
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written only by putWorkerAccountGrant in this private directory; its peer is checked here.
     const { relayUrl, ...stored } = JSON.parse(raw) as StoredGrant & { relayUrl?: unknown }
     if (stored.peer !== peer || stored.grantId !== grantId) {
@@ -227,7 +279,11 @@ export async function workerAccountGrantLaunchEnv(
   peer: string
 ): Promise<Record<string, string>> {
   const stored = await readStoredGrant(userDataPath, peer, ref.grantId)
-  if (!stored || stored.agent !== ref.agent || stored.accountId !== ref.accountId) {
+  if (
+    !stored?.gatewayUrl?.startsWith('https://') ||
+    stored.agent !== ref.agent ||
+    stored.accountId !== ref.accountId
+  ) {
     throw new OrchestrationError(
       'invalid_argument',
       'The account this worker was given is not on this computer. No effects were applied.',
@@ -235,42 +291,26 @@ export async function workerAccountGrantLaunchEnv(
     )
   }
   const marker = grantMarker(peer, stored.grantId)
-  if (stored.gatewayUrl) {
-    // With a client certificate on this host its agents go through the loopback forwarder.
-    const gatewayUrl = (await gatewayForwarderUrl()) ?? stored.gatewayUrl
-    const codexHome =
-      stored.agent === 'codex' ? await workerGatewayCodexHome(userDataPath, peer) : ''
-    if (stored.agent === 'codex') {
-      await writeGatewayCodexConfig(codexHome, gatewayUrl)
-    }
-    return stored.agent === 'claude'
-      ? {
-          [CLAUDE_LAUNCH_ACCOUNT_PIN_ENV]: workerClaudeHome(userDataPath, peer),
-          [LAUNCH_ACCOUNT_GRANT_ENV]: marker,
-          ANTHROPIC_BASE_URL: `${gatewayUrl}/anthropic`,
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-          // Without it Claude fetches its plugin marketplace from downloads.claude.ai on its own.
-          CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1',
-          DISABLE_AUTOUPDATER: '1'
-        }
-      : {
-          [CODEX_LAUNCH_ACCOUNT_PIN_ENV]: codexHome,
-          [LAUNCH_ACCOUNT_GRANT_ENV]: marker
-        }
-  }
+  const gatewayUrl = (await gatewayForwarderUrl(stored.gatewayUrl)) ?? stored.gatewayUrl
   if (stored.agent === 'claude') {
     return {
-      [CLAUDE_LAUNCH_ACCOUNT_PIN_ENV]: workerClaudeHome(userDataPath, peer),
-      [LAUNCH_ACCOUNT_GRANT_ENV]: marker
+      [CLAUDE_LAUNCH_ACCOUNT_PIN_ENV]: await workerClaudeHome(userDataPath, peer),
+      [LAUNCH_ACCOUNT_GRANT_ENV]: marker,
+      ANTHROPIC_BASE_URL: `${gatewayUrl}/anthropic`,
+      ...CLAUDE_GATEWAY_LAUNCH_SETTINGS
     }
   }
-  return { [CODEX_LAUNCH_ACCOUNT_PIN_ENV]: workerCodexHome(userDataPath, peer, stored.accountId) }
+  const codexHome = await workerGatewayCodexHome(userDataPath, peer)
+  await writeGatewayCodexConfig(codexHome, gatewayUrl)
+  return {
+    [CODEX_LAUNCH_ACCOUNT_PIN_ENV]: codexHome,
+    [LAUNCH_ACCOUNT_GRANT_ENV]: marker
+  }
 }
 
 /**
  * Deletes a coordinator's own grants here: all of them (unjoined, trust lowered) or those of one
- * account (its login removed or rotated). Running workers keep the login until they stop; revoke
- * the token at its provider to end it at once.
+ * account. Requests from running workers are revoked at the issuing gateway.
  */
 export async function revokeWorkerAccountGrants(
   userDataPath: string,
@@ -279,16 +319,23 @@ export async function revokeWorkerAccountGrants(
 ): Promise<string[]> {
   let names: string[]
   try {
-    names = await readdir(peerGrantsDir(userDataPath, peer))
+    const dir = peerGrantsDir(userDataPath, peer)
+    await checkGrantDirectory(userDataPath, dir)
+    names = await readdir(dir)
   } catch {
     return []
   }
   const revoked: string[] = []
   for (const name of names.filter((entry) => entry.endsWith('.json'))) {
     const grantId = name.slice(0, -'.json'.length)
+    if (!GRANT_ID.test(grantId)) {
+      continue
+    }
     const stored = await readStoredGrant(userDataPath, peer, grantId)
-    if (stored && (!filter.accountId || stored.accountId === filter.accountId)) {
-      await rm(grantFile(userDataPath, peer, grantId), { force: true })
+    if (
+      (!filter.accountId || stored?.accountId === filter.accountId) &&
+      (await removeStoredGrant(userDataPath, peer, grantId))
+    ) {
       revoked.push(grantId)
     }
   }

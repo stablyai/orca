@@ -49,42 +49,6 @@ export function recordWorkerAccountHandout(
     .run(handout.grant_id, handout.conversation_id, handout.account_id, handout.dispatch_id, now)
 }
 
-/**
- * The grant this Orca last gave `dispatchId` in `conversationId`: its latest switch, else the grant
- * its start put (named by the placement's request key). Undefined for a Dispatch this Orca never
- * gave a login, or one that belongs to another conversation.
- */
-export function currentWorkerAccountHandout(
-  db: OrchestrationDb,
-  conversationId: string,
-  dispatchId: string,
-  startGrantId: (requestKey: string) => string
-): WorkerAccountHandout | undefined {
-  const dispatch = getRemoteDispatch(db, dispatchId)
-  if (dispatch?.conversation_id !== conversationId) {
-    return undefined
-  }
-  table(db)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  const switched = db.db
-    .prepare(
-      `SELECT * FROM worker_account_handouts WHERE dispatch_id = ? AND conversation_id = ?
-       ORDER BY created_at DESC LIMIT 1`
-    )
-    .get(dispatchId, conversationId) as WorkerAccountHandout | undefined
-  if (switched) {
-    return switched
-  }
-  const placement = getRemotePlacement(db, dispatch.task_id)
-  if (!placement || placement.dispatch_id !== dispatchId) {
-    return undefined
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db
-    .prepare('SELECT * FROM worker_account_handouts WHERE grant_id = ? AND conversation_id = ?')
-    .get(startGrantId(placement.request_key), conversationId) as WorkerAccountHandout | undefined
-}
-
 /** Every grant this Orca ever gave `dispatchId`: the one its start put and each switch's since. */
 export function allWorkerAccountHandoutGrantIds(
   db: OrchestrationDb,

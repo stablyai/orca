@@ -5,7 +5,7 @@ import {
   placeOnHosts,
   type PlacementRequest
 } from '../../../../shared/orchestration/hosts/host-placement'
-import { LOGIN_REPORTING_AGENTS } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
 import type { WorkWeight } from '../../../../shared/orchestration/hosts/host-registry-contract'
 import { growPool, selectorPool } from './pools/host-pool-growth'
 import { hostFactsAreFresh } from './host-facts'
@@ -18,7 +18,7 @@ import {
   selectorOnDemandPool
 } from '../worker-join/pool-manager/on-demand-pool-placement'
 
-/** waitPool: the pool was full; waitRoom: hosts lacked room only. Either way a start allowed to
+/** waitPool: the pool was full; waitRoom: a matching host lacked room only. Either way a start allowed to
  *  wait may get room later. */
 export function placementRefused(
   message: string,
@@ -44,7 +44,7 @@ async function grownHostFits(
   locality: WorkLocality,
   accepts: ((environmentId: string) => Promise<boolean>) | undefined
 ): Promise<string | null> {
-  const needsLogins = !!request.agent && LOGIN_REPORTING_AGENTS.includes(request.agent)
+  const needsLogins = reportsLogins(request.agent)
   const hosts = await listRegisteredHosts(runtime, {
     refresh: 'always',
     logins: needsLogins,
@@ -79,7 +79,7 @@ export async function growForSelector(
   selector: HostSelector,
   weight: WorkWeight,
   refusal: string | null,
-  /** Every matching host lacked room only: a start may wait for it. */
+  /** A matching host lacked room only: a start may wait for it. */
   roomOnly: boolean,
   request: PlacementRequest,
   locality: WorkLocality,

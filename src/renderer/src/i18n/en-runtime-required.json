@@ -1588,6 +1588,10 @@
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "fleetNeedsProject": "Runs on a fleet worker need a project to work in. Bind the bot to a project, or run it on this computer.",
+      "fleetNotPlaced": "No fleet worker took this run: {{reason}}",
+      "fleetWorkerFailed": "The run on {{host}} failed: {{reason}}",
+      "fleetWorkerLost": "The fleet worker {{host}} was lost during this run.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "managedHostServer": "Needs migration to {{host}}",
@@ -3321,6 +3325,17 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
+        "startAnyHost": "Any fleet host",
+        "startAnyHostDetail": "The least loaded host that fits",
+        "startAway": "Away",
+        "startDraining": "Draining",
+        "startFull": "Full",
+        "startInPool": "New pod in {{pool}}",
+        "startLoadCap": "{{load}}/{{cap}} workers",
+        "startLoad_one": "{{count}} worker",
+        "startLoad_other": "{{count}} workers",
+        "startNoAgent": "No agent CLI",
+        "startRamFree": "{{ram}} free",
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "workerCount_one": "{{count}} worker",
@@ -3680,6 +3695,8 @@
       "hostLeft": "{{name}} left the fleet",
       "hostLive": "{{name}} answers again",
       "hostLost": "{{name}} lost ({{reason}})",
+      "hostRemoved": "{{name}} was removed",
+      "hostRemovedFenced": "{{name}} was removed; {{count}} workers on it were stopped",
       "hostRestarted": "{{name}} restarted",
       "hostSuspect": "{{name}} stopped answering",
       "hostWoke": "{{name}} woke up",
@@ -3696,6 +3713,29 @@
       "startBlocked": "A start was refused: {{reason}}",
       "startQueued": "A start is waiting: {{reason}}"
     },
+    "history": {
+      "aPod": "a pod",
+      "busyToday": "busy {{time}}",
+      "failuresToday": "failed: {{n}}",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "jobsToday": "jobs today: {{n}}",
+      "outcome": {
+        "done": "done",
+        "failed": "failed",
+        "moved": "moved",
+        "stopped": "stopped"
+      },
+      "pod": {
+        "created": "{{name}} started",
+        "deleted": "{{name}} removed",
+        "failed": "{{name}} failed",
+        "resumed": "{{name}} resumed",
+        "suspended": "{{name}} suspended"
+      },
+      "poolPod": "pool {{pool}}, pod {{name}}",
+      "thisComputer": "this computer",
+      "underMinute": "under 1 min"
+    },
     "host": {
       "full": "full, takes no new work ({{reason}})"
     },
@@ -3710,6 +3750,7 @@
       "joined": "{{n}} joined",
       "noExpiry": "no expiry",
       "ondemand": {
+        "agentsShort": "{{used}}/{{slots}} agents",
         "short": "{{busy}} busy · {{idle}} idle · {{starting}} starting / {{max}}",
         "waitingManager": "Waiting for its manager to join"
       },
@@ -3738,6 +3779,10 @@
       "silent": "silent past the grace period",
       "sleepNotice": "sleep notice",
       "userConfirmed": "confirmed lost by you"
+    },
+    "removeHost": {
+      "force_one": "Stop {{count}} worker and remove",
+      "force_other": "Stop {{count}} workers and remove"
     },
     "state": {
       "away": "Away",

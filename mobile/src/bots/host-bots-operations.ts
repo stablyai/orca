@@ -42,6 +42,8 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // Where its automations run when they name no place of their own.
+  runsOn: BotSchema.shape.runsOn,
   // So a wait's row in its chats says it was cancelled.
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.

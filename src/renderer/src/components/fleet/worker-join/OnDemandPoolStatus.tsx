@@ -22,6 +22,20 @@ function podStateLabel(t: T, state: PoolManagerPod['state']): string {
   }
 }
 
+/** Agents running and agent slots over the pool's live pods (failed ones aside). */
+function podSlotTotals(pods: readonly PoolManagerPod[]): {
+  used: number
+  total: number
+  pods: number
+} {
+  const live = pods.filter((pod) => pod.state !== 'failed' && pod.slots)
+  return {
+    used: live.reduce((sum, pod) => sum + (pod.agents ?? 0), 0),
+    total: live.reduce((sum, pod) => sum + (pod.slots ?? 0), 0),
+    pods: live.length
+  }
+}
+
 /** An on-demand pool: its manager, its pods with their size, and the starts waiting for one. */
 export function OnDemandPoolStatus({
   details
@@ -39,6 +53,7 @@ export function OnDemandPoolStatus({
     queued: 0
   }
   const total = counts.busy + counts.idle + counts.starting
+  const slots = podSlotTotals(manager?.pods ?? [])
   return (
     <div className="mt-2 grid gap-2" data-fleet-on-demand-pool={details.pool.name}>
       <p className="text-xs">
@@ -64,6 +79,18 @@ export function OnDemandPoolStatus({
           counts
         )}
       />
+      {slots.total > 0 ? (
+        <FleetMeter
+          label={t('fleet.join.ondemand.agentSlots', 'Agents')}
+          used={slots.used}
+          limit={slots.total}
+          text={t(
+            'fleet.join.ondemand.slotCounts',
+            '{{used}} running · {{free}} free on {{pods}} pod(s)',
+            { used: slots.used, free: Math.max(0, slots.total - slots.used), pods: slots.pods }
+          )}
+        />
+      ) : null}
       {counts.queued > 0 ? (
         <p className="text-xs text-status-warning-text">
           {t('fleet.join.ondemand.queued', '{{n}} start(s) waiting for a pod', {
@@ -84,6 +111,17 @@ export function OnDemandPoolStatus({
                   ram: formatMib(pod.size.memoryMib)
                 })}
               </span>
+              {pod.slots ? (
+                <span
+                  className="text-muted-foreground tabular-nums"
+                  data-fleet-pod-slots={`${pod.agents ?? 0}/${pod.slots}`}
+                >
+                  {t('fleet.join.ondemand.podSlots', '{{used}}/{{slots}} agents', {
+                    used: pod.agents ?? 0,
+                    slots: pod.slots
+                  })}
+                </span>
+              ) : null}
               <span
                 className={
                   pod.state === 'failed' || pod.problem

@@ -13,6 +13,7 @@ import {
   takeResumeRefusal
 } from './resume-candidates'
 import { noticeResumeGaveUp } from './worker-move-notice'
+import { isFleetRunDispatch } from '../../../../../../automations/fleet/automation-fleet-dispatches'
 import {
   federationLeases,
   readDispatchLeaseEvent,
@@ -126,8 +127,10 @@ export class WorkerAutoResume {
   }
 
   private resumeAway(dispatchId: string, environmentId: string, graceMs: number): void {
-    const record = getRemoteDispatch(this.deps.runtime.getOrchestrationDb(), dispatchId)
-    if (!record || this.pending.has(dispatchId)) {
+    const db = this.deps.runtime.getOrchestrationDb()
+    const record = getRemoteDispatch(db, dispatchId)
+    // An automation's run places itself again by its own retries.
+    if (!record || this.pending.has(dispatchId) || isFleetRunDispatch(db, dispatchId)) {
       return
     }
     const event = {
@@ -147,7 +150,10 @@ export class WorkerAutoResume {
   }
 
   private schedule(event: DispatchLeaseEvent): void {
-    if (this.pending.has(event.dispatchId)) {
+    if (
+      this.pending.has(event.dispatchId) ||
+      isFleetRunDispatch(this.deps.runtime.getOrchestrationDb(), event.dispatchId)
+    ) {
       return
     }
     const used = this.tries.get(event.dispatchId) ?? 0

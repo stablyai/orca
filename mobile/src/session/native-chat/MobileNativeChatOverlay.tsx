@@ -3,6 +3,7 @@ import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-t
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useMobileWorkerDockOwner } from './input/tasks/use-mobile-worker-dock-actions'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -141,6 +142,7 @@ export function MobileNativeChatOverlayContent({
   useLayoutEffect(() => senderSource?.updateDock(dockWorkers), [senderSource, dockWorkers])
   useLayoutEffect(() => () => senderSource?.updateDock(), [senderSource])
   const queued = controller.nativeChatQueued
+  const workerDockOwner = useMobileWorkerDockOwner(controller.nativeChatItemSource, onToast)
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
       cards: queued.cards,
@@ -163,7 +165,8 @@ export function MobileNativeChatOverlayContent({
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,
     workerDock: controller.nativeChatWorkerDock,
-    workerApprovals: controller.nativeChatWorkerApprovals.open
+    workerApprovals: controller.nativeChatWorkerApprovals.open,
+    workerDockOwner
   })
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)

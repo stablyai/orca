@@ -44,7 +44,7 @@ export function credentialGatewayEnv(
 }
 
 /** Paths of the gateway's server certificate, its key and the CA its hosts' client certificates
- *  chain to: all three turn on mutual TLS; none leaves plain HTTP (tailnet only). */
+ *  chain to: all three are required to start the gateway. */
 const CREDENTIAL_GATEWAY_TLS_ENV = [
   'ORCA_CREDENTIAL_GATEWAY_TLS_CERT',
   'ORCA_CREDENTIAL_GATEWAY_TLS_KEY',

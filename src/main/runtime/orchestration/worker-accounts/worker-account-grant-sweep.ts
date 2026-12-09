@@ -1,8 +1,9 @@
-import { readdir, rm, stat } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { grantsPeersDir } from './worker-account-grant-store'
+import { checkGrantDirectory } from './worker-account-grant-directory'
+import { grantsPeersDir, peerGrantsDir, removeStoredGrant } from './worker-account-grant-store'
 import { WORKER_SETTLED_STATES } from '../terminal-authority/release/worker-terminal-ownership'
 
 // A start puts its grant first; one this old with no Dispatch never started.
@@ -48,8 +49,8 @@ async function isSpent(
   if (uses.length > 0) {
     return uses.every(isDone)
   }
-  const stats = await stat(file).catch(() => null)
-  return stats !== null && now - stats.mtimeMs >= UNCLAIMED_GRACE_MS
+  const stats = await lstat(file).catch(() => null)
+  return stats?.isFile() === true && now - stats.mtimeMs >= UNCLAIMED_GRACE_MS
 }
 
 /**
@@ -63,24 +64,33 @@ export async function sweepWorkerAccountGrants(
 ): Promise<string[]> {
   let peers: string[]
   try {
-    peers = await readdir(grantsPeersDir(userDataPath))
+    const dir = grantsPeersDir(userDataPath)
+    await checkGrantDirectory(userDataPath, dir)
+    peers = await readdir(dir)
   } catch {
     return []
   }
   const removed: string[] = []
   for (const peerDir of peers) {
     let peer: string
+    let dir: string
     try {
       peer = decodeURIComponent(peerDir)
+      if (encodeURIComponent(peer) !== peerDir) {
+        continue
+      }
+      dir = peerGrantsDir(userDataPath, peer)
+      await checkGrantDirectory(userDataPath, dir)
     } catch {
       continue
     }
-    const dir = join(grantsPeersDir(userDataPath), peerDir, 'grants')
     const names = await readdir(dir).catch((): string[] => [])
-    for (const name of names.filter((entry) => entry.endsWith('.json'))) {
+    for (const name of names.filter((entry) => /^[a-z0-9-]{8,64}\.json$/.test(entry))) {
       const grantId = name.slice(0, -'.json'.length)
-      if (await isSpent(db, join(dir, name), peer, grantId, now)) {
-        await rm(join(dir, name), { force: true })
+      if (
+        (await isSpent(db, join(dir, name), peer, grantId, now)) &&
+        (await removeStoredGrant(userDataPath, peer, grantId))
+      ) {
         removed.push(grantId)
       }
     }

@@ -12,6 +12,7 @@ import { getOptionalSizeMibFlag } from './size-flags'
 import {
   effectiveMaxWorkers,
   type HostListResult,
+  type HostRemoveResult,
   type RegisteredHost
 } from '../../../shared/orchestration/hosts/host-registry-contract'
 
@@ -128,6 +129,20 @@ export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
       workerCpu: getOptionalNullableNumberFlag(flags, 'worker-cpu')
     })
     printResult(result, json, () => 'Host settings saved.')
+  },
+  'orchestration host-remove': async ({ flags, client, json }) => {
+    const result = await client.call<HostRemoveResult>('orchestration.hostRemove', {
+      host: getRequiredStringFlag(flags, 'host'),
+      force: flags.get('force') === true || undefined
+    })
+    printResult(result, json, (r) =>
+      [
+        `Removed ${r.name}. Its history stays in Fleet history.`,
+        ...(r.fencedWorkers > 0
+          ? [`${r.fencedWorkers} worker${r.fencedWorkers === 1 ? '' : 's'} on it stopped.`]
+          : [])
+      ].join('\n')
+    )
   },
   'orchestration project-limit': async ({ flags, client, json }) => {
     const max = getOptionalNullableNumberFlag(flags, 'max-workers')

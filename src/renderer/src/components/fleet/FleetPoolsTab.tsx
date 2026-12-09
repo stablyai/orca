@@ -196,7 +196,11 @@ function FleetWorkerCard({
       onRemove={onRemove}
       agentsLine={agentsLine}
     >
-      <FleetHostAgentList state={agents} nowMs={coordinator.nowMs} />
+      <FleetHostAgentList
+        state={agents}
+        nowMs={coordinator.nowMs}
+        expansionKey={`${coordinator.ref.key}:${entry.host.environmentId}`}
+      />
     </FleetHostCard>
   )
 }

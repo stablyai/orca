@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { podHostStillIdle } from './pool-pod-closing'
 
 type FreeRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>
 
@@ -51,4 +52,39 @@ export async function freePoolPodWorkspaces(
     )
   }
   return true
+}
+
+/** Used pods the plan keeps warm: their worker's workspaces are removed first (once, in the background). */
+export async function freePlannedPods(
+  runtime: FreeRuntime & Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  freeing: Set<string>,
+  names: readonly string[],
+  envByName: Map<string, string>
+): Promise<string[]> {
+  const done: string[] = []
+  for (const name of names) {
+    const environmentId = envByName.get(name)
+    if (!environmentId || freeing.has(name)) {
+      continue
+    }
+    freeing.add(name)
+    try {
+      const db = runtime.getOrchestrationDb()
+      if (
+        await freePoolPodWorkspaces(runtime, environmentId, () =>
+          podHostStillIdle(db, environmentId)
+        )
+      ) {
+        done.push(name)
+      }
+    } catch (error) {
+      console.warn(
+        `[pool-manager] could not clean pod ${name}:`,
+        error instanceof Error ? error.message : error
+      )
+    } finally {
+      freeing.delete(name)
+    }
+  }
+  return done
 }

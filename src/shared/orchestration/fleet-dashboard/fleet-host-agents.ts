@@ -69,10 +69,10 @@ function activityOf(state: string): FleetAgentActivity {
   return state === 'blocked' || state === 'waiting' ? 'waiting' : 'idle'
 }
 
-const ORDER: Record<FleetAgentActivity, number> = { waiting: 0, working: 1, idle: 2 }
+const ORDER: Record<FleetAgentActivity, number> = { working: 0, waiting: 1, idle: 2 }
 
 /** Every agent a host's own worktree.ps lists (terminal agents, chats, bot and orchestration
- *  workers alike), busiest first; null when the reply is not one this Orca can read. */
+ *  workers alike), working first, then waiting, then idle; null when the reply is not one this Orca can read. */
 export function readFleetHostAgents(reply: unknown): FleetHostAgents | null {
   const parsed = PsReply.safeParse(reply)
   if (!parsed.success) {
@@ -133,4 +133,18 @@ export function fleetAgentActivityLabel(t: FleetTranslate, activity: FleetAgentA
     case 'idle':
       return t('fleet.agents.stateIdle', 'idle')
   }
+}
+
+/** Idle agents an expanded host lists before its "Show all" row. */
+export const FLEET_IDLE_AGENT_ROWS = 5
+
+/** An expanded host's agent rows: every busy one, then idle ones up to the cap unless all are shown. */
+export function fleetAgentRows(
+  agents: FleetHostAgents,
+  showAllIdle: boolean
+): { shown: FleetHostAgent[]; hiddenIdle: number } {
+  const busy = agents.agents.filter((agent) => agent.activity !== 'idle')
+  const idle = agents.agents.filter((agent) => agent.activity === 'idle')
+  const shownIdle = showAllIdle ? idle : idle.slice(0, FLEET_IDLE_AGENT_ROWS)
+  return { shown: [...busy, ...shownIdle], hiddenIdle: idle.length - shownIdle.length }
 }

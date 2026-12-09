@@ -11,10 +11,10 @@ const DOCK_MOVE_CALLER = 'orca:worker-dock'
 
 /** The context a move starts its retry with. When `from` is a chat coordinating the Run, the start
  *  acts as that session, resolved here from the Run's own record: a chat is never a declarable caller. */
-export async function moveCallerContext(
-  ctx: WorkerMoveCaller,
+export async function moveCallerContext<C extends WorkerMoveCaller>(
+  ctx: C,
   from: string
-): Promise<WorkerMoveCaller> {
+): Promise<C> {
   const orcaSessionId = ctx.orchestrationCaller ? null : parseOrcaSessionAddress(from)
   if (!orcaSessionId) {
     return ctx

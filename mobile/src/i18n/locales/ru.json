@@ -2126,8 +2126,6 @@
         "unexpected": "Неожиданно остановлен",
         "workersRegion": "Исполнители",
         "stopOnComputer": "Останавливайте или убирайте исполнителей на компьютере, где они запущены",
-        "stateOnHost": "{{state}} · на {{host}}",
-        "onHost": "На {{host}}",
         "workerCount_one": "{{count}} исполнитель",
         "workerCount_few": "{{count}} исполнителя",
         "workerCount_many": "{{count}} исполнителей",
@@ -9531,9 +9529,6 @@
       "otherCoordinators": "Другие координаторы",
       "pool": "Пул {{name}} · участников: {{n}} · работает: {{load}}",
       "remoteHosts": "Хосты, не воркеры ({{n}})"
-    },
-    "agents": {
-      "more": "и ещё {{n}}"
     },
     "queuedMove": {
       "badge": "Перейдёт на {{host}} после этого хода",

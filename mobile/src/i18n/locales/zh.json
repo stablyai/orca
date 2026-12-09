@@ -2029,9 +2029,7 @@
         "needsYouCount": "{{count}} 个需要你",
         "runningCount": "{{count}} 个运行中",
         "workersRegion": "工作者",
-        "stopOnComputer": "请在工作者运行的电脑上停止或清除它们",
-        "stateOnHost": "{{state}} · 在 {{host}}",
-        "onHost": "在 {{host}}"
+        "stopOnComputer": "请在工作者运行的电脑上停止或清除它们"
       }
     },
     "hostOfflineBanner": {
@@ -9082,9 +9080,6 @@
       "otherCoordinators": "其他协调器",
       "pool": "池 {{name}} · {{n}} 个成员 · {{load}} 运行中",
       "remoteHosts": "主机（非工作节点）（{{n}}）"
-    },
-    "agents": {
-      "more": "另外 {{n}} 个"
     },
     "queuedMove": {
       "badge": "本回合结束后迁移到 {{host}}",

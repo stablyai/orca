@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listActiveHostWork } from '../../db/hosts/host-load'
 import { heldPlaces, serializedPlacement } from '../../hosts/host-placement-holds'
+import { noteRoomFreed } from '../../hosts/host-placement-wait'
 
 // Pod hosts about to be deleted or wiped: placement skips them. A deleted pod's host stays here
 // until its member is gone for good.
@@ -44,7 +45,9 @@ export function closePodHosts(
   })
 }
 
-/** A freed pod takes work again. */
+/** A freed pod, or one a step closed but did not delete, takes work again. */
 export function reopenPodHost(environmentId: string): void {
-  closing.delete(environmentId)
+  if (closing.delete(environmentId)) {
+    noteRoomFreed()
+  }
 }

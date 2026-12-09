@@ -1,3 +1,5 @@
+import { workerAccountAgentOf } from '../worker-accounts/worker-account-grant'
+
 /** A saved account as the plan reads it (from the coordinator's usage readings). */
 export type PlanAccount = {
   accountId: string
@@ -37,7 +39,8 @@ export function planAccounts(
   const planned = new Map<string, number>()
   const choices = new Map<number, AccountChoice>()
   for (const task of tasks) {
-    const list = task.agent ? accounts.get(task.agent) : undefined
+    const agent = workerAccountAgentOf(task.agent)
+    const list = agent ? accounts.get(agent) : undefined
     if (!task.account || !list) {
       continue
     }

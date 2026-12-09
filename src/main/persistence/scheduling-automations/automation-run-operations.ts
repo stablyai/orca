@@ -258,6 +258,8 @@ export function updateAutomationRun(
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
       : {}),
+    // A re-placement after a lost worker replaces it; later updates keep it.
+    ...((result.ranOn ?? current.ranOn) ? { ranOn: result.ranOn ?? current.ranOn } : {}),
     // Later updates (completion) keep the dispatch's note.
     ...(result.setupSkippedReason === 'setup-changed'
       ? {

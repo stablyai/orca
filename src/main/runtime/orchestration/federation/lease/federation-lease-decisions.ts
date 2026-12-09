@@ -1,6 +1,11 @@
 import type { FederationServerLease } from '../../../../../shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { readDispatchLease, readServerLease } from '../../db/federation/federation-lease-store'
+import {
+  forgetDispatchLeases,
+  listDispatchLeases,
+  readDispatchLease,
+  readServerLease
+} from '../../db/federation/federation-lease-store'
 import { listActiveLeasedDispatches } from '../../db/federation/leased-dispatch-facts'
 import { emptyServerLease } from './federation-server-lease-step'
 
@@ -27,4 +32,15 @@ export function awayMarkedLease(
     awayExpected: expected,
     ...(back ? { state: 'live', awaySince: null, awayReason: null, lastSeenAt: nowIso } : {})
   }
+}
+
+/** Work that settled or was removed needs no lease; a lost one on a server that never comes back
+ *  stays active on this Orca, so it keeps its row until its consumer resolves it. */
+export function forgetInactiveDispatchLeases(db: OrchestrationDb, active: ReadonlySet<string>) {
+  forgetDispatchLeases(
+    db,
+    listDispatchLeases(db)
+      .filter((lease) => !active.has(lease.dispatchId))
+      .map((lease) => lease.dispatchId)
+  )
 }

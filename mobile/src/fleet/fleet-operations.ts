@@ -151,6 +151,20 @@ export const fleetHostStopWorker = bindDeferredRpcOperation(
   })
 )
 
+// Interpreted only on success: a refusal's code (host_busy) is read off the raw reply.
+export const hostRemove = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.host-remove',
+    method: 'orchestration.hostRemove',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'host-removed',
+      z.object({ environmentId: z.string(), name: z.string() }).passthrough()
+    )
+  })
+)
+
 // Only what the session header's host chip reads of the coordinator's host registry.
 export const fleetHostRegistryRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -205,5 +219,39 @@ export const fleetHostReclaimApply = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('fleet-host-reclaim-apply', z.unknown())
+  })
+)
+
+// The coordinator's own contract; only the outer shape is read here (see readFleetHistoryReply).
+export const fleetHistoryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.fleet-history',
+    method: 'orchestration.fleetHistory',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('fleet-history', z.unknown())
+  })
+)
+
+// The bot and automation editors' "Runs on" choices; fleetOn false hides the row.
+export const runsOnChoicesRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.runs-on-choices',
+    method: 'orchestration.runsOnChoices',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'runs-on-choices',
+      z.object({
+        fleetOn: z.boolean(),
+        choices: z.array(
+          z.object({
+            kind: z.enum(['here', 'host', 'servers', 'pool', 'any']),
+            on: z.string().nullable(),
+            name: z.string().optional()
+          })
+        )
+      })
+    )
   })
 )

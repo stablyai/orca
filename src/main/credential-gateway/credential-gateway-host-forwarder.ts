@@ -80,7 +80,7 @@ function answerHeaders(headers: IncomingMessage['headers']): IncomingMessage['he
 function forward(tls: Tls, req: IncomingMessage, res: ServerResponse, ownUrl: string): void {
   const upstream = httpsRequest(
     {
-      host: tls.gateway.hostname,
+      host: tls.gateway.hostname.replace(/^\[|\]$/g, ''),
       port: tls.gateway.port || 443,
       path: req.url ?? '/',
       method: req.method,
@@ -94,6 +94,7 @@ function forward(tls: Tls, req: IncomingMessage, res: ServerResponse, ownUrl: st
       cert: tls.cert,
       key: tls.key,
       ca: tls.ca,
+      rejectUnauthorized: true,
       minVersion: 'TLSv1.3'
     },
     (answer) => {
@@ -111,9 +112,10 @@ function forward(tls: Tls, req: IncomingMessage, res: ServerResponse, ownUrl: st
   pipeline(req, upstream, () => {})
 }
 
-let running: { url: string; gatewayUrl: string; server: Server } | null = null
+let running: { url: string; server: Server } | null = null
 
-/** A fixed loopback port, so the git and npm settings a host gets at join can name it. */
+/** A fixed loopback port, so the git and npm settings a host gets at join can name it, and agents
+ *  still running from before this Orca restarted find the forwarder where their env says. */
 const DEFAULT_FORWARDER_PORT = 6791
 
 function forwarderPort(): number {
@@ -122,48 +124,64 @@ function forwarderPort(): number {
   )
   return Number.isInteger(port) && port > 0 && port < 65_536 ? port : DEFAULT_FORWARDER_PORT
 }
-let starting: Promise<string | null> | null = null
+let starting: Promise<string> | null = null
 
 /**
  * The loopback address this host's gateway agents use: a forwarder that adds the host's client
  * certificate on the way to the coordinator's gateway (Codex cannot present one itself). Null when
  * this host has no client certificate, so the grant keeps the credential gateway's own address.
  */
-export function gatewayForwarderUrl(): Promise<string | null> {
+export async function gatewayForwarderUrl(expectedGatewayUrl?: string): Promise<string | null> {
+  const material = await readMaterial()
+  if (
+    !material ||
+    (expectedGatewayUrl && new URL(material.gatewayUrl).href !== new URL(expectedGatewayUrl).href)
+  ) {
+    return null
+  }
+  if (running) {
+    return running.url
+  }
   starting ??= startForwarder().finally(() => {
     starting = null
   })
   return starting
 }
 
-async function startForwarder(): Promise<string | null> {
-  const material = await readMaterial()
-  if (!material) {
-    return null
-  }
-  if (running?.gatewayUrl === material.gatewayUrl) {
-    return running.url
-  }
+/** One server for the life of this process: the material (and so a coordinator's new address) is
+ *  read per request, since rebinding the fixed port while it is held cannot succeed. */
+async function startForwarder(): Promise<string> {
+  const port = forwarderPort()
+  const url = `http://127.0.0.1:${port}`
   const server = createServer((req, res) => {
-    loadTls(material).then(
-      (tls) => forward(tls, req, res, running?.url ?? ''),
-      () => answerUnavailable(res, 'gateway_certificate_unreadable')
-    )
+    readMaterial()
+      .then((material) => {
+        if (!material) {
+          throw new Error('no gateway client material')
+        }
+        return loadTls(material)
+      })
+      .then(
+        (tls) => forward(tls, req, res, url),
+        () => answerUnavailable(res, 'gateway_certificate_unreadable')
+      )
   })
   server.requestTimeout = 0
   server.on('upgrade', (_req, socket) => {
     socket.end('HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })
-  const url = await new Promise<string>((resolve, reject) => {
-    server.once('error', reject)
-    // Loopback only: nothing else on the network can use this host's certificate through it.
-    server.listen(forwarderPort(), '127.0.0.1', () => {
-      const address = server.address()
-      resolve(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`)
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      // Fail closed: agents already running name this port, so another one would strand them.
+      reject(
+        error.code === 'EADDRINUSE'
+          ? new Error(`The credential gateway forwarder port ${port} is in use by another process.`)
+          : error
+      )
     })
+    // Loopback only: nothing else on the network can use this host's certificate through it.
+    server.listen(port, '127.0.0.1', () => resolve())
   })
-  const previous = running
-  running = { url, gatewayUrl: material.gatewayUrl, server }
-  previous?.server.close()
+  running = { url, server }
   return url
 }

@@ -1,4 +1,4 @@
-/** A host's trust tier for logins: only `owner` hosts are handed Claude or Codex logins. */
+/** A host's tier for using coordinator accounts through the gateway. */
 export type WorkerAccountTrustTier = 'owner' | 'restricted' | 'none'
 
 /** Keyed by the pairing too: trust given under one pairing never carries to a re-pair. */
@@ -12,7 +12,10 @@ export function installWorkerAccountTrust(next: TrustLookup | null): void {
   lookup = next ?? (() => 'none')
 }
 
-export function hostTakesWorkerLogins(environmentId: string, peerFingerprint: string): boolean {
+export function hostMaySwitchGatewayAccounts(
+  environmentId: string,
+  peerFingerprint: string
+): boolean {
   return lookup(environmentId, peerFingerprint) === 'owner'
 }
 
@@ -55,5 +58,8 @@ export function hostIsPresentAs(environmentId: string, peerFingerprint: string):
 
 /** Trust and presence together: an unjoined, left or lost host stops getting answers at once. */
 export function hostMayUseGatewayNow(environmentId: string, peerFingerprint: string): boolean {
-  return hostLive(environmentId) && hostMayUseCoordinatorAccounts(environmentId, peerFingerprint)
+  return (
+    hostIsPresentAs(environmentId, peerFingerprint) &&
+    hostMayUseCoordinatorAccounts(environmentId, peerFingerprint)
+  )
 }

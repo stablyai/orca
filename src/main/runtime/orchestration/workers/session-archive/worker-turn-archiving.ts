@@ -52,7 +52,8 @@ export function archivesTurnsHere(db: OrchestrationDb, dispatchId: string): bool
 export async function archiveTurnAtFence(
   getDb: () => OrchestrationDb | null,
   dispatchId: string,
-  stillAtFence: () => boolean
+  stillAtFence: () => boolean,
+  moveBasis?: readonly string[]
 ): Promise<WorkerTurnArchiveResult | null> {
   const db = getDb()
   if (!db) {
@@ -100,7 +101,8 @@ export async function archiveTurnAtFence(
     },
     session,
     unsentMail: readUnsentMail(db, dispatchId),
-    stillAtFence
+    stillAtFence,
+    ...(moveBasis ? { moveBasis } : {})
   })
 }
 
@@ -132,7 +134,7 @@ async function snapshotOnly(
   }
 }
 
-function recordedStartOption(raw: string, key: 'baseBranch' | 'repo'): string | null {
+export function recordedStartOption(raw: string, key: 'baseBranch' | 'repo'): string | null {
   try {
     const parsed = RecordedPlacement.safeParse(JSON.parse(raw))
     return parsed.success ? (parsed.data[key] ?? null) : null

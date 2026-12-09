@@ -10,7 +10,6 @@ import type {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   ensureDispatchLease,
-  forgetDispatchLeases,
   listDispatchLeases,
   listServerLeases,
   readDispatchLease,
@@ -18,6 +17,7 @@ import {
   reopenDispatchLease,
   resolveDispatchLease,
   writeServerLease,
+  deleteServerLease,
   type StoredDispatchLease
 } from '../../db/federation/federation-lease-store'
 import {
@@ -30,7 +30,11 @@ import { replayLeaseEvents } from './federation-lease-replay'
 import type { FederationLeaseEvidenceProvider } from './federation-lease-evidence'
 import { probeLeasedServer, type FederationLeaseConfig } from './federation-lease-probe'
 import { presentDispatchLease, type FederationProbeOutcome } from './federation-lease-transitions'
-import { awayMarkedLease, unsettledWorkCount } from './federation-lease-decisions'
+import {
+  awayMarkedLease,
+  forgetInactiveDispatchLeases,
+  unsettledWorkCount
+} from './federation-lease-decisions'
 import { FederationLeaseProviders } from './federation-lease-providers'
 import { addDoubtedServers, addQuietServers } from './federation-lease-quiet-servers'
 
@@ -180,6 +184,13 @@ export class FederationLeaseMonitor {
     return this.decide(environmentId, { kind: 'left' })
   }
 
+  /** A retired host (unpaired for good): its lease goes, and a probe under way writes nothing. */
+  forgetServer(environmentId: string): void {
+    this.generation += 1
+    this.rearm ||= this.running
+    deleteServerLease(this.deps.db(), environmentId)
+  }
+
   /** The owner says this host may go away (expected) or is back / rejoins (not expected). */
   setAwayExpected(environmentId: string, expected: boolean): FederationServerLease {
     const db = this.deps.db()
@@ -254,7 +265,7 @@ export class FederationLeaseMonitor {
     }
     const db = this.deps.db()
     const work = listActiveLeasedDispatches(db)
-    this.forgetInactive(db, new Set(work.map((facts) => facts.dispatchId)))
+    forgetInactiveDispatchLeases(db, new Set(work.map((facts) => facts.dispatchId)))
     const servers = new Map<string, string | null>()
     const probed = new Set<string>()
     for (const facts of work) {
@@ -308,17 +319,6 @@ export class FederationLeaseMonitor {
       events.forEach((event) => this.emit(event))
     })
     return hasWork
-  }
-
-  /** Work that settled or was removed needs no lease; a lost one on a server that never comes back
-   *  stays active on this Orca, so it keeps its row until its consumer resolves it. */
-  private forgetInactive(db: OrchestrationDb, active: ReadonlySet<string>): void {
-    forgetDispatchLeases(
-      db,
-      listDispatchLeases(db)
-        .filter((lease) => !active.has(lease.dispatchId))
-        .map((lease) => lease.dispatchId)
-    )
   }
 
   private async readEvidence(environmentId: string, environmentName: string | null) {

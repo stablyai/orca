@@ -12,6 +12,7 @@ import type { FleetWorkerEntry } from '../../../../shared/orchestration/fleet-da
 import type { FleetActions } from './use-fleet-actions'
 import { FLEET_STATE_DOT } from './FleetWorkerRow'
 import { FleetComputerUseBadge } from './FleetComputerUseBadge'
+import { FleetHostRemoveMenuItem } from './FleetHostRemoveDialog'
 
 /** A paired server that is a remote host only: no worker rows, and the way to make it a worker. */
 export function FleetRemoteHostRow({
@@ -56,6 +57,7 @@ export function FleetRemoteHostRow({
           <DropdownMenuItem onSelect={() => actions.askUseAsWorker(host)}>
             {t('fleet.role.use', 'Use as fleet worker…')}
           </DropdownMenuItem>
+          <FleetHostRemoveMenuItem host={host} actions={actions} />
         </DropdownMenuContent>
       </DropdownMenu>
     </li>

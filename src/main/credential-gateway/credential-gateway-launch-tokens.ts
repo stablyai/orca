@@ -38,7 +38,7 @@ export type CredentialGatewayLaunch = {
   /** Its repositories, chosen by the coordinator from its own checkout (never the host): what it
    *  may fetch (`forge/owner/repo`), the one it may push to, and branches it may never push. */
   git: CredentialGatewayGitScope | null
-  /** The address it was first presented from; later uses from anywhere else are refused. */
+  /** Legacy persisted field, ignored by certificate-based authorization. */
   source: string | null
   /** The accounts a usage limit may move it to: any (an owner-tier host), or only these. */
   mayUseAccounts: 'any' | readonly string[]
@@ -131,23 +131,6 @@ export class CredentialGatewayLaunchTokens {
       }
     }
     return null
-  }
-
-  /**
-   * Ties the token to the address it is first presented from (the host's tailnet or pod address):
-   * a token copied elsewhere is refused. False when it was already used from another address.
-   */
-  bindSource(token: string, source: string): boolean {
-    const key = digest(token).toString('hex')
-    const launch = this.launches.get(key)
-    if (!launch || !source) {
-      return false
-    }
-    if (launch.source === null) {
-      this.put(key, { ...launch, source })
-      return true
-    }
-    return launch.source === source
   }
 
   /** Drops the one token, e.g. when the grant carrying it could not be delivered. */

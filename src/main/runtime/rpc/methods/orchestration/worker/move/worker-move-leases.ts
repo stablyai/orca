@@ -86,7 +86,7 @@ export function claimLease(
 }
 
 // Seal refusals that leave the worker running for certain; a timeout may have sealed it after all.
-const SEAL_REFUSED = new Set(['worker_busy', 'remote_link_closed'])
+const SEAL_REFUSED = new Set(['worker_busy', 'worker_not_movable', 'remote_link_closed'])
 
 /**
  * Gives back a lease a move took but never used: the seal was refused (the worker was in a turn,
@@ -104,6 +104,42 @@ export function releaseUnusedMoveLease(
   if (!(error instanceof OrchestrationError) || !SEAL_REFUSED.has(error.code)) {
     return false
   }
+  const lease = leases?.getDispatchLease(dispatchId)
+  if (!leases || !lease || movingOperationOf(lease) !== operationId) {
+    return false
+  }
+  return leases.resolve(dispatchId, { kind: 'resumed', at }, { movingOperationId: operationId })
+}
+
+/** A failed move gives back the lease it took when the worker still runs, or nothing started. */
+export function releaseFailedMoveLease(
+  leases: FederationLeases | null,
+  dispatchId: string,
+  operationId: string,
+  at: string,
+  error: unknown,
+  state: { kind: 'moving' | 'resuming'; unsealed: boolean; starting: boolean }
+): void {
+  // Seal refused, so it still runs there: the lease goes back for the next (or queued) move.
+  if (state.unsealed && state.kind === 'moving') {
+    releaseUnusedMoveLease(leases, dispatchId, operationId, at, error)
+  }
+  if (state.kind === 'resuming' && !state.starting) {
+    releaseUnstartedResumeLease(leases, dispatchId, operationId, at)
+  }
+}
+
+/**
+ * Gives back a lease a resume of a lost worker took when nothing started on a target (no archived
+ * turn reachable, no project there): the lease is watched again, so the next try or the host's
+ * return settles it instead of leaving it held as moving.
+ */
+export function releaseUnstartedResumeLease(
+  leases: FederationLeases | null,
+  dispatchId: string,
+  operationId: string,
+  at: string
+): boolean {
   const lease = leases?.getDispatchLease(dispatchId)
   if (!leases || !lease || movingOperationOf(lease) !== operationId) {
     return false

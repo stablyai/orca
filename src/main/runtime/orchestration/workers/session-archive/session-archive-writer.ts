@@ -7,7 +7,8 @@ import {
   noteArchiveTurnPacked
 } from '../../db/session-archive/session-archive-records'
 import type { WorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'
-import { bundleCapture, captureWorktree } from './session-archive-git'
+import { captureWorktree } from './session-archive-git'
+import { bundleCapture, type BundleBasis } from './session-archive-bundle'
 import { emitTurnSnapshot } from './turn-snapshot-hooks'
 import { turnSnapshotOf } from './turn-snapshot-capture'
 import { isImportedArchive } from './session-archive-owner'
@@ -44,6 +45,8 @@ export type WorkerTurnArchiveInput = {
   unsentMail: SessionArchiveManifest['unsentMail']
   /** False once the agent left the rest this turn was captured at; such a capture is torn. */
   stillAtFence: () => boolean
+  /** A move's target-confirmed basis; a turn archive leaves it out. */
+  moveBasis?: readonly string[]
 }
 
 export type WorkerTurnArchiveResult =
@@ -149,11 +152,17 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
       })
     )
     const previous = await readLatestTurn(dispatchDir)
-    if (previous && sameTurnContent(previous.manifest, repo.tree, transcript.digest)) {
+    // A move packs anew: the last turn's bundle was cut against this host's remote branches.
+    const basis: BundleBasis = input.moveBasis ?? null
+    if (
+      basis === null &&
+      previous &&
+      sameTurnContent(previous.manifest, repo.tree, transcript.digest)
+    ) {
       await abandonTurn(staging)
       return skipped('unchanged')
     }
-    await bundleCapture(input.worktreePath, staging, repo)
+    const packed = await bundleCapture(input.worktreePath, staging, repo, basis)
     const turn = (await isImportedArchive(dispatchDir))
       ? null
       : claimNextArchiveTurn(input.db, input.dispatchId)
@@ -174,7 +183,7 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
       providerSessionKey: providerSession.key,
       cwd: providerSession.cwd ?? input.worktreePath,
       repoSelector: input.repoSelector,
-      repo,
+      repo: packed,
       transcript: { root, files: transcript.files, digest: transcript.digest },
       unsentMail: input.unsentMail,
       files: await checksumTurnFiles(staging)

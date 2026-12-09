@@ -32202,7 +32202,6 @@
       "stateIdle": "유휴",
       "error": "에이전트를 읽을 수 없음: {{reason}}",
       "bot": "봇 {{name}}",
-      "more": "외 {{n}}개",
       "placed": "배치된 워커 ({{n}})"
     },
     "queuedMove": {

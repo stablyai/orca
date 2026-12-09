@@ -1,10 +1,24 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FLEET_EVENTS_PAGE_MAX } from '../../orchestration/fleet-dashboard/fleet-dashboard-contract'
+import {
+  FLEET_HISTORY_MAX_HOURS,
+  FLEET_HISTORY_MAX_LIMIT
+} from '../../orchestration/fleet-dashboard/fleet-history-contract'
 
 const host = () => z.string().min(1).max(256)
 
 export const FleetSnapshotParams = lazyZodSchema(() => z.object({}).strict())
+
+/** Finished work and pod changes of the last `hours` (24 by default, 7 days at most). */
+export const FleetHistoryParams = lazyZodSchema(() =>
+  z
+    .object({
+      hours: z.number().int().min(1).max(FLEET_HISTORY_MAX_HOURS).optional(),
+      limit: z.number().int().min(1).max(FLEET_HISTORY_MAX_LIMIT).optional()
+    })
+    .strict()
+)
 
 /** Newest first; `before` pages back by event id, `environmentId` narrows to one host. */
 export const FleetEventsParams = lazyZodSchema(() =>

@@ -11,6 +11,8 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
+import { armWorkerTerminalAutoReleaseIfEnabled } from '../worker-terminal/worker-terminal-auto-release'
+import { markWorkerStopUnknown } from './worker-stop-unknown'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
@@ -161,8 +163,9 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
     markUnreadFollowUpMail(this, dispatchId)
-    // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
+    // The process is proven gone: release its terminal now, or (never started, chat awaiting archive) arm its close.
     releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    armWorkerTerminalAutoReleaseIfEnabled(this, dispatchId)
     this.db.exec('COMMIT')
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
@@ -259,37 +262,6 @@ export function resumeFederatedWorkerForTerminalRelay(
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
     this.db.exec('ROLLBACK')
-    throw error
-  }
-}
-
-export function markWorkerStopUnknown(
-  this: OrchestrationDb,
-  dispatchId: string,
-  reason: string
-): WorkerDispatchRow {
-  const worker = this.getWorkerDispatch(dispatchId)
-  if (!worker || worker.state !== 'stopping') {
-    throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
-  }
-  this.db.exec('SAVEPOINT mark_worker_stop_unknown')
-  try {
-    transitionLifecycleWithDb(this.db, {
-      entity: 'worker',
-      id: dispatchId,
-      from: 'stopping',
-      to: 'stop_unknown',
-      projection: {
-        stage: 'stop_outcome_unknown',
-        last_error: reason,
-        updated_at: new Date().toISOString()
-      }
-    })
-    this.db.exec('RELEASE mark_worker_stop_unknown')
-    return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
-  } catch (error) {
-    this.db.exec('ROLLBACK TO mark_worker_stop_unknown')
-    this.db.exec('RELEASE mark_worker_stop_unknown')
     throw error
   }
 }

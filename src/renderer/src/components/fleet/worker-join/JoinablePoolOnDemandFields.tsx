@@ -23,8 +23,8 @@ export function OnDemandMainFields({
     <div className="grid grid-cols-2 gap-3">
       {field(
         'minIdle',
-        t('fleet.join.ondemand.minIdle', 'Min idle pods'),
-        `${t('fleet.join.ondemand.minIdleHint', 'Ready pods of the default size, so a start takes seconds. 0: a pod per start only.')} ${recommended('1')}`
+        t('fleet.join.ondemand.minIdle', 'Min free agent slots'),
+        `${t('fleet.join.ondemand.minIdleHint', 'Free agent slots kept ready, on running pods first and else on warm pods, so a start takes seconds. 0: a pod per start only.')} ${recommended('1')}`
       )}
       {field(
         'maxPods',

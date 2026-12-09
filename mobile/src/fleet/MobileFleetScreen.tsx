@@ -18,6 +18,7 @@ import {
   FLEET_DASHBOARD_RUNTIME_CAPABILITY,
   FLEET_HOST_MEMORY_RUNTIME_CAPABILITY
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fleetCoordinatorLabel } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { queuedMoveFailureToasts } from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
 import { FLEET_FEATURE_OFF, useMobileFleet } from './use-mobile-fleet'
@@ -25,6 +26,7 @@ import { useMobileFleetActions } from './use-mobile-fleet-actions'
 import { MobileFleetEvents, MobileFleetPools } from './MobileFleetLists'
 import { MobileFleetSheets } from './MobileFleetSheets'
 import { MobileFleetRoleSheets } from './MobileFleetRoleSheets'
+import { MobileRemoveHostSheet } from './MobileRemoveHostSheet'
 import { MobileFleetTrustSheets } from './MobileFleetTrustSheets'
 import { useMobileFleetWorkerOpen } from './use-mobile-fleet-worker-open'
 import { WORKER_JOIN_CAPABILITY } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
@@ -51,15 +53,17 @@ import { formatBytes } from '../../../src/shared/text/format-bytes'
 import type { SpaceReclaimCandidate } from '../../../src/shared/workspace-disk-space/space-reclaim-types'
 import { useMobileFleetReclaim, type FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { MobileFleetReclaim } from './MobileFleetReclaim'
+import { MobileFleetHistory } from './MobileFleetHistory'
+import { useMobileFleetHistory } from './use-mobile-fleet-history'
 
-type FleetTab = 'hosts' | 'pools' | 'events'
+type FleetTab = 'hosts' | 'pools' | 'history' | 'events'
 
 // The hosts' CPU, RAM and disk: asked again this often while the Hosts tab shows (the coordinator
 // asks hosts at most once per 30 s however many phones ask).
 const FLEET_FACTS_REFRESH_MS = 30_000
 
 function isFleetTab(value: string): value is FleetTab {
-  return value === 'hosts' || value === 'pools' || value === 'events'
+  return value === 'hosts' || value === 'pools' || value === 'history' || value === 'events'
 }
 
 export function MobileFleetScreen() {
@@ -128,6 +132,11 @@ export function MobileFleetScreen() {
   const [usageHost, setUsageHost] = useState<FleetUsageHost | null>(null)
   const usage = useMobileFleetHostMemory(usageHost ? client : null, usageHost?.id ?? null)
   const openUsage = capable && usageCapable ? setUsageHost : null
+  const historyCapable = useRouteCapability(FLEET_HISTORY_RUNTIME_CAPABILITY)
+  const history = useMobileFleetHistory(
+    capable && historyCapable && tab === 'history' ? client : null,
+    snapshot?.at ?? null
+  )
   const reclaimCapable = useRouteCapability(FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY)
   const [reclaimHost, setReclaimHost] = useState<FleetReclaimHost | null>(null)
   const reclaim = useMobileFleetReclaim(reclaimHost ? client : null, reclaimHost?.id ?? null)
@@ -265,6 +274,9 @@ export function MobileFleetScreen() {
                     n: fleetPoolCount(snapshot.pools.items, joinable ? join.pools : null)
                   })
                 },
+                ...(historyCapable
+                  ? [{ value: 'history', label: t('fleet.tab.history', 'History') }]
+                  : []),
                 { value: 'events', label: t('fleet.tab.events', 'Events') }
               ]}
               selected={tab}
@@ -273,6 +285,7 @@ export function MobileFleetScreen() {
             {tab === 'hosts' ? (
               <MobileFleetWorkerTree
                 snapshot={snapshot}
+                selfKey={hostId}
                 hostName={hostName}
                 joined={joinable ? join.workers : null}
                 actions={actions}
@@ -308,6 +321,31 @@ export function MobileFleetScreen() {
                   actions={actions}
                 />
               </>
+            ) : tab === 'history' ? (
+              <MobileFleetHistory
+                history={history.history}
+                hours={history.hours}
+                selfName={hostName}
+                pools={[
+                  ...snapshot.pools.items.map((pool) => pool.pool.name),
+                  ...(joinable ? (join.pools ?? []).map((pool) => pool.pool.name) : [])
+                ]}
+                locale={locale}
+                onOpen={(work) =>
+                  openWorker(
+                    { environmentId: work.place.environmentId },
+                    {
+                      dispatchId: work.dispatchId,
+                      taskId: work.taskId,
+                      title: work.title,
+                      agent: work.agent,
+                      status: work.outcome,
+                      startedAt: work.startedAt
+                    }
+                  )
+                }
+                onShowWeek={history.showWeek}
+              />
             ) : (
               <MobileFleetEvents events={snapshot.events.items} locale={locale} />
             )}
@@ -322,6 +360,12 @@ export function MobileFleetScreen() {
         onOpenReclaim={openReclaim}
       />
       <MobileFleetRoleSheets actions={actions} />
+      <MobileRemoveHostSheet
+        host={actions.sheet?.kind === 'removeHost' ? actions.sheet.host : null}
+        client={client}
+        onClose={actions.close}
+        onRemoved={fleet.reload}
+      />
       <MobileFleetTrustSheets actions={actions} />
       {joinable ? (
         <MobileWorkerJoinSheets

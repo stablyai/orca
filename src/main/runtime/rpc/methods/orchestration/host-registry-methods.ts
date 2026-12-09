@@ -1,15 +1,41 @@
 import {
   HostListParams,
+  HostRemoveParams,
   HostRepoLinkListParams,
   HostRepoLinkParams,
   HostSetParams,
   ProjectLimitListParams,
-  ProjectLimitSetParams
+  ProjectLimitSetParams,
+  RunsOnChoicesParams
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-host-registry-params'
+import type { RunsOnChoice } from '../../../../../shared/automations/automation-runs-on'
 import type { HostListResult } from '../../../../../shared/orchestration/hosts/host-registry-contract'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
+  defineOrchestrationMethod({
+    name: 'orchestration.runsOnChoices',
+    access: { kind: 'reads', targets: {}, collection: true },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: RunsOnChoicesParams,
+    handler: async (
+      _params,
+      { runtime }
+    ): Promise<{ fleetOn: boolean; choices: RunsOnChoice[] }> => {
+      const { isWorkerFleetOn } =
+        await import('../../../orchestration/federation/worker-fleet-switch')
+      if (!isWorkerFleetOn(runtime)) {
+        return { fleetOn: false, choices: [] }
+      }
+      const { listRegisteredHosts } = await import('../../../orchestration/hosts/host-registry')
+      const { runsOnChoices } = await import('../../../../../shared/automations/automation-runs-on')
+      return {
+        fleetOn: true,
+        choices: runsOnChoices(await listRegisteredHosts(runtime, { refresh: 'never' }))
+      }
+    }
+  }),
   defineOrchestrationMethod({
     name: 'orchestration.hostList',
     access: { kind: 'reads', targets: {}, collection: true },
@@ -43,6 +69,18 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
       const { updateHostSettings } =
         await import('../../../orchestration/hosts/host-settings-update')
       return updateHostSettings(ctx.runtime, params, ctx)
+    }
+  }),
+  // Retires a fleet host that is gone: a person's act (app, phone or CLI), never an agent's or a peer's.
+  defineOrchestrationMethod({
+    name: 'orchestration.hostRemove',
+    access: { kind: 'localOnly', targets: {} },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: HostRemoveParams,
+    handler: async (params, ctx) => {
+      const { removeFleetHost } = await import('../../../orchestration/hosts/fleet-host-removal')
+      return removeFleetHost(ctx.runtime, params, ctx)
     }
   }),
   defineOrchestrationMethod({

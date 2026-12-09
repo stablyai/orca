@@ -3,6 +3,7 @@ import { ORCHESTRATION_WORKER_RELEASE_METHODS } from './worker-release'
 import { ORCHESTRATION_SESSION_WORKERS_METHODS } from './session-workers-method'
 import { ORCHESTRATION_WORKER_STOP_METHODS } from './worker-stop'
 import { ORCHESTRATION_WORKER_START_METHODS } from './worker-start-method'
+import { ORCHESTRATION_CHAT_WORKER_START_METHODS } from './start/chat-worker-start-method'
 import { ORCHESTRATION_WORKER_APPROVAL_METHODS } from './worker-approval-answer'
 import { ORCHESTRATION_WORKER_TRANSCRIPT_METHODS } from './worker-transcript'
 import { ORCHESTRATION_SESSION_SEAL_METHODS } from './move/worker-session-seal'
@@ -13,6 +14,7 @@ import { ORCHESTRATION_CHAT_MOVE_METHOD_GROUP } from '../chat/move/chat-move-met
 
 export const ORCHESTRATION_WORKER_METHODS = [
   ...ORCHESTRATION_WORKER_START_METHODS,
+  ...ORCHESTRATION_CHAT_WORKER_START_METHODS,
   ...ORCHESTRATION_WORKER_CONTROL_METHODS,
   ...ORCHESTRATION_WORKER_STOP_METHODS,
   ...ORCHESTRATION_WORKER_RELEASE_METHODS,

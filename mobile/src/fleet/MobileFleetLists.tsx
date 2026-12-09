@@ -121,7 +121,11 @@ export function MobileFleetHosts({
                   key={job.jobId}
                   title={job.command}
                   subtitleMono
-                  value={t('fleet.job.state', 'job {{state}}', { state: job.state })}
+                  value={
+                    job.seeding
+                      ? t('fleet.job.seeding', 'job cloning {{repo}}', { repo: job.seeding })
+                      : t('fleet.job.state', 'job {{state}}', { state: job.state })
+                  }
                 />
               ))}
             </ListGroup>

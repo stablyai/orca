@@ -95,7 +95,11 @@ export type PairedBotRosterCache = {
 /** The paired servers' bots without waiting on the network: what each was last read to hold, while
  *  a read in the background brings it up to date for the next ask. A server that can't be read keeps
  *  its last answer, under the name and `--on` it has now. */
-export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRosterCache {
+export function pairedBotRosterCache(
+  runtime: PairedBotServers,
+  /** Each roster a server just answered, so the coordinator can keep its copy of that server's bots. */
+  onAnswered?: (roster: CachedPairedBotRoster) => void
+): PairedBotRosterCache {
   const known = new Map<string, CachedPairedBotRoster>()
   const reading = new Set<string>()
   const remember: PairedBotRosterCache['remember'] = (rosters, options) => {
@@ -116,6 +120,9 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
           server: roster.server,
           bots
         })
+      }
+      if ('bots' in roster) {
+        onAnswered?.(roster)
       }
     }
   }

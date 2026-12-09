@@ -40,6 +40,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { queueTeammateMailHome } from '../../../../orchestration/federation/remote-owned/teammate-mail-send'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -156,6 +157,26 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         `${params.id} did not come from another server, so its reply stays on this Orca. Drop --on. No reply was sent.`,
         { effectsApplied: false }
       )
+    }
+    // Mail from a teammate on another host: the reply goes back through the Run's coordinator.
+    const teammateReply = queueTeammateMailHome(
+      runtime,
+      { orchestrationCaller },
+      {
+        from: params.from,
+        to: original.from_handle,
+        type: 'status',
+        localOnly: [],
+        mail: {
+          subject: replySubject(original.subject),
+          body: params.body,
+          threadId: original.thread_id ?? original.id
+        }
+      }
+    )
+    if (teammateReply) {
+      db.markAsRead([original.id], { kind: 'reply' })
+      return recordReceiptBeforeNudge(recordMutationReceipt, teammateReply, () => {})
     }
     if (db.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })

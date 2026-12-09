@@ -195,10 +195,11 @@ export function observePod(pod: unknown): ObservedPoolPod | null {
 
 const enc = encodeURIComponent
 
+/** The pool's pods, and the volumes pods still being deleted mount (not free to reuse yet). */
 export async function listPoolPods(
   k8s: K8sCall,
   scope: PoolManagerScope
-): Promise<ObservedPoolPod[]> {
+): Promise<{ pods: ObservedPoolPod[]; leavingVolumes: string[] }> {
   const selector = enc(`${POOL_LABEL}=${scope.pool},${ROLE_LABEL}=worker`)
   const list = obj(
     await k8s({
@@ -206,7 +207,13 @@ export async function listPoolPods(
       path: `/api/v1/namespaces/${enc(scope.namespace)}/pods?labelSelector=${selector}`
     })
   )
-  return arr(list.items).flatMap((p) => observePod(p) ?? [])
+  const items = arr(list.items)
+  const leavingVolumes = items.flatMap((p) => {
+    const metadata = obj(obj(p).metadata)
+    const volume = str(obj(metadata.annotations)[VOLUME_ANNOTATION])
+    return metadata.deletionTimestamp && volume ? [volume] : []
+  })
+  return { pods: items.flatMap((p) => observePod(p) ?? []), leavingVolumes }
 }
 
 export async function listPoolVolumes(k8s: K8sCall, scope: PoolManagerScope): Promise<string[]> {

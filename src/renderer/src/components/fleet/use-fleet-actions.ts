@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -20,6 +22,7 @@ import {
   type FleetTrustSetOutcome
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-host-trust-set'
 import type { HostTrustTier } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { rereadFleetHostRegistry } from './fleet-host-registry'
 
 /** The dialog open now: each destructive or loosening action is confirmed in one. */
 export type FleetDialog =
@@ -32,6 +35,12 @@ export type FleetDialog =
   | { kind: 'projectLimit'; project: FleetProjectLimit }
   | { kind: 'useAsWorker'; host: FleetHost }
   | { kind: 'stopWorker'; host: FleetHost }
+  | { kind: 'removeHost'; host: FleetHost }
+
+/** A refused `orchestration.hostRemove`: `host_busy` means it still runs workers and needs force. */
+export type FleetHostRemoveOutcome =
+  | { ok: true }
+  | { ok: false; code: string | null; reason: string }
 
 export type FleetActions = {
   dialog: FleetDialog | null
@@ -57,6 +66,9 @@ export type FleetActions = {
   askProjectLimit: (project: FleetProjectLimit) => void
   askUseAsWorker: (host: FleetHost) => void
   askStopWorker: (host: FleetHost) => void
+  askRemoveHost: (host: FleetHost) => void
+  /** Removes a host that is not live; the refusal comes back for the dialog to show. */
+  removeHost: (host: FleetHost, force: boolean) => Promise<FleetHostRemoveOutcome>
 }
 
 function failureText(error: unknown): string {
@@ -170,8 +182,41 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
       askPoolBudget: (pool) => setDialog({ kind: 'poolBudget', pool }),
       askProjectLimit: (project) => setDialog({ kind: 'projectLimit', project }),
       askUseAsWorker: (host) => setDialog({ kind: 'useAsWorker', host }),
-      askStopWorker: (host) => setDialog({ kind: 'stopWorker', host })
+      askStopWorker: (host) => setDialog({ kind: 'stopWorker', host }),
+      askRemoveHost: (host) => setDialog({ kind: 'removeHost', host }),
+      removeHost: async (host, force) => {
+        const outcome = await callHostRemove(target, host, force)
+        reload()
+        if (outcome.ok) {
+          rereadFleetHostRegistry()
+          if (target.kind === 'local') {
+            // This computer's own pairing went with it: the host list and pickers drop it now.
+            void refreshRuntimeEnvironmentCatalog()
+          }
+        }
+        return outcome
+      }
     }),
     [dialog, move, reload, run, target]
   )
+}
+
+async function callHostRemove(
+  target: Parameters<typeof callRuntimeRpc>[0],
+  host: FleetHost,
+  force: boolean
+): Promise<FleetHostRemoveOutcome> {
+  try {
+    await callRuntimeRpc(target, 'orchestration.hostRemove', {
+      host: host.environmentId,
+      ...(force ? { force: true } : {})
+    })
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      code: error instanceof RuntimeRpcCallError ? error.code : null,
+      reason: failureText(error)
+    }
+  }
 }

@@ -16,9 +16,9 @@ import { fitSummary } from '../../../../shared/orchestration/hosts/host-resource
 import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
 import { listRegisteredHosts } from './host-registry'
-import { holdHost, serializedPlacement, withInFlight } from './host-placement-holds'
+import { holdHost, serializedPlacement } from './host-placement-holds'
 import { placeWithWait } from './host-placement-wait'
-import { withHostFits } from './host-fit-inputs'
+import { withHostFits, withInFlight } from './host-fit-inputs'
 import { placementRefused } from './host-pool-placement'
 import { projectLimitRefusal } from './project-worker-limit'
 import { isPoolPodClosing } from '../worker-join/pool-manager/pool-pod-closing'
@@ -87,7 +87,7 @@ export async function placeOnNamedHost(
         only: target.environmentId
       })
       const own = hosts.filter((h) => h.environmentId === target.environmentId)
-      const [host] = withInFlight(withHostFits(db, own, {}))
+      const [host] = withInFlight(db, withHostFits(db, own, {}))
       // The owner's drain stops work named straight to the host too; waiting would not help.
       if (host?.draining) {
         throw placementRefused(`${target.name} is draining.`)

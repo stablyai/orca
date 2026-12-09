@@ -97,7 +97,7 @@ function renewalDue(
   fingerprint: string,
   now: number
 ): boolean {
-  if (!issued || issued.peerFingerprint !== fingerprint) {
+  if (!issued?.certFingerprint || issued.peerFingerprint !== fingerprint) {
     return true
   }
   const start = Date.parse(issued.notBefore)
@@ -194,6 +194,7 @@ async function issueGatewayClientCert(
   recordIssuedGatewayCert(db, {
     environmentId,
     peerFingerprint: server.peerFingerprint,
+    certFingerprint: cert.fingerprint256,
     notBefore: new Date(cert.validFrom).toISOString(),
     notAfter: new Date(cert.validTo).toISOString(),
     gatewayUrl
@@ -212,7 +213,7 @@ const failedAt = new Map<string, number>()
 function dueAt(cert: ReturnType<typeof listIssuedGatewayCerts>[number]): number {
   const start = Date.parse(cert.notBefore)
   const end = Date.parse(cert.notAfter)
-  const third = end - (end - start) / 3
+  const third = cert.certFingerprint ? end - (end - start) / 3 : start
   const failed = failedAt.get(cert.environmentId)
   return failed === undefined ? third : Math.max(third, failed + RETRY_AFTER_FAILURE_MS)
 }

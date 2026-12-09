@@ -45,9 +45,11 @@ const Details = lazyZodSchema(() =>
   z.object({
     name: z.string().nullable().optional(),
     fromName: z.string().nullable().optional(),
+    fromDispatchId: z.string().nullable().optional(),
     toName: z.string().nullable().optional(),
     turn: z.number().nullable().optional(),
-    reason: z.string().nullable().optional()
+    reason: z.string().nullable().optional(),
+    fencedWorkers: z.number().int().nonnegative().optional()
   })
 )
 
@@ -73,9 +75,11 @@ export function insertFleetEvent(db: OrchestrationDb, event: FleetEventInput): F
   const details = {
     name: event.name,
     ...(event.fromName !== undefined ? { fromName: event.fromName } : {}),
+    ...(event.fromDispatchId !== undefined ? { fromDispatchId: event.fromDispatchId } : {}),
     ...(event.toName !== undefined ? { toName: event.toName } : {}),
     ...(event.turn !== undefined ? { turn: event.turn } : {}),
-    ...(event.reason !== undefined ? { reason: fleetReason(event.reason) } : {})
+    ...(event.reason !== undefined ? { reason: fleetReason(event.reason) } : {}),
+    ...(event.fencedWorkers !== undefined ? { fencedWorkers: event.fencedWorkers } : {})
   }
   const row = db.db
     .prepare(
@@ -157,8 +161,22 @@ function toEvent(value: unknown): FleetEvent | null {
     pool: row.pool,
     dispatchId: row.dispatch_id,
     ...(d.fromName !== undefined ? { fromName: d.fromName } : {}),
+    ...(d.fromDispatchId !== undefined ? { fromDispatchId: d.fromDispatchId } : {}),
     ...(d.toName !== undefined ? { toName: d.toName } : {}),
     ...(d.turn !== undefined ? { turn: d.turn } : {}),
-    ...(d.reason !== undefined ? { reason: d.reason } : {})
+    ...(d.reason !== undefined ? { reason: d.reason } : {}),
+    ...(d.fencedWorkers !== undefined ? { fencedWorkers: d.fencedWorkers } : {})
   }
+}
+
+/** The name a removed host had, kept by its host_removed event after its pairing and lease went. */
+export function removedHostName(db: OrchestrationDb, environmentId: string): string | null {
+  const row = db.db
+    .prepare(
+      `SELECT json_extract(details, '$.name') AS name FROM fleet_events
+       WHERE kind = 'host_removed' AND environment_id = ? AND json_valid(details)
+       ORDER BY id DESC LIMIT 1`
+    )
+    .get(environmentId)
+  return typeof row?.name === 'string' && row.name ? row.name : null
 }

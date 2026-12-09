@@ -7,12 +7,20 @@ import {
   type WorkerDockSnapshot
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockStopBlock } from './worker-dock-stop-check'
-import { readWorkerDockMoveTargets, type WorkerDockMove } from './worker-dock-move'
+import {
+  readWorkerDockMoveTargets,
+  type WorkerDockMove,
+  type WorkerDockStart
+} from './worker-dock-move'
+import { readWorkerStartPlaces } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+import { chatWorkerStartParams } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+import { recalledWorkerStart, recordWorkerStart } from './worker-dock-start-memory'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { useWorkerDockQueuedMoves } from './use-worker-dock-queued-moves'
 import {
   KEPT_PROMPT_VIEWS,
@@ -208,12 +216,48 @@ export function useWorkerDockOwnerActions(
         : null,
     [fleetOn, moveOrQueue, party, t, target, track]
   )
+  // A person's start as this chat: here, or (fleet on) on a host, any host or a pool's new pod.
+  const start = useMemo<WorkerDockStart | null>(
+    () =>
+      party
+        ? {
+            // An older coordinator refuses the read with its fleet off: then only here, as before.
+            loadPlaces: async () =>
+              readWorkerStartPlaces(
+                await callRuntimeRpc(target, 'orchestration.workerMoveTargets', {
+                  forStart: true
+                }).catch(() => null)
+              ),
+            remembered: () => recalledWorkerStart(party),
+            remember: (choice) => recordWorkerStart(party, choice),
+            start: async (spec, place) => {
+              const params = chatWorkerStartParams(party, spec, place, place.agent)
+              const requestId = createNonSecureContextUuid()
+              if (target.kind === 'environment') {
+                await callRuntimeRpc(target, 'orchestration.chatWorkerStart', params, {
+                  orchestrationRequestId: requestId
+                })
+                return
+              }
+              unwrapRuntimeRpcResult(
+                await window.api.runtime.call({
+                  method: 'orchestration.chatWorkerStart',
+                  params,
+                  orchestration: { contractVersion: ORCHESTRATION_CONTRACT_VERSION, requestId }
+                })
+              )
+            }
+          }
+        : null,
+    [party, target]
+  )
   return {
     pending,
     failure,
     dismissFailure: () => setKept(null),
     action,
     clearAll,
-    move
+    move,
+    start
   }
 }

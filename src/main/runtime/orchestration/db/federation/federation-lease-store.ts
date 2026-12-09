@@ -154,6 +154,11 @@ export function listServerLeases(db: OrchestrationDb): FederationServerLease[] {
   return rows.map(toServerLease)
 }
 
+/** A retired host's lease goes with its pairing; its work's history keeps its own rows. */
+export function deleteServerLease(db: OrchestrationDb, environmentId: string): void {
+  db.db.prepare('DELETE FROM federation_server_leases WHERE environment_id = ?').run(environmentId)
+}
+
 export function writeServerLease(db: OrchestrationDb, lease: FederationServerLease): void {
   db.db
     .prepare(

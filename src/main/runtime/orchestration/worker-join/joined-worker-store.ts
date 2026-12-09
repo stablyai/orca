@@ -6,6 +6,8 @@ import {
   type JoinedWorker
 } from '../../../../shared/orchestration/worker-join/worker-join-contract'
 import { secretMatchesHash } from './worker-join-secrets'
+import { getJoinablePool } from '../db/hosts/joinable-pool-store'
+import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 
 const WorkerRow = lazyZodSchema(() =>
   z.object({
@@ -138,6 +140,50 @@ export function retireJoinedWorker(
     )
     .run(new Date(now).toISOString(), environmentId)
   return Number(result.changes) > 0
+}
+
+/** The owner's removal of a member whose row already went: its installation is marked retired
+ *  all the same (a row that never resumes: no credential, retired). */
+export function retireInstallationOf(
+  db: OrchestrationDb,
+  worker: StoredJoinedWorker,
+  now = Date.now()
+): void {
+  if (
+    retireJoinedWorker(db, worker.environmentId, now) ||
+    getJoinedWorker(db, worker.environmentId)
+  ) {
+    return
+  }
+  db.db
+    .prepare(
+      `INSERT INTO joined_workers (environment_id, tunnel_id, name, installation_id, machine_key,
+         pool, link_id, credential_hash, state, retired_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, '', 'retired', ?)`
+    )
+    .run(
+      worker.environmentId,
+      worker.tunnelId,
+      worker.name,
+      worker.installationId,
+      worker.machineKey,
+      worker.pool,
+      worker.linkId,
+      new Date(now).toISOString()
+    )
+}
+
+/** Whether the owner's removal retires this member's installation: always, except a pod of an
+ *  on-demand pool, which joins only with its pool's one-time pod token. */
+export function removalRetiresInstallation(
+  db: OrchestrationDb,
+  worker: StoredJoinedWorker | null
+): boolean {
+  if (worker === null) {
+    return false
+  }
+  const pool = worker.pool === null ? null : getJoinablePool(db, worker.pool)
+  return pool === null || poolMode(pool) !== 'on-demand'
 }
 
 /** A member that rejoined under a new pairing: its row goes, without marking the installation

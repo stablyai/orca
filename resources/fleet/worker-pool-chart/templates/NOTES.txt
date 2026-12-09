@@ -1,8 +1,9 @@
 {{- if eq .Values.mode "on-demand" }}
 The manager of on-demand pool {{ .Values.pool.name }} starts and joins {{ .Values.coordinator.address }}:{{ .Values.coordinator.port }}
-with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .Values.join.key }}). It makes one pod per
-worker (and the warm pods set in Orca) and deletes them when they are done. Fleet > Pools > {{ .Values.pool.name }}
-shows them; min idle, max pods and sizes are edited there and apply without helm.
+with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .Values.join.key }}). It makes pods as
+agents need them, several agents per pod (and the warm pods set in Orca), and deletes a pod once its agents are
+done. Fleet > Pools > {{ .Values.pool.name }} shows them with their used and free agent slots; min idle, max pods,
+agents per pod and sizes are edited there and apply without helm.
 {{- else }}
 {{ .Values.replicas }} member(s) of pool {{ .Values.pool.name }} start and join {{ .Values.coordinator.address }}:{{ .Values.coordinator.port }}
 with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .Values.join.key }}).

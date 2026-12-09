@@ -7,7 +7,8 @@ import {
   parseHostSelector,
   type HostSelector
 } from '../../../../shared/orchestration/hosts/host-selector'
-import { LOGIN_REPORTING_AGENTS } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { workerAccountAgentOf } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
 import type { PoolMemberUse } from '../../../../shared/orchestration/hosts/host-pool-limits'
 import type { WorkWeight } from '../../../../shared/orchestration/hosts/host-registry-contract'
@@ -22,13 +23,13 @@ import { spreadSelector } from '../../../../shared/orchestration/hosts/spread-pr
 import type { SpreadPlanParams } from '../../../../shared/rpc-contract/orchestration/orchestration-spread-params'
 import { listRegisteredHosts } from './host-registry'
 import { readLocalLogins } from './host-logins'
-import { withHostFits } from './host-fit-inputs'
-import { withInFlight } from './host-placement-holds'
+import { withHostFits, withInFlight } from './host-fit-inputs'
 import { startNeeds } from './host-start-needs'
 import { observedRamMib } from '../db/hosts/work-usage-store'
 import { projectKeysFor, projectWorkerCount } from './project-worker-limit'
 import { POOL_HEADROOM_PLAN_MAX_AGE_MS, readPoolHeadroom } from './pools/host-pool-growth'
 import { workerAccountCandidates } from '../worker-accounts/worker-account-candidates'
+import { onDemandPlanPools } from '../worker-join/pool-manager/on-demand-pool-placement'
 
 type PlanParams = ReturnType<typeof SpreadPlanParams.parse>
 
@@ -44,7 +45,7 @@ const RUNNING = new Set(['creating', 'ready', 'resuming', 'suspending', 'destroy
 
 async function planPools(runtime: OrcaRuntimeService, notes: string[]): Promise<PlanPool[]> {
   const db = runtime.getOrchestrationDb()
-  return Promise.all(
+  const recipePools = await Promise.all(
     listHostPools(db).map(async (pool) => {
       const members = listPoolMembers(db, pool.name).filter((m) => m.state !== 'failed')
       const uses: PoolMemberUse[] = members.map((m) => ({
@@ -83,6 +84,7 @@ async function planPools(runtime: OrcaRuntimeService, notes: string[]): Promise<
       }
     })
   )
+  return [...recipePools, ...onDemandPlanPools(runtime)]
 }
 
 async function planAccountsInput(
@@ -90,9 +92,10 @@ async function planAccountsInput(
   tasks: PlanParams['tasks']
 ): Promise<Map<string, PlanAccount[]>> {
   const agents = new Set(
-    tasks.flatMap((t) =>
-      t.account && (t.agent === 'claude' || t.agent === 'codex') ? [t.agent] : []
-    )
+    tasks.flatMap((t) => {
+      const agent = workerAccountAgentOf(t.agent)
+      return t.account && agent ? [agent] : []
+    })
   )
   if (agents.size === 0) {
     return new Map()
@@ -165,9 +168,7 @@ export async function buildSpreadPlan(
     throw error
   }
   const db = runtime.getOrchestrationDb()
-  const needsLogins = params.tasks.some(
-    (t) => !!t.agent && LOGIN_REPORTING_AGENTS.includes(t.agent)
-  )
+  const needsLogins = params.tasks.some((t) => reportsLogins(t.agent))
   const notes: string[] = []
   const [hosts, coordinatorLogins, pools, accounts] = await Promise.all([
     sweepHosts(runtime, needsLogins),
@@ -179,7 +180,7 @@ export async function buildSpreadPlan(
   const hostsByLocality = new Map<string, PlacementCandidate[]>(
     [...repos].map((repo) => [
       repo,
-      withInFlight(withHostFits(db, hosts, { hostRepo: repo || null }))
+      withInFlight(db, withHostFits(db, hosts, { hostRepo: repo || null }))
     ])
   )
   const tasks: SpreadTask[] = params.tasks.map((t, index) => {

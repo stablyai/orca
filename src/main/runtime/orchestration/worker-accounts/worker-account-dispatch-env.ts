@@ -1,4 +1,3 @@
-import { rm, stat } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import {
   WorkerAccountGrantRef,
@@ -6,7 +5,7 @@ import {
 } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import type { WorkerResumeSession } from '../db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { grantFile, workerAccountGrantLaunchEnv } from './worker-account-grant-store'
+import { removeStoredGrant, workerAccountGrantLaunchEnv } from './worker-account-grant-store'
 
 type DispatchAccountRow = { account: string | null; peer: string | null }
 
@@ -87,11 +86,5 @@ export async function dropDispatchGrant(
   if (typeof row?.grantId !== 'string' || !row.peer || !/^[a-z0-9-]{8,64}$/.test(row.grantId)) {
     return false
   }
-  const file = grantFile(userDataPath, row.peer, row.grantId)
-  const existed = await stat(file).then(
-    () => true,
-    () => false
-  )
-  await rm(file, { force: true })
-  return existed
+  return removeStoredGrant(userDataPath, row.peer, row.grantId)
 }

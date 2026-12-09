@@ -1,11 +1,14 @@
 import { COORDINATOR_HOST_ID, type HostLogin, type RegisteredHost } from './host-registry-contract'
+import { workerAccountAgentOf } from '../worker-accounts/worker-account-grant'
 
 /** The tiers whose agents may run on this coordinator's accounts (owner: handed a login;
  *  restricted: through its gateway), as worker-account-trust decides at launch. */
 export const COORDINATOR_ACCOUNT_TIERS: readonly string[] = ['owner', 'restricted']
 
-/** Agents whose hosts report their logins; only for these can a shared login be seen. */
-export const LOGIN_REPORTING_AGENTS: readonly string[] = ['claude', 'codex']
+/** Whether hosts report this agent's logins; only for these can a shared login be seen. */
+export function reportsLogins(agent: string | null | undefined): boolean {
+  return workerAccountAgentOf(agent) !== null
+}
 
 /** A host with the logins it reported now; null when it could not say. */
 export type HostWithLogins = RegisteredHost & { logins: HostLogin[] | null }
@@ -58,22 +61,19 @@ export function agentRefusal(
   }
   // Pool members are made fresh by a recipe and hold no logins of their own (the coordinator's
   // gateway serves them); they are never admitted or refused by logins.
-  if (
-    viaCoordinatorAccount ||
-    !LOGIN_REPORTING_AGENTS.includes(agent) ||
-    host.hostClass === 'ephemeral'
-  ) {
+  const loginAgent = workerAccountAgentOf(agent)
+  if (viaCoordinatorAccount || !loginAgent || host.hostClass === 'ephemeral') {
     return null
   }
   if (host.logins === null) {
     return `did not report its logins`
   }
-  const own = host.logins.filter((login) => login.agent === agent)
+  const own = host.logins.filter((login) => login.agent === loginAgent)
   if (own.length === 0) {
-    return `has no ${agent} login of its own`
+    return `has no ${loginAgent} login of its own`
   }
   const shared = sharesWith(host, own, all, coordinatorLogins)
-  return shared === null ? null : `shares its ${agent} login with ${shared}`
+  return shared === null ? null : `shares its ${loginAgent} login with ${shared}`
 }
 
 /** A host below owner is lent no login, so its agent needs one signed in there; null when it has
@@ -83,18 +83,19 @@ export function missingOwnLoginRefusal(
   agent: string,
   viaCoordinatorAccount: boolean
 ): string | null {
+  const loginAgent = workerAccountAgentOf(agent)
   if (
     viaCoordinatorAccount ||
     host.trust === 'owner' ||
     host.environmentId === COORDINATOR_HOST_ID ||
     host.hostClass === 'ephemeral' ||
-    !LOGIN_REPORTING_AGENTS.includes(agent) ||
+    !loginAgent ||
     host.logins === null ||
-    host.logins.some((login) => login.agent === agent)
+    host.logins.some((login) => login.agent === loginAgent)
   ) {
     return null
   }
-  const name = agent === 'codex' ? 'Codex' : 'Claude'
+  const name = loginAgent === 'codex' ? 'Codex' : 'Claude'
   return `has no ${name} login: sign it in there, choose "Logins from coordinator" for it in the Fleet view, or run the credential gateway and pass --account selected`
 }
 
@@ -105,10 +106,11 @@ export function namedHostLoginRefusal(
   all: readonly HostWithLogins[],
   coordinatorLogins: readonly HostLogin[] | null
 ): string | null {
-  if (!LOGIN_REPORTING_AGENTS.includes(agent) || host.logins === null) {
+  const loginAgent = workerAccountAgentOf(agent)
+  if (!loginAgent || host.logins === null) {
     return null
   }
-  const own = host.logins.filter((login) => login.agent === agent)
+  const own = host.logins.filter((login) => login.agent === loginAgent)
   const shared = own.length ? sharesWith(host, own, all, coordinatorLogins) : null
-  return shared === null ? null : `shares its ${agent} login with ${shared}`
+  return shared === null ? null : `shares its ${loginAgent} login with ${shared}`
 }

@@ -8,6 +8,10 @@ export type PoolChartValues = {
   chartVersion: string
   namespace: string
   persistence: boolean
+  /** What a retired pod's volume does (persistence.onRetire); absent from older managers: reuse. */
+  volumeRetire?: 'reuse' | 'delete'
+  /** The chart's agentsPerPod; null or absent: Auto (by the pod's size). The pool's own setting wins. */
+  agentsPerPod?: number | null
   storageClass: string | null
   storageGib: number
   managerCpu: number
@@ -22,15 +26,17 @@ export type PoolManagerSyncParams = {
   delete: string[]
   /** true: a worker runs there; false: its worker's files were cleaned and it is warm again. */
   mark: { name: string; used: boolean }[]
-  /** Persistent volumes whose host is gone for good (its member removed). */
+  /** Persistent volumes whose host is gone for good (its member removed, or onRetire: delete). */
   deleteVolumes?: string[]
 }
 
 export type PoolManagerSyncResult = {
   pods: ObservedPoolPod[]
   chart: PoolChartValues
-  /** The pool's persistent volumes (absent from managers without persistence). */
+  /** The pool's persistent volumes, but those a pod being deleted still mounts (absent without persistence). */
   volumes?: string[]
+  /** Volumes a pod being deleted still mounts: neither free nor gone yet. */
+  leavingVolumes?: string[]
   /** Changes Kubernetes refused this time (e.g. quota), each with its pod. */
   errors: string[]
 }
@@ -41,6 +47,9 @@ export type PoolManagerPod = {
   state: 'busy' | 'idle' | 'starting' | 'waiting-room' | 'failed'
   size: JoinablePoolSize
   problem: string | null
+  /** Agents running there, and how many it may run at once (absent from older coordinators). */
+  agents?: number
+  slots?: number
 }
 
 /** What the coordinator knows of an on-demand pool's manager. */

@@ -12,6 +12,7 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import type { AutomationRunPlacement } from '../../../shared/automations/automation-runs-on'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
@@ -36,11 +37,15 @@ export type AutomationLaunch = {
   delivery?: Promise<{ error: string | null }>
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
+  /** The fleet host the run went to; absent for a run on this computer. */
+  ranOn?: AutomationRunPlacement
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'
       outputSnapshot?: AutomationRunOutputSnapshot | null
       error?: string | null
+      /** Where the run ended, when a lost worker's run was placed again. */
+      ranOn?: AutomationRunPlacement
     } & AutomationRunFailureCodeFields
   >
 }

@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer as createTlsServer, request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream'
 import {
@@ -15,10 +15,14 @@ import {
 } from './credential-gateway-credentials'
 import {
   presentedGatewayToken,
-  type CredentialGatewayLaunch,
-  type CredentialGatewayLaunchTokens
+  type CredentialGatewayLaunch
 } from './credential-gateway-launch-tokens'
-import { authorizedLaunch, certifiedHostId, refuse } from './credential-gateway-access'
+import {
+  authorizedLaunch,
+  certifiedHost,
+  refuse,
+  type GatewayAccessDeps
+} from './credential-gateway-access'
 import { parseGitCall, gatewayGit } from './credential-gateway-git'
 import { gatewayNpm } from './credential-gateway-npm'
 import { readBody } from './credential-gateway-request-body'
@@ -31,8 +35,7 @@ import {
   type CredentialGatewayRoute
 } from './credential-gateway-routes'
 
-export type CredentialGatewayServerDeps = {
-  tokens: CredentialGatewayLaunchTokens
+export type CredentialGatewayServerDeps = GatewayAccessDeps & {
   accounting: CredentialGatewayAccounting
   /** Where an account's login lives here; null when this coordinator has no such account. */
   accountHome: (
@@ -49,11 +52,9 @@ export type CredentialGatewayServerDeps = {
   ownsRefresh: boolean
   /** The login expired and nothing here may refresh it: remote agents wait until something does. */
   onLoginWaiting?: (account: CredentialGatewayAccountHome) => void
-  /** Whether the launch's host may still use this coordinator's accounts (trust can drop). */
-  launchAllowed?: (launch: CredentialGatewayLaunch) => boolean
   /** Mutual TLS: only hosts with a client certificate from this CA connect, and a token is honoured
    *  only from the host its certificate names (URI SAN orca-host:<environmentId>). */
-  tls?: { cert: Buffer; key: Buffer; clientCa: Buffer }
+  tls: { cert: Buffer; key: Buffer; clientCa: Buffer }
   /** What a host's own Orca may fetch on its client certificate alone: the repositories of the
    *  work placed on it; empty refuses. Only consulted with mutual TLS. */
   hostGitReadScope?: (environmentId: string) => Promise<readonly string[]>
@@ -108,16 +109,11 @@ async function gateway(
 ): Promise<void> {
   const route = matchCredentialGatewayRoute(req.method ?? 'GET', req.url ?? '')
   if (!route) {
-    // Only the path, cut and stripped to plain characters, so an agent's new call can be found.
-    const path = (req.url ?? '')
-      .split('?')[0]
-      .slice(0, 160)
-      .replace(/[^A-Za-z0-9/_.-]/g, '?')
-    deps.log?.(`${req.method ?? '?'} ${path} -> refused, not carried`)
+    deps.log?.('unsupported model route -> refused')
     refuse(res, 403, 'The credential gateway does not carry this call.')
     return
   }
-  const access = authorizedLaunch(deps, req)
+  const access = await authorizedLaunch(deps, req)
   if (!access || access.launch.agent !== route.agent) {
     refuse(res, 401, 'This launch has no gateway grant here.')
     return
@@ -144,6 +140,10 @@ async function gateway(
       // The coordinator's own CLI refreshes it; the agent holds and retries meanwhile.
       deps.onLoginWaiting?.(home)
       refuse(res, 503, "The coordinator's login is being renewed; try again shortly.")
+      return
+    }
+    if (!deps.tokens.resolve(token) || !deps.launchAllowed(launch)) {
+      refuse(res, 401, 'This launch has no gateway grant here.')
       return
     }
     const answer = await sendUpstream(route, req, body, credential)
@@ -204,10 +204,10 @@ async function hostRuntimeRead(
   deps: CredentialGatewayServerDeps,
   req: IncomingMessage
 ): Promise<{ launch: CredentialGatewayLaunch } | null> {
-  const environmentId = deps.tls ? certifiedHostId(req) : null
+  const host = await certifiedHost(deps, req)
   const path = req.url ?? ''
   if (
-    !environmentId ||
+    !host ||
     !deps.hostGitReadScope ||
     presentedGatewayToken(req.headers) ||
     !path.startsWith('/git/') ||
@@ -215,7 +215,7 @@ async function hostRuntimeRead(
   ) {
     return null
   }
-  const read = await deps.hostGitReadScope(environmentId)
+  const read = await deps.hostGitReadScope(host.environmentId)
   if (read.length === 0) {
     return null
   }
@@ -223,11 +223,11 @@ async function hostRuntimeRead(
     launch: {
       agent: 'job',
       accountId: null,
-      environmentId,
+      environmentId: host.environmentId,
       dispatchId: null,
       taskId: null,
       grantId: null,
-      peerFingerprint: null,
+      peerFingerprint: host.peerFingerprint,
       branch: null,
       git: { read, push: null, protectedBranches: [] },
       source: null,
@@ -249,12 +249,12 @@ async function gatewayAny(
     await gateway(deps, req, res)
     return
   }
-  const access = authorizedLaunch(deps, req) ?? (await hostRuntimeRead(deps, req))
+  const access = (await authorizedLaunch(deps, req)) ?? (await hostRuntimeRead(deps, req))
   if (!access) {
     refuse(res, 401, 'This launch has no gateway grant here.')
     return
   }
-  deps.log?.(`${req.method ?? '?'} ${path.split('?')[0]}`)
+  deps.log?.(path.startsWith('/npm/') ? 'registry request' : 'git request')
   if (path.startsWith('/npm/')) {
     gatewayNpm(req, res, ownUrl)
     return
@@ -275,7 +275,7 @@ export function startCredentialGatewayServer(
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
     gatewayAny(deps, req, res, ownUrl).catch(() => {
       // The cause may carry provider text: only that the credential gateway failed is told.
-      deps.log?.(`${req.method ?? '?'} ${(req.url ?? '').split('?')[0]} -> gateway failure`)
+      deps.log?.('request -> gateway failure')
       if (!res.headersSent) {
         refuse(res, 502, 'The credential gateway could not reach the provider.')
       } else {
@@ -283,19 +283,17 @@ export function startCredentialGatewayServer(
       }
     })
   }
-  const server: Server = deps.tls
-    ? createTlsServer(
-        {
-          cert: deps.tls.cert,
-          key: deps.tls.key,
-          ca: deps.tls.clientCa,
-          requestCert: true,
-          rejectUnauthorized: true,
-          minVersion: 'TLSv1.3'
-        },
-        handle
-      )
-    : createServer(handle)
+  const server = createTlsServer(
+    {
+      cert: deps.tls.cert,
+      key: deps.tls.key,
+      ca: deps.tls.clientCa,
+      requestCert: true,
+      rejectUnauthorized: true,
+      minVersion: 'TLSv1.3'
+    },
+    handle
+  )
   // No route upgrades: a client asking for a WebSocket hears it at once and falls back to HTTP.
   server.on('upgrade', (_req, socket) => {
     socket.end('HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
@@ -307,9 +305,9 @@ export function startCredentialGatewayServer(
     server.listen(listen.port, listen.host, () => {
       const address = server.address()
       const port = typeof address === 'object' && address ? address.port : listen.port
-      ownUrl = `${deps.tls ? 'https' : 'http'}://${listen.host}:${port}`
+      ownUrl = `https://${listen.host.includes(':') ? `[${listen.host}]` : listen.host}:${port}`
       resolve({
-        url: `${deps.tls ? 'https' : 'http'}://${listen.host}:${port}`,
+        url: ownUrl,
         close: () => new Promise((done) => server.close(() => done()))
       })
     })

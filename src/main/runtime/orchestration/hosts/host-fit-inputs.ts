@@ -24,15 +24,25 @@ export type WorkLocality = {
 // counted as not shown in it.
 const UNSEEN_GRACE_MS = 2 * 60_000
 
+/** The work running on the host (see listActiveHostWork), each with the needs recorded for it. */
+function activeWorkWithNeeds(db: OrchestrationDb, environmentId: string) {
+  const recorded = listRecordedNeeds(db, environmentId)
+  const byKey = new Map(recorded.map((r) => [r.requestKey, r]))
+  const byDispatch = new Map(recorded.flatMap((r) => (r.dispatchId ? [[r.dispatchId, r]] : [])))
+  return listActiveHostWork(db, environmentId).map((work) => ({
+    work,
+    needs:
+      (work.requestKey ? byKey.get(work.requestKey) : undefined) ??
+      (work.dispatchId ? byDispatch.get(work.dispatchId) : undefined)
+  }))
+}
+
 /** What this coordinator's work holds on the host, and how many of its starts are unconfirmed. */
 function commitmentsFor(
   db: OrchestrationDb,
   host: PlacementCandidate,
   observedAt: string | null
 ): { commitments: HostCommitments; unconfirmedStarts: number } {
-  const recorded = listRecordedNeeds(db, host.environmentId)
-  const byKey = new Map(recorded.map((r) => [r.requestKey, r]))
-  const byDispatch = new Map(recorded.flatMap((r) => (r.dispatchId ? [[r.dispatchId, r]] : [])))
   const seenBefore = observedAt ? Date.parse(observedAt) - UNSEEN_GRACE_MS : Infinity
   const counted = new Set<string>()
   let committedRamMib = 0
@@ -42,11 +52,8 @@ function commitmentsFor(
   let unseenDiskMib = 0
   let unconfirmedStarts = 0
   // The same list the host's load counts, so every running piece counts once by its needs.
-  for (const work of listActiveHostWork(db, host.environmentId)) {
+  for (const { work, needs } of activeWorkWithNeeds(db, host.environmentId)) {
     unconfirmedStarts += work.unconfirmed ? 1 : 0
-    const needs =
-      (work.requestKey ? byKey.get(work.requestKey) : undefined) ??
-      (work.dispatchId ? byDispatch.get(work.dispatchId) : undefined)
     if (needs && counted.has(needs.requestKey)) {
       continue
     }
@@ -138,5 +145,27 @@ export function withHostFits(
       costRank: elastic.has(host.environmentId) || host.hostClass === 'ephemeral' ? 1 : 0
     }
     return { ...host, fit }
+  })
+}
+
+/**
+ * The hosts with the starts still in flight to them counted as their load. A start whose work the
+ * host already lists (e.g. its reserved remote placement) counts once, or a host reads as over its cap.
+ */
+export function withInFlight(
+  db: OrchestrationDb,
+  hosts: readonly PlacementCandidate[]
+): PlacementCandidate[] {
+  return hosts.map((host) => {
+    const listed = new Set(
+      activeWorkWithNeeds(db, host.environmentId).flatMap(({ work, needs }) => [
+        work.requestKey,
+        needs?.requestKey
+      ])
+    )
+    const held = hostHolds(host.environmentId).filter(
+      (hold) => hold.key === undefined || !listed.has(hold.key)
+    ).length
+    return { ...host, load: host.load + held }
   })
 }

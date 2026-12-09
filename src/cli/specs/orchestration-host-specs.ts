@@ -67,6 +67,24 @@ export const ORCHESTRATION_HOST_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca orchestration host-role --host build-box --worker off']
   },
   {
+    // --host names the fleet host here, not the CLI route: list such commands in hostFlagNamesFleetHost.
+    path: ['orchestration', 'host-remove'],
+    summary: 'Remove a fleet host that is gone (a joined worker, a pool pod or a paired server)',
+    usage: 'orca orchestration host-remove --host <name|id> [--force] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'host', 'force'],
+    booleanFlags: ['force'],
+    notes: [
+      'For a host that stays away, lost or left: it leaves host-list, Fleet, Workers and the Runs on choices, and its pairing goes. Its work stays in Fleet history under its name.',
+      'A joined worker removed this way cannot resume or join again; a new install joins with a new link. A pod of an on-demand pool loses its pairing and credential; its pool admits a new pod as a new host.',
+      'Refused for this coordinator, for a host whose lease is live, and for a host still running workers. In the Orca app or on a paired phone you may remove it with its workers: they are stopped here first (they show as stopped in Fleet history; one still running there is cut off). From the CLI --force is refused, and only a lost or left host (or one never seen) may be removed: an away one may be a laptop asleep.',
+      'Refused for agent sessions and paired Orcas.'
+    ],
+    examples: [
+      'orca orchestration host-remove --host pool-a-7f3c',
+      'orca orchestration host-remove --host old-laptop'
+    ]
+  },
+  {
     path: ['orchestration', 'host-list'],
     summary: 'List the hosts work can be placed on, with their settings, lease and load',
     usage: 'orca orchestration host-list [--refresh] [--json]',

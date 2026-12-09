@@ -10,6 +10,9 @@ export const HostListParams = lazyZodSchema(() =>
   z.object({ refresh: z.boolean().optional() }).strict()
 )
 
+/** The "Runs on" choices a bot or automation editor offers. */
+export const RunsOnChoicesParams = lazyZodSchema(() => z.object({}).strict())
+
 const LABEL_KEY = /^[a-z0-9][a-z0-9_.-]{0,62}$/
 const labelKey = () => z.string().regex(LABEL_KEY, 'Label keys are lowercase words')
 
@@ -32,6 +35,16 @@ export const HostSetParams = lazyZodSchema(() =>
       workerRamMib: z.number().int().min(0).max(16_777_216).nullable().optional(),
       /** Cap on the sum of workers' declared CPUs there; null: no budget. */
       workerCpu: z.number().min(0).max(4096).nullable().optional()
+    })
+    .strict()
+)
+
+/** Retires a fleet host that is not live (name or environment id); force stops its workers first. */
+export const HostRemoveParams = lazyZodSchema(() =>
+  z
+    .object({
+      host: z.string().min(1).max(256),
+      force: z.boolean().optional()
     })
     .strict()
 )

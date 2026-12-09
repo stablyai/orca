@@ -5,9 +5,8 @@ import {
   type WorkerReviewPolicyValue
 } from '../../../../shared/orchestration/worker-accounts/worker-review-policy'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { rm } from 'node:fs/promises'
 import { OrchestrationError } from '../orchestration-error'
-import { grantFile, workerAccountGrantLaunchEnv } from './worker-account-grant-store'
+import { removeStoredGrant, workerAccountGrantLaunchEnv } from './worker-account-grant-store'
 
 type ReviewRow = { review: string | null; peer: string | null }
 
@@ -147,7 +146,7 @@ export async function setWorkerReviewPolicyHere(
   const kept = new Set(params.review?.grants.map((grant) => grant.grantId) ?? [])
   for (const grant of before?.success ? before.data.grants : []) {
     if (!kept.has(grant.grantId)) {
-      await rm(grantFile(userDataPath, peerRun.peer_fingerprint, grant.grantId), { force: true })
+      await removeStoredGrant(userDataPath, peerRun.peer_fingerprint, grant.grantId)
     }
   }
   if (row.worktree_id) {

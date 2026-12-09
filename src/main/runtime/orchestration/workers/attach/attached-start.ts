@@ -18,6 +18,10 @@ import {
   type WorkerAttachRole
 } from '../../../../../shared/orchestration/workers/worker-attach-contract'
 import { attachedLaunchEnv } from './attached-git-guard'
+import {
+  clearStartingReviewCloneSource,
+  setStartingReviewCloneSource
+} from '../../../../agent-launch/trust/review-clone-trust-source'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
@@ -119,6 +123,7 @@ export async function prepareAttachedStart<
   if (role === 'reviewer' && guard) {
     const parent = await runtime.showManagedTerminalWorkspace(worktree)
     snapshot = await makeReviewerSnapshot(runtime, parent.path, guard.dirs.root)
+    setStartingReviewCloneSource(snapshot.workspaceId, worktreeId)
     worktree = `folder:${snapshot.workspaceId}`
   }
   const attachment = {
@@ -136,9 +141,15 @@ export async function prepareAttachedStart<
     params: { ...params, worktree, ...(guard ? { attachEnv: guard.env } : {}) },
     attachment,
     modeFor: (mode) => workerModeForAttachment(mode, role),
-    record: (receipt) => recordStartedAttachment(db, attachment, receipt),
+    record: (receipt) => {
+      recordStartedAttachment(db, attachment, receipt)
+      if (snapshot) {
+        clearStartingReviewCloneSource(snapshot.workspaceId)
+      }
+    },
     fail: async (error) => {
       if (snapshot) {
+        clearStartingReviewCloneSource(snapshot.workspaceId)
         await removeReviewerSnapshot(runtime, snapshot)
       }
       throw error

@@ -39,6 +39,8 @@ export function onDemandJoin(
     name: string
     podToken: string | undefined
     pendingSeats: number
+    /** Agents this pod runs at once (the pool's agents per pod for its size). */
+    slots?: number
   },
   isConnected: (tunnelId: string) => boolean
 ): OnDemandJoin | string {
@@ -86,7 +88,7 @@ export function onDemandJoin(
     pool,
     accepts: declared.accepts,
     labels: { ...declared.labels, pool },
-    maxWorkers: 1,
+    maxWorkers: join.slots ?? 1,
     releasePodToken
   }
 }

@@ -302,6 +302,9 @@ import {
   BotChats,
   BotChatsOwn,
   BotChatsSeen,
+  BotHostCopiesList,
+  BotHostCopyRef,
+  BotHostCopyRevive,
   BotMemoryEdit,
   BotMemoryForget,
   BotMemoryUndo,
@@ -816,6 +819,7 @@ import { FederationAttachStartParams } from './orchestration/orchestration-feder
 import {
   FleetComputerUseOfferParams,
   FleetEventsParams,
+  FleetHistoryParams,
   FleetHostAwayParams,
   FleetHostDrainParams,
   FleetHostMemoryParams,
@@ -849,11 +853,13 @@ import {
 } from './orchestration/orchestration-host-pool-params'
 import {
   HostListParams,
+  HostRemoveParams,
   HostRepoLinkListParams,
   HostRepoLinkParams,
   HostSetParams,
   ProjectLimitListParams,
-  ProjectLimitSetParams
+  ProjectLimitSetParams,
+  RunsOnChoicesParams
 } from './orchestration/orchestration-host-registry-params'
 import {
   AskParams,
@@ -890,6 +896,7 @@ import {
   WorkerReadParams
 } from './orchestration/orchestration-worker-control-params'
 import {
+  ChatWorkerStartParams,
   SessionArchiveDescribeParams,
   SessionArchiveImportAbortParams,
   SessionArchiveImportBeginParams,
@@ -1590,6 +1597,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
+  'bots.hostCopies.delete': BotHostCopyRef,
+  'bots.hostCopies.list': BotHostCopiesList,
+  'bots.hostCopies.revive': BotHostCopyRevive,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
   'bots.import.sources': BotImportSources,
@@ -2278,6 +2288,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.chatArchiveSeal': ChatArchiveSealParams,
   'orchestration.chatArchiveSettle': ChatArchiveSettleParams,
   'orchestration.chatMove': ChatMoveParams,
+  'orchestration.chatWorkerStart': ChatWorkerStartParams,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchLeaseResolve': DispatchLeaseResolveParams,
@@ -2295,6 +2306,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationStop': FederationDispatchParams,
   'orchestration.fleetComputerUseOffer': FleetComputerUseOfferParams,
   'orchestration.fleetEvents': FleetEventsParams,
+  'orchestration.fleetHistory': FleetHistoryParams,
   'orchestration.fleetHostAway': FleetHostAwayParams,
   'orchestration.fleetHostDrain': FleetHostDrainParams,
   'orchestration.fleetHostMemory': FleetHostMemoryParams,
@@ -2313,6 +2325,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.gateList': GateListParams,
   'orchestration.gateResolve': GateResolveParams,
   'orchestration.hostList': HostListParams,
+  'orchestration.hostRemove': HostRemoveParams,
   'orchestration.hostRepoLink': HostRepoLinkParams,
   'orchestration.hostRepoLinks': HostRepoLinkListParams,
   'orchestration.hostSet': HostSetParams,
@@ -2353,6 +2366,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.runShow': RunShowParams,
   'orchestration.runStop': RunStopParams,
   'orchestration.runUse': RunUseParams,
+  'orchestration.runsOnChoices': RunsOnChoicesParams,
   'orchestration.serverLeaseConfirmLost': ServerLeaseConfirmLostParams,
   'orchestration.serverLeaseLeave': ServerLeaseConfirmLostParams,
   'orchestration.serverLeaseList': ServerLeaseListParams,

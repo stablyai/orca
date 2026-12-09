@@ -13,7 +13,9 @@ export function fleetStateColor(
       return colors.statusAmber
     case 'lost':
       return colors.statusRed
-    default:
+    case 'away':
+    case 'left':
+    case null:
       return colors.textSecondary
   }
 }

@@ -2038,9 +2038,7 @@
         "needsYouCount": "확인 필요 {{count}}개",
         "runningCount": "{{count}}개 실행 중",
         "workersRegion": "워커",
-        "stopOnComputer": "워커는 실행 중인 컴퓨터에서 중지하거나 지우세요",
-        "stateOnHost": "{{state}} · {{host}}에서",
-        "onHost": "{{host}}에서"
+        "stopOnComputer": "워커는 실행 중인 컴퓨터에서 중지하거나 지우세요"
       }
     },
     "hostOfflineBanner": {
@@ -9135,9 +9133,6 @@
       "otherCoordinators": "다른 코디네이터",
       "pool": "풀 {{name}} · 멤버 {{n}} · 실행 중 {{load}}",
       "remoteHosts": "호스트, 워커 아님 ({{n}})"
-    },
-    "agents": {
-      "more": "외 {{n}}개"
     },
     "queuedMove": {
       "badge": "이번 턴 후 {{host}}(으)로 이동",

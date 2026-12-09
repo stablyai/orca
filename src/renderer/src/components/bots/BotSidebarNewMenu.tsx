@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Bot as BotIcon, Download, History, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -25,7 +25,8 @@ export function BotSidebarNewMenu({
   canCreateGroup,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onFromRemovedHost
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -33,6 +34,8 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  /** Set while bots of a removed fleet host are kept here, to move one back into use. */
+  onFromRemovedHost?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
@@ -103,6 +106,14 @@ export function BotSidebarNewMenu({
                 {t('bots.import.menu', 'Import from another app…')}
               </span>
             </DropdownMenuItem>
+            {onFromRemovedHost ? (
+              <DropdownMenuItem onSelect={onFromRemovedHost}>
+                <span className={BOT_MENU_ROW}>
+                  <History className="size-3.5" />
+                  {t('bots.hostHistory.menu', 'From a removed host…')}
+                </span>
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {/* A group needs two bots to talk to each other. */}

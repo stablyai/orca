@@ -95,6 +95,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'repo set',
       'repo hide',
       'repo unhide',
+      'repo remove',
       'repo set-base-ref',
       'repo search-refs'
     ],

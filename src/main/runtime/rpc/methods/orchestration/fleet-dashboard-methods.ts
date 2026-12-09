@@ -1,5 +1,6 @@
 import {
   FleetEventsParams,
+  FleetHistoryParams,
   FleetHostAwayParams,
   FleetHostDrainParams,
   FleetHostMemoryParams,
@@ -59,6 +60,20 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
           ...(params.environmentId !== undefined ? { environmentId: params.environmentId } : {})
         })
       }
+    }
+  }),
+  // Finished work and pod changes from this coordinator's own database (no host is asked).
+  defineOrchestrationMethod({
+    name: 'orchestration.fleetHistory',
+    access: { kind: 'reads', targets: {}, collection: true },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: FleetHistoryParams,
+    handler: async (params, { runtime }) => {
+      await requireFleetOn(runtime)
+      const { readFleetHistory } =
+        await import('../../../orchestration/fleet-dashboard/fleet-history')
+      return readFleetHistory(runtime, params)
     }
   }),
   defineOrchestrationStreamingMethod({

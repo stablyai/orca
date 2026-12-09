@@ -84,6 +84,22 @@ describe('placeOnHosts', () => {
     expect(!verdict.ok && verdict.reason).toContain('a is draining')
   })
 
+  it('lists a pod its pool is closing among the refusals, as a wait for room', () => {
+    const verdict = placeOnHosts(
+      [
+        host('vm', 'live', { maxWorkers: 1, load: 1 }),
+        host('pod', 'live', { hostClass: 'ephemeral', maxWorkers: 2, closing: true })
+      ],
+      { selector: { kind: 'any' }, weight: 'heavy' }
+    )
+    expect(verdict).toMatchObject({
+      ok: false,
+      reason:
+        'No host can take heavy work for --on any: vm is full (1/1 workers); pod is an on-demand pod being removed or cleaned.',
+      roomOnly: true
+    })
+  })
+
   it('never puts heavy work on the coordinator, and prefers other hosts for light work', () => {
     const coordinator = host('local', null)
     expect(placeOnHosts([coordinator], { selector: { kind: 'any' }, weight: 'heavy' }).ok).toBe(
@@ -94,6 +110,15 @@ describe('placeOnHosts', () => {
       weight: 'light'
     })
     expect(light.ok && light.ordered.map((h) => h.name)).toEqual(['b', 'local'])
+  })
+
+  it('lets heavy work wait for a full server when --on any also matches the coordinator', () => {
+    const request = { selector: { kind: 'any' } as const, weight: 'heavy' as const }
+    const full = host('box', 'live', { maxWorkers: 4, load: 4 })
+    expect(placeOnHosts([host('local', null), full], request)).toMatchObject({ roomOnly: true })
+    expect(placeOnHosts([host('local', null)], request)).toMatchObject({ roomOnly: false })
+    const noAgent = placeOnHosts([host('local', null), full], { ...request, agent: 'claude' })
+    expect(noAgent).toMatchObject({ roomOnly: false })
   })
 
   it('skips full, silent and excluded hosts and orders the rest by load', () => {

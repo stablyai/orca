@@ -97,6 +97,12 @@ export const WORKER_SETTLED_STATES: readonly WorkerDispatchState[] = [
 
 export const WORKER_RELEASABLE_STATES: readonly WorkerDispatchState[] = ['succeeded', 'failed']
 
+/** A stopped worker's process is proven gone, so its terminal closes like a finished one's; abandon hands it back. */
+export const WORKER_CLOSABLE_STATES: readonly WorkerDispatchState[] = [
+  ...WORKER_RELEASABLE_STATES,
+  'stopped'
+]
+
 // Process accounting for worker-list; deliberately independent of Task/Dispatch outcome.
 export function deriveWorkerTerminalListState(params: {
   workerState: WorkerDispatchListState
@@ -121,7 +127,7 @@ export function deriveWorkerTerminalListState(params: {
   }
   if (
     params.workerState !== 'unsupervised' &&
-    WORKER_RELEASABLE_STATES.includes(params.workerState)
+    WORKER_CLOSABLE_STATES.includes(params.workerState)
   ) {
     return 'reclaimable'
   }

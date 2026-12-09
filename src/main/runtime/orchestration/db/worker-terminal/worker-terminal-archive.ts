@@ -263,6 +263,10 @@ function retainOwnedTerminalResource(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
     const updated = database.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
     database.db.exec('COMMIT')
+    // A coordinator keep may push an older kept-open worker past the kept-open limit.
+    if (retained && updated.retained_reason === 'user_requested') {
+      database.workerTerminalAutoReleaseListener?.({ sweepKeptLimit: true })
+    }
     return retained
       ? { disposition: 'retained', resource: updated }
       : { disposition: 'release_committed', resource: updated }

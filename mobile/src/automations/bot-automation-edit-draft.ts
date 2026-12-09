@@ -8,6 +8,7 @@ import {
   isSameBotTarget,
   trimmedBotTarget
 } from '../../../src/shared/automations/bot-automation-target-edit'
+import type { AutomationRunsOn } from '../../../src/shared/automations/automation-runs-on'
 import type { MobileAutomation } from './automation-reply-schema'
 
 export type BotAutomationDraft = {
@@ -18,6 +19,8 @@ export type BotAutomationDraft = {
   /** "Only on events" (or "Never" once its events are gone): no schedule. */
   eventsOnly: boolean
   rrule: string
+  /** Its own fleet choice; null follows its agent's. */
+  runsOn: AutomationRunsOn | null
 }
 
 /** Its saved target, or null when it isn't one this build can read. */
@@ -33,7 +36,8 @@ export function botAutomationDraft(automation: MobileAutomation): BotAutomationD
     prompt: automation.prompt,
     target: savedBotTarget(automation),
     eventsOnly,
-    rrule: eventsOnly ? '0 9 * * 1-5' : automation.rrule
+    rrule: eventsOnly ? '0 9 * * 1-5' : automation.rrule,
+    runsOn: automation.runsOn ?? null
   }
 }
 
@@ -55,6 +59,17 @@ export function botAutomationUpdates(
     ...(target && !isSameBotTarget(savedBotTarget(saved) ?? undefined, target)
       ? { bot: target }
       : {}),
-    ...botSchedulePatch(draft.eventsOnly, saved, { rrule: draft.rrule, dtstart: now })
+    ...botSchedulePatch(draft.eventsOnly, saved, { rrule: draft.rrule, dtstart: now }),
+    ...runsOnPatch(saved.runsOn ?? null, draft.runsOn)
   }
+}
+
+function runsOnPatch(
+  saved: AutomationRunsOn | null,
+  draft: AutomationRunsOn | null
+): { runsOn?: AutomationRunsOn | null } {
+  if (saved?.on === draft?.on && (saved?.retries ?? 0) === (draft?.retries ?? 0)) {
+    return {}
+  }
+  return { runsOn: draft }
 }

@@ -10,6 +10,8 @@ import { AGENT_TRUST_KEYED_BY_START_FOLDER } from './execution-host-workspace-tr
 import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import { reviewCloneTrustSource } from './review-clone-trust-source'
+import { claudeTrustsWorkerTree } from './review-clone-claude-trust-carry'
 import {
   shouldPreTrustAgentWorkspace,
   resolveAgentWorkspaceTrustOwner,
@@ -25,16 +27,22 @@ export type AgentWorkspaceTrustRepoLookup = {
   getRepo?: (repoId: string) => Pick<Repo, 'agentWorkspaceTrust'> | undefined
 }
 
-/** Folder workspaces and floating terminals have no repo, so only the global setting applies. */
+/** Folder workspaces and floating terminals have no repo, so only the global setting applies; a
+ *  reviewer's clone takes the decision of the worker repo it copies. */
 export function agentWorkspaceTrustDecisionForWorkspace(
   workspaceId: string | undefined,
   store: AgentWorkspaceTrustRepoLookup | undefined
 ): AgentWorkspaceTrustDecision | undefined {
   const scope = workspaceId ? parseWorkspaceKey(workspaceId) : null
-  if (!workspaceId || scope?.type === 'folder') {
+  const worktreeId =
+    scope?.type === 'folder'
+      ? reviewCloneTrustSource(scope.folderWorkspaceId)
+      : scope?.type === 'worktree'
+        ? scope.worktreeId
+        : workspaceId
+  if (!worktreeId) {
     return undefined
   }
-  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const repoId = splitWorktreeId(worktreeId)?.repoId
   return repoId ? store?.getRepo?.(repoId)?.agentWorkspaceTrust : undefined
 }
@@ -60,42 +68,52 @@ export function applyAgentWorkspaceTrustToSpawn(
   } & AgentTrustLaunchContext
 ): Promise<void> | null {
   const trustWorkspaceId = resolveAgentWorkspaceTrustOwner(args)
-  if (
-    !args.isFreshLaunch ||
-    !shouldPreTrustAgentWorkspace(
-      args.settings?.agentWorkspaceTrustEnabled,
-      agentWorkspaceTrustDecisionForWorkspace(trustWorkspaceId, args.store)
-    )
-  ) {
-    return null
-  }
+  const decision = agentWorkspaceTrustDecisionForWorkspace(trustWorkspaceId, args.store)
+  const preTrust = shouldPreTrustAgentWorkspace(args.settings?.agentWorkspaceTrustEnabled, decision)
   const preset = isTuiAgent(args.launchAgent)
     ? TUI_AGENT_CONFIG[args.launchAgent].preflightTrust
     : undefined
-  if (!preset) {
+  if (!args.isFreshLaunch || !preset) {
     return null
   }
   const workspaceRoot = resolveTerminalWorkspacePath(
     trustWorkspaceId,
     (folderWorkspaceId) => args.store?.getFolderWorkspace(folderWorkspaceId)?.folderPath
   )
+  const writeTrust = (workspacePath: string) =>
+    applyAgentWorkspaceTrust(preset, workspacePath, {
+      env: args.env,
+      claudeAuth: args.claudeAuth,
+      wslDistro: args.wslDistro,
+      connectionId: args.connectionId,
+      codexHome: args.codexHome
+    }).then((fields) => {
+      if (fields.agentWorkspaceTrust) {
+        args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust
+      }
+    })
+  if (!preTrust) {
+    const scope = trustWorkspaceId ? parseWorkspaceKey(trustWorkspaceId) : null
+    const source = scope?.type === 'folder' ? reviewCloneTrustSource(scope.folderWorkspaceId) : null
+    const sourcePath = source ? resolveTerminalWorkspacePath(source, undefined) : null
+    // Only copies trust the user already gave the worker's tree; its remote host's config is not read here.
+    if (
+      preset !== 'claude' ||
+      decision === 'agent-asks' ||
+      !sourcePath ||
+      !workspaceRoot ||
+      args.connectionId
+    ) {
+      return null
+    }
+    return claudeTrustsWorkerTree(sourcePath, workspaceRoot, args).then((trusted) =>
+      trusted ? writeTrust(workspaceRoot) : undefined
+    )
+  }
   const workspacePath = AGENT_TRUST_KEYED_BY_START_FOLDER[preset]
     ? args.cwd || workspaceRoot
     : workspaceRoot
-  if (!workspacePath) {
-    return null
-  }
-  return applyAgentWorkspaceTrust(preset, workspacePath, {
-    env: args.env,
-    claudeAuth: args.claudeAuth,
-    wslDistro: args.wslDistro,
-    connectionId: args.connectionId,
-    codexHome: args.codexHome
-  }).then((fields) => {
-    if (fields.agentWorkspaceTrust) {
-      args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust
-    }
-  })
+  return workspacePath ? writeTrust(workspacePath) : null
 }
 
 /** Read-only Codex chats need explicit folder trust to load .codex config. */

@@ -23,6 +23,13 @@ export function assertAutomationRunContextMatchesTarget(
   }
 }
 
+/** How the automation's run sessions behave: reused, and where they run. */
+export function automationSessionFields(
+  input: Pick<RuntimeAutomationCreateInput, 'reuseSession' | 'runsOn'>
+): Pick<AutomationCreateInput, 'reuseSession' | 'runsOn'> {
+  return { reuseSession: input.reuseSession, ...(input.runsOn ? { runsOn: input.runsOn } : {}) }
+}
+
 export type RuntimeAutomationTargetResolvers = {
   showRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   showManagedWorktree: (

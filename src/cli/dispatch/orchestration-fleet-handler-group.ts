@@ -13,6 +13,7 @@ export const ORCHESTRATION_FLEET_HANDLER_GROUP: HandlerGroup = {
     'orchestration host-list',
     'orchestration host-set',
     'orchestration host-role',
+    'orchestration host-remove',
     'orchestration host-repo-link',
     'orchestration host-repo-links',
     'orchestration job-start',

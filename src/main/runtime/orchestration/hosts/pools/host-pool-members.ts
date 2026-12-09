@@ -18,6 +18,7 @@ import {
 } from './host-pool-recipe-port'
 import { ensureHostLeases } from '../host-liveness-hooks'
 import { noteRoomFreed } from '../host-placement-wait'
+import { retireFleetHost } from '../fleet-host-retirement'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -221,6 +222,15 @@ export async function destroyMember(
       member.environmentId,
       member.recipeResult
     )
+    if (member.environmentId) {
+      // Members are destroyed only with their pool; their host record goes with them.
+      // Not deferred: recipe members are paired directly (no tunnel the sweep could find), and
+      // a pool is removed, or its destroy resumed, only once none of its members runs work.
+      await retireFleetHost(runtime, member.environmentId, {
+        reason: 'pool-removed',
+        revokeInstallation: false
+      }).catch(() => undefined)
+    }
     deletePoolMember(db, member.instanceId)
     noteRoomFreed()
   } catch (error) {

@@ -17,7 +17,7 @@ import {
   type PoolSize
 } from './host-pool-limits'
 import { planAccounts, type PlanAccount } from './spread-accounts'
-import { COORDINATOR_ACCOUNT_TIERS, LOGIN_REPORTING_AGENTS } from './host-agent-fit'
+import { COORDINATOR_ACCOUNT_TIERS, reportsLogins } from './host-agent-fit'
 
 /** One piece of work to place. localityKey names the host list (with its locality) it reads. */
 export type SpreadTask = {
@@ -85,7 +85,7 @@ type Delta = { load: number; needs: WorkNeeds[] }
 
 /** The task's agent runs on one of this coordinator's accounts (it names --account). */
 function viaCoordinatorAccount(task: SpreadTask): boolean {
-  return !!task.account && !!task.agent && LOGIN_REPORTING_AGENTS.includes(task.agent)
+  return !!task.account && reportsLogins(task.agent)
 }
 
 /** A host with this plan's earlier assignments counted on it, as they will be when they start. */
@@ -273,8 +273,7 @@ export function planSpread(tasks: readonly SpreadTask[], inputs: SpreadInputs): 
     )
     const request = {
       selector: inputs.selector,
-      viaCoordinatorAccount:
-        !!task.account && !!task.agent && LOGIN_REPORTING_AGENTS.includes(task.agent),
+      viaCoordinatorAccount: !!task.account && reportsLogins(task.agent),
       weight: task.weight,
       needs: task.needs,
       agent: task.agent,

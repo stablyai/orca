@@ -19,6 +19,7 @@ import {
 import type { FleetActions } from './use-fleet-actions'
 import { FleetTrustDialog } from './FleetTrustDialog'
 import { FleetStopWorkerDialog, FleetUseAsWorkerDialog } from './FleetHostRoleDialogs'
+import { FleetHostRemoveDialog } from './FleetHostRemoveDialog'
 
 /** Whichever fleet dialog is open now. */
 export function FleetActionDialogs({
@@ -61,6 +62,8 @@ export function FleetActionDialogs({
       return <FleetUseAsWorkerDialog host={dialog.host} actions={actions} />
     case 'stopWorker':
       return <FleetStopWorkerDialog host={dialog.host} actions={actions} />
+    case 'removeHost':
+      return <FleetHostRemoveDialog host={dialog.host} actions={actions} />
     case 'suspendIdle':
       return <SuspendIdleDialog poolName={dialog.pool.pool.name} actions={actions} />
     case 'move':

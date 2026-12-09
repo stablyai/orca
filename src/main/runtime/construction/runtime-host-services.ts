@@ -317,7 +317,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly repositorySettings = new Lazy.LazyRuntimeRepositorySettingsController({
     ...this.repositoryCatalogDeps,
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
+    selectRepos: (selector) => this.selectReposBySelector(selector),
     forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
     notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options)

@@ -32783,7 +32783,6 @@
       "stateIdle": "ocioso",
       "error": "agentes não legíveis: {{reason}}",
       "bot": "bot {{name}}",
-      "more": "e mais {{n}}",
       "placed": "Workers alocados ({{n}})"
     },
     "queuedMove": {

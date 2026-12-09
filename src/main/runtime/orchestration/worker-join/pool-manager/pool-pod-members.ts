@@ -1,6 +1,12 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { PoolPodMember } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import type {
+  ObservedPoolPod,
+  PoolPodMember
+} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 import { listActiveHostWork } from '../../db/hosts/host-load'
+import { getStoredHost } from '../../db/hosts/host-registry-store'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import { activePoolMembers, type StoredJoinedWorker } from '../joined-worker-store'
 import { coordinatorWorkerTunnels } from '../coordinator-worker-tunnels-instance'
 import { isPoolManagerHost } from './pool-manager-hosts'
@@ -29,7 +35,7 @@ function parseSqlTime(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
-/** When the host's last worker finished and stayed open (its latest Dispatch succeeded); null otherwise. */
+/** When the host's latest worker finished and stayed open (its latest Dispatch succeeded); null otherwise. */
 function keptOpenSinceMs(runtime: MembersRuntime, environmentId: string): number | null {
   const row = runtime
     .getOrchestrationDb()
@@ -65,10 +71,12 @@ export function membersByPod(
     } else if (!disconnectedSince.has(worker.environmentId)) {
       disconnectedSince.set(worker.environmentId, nowMs)
     }
+    const agents = listActiveHostWork(db, worker.environmentId).length
     byName.set(worker.name, {
       connected,
       disconnectedSinceMs: disconnectedSince.get(worker.environmentId) ?? null,
-      busy: listActiveHostWork(db, worker.environmentId).length > 0,
+      busy: agents > 0,
+      agents,
       keptOpenSinceMs: keptOpenSinceMs(runtime, worker.environmentId)
     })
     envByName.set(worker.name, worker.environmentId)
@@ -80,4 +88,32 @@ export function membersByPod(
     }
   }
   return { byName, envByName }
+}
+
+/** A joined pod's agent limit follows the pool's setting (an edit applies without a rejoin). */
+function syncPodHostSlots(db: OrchestrationDb, environmentId: string, slots: number): void {
+  const stored = getStoredHost(db, environmentId)
+  if (!stored || stored.maxWorkers === slots) {
+    return
+  }
+  db.db
+    .prepare(
+      `UPDATE host_registry SET max_workers = ?, updated_at = datetime('now') WHERE environment_id = ?`
+    )
+    .run(slots, environmentId)
+}
+
+/** Each joined pod's agent limit follows the pool's agents per pod for its size. */
+export function syncPodsSlots(
+  db: OrchestrationDb,
+  pods: readonly ObservedPoolPod[],
+  envByName: Map<string, string>,
+  agentsPerPod: number | null
+): void {
+  for (const pod of pods) {
+    const environmentId = envByName.get(pod.name)
+    if (environmentId) {
+      syncPodHostSlots(db, environmentId, podSlots(pod.size, agentsPerPod))
+    }
+  }
 }

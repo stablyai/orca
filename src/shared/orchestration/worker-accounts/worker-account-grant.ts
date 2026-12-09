@@ -11,6 +11,14 @@ export function isWorkerAccountAgent(
   return WORKER_ACCOUNT_AGENTS.some((known) => known === agent)
 }
 
+/** The login an agent runs on: Claude Agent Teams is Claude Code, so it takes Claude's. */
+export function workerAccountAgentOf(agent: string | null | undefined): WorkerAccountAgent | null {
+  if (agent === 'claude-agent-teams') {
+    return 'claude'
+  }
+  return isWorkerAccountAgent(agent) ? agent : null
+}
+
 /** `--account`: the coordinator's selected account, the one with the most usage left, or an id. */
 export const WORKER_ACCOUNT_SELECTED = 'selected'
 export const WORKER_ACCOUNT_SPREAD = 'spread'

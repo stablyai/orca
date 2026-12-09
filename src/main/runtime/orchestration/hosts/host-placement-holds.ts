@@ -1,5 +1,4 @@
 import { noteRoomFreed } from './host-placement-wait'
-import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
 import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
 
 /** One start placed but not yet recorded on its host, with what it declared it needs. */
@@ -53,7 +52,7 @@ export function heldPlaces(environmentId: string): number {
   return inFlight.get(environmentId)?.length ?? 0
 }
 
-/** The holds on this host now, for its commitments. */
+/** The holds on this host now, for its load and commitments. */
 export function hostHolds(environmentId: string): readonly PlacementHold[] {
   return inFlight.get(environmentId) ?? []
 }
@@ -61,14 +60,6 @@ export function hostHolds(environmentId: string): readonly PlacementHold[] {
 /** Every hold now, on any host. */
 export function allHolds(): readonly PlacementHold[] {
   return [...inFlight.values()].flat()
-}
-
-/** The hosts with the starts still in flight to them counted as their load. */
-export function withInFlight(hosts: readonly PlacementCandidate[]): PlacementCandidate[] {
-  return hosts.map((host) => ({
-    ...host,
-    load: host.load + heldPlaces(host.environmentId)
-  }))
 }
 
 /** One placement decides at a time, so each sees the holds of those before it. */

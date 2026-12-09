@@ -1,7 +1,12 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { HostSelector } from '../../../../../shared/orchestration/hosts/host-selector'
 import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import type { WorkNeeds } from '../../../../../shared/orchestration/hosts/host-resources-contract'
+import {
+  workNeeds,
+  type WorkNeeds
+} from '../../../../../shared/orchestration/hosts/host-resources-contract'
+import type { PoolSize } from '../../../../../shared/orchestration/hosts/host-pool-limits'
+import type { PlanPool } from '../../../../../shared/orchestration/hosts/spread-planner'
 import type {
   JoinablePool,
   JoinablePoolSize
@@ -9,12 +14,14 @@ import type {
 import {
   onDemandSettings,
   podSizeForStart,
+  podSlots,
   poolMode,
   POD_OVERHEAD_MIB,
   type StartSizeSource
 } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
-import { getJoinablePool } from '../../db/hosts/joinable-pool-store'
-import { requestPoolPod } from './on-demand-pool-controller'
+import { getJoinablePool, listJoinablePools } from '../../db/hosts/joinable-pool-store'
+import { poolManagerStatus, requestPoolPod } from './on-demand-pool-controller'
+import { poolAgentsPerPod } from './pool-pod-slots'
 
 /** How long a start on an on-demand pool waits for its pod when it named no --queue-ms. */
 export const ON_DEMAND_DEFAULT_WAIT_MS = 10 * 60_000
@@ -70,6 +77,52 @@ export function askOnDemandPod(
   }
 }
 
+/**
+ * On-demand pools as a spread plan may grow them: each new pod is a member of the size a start of
+ * that weight gets, within the pool's max pods and its CPU and memory totals.
+ */
+export function onDemandPlanPools(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+): PlanPool[] {
+  return listJoinablePools(runtime.getOrchestrationDb())
+    .filter((pool) => poolMode(pool) === 'on-demand')
+    .map((pool) => {
+      const settings = onDemandSettings(pool)
+      const status = poolManagerStatus(pool.name)
+      const pods = (status?.pods ?? []).filter((pod) => pod.state !== 'failed')
+      const left = (cap: number | null, pick: (size: JoinablePoolSize) => number) =>
+        cap === null ? null : pods.reduce((room, pod) => room - pick(pod.size), cap)
+      const sizes: Partial<Record<WorkWeight, PoolSize>> = Object.fromEntries(
+        pool.accepts.map((weight) => {
+          const size = podSizeForStart(workNeeds({ weight }), {}, pool.size, settings.maxSize)
+          return [weight, { recipeId: '', recipeFingerprint: '', ...size }]
+        })
+      )
+      return {
+        name: pool.name,
+        trust: pool.trust,
+        accepts: pool.accepts,
+        labels: pool.labels,
+        sizes,
+        maxMembers: settings.maxPods,
+        memberMaxWorkers: podSlots(pool.size, poolAgentsPerPod(pool)),
+        members: [],
+        activeMembers: pods.length,
+        suspended: {},
+        headroom: {
+          cpu: left(settings.totalCpu, (size) => size.cpu),
+          memoryMib: left(settings.totalMemoryMib, (size) => size.memoryMib),
+          ephemeralMib: null,
+          pods: null,
+          volumes: null
+        },
+        ...(status?.connected
+          ? {}
+          : { growthBlocked: `pool ${pool.name}: its manager is not connected` })
+      }
+    })
+}
+
 const WAKE_TIMEOUT_MS = 5 * 60_000
 const WAKE_POLL_MS = 2_000
 
@@ -92,9 +145,9 @@ export async function wakeOnDemandMember(
   }
   const { settlePoolDemand, poolManagerStatus } = await import('./on-demand-pool-controller')
   // Volumes exist only when the running chart keeps them, whatever the pool's edited settings say.
-  const persistence =
-    poolManagerStatus(pool.name)?.chart?.persistence ?? pool.persistentStorage === true
-  if (!persistence || isConnected(worker.tunnelId)) {
+  const chart = poolManagerStatus(pool.name)?.chart
+  const persistence = chart?.persistence ?? pool.persistentStorage === true
+  if (!persistence || chart?.volumeRetire === 'delete' || isConnected(worker.tunnelId)) {
     return
   }
   const key = `wake:${environmentId}`

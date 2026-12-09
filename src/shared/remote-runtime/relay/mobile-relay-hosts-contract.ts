@@ -25,6 +25,8 @@ export type MobileRelayHost = {
   rowChanges?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
   managedOverSsh?: true
+  /** Bots the desktop knows this server holds (0: none); absent from an older desktop, which can't tell. */
+  bots?: number
   /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
   wsl?: {
     distro: string

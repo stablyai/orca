@@ -81,7 +81,13 @@ export type ListedHostBots = {
 export type HostBotListing =
   | ListedHostBots
   | { kind: 'update-needed'; hostId: ExecutionHostId; hostLabel: string }
-  | { kind: 'unreachable'; hostId: ExecutionHostId; hostLabel: string }
+  | {
+      kind: 'unreachable'
+      hostId: ExecutionHostId
+      hostLabel: string
+      /** Known to hold no bots, so it says nothing (a gone pool pod would otherwise linger here). */
+      noBots?: true
+    }
   | { kind: 'read-failed'; hostId: ExecutionHostId; hostLabel: string }
 
 /** Merges a fresh listing into the previous list, retaining groups/thread facts only for the same installation. */
@@ -124,6 +130,12 @@ export function serverHostDownWord(host: MobileRelayHost, t: Translate): string 
   )
 }
 
+/** A down server is known to hold no bots when its desktop says so (an older desktop can't) and this
+ *  phone's last read of it listed none. */
+export function holdsNoBots(desktopCount: number | undefined, lastListed = 0): boolean {
+  return desktopCount !== undefined && desktopCount === 0 && lastListed === 0
+}
+
 export function botsOfflineWord(t: Translate): string {
   return t('bots.list.offline', 'Offline')
 }
@@ -156,7 +168,17 @@ export function shownHostBotListings(
       return [kept]
     }
     // A server that is up but whose read failed keeps its folders in Projects and reads again.
-    return host.health === 'available' ? [] : [{ kind: 'unreachable', ...named }]
+    if (host.health === 'available') {
+      return []
+    }
+    const lastBots = last?.kind === 'listed' ? last.bots.length : 0
+    return [
+      {
+        kind: 'unreachable',
+        ...named,
+        ...(holdsNoBots(host.bots, lastBots) ? { noBots: true } : {})
+      }
+    ]
   })
   return [...(local ? [local] : []), ...servers]
 }

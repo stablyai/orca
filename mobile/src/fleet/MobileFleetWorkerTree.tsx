@@ -23,7 +23,6 @@ import {
   fleetWorkersText
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
 import {
-  fleetAgentActivityLabel,
   fleetAgentsSummary,
   type FleetHostAgents
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
@@ -46,13 +45,13 @@ import type { FleetCoordinatorChoice } from './use-fleet-coordinator-choices'
 import type { FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { fleetHostLowDisk, MobileLowDiskChip } from './MobileFleetLowDisk'
-
-const AGENT_ROWS = 25
+import { MobileFleetSelfHost } from './MobileFleetSelfHost'
 
 /** The Hosts tab as a tree: this coordinator and its room, its workers by machine and by pool,
  *  then the other coordinators this phone reads, each opening its own Fleet. */
 export function MobileFleetWorkerTree({
   snapshot,
+  selfKey,
   hostName,
   joined,
   actions,
@@ -64,6 +63,8 @@ export function MobileFleetWorkerTree({
   onOpenReclaim
 }: {
   snapshot: FleetSnapshot
+  /** The paired host this Fleet belongs to, so each coordinator remembers its own open rows. */
+  selfKey: string
   /** What this coordinator's own runtime lists running; null until read. */
   agents: FleetHostAgents | null
   hostName: string
@@ -103,59 +104,28 @@ export function MobileFleetWorkerTree({
   return (
     <View>
       <SectionHeader first title={hostName} />
-      <ListGroup>
-        <ListRow
-          title={fleetCoordinatorLabel(t, snapshot.coordinator, nowMs)}
-          subtitle={
-            self
-              ? [
-                  t('fleet.host.version', 'Orca {{version}}', {
-                    version: self.facts?.appVersion ?? t('fleet.notAvailable', 'not available')
-                  }),
-                  agents ? fleetAgentsSummary(t, agents) : null,
-                  fleetUsageLine(t, self),
-                  fleetWorkersText(t, self)
-                ]
-                  .filter((part): part is string => part !== null)
-                  .join(' · ')
-              : undefined
-          }
-          accessory={self ? lowDisk(self, hostName) : undefined}
-          navigates={onOpenUsage !== null}
-          onPress={onOpenUsage ? () => onOpenUsage({ id: 'local', name: hostName }) : undefined}
-        />
-        {onOpenReclaim ? (
-          <ListRow
-            title={t('fleet.action.freeUpSpace', 'Free up space…')}
-            accent
-            onPress={() => onOpenReclaim({ id: 'local', name: hostName })}
-          />
-        ) : null}
-        {(agents?.agents ?? []).slice(0, AGENT_ROWS).map((agent) => (
-          <ListRow
-            key={agent.key}
-            title={agent.title}
-            subtitle={[agent.agent, agent.workspace || null, agent.bot]
-              .filter((part): part is string => part !== null)
-              .join(' · ')}
-            value={fleetAgentActivityLabel(t, agent.activity)}
-            valueColor={
-              agent.activity === 'working'
-                ? colors.statusGreen
-                : agent.activity === 'waiting'
-                  ? colors.statusAmber
-                  : colors.textSecondary
-            }
-          />
-        ))}
-        {(agents?.agents.length ?? 0) > AGENT_ROWS ? (
-          <ListRow
-            title={t('fleet.agents.more', 'and {{n}} more', {
-              n: (agents?.agents.length ?? 0) - AGENT_ROWS
-            })}
-          />
-        ) : null}
-      </ListGroup>
+      <MobileFleetSelfHost
+        expansionKey={`${selfKey}:local`}
+        title={fleetCoordinatorLabel(t, snapshot.coordinator, nowMs)}
+        subtitle={
+          self
+            ? [
+                t('fleet.host.version', 'Orca {{version}}', {
+                  version: self.facts?.appVersion ?? t('fleet.notAvailable', 'not available')
+                }),
+                agents ? fleetAgentsSummary(t, agents) : null,
+                fleetUsageLine(t, self),
+                fleetWorkersText(t, self)
+              ]
+                .filter((part): part is string => part !== null)
+                .join(' · ')
+            : undefined
+        }
+        lowDisk={self ? lowDisk(self, hostName) : undefined}
+        agents={agents}
+        onOpenUsage={onOpenUsage ? () => onOpenUsage({ id: 'local', name: hostName }) : null}
+        onOpenReclaim={onOpenReclaim ? () => onOpenReclaim({ id: 'local', name: hostName }) : null}
+      />
       <WorkerPart
         title={t('fleet.tree.machines', 'VMs and machines ({{n}})', {
           n: tree.machines.reduce((n, g) => n + g.entries.length, 0)

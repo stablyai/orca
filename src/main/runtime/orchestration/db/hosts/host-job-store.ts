@@ -173,7 +173,8 @@ export function updateHostJob(
       change.hostIncarnation ?? null,
       change.exitCode ?? null,
       change.error ?? null,
-      change.state === 'running' ? 1 : 0,
+      // Running again or exited, an earlier try's error no longer says anything about the job.
+      change.state === 'running' || change.state === 'exited' ? 1 : 0,
       ends ? 1 : 0,
       jobId
     )

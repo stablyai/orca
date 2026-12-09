@@ -1,4 +1,12 @@
 {{- if eq .Values.mode "on-demand" }}
+{{- $onRetire := .Values.persistence.onRetire | default "reuse" }}
+{{- if not (has $onRetire (list "reuse" "delete")) }}
+{{- fail "persistence.onRetire must be reuse or delete" }}
+{{- end }}
+{{- $agentsPerPod := int (.Values.agentsPerPod | default 0) }}
+{{- if or (lt $agentsPerPod 0) (gt $agentsPerPod 16) }}
+{{- fail "agentsPerPod must be empty (Auto) or 1 to 16" }}
+{{- end }}
 {{- if not .Values.join.existingSecret }}
 {{- $_ := required "on-demand mode needs join.managerLink (the manager's own link): copy the install command from Orca again" .Values.join.managerLink }}
 {{- end }}
@@ -146,7 +154,7 @@ spec:
                   fieldPath: metadata.name
             # What this install runs with; Orca shows "Needs helm upgrade" when its settings differ.
             - name: ORCA_POOL_CHART_VALUES
-              value: {{ dict "image" (include "orca-worker-pool.image" .) "chartVersion" .Chart.Version "persistence" .Values.persistence.enabled "storageClass" .Values.persistence.storageClass "storageGib" (trimSuffix "Gi" (toString .Values.persistence.size) | atoi) "managerCpu" (include "orca-worker-pool.cpuCores" .Values.manager.resources.requests.cpu | float64) "managerMemoryMib" (include "orca-worker-pool.memoryMib" .Values.manager.resources.requests.memory | atoi) "networkPolicy" .Values.networkPolicy.enabled | toJson | quote }}
+              value: {{ dict "image" (include "orca-worker-pool.image" .) "chartVersion" .Chart.Version "persistence" .Values.persistence.enabled "volumeRetire" $onRetire "agentsPerPod" $agentsPerPod "storageClass" .Values.persistence.storageClass "storageGib" (trimSuffix "Gi" (toString .Values.persistence.size) | atoi) "managerCpu" (include "orca-worker-pool.cpuCores" .Values.manager.resources.requests.cpu | float64) "managerMemoryMib" (include "orca-worker-pool.memoryMib" .Values.manager.resources.requests.memory | atoi) "networkPolicy" .Values.networkPolicy.enabled | toJson | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

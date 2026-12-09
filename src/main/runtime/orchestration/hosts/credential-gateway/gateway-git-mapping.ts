@@ -5,6 +5,7 @@ import {
   answeredWorktreeBranch,
   answeredWorktreeId
 } from '../../federation/remote-owned/remote-owned-answers'
+import { seedingHostRepos } from '../host-job-seed-state'
 
 /**
  * The coordinator's own checkout the owner linked a host's repository to; null leaves that work
@@ -118,7 +119,12 @@ export async function gatewayHostDispatches(
   )
   return {
     peerFingerprint: server.peerFingerprint,
-    work: [...placed, ...(await restoringWork(environmentId))]
+    work: [
+      ...placed,
+      // A pool pod cloning a waiting job's repo before the job runs.
+      ...seedingHostRepos(environmentId).map((hostRepo) => ({ hostRepo, callerWorktree: null })),
+      ...(await restoringWork(environmentId))
+    ]
   }
 }
 

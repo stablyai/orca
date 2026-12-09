@@ -49,6 +49,7 @@ export type FleetSheet =
   | { kind: 'project'; project: FleetProjectLimit }
   | { kind: 'useAsWorker'; host: FleetHost }
   | { kind: 'stopWorker'; host: FleetHost }
+  | { kind: 'removeHost'; host: FleetHost }
 
 function budgetParams(host: string, field: BudgetField, value: number | null) {
   switch (field) {

@@ -52,7 +52,14 @@ export const WorkerTransferBasesParams = lazyZodSchema(() =>
 )
 
 export const WorkerTransferHavesParams = lazyZodSchema(() =>
-  z.object({ dispatch: Id().nullable(), commits: z.array(Sha()).max(16) }).strict()
+  z
+    .object({
+      dispatch: Id().nullable(),
+      commits: z.array(Sha()).max(16),
+      /** A move's target project: answer for its repository, fetching from its remotes first. */
+      repo: z.string().min(1).optional()
+    })
+    .strict()
 )
 
 export const WorkerTransferPackParams = lazyZodSchema(() =>

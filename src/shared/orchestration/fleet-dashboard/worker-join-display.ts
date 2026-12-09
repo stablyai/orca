@@ -92,7 +92,7 @@ function onDemandLines(details: JoinablePoolDetails): string[] {
   const manager = details.manager ?? null
   const counts = manager?.counts
   return [
-    'mode: on-demand (one pod per worker)',
+    'mode: on-demand',
     `minIdle: ${settings.minIdle}`,
     `maxPods: ${settings.maxPods}`,
     `idleTimeoutMinutes: ${settings.idleTimeoutMinutes}`,
@@ -105,7 +105,7 @@ function onDemandLines(details: JoinablePoolDetails): string[] {
       : []),
     ...(manager?.pods ?? []).map(
       (pod) =>
-        `- ${pod.name}: ${pod.size.cpu} CPU, ${pod.size.memoryMib} MiB, ${pod.state}${pod.problem ? ` (${pod.problem})` : ''}`
+        `- ${pod.name}: ${pod.size.cpu} CPU, ${pod.size.memoryMib} MiB, ${pod.slots ? `${pod.agents ?? 0}/${pod.slots} agents, ` : ''}${pod.state}${pod.problem ? ` (${pod.problem})` : ''}`
     ),
     ...(details.needsHelmUpgrade?.length
       ? [`needsHelmUpgrade: ${details.needsHelmUpgrade.join(', ')}`]
@@ -132,11 +132,18 @@ export function joinablePoolRowValue(t: FleetTranslate, details: JoinablePoolDet
     max: onDemandSettings(details.pool).maxPods,
     queued: 0
   }
-  return t(
+  const short = t(
     'fleet.join.ondemand.short',
     '{{busy}} busy · {{idle}} idle · {{starting}} starting / {{max}}',
     counts
   )
+  const live = (details.manager?.pods ?? []).filter((pod) => pod.state !== 'failed' && pod.slots)
+  if (live.length === 0) {
+    return short
+  }
+  const slots = live.reduce((sum, pod) => sum + (pod.slots ?? 0), 0)
+  const used = live.reduce((sum, pod) => sum + (pod.agents ?? 0), 0)
+  return `${short} · ${t('fleet.join.ondemand.agentsShort', '{{used}}/{{slots}} agents', { used, slots })}`
 }
 
 /** Every pool the coordinator has, as desktop Fleet counts them: its host pools and joinable pools. */

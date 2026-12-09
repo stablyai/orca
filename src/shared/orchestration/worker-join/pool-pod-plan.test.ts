@@ -29,12 +29,14 @@ const idle: PoolPodMember = {
   connected: true,
   disconnectedSinceMs: null,
   busy: false,
+  agents: 0,
   keptOpenSinceMs: null
 }
 const busy: PoolPodMember = {
   connected: true,
   disconnectedSinceMs: null,
   busy: true,
+  agents: 1,
   keptOpenSinceMs: null
 }
 
@@ -47,11 +49,99 @@ function input(over: Partial<PoolPlanInput>): PoolPlanInput {
     members: new Map(),
     demands: [],
     nowMs: NOW,
+    agentsPerPod: 1,
     ...over
   }
 }
 
 describe('planPoolPods', () => {
+  it('fills free agent slots before making a pod, then makes one for the overflow', () => {
+    const settings = { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 0, maxPods: 5 }
+    const demand = (key: string, ago: number) => ({
+      key,
+      size: DEF,
+      sinceMs: NOW - ago,
+      volume: null
+    })
+    const fresh = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        demands: [demand('s1', 4), demand('s2', 3), demand('s3', 2), demand('s4', 1)]
+      })
+    )
+    expect(fresh.create.map((c) => c.demand)).toEqual(['s1', 's4'])
+    // Next step: s1's pod is starting and holds s2 and s3; s4 has its own.
+    const next = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        pods: [
+          pod('p1', { phase: 'starting', demand: 's1' }),
+          pod('p2', { phase: 'starting', demand: 's4' })
+        ],
+        demands: [demand('s1', 4), demand('s2', 3), demand('s3', 2), demand('s4', 1)]
+      })
+    )
+    expect(next.create).toEqual([])
+    // A busy pod with a free slot takes a start; a full one does not.
+    const busyPods = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        pods: [pod('full'), pod('half')],
+        members: new Map([
+          ['full', { ...busy, agents: 3 }],
+          ['half', { ...busy, agents: 2 }]
+        ]),
+        demands: [demand('s5', 2), demand('s6', 1)]
+      })
+    )
+    expect(busyPods.create.map((c) => c.demand)).toEqual(['s6'])
+    expect(busyPods.delete).toEqual([])
+  })
+  it('counts free agent slots toward min idle: no warm pod while a running pod has room', () => {
+    const settings = { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 2, maxPods: 5 }
+    const withRoom = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        pods: [pod('busy'), pod('warm')],
+        members: new Map([
+          ['busy', { ...busy, agents: 1 }],
+          ['warm', idle]
+        ])
+      })
+    )
+    expect(withRoom.create).toEqual([])
+    expect(withRoom.delete).toEqual([
+      { name: 'warm', reason: 'more idle pods than the pool keeps' }
+    ])
+    // One slot left: a warm pod is kept (adding three), none is made.
+    const oneLeft = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        pods: [pod('busy'), pod('warm')],
+        members: new Map([
+          ['busy', { ...busy, agents: 2 }],
+          ['warm', idle]
+        ])
+      })
+    )
+    expect(oneLeft.create).toEqual([])
+    expect(oneLeft.delete).toEqual([])
+    // A full pod: a warm pod is made.
+    const full = planPoolPods(
+      input({
+        settings,
+        agentsPerPod: 3,
+        pods: [pod('busy')],
+        members: new Map([['busy', { ...busy, agents: 3 }]])
+      })
+    )
+    expect(full.create).toEqual([{ size: DEF, demand: null, volume: null }])
+  })
   it('keeps min idle warm pods and creates them up to max pods', () => {
     const plan = planPoolPods(input({ settings: { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 2 } }))
     expect(plan.create).toEqual([
@@ -231,5 +321,25 @@ describe('podSizeForStart', () => {
       memoryMib: 2048,
       ephemeralMib: 10240
     })
+  })
+  it('reuses a free kept volume before making one, never a mounted or awaited one', () => {
+    // vol-a is mounted by a warm pod being made: the first fresh start takes that pod.
+    const plan = planPoolPods(
+      input({
+        settings: { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 0, maxPods: 5 },
+        persistence: true,
+        pods: [pod('vol-a', { volume: 'vol-a', phase: 'starting' })],
+        demands: [
+          { key: 's1', size: DEF, sinceMs: NOW - 3, volume: 'vol-b' },
+          { key: 's2', size: DEF, sinceMs: NOW - 2, volume: null },
+          { key: 's3', size: DEF, sinceMs: NOW - 1, volume: null }
+        ],
+        freeVolumes: ['vol-a', 'vol-b', 'vol-c']
+      })
+    )
+    expect(plan.create.map((c) => [c.demand, c.volume])).toEqual([
+      ['s1', 'vol-b'],
+      ['s3', 'vol-c']
+    ])
   })
 })

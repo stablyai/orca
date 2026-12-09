@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -31,14 +31,18 @@ function userData(): string {
 
 it('launches only the account a grant names, from private files outside the worktree', async () => {
   const data = userData()
-  const token = 'test-setup-token-0123456789abcdef'
+  const credential = {
+    kind: 'credential-gateway-launch' as const,
+    token: 'ocg_fixture0123456789abcdefghijklmnopqrstuvwxyz',
+    gatewayUrl: 'https://gateway.example.test'
+  }
   await putWorkerAccountGrant(
     data,
     {
       grantId: 'grant-0001',
       agent: 'claude',
       accountId: 'acct-a',
-      credential: { kind: 'claude-setup-token', token }
+      credential
     },
     PEER
   )
@@ -51,20 +55,7 @@ it('launches only the account a grant names, from private files outside the work
     },
     PEER
   )
-  expect(env).toEqual({
-    ORCA_LAUNCH_CLAUDE_CONFIG_DIR: join(
-      data,
-      'worker-account-grants',
-      'peers',
-      PEER,
-      'claude-home'
-    ),
-    ORCA_LAUNCH_ACCOUNT_GRANT: 'grant-0001@peer-a'
-  })
-  if (process.platform !== 'win32') {
-    const file = join(data, 'worker-account-grants', 'peers', PEER, 'grants', 'grant-0001.json')
-    expect(statSync(file).mode & 0o077).toBe(0)
-  }
+  expect(env.ANTHROPIC_BASE_URL).toBe('https://gateway.example.test/anthropic')
   // A start naming another account, or another agent, never runs on this login.
   await expect(
     workerAccountGrantLaunchEnv(
@@ -104,30 +95,30 @@ it('launches only the account a grant names, from private files outside the work
         grantId: 'grant-0001',
         agent: 'claude',
         accountId: 'acct-b',
-        credential: { kind: 'claude-setup-token', token }
+        credential
       },
       PEER
     )
   ).rejects.toThrow(/already exists/)
-  // A login of the wrong kind is refused before anything is written.
+  // A paired coordinator cannot install a direct provider login.
   await expect(
     putWorkerAccountGrant(
       data,
       {
         grantId: 'grant-0002',
-        agent: 'codex',
+        agent: 'claude',
         accountId: 'acct-a',
-        credential: { kind: 'claude-setup-token', token }
+        credential: { kind: 'claude-setup-token', token: 'fixture-provider-credential' }
       },
       PEER
     )
-  ).rejects.toThrow(/cannot run codex/)
+  ).rejects.toThrow(/only HTTPS credential gateway grants/)
   await expect(
     workerAccountGrantLaunchEnv(
       data,
       {
         grantId: 'grant-0002',
-        agent: 'codex',
+        agent: 'claude',
         accountId: 'acct-a'
       },
       PEER

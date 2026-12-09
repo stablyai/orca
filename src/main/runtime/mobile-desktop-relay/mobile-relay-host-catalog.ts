@@ -86,6 +86,8 @@ export class MobileRelayHostCatalog {
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
+      /** Bots each paired server holds, by environment id; null when this desktop can't tell. */
+      hostBotCounts?: () => ReadonlyMap<string, number> | null
       now?: () => number
     }
   ) {}
@@ -205,33 +207,13 @@ export class MobileRelayHostCatalog {
   }
 
   private async describe(): Promise<MobileRelayHostsListResult> {
-    return {
-      hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh,
-          wsl
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {}),
-          ...(wsl ? { wsl } : {})
-        })
-      )
-    }
+    const described = await describeRelayHosts(
+      this.options.hosts,
+      this.options.hostLabelOverrides(),
+      this.options.hostBotCounts?.()
+    )
+    // Phones get the host as described, without the desktop's own pairing identity.
+    return { hosts: described.map(({ environmentId: _id, identity: _identity, ...host }) => host) }
   }
 
   private rowsAnnouncer: RelayHostRowsAnnouncer | null = null

@@ -3,7 +3,7 @@ import type { OrchestrationWorkerServer } from '../federation/environment-transp
 import type { HostPlacementPin } from '../db/hosts/host-placement-store'
 import { OrchestrationError } from '../orchestration-error'
 import {
-  LOGIN_REPORTING_AGENTS,
+  reportsLogins,
   missingOwnLoginRefusal,
   namedHostLoginRefusal
 } from '../../../../shared/orchestration/hosts/host-agent-fit'
@@ -86,7 +86,7 @@ export async function checkStartTarget(
     refuseUntrustedHost(runtime, server)
   }
   const agent = options.agent
-  if (agent && LOGIN_REPORTING_AGENTS.includes(agent)) {
+  if (agent && reportsLogins(agent)) {
     const [hosts, coordinatorLogins] = await Promise.all([
       listRegisteredHosts(runtime, { refresh: 'never', logins: true }),
       readLocalLogins()

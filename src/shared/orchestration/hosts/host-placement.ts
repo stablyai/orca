@@ -16,6 +16,8 @@ export type PlacementCandidate = HostWithLogins & {
   probeError: string | null
   /** Resources, commitments, locality and cost; absent where placement checks workers only. */
   fit?: HostFit
+  /** An on-demand pod its pool is removing or cleaning: it takes nothing new. */
+  closing?: boolean
 }
 
 export type PlacementRequest = {
@@ -46,7 +48,7 @@ export type PlacementConsidered = {
 
 export type PlacementVerdict =
   | { ok: true; ordered: PlacementCandidate[]; considered: PlacementConsidered[] }
-  /** roomOnly: every matching host was refused only for lack of room, which may come back. */
+  /** roomOnly: some matching host was refused only for lack of room, which may come back. */
   | { ok: false; reason: string; considered: PlacementConsidered[]; roomOnly?: boolean }
 
 /**
@@ -90,6 +92,10 @@ function refusal(
   if (host.draining) {
     return { why: 'is draining', room: false }
   }
+  if (host.closing) {
+    // A cleaned pod takes work again, and a removed one makes room for a new pod.
+    return { why: 'is an on-demand pod being removed or cleaned', room: true }
+  }
   const role = fleetRoleRefusal(host)
   if (role) {
     return { why: role, room: false }
@@ -108,10 +114,7 @@ function refusal(
         : `does not accept ${request.weight} work`
     return { why, room: false }
   }
-  const noRoom = roomRefusal(host, request)
-  if (noRoom) {
-    return { why: noRoom, room: true }
-  }
+  // Agent before room: a full host that can never run the agent must not make a start queue.
   const agent = request.agent
     ? agentRefusal(
         host,
@@ -121,7 +124,11 @@ function refusal(
         request.viaCoordinatorAccount === true
       )
     : null
-  return agent ? { why: agent, room: false } : null
+  if (agent) {
+    return { why: agent, room: false }
+  }
+  const noRoom = roomRefusal(host, request)
+  return noRoom ? { why: noRoom, room: true } : null
 }
 
 function utilization(host: PlacementCandidate): number {
@@ -184,7 +191,7 @@ export function placeOnHosts(
   const considered: PlacementConsidered[] = []
   const reasons: string[] = []
   const eligible: PlacementCandidate[] = []
-  let roomOnly = true
+  let roomOnly = false
   for (const host of matching) {
     const refused = refusal(host, request, hosts)
     considered.push({
@@ -196,7 +203,8 @@ export function placeOnHosts(
     if (refused === null) {
       eligible.push(host)
     } else {
-      roomOnly &&= refused.room
+      // A full host may free up even when others refuse for good (the coordinator takes no heavy work).
+      roomOnly ||= refused.room
       reasons.push(`${host.name} ${refused.why}`)
     }
   }

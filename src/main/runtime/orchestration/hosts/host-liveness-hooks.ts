@@ -2,6 +2,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { listOpenHostJobs } from '../db/hosts/host-job-store'
 import { listPoolMembers } from '../db/hosts/host-pool-store'
 import { parkedPoolPods } from '../worker-join/pool-manager/parked-pool-pods'
+import { deleteServerLease } from '../db/federation/federation-lease-store'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 
 /** A runtime that may carry the liveness lease monitor (absent in builds without it). */
@@ -90,6 +91,16 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
 }
 
 const SLEEPING: ReadonlySet<string> = new Set(['suspending', 'suspended', 'resuming'])
+
+/** A retired host leaves liveness for good: the monitor drops its lease and never probes it again. */
+export function forgetHostLease(runtime: LivenessRuntime, environmentId: string): void {
+  const forget = bound<string>(monitorOf(runtime), 'forgetServer')
+  if (forget) {
+    forget(environmentId)
+  } else {
+    deleteServerLease(runtime.getOrchestrationDb(), environmentId)
+  }
+}
 
 /** Starts liveness's probe loop now (e.g. a job just started on a server it was not watching). */
 export function ensureHostLeases(runtime: LivenessRuntime): void {

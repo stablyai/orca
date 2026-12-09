@@ -5,6 +5,7 @@ import {
   DEFAULT_ON_DEMAND_SETTINGS,
   RECOMMENDED_POD_SIZE,
   onDemandSettings,
+  podSlots,
   poolMode,
   type JoinablePoolMode
 } from '../worker-join/pool-on-demand-settings'
@@ -52,6 +53,11 @@ export type JoinablePoolForm = {
   idleTimeoutMinutes: string
 }
 
+const MIB_PER_GIB = 1024
+
+/** Volume each agent's worktrees get on a pod: the recommended volume holds every agent's. */
+export const STORAGE_GIB_PER_AGENT = 20
+
 /** The recommended values every field starts with; image is the coordinator's worker image. */
 export function joinablePoolFormDefaults(workerImage: string | null): JoinablePoolForm {
   return {
@@ -75,8 +81,23 @@ export function joinablePoolFormDefaults(workerImage: string | null): JoinablePo
     agentsPerPod: '',
     persistentStorage: false,
     storageClass: '',
-    storageGib: '20'
+    storageGib: String(STORAGE_GIB_PER_AGENT * 2)
   }
+}
+
+/** The volume size that fits the agents a pod of the form's size runs. */
+export function recommendedStorageGib(
+  form: Pick<JoinablePoolForm, 'cpu' | 'memoryGib' | 'agentsPerPod'>
+): number {
+  const agents = Number(form.agentsPerPod.trim())
+  const size = {
+    cpu: Number(form.cpu) || 0,
+    memoryMib: Math.round((Number(form.memoryGib) || 0) * MIB_PER_GIB),
+    ephemeralMib: 0
+  }
+  return (
+    STORAGE_GIB_PER_AGENT * podSlots(size, Number.isInteger(agents) && agents > 0 ? agents : null)
+  )
 }
 
 /** The preset the CPU and RAM fields match, or null once edited away from all of them. */
@@ -109,8 +130,6 @@ export function workerImageVersionMismatch(
     ? null
     : { image: workerImage.version, coordinator: coordinatorVersion }
 }
-
-const MIB_PER_GIB = 1024
 
 const gib = (mib: number): string => String(Math.round((mib / MIB_PER_GIB) * 100) / 100)
 

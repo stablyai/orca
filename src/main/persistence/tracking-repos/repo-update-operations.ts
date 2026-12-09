@@ -110,7 +110,6 @@ export class RepoUpdatePersistenceOperations {
         | 'issueSourcePreference'
         | 'defaultJiraProject'
         | 'forkSyncMode'
-        | 'agentWorkspaceTrust'
         | 'externalWorktreeVisibilityPromptDismissedAt'
         | 'externalWorktreeInboxBaselinePaths'
         | 'importedExternalWorktreePaths'
@@ -129,6 +128,7 @@ export class RepoUpdatePersistenceOperations {
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
       browserProfileId?: string | null
+      agentWorkspaceTrust?: Repo['agentWorkspaceTrust'] | null
     }
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
@@ -206,6 +206,10 @@ export class RepoUpdatePersistenceOperations {
     if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
       delete repo.browserProfileId
       delete sanitizedUpdates.browserProfileId
+    }
+    if ('agentWorkspaceTrust' in sanitizedUpdates && sanitizedUpdates.agentWorkspaceTrust == null) {
+      delete repo.agentWorkspaceTrust
+      delete sanitizedUpdates.agentWorkspaceTrust
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount

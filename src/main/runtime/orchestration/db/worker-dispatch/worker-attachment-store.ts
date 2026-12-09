@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { readDispatchPlacement } from '../hosts/host-work-needs-store'
+import { WORKER_DISPATCH_WORKTREE_EXPR } from './worker-created-worktrees'
 import {
   WORKER_ATTACH_ROLES,
   type WorkerAttachment,
@@ -136,4 +137,19 @@ export function clearAttachmentSnapshot(db: OrchestrationDb, dispatchId: string)
          snapshot_source = NULL, snapshot_ref = NULL WHERE dispatch_id = ?`
     )
     .run(dispatchId)
+}
+
+/** The worktree of the worker a reviewer's clone (its folder workspace) copies, when that worker runs here. */
+export function reviewerCloneSourceWorktree(
+  db: OrchestrationDb,
+  folderWorkspaceId: string
+): string | undefined {
+  const row = db.db
+    .prepare(
+      `SELECT ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id FROM worker_dispatches
+       WHERE dispatch_id = (SELECT parent_dispatch_id FROM worker_attachments
+                            WHERE snapshot_workspace = ? AND role = 'reviewer')`
+    )
+    .get(folderWorkspaceId)
+  return typeof row?.worktree_id === 'string' ? row.worktree_id : undefined
 }

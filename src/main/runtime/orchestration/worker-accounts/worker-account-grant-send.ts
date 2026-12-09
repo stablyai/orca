@@ -1,18 +1,17 @@
 import { createHash } from 'node:crypto'
 import {
-  isWorkerAccountAgent,
+  workerAccountAgentOf,
   WORKER_ACCOUNT_SELECTED,
   type AccountGrantPutParamsValue,
   type WorkerAccountAgent,
   type WorkerAccountGrantRefValue
 } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import { readClaudeWorkerToken } from '../../../claude-accounts/worker-tokens/claude-worker-token-store'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { workerAccountCandidates } from './worker-account-candidates'
 import { pickWorkerAccount } from './worker-account-pick'
 import { recordWorkerAccountHandout } from './worker-account-handouts'
-import { hostMayUseCoordinatorAccounts, hostTakesWorkerLogins } from './worker-account-trust'
+import { hostMayUseCoordinatorAccounts, hostMaySwitchGatewayAccounts } from './worker-account-trust'
 import {
   getCredentialGateway,
   gatewayHostAddress
@@ -35,88 +34,32 @@ const GRANT_PUT_TIMEOUT_MS = 15_000
 
 export type SendGrant = (params: AccountGrantPutParamsValue, timeoutMs: number) => Promise<unknown>
 
-/**
- * Before a start on a paired server: pick the account, put its login there, and return the grant
- * the start names. Undefined keeps the server's own account, as before. Without `--account` a
- * grant goes only when this computer holds a worker login for its selected account.
- */
+/** Give a paired worker a scoped gateway grant or leave it on its own account. */
 export async function grantWorkerAccountOnServer(args: {
   runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'>
   params: { account?: string; agent?: string }
   serverName: string
-  /** Stable per start, so a retried start re-puts the same grant instead of leaving another. */
   grantId: string
-  /** Owner trust tier: only such a host is ever handed a login. */
-  hostTrusted: boolean
-  /** Any tier but none: the host may run agents on this coordinator's accounts through its gateway. */
   hostMayUseGateway: boolean
   serverTakesGrants: boolean
-  /** Set while this coordinator runs the credential gateway: a per-launch token in place of any login. */
   gateway?: GatewayIssuer
   send: SendGrant
 }): Promise<WorkerAccountGrantRefValue | undefined> {
-  const { params } = args
-  const explicit = params.account !== undefined
-  if (!isWorkerAccountAgent(params.agent)) {
-    if (explicit) {
-      throw refusal('--account with --on needs --agent claude or --agent codex.')
+  const { account } = args.params
+  const agent = workerAccountAgentOf(args.params.agent)
+  if (!agent) {
+    if (account !== undefined) {
+      throw refusal('--account with --on needs --agent claude, claude-agent-teams or codex.')
     }
     return undefined
   }
-  const agent = params.agent
   if (args.gateway && args.serverTakesGrants) {
     return grantGatewayLaunch({ ...args, agent, gateway: args.gateway })
   }
-  if (!args.hostTrusted) {
-    if (explicit) {
-      throw refusal(
-        `${args.serverName} is not trusted with logins; its agents run on accounts added on it.`
-      )
-    }
-    return undefined
+  if (account !== undefined) {
+    throw refusal(`${args.serverName} needs a compatible credential gateway to use --account.`)
   }
-  if (!args.serverTakesGrants) {
-    if (explicit) {
-      throw refusal(`${args.serverName} is too old to run a worker on an account it is given.`)
-    }
-    return undefined
-  }
-  const snapshot = await args.runtime.getAccountsSnapshot()
-  const pick = pickWorkerAccount(
-    params.account ?? WORKER_ACCOUNT_SELECTED,
-    workerAccountCandidates(snapshot, agent, () => false)
-  )
-  if (pick.kind === 'refused') {
-    throw refusal(pick.reason)
-  }
-  if (pick.kind === 'host-default') {
-    return undefined
-  }
-  if (agent === 'codex') {
-    if (explicit) {
-      throw refusal('Handing a Codex login to a paired server is not supported yet.')
-    }
-    return undefined
-  }
-  const token = await readClaudeWorkerToken(pick.accountId)
-  if (!token) {
-    if (explicit) {
-      throw refusal(
-        `Claude account ${pick.accountId} has no worker login on this computer. Run \`claude setup-token\` signed in as that account, then save its output with \`orca account worker-login set --agent claude --account ${pick.accountId}\`.`
-      )
-    }
-    return undefined
-  }
-  const ref: WorkerAccountGrantRefValue = {
-    grantId: args.grantId,
-    agent,
-    accountId: pick.accountId
-  }
-  await args.send(
-    { ...ref, credential: { kind: 'claude-setup-token', token } },
-    GRANT_PUT_TIMEOUT_MS
-  )
-  return ref
+  return undefined
 }
 
 /** The credential gateway path: the host gets a per-launch token and the credential gateway's address, never a login. */
@@ -228,7 +171,6 @@ export async function grantRemoteOwnedWorkerAccount(
         params,
         serverName: server.name,
         grantId: grantIdFor(requestKey),
-        hostTrusted: hostTakesWorkerLogins(server.environmentId, server.peerFingerprint),
         hostMayUseGateway: hostMayUseCoordinatorAccounts(
           server.environmentId,
           server.peerFingerprint
@@ -237,7 +179,7 @@ export async function grantRemoteOwnedWorkerAccount(
           gitScope,
           server.environmentId,
           server.peerFingerprint,
-          hostTakesWorkerLogins(server.environmentId, server.peerFingerprint)
+          hostMaySwitchGatewayAccounts(server.environmentId, server.peerFingerprint)
         ),
         serverTakesGrants,
         send

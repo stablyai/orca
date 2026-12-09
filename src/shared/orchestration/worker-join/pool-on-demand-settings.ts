@@ -1,7 +1,7 @@
 import type { JoinablePool, JoinablePoolSize } from './worker-join-contract'
 import type { WorkNeeds } from '../hosts/host-resources-contract'
 
-/** fixed: a StatefulSet of long-lived members. on-demand: a manager makes one pod per worker. */
+/** fixed: a StatefulSet of long-lived members. on-demand: a manager makes pods as agents need them. */
 /** Label of an on-demand pool's manager link: Orca mints it with the install command, never by hand. */
 export const POOL_MANAGER_LINK_LABEL = 'orca:pool-manager'
 
@@ -10,7 +10,7 @@ export type JoinablePoolMode = (typeof JOINABLE_POOL_MODES)[number]
 
 /** What the manager of an on-demand pool reads from the coordinator; changes apply live. */
 export type OnDemandPoolSettings = {
-  /** Ready pods of the default size kept joined for fast starts; 0: pure on-demand. */
+  /** Free agent slots kept ready (on running pods first, else warm default-size pods); 0: pure on-demand. */
   minIdle: number
   /** Pods at once, busy and idle (like a runner's `concurrent`); starts beyond queue. */
   maxPods: number
@@ -50,6 +50,25 @@ export function onDemandSettings(pool: Pick<JoinablePool, 'onDemand'>): OnDemand
 /** Memory and disk a pod keeps for Orca itself beside its one worker. */
 export const POD_OVERHEAD_MIB = 512
 export const POD_DISK_FLOOR_MIB = 1024
+
+/** What one agent takes of an on-demand pod when the pool leaves its agents per pod on Auto. */
+export const AGENT_SLOT_CPU = 1
+export const AGENT_SLOT_MEMORY_MIB = 2048
+export const MAX_POD_SLOTS = 16
+
+/**
+ * Agents a pod of this size runs at once: the pool's number (the chart's when the pool says Auto),
+ * else one per 1 CPU and 2 GiB of the pod's requests, at least 1. 1 is a pod per agent.
+ */
+export function podSlots(size: JoinablePoolSize, agentsPerPod: number | null | undefined): number {
+  const slots =
+    agentsPerPod ??
+    Math.min(
+      Math.floor(size.cpu / AGENT_SLOT_CPU),
+      Math.floor(size.memoryMib / AGENT_SLOT_MEMORY_MIB)
+    )
+  return Math.max(1, Math.min(MAX_POD_SLOTS, Math.floor(slots)))
+}
 
 /** Which of a start's needs it asked for itself (--cpu/--ram/--disk) or got from history. */
 export type StartSizeSource = { cpu?: 'explicit'; ram?: 'explicit' | 'observed'; disk?: 'explicit' }

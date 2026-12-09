@@ -20,22 +20,36 @@ async function gitOrNull(cwd: string, args: string[]): Promise<string | null> {
 // Refs a worker's branch is usually cut from; their merge-bases are what a target likely has.
 const BASE_REFS = ['@{upstream}', 'origin/HEAD', 'origin/main', 'origin/master', 'main', 'master']
 
+const FETCH_TIMEOUT_MS = 45_000
+
 /**
  * Commits the target may already have, newest first: the last share's tip (when still behind
- * HEAD), HEAD itself, and HEAD's merge-bases with the usual base branches. The target answers
- * which it has, so the bundle carries only what it lacks.
+ * HEAD), HEAD itself, HEAD's merge-bases with the worker's base and the usual base branches, then
+ * the commits HEAD's own work sits on that a remote branch here holds. The target answers which
+ * it has, so the bundle carries only what it lacks.
  */
-export async function shareBases(repo: string, since: string | null): Promise<string[]> {
+export async function shareBases(
+  repo: string,
+  since: string | null,
+  baseRef: string | null = null
+): Promise<string[]> {
   const head = await git(repo, ['rev-parse', '--verify', 'HEAD^{commit}'])
   const found: string[] = []
   if (since && (await isAncestor(repo, since, head))) {
     found.push(since)
   }
   found.push(head)
-  for (const ref of BASE_REFS) {
+  for (const ref of [...(baseRef ? [baseRef] : []), ...BASE_REFS]) {
     const base = await gitOrNull(repo, ['merge-base', '--end-of-options', head, ref])
     if (base) {
       found.push(base)
+    }
+  }
+  // `-<sha>` lines: where the commits on no remote-tracking branch meet those on one.
+  const walked = await gitOrNull(repo, ['rev-list', '--boundary', head, '--not', '--remotes'])
+  for (const line of (walked ?? '').split('\n')) {
+    if (line.startsWith('-')) {
+      found.push(line.slice(1))
     }
   }
   return [...new Set(found)]
@@ -50,8 +64,24 @@ async function isAncestor(repo: string, commit: string, of: string): Promise<boo
   )
 }
 
-/** The commits of `candidates` this repository holds. */
-export async function heldCommits(repo: string, candidates: readonly string[]): Promise<string[]> {
+/** The commits of `candidates` this repository holds; with `fetch`, after fetching any it lacks. */
+export async function heldCommits(
+  repo: string,
+  candidates: readonly string[],
+  options: { fetch?: boolean } = {}
+): Promise<string[]> {
+  const held = await presentCommits(repo, candidates)
+  if (!options.fetch || held.length === candidates.length) {
+    return held
+  }
+  await gitExecFileAsync(['fetch', '--quiet', '--all', '--no-tags'], {
+    cwd: repo,
+    timeout: FETCH_TIMEOUT_MS
+  }).catch(() => undefined)
+  return presentCommits(repo, candidates)
+}
+
+async function presentCommits(repo: string, candidates: readonly string[]): Promise<string[]> {
   const held: string[] = []
   for (const commit of candidates) {
     const ok = await gitExecFileAsync(['cat-file', '-e', `${commit}^{commit}`], { cwd: repo }).then(

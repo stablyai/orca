@@ -30,6 +30,7 @@ import type { BudgetField, MobileFleetActions } from './use-mobile-fleet-actions
 import type { FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { fleetHostLowDisk } from './MobileFleetLowDisk'
+import { removeHostActions } from './MobileRemoveHostSheet'
 
 const MIB_PER_GIB = 1024
 
@@ -151,7 +152,8 @@ export function MobileFleetSheets({
                   closeBeforePress: true,
                   onPress: () => setSheet({ kind: 'trust', host: hostSheet })
                 },
-                ...roleActions(t, hostSheet, setSheet)
+                ...roleActions(t, hostSheet, setSheet),
+                ...removeHostActions(t, hostSheet, setSheet)
               ]
             : []
         }

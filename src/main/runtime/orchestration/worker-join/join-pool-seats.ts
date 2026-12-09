@@ -4,6 +4,7 @@ import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-d
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { getJoinablePool } from '../db/hosts/joinable-pool-store'
 import { onDemandJoin } from './pool-manager/on-demand-pool-admission'
+import { poolPodSlots } from './pool-manager/pool-pod-slots'
 import {
   activeMemberByInstallation,
   activePoolMembers,
@@ -15,7 +16,7 @@ import type { HelloPayloadValue } from './worker-tunnel-handshake'
 export type JoinRuntime = Pick<
   OrcaRuntimeService,
   'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
->
+> & { getFederationLeases?: () => unknown }
 
 export type JoinHello = Extract<HelloPayloadValue, { mode: 'join' }>
 
@@ -79,7 +80,8 @@ export function poolSettings(
         installationId,
         name: hello.facts.name,
         podToken: hello.facts.podToken,
-        pendingSeats: pendingSeats.get(pool) ?? 0
+        pendingSeats: pendingSeats.get(pool) ?? 0,
+        slots: poolPodSlots(declared, hello.facts.name)
       },
       isConnected
     )

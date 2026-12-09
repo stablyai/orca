@@ -12,6 +12,7 @@ import {
   resolveClaudeAgentTeamsShimBin
 } from './claude-agent-teams-shim-env'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
+import { LAUNCH_ACCOUNT_GRANT_ENV } from '../../../../shared/agent-accounts/launch-account-pin'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { splitPanePendingError } from './terminal-split-retry'
 import {
@@ -163,7 +164,11 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
       ...process.env,
       ...args.baseEnv
     }
-    const auth = args.prepareAuth && this.prepareClaudeAuth ? await this.prepareClaudeAuth() : null
+    // A granted lead already runs on its grant's login, as a pinned `claude` skips the host's.
+    const auth =
+      args.prepareAuth && this.prepareClaudeAuth && !baseEnv[LAUNCH_ACCOUNT_GRANT_ENV]
+        ? await this.prepareClaudeAuth()
+        : null
     if (auth) {
       applyClaudeEnvPatch(baseEnv, auth.envPatch)
     }

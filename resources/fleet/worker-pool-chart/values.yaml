@@ -12,10 +12,15 @@ coordinator:
 pool:
   name: ""
 
-# fixed: a StatefulSet of `replicas` long-lived members. on-demand: a small manager makes one pod per
-# worker (sized per start, warm pods and limits set in Orca, applied live) and deletes it when the
-# worker ends.
+# fixed: a StatefulSet of `replicas` long-lived members. on-demand: a small manager makes pods as
+# agents need them (sized per start, warm pods and limits set in Orca, applied live), fills each pod's
+# agent slots before it adds one, and deletes a pod once its agents ended.
 mode: fixed
+
+# on-demand mode: agents one pod runs at once, each in its own worktree on the pod's volume. Empty or 0:
+# Auto, one per 1 CPU and 2 GiB of the pod's requests (at least 1); 1: a pod per agent. "Agents per
+# pod" set in Orca wins. Size persistence.size for them (about 20 Gi per agent).
+agentsPerPod: ""
 
 # fixed mode only.
 replicas: 1
@@ -70,12 +75,20 @@ resources:
     memory: 2Gi
 
 # enabled: a volume per pod for workspaces and agent state, kept across restarts (on-demand: one per
-# workspace's host, reattached when its worker starts again, deleted with it). false: temporary disk
-# (emptyDir); a restarted pod starts empty and its work moves to another host.
+# workspace's host, reattached when its worker starts again). false: temporary disk (emptyDir); a
+# restarted pod starts empty and its work moves to another host.
 persistence:
   enabled: true
   storageClass: ""
+  # on-demand: the default pod (2 CPU, 4 GiB) runs 2 agents on Auto, 20 Gi each.
   size: 40Gi
+  # on-demand mode: what happens to a pod's volume when the manager retires the pod.
+  # reuse: the volume stays; the next new pod takes a free one (its host comes back with its clones)
+  #   before a new volume is made, so the pool never holds more volumes than its most pods at once.
+  # delete: the volume (and its host in Orca) goes with the pod; no host comes back on it.
+  # With a storage class whose reclaim policy is Retain, a deleted claim leaves its PersistentVolume
+  # Released: reclaim those in the cluster.
+  onRetire: reuse
 
 priorityClassName: ""
 terminationGracePeriodSeconds: 60

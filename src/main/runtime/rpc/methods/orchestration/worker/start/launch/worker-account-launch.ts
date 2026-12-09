@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../../../../../../shared/app-lifecycle/app-environment'
 import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { isWorkerAccountAgent } from '../../../../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { workerAccountAgentOf } from '../../../../../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -22,7 +22,7 @@ export type WorkerAccountCaller = { kind?: string; peerRun?: { peer_fingerprint:
 export async function resolveWorkerAccountLaunchEnv(
   runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot' | 'requireStore'>,
   params: AccountStart,
-  agent: string | undefined,
+  launchAgent: string | undefined,
   caller?: WorkerAccountCaller
 ): Promise<Record<string, string> | undefined> {
   if (!params.account && !params.accountGrant) {
@@ -32,8 +32,9 @@ export async function resolveWorkerAccountLaunchEnv(
   if (params.terminal) {
     throw refusal('--account starts a new agent, so it cannot reuse --terminal.')
   }
-  if (!isWorkerAccountAgent(agent)) {
-    throw refusal('--account applies to Claude and Codex workers only.')
+  const agent = workerAccountAgentOf(launchAgent)
+  if (!agent) {
+    throw refusal('--account applies to Claude, Claude Agent Teams and Codex workers only.')
   }
   if (params.accountGrant) {
     if (params.accountGrant.agent !== agent) {

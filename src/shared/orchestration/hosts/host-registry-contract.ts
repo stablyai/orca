@@ -98,3 +98,20 @@ export function effectiveMaxWorkers(
     ? null
     : AUTO_MAX_WORKERS
 }
+
+/** orchestration.hostRemove refusals besides forbidden, not_found and invalid_argument. */
+export const HOST_REMOVE_ERROR_CODES = {
+  /** Its lease is live: nothing was removed. */
+  live: 'host_live',
+  /** It runs workers and force was not given; the message says how many. */
+  busy: 'host_busy'
+} as const
+
+/** A fleet host retired for good; its history stays in Fleet history. */
+export type HostRemoveResult = {
+  environmentId: string
+  name: string
+  removed: true
+  /** Workers that ran there, stopped (fenced) with it. */
+  fencedWorkers: number
+}

@@ -20,10 +20,12 @@ import {
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetMeter } from './FleetMeter'
 import { FleetHostWorkers } from './FleetHostWorkers'
+import { FleetHistorySection } from './FleetHistorySection'
 import type { FleetActions } from './use-fleet-actions'
 import { FleetComputerUseBadge } from './FleetComputerUseBadge'
 import { FleetLowDiskBadge } from './FleetLowDiskBadge'
 import { FleetHostRoleMenuItems } from './FleetHostRoleMenuItems'
+import { FleetHostRemoveMenuItem } from './FleetHostRemoveDialog'
 
 const STATE_DOT: Record<string, string> = {
   live: 'bg-status-success',
@@ -182,6 +184,7 @@ export function FleetHostCard({
       </div>
       {children}
       <FleetHostWorkers host={host} actions={actions} nowMs={nowMs} />
+      <FleetHistorySection scope={{ kind: 'host', environmentId: host.environmentId }} />
     </section>
   )
 }
@@ -228,7 +231,9 @@ function FleetHostMenu({
           <DropdownMenuItem variant="destructive" onSelect={onRemove}>
             {t('fleet.join.remove', 'Remove…')}
           </DropdownMenuItem>
-        ) : null}
+        ) : (
+          <FleetHostRemoveMenuItem host={host} actions={actions} />
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

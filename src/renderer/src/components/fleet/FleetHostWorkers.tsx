@@ -133,7 +133,11 @@ export function FleetHostWorkers({
         {host.jobs.map((job) => (
           <li key={job.jobId} className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1 truncate font-mono">{job.command}</span>
-            <span>{t('fleet.job.state', 'job {{state}}', { state: job.state })}</span>
+            <span>
+              {job.seeding
+                ? t('fleet.job.seeding', 'job cloning {{repo}}', { repo: job.seeding })
+                : t('fleet.job.state', 'job {{state}}', { state: job.state })}
+            </span>
           </li>
         ))}
       </ul>

@@ -5,11 +5,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
-import {
-  getTuiAgentDetectCommands,
-  isTuiAgent,
-  TUI_AGENT_CONFIG
-} from '../../shared/agent-launch/catalog/tui-agent-config'
+import { automationAgentCommands } from './launch/automation-agent-commands'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
@@ -21,6 +17,8 @@ import type { AutomationLaunch, AutomationLauncher } from './launch/automation-l
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
+import { fleetAutomationLaunchers } from './fleet/automation-fleet-wiring'
+import { armHostBotCopySweep } from '../bots/host-bot-copies/host-bot-copy-read'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -98,6 +96,9 @@ export function createRuntimeAutomationService(input: {
       ))
     }
   }
+  const fleet = fleetAutomationLaunchers(runtime, store)
+  // Bots on fleet hosts are copied here as hosts answer, so a host's are kept once it is gone.
+  armHostBotCopySweep(runtime)
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
@@ -283,10 +284,10 @@ export function createRuntimeAutomationService(input: {
     isHostQuitting: input.isHostQuitting,
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
-    ...botAutomationServiceOptions(runtime),
-    chatDispatcher,
+    ...botAutomationServiceOptions(runtime, fleet.bot),
+    chatDispatcher: fleet.repo(chatDispatcher),
     terminalLauncher: {
-      launch: launchTerminal,
+      launch: fleet.repo(launchTerminal),
       available: () => runtime.canOpenRunTerminals()
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
@@ -295,12 +296,4 @@ export function createRuntimeAutomationService(input: {
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
   return service
-}
-
-function automationAgentCommands(agentId: string | undefined): string[] {
-  if (!isTuiAgent(agentId)) {
-    return []
-  }
-  const config = TUI_AGENT_CONFIG[agentId]
-  return [...getTuiAgentDetectCommands(config), config.launchCmd]
 }

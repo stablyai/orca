@@ -42,7 +42,10 @@ export function getJoinablePool(db: OrchestrationDb, name: string): JoinablePool
 
 /** Creates the pool or replaces its settings; its creation time and links stay. */
 export function createJoinablePool(db: OrchestrationDb, input: JoinablePoolInput): JoinablePool {
-  const { name, ...config } = JoinablePoolInputSchema.parse(input)
+  const { name, ...parsed } = JoinablePoolInputSchema.parse(input)
+  // An edit from the form keeps what the manager last reported.
+  const runningImage = parsed.runningImage ?? getJoinablePool(db, name)?.runningImage
+  const config = runningImage ? { ...parsed, runningImage } : parsed
   db.db
     .prepare(
       `INSERT INTO joinable_pools (name, config, created_at)
@@ -59,4 +62,33 @@ export function createJoinablePool(db: OrchestrationDb, input: JoinablePoolInput
 
 export function deleteJoinablePool(db: OrchestrationDb, name: string): boolean {
   return Number(db.db.prepare('DELETE FROM joinable_pools WHERE name = ?').run(name).changes) > 0
+}
+
+function imageRepository(image: string): string {
+  return image.split('@')[0] ?? ''
+}
+
+/**
+ * The manager reports the image it runs. When that changed since its last report (a helm upgrade
+ * outside Orca), the pool's image follows it; an edit in Orca still waiting for its upgrade stays.
+ * The manager is not trusted with the owner's settings: only a new digest of the pool's own
+ * repository is taken; another repository stays as drift for the owner to settle.
+ */
+export function noteRunningImage(db: OrchestrationDb, name: string, image: string): boolean {
+  const pool = getJoinablePool(db, name)
+  if (
+    !pool ||
+    !image ||
+    pool.runningImage === image ||
+    imageRepository(image) !== imageRepository(pool.image)
+  ) {
+    return false
+  }
+  const { createdAt: _createdAt, ...input } = pool
+  const parsed = JoinablePoolInputSchema.safeParse({ ...input, image, runningImage: image })
+  if (!parsed.success) {
+    return false
+  }
+  createJoinablePool(db, parsed.data)
+  return true
 }

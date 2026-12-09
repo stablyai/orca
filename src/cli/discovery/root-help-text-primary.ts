@@ -129,6 +129,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  repo set                  Set a repo's non-Orca worktree visibility or browser profile",
   "  repo hide                 Hide a project from Orca's sidebar",
   "  repo unhide               Show a hidden project in Orca's sidebar again",
+  '  repo remove               Remove a project from Orca (files stay on disk)',
   "  repo set-base-ref         Set the repo's default base ref for future worktrees",
   '  repo search-refs          Search branch/tag refs within a repo',
   '',

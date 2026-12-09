@@ -15,6 +15,7 @@ import {
   type FleetTranslate
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetMeter } from './FleetMeter'
+import { FleetHistorySection } from './FleetHistorySection'
 import type { FleetActions } from './use-fleet-actions'
 
 function memberLabel(t: FleetTranslate, view: FleetPoolMemberView): string {
@@ -158,6 +159,7 @@ export function FleetPoolCard({
           )
         })}
       </ul>
+      <FleetHistorySection scope={{ kind: 'pool', pool: pool.pool.name }} />
     </section>
   )
 }

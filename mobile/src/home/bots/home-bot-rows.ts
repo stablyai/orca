@@ -217,7 +217,10 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       continue
     }
     if (answer.kind === 'unreachable') {
-      why('unreachable')
+      // A down server its desktop knows holds no bots says nothing (`holdsNoBots`).
+      if (own || entry.knownBots !== 0) {
+        why('unreachable')
+      }
       continue
     }
     if (answer.kind !== 'bots') {

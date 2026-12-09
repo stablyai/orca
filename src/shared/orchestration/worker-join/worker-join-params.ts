@@ -87,7 +87,9 @@ export const JoinablePoolInputSchema = lazyZodSchema(() =>
       onDemand: OnDemandSettingsSchema.optional(),
       managerCpu: z.number().positive().max(16).optional(),
       managerMemoryMib: z.number().int().min(128).max(65_536).optional(),
-      networkPolicy: z.boolean().optional()
+      networkPolicy: z.boolean().optional(),
+      // The image the pool's manager last reported running; set by the coordinator, not the form.
+      runningImage: z.string().max(512).regex(WORKER_IMAGE_DIGEST).optional()
     })
     .strict()
 )

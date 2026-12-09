@@ -41,6 +41,7 @@ import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-ses
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { withRoleArgs } from '../../../../shared/agent-launch/permissions/attached-role-agent-args'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -48,6 +49,8 @@ export class AgentLaunchUnbuildableError extends Error {}
 type AgentTerminalPlanHost = {
   store: RuntimeStore | null | undefined
   hostIdentity: string
+  /** The host's account routing for an agent's launch env. */
+  launchEnvFor?: (agent: TuiAgent) => Readonly<Record<string, string>>
   toSessionOptions: (
     preferences: AgentLaunchPreferences | undefined
   ) => Record<string, SessionOptionValue> | undefined
@@ -159,26 +162,34 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
+  const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       withRoleArgs(
         opts.attachedRole,
-        resolveAgentStartupPlanInputs({
-          agent,
-          settings,
-          platform: runtime.platform,
-          isRemote,
-          ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
-          ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-          shell: agentLaunchQuotingShell(runtime),
-          sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
-          ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
-        })
+        await declineUndecidedProjectMcpServers(
+          resolveAgentStartupPlanInputs({
+            agent,
+            settings,
+            platform: runtime.platform,
+            isRemote,
+            ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
+            ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
+            shell: agentLaunchQuotingShell(runtime),
+            sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+            ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
+          }),
+          {
+            launchSource: opts.launchSource,
+            projectDir: cwd,
+            env: { ...host.launchEnvFor?.(agent), ...opts.accountEnv }
+          }
+        )
       ),
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd,
     hostIdentity: host.hostIdentity,
     signal: opts.signal
   }

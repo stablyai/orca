@@ -150,6 +150,14 @@ export function fleetEventText(t: FleetTranslate, event: FleetEvent): string {
       return t('fleet.event.hostLost', '{{name}} lost ({{reason}})', { name, reason })
     case 'host_left':
       return t('fleet.event.hostLeft', '{{name}} left the fleet', { name })
+    case 'host_removed':
+      return event.fencedWorkers
+        ? t(
+            'fleet.event.hostRemovedFenced',
+            '{{name}} was removed; {{count}} workers on it were stopped',
+            { name, count: event.fencedWorkers }
+          )
+        : t('fleet.event.hostRemoved', '{{name}} was removed', { name })
     case 'host_drain_started':
       return t('fleet.event.drainStarted', 'Draining {{name}}', { name })
     case 'host_drain_ended':

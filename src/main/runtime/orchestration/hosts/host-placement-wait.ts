@@ -76,7 +76,7 @@ export const ROOM_WAIT = ''
 
 /**
  * A refusal a wait may outlast: the pool it names was full or its recipe had no capacity
- * (its name), or the matching hosts lacked room only (ROOM_WAIT); null for any other refusal.
+ * (its name), or a matching host lacked room only (ROOM_WAIT); null for any other refusal.
  */
 export function waitablePool(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('data' in error)) {

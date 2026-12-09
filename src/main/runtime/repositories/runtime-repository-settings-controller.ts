@@ -4,6 +4,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
+import {
+  pickRepoSelectorMatch,
+  type RepoSelectorHiddenPreference
+} from '../workspaces/catalog/repo-selector-match'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -16,7 +20,7 @@ const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
 type RuntimeRepositorySettingsDependencies = {
   getStore: () => RuntimeStore | null
-  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
+  selectRepos: (selector: string) => readonly Repo[]
   forgetTerminalTopology: (repoId: string) => void
   /** Optional so test doubles and older wiring keep removing without it. */
   stopProjectTerminals?: (
@@ -63,6 +67,8 @@ type RepositoryUpdates = Partial<
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
   browserProfileId?: string | null
+  /** `null` clears the repo's decision so the global default applies. */
+  agentWorkspaceTrust?: Repo['agentWorkspaceTrust'] | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
 }
@@ -87,12 +93,12 @@ export class RuntimeRepositorySettingsController {
   constructor(private readonly deps: RuntimeRepositorySettingsDependencies) {}
 
   async show(repoSelector: RuntimeRepoSelector): Promise<Repo> {
-    return await this.deps.resolveRepo(repoSelector)
+    return this.resolveRepo(repoSelector)
   }
 
   async setBaseRef(repoSelector: string, baseRef: string): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    const repo = this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     if (isFolderRepo(repo)) {
       throw new Error('Folder mode does not support base refs.')
@@ -109,7 +115,8 @@ export class RuntimeRepositorySettingsController {
   /** View-only: hiding stops nothing, so terminals, agents and automations keep running. */
   async setHidden(repoSelector: RuntimeRepoSelector, hidden: boolean): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    // Hide targets the listed copy, unhide the hidden one, when a selector matches both.
+    const repo = this.resolveRepo(repoSelector, hidden ? 'visible' : 'hidden')
     if (isRepoHidden(repo) === hidden) {
       return repo
     }
@@ -124,7 +131,7 @@ export class RuntimeRepositorySettingsController {
 
   async update(repoSelector: string, updates: RepositoryUpdates): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    const repo = this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
@@ -194,7 +201,8 @@ export class RuntimeRepositorySettingsController {
     if (!store?.removeProjectForHost) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
+    // Removal is irreversible, so a selector matching several repos never picks one.
+    const repo = typeof target === 'string' ? this.resolveRepo(target, 'none') : target
     assertWslMoveRepoWritable(store, repo)
     assertNoProjectWorktreeCreate(repo)
     // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
@@ -233,6 +241,10 @@ export class RuntimeRepositorySettingsController {
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
     return { status: 'applied' }
+  }
+
+  private resolveRepo(selector: RuntimeRepoSelector, prefer?: RepoSelectorHiddenPreference): Repo {
+    return pickRepoSelectorMatch(selector, this.deps.selectRepos, prefer)
   }
 
   private requireStore(): RuntimeStore {

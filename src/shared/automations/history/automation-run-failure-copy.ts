@@ -43,6 +43,11 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botMissing: 'The bot this automation runs as no longer exists.',
   botFolderMissing: "The bot's folder is no longer available.",
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
+  fleetNeedsProject:
+    'Runs on a fleet worker need a project to work in. Bind the bot to a project, or run it on this computer.',
+  fleetNotPlaced: 'No fleet worker took this run: {{reason}}',
+  fleetWorkerLost: 'The fleet worker {{host}} was lost during this run.',
+  fleetWorkerFailed: 'The run on {{host}} failed: {{reason}}',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
@@ -75,6 +80,9 @@ export function automationRunFailure(
     | 'wslDistroStopped'
     | 'managedHostServer'
     | 'botPaused'
+    | 'fleetNotPlaced'
+    | 'fleetWorkerLost'
+    | 'fleetWorkerFailed'
     | AutomationLaunchStepTimeoutCode
   >
 ): AutomationRunFailure
@@ -93,6 +101,18 @@ export function automationRunFailure(
 export function automationRunFailure(
   errorCode: 'botPaused',
   params: { bot: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'fleetNotPlaced',
+  params: { reason: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'fleetWorkerLost',
+  params: { host: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'fleetWorkerFailed',
+  params: { host: string; reason: string }
 ): AutomationRunFailure
 export function automationRunFailure(
   errorCode: AutomationLaunchStepTimeoutCode,

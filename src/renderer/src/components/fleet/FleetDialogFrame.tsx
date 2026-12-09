@@ -17,6 +17,7 @@ export function FleetDialogFrame({
   confirmLabel,
   busy,
   disabled,
+  destructive,
   onConfirm,
   onClose,
   children
@@ -26,6 +27,7 @@ export function FleetDialogFrame({
   confirmLabel: string
   busy: boolean
   disabled?: boolean
+  destructive?: boolean
   onConfirm: () => void
   onClose: () => void
   children?: React.ReactNode
@@ -43,7 +45,12 @@ export function FleetDialogFrame({
           <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
             {t('fleet.dialog.cancel', 'Cancel')}
           </Button>
-          <Button type="button" disabled={busy || disabled} onClick={onConfirm}>
+          <Button
+            type="button"
+            variant={destructive ? 'destructive' : 'default'}
+            disabled={busy || disabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </DialogFooter>

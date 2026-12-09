@@ -5,11 +5,10 @@ import {
   parseHostSelector,
   type HostSelector
 } from '../../../../shared/orchestration/hosts/host-selector'
-import { LOGIN_REPORTING_AGENTS } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
 import { listRegisteredHosts, type HostRegistryRuntime } from './host-registry'
 import { readLocalLogins } from './host-logins'
-import { withInFlight } from './host-placement-holds'
-import { withHostFits } from './host-fit-inputs'
+import { withHostFits, withInFlight } from './host-fit-inputs'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
 import {
   WORK_PROFILES,
@@ -62,7 +61,7 @@ export async function pickWorkerTarget(
     throw error
   }
   const agent = request.agent ?? null
-  const needsLogins = !!agent && LOGIN_REPORTING_AGENTS.includes(agent)
+  const needsLogins = reportsLogins(agent)
   const [hosts, coordinatorLogins] = await Promise.all([
     listRegisteredHosts(runtime, {
       refresh: 'stale',
@@ -72,17 +71,15 @@ export async function pickWorkerTarget(
     needsLogins ? readLocalLogins() : Promise.resolve(null)
   ])
   const weight = request.weight ?? 'heavy'
-  const verdict = placeOnHosts(
-    withInFlight(withHostFits(runtime.getOrchestrationDb(), hosts, {})),
-    {
-      selector,
-      weight,
-      needs: targetNeeds(request),
-      agent,
-      coordinatorLogins,
-      exclude: request.exclude
-    }
-  )
+  const db = runtime.getOrchestrationDb()
+  const verdict = placeOnHosts(withInFlight(db, withHostFits(db, hosts, {})), {
+    selector,
+    weight,
+    needs: targetNeeds(request),
+    agent,
+    coordinatorLogins,
+    exclude: request.exclude
+  })
   return verdict.ok
     ? {
         ok: true,

@@ -15,6 +15,8 @@ import {
   type HostSelector
 } from '../../../../shared/orchestration/hosts/host-selector'
 import { placeBySelector } from './host-start-placement'
+import { poolJobSeed, type PoolJobSeed } from './host-job-pool-worktree'
+import { jobSeed, noteJobSeed } from './host-job-seed-state'
 import { placeOnNamedHost } from './host-named-placement'
 import { attachedJobTarget } from './host-job-attach'
 import { workNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
@@ -101,8 +103,16 @@ async function placeJob(
   on: string,
   weight: WorkWeight,
   worktree: string,
-  wait: { key: string; queueMs: number }
-) {
+  wait: { key: string; queueMs: number },
+  repo: string | undefined
+): Promise<{
+  environmentId: string
+  peerFingerprint: string | null
+  pairingRevision: number | null
+  name: string
+  release: () => void
+  seed?: PoolJobSeed
+}> {
   let selector: HostSelector
   try {
     selector = parseHostSelector(on)
@@ -130,6 +140,10 @@ async function placeJob(
     const { release } = await named(server.environmentId, server.name)
     return { ...serverTarget(server), name: server.name, release }
   }
+  // No pool member has the worktree: any member (or a pod the pool makes) takes the job and clones it.
+  const seed = await poolJobSeed(runtime, selector, worktree, repo, (env) =>
+    hasWorktree(runtime, env, worktree)
+  )
   const { pin, release } = await placeBySelector(runtime, {
     selector,
     weight,
@@ -137,7 +151,7 @@ async function placeJob(
     locality: {},
     agent: null,
     key: wait.key,
-    accepts: (env) => hasWorktree(runtime, env, worktree),
+    accepts: seed ? async () => true : (env) => hasWorktree(runtime, env, worktree),
     waitMs: wait.queueMs
   })
   if (pin.environmentId === COORDINATOR_HOST_ID) {
@@ -145,7 +159,7 @@ async function placeJob(
   }
   try {
     const server = await checkStartTarget(runtime, pin.environmentId, { pin })
-    return { ...serverTarget(server), name: server.name, release }
+    return { ...serverTarget(server), name: server.name, release, ...(seed ? { seed } : {}) }
   } catch (error) {
     release()
     throw error
@@ -190,10 +204,14 @@ export async function startHostJob(
   }
   await reconcileJobs(runtime)
   const target = await jobTarget(runtime, input)
-  const placed = await placeJob(runtime, target.on, input.weight ?? 'heavy', target.worktree, {
-    key: requestKey,
-    queueMs: input.queueMs ?? 0
-  })
+  const placed = await placeJob(
+    runtime,
+    target.on,
+    input.weight ?? 'heavy',
+    target.worktree,
+    { key: requestKey, queueMs: input.queueMs ?? 0 },
+    input.with ? undefined : input.repo
+  )
   let claimed: ReturnType<typeof claimHostJob>
   try {
     const os = await hostOs(runtime, placed.environmentId)
@@ -219,7 +237,15 @@ export async function startHostJob(
     // The job row now counts as the host's load, or nothing was recorded.
     placed.release()
   }
-  if (claimed.created) {
+  if (claimed.created && placed.seed) {
+    // The clone may outlast the start's call: the job shows it and runs once it is there.
+    noteJobSeed(claimed.job.jobId, {
+      ...placed.seed,
+      environmentId: placed.environmentId,
+      since: new Date().toISOString()
+    })
+    followHostJob(runtime, claimed.job.jobId, launchHostJob)
+  } else if (claimed.created) {
     await launchHostJob(runtime, claimed.job)
     followHostJob(runtime, claimed.job.jobId, launchHostJob)
   }
@@ -238,9 +264,17 @@ export async function showHostJob(
   if (!job) {
     throw new OrchestrationError('not_found', `No job ${jobId}.`)
   }
-  await (job.state === 'starting'
-    ? launchHostJob(runtime, job)
-    : checkHostJob(runtime, job, waitMs))
+  if (job.state !== 'starting') {
+    await checkHostJob(runtime, job, waitMs)
+  } else if (jobSeed(jobId)) {
+    // Cloning its repo: wait for it up to waitMs, never longer.
+    await Promise.race([
+      launchHostJob(runtime, job),
+      new Promise((resolve) => setTimeout(resolve, waitMs))
+    ])
+  } else {
+    await launchHostJob(runtime, job)
+  }
   const now = getHostJob(db, jobId) ?? job
   const output = now.terminal
     ? await jobTerminalCalls(runtime, now)
@@ -255,5 +289,11 @@ export async function showHostJob(
     createSent: _createSent,
     ...shown
   } = now
-  return { job: shown, output }
+  const seed = jobSeed(jobId)
+  return {
+    job: seed
+      ? { ...shown, seeding: { hostRepo: seed.hostRepo, path: seed.path, since: seed.since } }
+      : shown,
+    output
+  }
 }

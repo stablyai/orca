@@ -52,6 +52,29 @@ function tailOf(read: unknown): string[] {
   return Array.isArray(tail) ? tail.filter((line): line is string => typeof line === 'string') : []
 }
 
+/** The last lines of a terminal's show preview, which keeps them after its process exited. */
+function previewTail(show: unknown, lines: number): string[] {
+  const preview = field(show, 'preview')
+  if (typeof preview !== 'string' || lines <= 0) {
+    return []
+  }
+  const all = preview.split(/\r?\n/).map((line) => line.trimEnd())
+  while (all.length > 0 && all.at(-1) === '') {
+    all.pop()
+  }
+  return all.slice(-lines)
+}
+
+/** A read of an exited job's terminal can come back empty; its show preview still has the end. */
+async function tailOrPreview(
+  read: () => Promise<string[]>,
+  show: () => Promise<unknown>,
+  lines: number
+): Promise<string[]> {
+  const tail = await read()
+  return tail.length > 0 ? tail : previewTail(await show(), lines)
+}
+
 function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
   return {
     create: async ({ worktree, command, title, jobId }) =>
@@ -71,7 +94,12 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
       ).handle,
     waitExit: async (handle, timeoutMs) =>
       exitOf(await runtime.waitForTerminal(handle, { condition: 'exit', timeoutMs })),
-    tail: async (handle, lines) => tailOf(await runtime.readTerminal(handle, { limit: lines }))
+    tail: (handle, lines) =>
+      tailOrPreview(
+        async () => tailOf(await runtime.readTerminal(handle, { limit: lines })),
+        () => runtime.showTerminal(handle),
+        lines
+      )
   }
 }
 
@@ -123,12 +151,18 @@ function remoteCalls(runtime: OrcaRuntimeService, target: JobTarget): JobTermina
           'wait'
         )
       ),
-    tail: async (handle, lines) =>
-      tailOf(
-        field(
-          await call('terminal.read', { terminal: handle, limit: lines }, CALL_MARGIN_MS),
-          'terminal'
-        )
+    tail: (handle, lines) =>
+      tailOrPreview(
+        async () =>
+          tailOf(
+            field(
+              await call('terminal.read', { terminal: handle, limit: lines }, CALL_MARGIN_MS),
+              'terminal'
+            )
+          ),
+        async () =>
+          field(await call('terminal.show', { terminal: handle }, CALL_MARGIN_MS), 'terminal'),
+        lines
       )
   }
 }

@@ -16,6 +16,8 @@ export type HostJob = {
   error: string | null
   createdAt: string
   endedAt: string | null
+  /** While starting on a pool pod that clones the job's repo into its worktree first. */
+  seeding?: { hostRepo: string; path: string; since: string } | null
 }
 
 export type HostJobShow = {

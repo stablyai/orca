@@ -33,6 +33,11 @@ export const automationSchema = z.looseObject({
   extraAgentArgs: z.string().optional(),
   setupDecision: z.enum(['inherit', 'run', 'skip']).optional(),
   missedRunGraceMinutes: z.number(),
+  // Kept as saved so a save that doesn't touch it leaves it; an unreadable one reads as unset.
+  runsOn: z
+    .object({ on: z.string().min(1), retries: z.number().int().min(0).optional() })
+    .optional()
+    .catch(undefined),
   runContext: z
     .object({
       kind: z.literal('workspace-run'),
@@ -98,7 +103,16 @@ export const runSchema = z.looseObject({
   event: z.object({ source: z.string() }).nullish().catch(undefined),
   triggeredBy: z.object({ source: z.string() }).nullish().catch(undefined),
   // Display-only, so a newer host kind shows by its id instead of costing the run.
-  runContext: z.object({ hostId: z.string(), repoId: z.string(), path: z.string() }).nullish()
+  runContext: z.object({ hostId: z.string(), repoId: z.string(), path: z.string() }).nullish(),
+  // Display-only: the fleet host a run went to, and the hosts lost before it.
+  ranOn: z
+    .object({
+      host: z.string(),
+      why: z.string().optional(),
+      lostOn: z.array(z.string()).optional()
+    })
+    .optional()
+    .catch(undefined)
 })
 const readableRuns = salvagingArray(runSchema)
 export const runsPageSchema = z

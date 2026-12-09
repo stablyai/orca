@@ -43,7 +43,8 @@ const relayHostSchema = z.looseObject({
   wsl: z
     .object({ distro: z.string(), clientsNeedUpdate: z.literal(true).optional().catch(undefined) })
     .optional()
-    .catch(undefined)
+    .catch(undefined),
+  bots: z.number().int().nonnegative().optional().catch(undefined)
 }) satisfies z.ZodType<MobileRelayHost>
 
 export const relayHostsListRead = bindDeferredRpcOperation(

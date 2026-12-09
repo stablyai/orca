@@ -21,11 +21,11 @@ import {
 import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
 import { placeWithWait } from './host-placement-wait'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
-import { LOGIN_REPORTING_AGENTS } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
 import { listRegisteredHosts } from './host-registry'
 import { readLocalLogins } from './host-logins'
-import { holdHost, serializedPlacement, withInFlight } from './host-placement-holds'
-import { withHostFits, type WorkLocality } from './host-fit-inputs'
+import { holdHost, serializedPlacement } from './host-placement-holds'
+import { withHostFits, withInFlight, type WorkLocality } from './host-fit-inputs'
 import { growForSelector, placementRefused } from './host-pool-placement'
 import { settlePoolDemand } from '../worker-join/pool-manager/on-demand-pool-controller'
 import { isPoolPodClosing } from '../worker-join/pool-manager/pool-pod-closing'
@@ -121,7 +121,7 @@ export async function placeBySelector(
   const { selector, weight, needs, agent, key, accepts } = placement
   // One on-demand pod request per start, across its placement retries (a start may have no key).
   const demandKey = key ?? randomUUID()
-  const needsLogins = !!agent && LOGIN_REPORTING_AGENTS.includes(agent)
+  const needsLogins = reportsLogins(agent)
   const db = runtime.getOrchestrationDb()
   const on = formatHostSelector(selector)
   const attempt = async () => {
@@ -139,9 +139,8 @@ export async function placeBySelector(
         throw placementRefused(`${projectFull}.`, undefined, true)
       }
       // Waiting for the step may have aged the reports: ask again any host whose report is old.
-      // Pods of on-demand pools being deleted or wiped take nothing new.
-      const fresh = (await refreshedInStep(runtime, hosts)).filter(
-        (host) => !isPoolPodClosing(host.environmentId)
+      const fresh = (await refreshedInStep(runtime, hosts)).map((host) =>
+        isPoolPodClosing(host.environmentId) ? { ...host, closing: true } : host
       )
       const request = {
         selector,
@@ -153,7 +152,7 @@ export async function placeBySelector(
         reportsNotBefore: Date.now() - HOST_RESOURCES_MAX_AGE_MS
       }
       const verdict = placeOnHosts(
-        withInFlight(withHostFits(db, fresh, placement.locality)),
+        withInFlight(db, withHostFits(db, fresh, placement.locality)),
         request
       )
       const chosen = verdict.ok

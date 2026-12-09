@@ -18,6 +18,7 @@ import { FleetCoordinatorNode } from './FleetCoordinatorNode'
 import { SettingsHostScopePicker } from '../settings/host-scope/SettingsHostScopePicker'
 import { FleetPoolsTab } from './FleetPoolsTab'
 import { FleetSectionError } from './FleetSectionError'
+import { FleetHistoryProvider } from './FleetHistoryProvider'
 import {
   FleetEditCoordinatorButton,
   FleetNewMenu,
@@ -124,55 +125,63 @@ export default function FleetPage(): React.JSX.Element {
       />
       <RailPageScroll as="section" className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
         <div className="rail-page-row-gutter space-y-3 py-3">
-          <Tabs value={tab} onValueChange={(value) => setTab(isFleetTab(value) ? value : 'hosts')}>
-            <TabsList>
-              <TabsTrigger value="hosts">
-                {t('fleet.tab.hosts', 'Hosts ({{n}})', { n: snapshot?.hosts.items.length ?? 0 })}
-              </TabsTrigger>
-              <TabsTrigger value="pools">
-                {t('fleet.tab.pools', 'Pools ({{n}})', {
-                  n:
-                    (snapshot?.pools.items.length ?? 0) +
-                    (coordinator.join?.join.pools.items?.length ?? 0)
-                })}
-              </TabsTrigger>
-              <TabsTrigger value="events">{t('fleet.tab.events', 'Events')}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="hosts">
-              <div className="mt-3 space-y-3" data-fleet-coordinator-tree>
-                <FleetCoordinatorNode
-                  coordinator={coordinator}
-                  open={selectedOpen}
-                  onToggle={() => setSelectedOpen((v) => !v)}
-                  onShowPools={showPools}
-                />
-              </div>
-            </TabsContent>
-            <TabsContent value="pools">
-              <div className="mt-3 space-y-3">
-                <SelectedFleetState error={state.error} loading={snapshot === null} />
-                {snapshot ? (
-                  <FleetPoolsTab
+          <FleetHistoryProvider
+            coordinator={coordinator}
+            enabled={tab !== 'events' && (tab !== 'hosts' || selectedOpen)}
+          >
+            <Tabs
+              value={tab}
+              onValueChange={(value) => setTab(isFleetTab(value) ? value : 'hosts')}
+            >
+              <TabsList>
+                <TabsTrigger value="hosts">
+                  {t('fleet.tab.hosts', 'Hosts ({{n}})', { n: snapshot?.hosts.items.length ?? 0 })}
+                </TabsTrigger>
+                <TabsTrigger value="pools">
+                  {t('fleet.tab.pools', 'Pools ({{n}})', {
+                    n:
+                      (snapshot?.pools.items.length ?? 0) +
+                      (coordinator.join?.join.pools.items?.length ?? 0)
+                  })}
+                </TabsTrigger>
+                <TabsTrigger value="events">{t('fleet.tab.events', 'Events')}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="hosts">
+                <div className="mt-3 space-y-3" data-fleet-coordinator-tree>
+                  <FleetCoordinatorNode
                     coordinator={coordinator}
-                    snapshot={snapshot}
-                    coordinators={coordinators}
-                    onSelect={setSelected}
+                    open={selectedOpen}
+                    onToggle={() => setSelectedOpen((v) => !v)}
+                    onShowPools={showPools}
                   />
-                ) : null}
-              </div>
-            </TabsContent>
-            <TabsContent value="events">
-              <div className="mt-3 space-y-3">
-                <SelectedFleetState error={state.error} loading={snapshot === null} />
-                {snapshot ? (
-                  <>
-                    <FleetSectionError error={snapshot.events.error} />
-                    <FleetEventList events={snapshot.events.items} />
-                  </>
-                ) : null}
-              </div>
-            </TabsContent>
-          </Tabs>
+                </div>
+              </TabsContent>
+              <TabsContent value="pools">
+                <div className="mt-3 space-y-3">
+                  <SelectedFleetState error={state.error} loading={snapshot === null} />
+                  {snapshot ? (
+                    <FleetPoolsTab
+                      coordinator={coordinator}
+                      snapshot={snapshot}
+                      coordinators={coordinators}
+                      onSelect={setSelected}
+                    />
+                  ) : null}
+                </div>
+              </TabsContent>
+              <TabsContent value="events">
+                <div className="mt-3 space-y-3">
+                  <SelectedFleetState error={state.error} loading={snapshot === null} />
+                  {snapshot ? (
+                    <>
+                      <FleetSectionError error={snapshot.events.error} />
+                      <FleetEventList events={snapshot.events.items} />
+                    </>
+                  ) : null}
+                </div>
+              </TabsContent>
+            </Tabs>
+          </FleetHistoryProvider>
         </div>
       </RailPageScroll>
       <FleetCoordinatorDialogs coordinator={coordinator} />

@@ -8,49 +8,44 @@ import {
 
 const HOST_SAN = /(?:^|,\s*)URI:orca-host:([A-Za-z0-9._:-]{1,256})(?:,|$)/
 
-/** The paired host a client certificate names; null without one (plain HTTP, or none presented). */
-export function certifiedHostId(req: IncomingMessage): string | null {
+export type GatewayAccessDeps = {
+  tokens: CredentialGatewayLaunchTokens
+  peerForCertificate: (environmentId: string, fingerprint: string) => Promise<string | null>
+  launchAllowed: (launch: CredentialGatewayLaunch) => boolean
+}
+
+/** Resolve the authorized TLS leaf to the current pairing under which it was issued. */
+export async function certifiedHost(
+  deps: GatewayAccessDeps,
+  req: IncomingMessage
+): Promise<{ environmentId: string; peerFingerprint: string } | null> {
   if (!(req.socket instanceof TLSSocket) || !req.socket.authorized) {
     return null
   }
-  const san = req.socket.getPeerCertificate().subjectaltname ?? ''
-  return HOST_SAN.exec(san)?.[1] ?? null
-}
-
-export type GatewayAccessDeps = {
-  tokens: CredentialGatewayLaunchTokens
-  /** Mutual TLS is on: the certificate, not the address, names the host. */
-  tls?: unknown
-  launchAllowed?: (launch: CredentialGatewayLaunch) => boolean
-}
-
-/** With mutual TLS the certificate names the host; on the tailnet without it, the first address
- *  the token was presented from stands in for it. */
-function presentedFromItsHost(
-  deps: GatewayAccessDeps,
-  req: IncomingMessage,
-  token: string,
-  launch: CredentialGatewayLaunch
-): boolean {
-  if (deps.tls) {
-    const host = certifiedHostId(req)
-    return host !== null && host === launch.environmentId
+  const cert = req.socket.getPeerCertificate()
+  const environmentId = HOST_SAN.exec(cert.subjectaltname ?? '')?.[1]
+  if (!environmentId || !cert.fingerprint256 || !(Date.parse(cert.valid_to) > Date.now())) {
+    return null
   }
-  return deps.tokens.bindSource(token, (req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''))
+  const peerFingerprint = await deps.peerForCertificate(environmentId, cert.fingerprint256)
+  return peerFingerprint ? { environmentId, peerFingerprint } : null
 }
 
 /** The launch a request may act for: a live token, presented from its own host, still allowed. */
-export function authorizedLaunch(
+export async function authorizedLaunch(
   deps: GatewayAccessDeps,
   req: IncomingMessage
-): { token: string; launch: CredentialGatewayLaunch } | null {
+): Promise<{ token: string; launch: CredentialGatewayLaunch } | null> {
   const token = presentedGatewayToken(req.headers)
-  const launch = deps.tokens.resolve(token)
+  const host = token ? await certifiedHost(deps, req) : null
+  const launch = host ? deps.tokens.resolve(token) : null
   if (
     !launch ||
     !token ||
-    deps.launchAllowed?.(launch) === false ||
-    !presentedFromItsHost(deps, req, token, launch)
+    !host ||
+    host.environmentId !== launch.environmentId ||
+    host.peerFingerprint !== launch.peerFingerprint ||
+    !deps.launchAllowed(launch)
   ) {
     return null
   }

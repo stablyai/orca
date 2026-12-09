@@ -83,6 +83,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
       path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-queued-move.ts'),
       path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-dashboard-text.ts'),
+      path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-history-summary.ts'),
       path.join('src', 'shared', 'workspace-disk-space', 'space-reclaim-labels.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),

@@ -158,6 +158,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
             : await selectLaunchCodexHome()
         )
       : null
+  if (pinnedCodexHome && launchesCodex) {
+    const { prepareCodexHooksForPinnedHome } =
+      await import('../../../codex/hooks/installation/codex-pinned-home-hooks')
+    await prepareCodexHooksForPinnedHome(pinnedCodexHome, () => deps.getSettings?.())
+  }
   if (!pinnedCodexHome && !args.preAdopted && launchesCodex && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,

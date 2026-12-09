@@ -25,24 +25,23 @@ export async function applyGrantedLaunchLogin(
   }
   const grant = parseGrantMarker(marker)
   const stored = grant ? await readStoredGrant(userDataPath, grant.peer, grant.grantId) : null
-  if (!stored?.token || (stored.agent !== 'claude' && !stored.gatewayUrl)) {
+  if (!stored?.token || !stored.gatewayUrl?.startsWith('https://')) {
     throw new Error('The account this worker was given is no longer on this computer.')
   }
   for (const key of [...CLAUDE_AUTH_ENV_VARS, 'OPENAI_API_KEY']) {
     delete env[key]
   }
-  // A /login typed in a worker would leave a refreshable login every granted account then shares.
-  await rm(join(workerClaudeHome(userDataPath, stored.peer), '.credentials.json'), { force: true })
-  if (!stored.gatewayUrl) {
-    env.CLAUDE_CODE_OAUTH_TOKEN = stored.token
-    return
-  }
+  const gatewayUrl = (await gatewayForwarderUrl(stored.gatewayUrl)) ?? stored.gatewayUrl
   if (stored.agent === 'claude') {
+    // A login created here must not carry over to another account's launch.
+    const home = await workerClaudeHome(userDataPath, stored.peer)
+    await rm(join(home, '.credentials.json'), { force: true })
+    env.ANTHROPIC_BASE_URL = `${gatewayUrl}/anthropic`
     env.ANTHROPIC_AUTH_TOKEN = stored.token
   }
   // Codex's provider key, and what the host's npm config reads the registry token from.
   env[GATEWAY_CODEX_TOKEN_ENV] = stored.token
-  addGatewayGitHeader(env, (await gatewayForwarderUrl()) ?? stored.gatewayUrl, stored.token)
+  addGatewayGitHeader(env, gatewayUrl, stored.token)
 }
 
 /** git in this process tree presents the launch's token to the credential gateway, and only to the credential gateway:

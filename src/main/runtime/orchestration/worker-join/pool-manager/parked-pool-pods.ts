@@ -13,3 +13,15 @@ export function noteParkedPods(pool: string, environmentIds: readonly string[]):
 export function parkedPoolPods(): ReadonlySet<string> {
   return new Set([...parkedByPool.values()].flatMap((ids) => [...ids]))
 }
+
+/** A retired host is parked nowhere (it would be written away again). */
+export function forgetParkedPod(environmentId: string): void {
+  for (const [pool, ids] of parkedByPool) {
+    if (ids.has(environmentId)) {
+      noteParkedPods(
+        pool,
+        [...ids].filter((id) => id !== environmentId)
+      )
+    }
+  }
+}

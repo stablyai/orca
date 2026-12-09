@@ -19,12 +19,18 @@ function hostOf(address: string): string {
   }
 }
 
-/** The owner's `gateway` label as a URL, or null when it is not an http(s) address. */
+/** The owner's `gateway` label as an HTTPS origin. */
 function gatewayLabelUrl(label: string): string | null {
   try {
     const url = new URL(label)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname
-      ? url.toString().replace(/\/$/, '')
+    return url.protocol === 'https:' &&
+      url.hostname &&
+      !url.username &&
+      !url.password &&
+      url.pathname === '/' &&
+      !url.search &&
+      !url.hash
+      ? url.origin
       : null
   } catch {
     return null
@@ -72,6 +78,5 @@ export async function gatewayUrlFor(
   const endpoint = environment ? getPreferredPairedRuntimeConnection(environment).endpoint : ''
   const tailnet = isTailnet(hostOf(endpoint))
   const chosen = listen.find((address) => isTailnet(hostOf(address)) === tailnet) ?? listen[0]!
-  const scheme = credentialGatewayEnv('ORCA_CREDENTIAL_GATEWAY_TLS_CERT') ? 'https' : 'http'
-  return `${scheme}://${chosen}`
+  return `https://${chosen}`
 }

@@ -6,6 +6,7 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { OrchestrationError } from '../orchestration-error'
 import { parentWorktreeId } from '../workers/attach/attached-start'
 import { reviewsGroupId } from '../workers/attach/reviewer-snapshot'
+import { recordedStartOption } from '../workers/session-archive/worker-turn-archiving'
 import {
   SHARED_REF_PREFIX,
   transferLabel,
@@ -83,13 +84,20 @@ export async function hostShareBases(
   if (!(await isGitRepo(repo))) {
     throw refused('invalid_argument', `${params.dispatch}'s workspace is not a git repository.`)
   }
-  return { bases: await shareBases(repo, params.since ?? null) }
+  const worker = runtime.getOrchestrationDb().getWorkerDispatch(params.dispatch)
+  const baseRef = worker ? recordedStartOption(worker.start_options, 'baseBranch') : null
+  return { bases: await shareBases(repo, params.since ?? null, baseRef) }
 }
 
 export async function hostHeldCommits(
   runtime: HostRuntime,
-  params: { dispatch: string | null; commits: string[] }
+  params: { dispatch: string | null; commits: string[]; repo?: string }
 ): Promise<{ held: string[] }> {
+  if (params.repo) {
+    // A move asks before its seal: what the target's project holds or can fetch is left out.
+    const { path } = await runtime.showRepo(params.repo)
+    return { held: await heldCommits(path, params.commits, { fetch: true }) }
+  }
   const repo = await targetRepo(runtime, params.dispatch)
   return { held: await heldCommits(repo, params.commits) }
 }

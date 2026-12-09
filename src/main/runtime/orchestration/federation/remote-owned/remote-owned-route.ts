@@ -13,16 +13,11 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   getRemoteDispatch,
-  getRemoteOwnedQuestion,
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
-import {
-  getOpenRemoteRunLink,
-  getRemoteRunLink,
-  type RemoteRunLinkRow
-} from '../../db/remote-owned/remote-run-links'
+import { getOpenRemoteRunLink, getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import {
@@ -49,6 +44,8 @@ import {
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 import { routeStartByPlacement, startOn, type HostRouted } from '../../hosts/host-start-routing'
 import { runsOnThisOrca } from '../../transfer/worker-transfer-coordinator-calls'
+import { forwardWorkerMail } from './remote-worker-reply'
+import { remoteSubject, type RemoteSubject } from './remote-owned-subject'
 
 const LOCAL: HostRouted = { handled: false }
 // Long enough for a send that starts a follow-up worker there and waits for it to be ready.
@@ -85,7 +82,9 @@ export async function routeRemoteOwnedCall(
   const db = runtime.getOrchestrationDb()
   // A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
   const subject =
-    request.method === 'orchestration.workerStart' ? undefined : remoteSubject(db, access, values)
+    request.method === 'orchestration.workerStart'
+      ? undefined
+      : remoteSubject(db, access, request.method, values)
   if (!subject) {
     const on = startOn(request.method, values, access.server)
     return routeStartByPlacement(routeServerCall, runtime, request, access, values, ctx, on)
@@ -128,7 +127,14 @@ export async function routeRemoteOwnedCall(
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
-  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
+  const result = await forwardWorkerMail(
+    runtime,
+    ctx,
+    request.method,
+    subject,
+    values,
+    (method, params) => forwardToLink(runtime, subject, method, access, params, forward, person)
+  )
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
@@ -137,7 +143,7 @@ export async function routeRemoteOwnedCall(
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
   return {
     handled: true,
-    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), res) : res
+    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), result) : result
   }
 }
 
@@ -238,33 +244,6 @@ async function routeServerCall(
     )
     return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
   }
-}
-
-type RemoteSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
-
-/** The worker or question a call names, when a paired server owns it. Tasks stay in this Orca's graph. */
-function remoteSubject(
-  db: OrchestrationDb,
-  access: OrchestrationMethodAccessDeclaration,
-  values: Values
-): RemoteSubject | undefined {
-  for (const [field, kind] of Object.entries(access.targets)) {
-    const value = stringField(values, field)
-    const dispatchId =
-      kind === 'dispatch'
-        ? value
-        : kind === 'party' && value?.startsWith('dispatch:')
-          ? value.slice('dispatch:'.length)
-          : undefined
-    const record = dispatchId ? getRemoteDispatch(db, dispatchId) : undefined
-    const question = kind === 'message' && value ? getRemoteOwnedQuestion(db, value) : undefined
-    const conversationId = record?.conversation_id ?? question?.conversation_id
-    const link = conversationId ? getRemoteRunLink(db, conversationId) : undefined
-    if (link) {
-      return { link, dispatchId: record?.dispatch_id, questionId: question?.message_id }
-    }
-  }
-  return undefined
 }
 
 async function forwardToLink(

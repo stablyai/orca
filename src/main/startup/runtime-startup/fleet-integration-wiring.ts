@@ -123,7 +123,12 @@ export function wireFleetPieces(runtime: OrcaRuntimeService): void {
   // Host: its forwarder reads the client material a coordinator set at join, and Orca's own git
   // runner goes through the credential gateway once that is set.
   installGatewayClientMaterial(() => gatewayClientMaterial())
-  void applyGatewayGitToHostProcess().catch(() => false)
+  void applyGatewayGitToHostProcess().catch((error: unknown) =>
+    console.warn(
+      '[credential-gateway] host forwarder not started:',
+      error instanceof Error ? error.message : String(error)
+    )
+  )
   // Machines that joined with a link dial in; this one may itself be such a worker.
   wireWorkerJoin(runtime)
 }

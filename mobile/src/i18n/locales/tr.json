@@ -2023,9 +2023,7 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "runningCount": "{{count}} çalışıyor",
         "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin",
-        "stateOnHost": "{{state}} · {{host}} üzerinde",
-        "onHost": "{{host}} üzerinde"
+        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
       }
     },
     "pullDownMenu": {
@@ -9160,9 +9158,6 @@
       "otherCoordinators": "Diğer koordinatörler",
       "pool": "Havuz {{name}} · {{n}} üye · {{load}} çalışıyor",
       "remoteHosts": "Ana bilgisayarlar, çalışan değil ({{n}})"
-    },
-    "agents": {
-      "more": "ve {{n}} tane daha"
     },
     "queuedMove": {
       "badge": "Bu turdan sonra {{host}} üzerine taşınıyor",

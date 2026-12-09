@@ -1,34 +1,20 @@
 import {
   liveWorkerTerminalAutoReleaseAt,
   type WorkerTerminalResourceRow,
-  WORKER_RELEASABLE_STATES,
   WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { OrchestrationDb } from '../orchestration-db'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
-
-const RELEASABLE_STATES_SQL = WORKER_RELEASABLE_STATES.map((state) => `'${state}'`).join(', ')
-
-// The owner Dispatch, local or a paired host's attachment, finished in a state Orca may close.
-export const OWNER_RELEASABLE_SQL = `(
-  EXISTS (
-    SELECT 1 FROM worker_dispatches w
-     WHERE w.dispatch_id = worker_terminal_resources.owner_dispatch_id
-       AND w.state IN (${RELEASABLE_STATES_SQL})
-  )
-  OR EXISTS (
-    SELECT 1 FROM remote_dispatch_attachments a
-     WHERE a.dispatch_id = worker_terminal_resources.owner_dispatch_id
-       AND a.state IN (${RELEASABLE_STATES_SQL})
-  )
-)`
+import { ARMED_OWNER_CLOSABLE_SQL, COORDINATOR_KEPT_SQL } from './worker-terminal-close-eligibility'
+import { claimWorkerTerminalsOverKeptLimit } from './worker-terminal-kept-limit'
 
 // Armed for its owner and not yet kept, retained or released.
 const ARMED_SQL = `auto_release_dispatch_id = owner_dispatch_id AND ownership_state = 'owned'
   AND release_state = 'not_requested'`
 
-/** Arm once per owning Dispatch inside its settlement transaction; a repeat report never extends it. */
+/** Arm once per owning Dispatch inside its settlement, stop or failed-start transaction; a repeat report never extends it. */
 export function armWorkerTerminalAutoReleaseStatement(
   this: OrchestrationDb,
   dispatchId: string,
@@ -44,9 +30,63 @@ export function armWorkerTerminalAutoReleaseStatement(
           AND auto_release_dispatch_id IS NOT owner_dispatch_id`
     )
     .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), dispatchId)
-  if (changes > 0) {
-    this.workerTerminalAutoReleaseListener?.()
+  // A kept-open worker that finishes may push an older one past the kept-open limit.
+  if (
+    changes > 0 ||
+    this.db
+      .prepare(
+        `SELECT 1 FROM worker_terminal_resources WHERE owner_dispatch_id = ? AND ${COORDINATOR_KEPT_SQL}`
+      )
+      .get(dispatchId)
+  ) {
+    this.workerTerminalAutoReleaseListener?.({ sweepKeptLimit: true })
   }
+}
+
+/** Arm unless the user turned automatic close off. */
+export function armWorkerTerminalAutoReleaseIfEnabled(
+  db: OrchestrationDb,
+  dispatchId: string
+): void {
+  if (db.workerAutoReleaseEnabled?.() !== false) {
+    db.armWorkerTerminalAutoReleaseStatement(dispatchId)
+  }
+}
+
+/** A stop that ended unknown proved its worker gone when it never started or its process is absent;
+ *  a live but unmatched agent is not. */
+export function isStopUnknownProcessGone(
+  status: string,
+  resource: Pick<WorkerTerminalResourceRow, 'process_incarnation' | 'terminal_handle'> | undefined
+): boolean {
+  return (
+    status === 'exited' ||
+    status === 'missing' ||
+    status === 'unattached' ||
+    (!!resource &&
+      !resource.process_incarnation &&
+      !isStructuredWorkerHandle(resource.terminal_handle))
+  )
+}
+
+/** A stop that ended unknown closes its terminal only once its process is proven gone; otherwise any
+ *  earlier arm is dropped so a live agent stays open. */
+export function settleStopUnknownWorkerTerminalAutoRelease(
+  db: OrchestrationDb,
+  dispatchId: string,
+  processGone: boolean
+): void {
+  if (processGone) {
+    armWorkerTerminalAutoReleaseIfEnabled(db, dispatchId)
+    return
+  }
+  db.db
+    .prepare(
+      `UPDATE worker_terminal_resources
+          SET auto_release_at = NULL, auto_release_dispatch_id = NULL, updated_at = datetime('now')
+        WHERE owner_dispatch_id = ? AND ${ARMED_SQL}`
+    )
+    .run(dispatchId)
 }
 
 function queryArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
@@ -130,7 +170,7 @@ export function claimDueWorkerTerminalAutoReleases(
     .prepare(
       `SELECT * FROM worker_terminal_resources
         WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?
-          AND ${OWNER_RELEASABLE_SQL}`
+          AND ${ARMED_OWNER_CLOSABLE_SQL}`
     )
     .all(toSqliteUtcTimestamp(nowMs)) as WorkerTerminalResourceRow[]
   let claimed = 0
@@ -256,6 +296,7 @@ export type WorkerTerminalAutoReleaseMethods = {
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
   deferWorkerTerminalAutoRelease: typeof deferWorkerTerminalAutoRelease
   claimDueWorkerTerminalAutoReleases: typeof claimDueWorkerTerminalAutoReleases
+  claimWorkerTerminalsOverKeptLimit: typeof claimWorkerTerminalsOverKeptLimit
   admitWorkerChatReleaseClose: typeof admitWorkerChatReleaseClose
   nextWorkerTerminalAutoReleaseAtMs: typeof nextWorkerTerminalAutoReleaseAtMs
 }
@@ -270,6 +311,7 @@ export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): vo
     restartWorkerTerminalAutoRelease,
     deferWorkerTerminalAutoRelease,
     claimDueWorkerTerminalAutoReleases,
+    claimWorkerTerminalsOverKeptLimit,
     admitWorkerChatReleaseClose,
     nextWorkerTerminalAutoReleaseAtMs
   })
