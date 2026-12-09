@@ -4,6 +4,7 @@ import {
   STANDALONE_SESSION_PARAM,
   type HostStackRouteTarget
 } from '../navigation/host-stack-navigation'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 
 export type MobileSessionRouteParams = {
@@ -36,6 +37,7 @@ export function mobileSessionRouteTarget({
     params: {
       hostId,
       worktreeId,
+      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1',
       ...(name ? { name } : {}),
       ...(paneKey ? { paneKey, [SESSION_PANE_INTENT_PARAM]: nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),

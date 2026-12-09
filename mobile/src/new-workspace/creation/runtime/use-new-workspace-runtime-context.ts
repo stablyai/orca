@@ -21,6 +21,7 @@ import { jiraConnectionStatusProbe } from '../../../tasks/providers/jira/mobile-
 import { useMobileJiraConnectionState } from '../../../tasks/providers/jira/use-mobile-jira-connection-state'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 import { newWorkspaceUiStateRead } from './new-workspace-operations'
+import { writeCachedDefaultWorktreeHost } from './use-desktop-default-worktree-host'
 
 function readProbeMember(payload: unknown, key: string): unknown {
   return payload == null ? undefined : Object(payload)[key]
@@ -40,6 +41,9 @@ function settledValue(
 type OwnedRuntimeContext = {
   owner: { hostId: string | undefined; serverId: string | undefined }
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
+  defaultWorktreeHostLoaded: boolean
+  defaultWorktreeHostAccepted: boolean
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   availableProviders: TaskProvider[]
 }
@@ -51,6 +55,9 @@ export function useNewWorkspaceRuntimeContext(
   serverId?: string
 ): {
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
+  defaultWorktreeHostLoaded: boolean
+  defaultWorktreeHostAccepted: boolean
   setRuntimeSettings: (settings: NewWorktreeRuntimeSettings) => void
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   setTrustedOrcaHooks: (trust: PersistedTrustedOrcaHooks) => void
@@ -62,6 +69,9 @@ export function useNewWorkspaceRuntimeContext(
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
     owner: { hostId, serverId },
     runtimeSettings: null,
+    defaultWorktreeHostId: null,
+    defaultWorktreeHostLoaded: false,
+    defaultWorktreeHostAccepted: false,
     trustedOrcaHooks: {},
     availableProviders: []
   }))
@@ -71,11 +81,17 @@ export function useNewWorkspaceRuntimeContext(
     setContext({
       owner: { hostId, serverId },
       runtimeSettings: null,
+      defaultWorktreeHostId: null,
+      defaultWorktreeHostLoaded: false,
+      defaultWorktreeHostAccepted: false,
       trustedOrcaHooks: {},
       availableProviders: []
     })
   }
   const runtimeSettings = matchesOwner ? context.runtimeSettings : null
+  const defaultWorktreeHostId = matchesOwner ? context.defaultWorktreeHostId : null
+  const defaultWorktreeHostLoaded = matchesOwner ? context.defaultWorktreeHostLoaded : false
+  const defaultWorktreeHostAccepted = matchesOwner ? context.defaultWorktreeHostAccepted : false
   const trustedOrcaHooks = matchesOwner ? context.trustedOrcaHooks : {}
   const availableProviders = matchesOwner ? context.availableProviders : []
   const publish = useCallback(
@@ -109,22 +125,46 @@ export function useNewWorkspaceRuntimeContext(
         taskLinearStatusRead.request(client)
       ])
       const jiraProbe = Promise.allSettled([jiraConnectionStatusProbe.request(client)])
-      const [settingsRes, uiRes] = await Promise.allSettled([
-        optionalSettingsRead.request(client),
-        newWorkspaceUiStateRead.request(client)
+      // Publish defaultWorktreeHostLoaded as soon as settings settles while keeping runtimeSettings batched with UI state.
+      const settingsPromise = optionalSettingsRead
+        .request(client)
+        .then((reply) => {
+          const settingsResult = optionalSettingsRead.interpret(reply)
+          const value = settingsResult.accepted
+            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
+              (settingsResult.value as NewWorktreeRuntimeSettings & {
+                visibleTaskProviders?: unknown
+              })
+            : null
+          // Refresh the per-host cache from an accepted desktop reply even if repoServer switched mid-open.
+          if (!serverId && hostId && settingsResult.accepted) {
+            writeCachedDefaultWorktreeHost(hostId, value?.defaultWorktreeHostId ?? null)
+          }
+          if (!stale) {
+            publish({
+              defaultWorktreeHostId: value?.defaultWorktreeHostId ?? null,
+              defaultWorktreeHostLoaded: true,
+              defaultWorktreeHostAccepted: settingsResult.accepted
+            })
+          }
+          return value
+        })
+        .catch(() => {
+          if (!stale) {
+            publish({ defaultWorktreeHostLoaded: true, defaultWorktreeHostAccepted: false })
+          }
+          return null
+        })
+      const [settingsValue, uiRes] = await Promise.all([
+        settingsPromise,
+        newWorkspaceUiStateRead.request(client).then(
+          (value) => ({ status: 'fulfilled' as const, value }),
+          (reason) => ({ status: 'rejected' as const, reason })
+        )
       ])
       if (stale) {
         return
       }
-
-      const settingsResult =
-        settingsRes.status === 'fulfilled'
-          ? optionalSettingsRead.interpret(settingsRes.value)
-          : null
-      const settingsValue = settingsResult?.accepted
-        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-          (settingsResult.value as NewWorktreeRuntimeSettings & { visibleTaskProviders?: unknown })
-        : null
       if (settingsValue) {
         setRuntimeSettings(settingsValue)
       }
@@ -163,10 +203,13 @@ export function useNewWorkspaceRuntimeContext(
     return () => {
       stale = true
     }
-  }, [visible, client, hostId, publish, setRuntimeSettings, setTrustedOrcaHooks])
+  }, [visible, client, hostId, serverId, publish, setRuntimeSettings, setTrustedOrcaHooks])
 
   return {
     runtimeSettings,
+    defaultWorktreeHostId,
+    defaultWorktreeHostLoaded,
+    defaultWorktreeHostAccepted,
     setRuntimeSettings,
     trustedOrcaHooks,
     setTrustedOrcaHooks,

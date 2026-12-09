@@ -143,6 +143,10 @@
                 "name": "ssh2",
                 "allowTypeImports": true,
                 "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              },
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "The package root pulls every icon (about 7 MB) into the bundle. Import from mobile/src/ui/icons/icon-set.ts, or deep-import one icon by path (@hugeicons/core-free-icons/Home01Icon)."
               }
             ],
             "patterns": [

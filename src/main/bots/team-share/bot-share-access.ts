@@ -1,8 +1,8 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import type { Bot, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
+import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botAccountDisplayName, botHome } from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -28,8 +28,6 @@ export type BotShareDevices = {
   ) => Promise<BotShareProvisionedPhone>
   /** Ends a phone `parentDeviceId` asked for; false when it isn't one of that computer's. */
   revokeBotSharePhone: (parentDeviceId: string, deviceId: string) => Promise<boolean>
-  /** Rewrites each device row's name (kept only for older builds) after a share's name changed. */
-  syncBotShareDeviceNames: () => Promise<void>
   /** The key teammates seal held messages to: this host's pairing E2EE key, null without one. */
   getE2EEPublicKey: () => string | null
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
@@ -59,9 +57,10 @@ export function botSharedWithAccount(
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
- *  and chats show, their own Home Chat in the Home slot, and its people by name, as the Items filter
- *  and People tab show them (`shareViewer`); no one's email or invite. Its connectors, settings and the owner's chats stay on this host; the fields a Bot
- *  requires read empty, as for a shared agent whose host hasn't answered yet. */
+ *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
+ *  as the Items filter and People tab show them (`shareViewer`); no invites. Its connectors, settings
+ *  and the owner's chats stay on this host; the fields a Bot requires read empty, as for a shared
+ *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
@@ -101,7 +100,7 @@ export function botShareListedBots(
       chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
       shareViewer: {
         accountId: scope.accountId,
-        ownerName,
+        ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId ? { ownerHomeSessionId: bot.chatSessionId } : {}),
         teammates: joinedTeammates(bot)
       }
@@ -120,6 +119,7 @@ function botShareConnectorFields(
   | 'linear'
   | 'linearWorkspaces'
   | 'github'
+  | 'discordServers'
   | 'google'
   | 'googleAccounts'
 > {
@@ -128,6 +128,10 @@ function botShareConnectorFields(
     workspaceId: link.workspaceId,
     workspaceName: link.workspaceName,
     ...(link.urlKey !== undefined ? { urlKey: link.urlKey } : {})
+  })
+  const discordLink = (link: BotDiscordLink) => ({
+    guildId: link.guildId,
+    guildName: link.guildName
   })
   return {
     members: bot.members.map((member) => ({
@@ -147,6 +151,7 @@ function botShareConnectorFields(
         ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
         : {}
       : null,
+    ...(bot.discordServers ? { discordServers: bot.discordServers.map(discordLink) } : {}),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
@@ -154,15 +159,15 @@ function botShareConnectorFields(
 
 type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][number]
 
-/** The teammates a teammate sees: those who joined, by the name their row gives (never an email;
- *  empty when it gives none), with their Home once opened. A pending invite never reaches them. */
+/** The teammates a teammate sees: those who joined, by display name (else email; empty when neither
+ *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
     share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
       ? [
           {
             accountId: share.accountId,
-            name: share.name ?? '',
+            name: botAccountDisplayName(share) ?? '',
             joined: true as const,
             ...(share.homeSessionId ? { homeSessionId: share.homeSessionId } : {})
           }

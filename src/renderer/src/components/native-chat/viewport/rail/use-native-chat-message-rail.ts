@@ -28,11 +28,9 @@ export const NATIVE_CHAT_RAIL_IDLE_MS = 120
 export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512
 
 export type NativeChatMessageRailState = {
-  /** Every prompt the rail knows, loaded or outline-only; ticks sample these. */
+  /** Every prompt the rail knows, loaded or outline-only; ticks sample these and the list shows them. */
   items: readonly NativeChatRailItem[]
-  /** Prompts with a transcript slot, which the list shows. */
-  loadedItems: readonly NativeChatRailItem[]
-  /** More loaded prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
+  /** More prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
   listMode: boolean
   /** Ticks the list pane's height allows; longer threads are sampled down to this. */
   maxTicks: number
@@ -206,8 +204,7 @@ export function useNativeChatMessageRail({
   return useMemo(
     () => ({
       items,
-      loadedItems,
-      listMode: loadedItems.length > maxTicks,
+      listMode: items.length > maxTicks,
       maxTicks,
       activeId,
       onActivate,
@@ -218,16 +215,6 @@ export function useNativeChatMessageRail({
       focusId,
       onFocusItem: setFocusId
     }),
-    [
-      items,
-      loadedItems,
-      activeId,
-      onActivate,
-      wideEnough,
-      maxTicks,
-      previewId,
-      previewReply,
-      focusId
-    ]
+    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }

@@ -1,10 +1,16 @@
 // Orca's own sign-in to a bot's app run on the bot's host for this window (`bots.tools.signIn.*`):
 // the page opens routed through the host, or on this device with its address pasted back.
 import { useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  createKeyedOwnedLoopbacks,
+  settleRemoteOwnedLoopback,
+  type OwnedRemoteLoopbackHandle
+} from '@/runtime/mcp-servers/remote-oauth-loopback'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { botHostUnroutedMessage, openOnServer } from '@/lib/bot-host-page'
+import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
+import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -16,13 +22,13 @@ import { changed, subscribe } from './bot-tools-revision'
 import {
   begin,
   connecting,
+  currentHostAttempt as current,
   end,
   hostAttempts,
   newestStart,
-  openBotToolSignInPage,
+  restoreHostAttemptPaste,
   started,
-  startedKey,
-  type HostAttempt
+  startedKey
 } from './bot-tool-sign-in-state'
 
 /** A paste this window refuses before sending it; its words are fixed and safe to show. */
@@ -33,6 +39,8 @@ const HOST_RETRY_MS = 2_000
 export type BotToolHostSignInView = {
   state: 'waiting' | 'finishing'
   paste: boolean
+  /** Reopening the page uses this device's regular browser instead of the host's workspace browser. */
+  regularBrowser: boolean
   /** The page, while it can be opened again. */
   url: string | null
 }
@@ -46,6 +54,7 @@ export function useBotToolHostSignIn(bot: BotRef, name: string): BotToolHostSign
   return {
     state: attempt.view.state,
     paste: attempt.paste,
+    regularBrowser: attempt.regularBrowser ?? attempt.paste,
     url: attempt.view.state === 'waiting' ? attempt.view.authorizationUrl : null
   }
 }
@@ -73,55 +82,123 @@ async function hostSignsInForDevices(hostId: ExecutionHostId): Promise<boolean> 
 export async function signInOnHost(
   bot: BotRef,
   name: string,
-  mode: 'routed' | 'paste'
+  mode: 'routed' | 'paste',
+  destination?: ConnectorBrowser
 ): Promise<string | null> {
   const key = startedKey(bot, name)
   if (!started.has(key)) {
     begin(key)
   }
   const start = newestStart.get(key)
-  starting.add(key)
+  starting.get(key)?.controller.abort()
+  hostLoopbacks.cancel(key)
+  const pending = { paste: mode === 'paste', controller: new AbortController() }
+  starting.set(key, pending)
+  let loopback: OwnedRemoteLoopbackHandle | null = null
   try {
     if (!(await hostSignsInForDevices(bot.hostId))) {
       end(key, 'failed', 'needs-update')
       return null
     }
+    if (mode === 'paste' && !isPairedWebClientWindow() && window.api?.oauthLoopback) {
+      loopback = await hostLoopbacks.open(key)
+      if (newestStart.get(key) !== start) {
+        loopback?.cancel()
+        return null
+      }
+    }
     const view = await callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.start', {
       botId: bot.id,
       name,
-      mode
+      mode,
+      ...(loopback ? { callerLoopbackPort: loopback.port } : {})
     })
+    if (newestStart.get(key) !== start || view.state !== 'waiting') {
+      loopback?.cancel()
+      if (newestStart.get(key) !== start) {
+        cancelOnHost(bot, view)
+      } else {
+        end(key, 'failed', view.state === 'failed' ? view.code : undefined)
+      }
+      return null
+    }
+    let listenerEnded = false
+    const onCallback = ({ query }: { query: string }) =>
+      settleRemoteOwnedLoopback(
+        () => {
+          if (current(key, view.flowId)?.view.state === 'waiting') {
+            take(key, { ...view, state: 'finishing' })
+          }
+        },
+        () =>
+          callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.finish', {
+            flowId: view.flowId,
+            query
+          }),
+        (finished) => take(key, finished),
+        () => {
+          hostLoopbacks.cancelHandle(key, loopback)
+          if (current(key, view.flowId)) {
+            cancelOnHost(bot, view)
+            end(key, 'failed', undefined)
+          }
+        }
+      )
+    const relayed = loopback
+      ? await loopback.armForAttempt(view, onCallback, () => {
+          listenerEnded = true
+          restoreHostAttemptPaste(key, view.flowId)
+        })
+      : false
     if (newestStart.get(key) !== start) {
-      // A newer start replaced it, or its surface closed before the host answered.
+      hostLoopbacks.cancelHandle(key, loopback)
       cancelOnHost(bot, view)
       return null
     }
-    if (view.state !== 'waiting') {
-      end(key, 'failed', view.state === 'failed' ? view.code : undefined)
-      return null
+    if (loopback && relayed) {
+      hostLoopbacks.set(key, loopback)
     }
-    // A server's sign-in page opens only in its own session; this computer's browser has other logins.
-    if (mode === 'routed' && !openOnServer(bot.hostId, view.authorizationUrl, bot)) {
+    const target =
+      destination ??
+      (mode === 'paste'
+        ? 'regular'
+        : connectorBrowserChoices('loopback', { hostId: bot.hostId })[0])
+    const opened = await openConnectorPageIn(
+      target,
+      bot,
+      view.authorizationUrl,
+      pending.controller.signal
+    ).catch(() => false)
+    if (newestStart.get(key) !== start || !opened) {
+      hostLoopbacks.cancelHandle(key, loopback)
       cancelOnHost(bot, view)
-      toast.error(botHostUnroutedMessage(bot.hostId))
-      end(key, 'failed', undefined)
+      if (newestStart.get(key) === start) {
+        end(key, 'failed', undefined)
+      }
       return null
     }
-    hostAttempts.set(key, { bot, view, paste: mode === 'paste' })
-    if (mode === 'paste') {
-      openBotToolSignInPage(view.authorizationUrl)
-    }
+    hostAttempts.set(key, {
+      bot,
+      view,
+      paste: mode === 'paste' && (!relayed || listenerEnded),
+      regularBrowser: mode === 'paste' || target === 'regular'
+    })
     changed()
     void followOnHost(key, view.flowId)
     return view.authorizationUrl
   } catch (error) {
+    hostLoopbacks.cancelHandle(key, loopback)
     if (newestStart.get(key) === start && !hostAttempts.has(key)) {
       end(key, 'failed', undefined)
     }
     throw error
   } finally {
-    starting.delete(key)
-    connecting.delete(key)
+    if (starting.get(key) === pending) {
+      starting.delete(key)
+    }
+    if (newestStart.get(key) === start) {
+      connecting.delete(key)
+    }
   }
 }
 
@@ -131,16 +208,10 @@ function cancelOnHost(bot: BotRef, view: BotToolSignInAttemptView): void {
   }
 }
 
-// Host starts still waiting on the host's answer, by tool.
-const starting = new Set<string>()
-// The surfaces showing each tool's sign-in from this window (its row, the Add dialog, the chat card).
+const starting = new Map<string, { paste: boolean; controller: AbortController }>()
+const hostLoopbacks = createKeyedOwnedLoopbacks()
 const holders = new Map<string, number>()
 
-/**
- * Holds the tool's sign-in while a surface shows it; when the last lets go, a sign-in the host runs
- * for this window ends there too, so no page waits on a surface nobody can paste into. A surface
- * replacing another in the same commit takes it over first.
- */
 export function holdHostSignIn(key: string): () => void {
   holders.set(key, (holders.get(key) ?? 0) + 1)
   return () => {
@@ -160,10 +231,16 @@ export function holdHostSignIn(key: string): () => void {
 
 function leaveHostSignIn(key: string): void {
   const attempt = hostAttempts.get(key)
-  if (!attempt && !starting.has(key)) {
-    // None, or one on this computer, which its own browser finishes.
+  const pending = starting.get(key)
+  if (!attempt && !pending) {
     return
   }
+  // Routed attempts (local or host-routed) finish via their own browser; only paste needs a surface.
+  if (attempt ? !attempt.paste : !pending?.paste) {
+    return
+  }
+  hostLoopbacks.cancel(key)
+  pending?.controller.abort()
   // A start still answering sees it was left, and cancels what it started.
   newestStart.delete(key)
   if (attempt) {
@@ -175,12 +252,6 @@ function leaveHostSignIn(key: string): void {
   changed()
 }
 
-/** The tool's attempt, while `flowId` is still the newest from this window. */
-function current(key: string, flowId: string): HostAttempt | null {
-  const attempt = hostAttempts.get(key)
-  return attempt?.view.flowId === flowId ? attempt : null
-}
-
 /** Records the host's view of the attempt, unless a newer start replaced it; settles it when it ended. */
 function take(key: string, view: BotToolSignInAttemptView): void {
   const attempt = current(key, view.flowId)
@@ -188,8 +259,10 @@ function take(key: string, view: BotToolSignInAttemptView): void {
     return
   }
   if (view.state === 'done') {
+    hostLoopbacks.cancel(key)
     end(key, 'done', undefined)
   } else if (view.state === 'failed') {
+    hostLoopbacks.cancel(key)
     end(key, 'failed', view.code)
   } else if (view.state !== attempt.view.state || view.revision !== attempt.view.revision) {
     // A new record per change, so readers see it.
@@ -259,4 +332,5 @@ export function resetBotToolHostName(): void {
   hostNames.clear()
   holders.clear()
   starting.clear()
+  hostLoopbacks.clear()
 }

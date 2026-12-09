@@ -9,11 +9,10 @@ import type { AgentSessionRecordStore } from '../records/agent-session-record-st
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   listProviderRelaysAtLaunch,
-  providerRelayRunIdleStoppedThisRun,
+  providerRelayChatsIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
@@ -224,23 +223,12 @@ export function structuredAgentSessionLaunchContinuationDeps(
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
               const record = host.deps.store.getRecord(sessionId)
-              return record ? providerRelayRunLiveness(record, { restart: true }) : 'gone'
+              return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))
         },
-        // By the relay each chat's record names as its last run, never by chat alone.
-        finishedWhileDetached: () =>
-          new Set(
-            host.deps.store.listHeldSessionIds().filter((sessionId) => {
-              const record = host.deps.store.getRecord(sessionId)
-              const placement = record ? agentSessionRunPlacement(record) : null
-              return (
-                placement?.kind === 'relayed' &&
-                providerRelayRunIdleStoppedThisRun(sessionId, placement.relayId)
-              )
-            })
-          ),
+        finishedWhileDetached: providerRelayChatsIdleStoppedThisRun,
         rebindKeptAgent: host.mutations.rebindKeptAgent
       }
     : undefined
