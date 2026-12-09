@@ -77,7 +77,16 @@ export const WEBHOOK_FILTER_LIMITS = {
   maxRuleBytes: 2560
 } as const
 
-export const WEBHOOK_WHERE_OPS = ['=', '!=', 'in', 'contains', 'exists', '!exists'] as const
+export const WEBHOOK_WHERE_OPS = [
+  '=',
+  '!=',
+  'in',
+  '!in',
+  'contains',
+  '!contains',
+  'exists',
+  '!exists'
+] as const
 export type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
 export type WebhookWhere = { path: string; op: WebhookWhereOp; values?: string[] }
 export type WebhookFilters = {

@@ -30650,6 +30650,7 @@
         "is": "is {{values}}",
         "isNot": "isn’t {{values}}",
         "contains": "contains {{values}}",
+        "notContains": "doesn’t contain {{values}}",
         "exists": "is present",
         "missing": "is missing",
         "text": "the body contains “{{text}}”",

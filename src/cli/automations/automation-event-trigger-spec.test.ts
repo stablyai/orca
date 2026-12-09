@@ -61,12 +61,31 @@ describe('--on trigger specs', () => {
     expect(formatAutomationEventTrigger(trigger)).toBe(
       'webhook.call where="body.action in opened,reopened" where="headers.X-GitHub-Event = pull_request" where="body.draft !exists" contains="deploy now" pick=body.number,body.title subject-from=body.number subject=4512'
     )
-    // One value may hold commas; only `in` lists.
+    // One value may hold commas; only `in` and `!in` list.
     expect(
       parseAutomationEventTrigger('webhook.call where="body.title contains a, b"')
     ).toMatchObject({
       where: [{ path: 'body.title', op: 'contains', values: ['a, b'] }]
     })
+    expect(
+      parseAutomationEventTrigger('webhook.call where="body.title !contains a, b"')
+    ).toMatchObject({
+      where: [{ path: 'body.title', op: '!contains', values: ['a, b'] }]
+    })
+
+    const wildcard = parseAutomationEventTrigger(
+      'webhook.call where="body.labels[].title !in type::bug, type::incident" where="body.changes.labels.current[].title = agent::approved" where="body.labels[].title !contains wip"'
+    )
+    expect(wildcard.where).toEqual([
+      { path: 'body.labels[].title', op: '!in', values: ['type::bug', 'type::incident'] },
+      { path: 'body.changes.labels.current[].title', op: '=', values: ['agent::approved'] },
+      { path: 'body.labels[].title', op: '!contains', values: ['wip'] }
+    ])
+    const formatted = formatAutomationEventTrigger(wildcard)
+    expect(formatted).toBe(
+      'webhook.call where="body.labels[].title !in type::bug,type::incident" where="body.changes.labels.current[].title = agent::approved" where="body.labels[].title !contains wip"'
+    )
+    expect(parseAutomationEventTrigger(formatted)).toEqual(wildcard)
   })
 
   it('keeps one id for the same rule however it is written', () => {

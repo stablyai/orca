@@ -87,7 +87,7 @@ describe('matchesWebhookCall', () => {
     expect(matches([{ path: 'body.data.event.tags[2]', op: 'exists' }])).toBe(false)
   })
 
-  it('reads missing and null as absent: only != and !exists match them', () => {
+  it('reads missing and null as absent: only !=, !in, !contains and !exists match them', () => {
     for (const path of [
       'body.data.event.release',
       'body.data.missing',
@@ -95,8 +95,11 @@ describe('matchesWebhookCall', () => {
     ]) {
       expect(matches([{ path, op: '!exists' }])).toBe(true)
       expect(matches([{ path, op: '!=', values: ['x'] }])).toBe(true)
+      expect(matches([{ path, op: '!in', values: ['x', 'y'] }])).toBe(true)
+      expect(matches([{ path, op: '!contains', values: ['n'] }])).toBe(true)
       expect(matches([{ path, op: 'exists' }])).toBe(false)
       expect(matches([{ path, op: '=', values: ['null'] }])).toBe(false)
+      expect(matches([{ path, op: 'in', values: ['null', 'x'] }])).toBe(false)
       expect(matches([{ path, op: 'contains', values: ['n'] }])).toBe(false)
     }
   })
@@ -149,6 +152,172 @@ describe('matchesWebhookCall', () => {
     expect(matches([{ path: 'body.__proto__.x', op: 'exists' }], polluted)).toBe(false)
     expect(matches([{ path: 'y', op: 'exists' }], polluted)).toBe(false)
   })
+
+  it('matches scalar and array paths with !in and !contains', () => {
+    expect(matches([{ path: 'body.data.event.level', op: '!in', values: ['info', 'warning'] }])).toBe(
+      true
+    )
+    expect(matches([{ path: 'body.data.event.level', op: '!in', values: ['warning', 'error'] }])).toBe(
+      false
+    )
+    expect(matches([{ path: 'body.data.event.tags', op: '!in', values: ['mobile', 'api'] }])).toBe(
+      true
+    )
+    expect(
+      matches([{ path: 'body.data.event.tags', op: '!in', values: ['mobile', 'checkout'] }])
+    ).toBe(false)
+    expect(
+      matches([{ path: 'body.data.event.title', op: '!contains', values: ['syntaxerror'] }])
+    ).toBe(true)
+    expect(
+      matches([{ path: 'body.data.event.title', op: '!contains', values: ['TYPEERROR'] }])
+    ).toBe(false)
+    expect(matches([{ path: 'body.data.event.tags', op: '!contains', values: ['check'] }])).toBe(
+      false
+    )
+    expect(matches([{ path: 'body.data.event.tags', op: '!contains', values: ['mobile'] }])).toBe(
+      true
+    )
+  })
+
+  it('matches [] wildcard paths across object arrays, scalar arrays, nested arrays, empty arrays and nulls', () => {
+    const call: WebhookCallView = {
+      headers: {},
+      body: {
+        labels: [null, { name: 'no-title' }, { title: 'a11y' }, { title: 'type::bug' }],
+        onlyA11y: [{ title: 'a11y' }],
+        empty: [],
+        missingField: [{ name: 'only-name' }, { title: null }],
+        tags: ['web', 'checkout'],
+        groups: [{ tags: ['alpha', 'beta'] }, { tags: [] }, { tags: ['gamma'] }],
+        matrix: [
+          [1, 2],
+          [3, 4]
+        ]
+      }
+    }
+
+    // Object array with a match
+    expect(matches([{ path: 'body.labels[].title', op: '=', values: ['type::bug'] }], call)).toBe(
+      true
+    )
+    expect(matches([{ path: 'body.labels[].title', op: '!=', values: ['type::bug'] }], call)).toBe(
+      false
+    )
+    expect(
+      matches([{ path: 'body.labels[].title', op: 'in', values: ['type::bug', 'type::incident'] }], call)
+    ).toBe(true)
+    expect(
+      matches(
+        [{ path: 'body.labels[].title', op: '!in', values: ['type::bug', 'type::incident'] }],
+        call
+      )
+    ).toBe(false)
+    expect(matches([{ path: 'body.labels[].title', op: 'contains', values: ['BUG'] }], call)).toBe(
+      true
+    )
+    expect(matches([{ path: 'body.labels[].title', op: '!contains', values: ['bug'] }], call)).toBe(
+      false
+    )
+    expect(matches([{ path: 'body.labels[].title', op: 'exists' }], call)).toBe(true)
+    expect(matches([{ path: 'body.labels[].title', op: '!exists' }], call)).toBe(false)
+
+    // Non-empty object array without a match
+    expect(
+      matches(
+        [{ path: 'body.onlyA11y[].title', op: '!in', values: ['type::bug', 'type::incident'] }],
+        call
+      )
+    ).toBe(true)
+    expect(
+      matches([{ path: 'body.onlyA11y[].title', op: '!=', values: ['type::bug'] }], call)
+    ).toBe(true)
+    expect(
+      matches([{ path: 'body.onlyA11y[].title', op: '!contains', values: ['bug'] }], call)
+    ).toBe(true)
+
+    // Empty array, missing array, and elements lacking the trailing property
+    for (const path of ['body.empty[].title', 'body.nope[].title', 'body.missingField[].title']) {
+      expect(matches([{ path, op: '=', values: ['x'] }], call)).toBe(false)
+      expect(matches([{ path, op: '!=', values: ['x'] }], call)).toBe(true)
+      expect(matches([{ path, op: 'in', values: ['x', 'y'] }], call)).toBe(false)
+      expect(matches([{ path, op: '!in', values: ['x', 'y'] }], call)).toBe(true)
+      expect(matches([{ path, op: 'contains', values: ['x'] }], call)).toBe(false)
+      expect(matches([{ path, op: '!contains', values: ['x'] }], call)).toBe(true)
+      expect(matches([{ path, op: 'exists' }], call)).toBe(false)
+      expect(matches([{ path, op: '!exists' }], call)).toBe(true)
+    }
+
+    // Scalar arrays and nested arrays (flattening one leaf array layer)
+    expect(matches([{ path: 'body.tags[]', op: '=', values: ['checkout'] }], call)).toBe(true)
+    expect(matches([{ path: 'body.tags[]', op: '!in', values: ['api', 'db'] }], call)).toBe(true)
+    expect(matches([{ path: 'body.groups[].tags', op: '=', values: ['gamma'] }], call)).toBe(true)
+    expect(matches([{ path: 'body.groups[].tags', op: '!contains', values: ['delta'] }], call)).toBe(
+      true
+    )
+    expect(matches([{ path: 'body.matrix[][]', op: '=', values: ['3.0'] }], call)).toBe(true)
+    expect(matches([{ path: 'body.matrix[][]', op: '!in', values: ['5', '6'] }], call)).toBe(true)
+  })
+
+  it('routes GitLab Issue Hook approvals exclusively between implementation and bug bots', () => {
+    const shared: WebhookWhere[] = [
+      { path: 'headers.x-gitlab-event', op: '=', values: ['Issue Hook'] },
+      { path: 'body.changes.labels.current[].title', op: '=', values: ['agent::approved'] },
+      { path: 'body.changes.labels.previous[].title', op: '!=', values: ['agent::approved'] }
+    ]
+    const botA: WebhookFilters = {
+      where: [
+        ...shared,
+        { path: 'body.labels[].title', op: '!in', values: ['type::bug', 'type::incident'] }
+      ]
+    }
+    const botB: WebhookFilters = {
+      where: [
+        ...shared,
+        { path: 'body.labels[].title', op: 'in', values: ['type::bug', 'type::incident'] }
+      ]
+    }
+    const hook = (labels: string[], previous: string[], current: string[]): WebhookCallView => ({
+      headers: { 'x-gitlab-event': 'Issue Hook' },
+      body: {
+        labels: labels.map((title) => ({ title })),
+        changes: {
+          labels: {
+            previous: previous.map((title) => ({ title })),
+            current: current.map((title) => ({ title }))
+          }
+        }
+      }
+    })
+
+    // Newly approved feature issue with a label sorting before agent::approved, empty previous
+    const featureApproved = hook(['a11y', 'agent::approved'], [], ['a11y', 'agent::approved'])
+    expect(matchesWebhookCall(botA, featureApproved)).toBe(true)
+    expect(matchesWebhookCall(botB, featureApproved)).toBe(false)
+
+    // Newly approved bug issue (type::bug at index > 0)
+    const bugApproved = hook(
+      ['a11y', 'agent::approved', 'type::bug'],
+      ['a11y', 'type::bug'],
+      ['a11y', 'agent::approved', 'type::bug']
+    )
+    expect(matchesWebhookCall(botA, bugApproved)).toBe(false)
+    expect(matchesWebhookCall(botB, bugApproved)).toBe(true)
+
+    // Already approved issue re-saved (neither bot starts)
+    const alreadyApproved = hook(
+      ['a11y', 'agent::approved', 'type::incident'],
+      ['a11y', 'agent::approved', 'type::incident'],
+      ['a11y', 'agent::approved', 'type::incident']
+    )
+    expect(matchesWebhookCall(botA, alreadyApproved)).toBe(false)
+    expect(matchesWebhookCall(botB, alreadyApproved)).toBe(false)
+
+    // Other label edit without approval (neither bot starts)
+    const unapproved = hook(['type::bug'], [], ['type::bug'])
+    expect(matchesWebhookCall(botA, unapproved)).toBe(false)
+    expect(matchesWebhookCall(botB, unapproved)).toBe(false)
+  })
 })
 
 describe('webhookBodyFits', () => {
@@ -178,6 +347,21 @@ describe('webhookBodyFits', () => {
     const past = { headers: {}, body: body(WEBHOOK_BODY_LIMITS.maxNodes) }
     expect(matchesWebhookCall({ textContains: 'a "q"' }, fits)).toBe(true)
     expect(matchesWebhookCall({ textContains: 'a "q"' }, past)).toBe(false)
+  })
+
+  it('bounds wildcard expansion on large nested arrays without throwing or hanging', () => {
+    const row = Array.from({ length: 500 }, () => ({ title: 'other' }))
+    const matrix = Array.from({ length: 500 }, () => row)
+    // 500 x 500 = 250,000 leaf objects (> maxNodes), with target placed past the node budget.
+    const lateRow = [...row.slice(0, -1), { title: 'late-needle' }]
+    matrix[499] = lateRow
+    const call: WebhookCallView = { headers: {}, body: { matrix } }
+    expect(matches([{ path: 'body.matrix[][].title', op: '=', values: ['other'] }], call)).toBe(
+      true
+    )
+    expect(
+      matches([{ path: 'body.matrix[][].title', op: '=', values: ['late-needle'] }], call)
+    ).toBe(false)
   })
 })
 
@@ -221,14 +405,17 @@ describe('webhookPicks', () => {
 })
 
 describe('webhookFiltersProblem', () => {
-  it('accepts filters within the caps', () => {
+  it('accepts filters within the caps, including [] wildcards and negated operators in where=', () => {
     expect(
       webhookFiltersProblem({
         where: [
           { path: 'body.items[0].id', op: 'in', values: ['1', '2'] },
+          { path: 'body.labels[].title', op: '!in', values: ['type::bug', 'type::incident'] },
+          { path: 'body.groups[].tags[]', op: '!contains', values: ['wip'] },
+          { path: 'body.a[].b[].c[].d[]', op: 'exists' },
           { path: 'headers.x-github-event', op: 'exists' }
         ],
-        pick: ['body.title'],
+        pick: ['body.title', 'body.items[0].id'],
         subjectFrom: 'body.id',
         subject: '42',
         textContains: 'deploy'
@@ -239,11 +426,30 @@ describe('webhookFiltersProblem', () => {
   it.each<[WebhookFilters, string]>([
     [{ where: [{ path: 'body.a.__proto__', op: '=', values: ['x'] }] }, `"body.a.__proto__"`],
     [{ where: [{ path: 'body.constructor', op: 'exists' }] }, `"body.constructor"`],
+    [
+      { where: [{ path: 'body.a[].b[].c[].d[].e[]', op: 'exists' }] },
+      `"body.a[].b[].c[].d[].e[]" isn't a path`
+    ],
     [{ pick: ['data.title'] }, `"data.title" isn't a path`],
+    [{ pick: ['body.labels[].title'] }, `"body.labels[].title" isn't a path for pick=`],
+    [
+      { subjectFrom: 'body.labels[].title' },
+      `"body.labels[].title" isn't a path for pick= or subject-from=`
+    ],
     [{ subjectFrom: 'body.a b' }, `"body.a b"`],
     [{ subjectFrom: 'body..a' }, `"body..a"`],
     [{ where: [{ path: 'body.a', op: '=', values: ['x', 'y'] }] }, 'takes one value'],
+    [{ where: [{ path: 'body.a', op: '!contains', values: ['x', 'y'] }] }, 'takes one value'],
     [{ where: [{ path: 'body.a', op: 'in', values: [] }] }, 'takes 1 to 10 values'],
+    [{ where: [{ path: 'body.a', op: '!in', values: [] }] }, 'takes 1 to 10 values'],
+    [
+      {
+        where: [
+          { path: 'body.a', op: '!in', values: Array.from({ length: 11 }, (_, i) => String(i)) }
+        ]
+      },
+      'takes 1 to 10 values'
+    ],
     [{ where: [{ path: 'body.a', op: 'exists', values: ['x'] }] }, 'takes no value'],
     [{ where: [{ path: 'body.a', op: '=', values: [''] }] }, '1 to 200 characters'],
     [{ subject: '42' }, 'subject= needs subject-from='],
