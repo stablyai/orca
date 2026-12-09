@@ -27,6 +27,11 @@ const MAX_TOMBSTONES = 1000
 // A busy daemon must not eat the final checkpoint's share of the Sleep deadline.
 
 export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
+  protected abstract checkpointSession(
+    sessionId: string,
+    opts: { final: boolean; teardown: boolean }
+  ): Promise<'done' | 'deferred'>
+
   protected abstract adoptListedSessionForSleep(
     sessionId: string,
     deadlineMs?: number
