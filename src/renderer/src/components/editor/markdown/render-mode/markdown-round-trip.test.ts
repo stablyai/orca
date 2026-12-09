@@ -518,6 +518,17 @@ describe('fenced code after prose in a list item', () => {
   })
 
   it.each([
+    ['1.', '1. one\n\n   ```js\n   a\n   b\n   ```\n2. two', '   Qa\n   b\n'],
+    ['10.', '10. one\n\n    ```js\n    a\n    b\n    ```\n11. two', '    Qa\n    b\n'],
+    ['bullet control', '- one\n\n  ```js\n  a\n  b\n  ```\n- two', '  Qa\n  b\n']
+  ])(
+    'writes untouched code lines of %s at their file indent after an edit in the block',
+    (_name, markdown, lines) => {
+      expect(markdownAfterTextReplace(markdown, 'a', 'Qa')).toContain(lines)
+    }
+  )
+
+  it.each([
     ['1.', '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
     [
       '10.',
