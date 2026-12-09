@@ -276,7 +276,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('registers WSL issue-command retry in main and clears active AI Vault scan progress on backend disconnect', async () => {
-    const callRuntimeControl = vi.fn(async () => ({
+    const callRuntimeControl = vi.fn<() => Promise<unknown>>(async () => ({
       status: 'ok',
       refusedWslDistro: 'Ubuntu'
     }))

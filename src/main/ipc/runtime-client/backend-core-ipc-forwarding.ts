@@ -14,12 +14,20 @@ export type BackendCoreIpcForwarder = { register(): void; dispose(): void }
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
 
-function readStringField(value: unknown, key: string): string | null {
-  if (typeof value !== 'object' || value === null || !(key in value)) {
-    return null
+function maybeBroadcastWslRetry(result: unknown, arg: unknown): void {
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    'refusedWslDistro' in result &&
+    typeof result.refusedWslDistro === 'string' &&
+    typeof arg === 'object' &&
+    arg !== null &&
+    'repoId' in arg &&
+    typeof arg.repoId === 'string' &&
+    arg.repoId
+  ) {
+    broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${arg.repoId}`)
   }
-  const field = Reflect.get(value, key)
-  return typeof field === 'string' ? field : null
 }
 
 /** Forwards Row 7a IPC channels from Electron main to the backend utility process. */
@@ -63,11 +71,7 @@ export function createBackendCoreIpcForwarder(
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }
       if (channel === 'hooks:readIssueCommand') {
-        const distro = readStringField(result, 'refusedWslDistro')
-        const repoId = readStringField(args[0], 'repoId')
-        if (distro && repoId) {
-          broadcastWhenWslDistroRunning(distro, `issue-command:${repoId}`)
-        }
+        maybeBroadcastWslRetry(result, args[0])
       }
       return result
     } catch (error) {
