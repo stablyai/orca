@@ -1,0 +1,20 @@
+import { existsSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
+
+export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
+
+/**
+ * Optional opt-in path to a compiled multi-dispatch `orca-runtime` Bun AOT binary for Desktop
+ * helper processes (`daemon-entry`, `daemon-relay-entry`, `session-scanner-service-entry`,
+ * `computer-sidecar`). Returns null when unset or invalid so Desktop falls back to Electron.
+ */
+export function resolveDesktopBunAotRuntimePath(
+  env: NodeJS.ProcessEnv = process.env,
+  pathExists: (candidate: string) => boolean = existsSync
+): string | null {
+  const configured = env[ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV]?.trim()
+  if (!configured || !isAbsolute(configured)) {
+    return null
+  }
+  return pathExists(configured) ? configured : null
+}

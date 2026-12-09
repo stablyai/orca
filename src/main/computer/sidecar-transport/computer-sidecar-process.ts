@@ -8,6 +8,7 @@ import {
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
+import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientError } from '../runtime-client-error'
@@ -151,8 +152,10 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    const useInternalChild = isBunCompiledExecutable()
-    if (!useInternalChild) {
+    const internalRuntimeExec = isBunCompiledExecutable()
+      ? process.execPath
+      : resolveDesktopBunAotRuntimePath()
+    if (!internalRuntimeExec) {
       // Report the missing entry path before fork reduces it to an opaque exit code.
       try {
         await access(this.entryPath)
@@ -170,11 +173,11 @@ export class ComputerSidecarProcess {
       [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
         hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
     }
-    const child = useInternalChild
+    const child = internalRuntimeExec
       ? spawnProcess({
-          program: process.execPath,
+          program: internalRuntimeExec,
           args: buildOrcaInternalChildArgs('computer-sidecar'),
-          cwd: dirname(process.execPath),
+          cwd: dirname(internalRuntimeExec),
           stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           env: (() => {
             const env = { ...baseEnv }

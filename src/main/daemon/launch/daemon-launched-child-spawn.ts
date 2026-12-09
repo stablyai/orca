@@ -7,6 +7,7 @@ import {
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
   buildOrcaInternalChildArgs,
   resolveOrcaInternalChildName
@@ -105,8 +106,12 @@ export function spawnDaemonChildProcess(
     fdClosingExec
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
+  const desktopAotRuntime =
+    !isBunCompiledExecutable() && !appImage && !extractedGeneration
+      ? resolveDesktopBunAotRuntimePath()
+      : null
   const internalChild =
-    isBunCompiledExecutable() && !appImage && !extractedGeneration
+    (isBunCompiledExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
       ? resolveOrcaInternalChildName(forkEntryPath)
       : null
   const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
@@ -119,7 +124,7 @@ export function spawnDaemonChildProcess(
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath
   }
-  if (isBunStandaloneRuntime()) {
+  if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   }
   // Every PTY inherits this environment (#21119).
@@ -156,7 +161,7 @@ export function spawnDaemonChildProcess(
       ? buildAppImageDaemonCommand(appImage, [...scriptArgs, ...scopeArgs], daemonEnv)
       : internalChild
         ? {
-            command: relocatedExecPath ?? process.execPath,
+            command: desktopAotRuntime ?? relocatedExecPath ?? process.execPath,
             args: buildOrcaInternalChildArgs(internalChild, [...scriptArgs, ...scopeArgs]),
             env: daemonEnv
           }
