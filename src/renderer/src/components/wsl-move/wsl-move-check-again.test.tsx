@@ -113,4 +113,19 @@ describe('Check again beside a refused mapped-drive project', () => {
       'drive'
     ])
   })
+
+  it('keeps the listed projects when the distro is now too large to move at once', async () => {
+    const tooLarge: WslMovePreview = { outcome: 'refused', code: 'wsl_move_manifest_too_large' }
+    const preview = vi
+      .fn()
+      .mockResolvedValueOnce(ready(['healthy'], ['drive']))
+      .mockResolvedValueOnce(tooLarge)
+      .mockResolvedValue(ready(['healthy'], []))
+    Object.assign(window, { api: { wslMove: { preview } } })
+    await openWslMoveDialog({ distro: 'Ubuntu' })
+    await checkWslMoveAgain()
+    const dialog = getWslMoveDialog()
+    expect(dialog.stage === 'preview' && dialog.candidates.repoIds).toEqual(['healthy'])
+    expect(dialog.stage === 'preview' && dialog.selected.map((ref) => ref.id)).toEqual(['healthy'])
+  })
 })

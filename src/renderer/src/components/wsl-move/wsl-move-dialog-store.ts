@@ -237,7 +237,12 @@ export async function checkWslMoveAgain(): Promise<void> {
     kind: entry.kind === 'repo' ? 'repo' : 'folder',
     id: entry.id
   }))
-  await openWslMoveDialog({ distro: dialog.distro, only: [...dialog.selected, ...retry] })
+  await openWslMoveDialog({
+    distro: dialog.distro,
+    only: [...dialog.selected, ...retry],
+    // A scope refusal (e.g. now too large) keeps today's rows so the user can narrow them.
+    catalogCandidates: () => dialog.candidates
+  })
 }
 
 export function setWslMoveSelection(selected: WslMoveRowRef[]): void {
