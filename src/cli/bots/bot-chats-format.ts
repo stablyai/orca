@@ -4,8 +4,8 @@ import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-/** `claudeAccount`: the bot's Claude account pin, which its Claude launches use; absent follows the
- *  host selection. */
+/** `claudeAccount`: the bot's Claude account pin. A WSL chat keeps its distro's selection and a
+ *  kept agent can still run on its earlier account; absent follows the host selection. */
 export type BotChatsResult = { bot: string; claudeAccount?: string; chats: BotChatRow[] }
 
 function formatChat(chat: BotChatRow, address: string, now: number): string {
