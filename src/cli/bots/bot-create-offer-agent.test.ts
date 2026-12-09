@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import {
+  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
+} from '../../shared/bot-runtime-capabilities'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { BOT_CREATE_HANDLERS } from './bot-create'
 
@@ -108,5 +111,52 @@ describe('orca bot create --offer --agent', () => {
       code: 'invalid_argument',
       message: expect.stringMatching(/^--agent is one of: claude, codex/)
     })
+  })
+})
+
+describe('orca bot create --offer --model', () => {
+  it('sends the model and effort in the proposal launch', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY, BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      'claude',
+      [
+        ['model', 'deepseek-v4.1-flash'],
+        ['effort', 'high']
+      ]
+    )
+    expect(failure).toBeNull()
+    expect(sent[0]).toMatchObject({
+      launch: { model: 'deepseek-v4.1-flash', options: { effort: 'high' } }
+    })
+  })
+
+  it('refuses effort without a model', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY],
+      'claude',
+      [['effort', 'high']]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({ code: 'invalid_argument' })
+  })
+
+  it('refuses a host that would drop the model from the card', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY],
+      'claude',
+      [['model', 'claude-opus-4-1']]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({ code: 'incompatible_runtime' })
+  })
+
+  it('refuses a model without the agent it belongs to', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY, BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      undefined,
+      [['model', 'claude-opus-4-1']]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({ code: 'invalid_argument' })
   })
 })

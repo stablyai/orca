@@ -9,6 +9,7 @@ import type {
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
+import { BotLaunchSchema } from './bot-launch'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
 import {
   BOT_CONNECTOR_NAMES,
@@ -72,6 +73,8 @@ export const BotProposalSchema = lazyZodSchema(() =>
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: z.enum(BOT_AGENTS).optional(),
+    /** The model and options its chats start on (`--model`, `--effort`), chosen for `agent`. */
+    launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })
 )
@@ -142,6 +145,8 @@ export function proposalCreateParams(
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
     ...(proposal.worktrees?.length ? { handOff: proposal.worktrees } : {}),
+    // Chosen for the card's agent: another agent the owner picked starts on its own defaults.
+    ...(proposal.launch && proposal.agent === agent ? { launch: proposal.launch } : {}),
     seed,
     ...(template && target.templatePackages
       ? { fromTemplate: { id: template.id, skills: [...(target.skills ?? template.skills)] } }
