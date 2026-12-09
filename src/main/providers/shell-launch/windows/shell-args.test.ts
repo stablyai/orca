@@ -26,15 +26,24 @@ describe('resolveWindowsShellLaunchArgs', () => {
   )
 
   // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
-  function startPaneIn(dir: string, wslpathScript: string | null): string {
+  function startPaneIn(
+    dir: string,
+    wslpathScript: string | null,
+    cwd = 'C:\\src\\app',
+    startupCommand?: string
+  ): string {
     mkdirSync(join(dir, 'bin'))
     if (wslpathScript !== null) {
       writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
       chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
     }
-    const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
-      distro: 'Ubuntu'
-    })
+    const { shellArgs } = resolveWindowsShellLaunchArgs(
+      'wsl.exe',
+      cwd,
+      'C:\\',
+      { distro: 'Ubuntu' },
+      startupCommand
+    )
     const setup = shellArgs.at(-1)!
     const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
     return execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
@@ -72,6 +81,33 @@ describe('resolveWindowsShellLaunchArgs', () => {
       // `[automount] enabled = false` or an old WSL, with no /mnt/c either.
       mkdirSync(join(dir, 'home'))
       expect(startPaneIn(dir, wslpathScript)).toBe(join(dir, 'home'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not start an agent at a drive root the WSL distro cannot open',
+    () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
+      try {
+        // The agent would otherwise run in $HOME, or in / when $HOME is gone too.
+        mkdirSync(join(dir, 'home'))
+        expect(() => startPaneIn(dir, 'exit 1', 'D:\\', 'claude')).toThrow()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32').each([
+    ['a plain shell at the drive root', 'D:\\', undefined],
+    ['an agent in a folder on the drive', 'D:\\project', 'claude']
+  ])('keeps the $HOME fallback for %s', (_case, cwd, startupCommand) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
+    try {
+      mkdirSync(join(dir, 'home'))
+      expect(startPaneIn(dir, 'exit 1', cwd, startupCommand)).toBe(join(dir, 'home'))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
