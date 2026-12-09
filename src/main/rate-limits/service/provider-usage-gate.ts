@@ -185,7 +185,8 @@ export class ProviderUsageGate {
       copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
-      deepseek: this.signal('deepseek')
+      deepseek: this.signal('deepseek'),
+      ollama: this.signal('ollama')
     }
   }
 

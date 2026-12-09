@@ -22,7 +22,7 @@ export function resolveMuseAndDeepseekLegs(options: {
   deepseekCurrent: ProviderRateLimits | null
   isMuseEnabledNow: boolean
   isDeepseekEnabledNow: boolean
-  hasDisabledMuseOverride: () => boolean
+  hasDisabledMuseOverride: boolean
   applyStalePolicy: (
     fresh: ProviderRateLimits,
     prev: ProviderRateLimits | null
