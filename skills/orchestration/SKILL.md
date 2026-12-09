@@ -13,13 +13,17 @@ description: >-
   agent, searches, reads and research in your workspace stay with your own
   subagents, even in parallel. Use `orca-cli` to hand work off
   with nothing expected back ("hand off", "handover", "give this to another
-  agent", "another worktree"), and for terminal control, shell commands,
-  worktree management, and reading or waiting on terminals.
+  agent", "another worktree"), and to operate Orca-managed terminals
+  and worktrees.
 ---
 
 # Orca Orchestration
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
+
+For ordinary shell, Git, or SSH tasks, use your usual tools and skip this skill
+without looking up or running the Orca CLI. Continue below if the user asked for
+Orca or you are a dispatched worker with Task and Dispatch IDs.
 
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
